@@ -3,6 +3,22 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.59.0
+
+Crypto : le journal des mouvements porte ses totaux, par année, à la manière de l'écran Opérations. Aucune
+migration, aucun réglage nouveau.
+
+- **Dépôts, retraits et frais, en pastilles.** Sous le titre du journal, « Total » additionne les dépôts (la monnaie
+  versée sur les plateformes), les retraits (celle qui en est revenue) et les frais notés sur les mouvements, avec
+  les mêmes pastilles que le bilan d'un mois dans Opérations : pleine pour ce qui est mis de côté, verte pour ce qui
+  revient, neutre pour ce qui est dépensé. Chaque chiffre s'explique au survol ou au toucher.
+- **Le journal est rangé par année.** Sur téléphone, chaque année a son titre, son nombre de mouvements et ses
+  chiffres ; sur ordinateur, le tableau porte un bandeau par année tant qu'il est trié par date. Un mouvement en
+  attente ne compte pas ; un mouvement qui résume une période compte l'année où elle commence.
+- **Les frais** ne sont que ceux écrits dans le champ « Frais » d'un mouvement : ceux qu'une note mentionne n'y
+  comptent pas. Ce n'est toujours pas une plus-value : le journal ne dit pas tout ce qui a été acheté.
+- **Pour l'assistant** : `get_crypto_events` rend `totals` (en tout et par année) à la place de `cash`.
+
 ## 1.58.0
 
 Catégories, suite : des noms plus clairs au départ, proposés aux foyers déjà installés, et le chemin vers les

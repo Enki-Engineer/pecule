@@ -1,6 +1,7 @@
 import { exec, one, q } from "./db.ts";
 import { ActionError } from "./actions.ts";
 import { validPeriod, type EventKind, type EventStatus } from "../lib/crypto-events.ts";
+import { journalTotals, type JournalTotals } from "../lib/crypto-moves.ts";
 import { t as tr } from "../lib/i18n.ts";
 
 /*
@@ -57,6 +58,14 @@ const FROM = "FROM crypto_events e LEFT JOIN crypto_sources s ON s.portfolio_id 
 /** Mouvements du membre, du plus récent au plus ancien. */
 export async function cryptoEvents(userId: number, limit = 500) {
   return q<CryptoEventRow>(`SELECT ${COLUMNS} ${FROM} WHERE e.owner_user_id = ? ORDER BY e.date DESC, e.id DESC LIMIT ?`, [userId, limit]);
+}
+
+/**
+ * Totaux du journal du membre, en tout et par année : dépôts, retraits et frais notés (`journalTotals`,
+ * src/lib/crypto-moves.ts). Calculés sur tout le journal, pas sur les seules lignes que l'écran a chargées.
+ */
+export async function cryptoTotals(userId: number): Promise<JournalTotals> {
+  return journalTotals(await q<{ date: string; type: string | null; value: number | null; fee: number | null; status: string }>("SELECT date, type, value, fee, status FROM crypto_events WHERE owner_user_id = ?", [userId]));
 }
 
 export async function cryptoEvent(userId: number, id: number) {

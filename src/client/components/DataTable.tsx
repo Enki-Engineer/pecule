@@ -1,12 +1,12 @@
-import { useMemo, useState, type ReactNode, type KeyboardEvent } from "react";
+import { Fragment, useMemo, useState, type ReactNode, type KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { cn } from "../cn.ts";
 import { locale, t } from "../../lib/i18n.ts";
 
 /*
  * Tableau de données (ordinateur) : colonnes triables, en-tête collant sous la barre supérieure,
- * survol de ligne, ligne sélectionnée, navigation ↑ ↓ et Entrée, pied de tableau (totaux).
- * Les colonnes peuvent se masquer sous une largeur d'écran.
+ * survol de ligne, ligne sélectionnée, navigation ↑ ↓ et Entrée, pied de tableau (totaux), bandeaux de groupe
+ * (une année et ses chiffres). Les colonnes peuvent se masquer sous une largeur d'écran.
  */
 
 export type Column<T> = {
@@ -37,6 +37,7 @@ export function DataTable<T>({
   footer,
   rowClassName,
   onContextMenu,
+  group,
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -48,6 +49,11 @@ export function DataTable<T>({
   footer?: ReactNode;
   rowClassName?: (row: T) => string | undefined;
   onContextMenu?: (row: T, e: React.MouseEvent) => void;
+  /**
+   * Bandeaux entre les lignes : un par groupe (une année, un mois), avec ce que `band` y écrit. Ils ne s'affichent
+   * que tant que le tableau est trié par la colonne `when` — trié autrement, les groupes se mêleraient.
+   */
+  group?: { when: string; by: (row: T) => string; band: (key: string) => ReactNode };
 }) {
   const [sort, setSort] = useState<Sort>(initialSort);
   const sorted = useMemo(() => {
@@ -112,12 +118,20 @@ export function DataTable<T>({
           </tr>
         </thead>
         <tbody>
-          {sorted.map((r) => {
+          {sorted.map((r, i) => {
             const key = rowKey(r);
             const selected = key === selectedKey;
+            const band = group && sort?.key === group.when && (i === 0 || group.by(sorted[i - 1]) !== group.by(r)) ? group.by(r) : null;
             return (
+              <Fragment key={key}>
+                {band != null && (
+                  <tr className="border-b border-line bg-bg/60">
+                    <td colSpan={columns.length} className="px-3 py-1.5">
+                      {group!.band(band)}
+                    </td>
+                  </tr>
+                )}
               <tr
-                key={key}
                 data-row={key}
                 onClick={() => onRowClick?.(r)}
                 onContextMenu={onContextMenu ? (e) => onContextMenu(r, e) : undefined}
@@ -138,6 +152,7 @@ export function DataTable<T>({
                   </td>
                 ))}
               </tr>
+              </Fragment>
             );
           })}
           {!sorted.length && (

@@ -179,7 +179,9 @@ export type CryptoProposal = {
   label: string | null;
   account: string | null;
 };
-export type CryptoJournal = { events: CryptoEvent[]; proposals?: CryptoProposal[]; cash?: { deposited: number; withdrawn: number } };
+/** Sommes d'une période du journal : dépôts, retraits, frais notés, et le nombre de mouvements faits. */
+export type CryptoFigures = { deposited: number; withdrawn: number; fees: number; count: number };
+export type CryptoJournal = { events: CryptoEvent[]; proposals?: CryptoProposal[]; totals?: { total: CryptoFigures; years: (CryptoFigures & { year: string })[] } };
 
 export const useProperties = () => useQuery({ queryKey: ["properties"], queryFn: () => api<{ properties: Property[] }>("/properties") });
 export const useProperty = (id: string) => useQuery({ queryKey: ["property", id], queryFn: () => api<PropertyDetail>(`/properties/${encodeURIComponent(id)}`) });

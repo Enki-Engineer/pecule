@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { addCryptoEvent, cryptoEvent, cryptoEvents, deleteCryptoEvent, updateCryptoEvent, type CryptoEventRow } from "../crypto-events.ts";
+import { addCryptoEvent, cryptoEvent, cryptoEvents, cryptoTotals, deleteCryptoEvent, updateCryptoEvent, type CryptoEventRow } from "../crypto-events.ts";
 import { cryptoProposals, dismissProposals, noteProposal, openProposal } from "../crypto-proposals.ts";
-import { cashFlows } from "../../lib/crypto-moves.ts";
 import { EVENT_KIND_INFO, EVENT_KINDS, EVENT_STATUSES, kindOf, unitPrice, validPeriod } from "../../lib/crypto-events.ts";
 import { ToolError, change, day, field, longDate, money, readTool, writeTool } from "./registry.ts";
 import { locale, t as tr, tk, tn } from "../../lib/i18n.ts";
@@ -22,7 +21,7 @@ const getCryptoEvents = readTool({
     "status (fait, ou attente pour un ordre posé et pas encore exécuté), note. Pour le tenir : add_crypto_event, update_crypto_event, delete_crypto_event. " +
     "proposals — ce que Pécule propose d'y noter et que l'utilisateur n'a encore ni noté ni écarté : une opération bancaire vers une plateforme crypto (origin banque : bank_label, account), " +
     "un solde qui a bougé entre deux synchronisations (origin synchro : entre since et date ; value = la monnaie réellement dépensée ou reçue pour un achat ou une vente, une estimation au cours du jour pour le reste ; price et fee quand le registre de l'exchange a donné le cours d'exécution et les frais exacts — la date est alors celle de l'exécution ; direction in ou out quand l'autre bout n'est pas connu). " +
-    "Pour en noter une : add_crypto_event avec proposal_ref, après avoir vérifié avec l'utilisateur ce qui s'est passé ; pour en écarter : dismiss_crypto_proposals. cash — somme des dépôts et des retraits notés au journal (ce n'est pas une plus-value : le journal ne dit pas tout ce qui a été acheté).",
+    "Pour en noter une : add_crypto_event avec proposal_ref, après avoir vérifié avec l'utilisateur ce qui s'est passé ; pour en écarter : dismiss_crypto_proposals. totals — sommes des dépôts (deposited), des retraits (withdrawn) et des frais notés (fees), en tout (total) et par année (years), sans les mouvements en attente ; ce n'est pas une plus-value : le journal ne dit pas tout ce qui a été acheté.",
   input: z.object({ limit: z.number().int().min(1).max(500).optional(), status: z.enum(EVENT_STATUSES).optional().describe("Ne rendre que les mouvements dans cet état") }),
   async run({ userId }, { limit, status }) {
     const all = await cryptoEvents(userId);
@@ -45,7 +44,7 @@ const getCryptoEvents = readTool({
       ...(p.direction ? { direction: p.direction } : {}),
       ...(p.label ? { bank_label: p.label, account: p.account } : {}),
     }));
-    return { events, ...(proposals.length ? { proposals } : {}), cash: cashFlows(all) };
+    return { events, ...(proposals.length ? { proposals } : {}), totals: await cryptoTotals(userId) };
   },
 });
 

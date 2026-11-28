@@ -176,16 +176,34 @@ export function detectMoves(before: Holding[], after: Holding[], read: Set<strin
   return moves;
 }
 
-/* ---------- Ce que le journal dit avoir versé ---------- */
+/* ---------- Totaux du journal ---------- */
 
-/** Monnaie versée sur les plateformes et monnaie revenue, d'après les dépôts et les retraits notés au journal. */
-export function cashFlows(events: { type: string | null; value: number | null; status?: string | null }[]): { deposited: number; withdrawn: number } {
-  let deposited = 0;
-  let withdrawn = 0;
+/** Ce qu'additionne le journal : la monnaie versée sur les plateformes, celle qui en est revenue, les frais notés. */
+export type JournalFigures = { deposited: number; withdrawn: number; fees: number; count: number };
+export type JournalTotals = { total: JournalFigures; years: (JournalFigures & { year: string })[] };
+
+/**
+ * Totaux du journal, en tout et par année (la plus récente d'abord) : la somme des dépôts, celle des retraits et
+ * celle des frais notés. Un mouvement en attente ne compte pas ; un mouvement qui résume une période compte l'année
+ * où elle commence. Ce n'est pas une plus-value : le journal est un récit, il ne dit pas tout ce qui a été acheté.
+ */
+export function journalTotals(events: { date: string; type: string | null; value: number | null; fee?: number | null; status?: string | null }[]): JournalTotals {
+  const total: JournalFigures = { deposited: 0, withdrawn: 0, fees: 0, count: 0 };
+  const years = new Map<string, JournalFigures>();
   for (const e of events) {
-    if (e.status === "attente" || e.value == null) continue;
-    if (e.type === "depot") deposited += Math.abs(Number(e.value));
-    else if (e.type === "retrait") withdrawn += Math.abs(Number(e.value));
+    if (e.status === "attente") continue;
+    const year = e.date.slice(0, 4);
+    const y = years.get(year) ?? { deposited: 0, withdrawn: 0, fees: 0, count: 0 };
+    years.set(year, y);
+    const value = Math.abs(Number(e.value ?? 0));
+    const fee = Math.abs(Number(e.fee ?? 0));
+    for (const f of [total, y]) {
+      f.count++;
+      if (e.type === "depot") f.deposited += value;
+      else if (e.type === "retrait") f.withdrawn += value;
+      f.fees += fee;
+    }
   }
-  return { deposited: Math.round(deposited * 100) / 100, withdrawn: Math.round(withdrawn * 100) / 100 };
+  const round = (f: JournalFigures): JournalFigures => ({ deposited: Math.round(f.deposited * 100) / 100, withdrawn: Math.round(f.withdrawn * 100) / 100, fees: Math.round(f.fees * 100) / 100, count: f.count });
+  return { total: round(total), years: [...years].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([year, f]) => ({ year, ...round(f) })) };
 }

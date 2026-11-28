@@ -18,10 +18,9 @@ import {
   updateProperty,
   upsertFacts,
 } from "../situation.ts";
-import { addCryptoEvent, cryptoEvents, deleteCryptoEvent, updateCryptoEvent } from "../crypto-events.ts";
+import { addCryptoEvent, cryptoEvents, cryptoTotals, deleteCryptoEvent, updateCryptoEvent } from "../crypto-events.ts";
 import { EVENT_KINDS, EVENT_STATUSES, kindOf } from "../../lib/crypto-events.ts";
 import { cryptoProposals, dismissProposals, noteProposal, sourceMoves } from "../crypto-proposals.ts";
-import { cashFlows } from "../../lib/crypto-moves.ts";
 import { extractPayslip, normalizePayslips, payslipHistory, payslipsToReread } from "../payslips.ts";
 import { audience, setIncomeShared } from "../sharing.ts";
 import { JOINT } from "../../lib/taxes.ts";
@@ -147,10 +146,9 @@ situationApi.get("/payslips", async (req, res) => {
   res.json(await payslipHistory(req.user!.id, scopeOf(req)));
 });
 
-/** Le journal du membre, ce que Pécule lui propose d'y noter, et ce que ses dépôts et retraits disent avoir versé. */
+/** Le journal du membre, ce que Pécule lui propose d'y noter, et ses totaux (dépôts, retraits, frais), en tout et par année. */
 situationApi.get("/crypto/events", async (req, res) => {
-  const events = await cryptoEvents(req.user!.id);
-  res.json({ events, proposals: await cryptoProposals(req.user!.id), cash: cashFlows(events) });
+  res.json({ events: await cryptoEvents(req.user!.id), proposals: await cryptoProposals(req.user!.id), totals: await cryptoTotals(req.user!.id) });
 });
 
 /** Un mouvement du journal crypto, tel que l'écran le saisit. */

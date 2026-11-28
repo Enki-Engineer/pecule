@@ -4,10 +4,11 @@ import { Check as CheckIcon, ChevronDown, Landmark, Plus, RefreshCw, Trash2 } fr
 import clsx from "clsx";
 import { toast } from "sonner";
 import { api } from "../api.ts";
-import { useCryptoEvents, useCryptoSourceMoves, type CryptoEvent, type CryptoJournal, type CryptoProposal, type CryptoSourceMove } from "../api-situation.ts";
-import { Card, InfoTip, Sheet, Spinner } from "./ui.tsx";
+import { useCryptoEvents, useCryptoSourceMoves, type CryptoEvent, type CryptoFigures, type CryptoJournal, type CryptoProposal, type CryptoSourceMove } from "../api-situation.ts";
+import { Card, Sheet, Spinner } from "./ui.tsx";
 import { DataTable, type Column } from "./DataTable.tsx";
 import { dateFr, money, moneySymbol } from "../format.ts";
+import { isDiscreet } from "../discret.ts";
 import { cn } from "../cn.ts";
 import { defaultTitle, EVENT_KIND_INFO, EVENT_KINDS, kindOf, unitPrice, type EventKind } from "../../lib/crypto-events.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
@@ -168,23 +169,58 @@ function Proposals({ proposals, onNote }: { proposals: CryptoProposal[]; onNote:
   );
 }
 
+const signed = (n: number) => `${n > 0 && !isDiscreet() ? "+" : ""}${money(n, true)}`;
+const yearOf = (e: CryptoEvent) => e.date.slice(0, 4);
+
 /**
- * Ce que le journal dit avoir versé sur les plateformes, et retiré : la somme de ses dépôts et de ses retraits, rien
- * de plus. Pas de plus-value ici : le journal est un récit, il ne dit pas tout ce qui a été acheté.
+ * Chiffres d'une période du journal, à la manière du bilan d'un mois dans Opérations : les dépôts (de l'argent mis
+ * de côté), les retraits (de l'argent qui revient), les frais notés. Un chiffre nul n'est pas écrit. Pas de
+ * plus-value ici : le journal est un récit, il ne dit pas tout ce qui a été acheté.
  */
-function CashLine({ cash }: { cash: CryptoJournal["cash"] }) {
-  if (!cash || !(cash.deposited > 0 || cash.withdrawn > 0)) return null;
+function JournalFigures({ f, className }: { f: CryptoFigures; className?: string }) {
+  const tone = (c: string) => (isDiscreet() ? "" : c);
+  const figure = (label: string, tip: string, value: string, chip: string) => (
+    <span className="flex items-center gap-1.5 whitespace-nowrap" data-tip={tip} tabIndex={0}>
+      <span className="text-muted">{label}</span>
+      <span className={cn("chip tnum", chip)}>{value}</span>
+    </span>
+  );
+  if (!f.deposited && !f.withdrawn && !f.fees) return null;
   return (
-    <div className="flex items-center gap-1.5 px-1 text-xs text-muted">
-      <span className="tnum">
-        {[cash.deposited > 0 ? t("Dépôts notés : {montant}", { montant: money(cash.deposited, true) }) : null, cash.withdrawn > 0 ? t("Retraits notés : {montant}", { montant: money(cash.withdrawn, true) }) : null].filter(Boolean).join(" · ")}
-      </span>
-      <InfoTip text={t("La somme des dépôts et des retraits notés au journal, sans ceux qui sont en attente.")} />
+    <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", className)}>
+      {f.deposited !== 0 && figure(t("Dépôts##journal"), t("La monnaie versée sur les plateformes : la somme des dépôts notés au journal, sans ceux qui sont en attente."), money(f.deposited, true), tone("chip-solid"))}
+      {f.withdrawn !== 0 && figure(t("Retraits##journal"), t("La monnaie revenue des plateformes vers ta banque : la somme des retraits notés au journal."), signed(f.withdrawn), tone("chip-pos"))}
+      {f.fees !== 0 && figure(t("Frais"), t("La somme des frais notés sur les mouvements. Des frais écrits seulement dans une note n'y comptent pas."), money(f.fees, true), "")}
     </div>
   );
 }
 
-/** Journal sur téléphone : ce qui attend reste en vue, le reste se déplie. */
+/** Total du journal, au-dessus de ses années : comme le total de la liste dans Opérations. */
+function JournalTotal({ totals }: { totals: CryptoJournal["totals"] }) {
+  const f = totals?.total;
+  if (!f || (!f.deposited && !f.withdrawn && !f.fees)) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[12px] text-muted">
+      <span className="font-medium text-ink">{t("Total")}</span>
+      <JournalFigures f={f} />
+    </div>
+  );
+}
+
+/** Téléphone : titre d'une année du journal, avec ses chiffres. */
+function YearTitle({ year, count, f }: { year: string; count: number; f: CryptoFigures | undefined }) {
+  return (
+    <div className="flex items-end justify-between gap-3 px-1 pt-1">
+      <div className="shrink-0">
+        <h3 className="text-[15px] font-semibold">{year}</h3>
+        <div className="whitespace-nowrap text-xs text-muted">{tn("{n} mouvement", "{n} mouvements", count)}</div>
+      </div>
+      {f && <JournalFigures f={f} className="justify-end text-[12.5px]" />}
+    </div>
+  );
+}
+
+/** Journal sur téléphone : ce qui attend reste en vue, le reste se déplie, rangé par année. */
 export function Journal({ hints }: { hints: JournalHints }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -192,6 +228,8 @@ export function Journal({ hints }: { hints: JournalHints }) {
   const list = events.data?.events ?? [];
   const pending = list.filter(isPending);
   const done = list.filter((e) => !isPending(e));
+  const totals = events.data?.totals;
+  const years = [...new Set(done.map(yearOf))];
   const edit = (event: CryptoEvent) => setEditing({ event });
   return (
     <section className="space-y-2">
@@ -199,7 +237,7 @@ export function Journal({ hints }: { hints: JournalHints }) {
         {t("Journal des mouvements ({n})", { n: list.length })}
         {done.length > 0 && <ChevronDown size={16} className={clsx("shrink-0 transition", open && "rotate-180")} />}
       </button>
-      <CashLine cash={events.data?.cash} />
+      <JournalTotal totals={totals} />
       <Proposals proposals={events.data?.proposals ?? []} onNote={(proposal) => setEditing({ event: null, proposal })} />
       {!list.length && !events.isLoading && <EmptyJournal />}
       {pending.length > 0 && (
@@ -209,13 +247,20 @@ export function Journal({ hints }: { hints: JournalHints }) {
           ))}
         </Card>
       )}
-      {open && done.length > 0 && (
-        <Card className="divide-y divide-line">
-          {done.map((e) => (
-            <EventRow key={e.id} e={e} onOpen={edit} />
-          ))}
-        </Card>
-      )}
+      {open &&
+        years.map((year) => {
+          const rows = done.filter((e) => yearOf(e) === year);
+          return (
+            <div key={year} className="space-y-1.5">
+              <YearTitle year={year} count={rows.length} f={totals?.years.find((y) => y.year === year)} />
+              <Card className="divide-y divide-line">
+                {rows.map((e) => (
+                  <EventRow key={e.id} e={e} onOpen={edit} />
+                ))}
+              </Card>
+            </div>
+          );
+        })}
       <AddButton onClick={() => setEditing({ event: null })} className="card w-full gap-2 px-4 py-3 text-left text-sm" />
       {editing && <EventSheet event={editing.event} proposal={editing.proposal} hints={hints} onClose={() => setEditing(null)} />}
     </section>
@@ -255,11 +300,23 @@ const EVENT_COLUMNS: Column<CryptoEvent>[] = [
   { key: "value", header: t("Valeur"), align: "right", sort: (e) => e.value, cell: (e) => (e.value != null ? money(e.value) : <span className="text-muted">—</span>) },
 ];
 
-/** Journal sur ordinateur : un tableau qui se trie ; une ligne s'ouvre pour être corrigée. */
+/** Ordinateur : bandeau d'une année dans le tableau, avec ses chiffres — comme le bandeau d'un mois dans Opérations. */
+function YearBand({ year, count, f }: { year: string; count: number; f: CryptoFigures | undefined }) {
+  return (
+    <div className="flex min-h-8 items-center gap-3">
+      <span className="text-[14.5px] font-semibold">{year}</span>
+      <span className="whitespace-nowrap text-[12.5px] text-muted">{tn("{n} mouvement", "{n} mouvements", count)}</span>
+      {f && <JournalFigures f={f} className="ml-auto justify-end text-[12.5px]" />}
+    </div>
+  );
+}
+
+/** Journal sur ordinateur : un tableau qui se trie, rangé par année tant qu'il est trié par date ; une ligne s'ouvre pour être corrigée. */
 export function JournalTable({ hints }: { hints: JournalHints }) {
   const events = useCryptoEvents();
   const list = events.data?.events ?? [];
   const pending = list.filter(isPending);
+  const totals = events.data?.totals;
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
   // Ce qui attend reste en vue même journal replié.
@@ -272,13 +329,22 @@ export function JournalTable({ hints }: { hints: JournalHints }) {
             {t("Journal des mouvements")} <span className={cn("tnum text-[12px] font-normal text-muted")}>{list.length}</span>
             {list.length > 0 && <ChevronDown size={15} className={clsx("text-muted transition", open && "rotate-180")} />}
           </button>
-          <CashLine cash={events.data?.cash} />
+          <JournalTotal totals={totals} />
         </div>
         <AddButton onClick={() => setEditing({ event: null })} className="rounded-md border border-line bg-card px-3 py-1.5 text-[13px] text-ink hover:bg-bg" />
       </div>
       <Proposals proposals={events.data?.proposals ?? []} onNote={(proposal) => setEditing({ event: null, proposal })} />
       {!list.length && !events.isLoading && <EmptyJournal />}
-      {rows.length > 0 && <DataTable rows={rows} columns={EVENT_COLUMNS} rowKey={(e) => String(e.id)} initialSort={{ key: "date", dir: "desc" }} onRowClick={(event) => setEditing({ event })} />}
+      {rows.length > 0 && (
+        <DataTable
+          rows={rows}
+          columns={EVENT_COLUMNS}
+          rowKey={(e) => String(e.id)}
+          initialSort={{ key: "date", dir: "desc" }}
+          onRowClick={(event) => setEditing({ event })}
+          group={open ? { when: "date", by: yearOf, band: (year) => <YearBand year={year} count={rows.filter((e) => yearOf(e) === year).length} f={totals?.years.find((y) => y.year === year)} /> } : undefined}
+        />
+      )}
       {editing && <EventSheet event={editing.event} proposal={editing.proposal} hints={hints} onClose={() => setEditing(null)} />}
     </section>
   );
@@ -485,7 +551,7 @@ function EventSheet({ event, proposal, hints, onClose }: { event: CryptoEvent | 
 
 /** Genre écrit par l'appli, rendu lisible faute de mieux (« crypto_earn_interest_paid » → « crypto earn interest paid »). */
 const rawKind = (kind: string) => kind.replace(/[_.]+/g, " ");
-const signed = (m: CryptoSourceMove) => `${m.amount > 0 ? "+" : "−"}${qty(Math.abs(m.amount))} ${m.symbol}`;
+const signedMove = (m: CryptoSourceMove) => `${m.amount > 0 ? "+" : "−"}${qty(Math.abs(m.amount))} ${m.symbol}`;
 const MOVES_STEP = 200;
 
 /**
@@ -522,7 +588,7 @@ export function SourceMovesSheet({ portfolioId, hints, onClose }: { portfolioId:
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
-                  <div className="tnum text-sm font-semibold">{signed(m)}</div>
+                  <div className="tnum text-sm font-semibold">{signedMove(m)}</div>
                   {m.noted && (
                     <div className="flex items-center justify-end gap-1 text-[11px] text-muted">
                       <CheckIcon size={12} /> {t("noté au journal")}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alreadyTold, cashFlows, CRYPTO_PLATFORMS, detectMoves, MIN_MOVE_EUR, PLATFORM_WORDS, platformOf, type Holding } from "./crypto-moves.ts";
+import { alreadyTold, CRYPTO_PLATFORMS, detectMoves, journalTotals, MIN_MOVE_EUR, PLATFORM_WORDS, platformOf, type Holding } from "./crypto-moves.ts";
 
 describe("plateforme crypto dans un libellé bancaire", () => {
   it("reconnaît la marque, quelle que soit la casse", () => {
@@ -130,17 +130,29 @@ describe("mouvements lus entre deux synchronisations", () => {
   });
 });
 
-describe("monnaie versée d'après le journal", () => {
-  it("additionne les dépôts et les retraits faits, pas ce qui attend ni les autres genres", () => {
-    expect(
-      cashFlows([
-        { type: "depot", value: 1000, status: "fait" },
-        { type: "depot", value: 500.5 },
-        { type: "depot", value: 300, status: "attente" },
-        { type: "retrait", value: 200, status: "fait" },
-        { type: "achat", value: 900, status: "fait" },
-        { type: "depot", value: null, status: "fait" },
-      ]),
-    ).toEqual({ deposited: 1500.5, withdrawn: 200 });
+describe("totaux du journal", () => {
+  const events = [
+    { date: "2026-03-02", type: "depot", value: 1000, status: "fait" },
+    { date: "2026-03-05", type: "achat", value: 990, fee: 4.5, status: "fait" },
+    { date: "2026-06-10", type: "depot", value: 300, status: "attente" },
+    { date: "2026-07-01", type: "retrait", value: 200, fee: 1, status: "fait" },
+    { date: "2025-11-20", type: "depot", value: 500.5 },
+    { date: "2025-01-01", type: "recompense", value: 31.5, fee: null },
+    { date: "2025-12-15", type: "vente", value: null, fee: 2.25 },
+  ];
+
+  it("additionne les dépôts, les retraits et les frais faits, pas ce qui attend", () => {
+    expect(journalTotals(events).total).toEqual({ deposited: 1500.5, withdrawn: 200, fees: 7.75, count: 6 });
+  });
+
+  it("range par année, la plus récente d'abord ; une période compte l'année où elle commence", () => {
+    expect(journalTotals(events).years).toEqual([
+      { year: "2026", deposited: 1000, withdrawn: 200, fees: 5.5, count: 3 },
+      { year: "2025", deposited: 500.5, withdrawn: 0, fees: 2.25, count: 3 },
+    ]);
+  });
+
+  it("un journal vide n'a ni total ni année", () => {
+    expect(journalTotals([])).toEqual({ total: { deposited: 0, withdrawn: 0, fees: 0, count: 0 }, years: [] });
   });
 });

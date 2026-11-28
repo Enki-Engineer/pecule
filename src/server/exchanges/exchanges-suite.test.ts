@@ -201,6 +201,26 @@ describe("Bitfinex", () => {
     expect(Number(signed[1].headers["bfx-nonce"])).toBeGreaterThan(Number(signed[0].headers["bfx-nonce"]));
   });
 
+  it("compte son numéro d'ordre en microsecondes, comme les bibliothèques de Bitfinex", async () => {
+    // Une clé qui a servi ailleurs a vu passer des numéros en microsecondes : en millisecondes, tout serait refusé.
+    const before = Date.now() * 1000;
+    const { http, calls } = exchange();
+    await readBitfinex(creds, http);
+    const nonces = calls.filter((c) => c.headers["bfx-apikey"]).map((c) => Number(c.headers["bfx-nonce"]));
+    for (const n of nonces) {
+      expect(n).toBeGreaterThanOrEqual(before);
+      expect(Number.isSafeInteger(n)).toBe(true);
+    }
+  });
+
+  it("dit en clair qu'une clé sert à un autre programme quand son numéro d'ordre est refusé", async () => {
+    const e = await readBitfinex(creds, fake(() => ({ status: 500, body: ["error", 10114, "nonce: small"] })).http).catch((err: unknown) => err);
+    expect(e).toBeInstanceOf(ExchangeError);
+    expect((e as ExchangeError).refused).toBe(true);
+    expect((e as ExchangeError).message).toContain("un autre programme");
+    expect((e as ExchangeError).message).not.toContain("nonce");
+  });
+
   it("refuse une clé qui peut écrire, et dit quand la clé est refusée", async () => {
     const { http, calls } = exchange([["account", 1, 0], ["withdraw", 1, 1]]);
     expect(await refused(readBitfinex(creds, http))).toBe(true);

@@ -2,6 +2,9 @@
  * Bitfinex, en lecture seule : tous les portefeuilles du compte (`auth/r/wallets`). La clé est d'abord interrogée
  * sur ses droits : une clé qui peut écrire est refusée. Signature : HMAC-SHA384 du chemin et du numéro d'ordre.
  * Bitfinex a ses propres codes pour quelques cryptos (« UST » pour l'USDT) : sa table publique les ramène au symbole.
+ *
+ * Le numéro d'ordre doit dépasser le dernier que Bitfinex a reçu pour la clé. Ses propres bibliothèques le comptent
+ * en microsecondes : Pécule aussi, sans quoi une clé qui a déjà servi ailleurs refuserait tout (« nonce: small »).
  */
 
 import { amountOf, sumBySymbol } from "../../lib/crypto-exchanges.ts";
@@ -15,17 +18,24 @@ const PATHS = new Set([WALLETS, PERMISSIONS]);
 const SYMBOLS = "v2/conf/pub:map:currency:sym";
 
 export const bitfinexSignature = (path: string, nonce: string, secret: string) => hmacHex(`/api/${path}${nonce}`, secret, "sha384");
+/** Numéro d'ordre d'une requête : l'heure en microsecondes, toujours croissante. */
+const nextNonce = () => String(nextMillis() * 1000);
+/** Codes d'erreur de Bitfinex. 10100 : clé ou signature ; 10111 : droit manquant ; 10114 : numéro d'ordre trop petit. */
+const REFUSALS = new Set([10100, 10111]);
+const NONCE_SMALL = 10114;
 
 export async function readBitfinex(creds: Credentials, http: Http = request): Promise<ExchangeReading> {
   if (!creds.secret) throw new ExchangeError("Bitfinex : clé secrète manquante", true);
   const post = async (path: string): Promise<unknown[]> => {
     if (!PATHS.has(path)) throw new Error(`Bitfinex : chemin non autorisé ${path}`);
-    const nonce = String(nextMillis());
+    const nonce = nextNonce();
     const res = await http(`${API}/${path}`, { method: "POST", headers: { "bfx-apikey": creds.key, "bfx-nonce": nonce, "bfx-signature": bitfinexSignature(path, nonce, creds.secret!), "Content-Type": "application/json" } });
     if (res.status === 200 && Array.isArray(res.body)) return res.body;
-    // Une erreur de Bitfinex : [« error », code, message]. 10100 : clé ou signature ; 10111 : droit manquant.
+    // Une erreur de Bitfinex : [« error », code, message].
     const [, code, message] = Array.isArray(res.body) ? res.body : [];
-    throw new ExchangeError(`Bitfinex : ${text(message) || `HTTP ${res.status}`}`, res.status === 401 || res.status === 403 || code === 10100 || code === 10111);
+    // Un autre programme se sert de la même clé et compte plus loin que l'heure : attendre n'y change rien.
+    if (code === NONCE_SMALL) throw new ExchangeError("Bitfinex : cette clé sert aussi à un autre programme, qui a pris de l'avance sur le numéro d'ordre des requêtes. Crée une clé pour Pécule seul.", true);
+    throw new ExchangeError(`Bitfinex : ${text(message) || `HTTP ${res.status}`}`, res.status === 401 || res.status === 403 || REFUSALS.has(Number(code)));
   };
 
   // Les droits de la clé d'abord : [domaine, lecture, écriture]. Si Bitfinex ne les donne pas, la lecture continue.

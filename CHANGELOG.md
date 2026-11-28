@@ -3,6 +3,19 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.60.1
+
+Crypto : un compte Bitfinex se relie aussi avec une clé qui a déjà servi ailleurs. Aucune migration, aucun réglage
+nouveau.
+
+- **Correctif** : relier un compte Bitfinex échouait sur « Lecture impossible pour le moment (Bitfinex : nonce:
+  small). Réessaie dans quelques minutes. » dès que la clé avait déjà servi à un autre programme — et réessayer n'y
+  changeait rien. Bitfinex veut, pour une même clé, un numéro d'ordre toujours plus grand ; ses propres bibliothèques
+  le comptent en microsecondes, Pécule le comptait en millisecondes, et arrivait donc toujours trop petit. Il le
+  compte désormais comme elles.
+- Si Bitfinex refuse encore le numéro d'ordre — un autre programme se sert de la clé et compte plus loin que
+  l'heure —, Pécule le dit en clair et demande une clé pour lui seul, au lieu de proposer d'attendre.
+
 ## 1.60.0
 
 IA : Mistral et Google Gemini rejoignent les fournisseurs. Aucune migration, aucun réglage nouveau : rien ne change

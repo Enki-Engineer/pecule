@@ -4015,7 +4015,6 @@ export const es: Dict = {
   "Là où Ollama écoute. En http, seulement sur la machine ou le réseau local.": "Donde escucha Ollama. En http, solo en la máquina o en la red local.",
   "Aucune, le plus souvent": "Ninguna, casi siempre",
   "Compatible OpenAI": "Compatible con OpenAI",
-  "LM Studio, Mistral, Groq, vLLM… : tout service qui parle l'API « Chat Completions »": "LM Studio, Mistral, Groq, vLLM…: cualquier servicio que hable la API «Chat Completions»",
   "Adresse de base, « /v1 » compris, sans « /chat/completions ». En http, seulement sur la machine ou le réseau local.": "Dirección base, con «/v1» incluido, sin «/chat/completions». En http, solo en la máquina o en la red local.",
   "La demande ne tient pas dans la fenêtre de contexte réglée pour Ollama ({n} jetons) : augmente-la dans Réglages → Comptes et connexions → Intelligence artificielle, ou pose une question plus courte.": "La petición no cabe en la ventana de contexto ajustada para Ollama ({n} tokens): auméntala en Ajustes → Cuentas y conexiones → Inteligencia artificial, o haz una pregunta más corta.",
   "Le modèle « {modele} » ne sait pas appeler d'outils : l'assistant en a besoin pour lire tes comptes. Choisis un modèle qui porte la mention « outils ».": "El modelo «{modele}» no sabe llamar a herramientas: el asistente las necesita para leer tus cuentas. Elige un modelo que lleve la mención «herramientas».",
@@ -4052,4 +4051,7 @@ export const es: Dict = {
   "La monnaie revenue des plateformes vers ta banque : la somme des retraits notés au journal.": "El dinero que ha vuelto de las plataformas a tu banco: la suma de las retiradas anotadas en el registro.",
   "La somme des frais notés sur les mouvements. Des frais écrits seulement dans une note n'y comptent pas.": "La suma de los gastos anotados en las operaciones. Los gastos escritos solo en una nota no cuentan.",
   "{n} mouvement": ["{n} operación", "{n} operaciones"],
+  "Les modèles de Mistral, facturés par Mistral": "Los modelos de Mistral, facturados por Mistral",
+  "Les modèles Gemini, facturés par Google": "Los modelos Gemini, facturados por Google",
+  "LM Studio, Groq, vLLM… : tout service qui parle l'API « Chat Completions »": "LM Studio, Groq, vLLM…: cualquier servicio que hable la API «Chat Completions»",
 };

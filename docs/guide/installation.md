@@ -262,8 +262,9 @@ Tant que le foyer n'a aucun compte, l'accueil affiche aussi « Bien démarrer »
   compte peut être tenu dans une autre devise que celle du foyer : ses montants sont convertis au cours de référence
   de la Banque centrale européenne et gardent leur valeur d'origine ;
 - **brancher l'assistant** (Réglages → Comptes et connexions → Intelligence artificielle), facultatif : Claude
-  (Microsoft Foundry, API d'Anthropic, passerelle compatible), OpenAI, OpenRouter, des modèles ouverts servis par
-  Ollama, ou tout service compatible OpenAI — voir [Le fournisseur d'IA](#le-fournisseur-dia) ;
+  (Microsoft Foundry, API d'Anthropic, passerelle compatible), OpenAI, OpenRouter, Mistral, Google Gemini, des
+  modèles ouverts servis par Ollama, ou tout service compatible OpenAI — voir
+  [Le fournisseur d'IA](#le-fournisseur-dia) ;
 - **importer vos documents** (Documents → Coffre, zone de dépôt) : voir [`importer-des-documents.md`](importer-des-documents.md).
 
 Les autres membres du foyer s'ajoutent dans Réglages → Compte et sécurité : chacun reçoit un lien d'inscription,
@@ -394,8 +395,9 @@ clé se saisissent à l'écran, la clé est gardée chiffrée, et un fournisseur
 | Microsoft Foundry, API Claude d'Anthropic, passerelle compatible | une clé, et l'adresse ou la ressource s'il y a lieu |
 | OpenAI | une clé |
 | OpenRouter | une clé, et le modèle choisi dans son catalogue |
+| Mistral, Google Gemini | une clé |
 | Ollama | son adresse, et un modèle installé — pas de clé |
-| Compatible OpenAI (LM Studio, Mistral, Groq, vLLM…) | son adresse de base (« /v1 » compris), un modèle, une clé s'il en faut une |
+| Compatible OpenAI (LM Studio, Groq, vLLM…) | son adresse de base (« /v1 » compris), un modèle, une clé s'il en faut une |
 
 Pécule a été mis au point avec Claude. Avec un autre modèle, l'assistant demande qu'il sache appeler des outils, et
 la lecture d'une photo ou d'un scan qu'il lise les images : l'essai du fournisseur le signale.
@@ -427,5 +429,5 @@ chaque appel : les consignes et les outils de l'assistant prennent à eux seuls 
 qu'Ollama accorde de lui-même sur une machine modeste. Une fenêtre plus grande demande plus de mémoire. Une demande
 qui n'y tient pas est refusée avec un message, jamais raccourcie en silence.
 
-Ollama et les services compatibles reçoivent un PDF par son texte : un PDF scanné, sans texte, ne peut pas leur être
-lu — déposez-le en photo, avec un modèle qui lit les images.
+Mistral, Gemini, Ollama et les services compatibles reçoivent un PDF par son texte : un PDF scanné, sans texte, ne
+peut pas leur être lu — déposez-le en photo, avec un modèle qui lit les images.

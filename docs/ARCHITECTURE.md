@@ -211,8 +211,8 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
 ## L'IA
 
 Facultative, et toujours avec le fournisseur du foyer (`src/lib/ai-providers.ts`, réglages chiffrés en base) : Claude
-— par Microsoft Foundry, l'API d'Anthropic ou une passerelle —, OpenAI, OpenRouter, un Ollama de la machine ou du
-réseau, ou un service compatible OpenAI. Tout Pécule écrit ses demandes au format de l'API Messages de Claude ; pour
+— par Microsoft Foundry, l'API d'Anthropic ou une passerelle —, OpenAI, OpenRouter, Mistral, Google Gemini, un Ollama
+de la machine ou du réseau, ou un service compatible OpenAI. Tout Pécule écrit ses demandes au format de l'API Messages de Claude ; pour
 un fournisseur qui parle une autre API, `src/server/ai-wires.ts` se présente comme le client de Claude et traduit dans
 les deux sens (`src/lib/ai-wire*.ts` : Chat Completions, API Responses d'OpenAI, API d'Ollama), toujours en flux.
 Ce qu'un fournisseur demande de lui rendre au tour suivant — son raisonnement chiffré, entre un appel d'outil et son

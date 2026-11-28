@@ -115,7 +115,7 @@ function kitOf(c: AiConnector, at?: WireTarget): Kit {
       notice: (message, k) => (ollamaNoTools(message) ? new AiNotice(NO_TOOLS, { modele: k.model }) : ollamaTooLong(message) ? new AiNotice(TOO_LONG, { n: k.context ?? 0 }) : null),
     };
   }
-  const dialect = c.provider === "openrouter" ? "openrouter" : "generic";
+  const dialect = c.provider === "openrouter" || c.provider === "mistral" || c.provider === "gemini" ? c.provider : "generic";
   return {
     url: `${base}/chat/completions`,
     headers,
@@ -161,6 +161,10 @@ function errorMessage(body: string): string {
   } catch {
     return "";
   }
+  // Gemini rend son erreur dans une liste.
+  if (Array.isArray(v)) v = v[0];
+  /** Un détail rendu en objet (Mistral : la liste des champs refusés) est gardé écrit, pour qu'on sache lequel. */
+  const written = (x: unknown) => (typeof x === "string" ? x : x && typeof x === "object" ? JSON.stringify(x) : "").slice(0, 700);
   const o = v as { error?: unknown; message?: unknown; detail?: unknown } | null;
   const e = o?.error;
   if (typeof e === "string") return e;
@@ -170,9 +174,7 @@ function errorMessage(body: string): string {
     const raw = typeof x.metadata?.raw === "string" ? x.metadata.raw : "";
     return [typeof x.message === "string" ? x.message : "", raw].filter(Boolean).join(" — ").slice(0, 700) || JSON.stringify(e).slice(0, 500);
   }
-  if (typeof o?.message === "string") return o.message.slice(0, 700);
-  if (typeof o?.detail === "string") return o.detail.slice(0, 700);
-  return "";
+  return written(o?.message) || written(o?.detail);
 }
 
 const apiError = (status: number, message: string) => Anthropic.APIError.generate(status, { message }, message, new Headers());
@@ -297,7 +299,19 @@ export function wireClient(c: AiConnector, timing: WireTiming = timingOf(c), at?
 /* ---------- Modèles d'un service ---------- */
 
 type Listed = { models?: { name?: string; size?: number; capabilities?: string[]; details?: { parameter_size?: string } }[]; data?: OpenListed[] };
-type OpenListed = { id?: string; name?: string; context_length?: number; architecture?: { input_modalities?: string[] } | null; supported_parameters?: string[]; pricing?: { prompt?: string; completion?: string } | null };
+type OpenListed = {
+  id?: string;
+  name?: string;
+  context_length?: number;
+  architecture?: { input_modalities?: string[] } | null;
+  supported_parameters?: string[];
+  pricing?: { prompt?: string; completion?: string } | null;
+  /** Mistral : ce que sait faire le modèle, et sa fenêtre de contexte. */
+  capabilities?: { completion_chat?: boolean; function_calling?: boolean; vision?: boolean } | null;
+  max_context_length?: number;
+};
+/** Modèles d'un catalogue qui ne servent pas à converser : indexation, images, voix, modération. */
+const NOT_CHAT = /embed|imagen|veo|tts|speech|transcri|whisper|moderation|ocr|image-|-image|aqa|live|voxtral/i;
 
 const perMillion = (v: unknown): number | null => {
   const n = typeof v === "string" || typeof v === "number" ? Number(v) : NaN;
@@ -309,16 +323,16 @@ const perMillion = (v: unknown): number | null => {
  * dans un Ollama, le catalogue d'OpenRouter, la liste d'un service compatible. Vide pour un fournisseur qui n'en
  * donne pas. `timeoutMs` : on n'attend pas une liste comme une réponse.
  */
-export async function listModels(c: AiConnector, timeoutMs = 15_000): Promise<AiModelChoice[]> {
+export async function listModels(c: AiConnector, timeoutMs = 15_000, at?: WireTarget): Promise<AiModelChoice[]> {
   const spec = AI_PROVIDER_SPEC[c.provider];
-  const base = connectorBase(c);
+  const base = at?.base ?? connectorBase(c);
   if (!spec.lists || !base) return [];
   const ollama = spec.wire === "ollama";
   let listed: Listed;
   try {
     listed = ((await jsonOnce(`${base}${ollama ? "/api/tags" : "/models"}`, {
       headers: c.key ? { Authorization: `Bearer ${c.key}` } : {},
-      rule: spec.address === "locale" ? "locale" : "publique",
+      rule: at?.rule ?? (spec.address === "locale" ? "locale" : "publique"),
       firstByteMs: timeoutMs,
       idleMs: timeoutMs,
       signal: AbortSignal.timeout(timeoutMs * 2),
@@ -337,18 +351,28 @@ export async function listModels(c: AiConnector, timeoutMs = 15_000): Promise<Ai
       .filter((m) => !/embed/i.test(m.id))
       .sort((a, b) => a.id.localeCompare(b.id));
   }
+  // Mistral et Gemini donnent tout leur catalogue : seuls les modèles qui conversent sont proposés.
+  const named = c.provider === "mistral" || c.provider === "gemini";
+  const seen = new Set<string>();
   return (Array.isArray(listed.data) ? listed.data : [])
     .filter((m) => typeof m.id === "string" && m.id)
+    // Gemini nomme ses modèles « models/… » dans sa liste, et sans ce début dans ses demandes.
+    .map((m) => ({ ...m, id: c.provider === "gemini" ? m.id!.replace(/^models\//, "") : m.id! }))
+    .filter((m) => !named || (m.capabilities?.completion_chat !== false && !NOT_CHAT.test(m.id)))
+    .filter((m) => !seen.has(m.id) && seen.add(m.id))
     .slice(0, 1000)
     .map((m) => {
       const input = perMillion(m.pricing?.prompt);
       const output = perMillion(m.pricing?.completion);
+      const context = typeof m.context_length === "number" ? m.context_length : typeof m.max_context_length === "number" ? m.max_context_length : null;
+      const tools = Array.isArray(m.supported_parameters) ? m.supported_parameters.includes("tools") : typeof m.capabilities?.function_calling === "boolean" ? m.capabilities.function_calling : null;
+      const vision = Array.isArray(m.architecture?.input_modalities) ? m.architecture.input_modalities.includes("image") : typeof m.capabilities?.vision === "boolean" ? m.capabilities.vision : null;
       return {
-        id: m.id!,
+        id: m.id,
         ...(typeof m.name === "string" && m.name !== m.id ? { name: m.name } : {}),
-        ...(Array.isArray(m.supported_parameters) ? { tools: m.supported_parameters.includes("tools") } : {}),
-        ...(Array.isArray(m.architecture?.input_modalities) ? { vision: m.architecture.input_modalities.includes("image") } : {}),
-        ...(typeof m.context_length === "number" ? { context: m.context_length } : {}),
+        ...(tools !== null ? { tools } : {}),
+        ...(vision !== null ? { vision } : {}),
+        ...(context !== null ? { context } : {}),
         ...(input !== null && output !== null ? { price: { input, output } } : {}),
       };
     });

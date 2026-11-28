@@ -176,6 +176,66 @@ describe("OpenRouter", () => {
   });
 });
 
+describe("Mistral et Gemini", () => {
+  it("Mistral : un effort que le modèle ne prend pas est retiré d'après le détail du refus, et la clé refusée se dit", async () => {
+    const f = await fake((req) =>
+      "reasoning_effort" in req.body
+        ? { status: 422, body: JSON.stringify({ object: "error", message: { detail: [{ type: "enum", loc: ["body", "reasoning_effort"], msg: "Input should be 'none' or 'high'" }] } }) }
+        : sse([{ choices: [{ delta: { content: "ok" }, finish_reason: "stop" }], usage: { prompt_tokens: 9, completion_tokens: 1 } }]),
+    );
+    const reply = await client("mistral", f.base, "mistral-essai").ai.messages.create({ ...ASK, model: "mistral-essai", output_config: { effort: "low" } } as never);
+    expect(reply).toMatchObject({ content: [{ type: "text", text: "ok" }], usage: { input_tokens: 9, output_tokens: 1, label: "mistral-essai" } });
+    expect(f.seen.map((s) => s.body.reasoning_effort)).toEqual(["low", undefined]);
+    expect(f.seen[0].body).not.toHaveProperty("stream_options");
+    const refused = await fake(() => ({ status: 401, body: JSON.stringify({ detail: "Invalid API Key" }) }));
+    const e = await client("mistral", refused.base).ai.messages.create(ASK).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(Anthropic.AuthenticationError);
+    expect((e as Error).message).toContain("Invalid API Key");
+  });
+  it("Mistral : ne propose que les modèles qui conversent, avec ce qu'ils savent faire", async () => {
+    const f = await fake(() => ({
+      body: JSON.stringify({
+        object: "list",
+        data: [
+          { id: "mistral-essai-grand", capabilities: { completion_chat: true, function_calling: true, vision: true }, max_context_length: 256000 },
+          { id: "mistral-essai-petit", capabilities: { completion_chat: true, function_calling: true, vision: false }, max_context_length: 131072 },
+          { id: "mistral-embed", capabilities: { completion_chat: false, function_calling: false, vision: false } },
+          { id: "mistral-ocr-latest", capabilities: { completion_chat: false } },
+          { id: "mistral-essai-grand", capabilities: { completion_chat: true, function_calling: true, vision: true } },
+        ],
+      }),
+    }));
+    expect(await listModels(client("mistral", f.base).c, 2000, { base: f.base, rule: "locale" })).toEqual([
+      { id: "mistral-essai-grand", tools: true, vision: true, context: 256000 },
+      { id: "mistral-essai-petit", tools: true, vision: false, context: 131072 },
+    ]);
+    expect(f.seen[0].url).toBe("/models");
+    expect(f.seen[0].headers.authorization).toBe("Bearer cle-essai");
+  });
+  it("Gemini : les modèles de sa liste perdent leur début « models/ », et seuls ceux qui conversent sont proposés", async () => {
+    const f = await fake(() => ({ body: JSON.stringify({ object: "list", data: [{ id: "models/gemini-essai-rapide", object: "model" }, { id: "models/gemini-embedding-essai" }, { id: "models/gemini-essai-flash-image" }, { id: "models/gemini-essai-live" }] }) }));
+    expect(await listModels(client("gemini", f.base).c, 2000, { base: f.base, rule: "locale" })).toEqual([{ id: "gemini-essai-rapide" }]);
+  });
+  it("Gemini : une mauvaise clé, rendue comme une mauvaise demande dans une liste, garde son message", async () => {
+    const f = await fake(() => ({ status: 400, body: JSON.stringify([{ error: { code: 400, message: "Please pass a valid API key", status: "INVALID_ARGUMENT" } }]) }));
+    const e = await client("gemini", f.base, "gemini-essai").ai.messages.create({ ...ASK, model: "gemini-essai" }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(Anthropic.BadRequestError);
+    expect((e as Error).message).toContain("Please pass a valid API key");
+    expect(f.seen[0].body).toMatchObject({ stream_options: { include_usage: true } });
+  });
+  it("Gemini : la signature d'un appel d'outil fait l'aller et retour", async () => {
+    const call = { id: "function-call-1", type: "function", function: { name: "get_overview", arguments: "{}" }, extra_content: { google: { thought_signature: "<Signature A>" } } };
+    const f = await fake((_req, n) => (n === 1 ? sse([{ choices: [{ delta: { tool_calls: [call] }, finish_reason: "tool_calls" }] }]) : sse([{ choices: [{ delta: { content: "Voilà." }, finish_reason: "stop" }] }])));
+    const { ai } = client("gemini", f.base, "gemini-essai");
+    const tools = [{ name: "get_overview", description: "Vue d'ensemble", input_schema: { type: "object" as const, properties: {} } }];
+    const first = await ai.messages.create({ ...ASK, model: "gemini-essai", tools });
+    expect(first.stop_reason).toBe("tool_use");
+    await ai.messages.create({ ...ASK, model: "gemini-essai", tools, messages: [...ASK.messages, { role: "assistant", content: first.content as never }, { role: "user", content: [{ type: "tool_result", tool_use_id: "function-call-1", content: "{}" }] }] });
+    const replayed = (f.seen[1].body.messages as { role: string; tool_calls?: unknown[] }[]).find((m) => m.role === "assistant");
+    expect(replayed?.tool_calls).toEqual([call]);
+  });
+});
+
 describe("OpenAI (API Responses)", () => {
   it("parle l'API Responses et rend l'appel d'outil au format de Claude", async () => {
     const call = { type: "function_call", id: "fc_1", call_id: "call_7", name: "get_overview", arguments: '{"mois":"2026-10"}' };

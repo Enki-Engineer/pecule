@@ -200,7 +200,7 @@ export const assistant: ManualTheme = {
         {
           steps: [
             tk("Ouvre [[Réglages]] → [[Comptes et connexions]], bloc [[Intelligence artificielle]]."),
-            tk("Choisis le fournisseur. Pour Claude : Microsoft Foundry, l'API Claude d'Anthropic, ou une passerelle compatible. Sous [[Autres modèles]] : OpenAI, OpenRouter, Ollama, ou tout service compatible OpenAI."),
+            tk("Choisis le fournisseur. Pour Claude : Microsoft Foundry, l'API Claude d'Anthropic, ou une passerelle compatible. Sous [[Autres modèles]] : OpenAI, OpenRouter, Mistral, Google Gemini, Ollama, ou tout service compatible OpenAI."),
             tk("Saisis ce qu'il demande : l'adresse ou la ressource s'il y a lieu, la clé d'accès, le modèle. [[Voir les modèles du service]] propose ceux qu'il a, avec ce que chacun sait faire."),
             tk("Touche [[Tester]], puis [[Enregistrer]] et [[Utiliser ce fournisseur]]."),
           ],
@@ -217,17 +217,18 @@ export const assistant: ManualTheme = {
           list: [
             tk("**OpenAI** : une clé, et le modèle de ton choix."),
             tk("**OpenRouter** : une seule clé pour des centaines de modèles, de tous les éditeurs. Écris quelques lettres dans le champ du modèle pour trouver le tien. Tes données passent par OpenRouter, puis par l'hébergeur du modèle : ce qu'ils peuvent en garder se règle dans ton compte OpenRouter."),
+            tk("**Mistral** et **Google Gemini** : une clé chacun ; [[Voir les modèles du service]] propose ensuite leurs modèles. Pécule relève le tarif des modèles de Gemini ; celui d'un modèle de Mistral se saisit dans [[Coût de l'IA]], sans quoi son coût n'est qu'estimé."),
             tk("**Ollama** : des modèles ouverts qui tournent sur ta machine ou ton réseau. Rien ne part chez un fournisseur, et rien n'est facturé à l'appel. La qualité et la vitesse dépendent du modèle et de la machine."),
-            tk("**Compatible OpenAI** : LM Studio, Mistral, Groq, vLLM et les autres services qui parlent la même API. Donne leur adresse de base, « /v1 » compris."),
+            tk("**Compatible OpenAI** : LM Studio, Groq, vLLM et les autres services qui parlent la même API. Donne leur adresse de base, « /v1 » compris."),
           ],
         },
         tk("**Avec Ollama.** L'adresse est celle où Ollama écoute : http://localhost:11434 quand il est installé sur la même machine que Pécule. Si Pécule tourne dans Docker, « localhost » ne désigne que lui : l'écran donne l'adresse à écrire, et Ollama doit accepter les connexions qui ne viennent pas de sa propre machine (sa variable OLLAMA_HOST). En http, Pécule n'accepte qu'une adresse de la machine ou du réseau local."),
         tk("[[Fenêtre de contexte (jetons)]] est ce que le modèle lit d'un coup. Les consignes et les outils de l'assistant en prennent à eux seuls près de 27 000 jetons : garde la valeur proposée, ou augmente-la si la machine a de la mémoire. Une demande qui ne tient pas dans la fenêtre est refusée avec un message, jamais raccourcie en silence."),
-        tk("Ollama et les services compatibles reçoivent un PDF par son texte. Un PDF scanné, sans texte, ne peut donc pas leur être lu : dépose-le en photo, avec un modèle qui lit les images."),
+        tk("Mistral, Gemini, Ollama et les services compatibles reçoivent un PDF par son texte. Un PDF scanné, sans texte, ne peut donc pas leur être lu : dépose-le en photo, avec un modèle qui lit les images."),
         { note: tk("Ce réglage ne se fait qu'à l'écran : l'assistant ne peut pas le changer. Indisponible en mode démo. Le mode vocal, lui, passe toujours par une ressource Microsoft Foundry.") },
       ],
       links: [{ to: "/reglages/connexions?c=ia", label: ["Réglages", "Comptes et connexions"] }],
-      words: tk("clé api anthropic claude foundry azure openai gpt openrouter ollama local lm studio mistral groq fournisseur modèle contexte configurer l'ia activer l'assistant"),
+      words: tk("clé api anthropic claude foundry azure openai gpt openrouter mistral google gemini ollama local lm studio groq fournisseur modèle contexte configurer l'ia activer l'assistant"),
     },
     {
       id: "assistant-cout",

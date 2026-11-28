@@ -75,7 +75,7 @@ describe("adresse d'un serveur de modèles", () => {
     for (const h of ["api.exemple.com", "ollama.com", "8.8.8.8", "169.254.169.254", "192.0.78.24", "2606:4700::1111"]) expect(isLocalHost(h), h).toBe(false);
   });
   it("OpenAI, OpenRouter et l'API Claude n'ont pas d'adresse à saisir : la leur est écrite ici", () => {
-    for (const p of ["openai", "openrouter", "anthropic"] as const) {
+    for (const p of ["openai", "openrouter", "mistral", "gemini", "anthropic"] as const) {
       expect(normalizeAiUrl(p, "https://ailleurs.exemple.com"), p).toBeNull();
       expect(AI_PROVIDER_INFO[p].url, p).toBeNull();
       expect(AI_PROVIDER_SPEC[p].baseUrl, p).toMatch(/^https:\/\//);
@@ -142,6 +142,17 @@ describe("configuration effective", () => {
     expect(c.connectors.openai).toMatchObject({ model: "gpt-6.2-sol", url: null, ready: true, context: null });
     expect(c.connectors.openrouter).toMatchObject({ model: "", ready: false });
     expect(resolveAiConfig({ connectors: { openrouter: { key: "ok:sk-or-x", model: "editeur/modele" } } }, host, open).connectors.openrouter.ready).toBe(true);
+  });
+
+  it("Mistral et Gemini partent avec un modèle, et répondent dès qu'ils ont une clé", () => {
+    const c = resolveAiConfig({ connectors: { mistral: { key: "ok:cle" }, gemini: { key: "ok:AIza-x" } } }, host, open);
+    expect(c.connectors.mistral).toMatchObject({ model: "mistral-medium-3-5", url: null, ready: true });
+    expect(c.connectors.gemini).toMatchObject({ model: "gemini-4-hydrogen", url: null, ready: true });
+    expect(resolveAiConfig({}, host, open).connectors.mistral.ready).toBe(false);
+    expect(connectorBase({ provider: "gemini", url: null })).toBe("https://generativelanguage.googleapis.com/v1beta/openai");
+    // Le catalogue d'OpenRouter se lit sans clé ; les leurs, non.
+    expect(AI_PROVIDER_SPEC.openrouter.openList).toBe(true);
+    expect(AI_PROVIDER_SPEC.mistral.openList).toBeUndefined();
   });
 
   it("Ollama et un service compatible répondent sans clé, dès qu'ils ont une adresse et un modèle", () => {

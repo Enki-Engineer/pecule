@@ -4015,7 +4015,6 @@ export const en: Dict = {
   "Là où Ollama écoute. En http, seulement sur la machine ou le réseau local.": "Where Ollama listens. Over http, only on the machine or the local network.",
   "Aucune, le plus souvent": "None, most of the time",
   "Compatible OpenAI": "OpenAI-compatible",
-  "LM Studio, Mistral, Groq, vLLM… : tout service qui parle l'API « Chat Completions »": "LM Studio, Mistral, Groq, vLLM…: any service that speaks the “Chat Completions” API",
   "Adresse de base, « /v1 » compris, sans « /chat/completions ». En http, seulement sur la machine ou le réseau local.": "Base address, including “/v1”, without “/chat/completions”. Over http, only on the machine or the local network.",
   "La demande ne tient pas dans la fenêtre de contexte réglée pour Ollama ({n} jetons) : augmente-la dans Réglages → Comptes et connexions → Intelligence artificielle, ou pose une question plus courte.": "The request doesn't fit in the context window set for Ollama ({n} tokens): raise it in Settings → Accounts and connections → Artificial intelligence, or ask a shorter question.",
   "Le modèle « {modele} » ne sait pas appeler d'outils : l'assistant en a besoin pour lire tes comptes. Choisis un modèle qui porte la mention « outils ».": "The model “{modele}” can't call tools: the assistant needs them to read your accounts. Choose a model marked “tools”.",
@@ -4052,4 +4051,7 @@ export const en: Dict = {
   "La monnaie revenue des plateformes vers ta banque : la somme des retraits notés au journal.": "Cash returned from the platforms to your bank: the sum of the withdrawals noted in the log.",
   "La somme des frais notés sur les mouvements. Des frais écrits seulement dans une note n'y comptent pas.": "The sum of the fees noted on the entries. Fees written only in a note aren't counted.",
   "{n} mouvement": ["{n} entry", "{n} entries"],
+  "Les modèles de Mistral, facturés par Mistral": "Mistral's models, billed by Mistral",
+  "Les modèles Gemini, facturés par Google": "Gemini models, billed by Google",
+  "LM Studio, Groq, vLLM… : tout service qui parle l'API « Chat Completions »": "LM Studio, Groq, vLLM…: any service that speaks the “Chat Completions” API",
 };

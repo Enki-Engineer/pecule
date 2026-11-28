@@ -6,7 +6,8 @@
  * structurée, lecture de PDF). Un fournisseur dit par `wire` quelle API il parle, lui :
  * - « messages » : l'API Messages elle-même (Claude, où qu'il soit servi) — rien à traduire ;
  * - « responses » : l'API Responses d'OpenAI ;
- * - « chat » : l'API Chat Completions, celle que presque tous les autres services ont reprise ;
+ * - « chat » : l'API Chat Completions, celle que presque tous les autres services ont reprise (OpenRouter, Mistral,
+ *   Gemini, les serveurs locaux), chacun avec ses particularités (`ChatDialect`, `src/lib/ai-wire-chat.ts`) ;
  * - « ollama » : l'API d'Ollama, la seule par laquelle la fenêtre de contexte se règle à chaque demande.
  * Les trois dernières passent par une traduction (`src/lib/ai-wire*.ts`, `src/server/ai-wires.ts`).
  *
@@ -18,7 +19,7 @@
 import { localized, tk } from "./i18n.ts";
 import { isLocalAddress } from "./net.ts";
 
-export const AI_PROVIDERS = ["foundry", "anthropic", "compatible", "openai", "openrouter", "ollama", "openai-compatible"] as const;
+export const AI_PROVIDERS = ["foundry", "anthropic", "compatible", "openai", "openrouter", "mistral", "gemini", "ollama", "openai-compatible"] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 export const isAiProvider = (v: unknown): v is AiProvider => typeof v === "string" && (AI_PROVIDERS as readonly string[]).includes(v);
 
@@ -50,6 +51,8 @@ export type AiProviderSpec = {
   models: string[];
   /** Le service donne la liste de ses modèles : l'écran la propose (`POST /api/ai/models`). */
   lists?: boolean;
+  /** Cette liste se lit sans clé (le catalogue public d'OpenRouter). */
+  openList?: boolean;
   /** La fenêtre de contexte se règle ici (Ollama). */
   context?: boolean;
 };
@@ -60,7 +63,11 @@ export const AI_PROVIDER_SPEC: Record<AiProvider, AiProviderSpec> = {
   compatible: { wire: "messages", family: "claude", address: "publique", defaultModel: DEFAULT_AI_MODEL, models: AI_MODELS },
   // Modèles et modèle de départ : ceux que la documentation d'OpenAI conseille (novembre 2026). Le champ reste libre.
   openai: { wire: "responses", family: "autres", address: "fixe", baseUrl: "https://api.openai.com/v1", defaultModel: "gpt-6.2-sol", models: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6-luna"] },
-  openrouter: { wire: "chat", family: "autres", address: "fixe", baseUrl: "https://openrouter.ai/api/v1", defaultModel: "", models: [], lists: true },
+  openrouter: { wire: "chat", family: "autres", address: "fixe", baseUrl: "https://openrouter.ai/api/v1", defaultModel: "", models: [], lists: true, openList: true },
+  // Modèles de départ : ceux que nomment les documentations de Mistral et de Google (novembre 2026). Le champ reste
+  // libre, et la liste du service, lue avec la clé, propose les autres.
+  mistral: { wire: "chat", family: "autres", address: "fixe", baseUrl: "https://api.mistral.ai/v1", defaultModel: "mistral-medium-3-5", models: ["mistral-medium-3-5", "mistral-large-4-0", "mistral-small-2603"], lists: true },
+  gemini: { wire: "chat", family: "autres", address: "fixe", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", defaultModel: "gemini-4-hydrogen", models: ["gemini-4-hydrogen", "gemini-4-neon", "gemini-3.8-flash"], lists: true },
   ollama: { wire: "ollama", family: "autres", address: "locale", keyOptional: true, defaultModel: "", models: [], lists: true, context: true },
   "openai-compatible": { wire: "chat", family: "autres", address: "locale", keyOptional: true, defaultModel: "", models: [], lists: true },
 };
@@ -146,6 +153,26 @@ export const AI_PROVIDER_INFO: Record<AiProvider, { label: string; hint: string;
     },
     "hint", "modelLabel",
   ),
+  mistral: localized(
+    {
+      label: "Mistral",
+      hint: tk("Les modèles de Mistral, facturés par Mistral"),
+      url: null,
+      keyPlaceholder: tk("Clé d'API"),
+      modelLabel: tk("Modèle"),
+    },
+    "hint", "keyPlaceholder", "modelLabel",
+  ),
+  gemini: localized(
+    {
+      label: "Google Gemini",
+      hint: tk("Les modèles Gemini, facturés par Google"),
+      url: null,
+      keyPlaceholder: "AIza…",
+      modelLabel: tk("Modèle"),
+    },
+    "hint", "modelLabel",
+  ),
   ollama: localized(
     {
       label: "Ollama",
@@ -166,7 +193,7 @@ export const AI_PROVIDER_INFO: Record<AiProvider, { label: string; hint: string;
   "openai-compatible": localized(
     {
       label: tk("Compatible OpenAI"),
-      hint: tk("LM Studio, Mistral, Groq, vLLM… : tout service qui parle l'API « Chat Completions »"),
+      hint: tk("LM Studio, Groq, vLLM… : tout service qui parle l'API « Chat Completions »"),
       url: localized(
         {
           label: tk("Adresse"),

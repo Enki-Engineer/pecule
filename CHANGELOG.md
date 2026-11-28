@@ -3,6 +3,29 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.60.0
+
+IA : Mistral et Google Gemini rejoignent les fournisseurs. Aucune migration, aucun réglage nouveau : rien ne change
+pour une installation qui garde son fournisseur.
+
+- **Mistral et Google Gemini, par leur nom.** Réglages → Comptes et connexions → Intelligence artificielle les
+  propose sous « Autres modèles », à côté d'OpenAI, d'OpenRouter, d'Ollama et de « Compatible OpenAI ». Une clé
+  suffit : chacun part avec un modèle, et « Voir les modèles du service » propose les autres — ceux qui conversent
+  seulement, avec ce qu'ils savent faire quand le service le dit.
+- **Chacun parlé à sa façon.** Mistral reçoit l'effort de réflexion sous son nom à lui, relit sa propre réflexion au
+  tour suivant comme il le demande, et garde ses identifiants d'appels d'outils de neuf caractères, même dans une
+  conversation commencée ailleurs. Gemini retrouve avec chaque appel d'outil la signature de réflexion qu'il exige ;
+  un appel venu d'un autre fournisseur reçoit celle que sa documentation prévoit pour ce cas.
+- **Coût.** Les modèles de Gemini ont leur tarif public. Mistral ne publie pas les siens sous une forme que Pécule
+  puisse relever : le coût d'un de ses modèles est estimé tant que son tarif n'est pas saisi dans Réglages → Coût de
+  l'IA.
+- **PDF.** Comme Ollama et les services compatibles, Mistral et Gemini reçoivent un PDF par son texte : un PDF scanné
+  se dépose en photo.
+- **Ce qui est essayé, et ce qui ne l'est pas.** Aucune clé valide n'était disponible : les deux ont été essayés
+  contre de faux serveurs aux formes de leur documentation, et par une fausse clé que leurs vrais services ont
+  refusée comme attendu. Leur premier usage réel mérite un essai sur quelques documents et une question à
+  l'assistant.
+
 ## 1.59.0
 
 Crypto : le journal des mouvements porte ses totaux, par année, à la manière de l'écran Opérations. Aucune

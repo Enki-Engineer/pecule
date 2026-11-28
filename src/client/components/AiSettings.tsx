@@ -121,7 +121,8 @@ function ConnectorForm({ c, ollamaUrl }: { c: AiConnectorStatus; ollamaUrl?: str
   const [notes, setNotes] = useState<string[]>([]);
   // Modèles du service : lus à l'ouverture d'une fiche déjà réglée, ou à la demande avec ce qui vient d'être saisi.
   const [listed, setListed] = useState<AiModelChoice[] | null>(null);
-  const canList = spec.lists === true && (spec.address === "fixe" || !!c.url);
+  // Un service à adresse fixe ne donne sa liste qu'avec une clé, sauf catalogue public ; un serveur de modèles, dès qu'il a une adresse.
+  const canList = spec.lists === true && (spec.address === "fixe" ? spec.openList === true || c.keySet : !!c.url);
   const saved = useQuery({
     queryKey: ["ai-models", c.id, c.url, c.keySet],
     queryFn: () => api<{ models: AiModelChoice[] }>("/ai/models", { method: "POST", json: { provider: c.id } }),

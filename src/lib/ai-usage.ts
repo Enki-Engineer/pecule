@@ -35,6 +35,16 @@ export const MODEL_PRICES: Record<string, TokenPrice> = {
   "gpt-5.4-mini": { input: 0.75, output: 4.5, cacheRead: 0.075, cacheWrite: 0.75 },
   "gpt-5.4-nano": { input: 0.2, output: 1.25, cacheRead: 0.02, cacheWrite: 0.2 },
   "gpt-5.4": { input: 2.5, output: 15, cacheRead: 0.25, cacheWrite: 2.5 },
+  // Google Gemini, palier payant standard, relevé sur sa page des tarifs le 28/11/2026 (pour Carbon et Argon, le
+  // tarif annoncé à partir du 1er décembre 2026 ; pour les modèles Flash 3.6 et 3.8, celui qui vaut jusqu'au
+  // 31 décembre 2026, doublé ensuite). Le cache est tenu par Gemini lui-même, sans surcoût d'écriture.
+  "gemini-4-carbon": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 4 },
+  "gemini-4-argon": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 4 },
+  "gemini-4-neon": { input: 3, output: 15, cacheRead: 0.15, cacheWrite: 3 },
+  "gemini-4-hydrogen": { input: 1.5, output: 7.5, cacheRead: 0.075, cacheWrite: 1.5 },
+  "gemini-3.8-flash": { input: 0.75, output: 3.75, cacheRead: 0.075, cacheWrite: 0.75 },
+  "gemini-3.6-flash": { input: 0.75, output: 3.75, cacheRead: 0.075, cacheWrite: 0.75 },
+  "gemini-3.5-flash-lite": { input: 0.3, output: 2.5, cacheRead: 0.03, cacheWrite: 0.3 },
 };
 
 /**

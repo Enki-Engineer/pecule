@@ -181,6 +181,8 @@ export function connectorError(c: AiConnector, e: unknown): string {
     return c.url ? tr("Le {quoi} « {modele} » est introuvable à cette adresse (ou l'adresse est incorrecte).", names) : tr("Le {quoi} « {modele} » est introuvable.", names);
   if (e instanceof Anthropic.RateLimitError) return tr("Le fournisseur répond, mais son quota est atteint pour l'instant (429) : réessaie dans une minute.");
   if (e instanceof Anthropic.APIError && e.status === 402) return tr("Le fournisseur répond, mais le compte n'a plus de crédit.");
+  // Gemini refuse une mauvaise clé comme une mauvaise demande (400).
+  if (e instanceof Anthropic.BadRequestError && /valid api key|api key not valid|invalid api key/i.test(e.message)) return tr("Clé refusée par le fournisseur.");
   if (e instanceof Anthropic.BadRequestError) return tr("Demande refusée par le fournisseur : {detail}", { detail: e.message.slice(0, 200) });
   if (e instanceof Anthropic.APIConnectionTimeoutError) return tr("Pas de réponse dans le délai de l'essai.");
   // Une adresse que Pécule refuse de joindre dit pourquoi (http hors du réseau local, nom introuvable).

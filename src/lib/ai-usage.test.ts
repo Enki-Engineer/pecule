@@ -68,7 +68,9 @@ describe("fournisseurs sans tarif à calculer", () => {
     expect(priceOf(usageModel("openai-compatible", "ollama/modele")).source).toBe("estime");
     expect(priceOf(usageModel("compatible", "openrouter/editeur/modele")).source).toBe("estime");
     expect(usageModel("foundry", "claude-opus-5-5")).toBe("claude-opus-5-5");
-    for (const m of AI_PROVIDER_SPEC.openai.models) expect(priceOf(m).source, m).toBe("public");
+    for (const m of [...AI_PROVIDER_SPEC.openai.models, ...AI_PROVIDER_SPEC.gemini.models]) expect(priceOf(m).source, m).toBe("public");
+    // Mistral ne publie pas ses tarifs sous une forme que Pécule puisse relever : ses modèles attendent celui que le foyer saisit.
+    expect(priceOf("mistral-medium-3-5").source).toBe("estime");
     expect(knownModel("gpt-5.4-mini-2026-03-17")).toBe("gpt-5.4-mini");
     expect(knownModel("gpt-6.2-sol")).toBe("gpt-6.2-sol");
     expect(usageCostUsd("gpt-6.2-sol", { input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 1_000_000 })).toBeCloseTo(12.1, 6);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type WireParams, UNREADABLE_ARGS, WireError, buildReply, carried, carrier, emptyUsage, isStrictSchema, jsonText, roughInput, thinkSplitter, toolId, toolInput, unreadableArgs, usageFrom, withoutCarriers } from "./ai-wire.ts";
-import { chatHeal, chatReader, chatRequest } from "./ai-wire-chat.ts";
+import { GEMINI_NO_SIGNATURE, chatHeal, chatReader, chatRequest, mistralId } from "./ai-wire-chat.ts";
 import { ollamaHeal, ollamaNoTools, ollamaReader, ollamaRequest, ollamaTooLong } from "./ai-wire-ollama.ts";
 import { responsesHeal, responsesReader, responsesRequest } from "./ai-wire-responses.ts";
 
@@ -209,11 +209,17 @@ describe("Chat Completions", () => {
     r.push({ choices: [], usage: { prompt_tokens: 500, completion_tokens: 20, cost: 0.00123, prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 400 } } });
     const reply = r.reply();
     expect(reply.usage).toMatchObject({ input_tokens: 100, cache_creation_input_tokens: 400, cost_usd: 0.00123 });
-    expect(carried(reply.content[0] as never, "chat")).toEqual([{ type: "reasoning.text", text: "Il faut le mois.", signature: "sig", format: "anthropic-claude-v1", index: 0 }]);
+    expect(carried(reply.content[0] as never, "chat")).toEqual({ from: "openrouter", details: [{ type: "reasoning.text", text: "Il faut le mois.", signature: "sig", format: "anthropic-claude-v1", index: 0 }] });
     // Au tour suivant, le raisonnement repart tel quel avec l'appel.
     const next = chatRequest({ ...talk, messages: [{ role: "user", content: "Où en est le mois ?" }, { role: "assistant", content: reply.content as never }] }, "openrouter") as { messages: Record<string, unknown>[] };
     expect(next.messages[2].reasoning_details).toEqual([{ type: "reasoning.text", text: "Il faut le mois.", signature: "sig", format: "anthropic-claude-v1", index: 0 }]);
     expect(chatRequest({ ...talk, messages: [{ role: "assistant", content: reply.content as never }] }, "generic").messages).not.toEqual(expect.arrayContaining([expect.objectContaining({ reasoning_details: expect.anything() })]));
+  });
+  it("relit ce qu'OpenRouter gardait avant que les fournisseurs se distinguent : la seule liste de son raisonnement", () => {
+    const old = carrier("chat", [{ type: "reasoning.encrypted", data: "abc", index: 0 }]);
+    const turn = [{ role: "assistant" as const, content: [old, { type: "tool_use" as const, id: "call_1", name: "get_overview", input: {} }] }];
+    expect((chatRequest({ ...talk, messages: turn }, "openrouter") as { messages: Record<string, unknown>[] }).messages[1].reasoning_details).toEqual([{ type: "reasoning.encrypted", data: "abc", index: 0 }]);
+    expect((chatRequest({ ...talk, messages: turn }, "gemini") as { messages: Record<string, unknown>[] }).messages[1]).not.toHaveProperty("reasoning_details");
   });
   it("lève l'erreur annoncée au milieu d'une réponse", () => {
     const r = chatReader("modele-essai", { dialect: "openrouter", json: false });
@@ -223,6 +229,96 @@ describe("Chat Completions", () => {
     } catch (e) {
       expect((e as WireError).status).toBe(429);
     }
+  });
+});
+
+describe("Chat Completions, façon Mistral", () => {
+  it("écrit la demande à sa façon : effort, pas de réglage du décompte, nom de l'outil avec son résultat, identifiants de neuf caractères", () => {
+    const body = chatRequest(talk, "mistral") as { messages: Record<string, unknown>[]; reasoning_effort: unknown; reasoning?: unknown; stream_options?: unknown; cache_control?: unknown };
+    expect(body.reasoning_effort).toBe("medium");
+    expect(body.reasoning).toBeUndefined();
+    expect(body.stream_options).toBeUndefined();
+    expect(body.cache_control).toBeUndefined();
+    const id = mistralId("call_1");
+    expect(id).toMatch(/^[a-zA-Z0-9]{9}$/);
+    expect(body.messages[2]).toEqual({ role: "assistant", content: "Je regarde.", tool_calls: [{ id, type: "function", function: { name: "get_overview", arguments: '{"mois":"2026-10"}' } }] });
+    expect(body.messages[3]).toEqual({ role: "tool", name: "get_overview", tool_call_id: id, content: '{"depenses":2310.4}' });
+    // Un identifiant de Mistral reste le sien ; un autre y est toujours ramené de la même façon, sans se confondre avec son voisin.
+    expect(mistralId("D681PevKs")).toBe("D681PevKs");
+    expect(mistralId("toolu_01AbCdEfGhIjKlMnOp")).toBe(mistralId("toolu_01AbCdEfGhIjKlMnOp"));
+    expect(mistralId("call_1")).not.toBe(mistralId("call_2"));
+    expect(mistralId("")).toMatch(/^[a-zA-Z0-9]{9}$/);
+  });
+  it("retire l'effort qu'un modèle ne prend pas, d'après le détail du refus", () => {
+    const sent = chatRequest(talk, "mistral");
+    expect(chatHeal('[{"type":"enum","loc":["body","reasoning_effort"],"msg":"Input should be \'none\' or \'high\'"}]', sent)).toBe("reasoning");
+    expect(chatRequest(talk, "mistral", new Set(["reasoning"] as const))).not.toHaveProperty("reasoning_effort");
+    expect(chatHeal("Invalid model: modele-absent", sent)).toBeNull();
+  });
+  it("lit sa réflexion, rendue dans le contenu, et la lui redonne au tour suivant", () => {
+    const r = chatReader("mistral-essai", { dialect: "mistral", json: false });
+    const events = [
+      { id: "cmpl-1", choices: [{ delta: { role: "assistant", content: [{ type: "thinking", thinking: [{ type: "text", text: "Il faut " }] }] } }] },
+      { choices: [{ delta: { content: [{ type: "thinking", thinking: [{ type: "text", text: "le mois." }] }] } }] },
+      { choices: [{ delta: { content: [{ type: "thinking", thinking: [] }, { type: "text", text: "En " }] } }] },
+      { choices: [{ delta: { content: "octobre, 2 310,40 €." } }] },
+      { choices: [{ delta: { content: "" }, finish_reason: "stop" }], usage: { prompt_tokens: 300, completion_tokens: 60 } },
+    ].flatMap((e) => r.push(e));
+    expect(events).toEqual([{ thinking: "Il faut " }, { thinking: "le mois." }, { text: "En " }, { text: "octobre, 2 310,40 €." }]);
+    const reply = r.reply();
+    expect(reply).toMatchObject({ stop_reason: "end_turn", usage: { input_tokens: 300, output_tokens: 60 } });
+    expect(carried(reply.content[0] as never, "chat")).toEqual({ from: "mistral", think: "Il faut le mois." });
+    expect(reply.content[1]).toEqual({ type: "text", text: "En octobre, 2 310,40 €.", citations: null });
+    const next = chatRequest({ ...talk, messages: [{ role: "user", content: "Et en octobre ?" }, { role: "assistant", content: reply.content as never }] }, "mistral") as { messages: Record<string, unknown>[] };
+    expect(next.messages[2].content).toEqual([
+      { type: "thinking", thinking: [{ type: "text", text: "Il faut le mois." }] },
+      { type: "text", text: "En octobre, 2 310,40 €." },
+    ]);
+    // Un autre fournisseur ne reçoit pas cette réflexion : le texte seul.
+    expect((chatRequest({ ...talk, messages: [{ role: "assistant", content: reply.content as never }] }, "generic") as { messages: Record<string, unknown>[] }).messages[1].content).toBe("En octobre, 2 310,40 €.");
+    // Une réponse rendue d'un bloc a la même forme.
+    const whole = chatReader("mistral-essai", { dialect: "mistral", json: false });
+    whole.push({ choices: [{ message: { role: "assistant", content: [{ type: "thinking", thinking: [{ type: "text", text: "…" }] }, { type: "text", text: "Bonjour Alex" }] }, finish_reason: "stop" }] });
+    expect(whole.reply().content.at(-1)).toMatchObject({ type: "text", text: "Bonjour Alex" });
+  });
+});
+
+describe("Chat Completions, façon Gemini", () => {
+  it("écrit la demande à sa façon : effort et décompte demandés", () => {
+    const body = chatRequest(reading, "gemini") as { reasoning_effort: unknown; stream_options: unknown; response_format: unknown };
+    expect(body.reasoning_effort).toBe("low");
+    expect(body.stream_options).toEqual({ include_usage: true });
+    expect(body.response_format).toMatchObject({ type: "json_schema" });
+  });
+  it("garde la signature de réflexion de chaque appel d'outil et la rend telle quelle au tour suivant", () => {
+    const r = chatReader("gemini-essai", { dialect: "gemini", json: false });
+    // Gemini rend ses appels d'un bloc, sans rang ; la signature accompagne le premier.
+    r.push({ choices: [{ delta: { role: "assistant", tool_calls: [{ id: "function-call-1", type: "function", function: { name: "get_overview", arguments: '{"mois":"2026-10"}' }, extra_content: { google: { thought_signature: "<Signature A>" } } }] } }] });
+    r.push({ choices: [{ delta: { tool_calls: [{ id: "function-call-2", type: "function", function: { name: "get_overview", arguments: '{"mois":"2026-09"}' } }] }, finish_reason: "tool_calls" }] });
+    r.push({ choices: [], usage: { prompt_tokens: 900, completion_tokens: 40 } });
+    const reply = r.reply();
+    expect(reply.stop_reason).toBe("tool_use");
+    expect(carried(reply.content[0] as never, "chat")).toEqual({ from: "gemini", extra: { "function-call-1": { google: { thought_signature: "<Signature A>" } } } });
+    const next = chatRequest(
+      { ...talk, messages: [{ role: "user", content: "Compare octobre et septembre." }, { role: "assistant", content: reply.content as never }, { role: "user", content: [{ type: "tool_result", tool_use_id: "function-call-1", content: "{}" }, { type: "tool_result", tool_use_id: "function-call-2", content: "{}" }] }] },
+      "gemini",
+    ) as { messages: Record<string, unknown>[] };
+    expect(next.messages[2]).toEqual({
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        { id: "function-call-1", type: "function", function: { name: "get_overview", arguments: '{"mois":"2026-10"}' }, extra_content: { google: { thought_signature: "<Signature A>" } } },
+        { id: "function-call-2", type: "function", function: { name: "get_overview", arguments: '{"mois":"2026-09"}' } },
+      ],
+    });
+    // Les deux résultats suivent les deux appels, sans s'intercaler : Gemini refuse l'autre ordre.
+    expect(next.messages.slice(3).map((m) => m.role)).toEqual(["tool", "tool"]);
+  });
+  it("donne à un appel venu d'un autre fournisseur la signature que Gemini accepte à la place de la sienne", () => {
+    const body = chatRequest(talk, "gemini") as { messages: { tool_calls?: { extra_content?: unknown }[] }[] };
+    expect(body.messages[2].tool_calls?.[0].extra_content).toEqual({ google: { thought_signature: GEMINI_NO_SIGNATURE } });
+    // Les autres fournisseurs ne reçoivent rien de tel.
+    for (const d of ["generic", "mistral", "openrouter"] as const) expect((chatRequest(talk, d) as { messages: { tool_calls?: object[] }[] }).messages[2].tool_calls?.[0]).not.toHaveProperty("extra_content");
   });
 });
 

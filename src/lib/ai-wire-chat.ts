@@ -1,14 +1,20 @@
 /*
- * API « Chat Completions » : celle d'OpenRouter et de presque tous les services qui se disent « compatibles OpenAI »
- * (LM Studio, Mistral, Groq, vLLM, llama.cpp…). Pur : la demande à envoyer, et le lecteur de la réponse en flux.
+ * API « Chat Completions » : celle d'OpenRouter, de Mistral, de Gemini et de presque tous les services qui se disent
+ * « compatibles OpenAI » (LM Studio, Groq, vLLM, llama.cpp…). Pur : la demande à envoyer, et le lecteur de la réponse
+ * en flux.
  *
- * Deux façons de la parler (`dialect`) :
+ * Chacun la parle à sa façon (`dialect`) :
  * - « openrouter » : ce qu'OpenRouter ajoute et documente — un PDF joint tel quel (il le fait lire au modèle, ou le
  *   convertit), l'effort de raisonnement, le raisonnement à lui rendre au tour suivant (`reasoning_details`), les
  *   points de cache de Claude, le coût exact de chaque appel (`usage.cost`) ;
+ * - « mistral » : l'effort se dit `reasoning_effort`, le décompte arrive de lui-même en fin de flux, la réflexion est
+ *   rendue dans le contenu (un morceau « thinking ») et se redonne au tour suivant, le résultat d'un outil porte le
+ *   nom de l'outil, et l'identifiant d'un appel fait neuf lettres ou chiffres ;
+ * - « gemini » : l'effort se dit `reasoning_effort`, et chaque appel d'outil porte une signature de réflexion
+ *   (`extra_content.google.thought_signature`) que Gemini exige de retrouver telle quelle au tour suivant ;
  * - « generic » : le plus petit dénominateur commun. Rien que ce que tout serveur comprend ; un service strict
  *   refuse un champ qu'il ne connaît pas.
- * Ce qu'un service refuse quand même se retire à la volée (`CHAT_HEALS`, appliqué par `src/server/ai-wires.ts`).
+ * Ce qu'un service refuse quand même se retire à la volée (`chatHeal`, appliqué par `src/server/ai-wires.ts`).
  */
 
 import {
@@ -37,7 +43,7 @@ import {
   usageFrom,
 } from "./ai-wire.ts";
 
-export type ChatDialect = "openrouter" | "generic";
+export type ChatDialect = "openrouter" | "mistral" | "gemini" | "generic";
 
 /**
  * Ce qui a été retiré d'une demande parce que le service l'a refusé : le plafond de la réponse (« max »), le décompte
@@ -49,11 +55,51 @@ export type ChatDrop = "max" | "usage" | "reasoning" | "schema" | "format" | "ca
 /** Sortie réservée au moins : un modèle qui raisonne compte sa réflexion dans ce plafond, et rendrait sinon une réponse vide. */
 const MIN_OUTPUT = 16_000;
 
+/**
+ * Signature que Gemini accepte à la place de la sienne, pour un appel d'outil qu'il n'a pas écrit lui-même (une
+ * conversation commencée chez un autre fournisseur) : sa documentation la donne pour cela. Sans elle, il refuse le tour.
+ */
+export const GEMINI_NO_SIGNATURE = "skip_thought_signature_validator";
+
+/**
+ * Ce qu'un tour de l'assistant garde pour son fournisseur (`carrier`) : le raisonnement d'OpenRouter (`details`), ce
+ * qui accompagnait chaque appel d'outil (`extra`, par identifiant : la signature de Gemini), la réflexion de Mistral
+ * (`think`). `from` : qui l'a rendu — il n'est redonné qu'à lui.
+ */
+type Kept = { from: ChatDialect; details?: unknown[]; extra?: Record<string, unknown>; think?: string };
+
+/** Ce que ce bloc gardait pour ce fournisseur ; null s'il n'y a rien pour lui (ou si c'est celui d'un autre). */
+function keptFor(b: WireBlock, dialect: ChatDialect): Kept | null {
+  const k = carried<Kept | unknown[]>(b, "chat");
+  if (!k) return null;
+  // Avant que les fournisseurs se distinguent, seul OpenRouter gardait quelque chose : la liste de son raisonnement.
+  const kept: Kept = Array.isArray(k) ? { from: "openrouter", details: k } : k;
+  return kept.from === dialect ? kept : null;
+}
+
+/**
+ * Identifiant d'appel d'outil au format de Mistral : neuf lettres ou chiffres. Un identifiant venu d'ailleurs (une
+ * conversation commencée chez un autre fournisseur) y est ramené, toujours de la même façon : l'appel et son résultat
+ * gardent le même.
+ */
+export function mistralId(id: string): string {
+  if (/^[a-zA-Z0-9]{9}$/.test(id)) return id;
+  let a = 0x811c9dc5;
+  let b = 0x9e3779b9;
+  for (let i = 0; i < id.length; i++) {
+    a = Math.imul(a ^ id.charCodeAt(i), 0x01000193);
+    b = Math.imul(b + id.charCodeAt(i), 0x85ebca6b) ^ (b >>> 13);
+  }
+  return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`.padEnd(9, "0").slice(0, 9);
+}
+
 type Part = { type: "text"; text: string; cache_control?: unknown } | { type: "image_url"; image_url: { url: string } } | { type: "file"; file: { filename: string; file_data: string } };
+type Chunked = { type: "thinking"; thinking: { type: "text"; text: string }[] } | { type: "text"; text: string };
+type Call = { id: string; type: "function"; function: { name: string; arguments: string }; extra_content?: unknown };
 type ChatMessage =
   | { role: "system" | "user"; content: string | Part[] }
-  | { role: "assistant"; content: string | null; tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[]; reasoning_details?: unknown[] }
-  | { role: "tool"; tool_call_id: string; content: string };
+  | { role: "assistant"; content: string | null | Chunked[]; tool_calls?: Call[]; reasoning_details?: unknown[] }
+  | { role: "tool"; tool_call_id: string; content: string; name?: string };
 
 /** Les parties d'un message du membre ; un seul texte quand il n'y a que du texte (ce que tout serveur comprend). */
 function userContent(blocks: WireBlock[], cache: boolean): string | Part[] | null {
@@ -70,9 +116,14 @@ function userContent(blocks: WireBlock[], cache: boolean): string | Part[] | nul
 /** La demande à envoyer à « …/chat/completions », toujours en flux. */
 export function chatRequest(params: WireParams, dialect: ChatDialect, dropped: ReadonlySet<ChatDrop> = new Set()): Record<string, unknown> {
   const or = dialect === "openrouter";
+  const mistral = dialect === "mistral";
+  const gemini = dialect === "gemini";
   const cache = or && !dropped.has("cache");
   const schema = schemaOf(params);
   const messages: ChatMessage[] = [];
+  const callId = (id: string) => (mistral ? mistralId(id) : id);
+  /** Nom de l'outil de chaque appel : Mistral le demande avec le résultat. */
+  const names = new Map<string, string>();
 
   // Consignes : avec OpenRouter, les blocs gardent leur point de cache (lu par Claude et Gemini, ignoré des autres).
   const system = params.system;
@@ -89,27 +140,44 @@ export function chatRequest(params: WireParams, dialect: ChatDialect, dropped: R
     const blocks = blocksOf(m.content);
     if (m.role === "assistant") {
       const text = blocks.map((b) => (b.type === "text" ? b.text : "")).filter(Boolean).join("\n");
-      const calls = blocks.flatMap((b) => (b.type === "tool_use" ? [{ id: b.id, type: "function" as const, function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } }] : []));
-      const details = or ? blocks.map((b) => carried<unknown[]>(b, "chat")).find((d) => Array.isArray(d)) : null;
+      const kept = blocks.map((b) => keptFor(b, dialect)).find((k) => k !== null) ?? null;
+      const calls: Call[] = [];
+      for (const b of blocks) {
+        if (b.type !== "tool_use") continue;
+        names.set(b.id, b.name);
+        const with_ = kept?.extra?.[b.id];
+        calls.push({ id: callId(b.id), type: "function", function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) }, ...(with_ !== undefined ? { extra_content: with_ } : {}) });
+      }
+      // Gemini refuse un tour dont le premier appel d'outil n'a pas de signature : un appel venu d'ailleurs reçoit celle
+      // que sa documentation prévoit pour ce cas.
+      if (gemini && calls.length && calls[0].extra_content === undefined) calls[0].extra_content = { google: { thought_signature: GEMINI_NO_SIGNATURE } };
       if (!text && !calls.length) continue;
-      messages.push({ role: "assistant", content: text || null, ...(calls.length ? { tool_calls: calls } : {}), ...(details ? { reasoning_details: details } : {}) });
+      // Mistral relit sa réflexion : elle repart devant le texte, sous la forme où il l'avait rendue.
+      const content: string | null | Chunked[] = mistral && kept?.think ? [{ type: "thinking", thinking: [{ type: "text", text: kept.think }] }, ...(text ? [{ type: "text" as const, text }] : [])] : text || null;
+      messages.push({ role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}), ...(or && kept?.details ? { reasoning_details: kept.details } : {}) });
       continue;
     }
     // Les résultats d'outils d'abord, chacun dans son message, puis ce que le membre a écrit ou joint.
-    for (const b of blocks) if (b.type === "tool_result") messages.push({ role: "tool", tool_call_id: b.tool_use_id, content: resultText(b.content) || "(vide)" });
+    for (const b of blocks) {
+      if (b.type === "tool_result") messages.push({ role: "tool", ...(mistral ? { name: names.get(b.tool_use_id) ?? "" } : {}), tool_call_id: callId(b.tool_use_id), content: resultText(b.content) || "(vide)" });
+    }
     const content = userContent(blocks, cache);
     if (content) messages.push({ role: "user", content });
   }
 
   const body: Record<string, unknown> = { model: params.model, messages, stream: true };
   if (!dropped.has("max")) body.max_tokens = Math.max(params.max_tokens, MIN_OUTPUT);
-  if (!or && !dropped.has("usage")) body.stream_options = { include_usage: true };
+  // OpenRouter et Mistral rendent le décompte d'eux-mêmes en fin de flux ; les autres, à la demande.
+  if (!or && !mistral && !dropped.has("usage")) body.stream_options = { include_usage: true };
   if (params.tools?.length) body.tools = params.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description ?? "", parameters: t.input_schema } }));
   if (schema && !dropped.has("format")) {
     body.response_format = dropped.has("schema") ? { type: "json_object" } : { type: "json_schema", json_schema: { name: "reponse", strict: isStrictSchema(schema), schema } };
   }
   const effort = effortOf(params);
-  if (or && effort && !dropped.has("reasoning")) body.reasoning = { effort };
+  if (effort && !dropped.has("reasoning")) {
+    if (or) body.reasoning = { effort };
+    else if (mistral || gemini) body.reasoning_effort = effort;
+  }
   // Cache tenu de lui-même par OpenRouter sur la conversation qui s'allonge, pour les fournisseurs qui le demandent.
   if (cache && params.messages.some((m) => Array.isArray(m.content) && m.content.some((b) => "cache_control" in b && b.cache_control))) body.cache_control = { type: "ephemeral" };
   return body;
@@ -124,6 +192,8 @@ export function chatHeal(message: string, sent: Record<string, unknown>): ChatDr
   // Le refus doit nommer le réglage : un message qui parle seulement de « tokens » ou de « schema » (une demande trop
   // longue, un outil mal décrit) ne fait rien retirer.
   if (sent.stream_options && /stream_options|include_usage/.test(m)) return "usage";
+  // Un modèle qui ne prend pas cet effort (chez Mistral, certains n'en connaissent que deux) garde alors le sien.
+  if (sent.reasoning_effort && /reasoning_effort/.test(m)) return "reasoning";
   if (sent.reasoning && /\breasoning\b/.test(m) && /unsupported|not supported|unknown|unrecognized|extra|invalid|not permitted|unexpected/.test(m)) return "reasoning";
   if (sent.cache_control && /cache_control/.test(m)) return "cache";
   if (sent.response_format && /response_format|json_schema|json_object|structured output/.test(m)) return (sent.response_format as { type?: string }).type === "json_schema" ? "schema" : "format";
@@ -136,7 +206,7 @@ type Delta = {
   reasoning?: unknown;
   reasoning_content?: unknown;
   reasoning_details?: unknown;
-  tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: unknown } }[];
+  tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: unknown }; extra_content?: unknown }[];
 };
 type Chunk = {
   id?: string;
@@ -161,17 +231,24 @@ function mergeDetails(all: Detail[], more: unknown): void {
   }
 }
 
+/** Texte d'un morceau « thinking » de Mistral : une liste de textes, ou un texte. */
+function thinkingText(v: unknown): string {
+  if (typeof v === "string") return v;
+  return Array.isArray(v) ? v.map((x) => (x && typeof x === "object" && typeof (x as { text?: unknown }).text === "string" ? (x as { text: string }).text : "")).join("") : "";
+}
+
 const STOPS: Record<string, WireStop> = { length: "max_tokens", content_filter: "refusal" };
 
 /** Lecteur d'une réponse en flux (un objet par ligne « data: ») ; lit aussi une réponse rendue d'un bloc. */
 export function chatReader(model: string, opts: { dialect: ChatDialect; json: boolean }): WireReader {
   const split = thinkSplitter();
   let text = "";
+  let think = "";
   let id = "";
   let finish = "";
   let seen = false;
   let usage = emptyUsage();
-  const calls: { id: string; name: string; args: string }[] = [];
+  const calls: { id: string; name: string; args: string; extra?: unknown }[] = [];
   const byIndex = new Map<number, number>();
   const details: Detail[] = [];
 
@@ -209,6 +286,18 @@ export function chatReader(model: string, opts: { dialect: ChatDialect; json: bo
             if ("text" in e) text += e.text;
             out.push(e);
           }
+        } else if (Array.isArray(d.content)) {
+          // Mistral : le contenu arrive en morceaux tant que le modèle réfléchit — sa réflexion, puis le début du texte.
+          for (const part of d.content as { type?: string; text?: unknown; thinking?: unknown }[]) {
+            if (part?.type === "thinking") {
+              const t = thinkingText(part.thinking);
+              think += t;
+              if (t) out.push({ thinking: t });
+            } else if (part?.type === "text" && typeof part.text === "string" && part.text) {
+              text += part.text;
+              out.push({ text: part.text });
+            }
+          }
         }
         for (const c of d.tool_calls ?? []) {
           // Un appel arrive en morceaux, rangés par leur rang. Sans rang (un serveur qui rend l'appel d'un bloc), un
@@ -226,6 +315,8 @@ export function chatReader(model: string, opts: { dialect: ChatDialect; json: bo
           const a = c.function?.arguments;
           if (typeof a === "string") call.args += a;
           else if (a && typeof a === "object") call.args = JSON.stringify(a);
+          // Ce qui accompagne l'appel (la signature de réflexion de Gemini) est gardé tel quel.
+          if (c.extra_content !== undefined && c.extra_content !== null) call.extra = c.extra_content;
         }
       }
       if (choice.finish_reason) finish = choice.finish_reason;
@@ -233,15 +324,27 @@ export function chatReader(model: string, opts: { dialect: ChatDialect; json: bo
     },
     reply() {
       for (const e of split.flush()) if ("text" in e) text += e.text;
+      const made = calls.filter((c) => c.name).map((c) => ({ id: toolId(c.id), name: c.name, input: toolInput(c.args), extra: c.extra }));
+      const extra = Object.fromEntries(made.filter((c) => c.extra !== undefined).map((c) => [c.id, c.extra]));
+      const from = opts.dialect;
+      // Ce que le fournisseur relira : le raisonnement et les signatures qui vont avec un appel d'outil (c'est entre
+      // l'appel et son résultat qu'il les demande) ; la réflexion de Mistral, à chaque tour.
+      const kept: Kept | null =
+        from === "openrouter" && made.length && (details.length || Object.keys(extra).length)
+          ? { from, ...(details.length ? { details } : {}), ...(Object.keys(extra).length ? { extra } : {}) }
+          : from === "gemini" && Object.keys(extra).length
+            ? { from, extra }
+            : from === "mistral" && think
+              ? { from, think }
+              : null;
       const parts: ReplyParts = {
         model,
         id,
         text,
-        calls: calls.filter((c) => c.name).map((c) => ({ id: toolId(c.id), name: c.name, input: toolInput(c.args) })),
+        calls: made.map(({ id: callId, name, input }) => ({ id: callId, name, input })),
         stop: STOPS[finish] ?? "end_turn",
         usage,
-        // Le raisonnement n'est rendu au fournisseur qu'entre un appel d'outil et son résultat : c'est là qu'il le demande.
-        keep: opts.dialect === "openrouter" && details.length && calls.some((c) => c.name) ? carrier("chat", details) : null,
+        keep: kept ? carrier("chat", kept) : null,
         json: opts.json,
       };
       return buildReply(parts);

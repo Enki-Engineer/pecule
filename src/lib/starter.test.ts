@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STARTER_CATEGORIES, STARTER_GROUPS, STARTER_NAMES, STARTER_RULES, STARTER_RULES_BEFORE, starterKind } from "./starter.ts";
+import { STARTER_CATEGORIES, STARTER_GROUPS, STARTER_NAMES, STARTER_NAMES_BEFORE, STARTER_POSTES_BEFORE, STARTER_RULES, STARTER_RULES_BEFORE, starterKind } from "./starter.ts";
 
 describe("jeu de départ", () => {
   it("a des codes uniques, dont ceux sur lesquels le code compte", () => {
@@ -44,6 +44,21 @@ describe("jeu de départ", () => {
     for (const [pattern, was] of Object.entries(STARTER_RULES_BEFORE)) {
       expect(byId.get(rules.get(pattern)!)?.added, pattern).toBe(true);
       expect(byId.get(was) && !byId.get(was)!.added, pattern).toBe(true);
+    }
+  });
+  it("garde le nom d'avant de ce qu'il a renommé, traduit lui aussi", () => {
+    const byId = new Map(STARTER_CATEGORIES.map((c) => [c.id, c]));
+    for (const [id, was] of Object.entries(STARTER_NAMES_BEFORE)) {
+      // Une catégorie d'origine, dont le nom a vraiment changé.
+      expect(byId.get(id) && !byId.get(id)!.added, id).toBe(true);
+      expect(byId.get(id)!.name, id).not.toBe(was);
+      expect(STARTER_NAMES[was], was).toBeDefined();
+    }
+    const postes = new Set(STARTER_CATEGORIES.map((c) => c.poste));
+    for (const [now, was] of Object.entries(STARTER_POSTES_BEFORE)) {
+      expect(postes.has(now), now).toBe(true);
+      expect(postes.has(was), was).toBe(false);
+      expect(STARTER_NAMES[was], was).toBeDefined();
     }
   });
   it("ne nomme aucune personne ni aucun lieu", () => {

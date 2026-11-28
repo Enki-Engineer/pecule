@@ -3,6 +3,28 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.58.0
+
+Catégories, suite : des noms plus clairs au départ, proposés aux foyers déjà installés, et le chemin vers les
+catégories proposées depuis la fiche d'une opération. Aucune migration, aucun réglage nouveau.
+
+- **Noms revus.** Le poste « Santé & Prévoyance (adulte) » devient « Santé », « Mutuelle/Assurance vie (adulte) »
+  devient « Mutuelle / Prévoyance », « Péages et recharges » devient « Péages / Recharge électrique » ; trois accents
+  retrouvent leur place (« Ameublement / Équipement », « École / Fournitures (enfant) », le poste « Épargne &
+  Investissements »). Une installation neuve les reçoit ; la démo les porte.
+- **Proposés, jamais imposés.** Un foyer déjà installé garde ses noms. Réglages → Classement → Catégories lui montre
+  les « Noms revus » : « Renommer », ligne par ligne, ne change que le nom — opérations, règles et enveloppes restent
+  en place —, et « Annuler » le défait. Un nom que le foyer a changé lui-même n'est jamais proposé.
+- **« Il manque une catégorie ? »** Au pied de la liste des catégories, dans la fiche d'une opération et dans le
+  tri, un lien mène aux catégories du foyer et à celles que Pécule propose.
+- **Enveloppes d'un poste renommé.** Renommer un poste par l'assistant laissait sur l'ancien nom les enveloppes
+  posées sur lui : elles le suivent maintenant, comme ses catégories.
+
+Pour qui modifie le code : le nom d'avant d'une catégorie ou d'un poste se déclare dans `STARTER_NAMES_BEFORE` et
+`STARTER_POSTES_BEFORE` (`src/lib/starter.ts`) ; `renames` (`src/lib/starter-proposals.ts`, avec ses essais) dit ce
+qui est proposé, `GET /api/categories/proposals` le rend avec les catégories et `POST /api/categories/renames`
+l'applique. `renamePoste` (`src/server/postes.ts`) renomme un poste, catégories et enveloppes comprises.
+
 ## 1.57.0
 
 IA : le fournisseur se choisit vraiment. À côté de Claude, Pécule parle maintenant à OpenAI, à OpenRouter, à des

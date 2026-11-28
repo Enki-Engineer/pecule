@@ -62,11 +62,31 @@ export function Settings() {
   const [links, setLinks] = useState<Record<number, string>>({});
   const [ruleFilter, setRuleFilter] = useState("");
   const [theme, setTheme] = useTheme();
-  // Lien vers une section précise (« /reglages/notifications#solde », depuis le manuel ou l'assistant) : on y défile.
+  // Lien vers une section précise (« /reglages/notifications#solde », depuis le manuel, l'assistant ou une fiche) : on
+  // y défile. Ce qui est au-dessus arrive par morceaux, et un défilement en cours s'arrête quand la page bouge : on y
+  // revient tant que la section n'est pas à sa place, jusqu'au premier geste de la personne.
   const { hash } = useLocation();
   useEffect(() => {
     const target = hash ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
-    if (target) requestAnimationFrame(() => target.scrollIntoView({ behavior: "smooth", block: "start" }));
+    if (!target) return;
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+    };
+    const go = () => {
+      if (!stopped) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    const away = () => Math.abs(target.getBoundingClientRect().top - (parseFloat(getComputedStyle(target).scrollMarginTop) || 0)) > 24;
+    const frame = requestAnimationFrame(go);
+    const timers = [450, 1000, 1700].map((ms) => setTimeout(() => away() && go(), ms));
+    const gestures = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    for (const g of gestures) window.addEventListener(g, stop, { once: true, passive: true });
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(frame);
+      timers.forEach(clearTimeout);
+      for (const g of gestures) window.removeEventListener(g, stop);
+    };
   }, [hash, groupe, desktop]);
 
   const invite = useMutation({

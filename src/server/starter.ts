@@ -1,10 +1,11 @@
 import { ActionError } from "./actions.ts";
 import { saveDataNames } from "./data-i18n.ts";
 import { exec, one, q } from "./db.ts";
+import { renamePoste } from "./postes.ts";
 import { nextCategoryCode } from "../lib/category-codes.ts";
 import { t } from "../lib/i18n.ts";
 import { STARTER_CATEGORIES, STARTER_GROUPS, STARTER_NAMES, STARTER_PRIORITY, STARTER_RULES, STARTER_RULES_BEFORE, starterKind } from "../lib/starter.ts";
-import { followers, insertRank, ownCode, plannedRules, proposals, rulePlan, type KeyState, type Received, type Rule, type RulePlan } from "../lib/starter-proposals.ts";
+import { followers, insertRank, ownCode, plannedRules, proposals, renames, rulePlan, type KeyState, type Received, type Rename, type Rule, type RulePlan } from "../lib/starter-proposals.ts";
 
 /** Ce que le foyer a reçu des catégories ajoutées au jeu de départ (app_kv) : code du jeu → code chez lui. */
 const RECEIVED_KEY = "depart:categories";
@@ -186,4 +187,30 @@ export async function addStarterCategory(starterId: string): Promise<{ id: strin
   };
 
   return { id: code, name: c.name, rules: plan.add.length + plan.move.length + plan.guard.length, moves: moved.reduce((sum, m) => sum + m.ids.length, 0), undo };
+}
+
+/* ---------- Noms revus ---------- */
+
+/** Noms du jeu de départ revus depuis l'installation du foyer, pour ce qu'il porte encore sous son nom d'avant. */
+export async function starterRenames(): Promise<Rename[]> {
+  return renames((await referential()).own);
+}
+
+/**
+ * Applique un nom revu : `category`, le code d'une catégorie ; `poste`, le nouveau nom d'un poste (ses catégories et
+ * ses enveloppes suivent, `renamePoste`). Opérations, règles et classements ne changent pas : ils tiennent au code.
+ */
+export async function applyStarterRename(target: { category?: string; poste?: string }): Promise<{ from: string; to: string; undo: () => Promise<void> }> {
+  const r = (await starterRenames()).find((x) => (x.kind === "categorie" ? x.id === target.category : x.to === target.poste));
+  if (!r) throw new ActionError(404, t("Ce nom n'est plus proposé"));
+  if (r.kind === "categorie") {
+    await exec("UPDATE categories SET name = ? WHERE id = ? AND name = ?", [r.to, r.id, r.from]);
+    return { from: r.from, to: r.to, undo: async () => void (await exec("UPDATE categories SET name = ? WHERE id = ? AND name = ?", [r.from, r.id, r.to])) };
+  }
+  const moved = await renamePoste(r.from, r.to);
+  const undo = async () => {
+    if (moved.categories.length) await exec("UPDATE categories SET poste = ? WHERE id IN (?) AND poste = ?", [r.from, moved.categories, r.to]);
+    if (moved.envelopes.length) await exec("UPDATE envelopes SET ref = ? WHERE id IN (?) AND scope = 'poste' AND ref = ?", [r.from, moved.envelopes, r.to]);
+  };
+  return { from: r.from, to: r.to, undo };
 }

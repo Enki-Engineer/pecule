@@ -26,11 +26,11 @@ export const STARTER_CATEGORIES: StarterCategory[] = [
   { id: "B1-03", poste: "Logement", name: "Électricité / Gaz / Eau" },
   { id: "B1-04", poste: "Logement", name: "Assurance habitation" },
   { id: "B1-05", poste: "Logement", name: "Internet / Téléphonie" },
-  { id: "B1-06", poste: "Logement", name: "Ameublement/Equipement", description: "Meubles, électroménager, décoration" },
+  { id: "B1-06", poste: "Logement", name: "Ameublement / Équipement", description: "Meubles, électroménager, décoration" },
   { id: "B1-07", poste: "Logement", name: "Travaux / Bricolage / Jardin", description: "Travaux, matériaux, outillage, jardinerie", added: true },
   { id: "B2-01", poste: "Transports", name: "Entretien/réparations" },
   { id: "B2-02", poste: "Transports", name: "Assurance auto" },
-  { id: "B2-03", poste: "Transports", name: "Péages et recharges", description: "Péages d'autoroute, recharge d'un véhicule électrique" },
+  { id: "B2-03", poste: "Transports", name: "Péages / Recharge électrique", description: "Péages d'autoroute, recharge d'un véhicule électrique" },
   { id: "B2-04", poste: "Transports", name: "Transports/déplacements", description: "Train, transports en commun, taxi, covoiturage, stationnement" },
   { id: "B2-05", poste: "Transports", name: "Carburant (essence, gazole)", description: "Pleins à la station-service : essence, gazole, GPL, éthanol", added: true },
   { id: "B2-06", poste: "Transports", name: "Crédit auto / Leasing", description: "Mensualités d'un crédit auto, d'une location avec option d'achat ou de longue durée", added: true },
@@ -39,7 +39,7 @@ export const STARTER_CATEGORIES: StarterCategory[] = [
   { id: "B3-03", poste: "Alimentation", name: "Boulangerie/café" },
   { id: "B3-04", poste: "Alimentation", name: "Restaurants" },
   { id: "B3-05", poste: "Alimentation", name: "Livraisons de repas" },
-  { id: "B4-01", poste: "Famille", name: "Ecole/Fournitures (enfant)" },
+  { id: "B4-01", poste: "Famille", name: "École / Fournitures (enfant)" },
   { id: "B4-02", poste: "Famille", name: "Activités/Périscolaires/Loisirs (enfant)" },
   { id: "B4-03", poste: "Famille", name: "Crèche/Garderie (enfant)" },
   { id: "B4-04", poste: "Famille", name: "Vêtements (enfant)" },
@@ -49,10 +49,10 @@ export const STARTER_CATEGORIES: StarterCategory[] = [
   { id: "B5-02", poste: "Animaux", name: "Soins/Vétérinaires (animaux)" },
   { id: "B5-03", poste: "Animaux", name: "Garde (animaux)" },
   { id: "B5-04", poste: "Animaux", name: "Accessoires/Friandises (animaux)" },
-  { id: "B6-01", poste: "Santé & Prévoyance (adulte)", name: "Soins (médecin, pharmacie)" },
-  { id: "B6-02", poste: "Santé & Prévoyance (adulte)", name: "Mutuelle/Assurance vie (adulte)" },
+  { id: "B6-01", poste: "Santé", name: "Soins (médecin, pharmacie)" },
+  { id: "B6-02", poste: "Santé", name: "Mutuelle / Prévoyance", description: "Complémentaire santé, prévoyance, assurance décès ou invalidité" },
   { id: "B7", poste: "Impôts & Taxes", name: "Impôts / Taxes" },
-  { id: "B8", poste: "Epargne & Investissements", name: "Épargne & Investissements" },
+  { id: "B8", poste: "Épargne & Investissements", name: "Épargne & Investissements" },
   { id: "B9-01", poste: "Loisirs & Vacances", name: "Loisirs (cinéma, concerts, sport)" },
   { id: "B9-02", poste: "Loisirs & Vacances", name: "Abonnements (streaming, apps, etc.)" },
   { id: "B9-03", poste: "Loisirs & Vacances", name: "Hébergements" },
@@ -77,7 +77,10 @@ export const starterKind = (id: string): "revenu" | "depense" | "epargne" | "int
 /** Groupe d'affichage d'une nature. */
 export const STARTER_GROUPS: Record<ReturnType<typeof starterKind>, string> = { revenu: "Revenus", depense: "Dépenses", epargne: "Épargne", interne: "Mouvements internes" };
 
-/** Noms des catégories, des postes et des groupes : français → anglais, allemand, italien, espagnol. */
+/**
+ * Noms des catégories, des postes et des groupes : français → anglais, allemand, italien, espagnol. Un nom revu
+ * garde ici celui d'avant : des foyers le portent encore.
+ */
 export const STARTER_NAMES: Record<string, { en: string; de: string; it: string; es: string }> = {
   "Revenus": { en: "Income", de: "Einnahmen", it: "Entrate", es: "Ingresos" },
   "Salaire": { en: "Salary", de: "Gehalt", it: "Stipendio", es: "Salario" },
@@ -96,11 +99,13 @@ export const STARTER_NAMES: Record<string, { en: string; de: string; it: string;
   "Assurance habitation": { en: "Home insurance", de: "Hausratversicherung", it: "Assicurazione casa", es: "Seguro de hogar" },
   "Internet / Téléphonie": { en: "Internet / Phone", de: "Internet / Telefon", it: "Internet / Telefonia", es: "Internet / Telefonía" },
   "Ameublement/Equipement": { en: "Furniture/equipment", de: "Möbel/Ausstattung", it: "Arredamento/attrezzature", es: "Mobiliario/equipamiento" },
+  "Ameublement / Équipement": { en: "Furniture / Equipment", de: "Möbel / Ausstattung", it: "Arredamento / Attrezzature", es: "Mobiliario / Equipamiento" },
   "Travaux / Bricolage / Jardin": { en: "Home improvement / DIY / Garden", de: "Renovierung / Heimwerken / Garten", it: "Lavori / Fai da te / Giardino", es: "Reformas / Bricolaje / Jardín" },
   "Transports": { en: "Transport", de: "Mobilität", it: "Trasporti", es: "Transporte" },
   "Entretien/réparations": { en: "Maintenance/repairs", de: "Instandhaltung/Reparaturen", it: "Manutenzione/riparazioni", es: "Mantenimiento/reparaciones" },
   "Assurance auto": { en: "Car insurance", de: "Kfz-Versicherung", it: "Assicurazione auto", es: "Seguro de coche" },
   "Péages et recharges": { en: "Tolls and charging", de: "Maut und Laden", it: "Pedaggi e ricariche", es: "Peajes y recargas" },
+  "Péages / Recharge électrique": { en: "Tolls / EV charging", de: "Maut / Ladestrom", it: "Pedaggi / Ricarica elettrica", es: "Peajes / Recarga eléctrica" },
   "Transports/déplacements": { en: "Transport/travel", de: "Verkehr/Fahrten", it: "Trasporti/spostamenti", es: "Transporte/desplazamientos" },
   "Carburant (essence, gazole)": { en: "Fuel (petrol, diesel)", de: "Kraftstoff (Benzin, Diesel)", it: "Carburante (benzina, gasolio)", es: "Combustible (gasolina, diésel)" },
   "Crédit auto / Leasing": { en: "Car loan / Lease", de: "Autokredit / Leasing", it: "Finanziamento auto / Leasing", es: "Préstamo del coche / Leasing" },
@@ -112,6 +117,7 @@ export const STARTER_NAMES: Record<string, { en: string; de: string; it: string;
   "Livraisons de repas": { en: "Meal deliveries", de: "Essenslieferungen", it: "Consegne di pasti", es: "Comida a domicilio" },
   "Famille": { en: "Family", de: "Familie", it: "Famiglia", es: "Familia" },
   "Ecole/Fournitures (enfant)": { en: "School/supplies (child)", de: "Schule/Schulbedarf (Kind)", it: "Scuola/materiale (bambino)", es: "Colegio/material (niño)" },
+  "École / Fournitures (enfant)": { en: "School / Supplies (child)", de: "Schule / Schulbedarf (Kind)", it: "Scuola / Materiale (bambino)", es: "Colegio / Material (niño)" },
   "Activités/Périscolaires/Loisirs (enfant)": { en: "Activities/after-school/leisure (child)", de: "Aktivitäten/Betreuung/Freizeit (Kind)", it: "Attività/doposcuola/tempo libero (bambino)", es: "Actividades/extraescolares/ocio (niño)" },
   "Crèche/Garderie (enfant)": { en: "Nursery/childcare (child)", de: "Krippe/Kinderbetreuung (Kind)", it: "Asilo nido/custodia (bambino)", es: "Guardería (niño)" },
   "Vêtements (enfant)": { en: "Clothes (child)", de: "Kleidung (Kind)", it: "Abbigliamento (bambino)", es: "Ropa (niño)" },
@@ -123,8 +129,10 @@ export const STARTER_NAMES: Record<string, { en: string; de: string; it: string;
   "Garde (animaux)": { en: "Pet sitting", de: "Betreuung (Haustiere)", it: "Custodia (animali)", es: "Guardería (mascotas)" },
   "Accessoires/Friandises (animaux)": { en: "Accessories/treats (pets)", de: "Zubehör/Leckerlis (Haustiere)", it: "Accessori/snack (animali)", es: "Accesorios/golosinas (mascotas)" },
   "Santé & Prévoyance (adulte)": { en: "Health & insurance (adult)", de: "Gesundheit & Vorsorge (Erwachsene)", it: "Salute e previdenza (adulto)", es: "Salud y previsión (adulto)" },
+  "Santé": { en: "Health", de: "Gesundheit", it: "Salute", es: "Salud" },
   "Soins (médecin, pharmacie)": { en: "Healthcare (doctor, pharmacy)", de: "Gesundheit (Arzt, Apotheke)", it: "Cure (medico, farmacia)", es: "Salud (médico, farmacia)" },
   "Mutuelle/Assurance vie (adulte)": { en: "Health cover/life insurance (adult)", de: "Krankenzusatz-/Lebensversicherung (Erwachsene)", it: "Assicurazione sanitaria/vita (adulto)", es: "Seguro de salud/vida (adulto)" },
+  "Mutuelle / Prévoyance": { en: "Health insurance / Life cover", de: "Krankenzusatzversicherung / Vorsorge", it: "Assicurazione sanitaria / Previdenza", es: "Seguro de salud / Previsión" },
   "Impôts & Taxes": { en: "Taxes & duties", de: "Steuern & Abgaben", it: "Imposte e tasse", es: "Impuestos y tasas" },
   "Impôts / Taxes": { en: "Taxes / Duties", de: "Steuern / Abgaben", it: "Imposte / Tasse", es: "Impuestos / Tasas" },
   "Epargne & Investissements": { en: "Savings & investments", de: "Sparen & Investitionen", it: "Risparmi e investimenti", es: "Ahorro e inversiones" },
@@ -339,4 +347,20 @@ export const STARTER_RULES_BEFORE: Record<string, string> = {
   "leroy merlin": "B1-06",
   "castorama": "B1-06",
   "brico depot": "B1-06",
+};
+
+/**
+ * Noms revus depuis les premières installations : code de la catégorie → son nom d'avant, et poste d'aujourd'hui →
+ * son nom d'avant. Le code, lui, n'a pas changé de sens. Un foyer qui porte encore le nom d'avant, tel quel, se voit
+ * proposer le nouveau (`renames`, `src/lib/starter-proposals.ts`) ; s'il l'a déjà changé, c'est le sien.
+ */
+export const STARTER_NAMES_BEFORE: Record<string, string> = {
+  "B1-06": "Ameublement/Equipement",
+  "B2-03": "Péages et recharges",
+  "B4-01": "Ecole/Fournitures (enfant)",
+  "B6-02": "Mutuelle/Assurance vie (adulte)",
+};
+export const STARTER_POSTES_BEFORE: Record<string, string> = {
+  "Santé": "Santé & Prévoyance (adulte)",
+  "Épargne & Investissements": "Epargne & Investissements",
 };

@@ -32,6 +32,7 @@ import { Equivalence } from "../components/Equivalence.tsx";
 import { txTitle } from "../../lib/labels.ts";
 import { balanceOf, defaultSince, groupByMonth, isInternal, olderYear, posteSlot, sumMonths, type DayGroup, type MonthTotals } from "../../lib/tx-groups.ts";
 import { groupByPoste } from "../../lib/category-groups.ts";
+import { MissingCategory } from "../components/CategorySettings.tsx";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { t as tr, td, tk, tn } from "../../lib/i18n.ts";
 
@@ -487,6 +488,7 @@ function TransactionSheet({ t, categories, onClose, panel = false }: { t: Transa
           </div>
         ))}
         {groups.length === 0 && <div className="px-1 text-sm text-muted">{tr("Aucune catégorie ne correspond.")}</div>}
+        <MissingCategory />
       </div>
       <textarea
         value={note}

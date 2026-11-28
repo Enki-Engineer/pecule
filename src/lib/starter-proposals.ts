@@ -1,14 +1,15 @@
 /*
  * Catégories proposées à un foyer déjà installé : celles que le jeu de départ a reçues après lui (`added`) et qu'il
- * n'a pas. Rien ne s'écrit sans son geste : il les ajoute une à une (Réglages → Classement). Une catégorie ajoutée
+ * n'a pas, et les noms revus depuis (`renames`). Rien ne s'écrit sans son geste : il les prend un à un (Réglages →
+ * Classement). Une catégorie ajoutée
  * arrive avec ses règles de départ ; la règle d'avant la suit si le foyer ne l'a pas reprise à son compte, et avec
  * elle les opérations que cette règle avait classées — jamais un classement fait à la main.
  *
  * Règles pures ; ce qui lit et écrit la base est dans `src/server/starter.ts`.
  */
-import { STARTER_CATEGORIES, STARTER_PRIORITY, STARTER_RULES, STARTER_RULES_BEFORE, type StarterCategory } from "./starter.ts";
+import { STARTER_CATEGORIES, STARTER_NAMES_BEFORE, STARTER_POSTES_BEFORE, STARTER_PRIORITY, STARTER_RULES, STARTER_RULES_BEFORE, type StarterCategory } from "./starter.ts";
 
-export type OwnCategory = { id: string; name: string; sort_order: number };
+export type OwnCategory = { id: string; name: string; sort_order: number; poste?: string | null };
 /** Ce que le foyer a déjà reçu du jeu de départ : code du jeu → code chez lui (le même, sauf s'il était pris). */
 export type Received = Record<string, string>;
 export type Rule = { pattern: string; category_id: string; priority: number };
@@ -37,6 +38,26 @@ export function ownCode(c: StarterCategory, own: OwnCategory[], received: Receiv
 
 /** Catégories à proposer, dans l'ordre du jeu de départ. */
 export const proposals = (own: OwnCategory[], received: Received): StarterCategory[] => STARTER_CATEGORIES.filter((c) => c.added && ownCode(c, own, received) === null);
+
+/** Nom revu : celui d'une catégorie d'origine (par son code), ou celui d'un poste — toutes ses catégories suivent. */
+export type Rename = { kind: "categorie"; id: string; from: string; to: string } | { kind: "poste"; from: string; to: string };
+
+/**
+ * Noms revus à proposer à un foyer : une catégorie d'origine qui porte encore, tel quel, son nom d'avant ; un poste
+ * d'avant que portent encore ses catégories. Un nom que le foyer a changé est le sien : rien n'est proposé. Rien non
+ * plus si le nouveau nom est déjà pris chez lui (autre catégorie, autre poste) : renommer ne doit pas fusionner.
+ */
+export function renames(own: OwnCategory[]): Rename[] {
+  const out: Rename[] = [];
+  for (const c of STARTER_CATEGORIES) {
+    const from = STARTER_NAMES_BEFORE[c.id];
+    if (from === undefined || !own.some((o) => o.id === c.id && o.name === from)) continue;
+    if (own.some((o) => o.id !== c.id && nameKey(o.name) === nameKey(c.name))) continue;
+    out.push({ kind: "categorie", id: c.id, from, to: c.name });
+  }
+  for (const [to, from] of Object.entries(STARTER_POSTES_BEFORE)) if (own.some((o) => o.poste === from) && !own.some((o) => o.poste === to)) out.push({ kind: "poste", from, to });
+  return out;
+}
 
 /**
  * Rang d'une catégorie ajoutée : juste après la catégorie du jeu de départ qui la précède et que le foyer tient de

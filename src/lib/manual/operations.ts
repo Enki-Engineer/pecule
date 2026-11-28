@@ -253,6 +253,8 @@ export const operations: ManualTheme = {
             tk("Juste après, un bandeau propose [[Annuler##retour en arrière]] pendant quelques secondes : la catégorie est retirée et tout revient à sa place."),
           ],
         },
+        tk("[[Noms revus]], au même endroit, propose les noms que Pécule a rendus plus clairs depuis ton installation. [[Renommer]] ne change que le nom : opérations, règles et enveloppes restent en place. Un nom que tu as déjà changé toi-même n'est jamais proposé."),
+        { tip: tk("Depuis la fiche d'une opération, [[Voir les catégories du foyer]], au pied de la liste des catégories, y mène tout droit.") },
         tk("Renommer une catégorie, la déplacer vers un autre poste, en créer une ou renommer un poste se demande à l'assistant : « crée une catégorie Animaux dans le poste Maison », « renomme la catégorie Restaurants ». Il montre le changement, et rien n'est modifié avant ta confirmation."),
         { note: tk("Dans une autre langue que le français, les noms de catégories et de postes sont traduits à l'affichage.") },
       ],
@@ -260,7 +262,7 @@ export const operations: ManualTheme = {
         { to: "/reglages/classement#categories", label: ["Réglages", "Classement"] },
         { to: "/mois?onglet=repartition", label: ["Analyse", "Répartition"] },
       ],
-      words: tk("catégorie poste référentiel créer une catégorie ajouter une catégorie catégories proposées renommer supprimer déplacer mouvement interne virement interne carburant essence tabac alcool crédit"),
+      words: tk("catégorie poste référentiel créer une catégorie ajouter une catégorie catégories proposées noms revus il manque une catégorie renommer supprimer déplacer mouvement interne virement interne carburant essence tabac alcool crédit"),
     },
     {
       id: "jour-achat-debit",

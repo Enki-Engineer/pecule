@@ -6,6 +6,7 @@ import clsx from "clsx";
 import { toast } from "sonner";
 import { api, useCategories, useDemo, useSuggestions, type Transaction } from "../api.ts";
 import { ClassifyAiButton } from "../components/ClassifyAi.tsx";
+import { MissingCategory } from "../components/CategorySettings.tsx";
 import { Amount, Card, PageHeader, Sheet, Spinner } from "../components/ui.tsx";
 import { TxLogo } from "../components/Logo.tsx";
 import { dateFr, plainMoney } from "../format.ts";
@@ -332,6 +333,9 @@ function CategoryPicker({ categories, onPick, onClose }: { categories: { id: str
           </button>
         ))}
       </Card>
+      <div className="mt-3">
+        <MissingCategory />
+      </div>
     </Sheet>
   );
 }

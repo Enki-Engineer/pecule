@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { STARTER_CATEGORIES, STARTER_PRIORITY, STARTER_RULES, STARTER_RULES_BEFORE } from "./starter.ts";
-import { followers, insertRank, ownCode, plannedRules, proposals, ruleFor, rulePlan, type KeyState, type OwnCategory, type Rule } from "./starter-proposals.ts";
+import { STARTER_CATEGORIES, STARTER_NAMES_BEFORE, STARTER_POSTES_BEFORE, STARTER_PRIORITY, STARTER_RULES, STARTER_RULES_BEFORE } from "./starter.ts";
+import { followers, insertRank, ownCode, plannedRules, proposals, renames, ruleFor, rulePlan, type KeyState, type OwnCategory, type Rule } from "./starter-proposals.ts";
 
 const starter = (id: string) => STARTER_CATEGORIES.find((c) => c.id === id)!;
 /** Foyer installé avant les ajouts : les catégories d'origine, à leur rang. */
@@ -31,6 +31,34 @@ describe("catégories proposées", () => {
   });
   it("repropose une catégorie reçue qui n'existe plus", () => {
     expect(proposals(before, { "B2-05": "B2-05" }).map((c) => c.id)).toContain("B2-05");
+  });
+});
+
+describe("noms revus", () => {
+  const posteBefore = new Map(Object.entries(STARTER_POSTES_BEFORE));
+  /** Foyer installé avant les noms revus : catégories et postes d'origine, sous leur nom d'avant. */
+  const old: OwnCategory[] = STARTER_CATEGORIES.filter((c) => !c.added).map((c, i) => ({ id: c.id, name: STARTER_NAMES_BEFORE[c.id] ?? c.name, poste: posteBefore.get(c.poste) ?? c.poste, sort_order: i }));
+  const fresh: OwnCategory[] = STARTER_CATEGORIES.map((c, i) => ({ id: c.id, name: c.name, poste: c.poste, sort_order: i }));
+  it("propose à un foyer d'avant chaque nom revu, et rien à une installation neuve", () => {
+    const list = renames(old);
+    expect(list.filter((r) => r.kind === "categorie").map((r) => r.kind === "categorie" && r.id).sort()).toEqual(Object.keys(STARTER_NAMES_BEFORE).sort());
+    expect(list.filter((r) => r.kind === "poste").map((r) => r.to).sort()).toEqual(Object.keys(STARTER_POSTES_BEFORE).sort());
+    expect(list).toContainEqual({ kind: "categorie", id: "B6-02", from: "Mutuelle/Assurance vie (adulte)", to: "Mutuelle / Prévoyance" });
+    expect(list).toContainEqual({ kind: "poste", from: "Santé & Prévoyance (adulte)", to: "Santé" });
+    expect(renames(fresh)).toEqual([]);
+  });
+  it("laisse un nom que le foyer a changé lui-même", () => {
+    const own = old.map((c) => ({ ...c, name: c.id === "B6-02" ? "Mutuelle" : c.name, poste: c.poste === "Santé & Prévoyance (adulte)" ? "Santé et bien-être" : c.poste }));
+    const list = renames(own);
+    expect(list.some((r) => r.kind === "categorie" && r.id === "B6-02")).toBe(false);
+    expect(list.some((r) => r.kind === "poste" && r.to === "Santé")).toBe(false);
+  });
+  it("ne propose pas un nom déjà pris chez le foyer", () => {
+    const own = [...old, { id: "B12-05", name: "Mutuelle / Prévoyance", poste: "Santé", sort_order: 99 }];
+    const list = renames(own);
+    expect(list.some((r) => r.kind === "categorie" && r.id === "B6-02")).toBe(false);
+    expect(list.some((r) => r.kind === "poste" && r.to === "Santé")).toBe(false);
+    expect(list.some((r) => r.kind === "categorie" && r.id === "B2-03")).toBe(true);
   });
 });
 

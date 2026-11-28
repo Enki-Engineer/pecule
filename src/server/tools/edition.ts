@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { exec, one, q } from "../db.ts";
 import { updateAsset } from "../actions.ts";
+import { renamePoste } from "../postes.ts";
 import { applyFactPlan, entityFacts, saveCommitment } from "../situation.ts";
 import { today } from "../region.ts";
 import { nextCategoryCode } from "../../lib/category-codes.ts";
@@ -293,19 +294,24 @@ const createCategory = writeTool({
   },
 });
 
-const renamePoste = writeTool({
+const renamePosteTool = writeTool({
   name: "rename_poste",
-  description: "Renomme un poste (groupe de catégories, ex. « Divers & Imprévus ») : toutes ses catégories suivent.",
+  description: "Renomme un poste (groupe de catégories, ex. « Divers & Imprévus ») : toutes ses catégories suivent, et les enveloppes posées sur lui.",
   input: z.object({ from: z.string().min(2).max(120), to: z.string().min(2).max(120) }),
-  async describe(_ctx, i) {
+  async describe(ctx, i) {
     const cats = await q<{ id: string; name: string }>("SELECT id, name FROM categories WHERE poste = ?", [i.from]);
     if (!cats.length) throw new ToolError(`Poste inconnu : « ${i.from} »`);
-    return { label: tr("Renommer le poste « {ancien} » en « {nouveau} »", { ancien: td(i.from), nouveau: i.to }), details: cats.slice(0, 8).map((c) => `${c.id} · ${td(c.name)}`) };
+    // Seules les enveloppes que le membre voit sont annoncées : celles d'un autre suivent sans être montrées.
+    const envelope = await one("SELECT 1 AS x FROM envelopes WHERE scope = 'poste' AND ref = ? AND (owner_user_id IS NULL OR owner_user_id = ?) LIMIT 1", [i.from, ctx.userId]);
+    return {
+      label: tr("Renommer le poste « {ancien} » en « {nouveau} »", { ancien: td(i.from), nouveau: i.to }),
+      details: [...cats.slice(0, 8).map((c) => `${c.id} · ${td(c.name)}`), ...(envelope ? [tr("L'enveloppe posée sur ce poste le suit")] : [])],
+    };
   },
   async run(_ctx, i) {
-    const r = await exec("UPDATE categories SET poste = ? WHERE poste = ?", [i.to, i.from]);
-    return `Fait : ${r.affectedRows} catégorie(s) rattachée(s) au poste « ${i.to} ».`;
+    const r = await renamePoste(i.from, i.to);
+    return `Fait : ${r.categories.length} catégorie(s) rattachée(s) au poste « ${i.to} ».`;
   },
 });
 
-export const editionTools: Tool[] = [updateProperty, updateIncome, addIncome, addCommitment, updateCategory, createCategory, renamePoste];
+export const editionTools: Tool[] = [updateProperty, updateIncome, addIncome, addCommitment, updateCategory, createCategory, renamePosteTool];

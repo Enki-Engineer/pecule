@@ -155,7 +155,10 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   départ — ajoutées, reprises à leur ancienne catégorie si le foyer ne les a pas touchées, accompagnées des règles
   plus précises qui les bornent — et les opérations qui la rejoignent : celles que ces règles classent chez elle et
   qui n'avaient pas de catégorie, ou que la règle d'avant avait rangées ailleurs. L'ajout s'annule
-  (`registerUndo`) tant que rien d'autre ne se sert de la catégorie.
+  (`registerUndo`) tant que rien d'autre ne se sert de la catégorie. Un nom revu (`STARTER_NAMES_BEFORE`,
+  `STARTER_POSTES_BEFORE`) se propose de même au foyer qui porte encore, tel quel, le nom d'avant (`renames`) ;
+  renommer un poste déplace aussi les enveloppes posées sur lui, qui le désignent par son nom (`renamePoste`,
+  `src/server/postes.ts`, dont se sert aussi l'outil `rename_poste` de l'assistant).
 
 ## Membres, accès, vie privée
 

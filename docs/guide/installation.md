@@ -431,3 +431,30 @@ qui n'y tient pas est refusée avec un message, jamais raccourcie en silence.
 
 Mistral, Gemini, Ollama et les services compatibles reçoivent un PDF par son texte : un PDF scanné, sans texte, ne
 peut pas leur être lu — déposez-le en photo, avec un modèle qui lit les images.
+
+### La voix
+
+Le mode vocal de l'assistant (lui parler, l'écouter répondre) tient à deux services à part du fournisseur d'IA : l'un
+écoute, l'autre parle. Un même service vocal fait les deux, et se règle dans Réglages → Comptes et connexions →
+Voix. Rien à écrire dans `.env`.
+
+| Service vocal | Ce qu'il demande |
+| --- | --- |
+| Microsoft Foundry | la ressource et la clé déjà saisies dans « Intelligence artificielle », et le nom du déploiement de transcription |
+| OpenRouter, Mistral | la clé déjà saisie dans « Intelligence artificielle » |
+| Compatible OpenAI | l'adresse d'un serveur de transcription et de voix (« /v1 » compris), ses deux modèles, le nom de ses voix, une clé s'il en faut une |
+
+Tant que personne n'a choisi, c'est la ressource Microsoft Foundry qui écoute et parle si elle est réglée : une
+installation qui avait déjà le mode vocal le garde tel quel (et un `AI_STT_DEPLOYMENT` laissé vide coupe toujours la
+voix par Foundry). Tout autre service se choisit par « Utiliser ce service », dans son bloc : changer de fournisseur
+d'IA ne déplace jamais la voix. L'API d'Anthropic, OpenAI, Gemini et Ollama ne font pas la voix : avec eux, le mode
+vocal demande un service vocal choisi à part.
+
+« Compatible OpenAI » est la voie du tout local : un serveur qui parle les deux API audio d'OpenAI
+(`…/audio/transcriptions` et `…/audio/speech`), comme [Speaches](https://github.com/speaches-ai/speaches), avec un
+modèle de transcription (Whisper) et un modèle de voix. Son adresse suit la règle des serveurs de modèles : en http,
+seulement sur la machine ou le réseau local.
+
+Chaque service est essayé avant d'être choisi : il dit une phrase, puis la réécoute — et si l'essai échoue, l'écran
+dit ce que le service a répondu. « Ne plus l'utiliser », dans la fiche du service en service, coupe le mode vocal :
+plus rien ne part. La voix elle-même se choisit ensuite sur chaque appareil, dans Réglages → Assistant.

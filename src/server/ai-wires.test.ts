@@ -1,10 +1,18 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import Anthropic from "@anthropic-ai/sdk";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveAiConfig, type AiProvider } from "../lib/ai-providers.ts";
-import { HttpRefused, destination } from "./ai-http.ts";
-import { AiNotice, listModels, wireClient, type WireTiming } from "./ai-wires.ts";
+import { HttpError, HttpRefused, HttpTimeout, destination, request } from "./ai-http.ts";
+import { AiNotice, listModels, ruleOf, wireClient, type WireTiming } from "./ai-wires.ts";
+
+// Un nom que seule la résolution de Pécule connaît : la connexion ne peut réussir que vers l'adresse contrôlée.
+const PINNED = "serveur-epingle.test";
+vi.mock("node:dns/promises", async (original) => {
+  const real = await original<typeof import("node:dns/promises")>();
+  const lookup = (host: string, options: object) => (host === PINNED ? Promise.resolve([{ address: "127.0.0.1", family: 4 }]) : real.lookup(host, options));
+  return { ...real, lookup, default: { ...real, lookup } };
+});
 
 /*
  * Le client des fournisseurs traduits, contre de faux serveurs qui répondent aux formes de leurs documentations
@@ -78,6 +86,84 @@ describe("où une demande a le droit de partir", () => {
     await expect(destination(new URL("http://modele-absent.invalid:11434"), "locale")).rejects.toMatchObject({ reason: "introuvable", host: "modele-absent.invalid" });
     await expect(destination(new URL("http://alex:secret@127.0.0.1:11434"), "locale")).rejects.toBeInstanceOf(HttpRefused);
     await expect(destination(new URL("ftp://127.0.0.1"), "locale")).rejects.toBeInstanceOf(HttpRefused);
+  });
+});
+
+describe("une adresse écrite dans le code", () => {
+  it("https seulement, et là où elle mène n'est pas jugé : derrière un point d'accès privé, un service public a une adresse privée", async () => {
+    await expect(destination(new URL("https://127.0.0.1/v1"), "fixe")).resolves.toMatchObject({ address: "127.0.0.1" });
+    await expect(destination(new URL("https://10.0.0.4/"), "fixe")).resolves.toMatchObject({ address: "10.0.0.4" });
+    await expect(destination(new URL("http://127.0.0.1/v1"), "fixe")).rejects.toMatchObject({ reason: "https" });
+    await expect(destination(new URL("https://service-absent.invalid/"), "fixe")).rejects.toMatchObject({ reason: "introuvable" });
+  });
+});
+
+describe("la règle de chaque fournisseur", () => {
+  it("fixe pour une adresse écrite dans le code, locale pour un serveur de modèles, publique pour une adresse saisie", () => {
+    for (const p of ["anthropic", "openai", "openrouter", "mistral", "gemini"] as const) expect(ruleOf({ provider: p }), p).toBe("fixe");
+    for (const p of ["ollama", "openai-compatible"] as const) expect(ruleOf({ provider: p }), p).toBe("locale");
+    for (const p of ["foundry", "compatible"] as const) expect(ruleOf({ provider: p }), p).toBe("publique");
+  });
+});
+
+describe("une demande d'un bloc (les services vocaux)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("part vers l'adresse qui vient d'être contrôlée, sans seconde résolution du nom", async () => {
+    const f = await fake(() => ({ body: "{}" }));
+    const port = new URL(f.base).port;
+    // Ce nom n'existe pour personne d'autre : sans connexion épinglée, la demande n'arriverait nulle part.
+    const res = await request(`http://${PINNED}:${port}/audio/voices`, { rule: "locale", timeoutMs: 2000 });
+    expect(res.status).toBe(200);
+    expect(f.seen[0].headers.host).toBe(`${PINNED}:${port}`);
+  });
+  it("vers une adresse écrite dans le code : par fetch, sans rien résoudre ici, sans suivre de redirection", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal("fetch", (url: URL, init: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return Promise.resolve(new Response("son", { status: 200, headers: { "Content-Type": "audio/mpeg", "Retry-After": "3" } }));
+    });
+    // Derrière un mandataire, cette machine ne sait pas forcément résoudre le nom : la demande part quand même.
+    const res = await request("https://service-absent.invalid/v1/audio/speech", { headers: { Authorization: "Bearer cle-essai" }, body: "Bonjour", rule: "fixe", timeoutMs: 2000 });
+    expect(res).toMatchObject({ status: 200, headers: { "content-type": "audio/mpeg", "retry-after": "3" } });
+    expect(res.body.toString()).toBe("son");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("https://service-absent.invalid/v1/audio/speech");
+    expect(calls[0].init).toMatchObject({ method: "POST", redirect: "manual", headers: { Authorization: "Bearer cle-essai" } });
+    expect(Buffer.from(calls[0].init.body as Uint8Array).toString()).toBe("Bonjour");
+    // Jamais en clair, jamais avec des identifiants dans l'adresse, et une réponse démesurée est refusée.
+    await expect(request("http://service-absent.invalid/v1", { rule: "fixe", timeoutMs: 2000 })).rejects.toMatchObject({ reason: "https" });
+    await expect(request("https://alex:secret@service-absent.invalid/v1", { rule: "fixe", timeoutMs: 2000 })).rejects.toBeInstanceOf(HttpRefused);
+    await expect(request("https://service-absent.invalid/v1", { rule: "fixe", timeoutMs: 2000, maxBytes: 2 })).rejects.toBeInstanceOf(HttpError);
+    expect(calls).toHaveLength(2);
+    vi.stubGlobal("fetch", () => Promise.reject(Object.assign(new TypeError("fetch failed"), { cause: new Error("getaddrinfo ENOTFOUND service-absent.invalid") })));
+    await expect(request("https://service-absent.invalid/v1", { rule: "fixe", timeoutMs: 2000 })).rejects.toThrow("ENOTFOUND");
+    vi.stubGlobal("fetch", () => Promise.reject(new DOMException("trop long", "TimeoutError")));
+    await expect(request("https://service-absent.invalid/v1", { rule: "fixe", timeoutMs: 2000 })).rejects.toBeInstanceOf(HttpTimeout);
+  });
+  it("rend le code, les en-têtes et les octets, et envoie le corps tel quel", async () => {
+    const f = await fake((req) => ({ status: 201, body: JSON.stringify({ recu: req.body }) }));
+    const res = await request(`${f.base}/audio/speech`, { headers: { "Content-Type": "application/json", Authorization: "Bearer cle-essai" }, body: JSON.stringify({ input: "Bonjour" }), rule: "locale", timeoutMs: 2000 });
+    expect(res.status).toBe(201);
+    expect(res.headers["content-type"]).toBe("application/json");
+    expect(JSON.parse(res.body.toString())).toEqual({ recu: { input: "Bonjour" } });
+    expect(f.seen[0]).toMatchObject({ url: "/audio/speech", headers: { authorization: "Bearer cle-essai" } });
+  });
+  it("ne suit aucune redirection : la clé et le son ne partent pas ailleurs", async () => {
+    const elsewhere = await fake(() => ({ body: "{}" }));
+    const moved = http.createServer((_req, res) => res.writeHead(302, { Location: `${elsewhere.base}/audio/voices` }).end());
+    servers.push(moved);
+    await new Promise<void>((done) => moved.listen(0, "127.0.0.1", done));
+    const res = await request(`http://127.0.0.1:${(moved.address() as AddressInfo).port}/audio/voices`, { headers: { Authorization: "Bearer cle-essai" }, rule: "locale", timeoutMs: 2000 });
+    expect(res.status).toBe(302);
+    expect(elsewhere.seen).toHaveLength(0);
+  });
+  it("refuse une adresse qui n'y a pas droit, abandonne un service muet et une réponse démesurée", async () => {
+    await expect(request("http://8.8.8.8:8000/v1/audio/speech", { rule: "locale", timeoutMs: 2000 })).rejects.toBeInstanceOf(HttpRefused);
+    await expect(request("http://127.0.0.1:8000/v1/audio/speech", { rule: "fixe", timeoutMs: 2000 })).rejects.toBeInstanceOf(HttpRefused);
+    const mute = await fake(() => "pendu");
+    await expect(request(`${mute.base}/audio/speech`, { rule: "locale", timeoutMs: 80 })).rejects.toBeInstanceOf(HttpTimeout);
+    const big = await fake(() => ({ type: "audio/wav", body: "x".repeat(5000) }));
+    await expect(request(`${big.base}/audio/speech`, { rule: "locale", timeoutMs: 2000, maxBytes: 1000 })).rejects.toBeInstanceOf(HttpError);
   });
 });
 

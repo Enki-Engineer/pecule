@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Bitcoin, Blocks, Cable, CalendarClock, ExternalLink, FileUp, Info, KeyRound, Landmark, PenLine, Presentation, Smartphone, Sparkles } from "lucide-react";
+import { Archive, AudioLines, Bitcoin, Blocks, Cable, CalendarClock, ExternalLink, FileUp, Info, KeyRound, Landmark, PenLine, Presentation, Smartphone, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { api, useAccounts, useMe, type Account } from "../api.ts";
 import { AccountList } from "./AccountList.tsx";
 import { AiSettings } from "./AiSettings.tsx";
+import { VoiceServiceSettings } from "./VoiceServiceSettings.tsx";
+import { VOICE_SERVICE_INFO, type VoiceService } from "../../lib/voice-services.ts";
 import { BankConnections } from "./BankConnections.tsx";
 import { BankFileImport } from "./BankFileImport.tsx";
 import { Connector, ConnectorIcon, Family, Part, quietButton, type ConnectorState } from "./Connector.tsx";
@@ -28,6 +30,8 @@ type Connections = {
     lastSync: { at: string | null; status: string | null } | null;
   };
   ai: { enabled: boolean; provider: string | null; model: string | null };
+  /** Facultatif : une réponse gardée sur l'appareil peut dater d'avant le bloc « Voix ». */
+  voice?: { enabled: boolean; service: string | null };
   services: Record<"coinstats" | "coingecko", KeyStatus>;
   crypto: { lastRun: { at: string | null; status: string | null } | null };
   apps: number;
@@ -194,6 +198,30 @@ export function ConnectionsSettings({ slots }: { slots: ConnectionSlots }) {
             <Part flush>
               <Flat>
                 <AiSettings />
+              </Flat>
+            </Part>
+          )}
+        </Connector>
+        <Connector
+          {...block("voix")}
+          logo={<ConnectorIcon tone="bg-accent"><AudioLines size={19} /></ConnectorIcon>}
+          name={t("Voix")}
+          state={c.voice?.enabled ? "ok" : "off"}
+          stateLabel={c.voice?.enabled ? t("Branchée") : t("Non branchée")}
+          summary={
+            c.voice?.enabled && c.voice.service
+              ? t("{service} écoute et parle dans le mode vocal", { service: VOICE_SERVICE_INFO[c.voice.service as VoiceService]?.label ?? c.voice.service })
+              : t("Parler à l'assistant et l'écouter répondre : qui écoute, qui parle")
+          }
+        >
+          {demo ? (
+            <Part>
+              <p className="text-sm text-muted">{t("Indisponible en mode démo")}</p>
+            </Part>
+          ) : (
+            <Part flush>
+              <Flat>
+                <VoiceServiceSettings />
               </Flat>
             </Part>
           )}

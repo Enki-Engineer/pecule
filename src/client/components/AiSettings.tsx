@@ -11,7 +11,7 @@ import { AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, type AiConnectorSta
 import { locale, t, tk, tn } from "../../lib/i18n.ts";
 
 /** `ollamaUrl` : où un Ollama installé sur la même machine se joint depuis Pécule (dans un conteneur, ce n'est pas « localhost »). */
-type Status = AiStatus & { voice: boolean; ollamaUrl?: string };
+type Status = AiStatus & { ollamaUrl?: string };
 type Test = { ok: boolean; error?: string; ms: number; notes?: string[] };
 const QUERY = ["ai-config"];
 
@@ -51,7 +51,7 @@ export function AiSettings() {
       {!admin && data && <p className="mt-2 px-1 text-xs text-muted">{t("Seul l'administrateur du foyer peut changer ces réglages.")}</p>}
       <p className="mt-2 px-1 text-xs text-muted">
         {t("Réglage commun à toute la famille. Le fournisseur choisi reçoit tout ce que Pécule confie à l'IA : questions à l'assistant, factures, documents et bulletins de paie. Les clés sont chiffrées et ne sont plus jamais affichées. Un fournisseur est essayé avant d'être choisi ou modifié : si l'essai échoue, rien ne change.")}{" "}
-        {data && (data.voice ? t("Le mode vocal passe toujours par la ressource Microsoft Foundry.") : t("Le mode vocal a besoin d'une ressource Microsoft Foundry (son nom et sa clé)."))}
+        {t("Qui écoute et qui parle dans le mode vocal se règle à part, dans le bloc « Voix ».")}
       </p>
       <p className={cn("mt-2 px-1 text-xs", other ? "text-ink" : "text-muted")}>
         {t("Pécule a été mis au point avec Claude. Avec un autre modèle, la qualité dépend de lui : il doit savoir appeler des outils pour servir d'assistant, et lire les images pour une photo ou un scan. Essaie-le sur quelques documents avant de lui confier un dossier entier.")}
@@ -149,13 +149,17 @@ function ConnectorForm({ c, ollamaUrl }: { c: AiConnectorStatus; ollamaUrl?: str
     setError("");
     setNotes([]);
     try {
-      qc.setQueryData(QUERY, await api<Status>("/ai/config", { method: "PUT", json: { provider: c.id, ...body } }));
-      // Le mode vocal dépend de la ressource Foundry : sa disponibilité est relue.
+      const { voiceNote, ...next } = await api<Status & { voiceNote?: string }>("/ai/config", { method: "PUT", json: { provider: c.id, ...body } });
+      qc.setQueryData(QUERY, next);
+      // Le service vocal peut tenir sa clé de cette fiche : sa disponibilité est relue.
       void qc.invalidateQueries({ queryKey: ["voice-status"] });
+      void qc.invalidateQueries({ queryKey: ["ai-voice"] });
       void qc.invalidateQueries({ queryKey: ["assistant-status"] });
       void qc.invalidateQueries({ queryKey: ["connections"] });
       setKey("");
-      toast.success(done);
+      // La clé ou l'adresse est enregistrée, mais le service vocal qui s'en sert ne répond plus : à lire, pas à manquer.
+      if (voiceNote) toast.warning(voiceNote, { duration: 20_000 });
+      else toast.success(done);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("Réglage non enregistré"));
     } finally {

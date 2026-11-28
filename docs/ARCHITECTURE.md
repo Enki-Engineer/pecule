@@ -249,6 +249,20 @@ connexion à l'adresse contrôlée, aucune redirection, taille et durée bornée
 adresses de retour, pas le nom qu'un client se donne : l'écran de consentement ne nomme dans son titre qu'un
 assistant reconnu, et cite entre guillemets le nom que se donne un programme de l'ordinateur.
 
+Le mode vocal tient à un **service vocal**, à part du fournisseur d'IA : lui réfléchit, le service écoute (voix →
+texte) et parle (texte → voix). Quatre services (`src/lib/voice-services.ts`) : Microsoft Foundry (transcription et
+voix Azure), OpenRouter, Mistral, et un serveur « compatible OpenAI » qui a son adresse et sa clé à lui — les trois
+premiers prennent la clé de leur fiche d'« Intelligence artificielle ». Tant que personne n'a choisi, la ressource
+Foundry écoute et parle si elle est réglée, comme avant ; tout autre service ne sert que choisi par son nom, changer
+de fournisseur d'IA ne déplace jamais la voix, et le mode vocal se coupe par un choix lui aussi, « aucun »
+(`resolveVoiceConfig`). Chaque service s'écrit en trois fonctions (`listen`, `speak`, `voices`,
+`src/server/voice-services.ts`) dont les demandes partent par `request` (`src/server/ai-http.ts`) : aucune
+redirection suivie ; un serveur de voix à soi est joint à l'adresse qui vient d'être contrôlée, une adresse écrite
+dans le code l'est par `fetch`, comme avant. Sa configuration vit dans `app_kv` (`voice:config`,
+`src/server/voice-config.ts`), et le service qui servira est essayé avant d'être choisi ou modifié (`voiceToCheck`) :
+il dit une phrase, puis la réécoute (`testVoice`, `src/server/voice.ts`). Les voix proposées à un appareil sont celles du service, dans
+la langue du membre.
+
 Le coût de chaque appel est enregistré (`ai_usage`, une ligne par appel : `recordUsage` pour un appel compté en
 jetons, `recordCost` pour le mode vocal, compté au caractère lu et à l'audio transcrit), en dollars et en euros au
 cours du jour. Les tarifs, le rangement d'un appel dans son usage et les calculs (projection du mois, économie du

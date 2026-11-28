@@ -3,6 +3,62 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.61.0
+
+Mode vocal : qui écoute et qui parle se choisit, à part du fournisseur d'IA. Aucune migration, aucun réglage
+nouveau : une installation qui avait le mode vocal le garde tel quel.
+
+- **Un bloc « Voix ».** Dans le mode vocal, trois rôles se partagent le travail : écouter ta question, y réfléchir,
+  dire la réponse. Réfléchir revient au fournisseur d'IA ; écouter et parler reviennent à un service vocal, qui a
+  maintenant son bloc dans Réglages → Comptes et connexions, à côté d'« Intelligence artificielle ». Il dit qui
+  écoute et qui parle, ou pourquoi le mode vocal est coupé.
+- **Quatre services vocaux.** Microsoft Foundry (ce que Pécule a toujours fait), OpenRouter, Mistral, et
+  « Compatible OpenAI » : un serveur de transcription et de voix installé chez toi, pour que rien ne parte chez un
+  fournisseur. Les trois premiers prennent la clé déjà saisie dans « Intelligence artificielle » ; le dernier a son
+  adresse à lui.
+- **Rien ne bouge sans toi.** Tant que personne n'a choisi, c'est la ressource Microsoft Foundry qui écoute et parle
+  si elle est réglée, comme avant. Un autre service ne sert que choisi par son nom (« Utiliser ce service ») :
+  changer de fournisseur d'IA n'envoie jamais ce que tu dis au micro ailleurs. Quand le mode vocal est coupé et que
+  ton fournisseur d'IA sait aussi écouter et parler (OpenRouter, Mistral), le bloc te le propose.
+- **Essayé avant d'être choisi.** « Tester » fait dire une phrase au service, puis la lui fait réécouter : tu lis ce
+  qu'il a compris. Le service qui écoute et parle n'est choisi ou modifié que si cet essai réussit ; s'il lui manque
+  un réglage, rien n'est enregistré non plus. Quand un essai échoue, l'écran dit ce que le service a répondu.
+- **Couper le mode vocal.** « Ne plus l'utiliser », dans la fiche du service qui écoute et parle, coupe le mode
+  vocal : plus rien ne part, et aucun autre service ne prend la suite de lui-même. « Utiliser ce service » le
+  rétablit.
+- **Les voix viennent du service.** Chaque appareil choisit sa voix parmi celles du service, dans sa langue
+  (Réglages → Assistant). Une voix choisie avant reste, tant que le service la propose.
+- **Pour l'administrateur.** Quand le mode vocal n'est pas réglé, l'assistant le lui dit par un bouton qui mène au
+  bloc « Voix », et Réglages → Assistant explique ce qui manque. Le déploiement de transcription de Foundry se
+  règle à l'écran (AI_STT_DEPLOYMENT reste sa valeur de départ).
+
+Pour celui qui héberge :
+
+- **Serveur de voix local.** « Compatible OpenAI » parle les deux API audio d'OpenAI (`…/audio/transcriptions`,
+  `…/audio/speech`). Son adresse suit la règle des serveurs de modèles : en http, seulement sur la machine ou le
+  réseau local ; aucune redirection suivie. Rien n'est compté pour lui dans le coût de l'IA.
+- **Clé remplacée, voix réessayée.** Remplacer dans « Intelligence artificielle » la clé (ou la ressource) dont le
+  service vocal se sert le fait réessayer avec elle : s'il répondait et ne répond plus, l'écran le dit aussitôt.
+  L'enregistrement n'est pas empêché — l'assistant passe d'abord.
+- **Ce qui ne change pas pour Foundry.** Un `AI_STT_DEPLOYMENT` vide coupe toujours la voix par Foundry, tant
+  qu'aucun déploiement n'est saisi à l'écran. Ses demandes partent comme avant : par le mandataire de l'hébergement
+  s'il en a un, vers une ressource derrière un point d'accès privé aussi.
+- **Où partent la clé et le son.** Aucune redirection n'est suivie, pour aucun service. Un serveur de voix à soi est
+  joint à l'adresse qui vient d'être contrôlée, pas à celle qu'une seconde résolution du nom donnerait.
+- **Quand le nom d'un fournisseur mène à une adresse privée.** Un fournisseur d'IA dont l'adresse est écrite dans
+  Pécule (OpenAI, OpenRouter, Mistral, Gemini) n'est plus refusé pour cela : personne n'a saisi cette adresse, il
+  n'y a rien à sonder. Une adresse saisie reste contrôlée comme avant.
+- **Après une restauration sur un autre serveur**, la clé d'un serveur de voix fait partie des clés annoncées « à
+  refaire » quand le secret du serveur a changé ; tant qu'elle n'est pas ressaisie ou retirée, ce service ne sert pas.
+- **Coût.** Foundry est compté comme avant. OpenRouter rend le coût de chaque transcription, noté tel quel ; ses
+  lectures, et la voix de Mistral, sont estimées — la facture du service fait foi.
+- **OpenAI et Ollama n'y sont pas.** OpenAI retire ses modèles de lecture à voix haute le 6 janvier 2027, au profit
+  d'une API d'un autre fonctionnement ; Ollama ne transcrit pas, et sa seule voix parle anglais.
+- **Ce qui est essayé, et ce qui ne l'est pas.** Microsoft Foundry l'a été pour de vrai, par le nouveau chemin, et
+  « Compatible OpenAI » contre un vrai serveur de voix local (Whisper et Kokoro). OpenRouter et Mistral ne l'ont été
+  que contre de faux serveurs aux formes de leur documentation, et sur les vrais catalogues publics d'OpenRouter :
+  aucune clé valide n'était disponible. Leur premier usage réel passe de toute façon par l'essai du bloc « Voix ».
+
 ## 1.60.1
 
 Crypto : un compte Bitfinex se relie aussi avec une clé qui a déjà servi ailleurs. Aucune migration, aucun réglage

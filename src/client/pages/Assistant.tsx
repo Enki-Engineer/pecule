@@ -1,7 +1,7 @@
 import { Suspense, lazy, memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUp, AudioLines, Check, ChevronDown, ChevronLeft, Clock, Copy, FileText, History, Maximize2, Minimize2, PanelLeft, Paperclip, Plus, RefreshCw, Sparkles, Square, X } from "lucide-react";
+import { AlertTriangle, ArrowUp, AudioLines, Check, ChevronDown, ChevronLeft, Clock, Copy, FileText, History, Maximize2, MicOff, Minimize2, PanelLeft, Paperclip, Plus, RefreshCw, Sparkles, Square, X } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
 import { api, apiStream, invalidateDocuments, invalidateInvoices, uploadToInbox, useMe } from "../api.ts";
@@ -653,8 +653,11 @@ export function AssistantChat({
   /* ---------- Mode vocal (conversation mains libres) ---------- */
   // L'IA est facultative : sans fournisseur réglé, l'écran le dit d'emblée plutôt que d'échouer à l'envoi.
   const aiStatus = useQuery({ queryKey: ["assistant-status"], queryFn: () => api<{ enabled: boolean }>("/assistant/status"), staleTime: 60_000 });
-  const voiceStatus = useQuery({ queryKey: ["voice-status"], queryFn: () => api<{ enabled: boolean }>("/voice/status"), staleTime: Infinity });
+  const voiceStatus = useQuery({ queryKey: ["voice-status"], queryFn: () => api<{ enabled: boolean; off?: boolean }>("/voice/status"), staleTime: Infinity });
   const canTalk = voiceStatus.data?.enabled === true && voiceSupported();
+  // Le mode vocal n'est pas réglé : l'administrateur, lui, peut y remédier — le bouton le mène au bon réglage.
+  // Pas réglé, et pas coupé exprès : l'administrateur est mené au bloc « Voix ».
+  const voiceToSet = voiceStatus.data?.enabled === false && !voiceStatus.data.off && voiceSupported() && me.data?.user?.admin === true && me.data.user.demo !== true;
   const [voice, setVoice] = useState<VoiceSession | null>(null);
   voiceOn.current = !!voice;
   // Le tour de parole est appelé depuis la session vocale : il lit le fil courant par une référence.
@@ -948,6 +951,15 @@ export function AssistantChat({
           >
             <Square size={15} className="fill-current" />
           </button>
+        ) : voiceToSet && !text.trim() && !files.length && !busy ? (
+          <Link
+            to="/reglages/connexions?c=voix"
+            className="press grid size-10 shrink-0 place-items-center rounded-full bg-line/60 text-muted"
+            aria-label={t("Régler le mode vocal")}
+            title={t("Régler le mode vocal")}
+          >
+            <MicOff size={18} />
+          </Link>
         ) : (
           <button
             type="submit"

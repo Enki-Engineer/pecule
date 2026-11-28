@@ -1,4 +1,4 @@
-import { VoiceGate, isVoiceId, voiceFor, type VoiceId } from "../lib/voice.ts";
+import { VoiceGate } from "../lib/voice.ts";
 import { t } from "../lib/i18n.ts";
 import { appLang } from "./i18n.ts";
 
@@ -46,13 +46,13 @@ export function setVoiceSounds(on: boolean) {
   if (on) localStorage.removeItem(SOUNDS_KEY);
   else localStorage.setItem(SOUNDS_KEY, "0");
 }
-/** Voix choisie sur cet appareil pour la langue de l'appli (une par langue) ; null = celle du serveur. */
+/**
+ * Voix choisie sur cet appareil pour la langue de l'appli (une par langue) ; null = celle du service. C'est son
+ * identifiant chez le service vocal : si le service change, ou ne la propose plus, il prend sa voix de départ.
+ */
 const voiceKey = () => (appLang() === "fr" ? VOICE_KEY : `${VOICE_KEY}.${appLang()}`);
-export function chosenVoice(): VoiceId | null {
-  const v = localStorage.getItem(voiceKey());
-  return isVoiceId(v) && voiceFor(appLang(), v) === v ? v : null;
-}
-export const setChosenVoice = (v: VoiceId) => localStorage.setItem(voiceKey(), v);
+export const chosenVoice = (): string | null => localStorage.getItem(voiceKey()) || null;
+export const setChosenVoice = (v: string) => localStorage.setItem(voiceKey(), v);
 
 /* ---------- Sons ---------- */
 
@@ -99,7 +99,7 @@ export function playCue(ctx: AudioContext, cue: Cue) {
 }
 
 /** Demande la lecture d'un texte ; rend le MP3. */
-export async function fetchSpeech(text: string, voice: VoiceId | null = chosenVoice()): Promise<ArrayBuffer> {
+export async function fetchSpeech(text: string, voice: string | null = chosenVoice()): Promise<ArrayBuffer> {
   const res = await fetch("/api/voice/speak", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Langue": appLang() }, body: JSON.stringify({ text, voice: voice ?? undefined }) });
   if (!res.ok) await fail(res);
   return res.arrayBuffer();

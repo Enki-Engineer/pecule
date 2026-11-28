@@ -21,6 +21,7 @@ import { dataI18nApi, dataNames } from "./data-i18n.ts";
 import { DEFAULT_LANG, isLang, t, tk, translate } from "../lib/i18n.ts";
 import { asLogoId, HOME_ICON_COOKIE, pageWithHomeIcon } from "../lib/logo.ts";
 import { loadAiConfig } from "./ai-config.ts";
+import { loadVoiceConfig } from "./voice-config.ts";
 import { readEnableBankingNow, syncBanks } from "./bank-sync.ts";
 import { seedStarter } from "./starter.ts";
 import { kick as kickImports, resumeImports } from "./imports/batches.ts";
@@ -311,6 +312,8 @@ async function bootstrap(opts: { restored?: boolean } = {}): Promise<{ applied: 
       .catch((e) => console.error("[départ] référentiel de départ", e));
     // Fournisseur d'IA réglé dans l'appli : lu avant d'ouvrir (à défaut, les valeurs de l'hébergement).
     await loadAiConfig().catch((e) => console.error("[IA] configuration illisible", e));
+    // Le service vocal dépend du fournisseur d'IA : il se lit après lui.
+    await loadVoiceConfig().catch((e) => console.error("[voix] configuration illisible", e));
     await loadServiceKeys().catch((e) => console.error("[services] clés illisibles", e));
     // Pays et devise du foyer : sans eux, une synchro convertirait vers la mauvaise devise — le démarrage attend.
     await loadRegion();

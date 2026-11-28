@@ -1,14 +1,14 @@
 import { useRef, useState } from "react";
+import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Play, Square } from "lucide-react";
-import { api } from "../api.ts";
+import { api, useMe } from "../api.ts";
 import { cn } from "../cn.ts";
 import { Card } from "./ui.tsx";
-import { voiceFor, voicesOf, type VoiceId } from "../../lib/voice.ts";
+import { pickVoice, type VoiceOption } from "../../lib/voice-services.ts";
 import { chosenVoice, fetchSpeech, playCue, setChosenVoice, setVoiceSounds, voiceSounds, voiceSupported } from "../voice.ts";
 import { t } from "../../lib/i18n.ts";
-import { appLang } from "../i18n.ts";
 
 /** iPhone ou iPad (qui se présente comme un Mac) : là où l'accord du micro n'est pas gardé. */
 const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -18,15 +18,35 @@ const SAMPLE = t("Bonjour, c'est Pécule. En octobre, vous avez dépensé 612 eu
 
 /** Mode vocal de l'assistant (réglages de l'appareil) : la voix qui répond, avec un extrait à écouter, et les sons d'étape. */
 export function VoiceSettings() {
-  const status = useQuery({ queryKey: ["voice-status"], queryFn: () => api<{ enabled: boolean; voice?: string }>("/voice/status"), staleTime: Infinity });
-  const [voice, setVoice] = useState<VoiceId | null>(chosenVoice);
+  // `voices` : celles que le service vocal propose dans la langue de l'appli, la première étant celle prise d'office.
+  const status = useQuery({ queryKey: ["voice-status"], queryFn: () => api<{ enabled: boolean; off?: boolean; voices?: VoiceOption[] }>("/voice/status"), staleTime: Infinity });
+  const [voice, setVoice] = useState<string | null>(chosenVoice);
   const [sounds, setSounds] = useState(voiceSounds);
-  const [playing, setPlaying] = useState<VoiceId | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null);
   const audio = useRef<{ ctx: AudioContext; id: number } | null>(null);
-  if (!status.data?.enabled || !voiceSupported()) return null;
-  // Voix de la langue de l'appli seulement : la voix choisie ici, sinon celle que le serveur prendrait.
-  const voices = voicesOf(appLang());
-  const current = voiceFor(appLang(), voice ?? status.data.voice);
+  const admin = useMe().data?.user?.admin === true;
+  if (!voiceSupported() || !status.data) return null;
+  // Mode vocal pas réglé : seul l'administrateur peut y remédier, et c'est ici qu'il le cherche.
+  if (!status.data.enabled) {
+    if (!admin) return null;
+    return (
+      <section id="voix" className="scroll-mt-20">
+        <h2 className="mb-2 px-1 text-[15px] font-semibold text-ink">{t("Mode vocal")}</h2>
+        <Card className="px-4 py-3 text-sm text-muted">
+          {status.data.off ? t("Le mode vocal est coupé : aucun service n'écoute ni ne parle.") : t("Le mode vocal n'est pas réglé : il lui faut un service qui écoute et qui parle, à côté du fournisseur d'IA.")}{" "}
+          <Link to="/reglages/connexions?c=voix" className="font-medium text-accent">
+            {t("Régler la voix")}
+          </Link>
+        </Card>
+      </section>
+    );
+  }
+  const voices = status.data.voices ?? [];
+  // La voix choisie ici si le service la propose encore, sinon celle qu'il prendrait.
+  const current = pickVoice(
+    voices.map((v) => v.id),
+    voice,
+  );
 
   function stop() {
     void audio.current?.ctx.close().catch(() => undefined);
@@ -35,7 +55,7 @@ export function VoiceSettings() {
   }
 
   /** Extrait : le contexte audio est ouvert dans le geste (exigence de l'iPhone), la voix arrive ensuite. */
-  async function listen(id: VoiceId) {
+  async function listen(id: string) {
     const was = playing;
     stop();
     if (was === id) return;
@@ -79,7 +99,7 @@ export function VoiceSettings() {
               />
               <span className="min-w-0">
                 <span className="block text-[15px] font-medium">{v.label}</span>
-                <span className="block text-xs text-muted">{t(v.hint)}</span>
+                {v.hint && <span className="block text-xs text-muted">{v.hint}</span>}
               </span>
             </label>
             <button

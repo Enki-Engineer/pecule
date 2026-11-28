@@ -139,7 +139,7 @@ export function cleanRestoreLeftovers() {
 const offered = (): ServerArchive[] => listArchives().slice(0, 30).map((a) => ({ nom: a.name, octets: a.octets, at: a.at }));
 
 const SEALED = /^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]*$/;
-const SEALED_KEYS: Record<string, SealedKind> = { "ai:config": "ia", "bank:enablebanking": "banque", "services:keys": "services", vapid: "notifications", "sauvegarde:destination": "stockage" };
+const SEALED_KEYS: Record<string, SealedKind> = { "ai:config": "ia", "voice:config": "voix", "bank:enablebanking": "banque", "services:keys": "services", vapid: "notifications", "sauvegarde:destination": "stockage" };
 
 /** Vrai si la valeur porte une clé chiffrée que le secret de ce serveur n'ouvre pas. */
 function hasUnreadable(value: unknown, open: (sealed: string) => string | null, depth = 0): boolean {

@@ -4,104 +4,113 @@ import { z } from "zod";
 import { env } from "./env.ts";
 import { ActionError } from "./actions.ts";
 import { requireAuth } from "./auth.ts";
-import { aiEnabled, foundryAccess, recordCost } from "./ai.ts";
+import { aiEnabled, recordCost } from "./ai.ts";
 import { assertAiBudget } from "./ai-cost.ts";
 import { recordAlert } from "./journal.ts";
 import { isDemo } from "./demo-context.ts";
-import { VOICES, VOICE_IDS, isPhantom, speechSsml, speechText, voiceFor, type VoiceId } from "../lib/voice.ts";
-import { speechCostUsd, transcriptionCost, type TranscriptionUsage } from "../lib/ai-usage.ts";
+import { isPhantom, speechText } from "../lib/voice.ts";
+import { VOICE_OFF, pickVoice, type VoiceSetup } from "../lib/voice-services.ts";
+import { activeVoice, voiceConfig } from "./voice-config.ts";
+import { VoiceError, listen, speak, voices, type OfferedVoice } from "./voice-services.ts";
 import { currentLang, t } from "../lib/i18n.ts";
 
 /*
- * Mode vocal de l'assistant : voix → texte et texte → voix par la ressource Microsoft Foundry des réglages
- * (`foundryAccess()` : son nom et sa clé, même quand Claude est servi par un autre fournisseur — sans
- * ressource Foundry, pas de mode vocal). Le raisonnement reste celui de l'assistant (Claude et ses outils) : ici, seulement
- * la transcription de la question (déploiement AI_STT_DEPLOYMENT) et la lecture de la réponse.
+ * Mode vocal de l'assistant : voix → texte et texte → voix par le service vocal du foyer (`voice-config.ts` :
+ * Microsoft Foundry, OpenRouter, Mistral ou un serveur compatible OpenAI ; réglé dans Réglages → Comptes et
+ * connexions, bloc « Voix »). Le raisonnement reste celui de l'assistant, quel que soit son fournisseur : ici,
+ * seulement la transcription de la question et la lecture de la réponse (`voice-services.ts`).
  * Rien n'est gardé : ni l'enregistrement, ni l'audio produit.
  *
- * La lecture passe par les voix neuronales françaises du service Speech de la ressource (VOICES) : la langue
- * est celle de la voix. L'ancien déploiement « tts-hd » devinait la langue d'après le texte et basculait en
- * anglais en cours de réponse (noms de marques, textes longs) — mesuré le 11/11/2026.
+ * La langue est toujours imposée, jamais devinée : celle de Pécule pour ce membre à l'écoute ; à la lecture, celle de
+ * la voix — les voix proposées à un appareil sont celles de sa langue.
  */
 
-const API_VERSION = "2025-03-01-preview";
 const MAX_AUDIO = 8 * 1024 * 1024;
-const deployment = (resource: string, name: string, path: string) => `https://${resource}.openai.azure.com/openai/deployments/${encodeURIComponent(name)}/audio/${path}?api-version=${API_VERSION}`;
 
-const speechUrl = (resource: string) => `https://${resource}.cognitiveservices.azure.com/tts/cognitiveservices/v1`;
+/** Le mode vocal est possible : un fournisseur d'IA répond, et un service vocal est prêt à écouter et à parler. */
+export const voiceEnabled = () => aiEnabled() && activeVoice() !== null;
 
-export const voiceEnabled = () => aiEnabled() && !!foundryAccess() && !!env.AI_STT_DEPLOYMENT;
-/** Ressource et clé du mode vocal (les routes ont déjà vérifié voiceEnabled). */
-function access() {
-  const a = foundryAccess();
-  if (!a) throw new ActionError(503, t("Mode vocal non configuré"));
-  return a;
+/** Le service vocal en service (les routes ont déjà vérifié voiceEnabled). */
+function service(): VoiceSetup {
+  const s = activeVoice();
+  if (!s) throw new ActionError(503, t("Mode vocal non configuré"));
+  return s;
 }
+
+/** Voix de départ de l'hébergement (AI_TTS_VOICE) : elle ne vaut que pour Foundry, en français. */
+const hostVoice = () => (currentLang() === "fr" ? env.AI_TTS_VOICE : null);
+
 /**
- * Voix de la réponse : celle que l'appareil a choisie si elle parle la langue de la requête, sinon la voix par
- * défaut de cette langue (AI_TTS_VOICE pour le français). Jamais une voix d'une autre langue que celle de Pécule.
+ * Voix proposées à ce membre, dans sa langue ; la première est celle prise d'office. Une liste qui ne se lit pas
+ * (service injoignable) est vide : le mode vocal le dira au moment de parler.
  */
-const voiceOf = (wanted?: string | null): VoiceId => voiceFor(currentLang(), wanted ?? (currentLang() === "fr" ? env.AI_TTS_VOICE : null));
-
-/** Extension de fichier attendue par le modèle, d'après le type de l'enregistrement du navigateur. */
-const EXT: [RegExp, string][] = [
-  [/webm/, "webm"],
-  [/mp4|m4a|aac/, "mp4"],
-  [/ogg/, "ogg"],
-  [/wav/, "wav"],
-  [/mpeg|mp3/, "mp3"],
-];
-
-/** `what` : pour l'alerte technique (en français) ; `message` : ce que lit le membre, dans sa langue. */
-async function failure(what: string, message: string, res: Response): Promise<never> {
-  const detail = (await res.text().catch(() => "")).slice(0, 300);
-  void recordAlert("voix", `${what} : la Foundry a répondu ${res.status}`, detail);
-  throw new ActionError(502, message);
+export async function offeredVoices(s: VoiceSetup): Promise<OfferedVoice[]> {
+  const list = await voices(s, currentLang(), hostVoice()).catch(() => [] as OfferedVoice[]);
+  return list.map((v) => ({ ...v, ...(v.hint ? { hint: t(v.hint) } : {}) }));
 }
 
-/** Voix → texte, dans la langue de Pécule pour ce membre (imposée : jamais devinée). */
-export async function transcribe(audio: Buffer, mime: string): Promise<string> {
-  const ext = EXT.find(([re]) => re.test(mime))?.[1] ?? "webm";
-  const form = new FormData();
-  form.set("file", new Blob([new Uint8Array(audio)], { type: mime.split(";")[0] || "audio/webm" }), `question.${ext}`);
-  form.set("language", currentLang());
-  const { resource, key } = access();
-  const send = () => fetch(deployment(resource, env.AI_STT_DEPLOYMENT, "transcriptions"), { method: "POST", headers: { "api-key": key }, body: form, signal: AbortSignal.timeout(45_000) });
-  let res = await send();
-  // Quota du déploiement atteint (15 demandes par minute, mesuré le 11/11/2026) : une seconde tentative après une courte attente.
-  if (res.status === 429) {
-    await new Promise((r) => setTimeout(r, Math.min(4000, Math.max(1000, Number(res.headers.get("retry-after")) * 1000 || 2000))));
-    res = await send();
-  }
-  if (!res.ok) return failure("La transcription est", t("La transcription est indisponible pour l'instant."), res);
-  const out = (await res.json()) as { text?: string; usage?: TranscriptionUsage };
-  const text = (out.text ?? "").trim();
-  // Coût : d'après le décompte du service quand il en donne un, sinon d'après la durée estimée de la phrase.
-  const cost = transcriptionCost(out.usage, text);
-  void recordCost("voix : transcription", env.AI_STT_DEPLOYMENT, cost.usd, { input_tokens: cost.inputTokens, output_tokens: cost.outputTokens });
-  // Sur un bruit ou un silence, la transcription invente parfois un générique de sous-titres : rien n'a été dit.
-  return isPhantom(text) ? "" : text;
+// Messages fixes : des alertes identiques se regroupent ; ce qui varie (code rendu, détail du service) va dans le détail.
+const ALERTS = { ecoute: "La transcription a échoué", parole: "La lecture de la réponse a échoué", voix: "Le service vocal ne donne pas ses voix" } as const;
+
+/**
+ * Ce qui a manqué au service vocal, dit au membre dans sa langue ; l'alerte technique, elle, reste en français.
+ * `quiet` : un essai lancé depuis les réglages — le suivi technique n'en garde rien, et c'est à l'écran que
+ * l'administrateur lit ce que le service a répondu (son code, son message : un nom de modèle mal écrit, un port fermé).
+ */
+export function voiceFailure(e: unknown, quiet = false): ActionError {
+  if (!(e instanceof VoiceError)) return new ActionError(502, t("Le mode vocal ne répond pas"));
+  if (!quiet) void recordAlert("voix", ALERTS[e.what], e.message);
+  const said =
+    e.status === 401 || e.status === 403
+      ? t("Le service vocal refuse la clé.")
+      : e.what === "ecoute"
+        ? t("La transcription est indisponible pour l'instant.")
+        : e.what === "parole"
+          ? t("La voix de l'assistant est indisponible pour l'instant.")
+          : t("Le service vocal ne donne pas ses voix.");
+  const detail = [e.status, e.detail].filter(Boolean).join(" — ");
+  return new ActionError(502, quiet && detail ? `${said} ${t("Détail : {detail}", { detail })}` : said);
 }
 
-/** Texte → voix (MP3), dans la langue de la voix quel que soit le texte. */
-export async function speak(text: string, voice: VoiceId = voiceOf()): Promise<Response> {
-  const { resource, key } = access();
-  const res = await fetch(speechUrl(resource), {
-    method: "POST",
-    headers: {
-      "Ocp-Apim-Subscription-Key": key,
-      "Content-Type": "application/ssml+xml",
-      "X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3",
-      "User-Agent": "pecule",
-    },
-    body: speechSsml(text, voice),
-    signal: AbortSignal.timeout(60_000),
+/** Voix → texte, dans la langue de Pécule pour ce membre. */
+export async function transcribe(audio: Buffer, mime: string, s: VoiceSetup = service(), feature = "voix : transcription", quiet = false): Promise<string> {
+  const heard = await listen(s, audio, mime, currentLang()).catch((e: unknown) => {
+    throw voiceFailure(e, quiet);
   });
-  if (!res.ok || !res.body) return failure("La voix de l'assistant est", t("La voix de l'assistant est indisponible pour l'instant."), res);
-  // Coût : la lecture est facturée au caractère lu.
-  const name = VOICES.find((v) => v.id === voice)!.name;
-  void recordCost("voix : lecture", name, speechCostUsd(name, text.length));
-  return res;
+  void recordCost(feature, heard.model, heard.usd, { input_tokens: heard.inputTokens, output_tokens: heard.outputTokens });
+  // Sur un bruit ou un silence, la transcription invente parfois un générique de sous-titres : rien n'a été dit.
+  return isPhantom(heard.text) ? "" : heard.text;
+}
+
+/** Texte → voix, par la voix demandée si le service la propose à ce membre, sinon par sa voix de départ. */
+export async function say(text: string, wanted?: string | null, s: VoiceSetup = service(), feature = "voix : lecture", quiet = false): Promise<{ audio: Buffer; mime: string; voice: string }> {
+  const offered = await offeredVoices(s);
+  const voice = pickVoice(
+    offered.map((v) => v.id),
+    wanted,
+  );
+  if (!voice) throw new ActionError(503, t("Le service vocal ne donne pas ses voix."));
+  const spoken = await speak(s, text, voice).catch((e: unknown) => {
+    throw voiceFailure(e, quiet);
+  });
+  void recordCost(feature, spoken.model, spoken.usd);
+  // La voix sous son nom (« Vivienne »), tel que l'appareil le montre.
+  return { audio: spoken.audio, mime: spoken.mime, voice: offered.find((v) => v.id === voice)?.label ?? voice };
+}
+
+/**
+ * Essai d'un service vocal, aller et retour : il dit une courte phrase, puis la réécoute. `heard` : ce qu'il a
+ * compris — de quoi juger d'un coup la voix et la transcription.
+ */
+export async function testVoice(s: VoiceSetup): Promise<{ ok: boolean; error?: string; heard?: string; voice?: string; ms: number }> {
+  const started = Date.now();
+  try {
+    const spoken = await say(t("Bonjour, ici Pécule : le mode vocal fonctionne."), null, s, "voix : essai", true);
+    const heard = await transcribe(spoken.audio, spoken.mime, s, "voix : essai", true);
+    return { ok: true, heard, voice: spoken.voice, ms: Date.now() - started };
+  } catch (e) {
+    return { ok: false, error: e instanceof ActionError ? e.message : t("Le mode vocal ne répond pas"), ms: Date.now() - started };
+  }
 }
 
 /* ---------- Routes (sous /api, membre connecté) ---------- */
@@ -123,7 +132,16 @@ const limiter = limit("v", 240);
 const speakLimiter = limit("s", 1200);
 
 // requireAuth route par route : ce routeur est monté sur /api avant les autres et ne doit rien intercepter d'autre.
-voiceApi.get("/voice/status", requireAuth, (_req, res) => res.json({ enabled: voiceEnabled() && !isDemo(), voice: voiceOf() }));
+/**
+ * Ce que lit chaque appareil : le mode vocal est-il possible, par quel service, avec quelles voix dans la langue du
+ * membre. `off` : il a été coupé exprès — rien n'est alors à régler, et l'assistant ne le rappelle pas.
+ */
+voiceApi.get("/voice/status", requireAuth, async (_req, res) => {
+  const s = !isDemo() && aiEnabled() ? activeVoice() : null;
+  if (!s) return res.json({ enabled: false, voices: [], ...(!isDemo() && voiceConfig().choice === VOICE_OFF ? { off: true } : {}) });
+  const offered = await offeredVoices(s);
+  res.json({ enabled: true, service: s.id, voices: offered, voice: offered[0]?.id ?? null });
+});
 
 voiceApi.post("/voice/transcribe", requireAuth, limiter, express.raw({ type: () => true, limit: MAX_AUDIO }), async (req, res) => {
   if (isDemo() || req.user?.demo) throw new ActionError(403, t("Indisponible en mode démo"));
@@ -137,10 +155,10 @@ voiceApi.post("/voice/speak", requireAuth, speakLimiter, express.json({ limit: "
   if (isDemo() || req.user?.demo) throw new ActionError(403, t("Indisponible en mode démo"));
   if (!voiceEnabled()) throw new ActionError(503, t("Mode vocal non configuré"));
   await assertAiBudget();
-  const { text, voice } = z.object({ text: z.string().min(1).max(8000), voice: z.enum(VOICE_IDS).optional() }).parse(req.body);
+  const { text, voice } = z.object({ text: z.string().min(1).max(8000), voice: z.string().max(160).optional() }).parse(req.body);
   const spoken = speechText(text);
   if (!spoken) throw new ActionError(400, t("Rien à lire"));
-  const audio = await speak(spoken, voiceOf(voice));
-  res.status(200).set({ "Content-Type": "audio/mpeg", "Cache-Control": "no-store" });
-  res.send(Buffer.from(await audio.arrayBuffer()));
+  const out = await say(spoken, voice);
+  res.status(200).set({ "Content-Type": out.mime, "Cache-Control": "no-store" });
+  res.send(out.audio);
 });

@@ -82,6 +82,12 @@ const NO_TOOLS = tk("Le modèle « {modele} » ne sait pas appeler d'outils : l'
 const NO_TEXT = tk("Ce PDF n'a pas de texte à lire (un scan, sans doute), et le modèle choisi ne lit pas les PDF tels quels : dépose-le en photo, ou confie l'IA à un fournisseur qui lit les PDF.");
 const UNEXPECTED = tk("Cette adresse ne répond pas comme le service attendu : vérifie-la.");
 
+/** La règle de destination d'un fournisseur : son adresse est écrite dans le code, ou saisie — locale, ou publique. */
+export const ruleOf = (c: Pick<AiConnector, "provider">): Destination => {
+  const address = AI_PROVIDER_SPEC[c.provider].address;
+  return address === "locale" ? "locale" : address === "fixe" ? "fixe" : "publique";
+};
+
 /** Où joindre un fournisseur à la place de son adresse : pour l'essayer contre un faux serveur. */
 export type WireTarget = { base: string; rule: Destination };
 
@@ -90,7 +96,7 @@ function kitOf(c: AiConnector, at?: WireTarget): Kit {
   const base = at?.base ?? connectorBase(c);
   if (!base) throw new Error("IA non configurée : aucune adresse pour ce fournisseur");
   const headers: Record<string, string> = c.key ? { Authorization: `Bearer ${c.key}` } : {};
-  const rule: Destination = at?.rule ?? (spec.address === "locale" ? "locale" : "publique");
+  const rule: Destination = at?.rule ?? ruleOf(c);
   if (spec.wire === "responses") {
     return {
       url: `${base}/responses`,
@@ -332,7 +338,7 @@ export async function listModels(c: AiConnector, timeoutMs = 15_000, at?: WireTa
   try {
     listed = ((await jsonOnce(`${base}${ollama ? "/api/tags" : "/models"}`, {
       headers: c.key ? { Authorization: `Bearer ${c.key}` } : {},
-      rule: at?.rule ?? (spec.address === "locale" ? "locale" : "publique"),
+      rule: at?.rule ?? ruleOf(c),
       firstByteMs: timeoutMs,
       idleMs: timeoutMs,
       signal: AbortSignal.timeout(timeoutMs * 2),

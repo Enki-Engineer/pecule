@@ -139,6 +139,8 @@ The AI features (reading invoices and documents, the assistant) use **your own**
 Anthropic API, Microsoft Foundry or a compatible gateway; OpenAI; OpenRouter; Mistral; Google Gemini; open models
 running on your own machine with Ollama; or any OpenAI-compatible service (LM Studio, Groq…). Pécule was tuned with Claude: with another
 model, the assistant needs tool calling, and photos need vision. Without a provider, everything else works.
+Talking to the assistant is a separate choice: speech goes through Microsoft Foundry, OpenRouter, Mistral, or a
+speech server of your own.
 
 ## Install
 

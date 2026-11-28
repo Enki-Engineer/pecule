@@ -11,8 +11,12 @@ import { isLocalAddress, isPrivateAddress } from "../lib/net.ts";
  * d'être contrôlée, pas vers celle qu'une seconde résolution du nom donnerait.
  *
  * Où une demande a le droit de partir (`Destination`) :
- * - « publique » : https, vers un nom qui ne mène qu'à des adresses publiques — un fournisseur en ligne. Une adresse
- *   saisie dans les réglages ne doit pas permettre de sonder le réseau de l'hébergement ;
+ * - « fixe » : https, vers une adresse écrite dans le code (api.openai.com, openrouter.ai… ; pour Azure, le nom
+ *   d'une ressource — lettres, chiffres et tirets — devant un domaine écrit en dur). Personne n'a pu la diriger
+ *   ailleurs : il n'y a rien à sonder, et là où elle mène n'est pas jugé — derrière un point d'accès privé ou un
+ *   mandataire d'entreprise, le nom d'un service public mène à une adresse privée, et c'est voulu ;
+ * - « publique » : https, vers un nom qui ne mène qu'à des adresses publiques — un fournisseur en ligne dont
+ *   l'adresse a été saisie. Elle ne doit pas permettre de sonder le réseau de l'hébergement ;
  * - « locale » : un serveur de modèles que l'administrateur a désigné, qui peut être sur la machine ou le réseau local
  *   (Ollama, LM Studio). Même principe que la copie des sauvegardes vers un NAS (`remote.ts`) : en clair (http),
  *   seulement vers la machine ou un réseau local — sur Internet, la clé et les données du foyer circuleraient
@@ -21,7 +25,7 @@ import { isLocalAddress, isPrivateAddress } from "../lib/net.ts";
  * Aucune redirection n'est suivie : elle emporterait la clé et les données ailleurs que là où l'administrateur l'a dit.
  */
 
-export type Destination = "publique" | "locale";
+export type Destination = "fixe" | "publique" | "locale";
 
 /** Réponse d'erreur du fournisseur (code http hors 2xx) : son corps, tel quel. */
 export class HttpError extends Error {
@@ -82,6 +86,15 @@ export type StreamOptions = {
 const MAX_ERROR = 64 * 1024;
 const MAX_BODY = 64 * 1024 * 1024;
 
+/** Résolution forcée : l'adresse contrôlée, et elle seule (Node demande parfois toutes les adresses : `all`). */
+const pinned =
+  (target: Target): NonNullable<http.RequestOptions["lookup"]> =>
+  (_host, options, callback) => {
+    const cb = callback as (err: Error | null, address: string | Target[], family?: number) => void;
+    if (typeof options === "object" && options.all) cb(null, [target]);
+    else cb(null, target.address, target.family);
+  };
+
 function open(url: URL, target: Target, o: StreamOptions): Promise<http.IncomingMessage> {
   return new Promise((resolve, reject) => {
     const payload = o.body === undefined ? undefined : Buffer.from(JSON.stringify(o.body));
@@ -92,12 +105,7 @@ function open(url: URL, target: Target, o: StreamOptions): Promise<http.Incoming
         agent: false,
         signal: o.signal,
         headers: { Accept: "application/json, text/event-stream", ...(payload ? { "Content-Type": "application/json", "Content-Length": String(payload.length) } : {}), ...o.headers },
-        // L'adresse contrôlée, et elle seule (Node demande parfois toutes les adresses : `all`).
-        lookup: (_host, options, callback) => {
-          const cb = callback as (err: Error | null, address: string | Target[], family?: number) => void;
-          if (typeof options === "object" && options.all) cb(null, [target]);
-          else cb(null, target.address, target.family);
-        },
+        lookup: pinned(target),
       },
       (res) => {
         // La réponse a commencé : c'est maintenant le silence entre deux morceaux qui est borné.
@@ -191,6 +199,85 @@ export async function* jsonStream(address: string, o: StreamOptions): AsyncGener
   } finally {
     res.destroy();
   }
+}
+
+type RequestOptions = { method?: "GET" | "POST"; headers?: Record<string, string>; body?: Buffer | string; rule: Destination; timeoutMs: number; maxBytes?: number };
+type Answer = { status: number; headers: http.IncomingHttpHeaders; body: Buffer };
+
+/**
+ * Vers une adresse écrite dans le code : rien à juger, donc rien à épingler — et rien à résoudre ici. La demande
+ * part par `fetch`, comme l'ont toujours fait les appels à Azure : il passe par le mandataire de l'hébergement s'il
+ * en a un (là, c'est le mandataire qui connaît le nom, pas cette machine) et garde sa connexion d'une phrase à l'autre.
+ */
+async function fixed(url: URL, payload: Buffer | undefined, o: RequestOptions): Promise<Answer> {
+  if (url.username || url.password) throw new HttpRefused("identifiants");
+  if (url.protocol !== "https:") throw new HttpRefused("https");
+  const max = o.maxBytes ?? MAX_BODY;
+  try {
+    const res = await fetch(url, { method: o.method ?? (payload ? "POST" : "GET"), headers: o.headers, body: payload ? new Uint8Array(payload) : undefined, redirect: "manual", signal: AbortSignal.timeout(o.timeoutMs) });
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const c of res.body ?? []) {
+      size += c.length;
+      if (size > max) throw new HttpError(502, "réponse trop longue", Object.fromEntries(res.headers));
+      chunks.push(Buffer.from(c));
+    }
+    return { status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.concat(chunks) };
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw new HttpTimeout("délai dépassé");
+    // « fetch failed » ne dit rien : la cause, elle, nomme ce qui a manqué (nom introuvable, connexion refusée).
+    const cause = e instanceof Error && e.cause instanceof Error ? e.cause.message : "";
+    throw cause ? new Error(cause) : e;
+  }
+}
+
+/**
+ * Une demande simple, à la réponse lue d'un bloc (un son, une liste), sans suivre aucune redirection. Vers une
+ * adresse saisie (« publique », « locale ») : même contrôle de la destination que les fournisseurs d'IA, et connexion
+ * à l'adresse qui vient d'être contrôlée. Vers une adresse « fixe » : voir `fixed`. `body` : tel quel, son type dans `headers`.
+ */
+export async function request(address: string, o: RequestOptions): Promise<Answer> {
+  const url = new URL(address);
+  const payload = o.body === undefined ? undefined : Buffer.isBuffer(o.body) ? o.body : Buffer.from(o.body);
+  if (o.rule === "fixe") return fixed(url, payload, o);
+  const target = await destination(url, o.rule);
+  return new Promise((resolve, reject) => {
+    const req = (url.protocol === "https:" ? https : http).request(
+      url,
+      { method: o.method ?? (payload ? "POST" : "GET"), agent: false, headers: { ...(payload ? { "Content-Length": String(payload.length) } : {}), ...o.headers }, lookup: pinned(target) },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        res.on("data", (c: Buffer) => {
+          size += c.length;
+          if (size > (o.maxBytes ?? MAX_BODY)) {
+            // Refusée d'abord, coupée ensuite : une connexion détruite rend parfois « end », qui passerait pour une réponse vide.
+            clearTimeout(timer);
+            reject(new HttpError(502, "réponse trop longue", res.headers));
+            req.destroy();
+            return;
+          }
+          chunks.push(c);
+        });
+        res.on("end", () => {
+          clearTimeout(timer);
+          resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) });
+        });
+        res.on("error", (e) => {
+          clearTimeout(timer);
+          reject(e);
+        });
+      },
+    );
+    // Délai de toute la demande, connexion comprise.
+    const timer = setTimeout(() => req.destroy(new HttpTimeout("délai dépassé")), o.timeoutMs);
+    req.on("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    req.end(payload);
+  });
 }
 
 /** Une réponse JSON d'un bloc (liste des modèles d'un service) ; `undefined` si elle n'en est pas une. */

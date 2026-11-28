@@ -6,10 +6,11 @@
 /** Routes de lecture laissées hors de la sonde, et pourquoi. */
 export const HORS_SONDE = {
   "/backup": "fabrique et envoie une sauvegarde complète",
+  "/ai/voice/catalogue": "lit le catalogue d'un service extérieur (OpenRouter), pas la base",
 };
 
 /** Routes appelées telles quelles. */
-const SIMPLES = `/accounts /agenda /ai/config /alerts /assistant/memories /assistant/status /assistant/threads /assistant/usage /audit /auth/access /auth/me /auth/users
+const SIMPLES = `/accounts /agenda /ai/config /ai/voice /alerts /assistant/memories /assistant/status /assistant/threads /assistant/usage /audit /auth/access /auth/me /auth/users
 /backup/info /backup/remote /balance-alert /balance-series /bank-logos /bank/cards /bank/enable-banking /bank/enable-banking/banks
 /bank/enable-banking/compare /birthdays /brands /budget /calendar-link /categories /categories/proposals /connections /connections/admin-tokens /crypto /crypto/events
 /dashboard /dashboard/layout /documents /documents/topics /envelopes /fun /goals /household /household/date-basis /imports /invoices /loans

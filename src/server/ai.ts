@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { isDemo, runReal } from "./demo-context.ts";
 import Anthropic from "@anthropic-ai/sdk";
 import { AnthropicFoundry } from "@anthropic-ai/foundry-sdk";
-import { activeConnector, aiConfig } from "./ai-config.ts";
+import { activeConnector } from "./ai-config.ts";
 import { addSpent, customPrices } from "./ai-cost.ts";
 import { exec, one } from "./db.ts";
 import { currentActor } from "./journal.ts";
@@ -136,13 +136,6 @@ export const aiClient = (): AiClient => {
   if (!isDemo()) return c;
   return { messages: { create: (p, o) => c.messages.create(demoParams(p), o), stream: (p, o) => c.messages.stream(demoParams(p), o) } };
 };
-
-/** Ressource Azure et clé du fournisseur Foundry : le mode vocal s'en sert, quel que soit le fournisseur choisi pour Claude. */
-export function foundryAccess(): { resource: string; key: string } | null {
-  const c = aiConfig().connectors.foundry;
-  const resource = foundryResource(c.url);
-  return resource && c.key ? { resource, key: c.key } : null;
-}
 
 /* ---------- Essai d'un fournisseur ---------- */
 

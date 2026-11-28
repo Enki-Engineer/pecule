@@ -10,6 +10,8 @@ import { fintaEnabled } from "../finta.ts";
 import { logAudit } from "../journal.ts";
 import { saveServiceKey, serviceKeyStatus, SERVICES } from "../service-keys.ts";
 import { aiStatusOf } from "../../lib/ai-providers.ts";
+import { voiceStatusOf } from "../../lib/voice-services.ts";
+import { voiceConfig } from "../voice-config.ts";
 import { t } from "../../lib/i18n.ts";
 
 /*
@@ -26,6 +28,7 @@ connectionsApi.get("/connections", async (req, res) => {
   const demo = isDemo() || req.user!.demo === true;
   const consents = demo ? [] : await ebConsents();
   const ai = aiStatusOf(aiConfig());
+  const voice = voiceStatusOf(voiceConfig());
   const active = ai.connectors.find((c) => c.active);
   res.json({
     banks: {
@@ -36,6 +39,8 @@ connectionsApi.get("/connections", async (req, res) => {
       lastSync: (await one<{ at: string | null; status: string | null }>("SELECT DATE_FORMAT(COALESCE(finished_at, started_at), '%Y-%m-%d %H:%i') AS at, status FROM sync_runs ORDER BY id DESC LIMIT 1")) ?? null,
     },
     ai: { enabled: !demo && ai.enabled, provider: active?.id ?? null, model: active?.model ?? null },
+    // Le mode vocal demande aussi un fournisseur d'IA qui réponde : sans lui, personne ne réfléchit.
+    voice: { enabled: !demo && ai.enabled && voice.enabled, service: voice.active },
     services: Object.fromEntries(SERVICES.map((s) => [s, demo ? { keySet: false, source: null, unreadable: false } : serviceKeyStatus(s)])),
     crypto: { lastRun: (await one<{ at: string | null; status: string | null }>("SELECT DATE_FORMAT(COALESCE(finished_at, started_at), '%Y-%m-%d %H:%i') AS at, status FROM crypto_sync_runs ORDER BY id DESC LIMIT 1").catch(() => undefined)) ?? null },
     apps: demo ? 0 : await count("SELECT COUNT(*) AS n FROM oauth_grants WHERE user_id = ? AND revoked_at IS NULL AND refresh_expires_at > UTC_TIMESTAMP()", [userId]),

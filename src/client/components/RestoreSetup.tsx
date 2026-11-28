@@ -42,6 +42,8 @@ function sealedLabel(kind: SealedKind): string {
   switch (kind) {
     case "ia":
       return t("la clé de l'IA");
+    case "voix":
+      return t("la clé du serveur de voix");
     case "banque":
       return t("la clé d'Enable Banking");
     case "services":

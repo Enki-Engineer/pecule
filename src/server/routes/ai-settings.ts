@@ -3,7 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { ActionError } from "../actions.ts";
 import { activeConnector, loadAiConfig, previewConnector, saveConnector, setActiveProvider, type ConnectorPatch } from "../ai-config.ts";
-import { connectorError, foundryAccess, missingFor, refusedText, testConnector } from "../ai.ts";
+import { connectorError, missingFor, refusedText, testConnector } from "../ai.ts";
 import { HttpRefused, destination } from "../ai-http.ts";
 import { listModels } from "../ai-wires.ts";
 import { requireAdmin } from "../auth.ts";
@@ -12,6 +12,10 @@ import { installKind } from "../install.ts";
 import { logAudit } from "../journal.ts";
 import { AI_PROVIDERS, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, OLLAMA_PORT, aiStatusOf, normalizeAiUrl, type AiProvider } from "../../lib/ai-providers.ts";
 import { t } from "../../lib/i18n.ts";
+import { VOICE_OFF, VOICE_SERVICES, VOICE_SERVICE_INFO, voiceStatusOf, voiceToCheck, type VoiceService, type VoiceSetup } from "../../lib/voice-services.ts";
+import { testVoice } from "../voice.ts";
+import { loadVoiceConfig, previewVoice, previewVoiceConfig, saveVoice, setVoiceChoice, voiceAfter, type VoicePatch } from "../voice-config.ts";
+import { openrouterListen, openrouterSpeech } from "../voice-services.ts";
 
 /*
  * Réglages → Comptes et connexions → Intelligence artificielle : choisir qui répond à Pécule, avec son adresse, son modèle et sa clé.
@@ -75,7 +79,7 @@ async function checkUrl(provider: AiProvider, url: string | undefined) {
 /** Où un Ollama installé sur la même machine se joint : dans un conteneur, « localhost » est le conteneur lui-même. */
 const ollamaUrl = () => `http://${installKind() === "docker" ? "host.docker.internal" : "localhost"}:${OLLAMA_PORT}`;
 
-const status = async () => ({ ...aiStatusOf(await loadAiConfig()), voice: Boolean(foundryAccess()), ollamaUrl: ollamaUrl() });
+const status = async () => ({ ...aiStatusOf(await loadAiConfig()), ollamaUrl: ollamaUrl() });
 
 aiSettingsApi.get("/ai/config", member, async (_req, res) => {
   res.json(await status());
@@ -130,6 +134,15 @@ aiSettingsApi.put("/ai/config", member, requireAdmin, limiter, async (req, res) 
     const test = await testConnector(next);
     if (!test.ok) throw new ActionError(400, t("Rien n'a été changé, l'essai a échoué. {erreur}", { erreur: String(test.error) }));
   }
+  // Le service vocal tient peut-être sa clé de cette fiche : il est essayé avec les nouvelles valeurs. Son échec
+  // n'empêche rien — l'assistant passe d'abord — mais il se dit tout de suite, plutôt qu'au prochain mot dit au micro.
+  // Seulement s'il répondait jusque-là : une ressource qui n'a jamais su transcrire ne s'en plaint pas à chaque clé.
+  let voiceNote: string | undefined;
+  if (patch.key !== undefined || patch.url !== undefined) {
+    const voice = await voiceAfter(await previewConnector(provider, patch));
+    const failed = voice ? (voiceMissing(voice.next) ?? (await testVoice(voice.next).then((r) => (r.ok ? null : String(r.error))))) : null;
+    if (voice && failed && !voiceMissing(voice.now) && (await testVoice(voice.now)).ok) voiceNote = t("Enregistré, mais le mode vocal ne répond plus avec ces valeurs. {erreur}", { erreur: failed });
+  }
   const changed = (Object.keys(patch) as (keyof ConnectorPatch)[]).filter((k) => patch[k] !== undefined);
   if (changed.length) await saveConnector(provider, patch);
   if (activate) await setActiveProvider(provider);
@@ -140,5 +153,92 @@ aiSettingsApi.put("/ai/config", member, requireAdmin, limiter, async (req, res) 
     ...(patch.key !== undefined ? { cle: patch.key.trim() ? "remplacée" : "retirée" } : {}),
     ...(activate ? { choisi: true } : {}),
   });
-  res.json(await status());
+  res.json({ ...(await status()), ...(voiceNote ? { voiceNote } : {}) });
 });
+
+/* ---------- Voix : qui écoute et qui parle dans le mode vocal ---------- */
+
+const voiceFields = {
+  service: z.enum(VOICE_SERVICES),
+  /** Absente = inchangée ; vide = revenir à la valeur de départ. */
+  stt: z.string().trim().max(160).optional(),
+  tts: z.string().trim().max(160).optional(),
+  /** Voix saisies à la main, séparées par des virgules. */
+  voices: z.string().max(2000).optional(),
+  url: z.string().trim().max(300).optional(),
+  key: z.string().max(500).optional(),
+};
+
+const voiceStatus = async () => ({ ...voiceStatusOf(await loadVoiceConfig()), provider: (await loadAiConfig()).provider });
+
+/** Ce qui manque à un service vocal pour écouter et parler, en clair. */
+function voiceMissing(s: VoiceSetup): string | null {
+  if (s.missing === "cle" && !s.keyFrom) return t("La clé enregistrée pour le serveur de voix n'est plus lisible : ressaisis-la, ou retire-la.");
+  if (s.missing === "cle") return t("Il manque la clé : elle se saisit dans la fiche « {nom} » d'« Intelligence artificielle ».", { nom: VOICE_SERVICE_INFO[s.id].label });
+  if (s.missing === "ressource") return t("Il manque la ressource Microsoft Foundry : son nom et sa clé se saisissent dans « Intelligence artificielle ».");
+  if (s.missing === "adresse") return t("Il manque l'adresse du serveur de voix.");
+  if (s.missing === "modeles") return t("Il manque le modèle de transcription, le modèle de voix, ou une voix.");
+  return null;
+}
+
+/** L'adresse d'un serveur de voix suit la règle des serveurs de modèles ; une clé déjà enregistrée ne part pas vers une adresse nouvelle. */
+async function checkVoice(service: VoiceService, patch: VoicePatch) {
+  if (service !== "openai-compatible" || !patch.url) return;
+  await checkUrl("openai-compatible", patch.url);
+  // Clé ressaisie, ou retirée dans le même geste : aucune clé d'avant ne part vers la nouvelle adresse.
+  if (patch.key !== undefined) return;
+  const [now, next] = await Promise.all([previewVoice(service, {}), previewVoice(service, { url: patch.url })]);
+  if (now.url !== next.url && (now.key || now.keyUnreadable)) throw new ActionError(400, t("Changer l'adresse du serveur de voix demande de ressaisir sa clé."));
+}
+
+aiSettingsApi.get("/ai/voice", member, async (_req, res) => {
+  res.json(await voiceStatus());
+});
+
+/** Modèles de transcription et de lecture qu'un service propose (le catalogue public d'OpenRouter) ; vide ailleurs. */
+aiSettingsApi.get("/ai/voice/catalogue", member, requireAdmin, async (req, res) => {
+  const service = z.enum(VOICE_SERVICES).parse(req.query.service);
+  if (service !== "openrouter") return res.json({ stt: [], tts: [] });
+  const [stt, tts] = await Promise.all([openrouterListen().catch(() => []), openrouterSpeech().catch(() => [])]);
+  res.json({ stt, tts: tts.map((m) => m.id) });
+});
+
+/** Essaie un service vocal, aller et retour, avec les valeurs saisies (pas encore enregistrées). */
+aiSettingsApi.post("/ai/voice/test", member, requireAdmin, limiter, async (req, res) => {
+  const { service, ...patch } = z.object(voiceFields).parse(req.body);
+  await checkVoice(service, patch);
+  const setup = await previewVoice(service, patch);
+  const missing = voiceMissing(setup);
+  res.json(missing ? { ok: false, error: missing, ms: 0 } : await testVoice(setup));
+});
+
+/**
+ * Enregistre un service vocal et, avec `choice`, dit lequel écoute et parle — ou « aucun » : le mode vocal est
+ * coupé. Comme pour le fournisseur d'IA, celui qui servira est essayé d'abord (`voiceToCheck`) : rien n'est
+ * enregistré s'il lui manque un réglage ou si l'essai échoue — le mode vocal ne se coupe pas sur une faute de
+ * frappe, seulement par son geste. Un service en réserve s'enregistre tel quel.
+ */
+aiSettingsApi.put("/ai/voice", member, requireAdmin, limiter, async (req, res) => {
+  const { service, choice, ...patch } = z.object({ ...voiceFields, service: z.enum(VOICE_SERVICES).optional(), choice: z.enum([...VOICE_SERVICES, VOICE_OFF]).optional() }).parse(req.body);
+  const changed = (Object.keys(patch) as (keyof VoicePatch)[]).filter((k) => patch[k] !== undefined);
+  if (service) await checkVoice(service, patch);
+  const serving = voiceToCheck(await previewVoiceConfig({ choice, service, patch }), { choice, service, edited: changed.length > 0 });
+  if (serving) {
+    const missing = voiceMissing(serving);
+    if (missing) throw new ActionError(400, missing);
+    const test = await testVoice(serving);
+    if (!test.ok) throw new ActionError(400, t("Rien n'a été changé, l'essai a échoué. {erreur}", { erreur: String(test.error) }));
+  }
+  if (service && changed.length) await saveVoice(service, patch);
+  if (choice) await setVoiceChoice(choice);
+  void logAudit("PUT /api/ai/voice", service ?? choice ?? "", {
+    ...(choice ? { choisi: choice } : {}),
+    ...(patch.stt !== undefined ? { transcription: patch.stt || "par défaut" } : {}),
+    ...(patch.tts !== undefined ? { lecture: patch.tts || "par défaut" } : {}),
+    ...(patch.voices !== undefined ? { voix: patch.voices || "celles du service" } : {}),
+    ...(patch.url !== undefined ? { adresse: patch.url || "retirée" } : {}),
+    ...(patch.key !== undefined ? { cle: patch.key.trim() ? "remplacée" : "retirée" } : {}),
+  });
+  res.json(await voiceStatus());
+});
+

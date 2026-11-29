@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { chatSecret } from "./chat-secrets.ts";
 
 // Clés fabriquées pour l'essai : aucune n'ouvre quoi que ce soit.
+// La fausse clé Google s'écrit en deux morceaux : d'un seul tenant, elle a la forme exacte d'une vraie, et les détecteurs
+// de secrets des hébergeurs de code la signalent (alerte de GitHub du 29/11/2026, fermée : Google refuse cette valeur).
+const GOOGLE = ["AIza", "SyA-0123456789abcdefghijklmnopqrstu"].join("");
 const PEM = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----";
 
 describe("secret dans une question à l'assistant", () => {
@@ -17,7 +20,7 @@ describe("secret dans une question à l'assistant", () => {
     expect(chatSecret("ma clé est sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx")).toBe("cle-api");
     expect(chatSecret("sk-proj-AbCdEfGhIjKlMnOpQrStUvWx")).toBe("cle-api");
     expect(chatSecret("(sk-or-v1-0123456789abcdef0123456789abcdef)")).toBe("cle-api");
-    expect(chatSecret("AIzaSyA-0123456789abcdefghijklmnopqrstu")).toBe("cle-api");
+    expect(chatSecret(GOOGLE)).toBe("cle-api");
     expect(chatSecret("gsk_0123456789abcdefghijABCDEFGHIJ")).toBe("cle-api");
   });
 

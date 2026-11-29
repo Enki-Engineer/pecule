@@ -11,7 +11,7 @@ import { BrandLogo } from "../components/Logo.tsx";
 import { dateFr, kMoney, money, pct } from "../format.ts";
 import { cn } from "../cn.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
-import { historyRangeStart, historyRangeUseful, type HistoryRange } from "../../lib/wealth.ts";
+import { historyRangeStart, historyRangeUseful, tipParts, type HistoryRange } from "../../lib/wealth.ts";
 
 /*
  * Patrimoine (ordinateur) : chiffres clés, évolution (net ou empilée par poche, un clic sur une date
@@ -287,23 +287,21 @@ function monthTicks(data: Point[]): number[] {
 function EvolutionTip({ active, payload, mode }: Partial<TooltipContentProps<number, string>> & { mode: Mode }) {
   if (!active || !payload?.length) return null;
   const p = payload[0].payload as Point;
+  // Les séries reçues peuvent être celles de la courbe d'avant (voir tipParts) : jamais `CATEGORY[x.dataKey]` tel quel.
+  const parts = mode === "poches" ? tipParts(payload, ORDER) : [];
   return (
     <div className="min-w-52 chart-tip">
       <div className="mb-1 font-medium text-muted">{dateFr(p.date)}</div>
-      {mode === "poches" &&
-        [...payload].reverse().map((x) => {
-          const k = x.dataKey as WealthCategory;
-          return (
-            <div key={k} className="flex items-center justify-between gap-4">
-              <span className="flex items-center gap-1.5">
-                <span className="size-2 rounded-sm" style={{ background: CATEGORY[k].color }} />
-                {CATEGORY[k].label}
-              </span>
-              <span className="tnum">{money(Number(x.value ?? 0), true)}</span>
-            </div>
-          );
-        })}
-      <div className={cn("flex justify-between gap-4 font-semibold", mode === "poches" && "mt-1 border-t border-line pt-1")}>
+      {parts.map(({ key, value }) => (
+        <div key={key} className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-1.5">
+            <span className="size-2 rounded-sm" style={{ background: CATEGORY[key].color }} />
+            {CATEGORY[key].label}
+          </span>
+          <span className="tnum">{money(value, true)}</span>
+        </div>
+      ))}
+      <div className={cn("flex justify-between gap-4 font-semibold", parts.length > 0 && "mt-1 border-t border-line pt-1")}>
         <span>{t("Patrimoine net")}</span>
         <span className="tnum">{money(p.net, true)}</span>
       </div>

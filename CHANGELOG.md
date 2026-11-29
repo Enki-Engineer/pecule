@@ -3,6 +3,17 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.62.1
+
+Patrimoine : l'écran ne tombe plus en panne sur téléphone quand la courbe change de forme. Aucune migration, aucun
+réglage nouveau.
+
+- **Correctif** : sur téléphone, après avoir fait glisser le doigt sur la courbe d'évolution, passer de « Net » à
+  « Par poche » affichait « Cet écran n'a pas pu s'afficher ». L'infobulle de la courbe y reste ouverte une fois le
+  doigt levé — il n'y a pas de souris pour la quitter — et, au changement de forme, elle était dessinée une fois avec
+  la série du net, qui n'est pas une poche et n'a donc ni libellé ni couleur. Elle ne détaille plus que les poches,
+  et se met à jour d'elle-même sur la date qu'elle montrait.
+
 ## 1.62.0
 
 Catégories : une mise à jour apporte d'elle-même au référentiel du foyer ce que Pécule a gagné. Plus rien à accepter

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountShare, assetValue, cryptoSeries, historyRangeStart, historyRangeUseful, valueCrypto, netBefore } from "./wealth.ts";
+import { accountShare, assetValue, cryptoSeries, historyRangeStart, historyRangeUseful, tipParts, valueCrypto, netBefore } from "./wealth.ts";
 import { cumulative, monthTotals } from "./month.ts";
 
 describe("assetValue", () => {
@@ -79,6 +79,35 @@ describe("durées de la courbe d'évolution", () => {
     expect(historyRangeUseful("tout", null, now)).toBe(true);
     expect(historyRangeUseful("1m", null, now)).toBe(false);
     expect(historyRangeUseful("1m", undefined, now)).toBe(false);
+  });
+});
+
+describe("lignes de l'infobulle par poche", () => {
+  const POCHES = ["immobilier", "crypto", "placement", "epargne", "comptes", "autre"] as const;
+  it("rend une ligne par poche, de la plus haute de l'empilement à la plus basse", () => {
+    const payload = [
+      { dataKey: "immobilier", value: 250000 },
+      { dataKey: "epargne", value: "8200.5" },
+      { dataKey: "comptes", value: 3100 },
+    ];
+    expect(tipParts(payload, POCHES)).toEqual([
+      { key: "comptes", value: 3100 },
+      { key: "epargne", value: 8200.5 },
+      { key: "immobilier", value: 250000 },
+    ]);
+  });
+  it("laisse de côté la série du net, restée de la courbe d'avant", () => {
+    // L'infobulle ouverte sur « Net » est rendue une fois avec cette série quand on passe à « Par poche ».
+    expect(tipParts([{ dataKey: "net", value: 142000 }], POCHES)).toEqual([]);
+    expect(tipParts([{ dataKey: "net", value: 142000 }, { dataKey: "crypto", value: 900 }], POCHES)).toEqual([{ key: "crypto", value: 900 }]);
+  });
+  it("ne prend ni une série sans nom, ni le nom d'une propriété héritée, et compte zéro sans valeur", () => {
+    expect(tipParts([{ value: 5 }, { dataKey: () => 1, value: 5 }, { dataKey: "toString", value: 5 }, { dataKey: "constructor", value: 5 }], POCHES)).toEqual([]);
+    expect(tipParts([{ dataKey: "autre" }, { dataKey: "crypto", value: [1, 2] }], POCHES)).toEqual([
+      { key: "crypto", value: 0 },
+      { key: "autre", value: 0 },
+    ]);
+    expect(tipParts([], POCHES)).toEqual([]);
   });
 });
 

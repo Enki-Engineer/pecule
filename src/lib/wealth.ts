@@ -74,3 +74,16 @@ export const historyRangeStart = (range: HistoryRange, now: number = Date.now())
  */
 export const historyRangeUseful = (range: HistoryRange, first: number | null | undefined, now: number = Date.now()): boolean =>
   range === "tout" || (first != null && first < historyRangeStart(range, now));
+
+/**
+ * Lignes de l'infobulle de la courbe « par poche » : une par série qui est bien une poche, de la plus haute de
+ * l'empilement à la plus basse. Une infobulle restée ouverte — sur téléphone elle le reste, le doigt levé — est
+ * rendue une fois avec les séries d'avant quand la courbe change de forme (de « Net » à « Par poche ») : une série
+ * qui n'est pas une poche (« net ») n'a pas de ligne, plutôt qu'un libellé et une couleur introuvables.
+ */
+export function tipParts<K extends string>(payload: readonly { dataKey?: unknown; value?: unknown }[], known: readonly K[]): { key: K; value: number }[] {
+  return [...payload].reverse().flatMap((x) => {
+    const key = known.find((k) => k === x.dataKey);
+    return key ? [{ key, value: Number(x.value ?? 0) || 0 }] : [];
+  });
+}

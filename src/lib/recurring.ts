@@ -147,11 +147,17 @@ export type BudgetLine = { id: number; label: string; kind: "depense" | "revenu"
 
 /** Écart toléré entre le montant d'une série et celui de sa ligne du budget (une facture d'énergie bouge d'un mois à l'autre). */
 const BUDGET_GAP = 0.15;
+/** Écart toléré quand la série et la ligne sont rangées dans deux catégories différentes : le même montant, à l'arrondi près. */
+const EXACT_GAP = 0.01;
 
 /**
- * Rapproche chaque série de la ligne du budget qui la porte déjà : même sens, montant du mois à 15 % près.
- * Attribution globale, l'écart le plus faible d'abord — à écart égal, la ligne de même catégorie passe devant — ;
- * chaque ligne ne sert qu'une fois : deux abonnements au même prix ne se cachent pas derrière un seul engagement.
+ * Rapproche chaque série de la ligne du budget qui la porte déjà : même sens, montant du mois à 15 % près quand
+ * elles sont de la même catégorie, ou que l'une des deux n'en a pas. Rangées dans deux catégories différentes, il
+ * faut le même montant (à 1 % près) : dans un budget d'une trentaine de lignes, un montant seulement voisin tombe
+ * trop souvent sur l'engagement d'à côté, et la série passerait pour déjà inscrite. Attribution globale : les paires
+ * de même catégorie d'abord (un engagement s'écrit souvent arrondi, sa série au centime), puis les autres, l'écart
+ * le plus faible en tête ; chaque ligne ne sert qu'une fois : deux abonnements au même prix ne se cachent pas
+ * derrière un seul engagement.
  * Rend, par clé de série, la ligne retenue ; une série absente du résultat n'est pas au budget.
  */
 export function matchBudget(series: readonly RecurringSeries[], lines: readonly BudgetLine[]): Map<string, BudgetLine> {
@@ -160,9 +166,11 @@ export function matchBudget(series: readonly RecurringSeries[], lines: readonly 
     for (const line of lines) {
       if (line.kind !== s.kind || !(line.monthly > 0)) continue;
       const gap = Math.abs(Math.abs(s.amount) - line.monthly) / line.monthly;
-      if (gap <= BUDGET_GAP) pairs.push({ s, line, gap, same: !!s.category && s.category === line.category });
+      const same = !!s.category && s.category === line.category;
+      const elsewhere = !!s.category && !!line.category && !same;
+      if (gap <= (elsewhere ? EXACT_GAP : BUDGET_GAP)) pairs.push({ s, line, gap, same });
     }
-  pairs.sort((a, b) => a.gap - b.gap || Number(b.same) - Number(a.same));
+  pairs.sort((a, b) => Number(b.same) - Number(a.same) || a.gap - b.gap);
   const out = new Map<string, BudgetLine>();
   const used = new Set<BudgetLine>();
   for (const p of pairs) {

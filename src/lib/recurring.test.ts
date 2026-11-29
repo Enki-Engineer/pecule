@@ -115,12 +115,30 @@ describe("matchBudget", () => {
     expect(m.size).toBe(1);
   });
 
-  it("donne la ligne à la série la plus proche, et à écart égal à celle de même catégorie", () => {
+  it("donne la ligne à la série la plus proche, celle de même catégorie d'abord", () => {
     const close = matchBudget([serie("a", -52), serie("b", -50)], [line(1, 50)]);
     expect(close.get("b")?.id).toBe(1);
     expect(close.has("a")).toBe(false);
     const same = matchBudget([serie("assurance", -30, "Assurances")], [line(1, 30, "depense", "Abonnements"), line(2, 30, "depense", "Assurances")]);
     expect(same.get("assurance")?.id).toBe(2);
+  });
+
+  it("demande le même montant quand la série et la ligne sont rangées dans deux catégories différentes", () => {
+    // 9 % d'écart : assez proche dans la même catégorie, ou quand l'une des deux n'en a pas…
+    expect(matchBudget([serie("energie", -72, "Énergie")], [line(1, 66, "depense", "Énergie")]).get("energie")?.id).toBe(1);
+    expect(matchBudget([serie("energie", -72)], [line(1, 66, "depense", "Énergie")]).get("energie")?.id).toBe(1);
+    expect(matchBudget([serie("energie", -72, "Énergie")], [line(1, 66)]).get("energie")?.id).toBe(1);
+    // … mais pas d'une catégorie à l'autre : ce serait l'engagement d'à côté.
+    expect(matchBudget([serie("energie", -72, "Énergie")], [line(1, 66, "depense", "Assurances")]).size).toBe(0);
+    // Au même montant, c'est la même échéance, rangée autrement au budget.
+    expect(matchBudget([serie("pret", -640, "Logement")], [line(1, 640.4, "depense", "Crédits")]).get("pret")?.id).toBe(1);
+  });
+
+  it("sert d'abord la série de même catégorie, même si une autre tombe plus près du montant", () => {
+    // L'engagement est écrit arrondi (20) : il est celui de la salle de sport (21, même catégorie), pas du forfait à 19,99.
+    const m = matchBudget([serie("mobile", -19.99, "Téléphonie"), serie("sport", -21, "Loisirs")], [line(1, 20, "depense", "Loisirs")]);
+    expect(m.get("sport")?.id).toBe(1);
+    expect(m.has("mobile")).toBe(false);
   });
 
   it("ignore une ligne sans montant", () => {

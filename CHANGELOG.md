@@ -3,6 +3,19 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.67.1
+
+Assistant : « ce qui revient chaque mois » ne dit plus à tort qu'une charge est déjà au budget. Aucune migration,
+aucun réglage nouveau.
+
+- **Un rapprochement plus sûr.** Pour dire qu'une charge qui revient est déjà inscrite au budget, l'assistant la
+  rapprochait de l'engagement au montant le plus proche, à 15 % près. Dans un budget bien rempli, un montant
+  seulement voisin tombait parfois sur l'engagement d'à côté : la charge passait pour inscrite, et n'était pas
+  proposée. Il faut maintenant la même catégorie pour tolérer cet écart ; d'une catégorie à l'autre, seul le même
+  montant compte. Les paires de même catégorie sont servies d'abord.
+- Une charge sans ligne correspondante n'est pas forcément absente du budget — elle peut y figurer sous un autre
+  montant : l'assistant a pour consigne de le vérifier avant de proposer un doublon.
+
 ## 1.67.0
 
 Premiers pas : l'assistant accompagne celui qui découvre Pécule — une question depuis la présentation de bienvenue

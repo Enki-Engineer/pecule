@@ -58,6 +58,7 @@ const getRecurring = readTool({
   description:
     "Ce qui revient chaque mois d'après l'historique des comptes, dans la vue de l'utilisateur : prélèvements, abonnements payés par carte, virements réguliers, salaire, loyers. Pour chaque série : son nom, son montant habituel, son jour dans le mois, le nombre de mois où elle est passée, sa catégorie, son moyen de paiement, et la ligne du budget qui la porte déjà (engagement ou revenu), s'il y en a une. " +
     "À utiliser pour « quels sont mes abonnements », « mes charges fixes », « qu'est-ce qui tombe chaque mois », et pour faire le point au démarrage : une série sans ligne au budget est ce qu'il reste à y inscrire (add_commitment, add_income_source). " +
+    "Le rapprochement se fait au montant du mois : à 15 % près dans la même catégorie (ou quand l'une des deux n'en a pas), au même montant d'une catégorie à l'autre. « in_budget: null » dit qu'aucune ligne n'y correspond, pas que la dépense est absente du budget : elle peut y figurer sous un autre montant — relis get_budget avant de proposer une ligne qui ferait doublon. " +
     "C'est la reconnaissance qui sert à la prévision des soldes : une opération par mois pendant au moins trois des quatre derniers mois entiers, d'un montant stable. Ce qui revient tous les trimestres ou tous les ans n'y figure pas, ni un foyer qui a moins de trois mois d'historique.",
   input: z.object({}),
   async run({ userId }) {

@@ -202,6 +202,13 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   sauvegarde automatique peut partir hors du serveur (`src/server/offsite.ts`) : chiffrement au format age écrit sans
   dépendance (`src/server/age.ts`, le serveur ne garde que la clé publique), vers un stockage compatible S3 ou WebDAV
   (`src/server/remote.ts`), essayé avant d'être enregistré.
+- **Clés enregistrées dans l'appli** (banque, IA, voix, cours, stockage des sauvegardes, comptes crypto) : chiffrées
+  en base par le secret de l'installation (`src/server/secret.ts`), qui n'est dans aucune archive. Une sauvegarde les
+  emporte donc fermées ; reprise sur une autre installation, aucune ne s'ouvre. Ce que l'installation garde sans
+  savoir l'ouvrir se lit à la demande (`src/server/reconnect.ts`, règles pures dans `src/lib/reconnect.ts` : la clé
+  du foyer pour l'administrateur, celles d'un membre pour lui seul) et se montre sous « À reconnecter »
+  (`components/ReconnectCard.tsx`) : à l'ouverture, dans Réglages → Comptes et connexions, et, par genre, dans le
+  compte rendu de la restauration.
 - Écritures tracées dans `audit_log`, erreurs dans `alerts` (Réglages → Suivi technique). Une erreur d'affichage
   sur l'appareil d'un membre y arrive aussi : le garde-fou d'affichage (`components/ErrorBoundary.tsx`) et l'écoute
   de ce que rien n'attrape (`src/client/report.ts`) l'envoient à `POST /api/client-errors`, qui en fait une alerte
@@ -377,9 +384,10 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   (`bankReturnOrigin`), que personne ne sert —, qu'elle rend au serveur local en http. Ses mots viennent des
   dictionnaires de l'appli (`src/lib/desktop-texts.ts` → `textes.json`, un test compare). Fermer la fenêtre la
   cache ; quitter arrête le superviseur, qui s'arrêterait de toute façon en voyant son entrée se fermer.
-  Deux choses sont à elle seule, que l'écran lui demande sans API : la page part vers une adresse de la coque
-  (`shellAction`, `src/client/desktop.ts` : `pecule-action://zoom?niveau=75`, `pecule-action://icone?id=noel`), que
-  la coque n'ouvre pas et n'écoute que venue d'une page de Pécule. La taille de l'affichage est gardée dans le
+  Trois choses sont à elle seule, que l'écran lui demande sans API : la page part vers une adresse de la coque
+  (`shellAction`, `src/client/desktop.ts` : `pecule-action://zoom?niveau=75`, `pecule-action://icone?id=noel`,
+  `pecule-action://maj` pour le bouton « Mettre à jour » des réglages), que la coque n'ouvre pas et n'écoute que
+  venue d'une page de Pécule. La taille de l'affichage est gardée dans le
   dossier des données (`fenetre.json`), reposée à chaque ouverture, et écrite sur la page (`data-pecule-zoom`) pour
   que les réglages la montrent ; le logo choisi est lu sur le serveur local et posé dans le Dock, avec la marge et
   l'arrondi d'une icône de Mac, le temps que l'appli est ouverte (`bureau/src-tauri/src/apparence.rs`). Le serveur

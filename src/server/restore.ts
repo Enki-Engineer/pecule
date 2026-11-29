@@ -19,6 +19,8 @@ import { setRestoring } from "./maintenance.ts";
 import { forgetVapidKeys } from "./notify.ts";
 import { archivePath, backupDir, ensurePrivateDir, listArchives } from "./archives.ts";
 import { createSealer } from "./secret.ts";
+import { unreadableKeys } from "./reconnect.ts";
+import { hasUnreadable } from "../lib/reconnect.ts";
 import { DEPUIS } from "./version.ts";
 import { fileSource, ZipError, type ZipSource } from "./zip.ts";
 import { archiveCompatibility, chunkPlacement, RESTORE_CHUNK, type RestoreReport, type RestoreStage, type RestoreStatus, type SealedKind, type ServerArchive } from "../lib/restore.ts";
@@ -138,29 +140,23 @@ export function cleanRestoreLeftovers() {
 /** Archives du dossier des sauvegardes du serveur proposées à la restauration, la plus récente d'abord. */
 const offered = (): ServerArchive[] => listArchives().slice(0, 30).map((a) => ({ nom: a.name, octets: a.octets, at: a.at }));
 
-const SEALED = /^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]*$/;
-const SEALED_KEYS: Record<string, SealedKind> = { "ai:config": "ia", "voice:config": "voix", "bank:enablebanking": "banque", "services:keys": "services", vapid: "notifications", "sauvegarde:destination": "stockage" };
+/** Clé des notifications : illisible, elle est tirée de nouveau et chaque appareil se réabonne. */
+const VAPID_SETTING = "vapid";
 
-/** Vrai si la valeur porte une clé chiffrée que le secret de ce serveur n'ouvre pas. */
-function hasUnreadable(value: unknown, open: (sealed: string) => string | null, depth = 0): boolean {
-  if (typeof value === "string") return SEALED.test(value) && open(value) === null;
-  if (!value || typeof value !== "object" || depth > 6) return false;
-  return Object.values(value as Record<string, unknown>).some((v) => hasUnreadable(v, open, depth + 1));
-}
-
-/** Clés gardées en base que ce serveur ne sait pas lire (son secret n'est pas celui du serveur d'origine). */
-async function unreadableKeys(): Promise<SealedKind[]> {
-  const { open } = createSealer(sealingSecret);
-  const rows = await runReal(() => q<{ key: string; value: string }>("SELECT `key`, value FROM app_kv WHERE `key` IN (?)", [Object.keys(SEALED_KEYS)]));
-  const out: SealedKind[] = [];
-  for (const r of rows) {
-    try {
-      if (hasUnreadable(JSON.parse(r.value), open)) out.push(SEALED_KEYS[r.key]);
-    } catch {
-      // Valeur illisible : rien à en dire ici.
-    }
+/**
+ * Genres de clés gardées en base que cette installation ne sait pas lire (son secret n'est pas celui de l'installation
+ * d'origine), pour le compte rendu de la restauration — celui de tout le foyer : il ne nomme aucun compte.
+ */
+async function unreadableKinds(): Promise<SealedKind[]> {
+  const kinds = new Set<SealedKind>();
+  for (const u of await unreadableKeys()) kinds.add(u.kind === "banque-perso" ? "banque" : u.kind === "coinstats" || u.kind === "coingecko" ? "services" : u.kind);
+  const vapid = await runReal(() => one<{ value: string }>("SELECT value FROM app_kv WHERE `key` = ?", [VAPID_SETTING]));
+  try {
+    if (vapid && hasUnreadable(JSON.parse(vapid.value), createSealer(sealingSecret).open)) kinds.add("notifications");
+  } catch {
+    // Valeur illisible : rien à en dire ici.
   }
-  return out;
+  return [...kinds];
 }
 
 async function buildReport(manifest: BackupManifest, migrations: number): Promise<RestoreReport> {
@@ -180,7 +176,7 @@ async function buildReport(manifest: BackupManifest, migrations: number): Promis
     migrations,
     adresseChangee: manifest.origine ? manifest.origine !== rpID : null,
     sauvegardesEnPause: false,
-    clesIllisibles: await unreadableKeys(),
+    clesIllisibles: await unreadableKinds(),
     membres,
   };
 }

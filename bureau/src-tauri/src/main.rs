@@ -390,12 +390,15 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                     _ => {}
                 });
             } else if sur_pecule {
-                // Ce que l'écran de Pécule demande à sa fenêtre : la taille de l'affichage (en pour cent), le logo du Dock.
+                // Ce que l'écran de Pécule demande à sa fenêtre : la taille de l'affichage (en pour cent), le logo du Dock,
+                // la mise à jour de l'appli.
                 let niveau = demande("niveau").and_then(|n| n.parse::<f64>().ok());
                 let logo = demande("id").and_then(|i| apparence::identifiant_de_logo(&i));
                 plus_tard(move || match (quoi.as_str(), niveau, logo) {
                     ("zoom", Some(n), _) => regler_zoom(&app, n / 100.0),
                     ("icone", _, Some(l)) => apparence::poser_icone(&app, l),
+                    // « Mettre à jour », dans les réglages : l'écran a montré la version et ses notes, le geste vaut accord.
+                    ("maj", _, _) => mise_a_jour(&app, true),
                     _ => {}
                 });
             }
@@ -738,7 +741,7 @@ pub fn action_menu(app: &AppHandle, id: &str) {
     };
     match id {
         "quitter" => quitter(app),
-        "maj" => mise_a_jour(app),
+        "maj" => mise_a_jour(app, false),
         "recharger" => {
             if let Some(w) = fenetre_active(app) {
                 let _ = w.eval("window.location.reload()");
@@ -779,8 +782,9 @@ fn annoncer(app: &AppHandle, quoi: &str, texte: String) {
 
 /// « Rechercher une mise à jour… » : l'appli demande à la page des versions s'il y en a une plus récente. Si oui, et
 /// si la personne le veut, elle arrête Pécule proprement, télécharge l'appli, vérifie sa signature (la clé publique
-/// est dans la coque), la met à la place de celle-ci et se rouvre. Rien ne s'installe sans ce « oui ».
-fn mise_a_jour(app: &AppHandle) {
+/// est dans la coque), la met à la place de celle-ci et se rouvre. Rien ne s'installe sans ce « oui » — donné ici,
+/// ou déjà donné à l'écran (`accord_donne` : le bouton « Mettre à jour » des réglages, sous la version et ses notes).
+fn mise_a_jour(app: &AppHandle, accord_donne: bool) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let coque = app.state::<Coque>();
@@ -805,7 +809,7 @@ fn mise_a_jour(app: &AppHandle) {
         }
         let annonce = coque.texte("updateAvailable").replace("{version}", &nouvelle.version);
         coque.noter(json!({ "maj": "disponible", "version": nouvelle.version }));
-        let accepte = dialogues::demander_depuis(&app, annonce, coque.texte("updateAsk"), coque.texte("updateInstall"), Some(coque.texte("updateLater")));
+        let accepte = accord_donne || dialogues::demander_depuis(&app, annonce, coque.texte("updateAsk"), coque.texte("updateInstall"), Some(coque.texte("updateLater")));
         if !accepte {
             return;
         }

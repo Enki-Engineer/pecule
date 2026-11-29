@@ -122,7 +122,7 @@ export const securite: ManualTheme = {
         {
           list: [
             tk("Si l'adresse de Pécule a changé, les clés d'accès d'avant ne fonctionnent plus : l'administrateur crée la sienne par le bouton proposé, puis donne un lien d'inscription à chaque membre."),
-            tk("Si le secret du serveur n'est pas celui de l'ancien, les clés enregistrées dans l'appli (IA, banque, crypto) sont à ressaisir, et les notifications à réactiver sur chaque appareil."),
+            tk("Une sauvegarde emporte les clés enregistrées dans l'appli (banque, IA, voix, cours, comptes crypto) fermées : seule l'installation d'origine les ouvre. Reprises ailleurs, elles sont à redonner — Pécule dit lesquelles sous [[À reconnecter]], à l'ouverture et dans [[Réglages]] → [[Comptes et connexions]] — et les notifications sont à réactiver sur chaque appareil. Tes comptes, ton historique et les accords donnés aux banques, eux, sont dans la sauvegarde."),
             tk("Les sauvegardes automatiques sont mises en pause sur l'installation restaurée, pour qu'une copie d'essai n'écrive pas à la place de l'installation d'origine : réactive-les dans les réglages quand c'est bien elle qui sert.")
           ],
         },

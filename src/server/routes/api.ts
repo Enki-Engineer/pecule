@@ -70,6 +70,7 @@ import { memberIdByName } from "../members.ts";
 import { isDemo } from "../demo-context.ts";
 import { ebAdoptedAccounts } from "../enable-banking.ts";
 import { updateAvailable } from "../updates.ts";
+import { toReconnect } from "../reconnect.ts";
 import { clientBuild } from "../client-build.ts";
 
 export const api = Router();
@@ -1472,6 +1473,14 @@ api.get("/analysis/debit-series", async (req, res) => {
 });
 
 /* ---------- Compteurs du menu (ordinateur) ---------- */
+
+/**
+ * Clés que cette installation garde sans savoir les ouvrir (sauvegarde reprise d'une autre installation) : ce que le
+ * membre doit redonner pour que ses services reprennent. La démo n'a pas de clés.
+ */
+api.get("/reconnect", async (req, res) => {
+  res.json({ items: req.user!.demo ? [] : await toReconnect({ id: req.user!.id, admin: !!req.user!.admin }) });
+});
 
 api.get("/nav-counts", async (req, res) => {
   const uid = req.user!.id;

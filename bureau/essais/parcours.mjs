@@ -12,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright-core";
+import mysql2 from "mysql2/promise";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -224,6 +225,53 @@ try {
   const policy = await fetch(`${url}/api/auth/policy`, { method: "PUT", headers: admin, body: JSON.stringify({ passkeysOnly: true }) });
   const after = await (await fetch(`${url}/api/auth/access`)).json();
   check(after.password === true, "le mot de passe reste admis quoi que dise la règle du foyer", `${policy.status} ${JSON.stringify(after)}`);
+
+  // 8. Des clés venues d'une autre installation (une sauvegarde restaurée ici) : Pécule dit quoi reconnecter, à qui il faut.
+  // Elles sont posées telles qu'une sauvegarde les apporte : chiffrées, par un secret qui n'est pas celui d'ici.
+  const elsewhere = "v1:YWlsbGV1cnM=:YXV0cmUgc2VjcmV0:Y2xlIGZlcm1lZQ==";
+  const password = /^DB_PASSWORD=(.+)$/m.exec(readFileSync(path.join(data, "reglages", "pecule.env"), "utf8"))[1];
+  const base = await mysql2.createConnection({ socketPath: JSON.parse(readFileSync(path.join(data, "bureau.json"), "utf8")).socket ?? path.join(data, "base.sock"), user: "pecule", password, database: "pecule" });
+  try {
+    const members = (await base.query("SELECT id, name FROM users ORDER BY id"))[0];
+    const idOf = (name) => members.find((m) => m.name === name).id;
+    const put = (key, value) => base.query("INSERT INTO app_kv (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [key, JSON.stringify(value)]);
+    await put("bank:enablebanking", { appId: "application-d-essai", key: elsewhere });
+    await put("services:keys", { coingecko: elsewhere });
+    await base.query("INSERT INTO crypto_sources (portfolio_id, owner_user_id, name, type, secret) VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)", ["essai-alex", idOf("Alex"), "Compte d'essai d'Alex", "kraken", elsewhere, "essai-camille", idOf("Camille"), "Portefeuille d'essai de Camille", "xpub", elsewhere]);
+  } finally {
+    await base.end();
+  }
+  const asked = (headers) => fetch(`${url}/api/reconnect`, { headers }).then((r) => r.json());
+  const forAdmin = await asked(admin);
+  check(
+    JSON.stringify(forAdmin.items) === JSON.stringify([{ kind: "banque" }, { kind: "coingecko" }, { kind: "crypto", name: "Compte d'essai d'Alex" }]),
+    "l'administrateur doit reconnecter la banque, le service de cours et son compte crypto — pas celui d'un autre membre",
+    JSON.stringify(forAdmin),
+  );
+  // Camille est connectée dans la page (étape 6 bis) : elle ne voit que ce qui est à elle.
+  const forHer = await page.evaluate(() => fetch("/api/reconnect").then((r) => r.json()));
+  check(JSON.stringify(forHer.items) === JSON.stringify([{ kind: "crypto", name: "Portefeuille d'essai de Camille" }]), "un membre ne voit que ses propres clés à redonner", JSON.stringify(forHer));
+  await page.goto(`${url}/`);
+  // Un membre tout juste inscrit passe d'abord par sa présentation de bienvenue.
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+  if (new URL(page.url()).pathname.startsWith("/bienvenue")) {
+    await page.getByRole("button", { name: "Passer" }).click();
+    await page.waitForURL((u) => !u.pathname.startsWith("/bienvenue"));
+  }
+  await page.locator("[data-reconnect]").first().waitFor().catch(async (e) => {
+    await shot("sans-rappel");
+    console.log(`  (page : ${page.url()} — ${(await text()).replace(/\n+/g, " | ").slice(0, 300)})`);
+    throw e;
+  });
+  body = await page.locator("[data-reconnect]").first().innerText();
+  check(body.includes("À reconnecter") && body.includes("Portefeuille d'essai de Camille") && body.includes("une autre installation") && !/serveur/.test(body), "à l'ouverture, Pécule rappelle quoi reconnecter, avec les mots de l'appli de bureau", body.replace(/\n+/g, " | ").slice(0, 300));
+  await shot("a-reconnecter");
+  await page.locator("[data-reconnect]").first().getByRole("button", { name: "Plus tard" }).click();
+  await page.waitForTimeout(300);
+  check((await page.locator("[data-reconnect]").count()) === 0, "« Plus tard » range le rappel de l'accueil sur cet appareil");
+  await page.goto(`${url}/reglages/connexions`);
+  await page.locator("[data-reconnect]").first().waitFor();
+  check(true, "… il reste dans Réglages → Comptes et connexions, tant que la clé n'est pas redonnée");
 
   check(errors.length === 0, "aucune erreur dans la page", errors.join(" | ").slice(0, 300));
 } catch (e) {

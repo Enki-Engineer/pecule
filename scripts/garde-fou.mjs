@@ -5,7 +5,8 @@
 //   node scripts/garde-fou.mjs            contrôle (code de sortie 1 si un fichier en porte plus qu'avant)
 //   node scripts/garde-fou.mjs --detail   liste aussi les lignes en cause
 //   node scripts/garde-fou.mjs --init     enregistre l'état du jour comme point de départ
-//   node scripts/garde-fou.mjs --hook     installe le contrôle avant chaque `git push` (hook local)
+//   node scripts/garde-fou.mjs --hook     installe les contrôles d'avant `git push` (hook local) : celui-ci, puis
+//                                         scripts/avant-envoi.mjs (le commit qui part, rejoué dans une copie neuve)
 //
 // La liste et l'état vivent HORS du dépôt (la liste révélerait ce qu'elle protège) :
 //   <dépôt principal>/data/garde-fou/mots.txt      une expression régulière par ligne (sans casse), « # » = commentaire
@@ -31,7 +32,19 @@ const stateFile = path.join(dir, "etat.json");
 if (args.has("--hook")) {
   const hook = path.join(common, "hooks", "pre-push");
   mkdirSync(path.dirname(hook), { recursive: true });
-  writeFileSync(hook, '#!/bin/sh\n# Posé par `node scripts/garde-fou.mjs --hook`.\nexec node "$(git rev-parse --show-toplevel)/scripts/garde-fou.mjs"\n');
+  // Deux contrôles, dans l'ordre : aucun mot privé dans les fichiers suivis, puis le commit qui part sur la branche
+  // principale rejoué dans une copie neuve (scripts/avant-envoi.mjs — une copie de travail plus ancienne ne l'a pas).
+  writeFileSync(
+    hook,
+    [
+      "#!/bin/sh",
+      "# Posé par `node scripts/garde-fou.mjs --hook`.",
+      'racine="$(git rev-parse --show-toplevel)"',
+      'node "$racine/scripts/garde-fou.mjs" || exit 1',
+      'if [ -f "$racine/scripts/avant-envoi.mjs" ]; then exec node "$racine/scripts/avant-envoi.mjs" "$@"; fi',
+      "",
+    ].join("\n"),
+  );
   chmodSync(hook, 0o755);
   console.log(`✓ contrôle installé : ${hook}`);
   process.exit(0);

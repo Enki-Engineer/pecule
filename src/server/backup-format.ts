@@ -405,7 +405,9 @@ Ce que l'archive ne contient pas
 --------------------------------
 - Les secrets de l'hébergement (variables d'environnement : accès à la base, jetons, clés Finta,
   CoinStats et de l'IA) : ils sont dans le fichier de réglages du serveur (.env), à garder à part.
-  La clé d'IA enregistrée dans les réglages est dans la base, chiffrée avec API_TOKEN.
+  Les clés enregistrées dans l'appli (banque, IA, voix, cours, comptes crypto) sont dans la base, mais fermées
+  par le secret de l'installation, qui n'est pas dans l'archive : une autre installation ne les ouvre pas, et
+  dit lesquelles redonner (« À reconnecter »).
 - La base du mode démo (données fictives, recréées chaque jour).
 - Le code de Pécule (dépôt git).
 

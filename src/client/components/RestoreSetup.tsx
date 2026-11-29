@@ -50,6 +50,8 @@ function sealedLabel(kind: SealedKind): string {
       return t("les clés des services de crypto");
     case "stockage":
       return t("le secret du stockage des sauvegardes");
+    case "crypto":
+      return t("les clés de tes comptes crypto");
     default:
       return t("les notifications, à réactiver sur chaque appareil");
   }
@@ -80,6 +82,7 @@ async function sendArchive(file: File, o: Opened, onProgress: (sent: number) => 
 }
 
 function Report({ r }: { r: RestoreReport }) {
+  const desktop = useDesktop();
   const admins = r.membres.filter((m) => m.lien);
   const path = (link: string) => {
     // Le lien d'inscription est celui de ce serveur : on n'en garde que le chemin.
@@ -111,7 +114,9 @@ function Report({ r }: { r: RestoreReport }) {
       )}
       {r.clesIllisibles.length > 0 && (
         <p className="card mt-3 px-4 py-3 text-sm">
-          {t("À refaire dans les réglages, car le secret de ce serveur n'est pas celui de l'ancien : {liste}.", { liste: r.clesIllisibles.map(sealedLabel).join(" ; ") })}
+          {desktop
+            ? t("À redonner dans les réglages, car une sauvegarde emporte les clés fermées et seule l'installation d'origine les ouvre : {liste}. Pécule te le rappellera à l'ouverture.", { liste: r.clesIllisibles.map(sealedLabel).join(" ; ") })
+            : t("À refaire dans les réglages, car le secret de ce serveur n'est pas celui de l'ancien : {liste}. Pécule te le rappellera à l'ouverture.", { liste: r.clesIllisibles.map(sealedLabel).join(" ; ") })}
         </p>
       )}
       <div className="mt-6 flex flex-col items-center gap-3">

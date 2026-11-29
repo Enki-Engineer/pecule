@@ -395,7 +395,27 @@ try {
     check((await state()).icone === "noel", "une demande d'icône qui n'est pas un logo est ignorée");
   });
 
-  // ---------- 8. Fermer la fenêtre ne quitte pas ; quitter arrête tout ; la session revient ----------
+  // ---------- 8. « Mettre à jour », dans les réglages : l'écran le demande à sa fenêtre ----------
+  await scenario("bouton « Mettre à jour »", async () => {
+    // Le serveur ne connaît pas de version plus récente que celle qu'on essaie : la page reçoit, pour cet essai, une
+    // réponse qui en annonce une. La fenêtre, elle, cherchera pour de vrai — et dira ce qu'elle trouve.
+    await js(`(() => { const real = window.fetch; window.fetch = async (input, init) => { const r = await real(input, init); if (!String(typeof input === "string" ? input : input.url).endsWith("/api/updates")) return r; const d = await r.clone().json(); return new Response(JSON.stringify({ ...d, enabled: true, install: "bureau", state: { kind: "disponible", version: "99.0.0" }, latest: { version: "99.0.0", url: "https://exemple.invalid/", notes: "", publishedAt: null } }), { status: 200, headers: { "Content-Type": "application/json" } }); }; return 1; })()`);
+    await js(`(history.pushState({}, "", "/reglages/suivi"), dispatchEvent(new PopStateEvent("popstate")), 1)`);
+    await waitText("Pécule 99.0.0 est disponible");
+    const shown = await text();
+    check(shown.includes("Mettre à jour") && shown.includes("Vérifier maintenant"), "une version plus récente : « Mettre à jour » s'affiche à côté de « Vérifier maintenant »", shown.replace(/\n+/g, " | ").slice(0, 300));
+    await capture("mettre-a-jour");
+    const before = (await journal("maj")).length;
+    check(await click("Mettre à jour"), "le bouton se touche");
+    const said = await until(async () => (await journal("maj")).slice(before).find((x) => ["a-jour", "injoignable", "disponible", "palier"].includes(x.maj)), 60_000, "la fenêtre ne cherche pas la mise à jour");
+    check(true, `la fenêtre cherche la mise à jour sur la page des versions (« ${said.maj} ») : c'est elle qui installe, pas la page`);
+    check((await mainPath()) === "/reglages/suivi", "la page n'a pas bougé");
+    // La page retrouve ses vraies réponses pour la suite.
+    await js(`(location.assign(${JSON.stringify(`${origin}/`)}), 1)`);
+    await waitApp();
+  });
+
+  // ---------- 9. Fermer la fenêtre ne quitte pas ; quitter arrête tout ; la session revient ----------
   await scenario("fermeture et retour", async () => {
     await ask({ fermer: true });
     await sleep(600);
@@ -415,7 +435,7 @@ try {
     await quit();
   });
 
-  // ---------- 9. Un démarrage qui échoue se dit à l'écran ----------
+  // ---------- 10. Un démarrage qui échoue se dit à l'écran ----------
   await scenario("échec au démarrage", async () => {
     if (bundled) return void console.log("  (sauté : l'appli livrée porte son MySQL)");
     await launch({ PECULE_COQUE_MYSQL: path.join(work, "pas-de-mysql") });

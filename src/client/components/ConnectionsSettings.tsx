@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
+import { ReconnectCard } from "./ReconnectCard.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, AudioLines, Bitcoin, Blocks, Cable, CalendarClock, ExternalLink, FileUp, Info, KeyRound, Landmark, PenLine, Presentation, Smartphone, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -84,6 +85,12 @@ export function ConnectionsSettings({ slots }: { slots: ConnectionSlots }) {
 
   return (
     <>
+      {/* Après une sauvegarde restaurée ailleurs : ce dont la clé est à redonner, avant toute autre chose. */}
+      {!demo && (
+        <div className="mb-6 empty:hidden">
+          <ReconnectCard />
+        </div>
+      )}
       <Family title={t("Tes comptes et ce qui les alimente")} hint={t("Chaque source montre ses comptes : touche un compte pour le renommer, le masquer ou le sortir des statistiques.")}>
         {demo && (
           <Connector {...block("demo")} logo={<ConnectorIcon tone="bg-[#0f766e]"><Presentation size={19} /></ConnectorIcon>} name={t("Comptes de la démonstration")} state="ok" stateLabel={t("Démo")} summary={`${count(accounts.length)} · ${t("famille fictive, rien n'est relié à une banque")}`}>

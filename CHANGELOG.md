@@ -3,6 +3,33 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.63.0
+
+Après une sauvegarde restaurée ailleurs, Pécule dit quoi reconnecter ; l'appli pour Mac se met à jour d'un bouton.
+Aucune migration, aucun réglage nouveau.
+
+- **« À reconnecter ».** Les clés enregistrées dans Pécule (banque, IA, voix, cours, stockage des sauvegardes,
+  comptes crypto) sont chiffrées par le secret de l'installation : une sauvegarde les emporte fermées, et une autre
+  installation ne les ouvre pas — c'est voulu, une archive ne livre aucune clé. Jusque-là, la fin de la restauration
+  le disait d'une ligne, sans les comptes crypto, puis plus rien : la banque gardait l'air reliée. Pécule le
+  rappelle maintenant à l'ouverture (accueil et tableau de bord, « Plus tard » le range sur l'appareil) et en tête
+  de Réglages → Comptes et connexions, service par service, avec le chemin où redonner chaque clé ; la liste
+  raccourcit d'elle-même. L'administrateur voit les clés du foyer et les siennes, chaque membre les siennes
+  seulement. Les comptes, l'historique et les accords donnés aux banques, eux, sont dans la sauvegarde.
+- **« Mettre à jour », dans l'appli pour Mac.** Réglages → Suivi technique : à côté de « Vérifier maintenant », un
+  bouton installe la version publiée — l'appli la télécharge, vérifie sa signature et se rouvre, comme par le menu
+  Pécule. Sur un serveur, rien ne change : Pécule ne s'installe jamais lui-même une mise à jour, il affiche la
+  commande de l'installation.
+- **La notice de l'archive** dit ce qu'il en est des clés (dans la base, fermées par un secret qui n'est pas dans
+  l'archive).
+
+Pour qui modifie le code : `node scripts/garde-fou.mjs --hook` pose aussi, avant chaque `git push`, un contrôle qui
+rejoue dans une copie neuve le commit qui part sur `main` (`scripts/avant-envoi.mjs` : `pnpm lint` et `pnpm test`,
+une dizaine de secondes) — un fichier resté hors du commit, ou un changement arrivé entre-temps, ne passait les
+contrôles que dans le dossier de travail. Règles pures de la liste dans `src/lib/reconnect.ts`, lecture dans
+`src/server/reconnect.ts`, route `GET /api/reconnect` ; l'écran demande la mise à jour à sa fenêtre par
+`pecule-action://maj`.
+
 ## 1.62.1
 
 Patrimoine : l'écran ne tombe plus en panne sur téléphone quand la courbe change de forme. Aucune migration, aucun

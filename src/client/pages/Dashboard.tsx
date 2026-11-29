@@ -1,5 +1,6 @@
 import { isDiscreet } from "../discret.ts";
 import { AccountsCard } from "../components/AccountsCard.tsx";
+import { ReconnectCard } from "../components/ReconnectCard.tsx";
 import { AddDrawer, EditBar, EditFrame, EmptySlot, FormToggle, TemplatesDrawer, WidthPicker } from "../components/DashEdit.tsx";
 import { RingCard, type RingPart } from "../components/RingCard.tsx";
 import { useDashDraft, useDashLayout } from "../api-dashboard.ts";
@@ -521,6 +522,9 @@ export function Dashboard() {
         </button>
       </header>
       {editing ? <EditBar hint={t("Glisse une carte pour la déplacer, règle sa largeur ou retire-la.")} onTemplates={() => setDrawer("modeles")} onAdd={() => setDrawer("ajout")} addCount={toAdd} onCancel={cancel} onDone={done} /> : <Welcome />}
+
+      {/* Après une sauvegarde restaurée ailleurs : ce dont la clé est à redonner, avant les chiffres. */}
+      {!demo && !editing && <ReconnectCard dismissible />}
 
       {/* Chiffres clés : ceux que le membre a gardés, dans son ordre. */}
       {shownKpis.length > 0 && (

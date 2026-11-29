@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { ArrowDownToLine, ExternalLink, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../api.ts";
+import { shellAction, useShell } from "../desktop.ts";
 import { Card } from "./ui.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { ServerCommand } from "./ServerCommand.tsx";
@@ -52,9 +53,12 @@ export function UpdateSettings() {
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : t("Vérification impossible")),
   });
+  // Dans la fenêtre de l'appli de bureau, c'est elle qui installe : l'écran le lui demande.
+  const shell = useShell();
   const d = status.data;
   if (!d) return null;
   const newer = d.state.kind === "a-jour" ? null : d.state;
+  const installable = shell && d.install === "bureau" && newer?.kind === "disponible";
   const last = d.backups[0];
 
   return (
@@ -75,12 +79,20 @@ export function UpdateSettings() {
                       : t("Pas encore vérifié : Pécule regarde une fois par jour si une version plus récente est publiée.")}
             </p>
           </div>
-          {d.enabled && (
-            <button type="button" onClick={() => check.mutate()} disabled={check.isPending} className={cn("press inline-flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm font-medium text-ink", check.isPending && "opacity-60")}>
-              <RefreshCw size={15} className={cn(check.isPending && "animate-spin")} />
-              {check.isPending ? t("Vérification…") : t("Vérifier maintenant")}
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {d.enabled && (
+              <button type="button" onClick={() => check.mutate()} disabled={check.isPending} className={cn("press inline-flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm font-medium text-ink", check.isPending && "opacity-60")}>
+                <RefreshCw size={15} className={cn(check.isPending && "animate-spin")} />
+                {check.isPending ? t("Vérification…") : t("Vérifier maintenant")}
+              </button>
+            )}
+            {installable && (
+              <button type="button" onClick={() => shellAction("maj")} className="press inline-flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm font-semibold text-white">
+                <ArrowDownToLine size={15} />
+                {t("Mettre à jour")}
+              </button>
+            )}
+          </div>
         </div>
 
         {newer && (
@@ -98,7 +110,9 @@ export function UpdateSettings() {
               <p className="mt-3 text-sm">
                 {newer.kind === "palier"
                   ? t("Ta version est trop ancienne pour y passer d'un coup : installe d'abord la version {palier} (sa page, sur GitHub, dit comment), puis reviens ici.", { palier: newer.palier })
-                  : t("Pour l'installer, ouvre le menu Pécule de l'appli, puis « {menu} ».", { menu: t("Rechercher une mise à jour…") })}
+                  : installable
+                    ? t("« {bouton} », ci-dessus, l'installe ; le menu Pécule de l'appli le fait aussi, par « {menu} ».", { bouton: t("Mettre à jour"), menu: t("Rechercher une mise à jour…") })
+                    : t("Pour l'installer, ouvre le menu Pécule de l'appli, puis « {menu} ».", { menu: t("Rechercher une mise à jour…") })}
               </p>
             ) : newer.kind === "palier" ? (
               <>

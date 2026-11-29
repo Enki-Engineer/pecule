@@ -12,6 +12,11 @@ commentaires, les messages de commit et les textes d'origine sont **en français
 pnpm lint && pnpm test && pnpm build
 ```
 
+Ce qui compte est le commit, pas le dossier de travail : un fichier resté hors du commit, ou un changement arrivé
+entre-temps sur `main`, ne s'y voit pas. `node scripts/garde-fou.mjs --hook` pose, avant chaque `git push`, le
+contrôle qui rejoue dans une copie neuve le commit qui part sur `main` (`scripts/avant-envoi.mjs` : `pnpm lint` et
+`pnpm test`, quelques secondes) et refuse l'envoi s'il échoue.
+
 ## Règles qui ne se discutent pas
 
 - **Aucune donnée réelle** dans le dépôt : ni nom, ni lieu, ni employeur, ni libellé bancaire, ni montant tiré d'une

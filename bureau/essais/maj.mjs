@@ -103,7 +103,9 @@ try {
   served = "vraie";
   const before = shell.pid;
   const t0 = Date.now();
-  await r.ask({ menu: "maj" });
+  // Par le bouton « Mettre à jour » des réglages, cette fois : la page le demande à sa fenêtre, sans seconde question.
+  await r.ask({ dialogues: false });
+  await r.js(`(location.assign("pecule-action://maj"), 1)`);
   // L'appli se remplace et se rouvre : son socket revient, avec la nouvelle version.
   await until(async () => (await r.state().catch(() => null))?.version === manifest.version, 300_000, "l'appli ne revient pas dans la nouvelle version");
   check(true, `l'appli s'est mise à jour et rouverte en ${manifest.version} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);

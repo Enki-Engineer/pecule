@@ -85,9 +85,9 @@ C'est aussi le chemin pour passer d'un serveur à l'appli, ou l'inverse.
 
 ## Mettre à jour
 
-Menu Pécule → « Rechercher une mise à jour… ». S'il y en a une, l'appli la télécharge, vérifie sa signature, se
-remplace et se rouvre ; avant de modifier la base, Pécule en garde lui-même une sauvegarde complète. Réglages →
-Suivi technique dit quand une version plus récente est publiée, avec ce qui change.
+Réglages → Suivi technique dit quand une version plus récente est publiée, avec ce qui change : « Mettre à jour »
+l'installe. Le menu Pécule → « Rechercher une mise à jour… » fait de même. L'appli télécharge la version, vérifie sa
+signature, se remplace et se rouvre ; avant de modifier la base, Pécule en garde lui-même une sauvegarde complète.
 
 ## Où sont les choses
 
@@ -111,11 +111,12 @@ du Mac.
   autre programme tient son port : le fermer, puis « Réessayer ».
 - **« Pécule » est endommagé, ou ne peut pas être ouvert** : l'appli a été téléchargée par un navigateur. Réglages
   Système → Confidentialité et sécurité → « Ouvrir quand même », ou réinstaller par la commande ci-dessus.
-- **Après une sauvegarde restaurée, la banque, l'IA ou les cryptos ne se lisent plus** (« clé illisible », dans
-  Réglages → Suivi technique) : c'est attendu. Les clés enregistrées dans Pécule sont chiffrées par un secret propre
-  à chaque installation, et la sauvegarde vient d'une autre. Ressaisir chaque clé là où elle se règle — Enable
-  Banking, le fournisseur d'IA, chaque compte crypto (le retirer, puis l'ajouter de nouveau). Les accords donnés
-  aux banques, eux, sont dans la sauvegarde : inutile de les redonner. Si le Pécule d'origine reste en service,
+- **Après une sauvegarde restaurée, la banque, l'IA ou les cryptos ne se lisent plus** : c'est attendu. Les clés
+  enregistrées dans Pécule sont chiffrées par un secret propre à chaque installation ; une sauvegarde les emporte
+  fermées, et seule l'installation d'origine les ouvre. Pécule dit lesquelles redonner sous « À reconnecter », à
+  l'ouverture et dans Réglages → Comptes et connexions : Enable Banking, le fournisseur d'IA, chaque compte crypto
+  (le retirer, puis l'ajouter de nouveau). Les accords donnés aux banques, eux, sont dans la sauvegarde : inutile
+  de les redonner. Si le Pécule d'origine reste en service,
   les deux lisent les mêmes accords, et se partagent le nombre de lectures que la banque admet par jour.
 - **« Cours non mis à jour »** : la source des cours (CoinGecko, Yahoo Finance) n'a pas répondu — ordinateur hors
   réseau, ou réseau d'entreprise qui la bloque. L'alerte nomme la source et la cause ; les cours reviennent à la

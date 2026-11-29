@@ -9,14 +9,14 @@
 Konten, Budget, Vermögen, Rechnungen, Dokumente, Steuern und Rente – am Computer und auf dem Handy.<br>
 Selbst gehostet, kostenlos, frei und Open Source: Deine Daten bleiben auf deinem Server.
 
-[![website](https://img.shields.io/badge/website-pecule.org-874519?labelColor=141413)](https://pecule.org/en/)
+[![website](https://img.shields.io/badge/website-pecule.org-874519?labelColor=141413)](https://pecule.org/de/)
 [![Version](https://img.shields.io/github/v/release/Enki-Engineer/pecule?label=Version&labelColor=141413&color=874519)](https://github.com/Enki-Engineer/pecule/releases/latest)
 [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0-874519?labelColor=141413)](LICENSE)
 [![Prüfungen](https://img.shields.io/github/actions/workflow/status/Enki-Engineer/pecule/ci.yml?branch=main&label=Pr%C3%BCfungen&labelColor=141413)](https://github.com/Enki-Engineer/pecule/actions/workflows/ci.yml)
 [![Docker](https://img.shields.io/badge/docker-eine%20Datei-874519?labelColor=141413&logo=docker&logoColor=white)](#installieren)
 [![spricht](https://img.shields.io/badge/spricht-FR%20%C2%B7%20EN%20%C2%B7%20DE%20%C2%B7%20IT%20%C2%B7%20ES-874519?labelColor=141413)](#was-es-kann)
 
-[Website](https://pecule.org/en/) · [Installieren](#installieren) · [Was es kann](#was-es-kann) · [Ganz nach dir](#ganz-nach-dir) · [Verbinde deine KI](#verbinde-deine-ki) · [Deine Daten](#deine-daten-gehören-dir) · [Dokumentation](#dokumentation) · [Unterstützen](#pécule-unterstützen) · [Idee vorschlagen](https://github.com/Enki-Engineer/pecule/issues/new?template=idee.md)
+[Website](https://pecule.org/de/) · [Installieren](#installieren) · [Was es kann](#was-es-kann) · [Ganz nach dir](#ganz-nach-dir) · [Verbinde deine KI](#verbinde-deine-ki) · [Deine Daten](#deine-daten-gehören-dir) · [Dokumentation](#dokumentation) · [Unterstützen](#pécule-unterstützen) · [Idee vorschlagen](https://github.com/Enki-Engineer/pecule/issues/new?template=idee.md)
 
 [English](README.md) · [Français](README.fr.md) · **Deutsch** · [Italiano](README.it.md) · [Español](README.es.md)
 
@@ -198,7 +198,7 @@ ins Dock: Es verhält sich wie eine App. Die Anleitungen sind auf Französisch g
 - [Banken mit Enable Banking anbinden](docs/connecteurs/enable-banking.md)
 - [Dokumente importieren](docs/guide/importer-des-documents.md) · [Wo du deine Dokumente findest](docs/guide/recuperer-ses-documents.md)
 - [Architektur](docs/ARCHITECTURE.md) · [Mitwirken](CONTRIBUTING.md) · [Sicherheit](SECURITY.md)
-- [Häufige Fragen](https://pecule.org/en/#faq) · [Pressemappe](https://pecule.org/en/press/) (auf Englisch)
+- [Häufige Fragen](https://pecule.org/de/#faq) · [Pressemappe](https://pecule.org/de/presse/)
 
 ## Ein junges Projekt, das schnell vorankommt
 

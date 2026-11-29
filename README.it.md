@@ -9,14 +9,14 @@
 Conti, budget, patrimonio, fatture, documenti, imposte e pensione, sul computer e sul telefono.<br>
 Ospitato da te, gratuito, libero e open source: i tuoi dati restano sul tuo server.
 
-[![sito](https://img.shields.io/badge/sito-pecule.org-874519?labelColor=141413)](https://pecule.org/en/)
+[![sito](https://img.shields.io/badge/sito-pecule.org-874519?labelColor=141413)](https://pecule.org/it/)
 [![versione](https://img.shields.io/github/v/release/Enki-Engineer/pecule?label=versione&labelColor=141413&color=874519)](https://github.com/Enki-Engineer/pecule/releases/latest)
 [![licenza](https://img.shields.io/badge/licenza-AGPL--3.0-874519?labelColor=141413)](LICENSE)
 [![controlli](https://img.shields.io/github/actions/workflow/status/Enki-Engineer/pecule/ci.yml?branch=main&label=controlli&labelColor=141413)](https://github.com/Enki-Engineer/pecule/actions/workflows/ci.yml)
 [![Docker](https://img.shields.io/badge/docker-un%20file-874519?labelColor=141413&logo=docker&logoColor=white)](#installare)
 [![parla](https://img.shields.io/badge/parla-FR%20%C2%B7%20EN%20%C2%B7%20DE%20%C2%B7%20IT%20%C2%B7%20ES-874519?labelColor=141413)](#cosa-fa)
 
-[Sito](https://pecule.org/en/) · [Installare](#installare) · [Cosa fa](#cosa-fa) · [Con i tuoi colori](#con-i-tuoi-colori) · [Collega la tua IA](#collega-la-tua-ia) · [I tuoi dati](#i-tuoi-dati-sono-tuoi) · [Documentazione](#documentazione) · [Sostenere](#sostenere-pécule) · [Proponi un'idea](https://github.com/Enki-Engineer/pecule/issues/new?template=idee.md)
+[Sito](https://pecule.org/it/) · [Installare](#installare) · [Cosa fa](#cosa-fa) · [Con i tuoi colori](#con-i-tuoi-colori) · [Collega la tua IA](#collega-la-tua-ia) · [I tuoi dati](#i-tuoi-dati-sono-tuoi) · [Documentazione](#documentazione) · [Sostenere](#sostenere-pécule) · [Proponi un'idea](https://github.com/Enki-Engineer/pecule/issues/new?template=idee.md)
 
 [English](README.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · **Italiano** · [Español](README.es.md)
 
@@ -194,7 +194,7 @@ o al Dock: si comporta come un'app. Le guide sono scritte in francese.
 - [Collegare le banche con Enable Banking](docs/connecteurs/enable-banking.md)
 - [Importare i documenti](docs/guide/importer-des-documents.md) · [Dove recuperare i documenti](docs/guide/recuperer-ses-documents.md)
 - [Architettura](docs/ARCHITECTURE.md) · [Contribuire](CONTRIBUTING.md) · [Sicurezza](SECURITY.md)
-- [Domande frequenti](https://pecule.org/en/#faq) · [Cartella stampa](https://pecule.org/en/press/) (in inglese)
+- [Domande frequenti](https://pecule.org/it/#faq) · [Cartella stampa](https://pecule.org/it/stampa/)
 
 ## Un progetto giovane, che va veloce
 

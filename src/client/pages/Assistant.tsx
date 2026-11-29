@@ -1,4 +1,4 @@
-import { Suspense, lazy, memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowUp, AudioLines, Check, ChevronDown, ChevronLeft, Clock, Copy, FileText, History, Maximize2, MicOff, Minimize2, PanelLeft, Paperclip, Plus, RefreshCw, Sparkles, Square, X } from "lucide-react";
@@ -406,10 +406,21 @@ export function AssistantChat({
     setHistoryOpen(sidebar ? localStorage.getItem(HISTORY_KEY) !== "0" : false);
   }, [sidebar]);
   const listing = historyOpen && !sidebar;
+  // Où en était la conversation quand la liste a pris sa place : « Retour à la conversation » la rend au même endroit.
+  const leftAt = useRef<{ top: number; stick: boolean } | null>(null);
   function toggleHistory() {
     const next = !historyOpen;
+    if (next && !sidebar) {
+      const el = scroller();
+      leftAt.current = el ? { top: el.scrollTop, stick: stick.current } : null;
+    }
     setHistoryOpen(next);
     if (sidebar) localStorage.setItem(HISTORY_KEY, next ? "1" : "0");
+  }
+  /** La liste se referme pour autre chose que revenir à la conversation (une autre, une nouvelle, un envoi) : sa place d'avant ne compte plus. */
+  function closeHistory() {
+    leftAt.current = null;
+    setHistoryOpen((open) => open && sidebar);
   }
 
   useEffect(() => {
@@ -437,6 +448,12 @@ export function AssistantChat({
     if (!el) return;
     el.scrollTop = el.scrollHeight;
     lastTop.current = el.scrollTop;
+  };
+  const toTop = () => {
+    const el = scroller();
+    if (!el) return;
+    el.scrollTop = 0;
+    lastTop.current = 0;
   };
   useEffect(() => {
     const target: HTMLElement | Window | null = variant === "page" ? window : log.current;
@@ -489,11 +506,31 @@ export function AssistantChat({
   }, [variant]);
   const messageCount = thread?.display.length ?? 0;
   useEffect(() => {
-    // L'accueil (aucun message) se lit depuis le haut.
-    if (!messageCount && !busy) return;
+    // L'accueil (aucun message) et la liste des conversations se lisent depuis le haut.
+    if (listing || (!messageCount && !busy)) return;
     if (stick.current) toBottom();
     else if (busy) setJump(true);
   }, [thread, messageCount, busy, stream, step, listing, variant]);
+  // La liste des conversations s'ouvre sur son début, d'où qu'on l'appelle — du bas d'une longue conversation aussi,
+  // depuis que ses boutons y restent à portée. Refermée par « Retour à la conversation », elle rend celle-ci où on
+  // l'avait laissée. Avant l'affichage : la liste n'apparaît pas un instant à la mauvaise hauteur.
+  useLayoutEffect(() => {
+    if (listing) {
+      toTop();
+      return;
+    }
+    const back = leftAt.current;
+    leftAt.current = null;
+    const el = scroller();
+    if (!back || !el) return;
+    stick.current = back.stick;
+    if (back.stick) {
+      toBottom();
+      return;
+    }
+    el.scrollTop = back.top;
+    lastTop.current = el.scrollTop;
+  }, [listing]);
 
   // Le champ grandit avec le texte.
   useEffect(() => {
@@ -584,7 +621,7 @@ export function AssistantChat({
     setBusy(true);
     setText("");
     setFiles([]);
-    setHistoryOpen((open) => open && sidebar);
+    closeHistory();
     stick.current = true;
     setJump(false);
     const before = thread;
@@ -745,8 +782,10 @@ export function AssistantChat({
     if (busy) return;
     localStorage.removeItem(STORAGE);
     setThread(null);
-    setHistoryOpen((open) => open && sidebar);
+    closeHistory();
     stick.current = true;
+    // L'accueil se lit depuis le haut, même demandé du bas d'une longue conversation.
+    toTop();
     // Sur le téléphone, le clavier ne s'ouvre pas tout seul.
     if (variant !== "page") requestAnimationFrame(() => inputRef.current?.focus());
   }
@@ -758,7 +797,7 @@ export function AssistantChat({
       stick.current = true;
       setThread(opened);
       localStorage.setItem(STORAGE, id);
-      setHistoryOpen((open) => open && sidebar);
+      closeHistory();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("Conversation introuvable"));
     }
@@ -1092,11 +1131,13 @@ export function AssistantChat({
         </>
       ) : (
         <>
+          {/* Les deux gestes restent sous la barre au défilement : on rouvre l'assistant au bas de la conversation, et
+              c'est de là qu'on en commence une autre ou qu'on en retrouve une, sans remonter jusqu'au titre. */}
           <PageHeader
             title={t("Assistant")}
             subtitle={t("Questions, factures et actions sur tes comptes")}
-            right={
-              <div className="flex items-center gap-2">
+            sticky={
+              <div className="flex items-center justify-between gap-2">
                 <button type="button" onClick={toggleHistory} aria-pressed={historyOpen} className={cn("press card flex items-center gap-1 px-3 py-2 text-sm font-medium", historyOpen ? "text-accent" : "text-muted")}>
                   <History size={16} /> {t("Historique")}
                 </button>

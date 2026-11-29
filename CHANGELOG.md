@@ -3,6 +3,20 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.64.0
+
+Assistant, sur téléphone : « Nouvelle » et « Historique » restent à portée de doigt au bas d'une longue
+conversation. Aucune migration, aucun réglage nouveau.
+
+- **Sans remonter.** L'assistant rouvre au bas de la conversation en cours, et ses deux boutons étaient tout en
+  haut, à côté du titre : pour en commencer une autre, il fallait remonter toute la conversation. Ils sont
+  maintenant sur une rangée qui reste sous la barre du haut pendant le défilement, comme le choix du mois sur
+  l'écran Mois.
+- **Chaque écran s'ouvre sur son début.** « Nouvelle » montre l'accueil depuis le haut, et la liste des
+  conversations s'ouvre sur les plus récentes, d'où qu'on l'appelle. « Retour à la conversation » rend la
+  conversation où on l'avait laissée : au bas, ou au passage qu'on relisait. Il en va de même sur ordinateur, dans le
+  panneau et en plein écran.
+
 ## 1.63.0
 
 Après une sauvegarde restaurée ailleurs, Pécule dit quoi reconnecter ; l'appli pour Mac se met à jour d'un bouton.

@@ -199,6 +199,7 @@ export const assistant: ManualTheme = {
             tk("[[Nouvelle]] commence une conversation vierge. La dernière conversation est reprise quand tu rouvres l'assistant."),
           ],
         },
+        tk("Sur téléphone, [[Historique]] et [[Nouvelle]] restent sous la barre du haut pendant que la conversation défile : au bas d'une longue conversation, tu en commences une autre ou tu en retrouves une sans remonter."),
         tk("Sous chaque réponse, [[Copier]] en copie le texte, et son coût s'affiche à côté de l'heure."),
         { note: tk("Une très longue conversation finit par demander d'en commencer une nouvelle.") },
       ],

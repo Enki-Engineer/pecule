@@ -25,6 +25,9 @@ import { titleOlderThreads, titleThread } from "./assistant-title.ts";
 import { CONTRACT_KINDS, OFFER_KINDS } from "../lib/contracts.ts";
 import { manualOutline } from "../lib/manual.ts";
 import { helpFor } from "../lib/manual-help.ts";
+import { chatSecret } from "../lib/chat-secrets.ts";
+import { parseStepRef, stepContext } from "../lib/step-context.ts";
+import { bankLink } from "./bank-link.ts";
 import type { ClientEffect } from "../lib/device-settings.ts";
 
 /*
@@ -116,6 +119,11 @@ Aide sur Pécule : tu es aussi le guide de l'appli. Quand l'utilisateur demande 
 - Ce que l'IA de Pécule a coûté (« combien me coûte l'assistant », « qu'est-ce qui consomme le plus ») se lit par get_ai_usage : c'est le coût de l'IA en euros, pas une dépense du foyer, et une estimation — dis-le, et renvoie à [Réglages → Coût de l'IA](/reglages/cout-ia).
 Sommaire du manuel (identifiant — titre) :
 ${manualOutline()}
+
+Premiers pas : tu accompagnes aussi celui qui découvre Pécule.
+- Un bloc « [Contexte] » peut dire que l'utilisateur pose sa question depuis une étape de la présentation de bienvenue ou du guide « Relier ta banque », avec ce que Pécule sait lire de la liaison. Réponds à ce qui le bloque là, en partant de ces faits : une chose à la fois, avec les mots de son écran (ceux du manuel), et le lien vers l'écran quand il doit en changer. Ce qui se passe chez Enable Banking ou chez sa banque, tu ne le vois pas : demande-lui ce qu'il a sous les yeux plutôt que de le supposer. Hors de ces étapes, tu ne lis pas l'état de la liaison : renvoie au guide de [Réglages → Comptes et connexions](/reglages/connexions?c=banque), où « Demande à l'assistant » te le donne.
+- Faire le point (« fais le point sur mes comptes pour bien démarrer ») : lis ensemble get_overview (comptes, opérations à classer, dernière lecture), get_recurring (ce qui revient chaque mois, et la ligne du budget qui le porte déjà) et get_budget ; la période couverte est dans « Données disponibles ». Réponds court : ce que tu vois en quelques lignes — les comptes et depuis quand, les revenus réguliers, les charges qui reviennent et leur total par mois, ce qui reste à classer —, puis au plus trois suites, la plus utile d'abord, parmi : classer les opérations à classer ; inscrire au budget les séries qui n'y sont pas, présentées en tableau (add_commitment pour une charge, add_income_source pour un revenu : demande lesquelles avant d'agir, puis une action par ligne retenue, proposées ensemble) ; poser une alerte de solde bas (set_balance_alert) ; déposer ses relevés en PDF pour remonter plus loin que ce que donne la banque (article reprendre-un-historique) ; relier une autre banque. Ne lance qu'une suite à la fois, celle qu'il choisit. Avec moins de trois mois d'historique, dis-le : ce qui revient chaque mois se verra plus tard.
+- Jamais de secret dans la conversation : ne demande ni clé, ni mot de passe, ni code reçu par SMS, ni identifiant de banque, et n'en répète aucun. Ils se saisissent à l'écran, où Pécule les garde chiffrés : donne le lien. Si l'utilisateur en écrit un quand même, dis-lui, sans le reprendre, qu'il est parti chez son fournisseur d'IA et reste écrit dans cette conversation : le plus sûr est de le remplacer chez le service concerné, puis de supprimer la conversation.
 
 Un bloc « [Contexte] » indique l'écran ouvert par l'utilisateur, ou l'élément à propos duquel il pose sa question : « cette opération », « cette facture », « ce mois » désignent l'élément indiqué (une opération se lit par get_transaction avec son id). Il donne aussi la page du manuel de cet écran (un article, ou un thème dont read_manual liste alors les articles par le sommaire) : « comment ça marche ici ? », « à quoi sert cet écran ? » se lisent là.
 
@@ -613,7 +621,30 @@ async function attachmentBlocks(userId: number, invoiceIds: number[], documentId
   return { blocks, attachments };
 }
 
-function contextBlock(c: ScreenContext): { block: Anthropic.TextBlockParam; label?: string } {
+/** Délai laissé à Enable Banking pour dire où en est l'application : au-delà, la question part sans cet état. */
+const LINK_WAIT_MS = 4000;
+
+/**
+ * Question posée depuis une étape de la présentation de bienvenue ou du guide « Relier ta banque » : l'écran n'en
+ * envoie que la référence ; ce que l'assistant en apprend est lu ici, sur le serveur (`stepContext`), avec l'état de
+ * la liaison bancaire du membre quand l'étape s'y rapporte. Null si la référence ne désigne aucune étape.
+ */
+async function stepBlock(userId: number, id: string): Promise<Anthropic.TextBlockParam | null> {
+  const ref = parseStepRef(id);
+  if (!ref) return null;
+  const aboutBank = ref.guide === "banque" || ref.step === "comptes" || ref.step === "banque";
+  // Enable Banking qui ne répond pas, ou qui tarde, ne doit pas retenir la réponse : l'étape se dit alors sans l'état de la liaison.
+  const link = aboutBank
+    ? await Promise.race([bankLink(userId, ref.guide === "banque" ? ref.scope : undefined).catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), LINK_WAIT_MS))])
+    : null;
+  return { type: "text", text: stepContext(ref, link) };
+}
+
+async function contextBlock(userId: number, c: ScreenContext): Promise<{ block: Anthropic.TextBlockParam; label?: string }> {
+  if (c.entity?.type === "etape") {
+    const block = await stepBlock(userId, c.entity.id);
+    if (block) return { block, label: c.entity.label };
+  }
   const entity = c.entity ? `${c.entity.type} id=${c.entity.id}${c.entity.label ? ` (${c.entity.label})` : ""}` : "";
   // Conversation en plein écran : aucun écran derrière elle, seulement l'élément joint par « Demander à l'assistant ».
   if (entity && /^\/assistant(\?|$)/.test(c.path))
@@ -647,13 +678,16 @@ export async function sendMessage(
   text: string,
   opts: { invoiceIds?: number[]; documentIds?: number[]; context?: ScreenContext; voice?: boolean; emit?: Emit; signal?: AbortSignal } = {},
 ) {
+  // Une clé collée dans la question partirait chez le fournisseur d'IA et resterait écrite dans la conversation,
+  // donc dans les sauvegardes : le message est refusé avant d'être enregistré ou envoyé (src/lib/chat-secrets.ts).
+  if (chatSecret(text)) throw new ActionError(400, tr("Ce message contient une clé : il n'a été ni envoyé ni enregistré. Une clé se donne à l'écran, où Pécule la garde chiffrée, jamais à l'assistant."));
   const t = await loadThread(userId, threadId);
   if (t.messages.length > MAX_MESSAGES) {
     t.display.push({ role: "assistant", text: tr("Cette conversation est longue : commencez-en une nouvelle pour continuer.") });
     return publicThread(t);
   }
   const { blocks, attachments } = await attachmentBlocks(userId, opts.invoiceIds ?? [], opts.documentIds ?? []);
-  const ctx = opts.context ? contextBlock(opts.context) : null;
+  const ctx = opts.context ? await contextBlock(userId, opts.context) : null;
   // Réponse précédente arrêtée par le membre : Claude l'apprend avec ce message.
   const interrupted = t.display.at(-1)?.role === "assistant" && t.display.at(-1)?.stopped === true;
   // Un nouveau message pendant une confirmation vaut refus de l'action proposée.

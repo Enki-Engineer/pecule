@@ -139,3 +139,36 @@ export function expectedIn(series: RecurringSeries[], rows: RecurringRow[], mont
     }
   return out;
 }
+
+/* ---------- Ce qui revient, face au budget ---------- */
+
+/** Une ligne du budget qu'une série peut déjà porter : un engagement (dépense) ou un revenu, au mois. */
+export type BudgetLine = { id: number; label: string; kind: "depense" | "revenu"; monthly: number; category: string | null };
+
+/** Écart toléré entre le montant d'une série et celui de sa ligne du budget (une facture d'énergie bouge d'un mois à l'autre). */
+const BUDGET_GAP = 0.15;
+
+/**
+ * Rapproche chaque série de la ligne du budget qui la porte déjà : même sens, montant du mois à 15 % près.
+ * Attribution globale, l'écart le plus faible d'abord — à écart égal, la ligne de même catégorie passe devant — ;
+ * chaque ligne ne sert qu'une fois : deux abonnements au même prix ne se cachent pas derrière un seul engagement.
+ * Rend, par clé de série, la ligne retenue ; une série absente du résultat n'est pas au budget.
+ */
+export function matchBudget(series: readonly RecurringSeries[], lines: readonly BudgetLine[]): Map<string, BudgetLine> {
+  const pairs: { s: RecurringSeries; line: BudgetLine; gap: number; same: boolean }[] = [];
+  for (const s of series)
+    for (const line of lines) {
+      if (line.kind !== s.kind || !(line.monthly > 0)) continue;
+      const gap = Math.abs(Math.abs(s.amount) - line.monthly) / line.monthly;
+      if (gap <= BUDGET_GAP) pairs.push({ s, line, gap, same: !!s.category && s.category === line.category });
+    }
+  pairs.sort((a, b) => a.gap - b.gap || Number(b.same) - Number(a.same));
+  const out = new Map<string, BudgetLine>();
+  const used = new Set<BudgetLine>();
+  for (const p of pairs) {
+    if (out.has(p.s.key) || used.has(p.line)) continue;
+    out.set(p.s.key, p.line);
+    used.add(p.line);
+  }
+  return out;
+}

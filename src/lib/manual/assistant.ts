@@ -38,6 +38,7 @@ export const assistant: ManualTheme = {
             tk("Une opération ou un achat : « c'est quoi ce prélèvement ? », « qu'ai-je acheté sur cette commande ? » — il lit les factures reliées."),
             tk("Tes papiers : « quand finit mon bail ? », « que dit mon contrat d'assurance sur le vol ? » — il cherche dans le coffre."),
             tk("Ce qui t'attend : échéances, prélèvements à venir, comptes qui passeraient sous leur seuil."),
+            tk("Ce qui revient chaque mois : « quels sont mes abonnements ? », « quelles sont mes charges fixes ? ». Il les reconnaît dans ton historique et dit lesquelles sont déjà au budget."),
             tk("L'appli elle-même : « comment relier ma banque ? », « où règle-t-on les notifications ? » ou, depuis le panneau, « à quoi sert cet écran ? ». Il lit ce manuel, donne les étapes et le lien vers l'écran."),
             tk("Des actions : classer, corriger, ajouter, régler. Voir [Les actions et leur confirmation](/manuel/assistant-actions)."),
           ],
@@ -84,10 +85,30 @@ export const assistant: ManualTheme = {
           ],
         },
         tk("Ce qui touche à la sécurité ou à un service extérieur se fait à l'écran : clés d'accès, mots de passe et membres, connexion d'une banque, fournisseur d'IA, activation des notifications sur un appareil, sauvegarde, pays et devise du foyer, mode démo. L'assistant t'explique alors la marche à suivre et te donne le lien."),
+        { warning: tk("N'écris jamais une clé, un mot de passe ou un code reçu par SMS à l'assistant : ta question part chez ton fournisseur d'IA et reste écrite dans la conversation. Un message qui contient une clé privée ou une clé d'API est refusé : il n'est ni envoyé ni enregistré.") },
         { tip: tk("Pour savoir où se trouve un réglage, demande-le lui : il te donne le lien vers le bon écran.") },
       ],
       links: [{ to: "/reglages", label: ["Réglages"] }],
       words: tk("changer un réglage par l'assistant paramètre configurer à ma place mode sombre langue demander"),
+    },
+    {
+      id: "premier-bilan",
+      title: tk("Faire le point pour bien démarrer"),
+      summary: tk("Tes comptes viennent d'arriver : l'assistant regarde ce qu'ils disent et te propose par où commencer."),
+      body: [
+        tk("Une fois tes premiers comptes arrivés, et si le foyer a une IA branchée, l'accueil et le tableau de bord affichent la carte [[Faire le point avec l'assistant]]. [[Faire le point]] ouvre l'assistant, la demande déjà écrite dans son champ : envoie-la telle quelle, ou complète-la."),
+        {
+          list: [
+            tk("Il lit tes comptes et la période qu'ils couvrent, tes revenus réguliers, ce qui revient chaque mois — prélèvements, abonnements, loyer — avec son total, et ce qui reste à classer."),
+            tk("Il propose ensuite deux ou trois suites, la plus utile d'abord : classer les opérations à classer, inscrire au budget ce qui revient et n'y est pas encore, poser une alerte de solde bas, déposer tes relevés pour remonter plus loin."),
+            tk("Tu choisis. Chaque action t'est montrée avant d'être faite : voir [Les actions et leur confirmation](/manuel/assistant-actions)."),
+          ],
+        },
+        tk("La carte ne s'affiche qu'une fois : elle disparaît quand tu l'ouvres ou la fermes, sur tous tes appareils. Pour refaire le point plus tard, une conversation vide de l'assistant propose [[Faire le point sur mes comptes]] parmi ses actions."),
+        { note: tk("Ce qui revient chaque mois se reconnaît à partir de trois mois d'historique : avec moins, l'assistant le dit, et le bilan s'étoffera plus tard. La carte n'est proposée qu'aux membres arrivés depuis la version 1.67 de Pécule ; l'action de l'assistant, elle, est là pour tout le monde.") },
+      ],
+      links: [{ to: "/assistant", label: ["Assistant"] }],
+      words: tk("bilan de départ premier bilan démarrer commencer abonnements charges fixes récurrent ce qui revient chaque mois premiers pas accompagnement"),
     },
     {
       id: "assistant-pieces-jointes",
@@ -214,6 +235,7 @@ export const assistant: ManualTheme = {
       summary: tk("L'assistant et la lecture des documents passent par ta propre clé de fournisseur."),
       body: [
         tk("Pécule fonctionne sans IA. Avec elle s'ajoutent l'assistant, la lecture des factures et des documents, et le résumé de la semaine. Le fournisseur est un réglage commun au foyer, réservé à son administrateur."),
+        tk("La présentation de bienvenue le propose aussi, à qui choisit [[Déposer mes papiers]] : son étape [[Brancher une IA]] montre ce même réglage."),
         {
           steps: [
             tk("Ouvre [[Réglages]] → [[Comptes et connexions]], bloc [[Intelligence artificielle]]."),

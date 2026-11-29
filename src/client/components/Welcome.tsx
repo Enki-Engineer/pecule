@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { FileUp, Landmark, LayoutGrid, Presentation, Route, Sparkles, X, type LucideIcon } from "lucide-react";
+import { FileUp, FolderUp, Landmark, LayoutGrid, Presentation, Route, Sparkles, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
-import { api, useAccounts, useMe } from "../api.ts";
+import { api, useAccounts, useAiReady, useMe } from "../api.ts";
 import { enterDemo } from "../demo.ts";
 import { Card } from "./ui.tsx";
 import { currencyName } from "./CurrencySelect.tsx";
@@ -17,7 +17,8 @@ const KEY = "pecule.bienvenue.vu";
 
 /**
  * « Bien démarrer » : tant que le foyer n'a aucun compte, l'accueil propose les premiers pas — une source
- * (banque ou fichier), les écrans utiles, l'assistant —, la démo pour voir l'appli remplie, et la présentation de
+ * (banque ou fichier), les écrans utiles, l'assistant ou, s'il est déjà branché, les papiers à déposer (c'est lui
+ * qui les lit) —, la démo pour voir l'appli remplie, et la présentation de
  * bienvenue pour qui l'a passée (pages/Onboarding.tsx). La carte disparaît d'elle-même au premier compte, ou quand
  * on la ferme (sur cet appareil).
  */
@@ -28,7 +29,10 @@ export function Welcome() {
   const [seen, setSeen] = useState(() => localStorage.getItem(KEY) === "1");
   const [busy, setBusy] = useState(false);
   const user = me.data?.user;
-  if (seen || !user || user.demo || !accounts.data || accounts.data.accounts.length > 0) return null;
+  const shown = !seen && !!user && !user.demo && !!accounts.data && accounts.data.accounts.length === 0;
+  // Le foyer a-t-il une IA ? Demandé seulement quand la carte s'affiche.
+  const ai = useAiReady(shown);
+  if (!shown || !user) return null;
 
   const close = () => {
     localStorage.setItem(KEY, "1");
@@ -68,7 +72,10 @@ export function Welcome() {
     { to: "/reglages/connexions?c=banque", icon: Landmark, title: t("Relier une banque"), hint: t("Par l'interface officielle de ta banque, en lecture seule (Enable Banking, gratuit pour un usage personnel).") },
     { to: "/reglages/connexions?c=fichiers", icon: FileUp, title: t("Importer un fichier de ta banque"), hint: t("L'export OFX, QIF ou CSV de ton espace client : aucun service à relier.") },
     { to: "/reglages/foyer", icon: LayoutGrid, title: t("Régler ton foyer"), hint: t("Pays, devise, et les écrans utiles : immobilier, crypto, impôts, retraite… ne garde que ce qui te sert.") },
-    { to: "/reglages/connexions?c=ia", icon: Sparkles, title: t("Brancher l'assistant"), hint: t("Facultatif : avec ta propre clé d'IA, Pécule lit tes factures et répond à tes questions.") },
+    // Une IA déjà branchée : elle peut lire des années de papiers. Sinon, de quoi la brancher.
+    ai === true
+      ? { to: "/documents", icon: FolderUp, title: t("Déposer tes papiers"), hint: t("Relevés de compte en PDF, bulletins de paie, avis d'impôt : Pécule les lit et te propose ce qu'il y trouve.") }
+      : { to: "/reglages/connexions?c=ia", icon: Sparkles, title: t("Brancher l'assistant"), hint: t("Facultatif : avec ta propre clé d'IA, Pécule lit tes factures et répond à tes questions.") },
   ];
 
   return (

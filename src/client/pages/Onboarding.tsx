@@ -1,9 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, ChevronRight, CircleHelp, Clock, Compass, Eye, FileUp, Globe, Landmark, LayoutGrid, Palette, PanelBottom, PanelLeft, Presentation, Search, Server, Shapes, Smartphone, Sparkles, Tags, TriangleAlert, UserPlus, Users, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, CircleHelp, Clock, Coins, Compass, Eye, FileUp, FolderUp, Globe, Landmark, LayoutGrid, Palette, PanelBottom, PanelLeft, Presentation, ScanText, Search, Send, Server, Shapes, Smartphone, Sparkles, Tags, TriangleAlert, UserPlus, Users, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
-import { api, closeWelcome, useAccounts, useMe, type Me } from "../api.ts";
+import { api, closeReview, closeWelcome, useAccounts, useAiReady, useMe, type Me } from "../api.ts";
+import { askAssistant, reviewQuestion } from "../assistantBus.ts";
+import { AssistantChat } from "../screens.tsx";
 import { useDesktop } from "../desktop.ts";
 import { consentsOf, guideFacts, takeBankOutcome, useBankState, type BankScope } from "../api-bank.ts";
 import { enterDemo } from "../demo.ts";
@@ -14,22 +16,29 @@ import { TOUR_LINK } from "../tour.ts";
 import { NAV } from "../nav.ts";
 import { useTheme } from "../theme.ts";
 import { useMedia } from "../useMedia.ts";
+import { AiSettings } from "../components/AiSettings.tsx";
 import { BankGuide } from "../components/BankGuide.tsx";
 import { CurrencySelect, currencyName } from "../components/CurrencySelect.tsx";
 import { countryName, timeZones } from "../components/HouseholdSettings.tsx";
-import { BankBadge } from "../components/ui.tsx";
-import { ArtAccounts, ArtHousehold, ArtLandmarks, ArtReady, ArtWelcome, type Spot } from "../components/WelcomeArt.tsx";
+import { BankBadge, Spinner } from "../components/ui.tsx";
+import { ArtAccounts, ArtHousehold, ArtLandmarks, ArtPapers, ArtReady, ArtWelcome, type Spot } from "../components/WelcomeArt.tsx";
 import { cn } from "../cn.ts";
 import { COUNTRIES, guessRegion, regionOf, type Region } from "../../lib/countries.ts";
 import { MODULES, MODULE_INFO, type ModuleId } from "../../lib/modules.ts";
-import { asWelcomeStep, draftWithCountry, householdChanges, nextWelcomeStep, previousWelcomeStep, proposedHousehold, welcomeFlow, welcomeProgress, type HouseholdDraft, type WelcomeStep } from "../../lib/onboarding.ts";
+import { asWelcomeStep, draftWithCountry, householdChanges, nextWelcomeStep, previousWelcomeStep, proposedHousehold, sourceRoute, welcomeFlow, welcomeProgress, welcomeSources, type HouseholdDraft, type WelcomeSource, type WelcomeStep } from "../../lib/onboarding.ts";
+import { stepRefId } from "../../lib/step-context.ts";
 import { LANGS, locale, t, tn, type Lang } from "../../lib/i18n.ts";
 import "../../styles/bienvenue.css";
 
 /*
  * Bienvenue : la présentation qu'un membre voit à sa première connexion, plein écran, hors de la coquille de l'appli.
  * Quelques étapes courtes — l'accueil, les réglages du foyer (administrateur), les repères pour ne pas se perdre,
- * puis les comptes, avec le guide pas à pas d'Enable Banking — et une fin qui dit quoi faire ensuite.
+ * puis les comptes, avec le guide pas à pas d'Enable Banking ou, pour qui dépose ses papiers, le branchement d'une
+ * IA — et une fin qui dit quoi faire ensuite.
+ *
+ * Quand le foyer a une IA, « Une question ? » ouvre l'assistant par-dessus la présentation, l'étape affichée jointe à
+ * la question (src/lib/step-context.ts) : on lui demande, on referme, on est toujours à la même étape. Le parcours,
+ * lui, ne dépend pas de l'IA : sans elle, rien ne manque à la présentation.
  *
  * Le serveur sait si elle attend le membre (`welcome`, src/server/welcome.ts) : elle s'ouvre d'elle-même, se reprend
  * là où on l'a laissée (l'étape est dans l'adresse et gardée par l'appareil), et ne revient plus une fois finie ou
@@ -58,7 +67,11 @@ const keepStep = (userId: number, step: WelcomeStep | null) => {
 };
 
 /** Place de l'illustration sur téléphone : plus grande pour la maquette de l'appli, réduite à un bandeau au-dessus des choix, absente des étapes à formulaire. */
-const ART_PHONE: Partial<Record<WelcomeStep, "grand" | "petit" | "aucun">> = { foyer: "aucun", reperes: "grand", comptes: "petit", banque: "aucun" };
+const ART_PHONE: Partial<Record<WelcomeStep, "grand" | "petit" | "aucun">> = { foyer: "aucun", reperes: "grand", comptes: "petit", banque: "aucun", ia: "aucun" };
+
+/** Nom d'une étape, tel que l'assistant l'affiche en pastille quand une question lui est posée depuis elle. */
+const stepName = (step: WelcomeStep): string =>
+  ({ bienvenue: t("Bienvenue"), foyer: t("Ton foyer"), reperes: t("Pour t'y retrouver"), comptes: t("Tes comptes"), banque: t("Relier ta banque"), ia: t("Brancher une IA"), pret: t("Et ensuite ?") })[step];
 
 /** Icône d'un écran facultatif : celle de son entrée dans le menu. */
 const MODULE_ICON = Object.fromEntries(MODULES.map((m) => [m, NAV.flatMap((g) => g.items).find((it) => MODULE_INFO[m].paths.includes(it.to))?.icon ?? Shapes])) as Record<ModuleId, LucideIcon>;
@@ -129,7 +142,7 @@ export function Onboarding() {
     setPhase("out");
     timer.current = setTimeout(arrive, 170);
   }
-  const forward = (opts?: { bank?: boolean }) => {
+  const forward = (opts?: { bank?: boolean; ai?: boolean }) => {
     const next = nextWelcomeStep(step, flow, opts);
     if (next) go(next);
   };
@@ -154,6 +167,8 @@ export function Onboarding() {
     // Le texte s'efface, puis le coffre va se ranger dans le menu.
     if (!reduce) await new Promise((resolve) => setTimeout(resolve, 200));
     if (user.welcome) closeWelcome(qc, user.id);
+    // Sorti par « Faire le point avec l'assistant » : sa carte n'a plus à le proposer sur l'accueil.
+    if (to.startsWith("/assistant?")) closeReview(qc, user.id);
     passage(() => navigate(to, { replace: true, state: { depuisBienvenue: true } }));
   }
   const skip = () => {
@@ -207,8 +222,31 @@ export function Onboarding() {
   const linked = keyed && facts.consents > 0;
   const myBank = (bank.data && consentsOf(bank.data, scope, user?.id)[0]?.aspsp) ?? null;
   // L'administrateur est invité à relier la banque du foyer ; un autre membre fait d'abord le tour.
-  const [choice, setChoice] = useState<Source>(admin ? "banque" : "plus-tard");
-  const connections = useQuery({ queryKey: ["connections"], queryFn: () => api<{ ai: { enabled: boolean } }>("/connections"), enabled: real && admin && step === "pret" });
+  const [choice, setChoice] = useState<WelcomeSource>(admin ? "banque" : "plus-tard");
+  // Le foyer a-t-il une IA ? Elle lit les papiers déposés, et répond aux questions posées depuis une étape.
+  const ai = useAiReady(real);
+
+  /* ---------- Une question à l'assistant ---------- */
+  // La présentation vit hors de la coquille de l'appli : c'est elle qui ouvre l'assistant, par-dessus l'étape (null :
+  // fermé ; sinon la phrase préparée). Le guide de la banque le demande par le même signal que partout ailleurs.
+  const [asking, setAsking] = useState<string | null>(null);
+  useEffect(() => {
+    const onAsk = (e: Event) => setAsking((e as CustomEvent<string>).detail ?? "");
+    window.addEventListener("pecule-ask", onAsk);
+    return () => {
+      window.removeEventListener("pecule-ask", onAsk);
+    };
+  }, []);
+  // L'assistant ouvert, la présentation derrière lui ne défile pas.
+  useEffect(() => {
+    if (asking === null) return;
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = before;
+    };
+  }, [asking]);
 
   if (!user) return null;
   // La présentation règle de vraies choses (foyer, banque) : pas en démo.
@@ -230,6 +268,7 @@ export function Onboarding() {
     reperes: <ArtLandmarks desktop={desktop} spot={spot} />,
     comptes: <ArtAccounts bank={myBank} keyed={keyed} linked={linked} />,
     banque: <ArtAccounts bank={myBank} keyed={keyed} linked={linked} />,
+    ia: <ArtPapers ready={ai === true} />,
     pret: <ArtReady />,
   };
   const body: Record<WelcomeStep, ReactNode> = {
@@ -241,15 +280,19 @@ export function Onboarding() {
         admin={admin}
         institutions={accounts.data?.accounts.map((a) => a.institution) ?? null}
         linked={linked}
+        ai={ai === true}
         choice={choice}
         onChoice={setChoice}
         demo={me.data?.demoAvailable === true}
         back={back}
-        onBank={() => forward({ bank: true })}
-        onLater={() => forward()}
+        onNext={(source) => {
+          setChoice(source);
+          forward(sourceRoute(source, ai === true));
+        }}
       />
     ),
     banque: <StepBank scope={scope} linked={linked} back={back} onNext={() => forward()} />,
+    ia: <StepAi ready={ai === true} back={back} onNext={() => forward()} />,
     pret: (
       <StepReady
         name={user.name}
@@ -258,7 +301,9 @@ export function Onboarding() {
         accounts={count ?? 0}
         linked={linked}
         importing={choice === "fichier" && count === 0 && !linked}
-        ai={connections.data?.ai.enabled !== false}
+        papers={choice === "papiers" && ai === true}
+        ai={ai !== false}
+        assistant={ai === true}
         back={back}
         onFinish={(to) => void finish(to)}
       />
@@ -266,35 +311,51 @@ export function Onboarding() {
   };
 
   return (
-    <div className="bv" data-dir={dir} data-leaving={leaving} onKeyDown={onKey}>
-      <main className="bv-card" aria-label={t("Présentation de Pécule")}>
-        <header className="bv-top">
-          <div className="bv-progress" role="progressbar" aria-valuemin={1} aria-valuemax={progress.total} aria-valuenow={progress.index + 1} aria-label={t("Étape {n} sur {total}", { n: progress.index + 1, total: progress.total })}>
-            {Array.from({ length: progress.total }, (_, i) => (
-              <span key={i} data-on={i <= progress.index} />
-            ))}
-          </div>
-          <span className="flex-1" />
-          {step === "bienvenue" && <LangSelect />}
-          {step !== "pret" && (
-            <button type="button" onClick={skip} disabled={leaving} title={user.welcome ? t("Passer la présentation") : undefined} className="press -mr-2 rounded-full px-3 py-1.5 text-[14px] font-medium text-muted hover:text-ink">
-              {user.welcome ? t("Passer") : t("Fermer")}
-            </button>
-          )}
-        </header>
-        {/* Illustration : rien à y lire ni à y toucher (le texte de l'étape dit tout). */}
-        <aside className="bv-art" data-phone={ART_PHONE[step]} aria-hidden inert>
-          <div key={step} className="bv-art-inner" data-phase={phase}>
-            {art[step]}
-          </div>
+    <>
+      <div className="bv" data-dir={dir} data-leaving={leaving} onKeyDown={onKey} inert={asking !== null}>
+        <main className="bv-card" aria-label={t("Présentation de Pécule")}>
+          <header className="bv-top">
+            <div className="bv-progress" role="progressbar" aria-valuemin={1} aria-valuemax={progress.total} aria-valuenow={progress.index + 1} aria-label={t("Étape {n} sur {total}", { n: progress.index + 1, total: progress.total })}>
+              {Array.from({ length: progress.total }, (_, i) => (
+                <span key={i} data-on={i <= progress.index} />
+              ))}
+            </div>
+            <span className="flex-1" />
+            {step === "bienvenue" && <LangSelect />}
+            {/* Le foyer a une IA : l'assistant répond depuis l'étape affichée, sans quitter la présentation. */}
+            {ai === true && (
+              <button type="button" data-bv-question onClick={() => askAssistant("", { type: "etape", id: stepRefId({ guide: "bienvenue", step }), label: t("Présentation · {etape}", { etape: stepName(step) }) })} disabled={leaving} className="press flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-medium text-accent hover:bg-accent-soft">
+                <Sparkles size={15} className="shrink-0" /> {t("Une question ?")}
+              </button>
+            )}
+            {step !== "pret" && (
+              <button type="button" onClick={skip} disabled={leaving} title={user.welcome ? t("Passer la présentation") : undefined} className="press -mr-2 rounded-full px-3 py-1.5 text-[14px] font-medium text-muted hover:text-ink">
+                {user.welcome ? t("Passer") : t("Fermer")}
+              </button>
+            )}
+          </header>
+          {/* Illustration : rien à y lire ni à y toucher (le texte de l'étape dit tout). */}
+          <aside className="bv-art" data-phone={ART_PHONE[step]} aria-hidden inert>
+            <div key={step} className="bv-art-inner" data-phase={phase}>
+              {art[step]}
+            </div>
+          </aside>
+          <section className="bv-body">
+            <div key={step} className="bv-step" data-phase={phase}>
+              {body[step]}
+            </div>
+          </section>
+        </main>
+      </div>
+      {/* L'assistant, par-dessus la présentation : la même conversation que dans l'appli, refermée d'un geste. */}
+      {asking !== null && (
+        <aside className="chat-full fixed inset-0 z-50 bg-bg" data-bv-assistant>
+          <Suspense fallback={<Spinner label={t("Ouverture de l'assistant…")} />}>
+            <AssistantChat variant="full" prefill={asking || undefined} onClose={() => setAsking(null)} />
+          </Suspense>
         </aside>
-        <section className="bv-body">
-          <div key={step} className="bv-step" data-phase={phase}>
-            {body[step]}
-          </div>
-        </section>
-      </main>
-    </div>
+      )}
+    </>
   );
 }
 
@@ -576,29 +637,29 @@ function StepLandmarks({ desktop, spot, onSpot, auto, back, onNext }: { desktop:
 
 /* ---------- 4. Tes comptes ---------- */
 
-type Source = "banque" | "fichier" | "plus-tard";
-
 function StepAccounts({
   admin,
   institutions,
   linked,
+  ai,
   choice,
   onChoice,
   demo,
   back,
-  onBank,
-  onLater,
+  onNext,
 }: {
   admin: boolean;
   /** Banques des comptes que le foyer suit déjà (null : pas encore lu). */
   institutions: (string | null)[] | null;
   linked: boolean;
-  choice: Source;
-  onChoice: (c: Source) => void;
+  /** Le foyer a une IA branchée : les papiers déposés seront lus. */
+  ai: boolean;
+  choice: WelcomeSource;
+  onChoice: (c: WelcomeSource) => void;
   demo: boolean;
   back?: () => void;
-  onBank: () => void;
-  onLater: () => void;
+  /** Suite de la présentation, selon la source retenue (le guide de la banque, le branchement d'une IA, ou la fin). */
+  onNext: (source: WelcomeSource) => void;
 }) {
   const qc = useQueryClient();
   const question = useId();
@@ -621,9 +682,10 @@ function StepAccounts({
           <div className="skeleton h-24 rounded-[var(--radius-card)]" />
           <div className="skeleton h-20 rounded-[var(--radius-card)]" />
         </div>
-        <Actions back={back} primary={{ label: t("Continuer"), onClick: onLater, busy: true }} />
+        <Actions back={back} primary={{ label: t("Continuer"), onClick: () => onNext("plus-tard"), busy: true }} />
       </>
     );
+  const sources = welcomeSources({ admin }, ai);
 
   // Le foyer suit déjà des comptes : rien d'obligatoire ici, seulement de quoi relier les siens.
   if (institutions.length > 0) {
@@ -643,7 +705,7 @@ function StepAccounts({
               {banks.length > 5 && <span className="text-[13px] text-muted">+ {banks.length - 5}</span>}
             </div>
           )}
-          <button type="button" onClick={onBank} className="press card flex w-full items-center gap-3 px-4 py-3.5 text-left">
+          <button type="button" onClick={() => onNext("banque")} className="press card flex w-full items-center gap-3 px-4 py-3.5 text-left">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
               <Landmark size={19} />
             </span>
@@ -655,13 +717,25 @@ function StepAccounts({
             </span>
             <ChevronRight size={18} className="shrink-0 text-muted" />
           </button>
+          {sources.includes("papiers") && (
+            <button type="button" onClick={() => onNext("papiers")} className="press card flex w-full items-center gap-3 px-4 py-3.5 text-left">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
+                <FolderUp size={19} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15.5px] font-semibold leading-snug">{t("Déposer mes papiers")}</span>
+                <span className="block text-[13.5px] leading-snug text-muted">{ai ? t("Bulletins de paie, avis d'impôt, contrats, relevés en PDF : Pécule les range et les lit.") : t("Bulletins de paie, avis d'impôt, contrats, relevés en PDF : Pécule les lit avec une IA, à brancher d'abord.")}</span>
+              </span>
+              <ChevronRight size={18} className="shrink-0 text-muted" />
+            </button>
+          )}
         </div>
-        <Actions back={back} primary={{ label: t("Continuer"), onClick: onLater }} />
+        <Actions back={back} primary={{ label: t("Continuer"), onClick: () => onNext("plus-tard") }} />
       </>
     );
   }
 
-  const options: { id: Source; icon: LucideIcon; title: string; text: string; badge?: string }[] = [
+  const all: { id: WelcomeSource; icon: LucideIcon; title: string; text: string; badge?: string }[] = [
     {
       id: "banque",
       icon: Landmark,
@@ -672,10 +746,19 @@ function StepAccounts({
         : t("Avec ta propre application Enable Banking, pour les comptes à ton nom : lecture seule, gratuit pour un usage personnel. Compte dix minutes."),
     },
     { id: "fichier", icon: FileUp, title: t("Importer un fichier de ma banque"), text: t("L'export OFX, QIF ou CSV de ton espace client : rien à relier, à refaire de temps en temps.") },
+    {
+      id: "papiers",
+      icon: FolderUp,
+      title: t("Déposer mes papiers"),
+      text: ai
+        ? t("Relevés de compte en PDF, bulletins de paie, avis d'impôt : Pécule les lit et te propose ce qu'il y trouve, des années en arrière.")
+        : t("Relevés de compte en PDF, bulletins de paie, avis d'impôt : Pécule les lit avec une IA, que tu branches à l'étape suivante."),
+    },
     { id: "plus-tard", icon: Clock, title: t("Plus tard"), text: t("Fais d'abord le tour : la carte « Bien démarrer » de l'accueil t'y ramènera.") },
   ];
-  // Un fichier à importer : la présentation se termine, et sa dernière étape y mène.
-  const run = choice === "banque" ? onBank : onLater;
+  const options = all.filter((o) => sources.includes(o.id));
+  // Un fichier ou des papiers à déposer : la présentation se termine, et sa dernière étape y mène.
+  const run = () => onNext(options.some((o) => o.id === choice) ? choice : "plus-tard");
   // Comme des boutons radio : un seul arrêt de tabulation, les flèches changent de choix (le focus suit), Entrée continue.
   const onKeys = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -759,6 +842,56 @@ function StepBank({ scope, linked, back, onNext }: { scope: BankScope; linked: b
   );
 }
 
+/* ---------- 4 ter. Brancher une IA (pour déposer ses papiers) ---------- */
+
+/**
+ * Les papiers se lisent avec une IA, que le foyer n'a pas encore : avant de demander une clé, l'étape dit ce que
+ * l'IA ouvre, ce qu'elle coûte et ce qui part chez le fournisseur. Le réglage est celui de Réglages → Comptes et
+ * connexions, tel quel — une seule façon de faire. Rien d'obligatoire : « Plus tard » mène à la fin.
+ */
+function StepAi({ ready, back, onNext }: { ready: boolean; back?: () => void; onNext: () => void }) {
+  const desktop = useDesktop();
+  const points: [LucideIcon, string, string][] = [
+    [ScanText, t("Ce qu'elle ouvre"), t("La lecture de tes relevés, bulletins, avis d'impôt et factures, et l'assistant, qui répond à tes questions et t'accompagne dans tes premiers pas.")],
+    [Coins, t("Ce qu'elle coûte"), t("Ton fournisseur te facture à l'usage : quelques centimes par document lu ou par question, et un plafond du mois se règle dans Pécule. Rien du tout avec un modèle qui tourne chez toi (Ollama).")],
+    [
+      Send,
+      t("Ce qui part"),
+      desktop
+        ? t("Seulement ce que tu confies à l'IA — tes questions, les documents à lire —, et seulement chez le fournisseur que tu choisis. Avec un modèle qui tourne sur cet ordinateur, rien n'en sort.")
+        : t("Seulement ce que tu confies à l'IA — tes questions, les documents à lire —, et seulement chez le fournisseur que tu choisis. Avec un modèle qui tourne chez toi, rien n'en sort."),
+    ],
+  ];
+  return (
+    <>
+      <Heading>{t("Brancher une IA")}</Heading>
+      <p className={lead}>{t("Pécule fonctionne sans IA. Pour lire tes papiers, il lui en faut une : la tienne, avec ta propre clé, chez le fournisseur de ton choix.")}</p>
+      <ul className="mt-6 space-y-3.5">
+        {points.map(([Icon, title, text]) => (
+          <li key={title} className="flex items-start gap-3">
+            <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
+              <Icon size={16} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold leading-snug">{title}</span>
+              <span className="block text-[14px] leading-snug text-muted">{text}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-6 space-y-4">
+        {ready && (
+          <p role="status" className="flex items-start gap-2.5 rounded-2xl bg-accent-soft/70 px-4 py-3 text-[14px] leading-snug shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-accent)_16%,transparent)]">
+            <Check size={16} strokeWidth={2.6} className="mt-0.5 shrink-0 text-accent" /> <span>{t("Une IA est branchée : Pécule peut lire tes papiers, et l'assistant te répond.")}</span>
+          </p>
+        )}
+        <AiSettings />
+      </div>
+      <Actions back={back} primary={ready ? { label: t("Continuer"), onClick: onNext } : { label: t("Plus tard"), onClick: onNext, quiet: true }} />
+    </>
+  );
+}
+
 /* ---------- 5. C'est parti ---------- */
 
 function StepReady({
@@ -768,7 +901,9 @@ function StepReady({
   accounts,
   linked,
   importing,
+  papers,
   ai,
+  assistant,
   back,
   onFinish,
 }: {
@@ -779,7 +914,11 @@ function StepReady({
   linked: boolean;
   /** Le membre a choisi d'importer un fichier de sa banque : c'est ce qu'il lui reste à faire en sortant. */
   importing: boolean;
+  /** Il a choisi de déposer ses papiers, et le foyer a de quoi les lire : la sortie mène au coffre. */
+  papers: boolean;
   ai: boolean;
+  /** Le foyer a une IA branchée (su, pas supposé) : l'assistant peut faire le point sur les comptes. */
+  assistant: boolean;
   back?: () => void;
   onFinish: (to: string) => void;
 }) {
@@ -789,6 +928,8 @@ function StepReady({
   const all: (false | { icon: LucideIcon; title: string; text: string; to: string })[] = [
     // La visite guidée : le menu et les outils, montrés dans l'appli elle-même dès qu'on y entre.
     { icon: Compass, title: t("Suivre la visite guidée"), text: t("Le menu et les outils de l'appli, éclairés un à un dans l'appli elle-même."), to: TOUR_LINK },
+    // Des comptes et une IA : le premier bilan, la demande déjà écrite dans le champ de l'assistant.
+    accounts > 0 && assistant && { icon: Sparkles, title: t("Faire le point avec l'assistant"), text: t("Tes revenus, ce qui revient chaque mois, ce qui reste à classer : il regarde et te propose par où commencer."), to: `/assistant?q=${encodeURIComponent(reviewQuestion())}` },
     accounts > 0 && { icon: Tags, title: t("Classer tes opérations"), text: t("Pécule retient tes choix et classe les suivantes de lui-même."), to: "/tri" },
     admin && !ai && { icon: Sparkles, title: t("Brancher l'assistant"), text: t("Facultatif : avec ta propre clé d'IA, Pécule lit tes factures et répond à tes questions."), to: "/reglages/connexions?c=ia" },
     admin && alone && { icon: UserPlus, title: t("Inviter un autre adulte"), text: desktop ? t("À chacun son mot de passe et sa vue du foyer.") : t("À chacun sa clé d'accès et sa vue du foyer."), to: "/reglages/compte" },
@@ -806,7 +947,9 @@ function StepReady({
             ? t("Ta banque est reliée : la première lecture prend quelques minutes, tes comptes arrivent.")
             : importing
               ? t("Ton Pécule est réglé. Il ne reste qu'à déposer l'export de ta banque : ses opérations arrivent aussitôt.")
-              : t("Ton Pécule est réglé. Il ne lui manque que tes comptes : la carte « Bien démarrer » de l'accueil t'y ramènera.")}
+              : papers
+                ? t("Ton Pécule est réglé. Il ne reste qu'à déposer tes papiers dans le coffre : Pécule les lit un à un, et te propose ce qu'il y trouve avant de rien écrire.")
+                : t("Ton Pécule est réglé. Il ne lui manque que tes comptes : la carte « Bien démarrer » de l'accueil t'y ramènera.")}
       </p>
       <section className="mt-6">
         <h2 className={sectionTitle}>{t("Et ensuite ?")}</h2>
@@ -826,7 +969,16 @@ function StepReady({
         </div>
         <p className="mt-3 px-1 text-xs text-muted">{t("Cette présentation se revoit quand tu veux, depuis le manuel.")}</p>
       </section>
-      <Actions back={back} primary={importing ? { label: t("Importer mon fichier"), onClick: () => onFinish("/reglages/connexions?c=fichiers") } : { label: t("Découvrir mon Pécule"), onClick: () => onFinish("/") }} />
+      <Actions
+        back={back}
+        primary={
+          importing
+            ? { label: t("Importer mon fichier"), onClick: () => onFinish("/reglages/connexions?c=fichiers") }
+            : papers
+              ? { label: t("Déposer mes papiers"), onClick: () => onFinish("/documents") }
+              : { label: t("Découvrir mon Pécule"), onClick: () => onFinish("/") }
+        }
+      />
     </>
   );
 }

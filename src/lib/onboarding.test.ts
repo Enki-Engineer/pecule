@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { asWelcomeStep, bankGuide, consentsWith, draftWithCountry, householdChanges, nextWelcomeStep, previousWelcomeStep, proposedHousehold, welcomeFlow, welcomeProgress, type BankGuideInput, type HouseholdDraft } from "./onboarding.ts";
+import { asWelcomeStep, bankGuide, consentsWith, draftWithCountry, firstReviewDue, householdChanges, nextWelcomeStep, previousWelcomeStep, proposedHousehold, sourceRoute, welcomeFlow, welcomeProgress, welcomeSources, type BankGuideInput, type HouseholdDraft } from "./onboarding.ts";
 
 const admin = welcomeFlow({ admin: true });
 const member = welcomeFlow({ admin: false });
 
 describe("parcours de bienvenue", () => {
   it("ne montre « Ton foyer » qu'à l'administrateur", () => {
-    expect(admin).toEqual(["bienvenue", "foyer", "reperes", "comptes", "banque", "pret"]);
-    expect(member).toEqual(["bienvenue", "reperes", "comptes", "banque", "pret"]);
+    expect(admin).toEqual(["bienvenue", "foyer", "reperes", "comptes", "banque", "ia", "pret"]);
+    expect(member).toEqual(["bienvenue", "reperes", "comptes", "banque", "ia", "pret"]);
   });
 
   it("ne reprend qu'une étape du parcours du membre", () => {
@@ -18,10 +18,11 @@ describe("parcours de bienvenue", () => {
     expect(asWelcomeStep(null, admin)).toBeNull();
   });
 
-  it("compte le guide de la banque avec « Tes comptes »", () => {
+  it("compte le guide de la banque et le branchement de l'IA avec « Tes comptes »", () => {
     expect(welcomeProgress("bienvenue", admin)).toEqual({ index: 0, total: 5 });
     expect(welcomeProgress("comptes", admin)).toEqual({ index: 3, total: 5 });
     expect(welcomeProgress("banque", admin)).toEqual({ index: 3, total: 5 });
+    expect(welcomeProgress("ia", admin)).toEqual({ index: 3, total: 5 });
     expect(welcomeProgress("pret", admin)).toEqual({ index: 4, total: 5 });
     expect(welcomeProgress("banque", member)).toEqual({ index: 2, total: 4 });
   });
@@ -35,12 +36,51 @@ describe("parcours de bienvenue", () => {
     expect(nextWelcomeStep("pret", admin)).toBeNull();
   });
 
+  it("n'ouvre le branchement de l'IA que pour des papiers à déposer, et ne l'enchaîne pas au guide de la banque", () => {
+    expect(nextWelcomeStep("comptes", admin, { ai: true })).toBe("ia");
+    expect(nextWelcomeStep("ia", admin)).toBe("pret");
+    // Le guide de la banque fini, on ne passe pas par l'IA : elle n'a pas été demandée.
+    expect(nextWelcomeStep("banque", member)).toBe("pret");
+    expect(nextWelcomeStep("reperes", admin)).toBe("comptes");
+  });
+
   it("revient d'une étape, sans repasser par le guide depuis la fin", () => {
     expect(previousWelcomeStep("bienvenue", admin)).toBeNull();
     expect(previousWelcomeStep("reperes", admin)).toBe("foyer");
     expect(previousWelcomeStep("reperes", member)).toBe("bienvenue");
     expect(previousWelcomeStep("banque", member)).toBe("comptes");
+    expect(previousWelcomeStep("ia", admin)).toBe("comptes");
     expect(previousWelcomeStep("pret", admin)).toBe("comptes");
+  });
+});
+
+describe("d'où viendront les opérations", () => {
+  it("ne propose les papiers que si une IA peut les lire, ou à qui peut la brancher", () => {
+    expect(welcomeSources({ admin: true }, false)).toEqual(["banque", "fichier", "papiers", "plus-tard"]);
+    expect(welcomeSources({ admin: false }, true)).toEqual(["banque", "fichier", "papiers", "plus-tard"]);
+    expect(welcomeSources({ admin: false }, false)).toEqual(["banque", "fichier", "plus-tard"]);
+  });
+
+  it("fait passer les papiers par le branchement de l'IA tant que le foyer n'en a pas", () => {
+    expect(sourceRoute("banque", false)).toEqual({ bank: true });
+    expect(sourceRoute("papiers", false)).toEqual({ ai: true });
+    expect(sourceRoute("papiers", true)).toEqual({});
+    expect(sourceRoute("fichier", false)).toEqual({});
+    expect(sourceRoute("plus-tard", true)).toEqual({});
+  });
+});
+
+describe("premier bilan", () => {
+  it("attend d'avoir des comptes et une IA", () => {
+    expect(firstReviewDue({ review: true }, true, 2)).toBe(true);
+    expect(firstReviewDue({ review: true }, false, 2)).toBe(false);
+    expect(firstReviewDue({ review: true }, true, 0)).toBe(false);
+  });
+
+  it("ne se propose ni en démo, ni à un membre que rien n'attend (foyer d'avant la carte, réponse gardée par l'appareil)", () => {
+    expect(firstReviewDue({ review: true, demo: true }, true, 2)).toBe(false);
+    expect(firstReviewDue({ review: false }, true, 2)).toBe(false);
+    expect(firstReviewDue({}, true, 2)).toBe(false);
   });
 });
 

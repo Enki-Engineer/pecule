@@ -249,8 +249,11 @@ passe : elle redonne alors le lien d'inscription du premier membre.
 
 Pécule vous accueille alors par une **présentation** de quelques étapes : le pays, la devise et les écrans du foyer
 (ce qu'indique votre navigateur est proposé, rien n'est enregistré sans votre geste), les repères pour s'y retrouver,
-puis vos comptes — avec un guide pas à pas pour relier votre banque. On peut la passer, la quitter et la reprendre ;
-elle se revoit ensuite depuis le manuel de l'appli.
+puis vos comptes — avec un guide pas à pas pour relier votre banque, un fichier de la banque à importer, ou vos
+papiers à déposer (relevés en PDF, bulletins de paie, avis d'impôt : ils se lisent avec une IA, que la présentation
+propose alors de brancher en disant ce qu'elle coûte et ce qui lui est envoyé). On peut la passer, la quitter et la
+reprendre ; elle se revoit ensuite depuis le manuel de l'appli. Une fois une IA branchée, « Une question ? » y ouvre
+l'assistant, et vos premiers comptes arrivés, l'accueil propose de faire le point avec lui.
 
 Tant que le foyer n'a aucun compte, l'accueil affiche aussi « Bien démarrer » :
 

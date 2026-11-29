@@ -220,6 +220,8 @@ export type Me = {
     several?: boolean;
     /** La présentation de bienvenue attend ce membre (première connexion) : l'appli l'ouvre avant tout autre écran. */
     welcome?: boolean;
+    /** Le premier bilan avec l'assistant attend ce membre : sa carte se montre dès qu'il a des comptes et une IA (`firstReviewDue`). */
+    review?: boolean;
   } | null;
   demoAvailable?: boolean;
   setup?: boolean;
@@ -267,6 +269,19 @@ export function closeWelcome(qc: QueryClient, userId: number) {
     });
   note(2);
 }
+/**
+ * Premier bilan ouvert ou écarté : sa carte disparaît tout de suite, le serveur le note en arrière-plan pour tous
+ * les appareils du membre. S'il n'y arrive pas, la carte reviendra à la prochaine ouverture de l'appli.
+ */
+export function closeReview(qc: QueryClient, userId: number) {
+  qc.setQueryData<Me>(["me"], (me) => (me?.user?.id === userId ? { ...me, user: { ...me.user, review: false } } : me));
+  void api("/auth/review", { method: "PUT", json: { done: true }, keepalive: true }).catch(() => undefined);
+}
+/**
+ * Le foyer a-t-il une IA branchée ? Ce qui s'appuie sur l'assistant (lui poser une question depuis un guide, le
+ * premier bilan, la lecture des papiers) ne se propose qu'alors. `undefined` tant que ce n'est pas lu.
+ */
+export const useAiReady = (enabled = true): boolean | undefined => useQuery({ queryKey: ["assistant-status"], queryFn: () => api<{ enabled: boolean }>("/assistant/status"), staleTime: 60_000, enabled }).data?.enabled;
 /**
  * Identité de la session qui vient de s'ouvrir, lue avant de quitter l'écran de connexion : elle dit où aller (la
  * présentation de bienvenue pour un nouveau membre), et l'écran suivant l'a sous la main sans attendre.

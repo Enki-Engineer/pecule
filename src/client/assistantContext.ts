@@ -7,7 +7,8 @@ import { useEffect, useSyncExternalStore } from "react";
  * la bonne chose.
  */
 
-export type AssistantEntity = { type: "operation" | "facture" | "mois" | "annee" | "credit" | "placement" | "document" | "bien"; id: string; label: string };
+/** « etape » : une étape de la présentation de bienvenue ou du guide « Relier ta banque » (`stepRefId`, src/lib/step-context.ts). */
+export type AssistantEntity = { type: "operation" | "facture" | "mois" | "annee" | "credit" | "placement" | "document" | "bien" | "etape"; id: string; label: string };
 
 let current: AssistantEntity | null = null;
 const listeners = new Set<() => void>();
@@ -77,6 +78,7 @@ export const SCREENS: [RegExp, string][] = [
   [/^\/soldes/, "Soldes à venir"],
   [/^\/objectifs/, "Objectifs"],
   [/^\/manuel/, "Manuel"],
+  [/^\/bienvenue/, "Présentation de bienvenue"],
   [/^\/reglages/, "Réglages"],
 ];
 export const screenName = (path: string) => SCREENS.find(([re]) => re.test(path))?.[1];

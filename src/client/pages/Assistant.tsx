@@ -18,6 +18,8 @@ import { VoiceSession, voiceSupported } from "../voice.ts";
 import { VoiceMode } from "../components/VoiceMode.tsx";
 import { SpeechStream, spokenDecision, spokenFarewell } from "../../lib/voice.ts";
 import { t } from "../../lib/i18n.ts";
+import { chatSecret } from "../../lib/chat-secrets.ts";
+import { reviewQuestion } from "../assistantBus.ts";
 import { hideOpenMarks, plainMarkdown } from "../../lib/markdown.ts";
 import type { ClientEffect } from "../../lib/device-settings.ts";
 import { applyEffects } from "../deviceSettings.ts";
@@ -66,6 +68,8 @@ const COMPARE: Suggestion = { label: t("Comparer un devis à mon contrat"), text
 
 /** Actions : la phrase est pré-remplie, l'utilisateur la complète (valeur, nom…) avant d'envoyer. */
 const ACTIONS: Suggestion[] = [
+  // Le premier bilan, à refaire quand on veut : ce que la carte de l'accueil propose à un nouveau membre.
+  { label: t("Faire le point sur mes comptes"), text: reviewQuestion(), send: true },
   { label: t("Classer mes opérations à classer"), text: t("Classe mes opérations à classer"), send: true },
   COMPARE,
   { label: t("Mettre à jour la valeur d'un bien"), text: t("Mets à jour la valeur estimée de ") },
@@ -89,6 +93,13 @@ function entityActions(entity: { type: string; label: string } | null): Suggesti
       { label: t("Voir les opérations semblables"), text: t("Montre-moi les opérations semblables à celle-ci et dis-moi comment elles sont classées."), send: true },
     ];
   if (entity?.type === "facture") return [{ label: t("Relier cette facture"), text: t("Relie cette facture à son paiement"), send: true }, { label: t("Corriger cette facture"), text: t("Corrige cette facture : ") }];
+  // Une étape de la présentation de bienvenue ou du guide « Relier ta banque » : le serveur dit à l'assistant où en est le membre.
+  if (entity?.type === "etape")
+    return [
+      { label: t("M'expliquer cette étape"), text: t("Explique-moi cette étape : ce que je dois faire, et où."), send: true },
+      { label: t("Dire ce qui me bloque"), text: t("À cette étape, je bloque : ") },
+      { label: t("Savoir ce qu'il me reste à faire"), text: t("Où en suis-je, et que me reste-t-il à faire ?"), send: true },
+    ];
   return [];
 }
 
@@ -108,6 +119,9 @@ function contextualActions(path: string, entity: { type: string; label: string }
   return [];
 }
 export { askAssistant, openThread } from "../assistantBus.ts";
+
+/** Ce que l'écran répond à qui s'apprête à envoyer une clé : la même phrase que le serveur, qui refuse le message. */
+const secretRefusal = () => t("Ce message contient une clé : il n'a été ni envoyé ni enregistré. Une clé se donne à l'écran, où Pécule la garde chiffrée, jamais à l'assistant.");
 
 export function Assistant() {
   const [params] = useSearchParams();
@@ -633,6 +647,8 @@ export function AssistantChat({
     const staged = files;
     const v = value.trim() || (staged.length ? (staged.length > 1 ? t("Voici des documents.") : t("Voici un document.")) : "");
     if (!v || busy) return;
+    // Une clé collée dans la question : rien ne part, pas même vers le serveur du foyer (qui la refuserait aussi).
+    if (chatSecret(v)) return void toast.error(secretRefusal(), { duration: 12_000 });
     setBusy(true);
     setText("");
     setFiles([]);
@@ -1026,7 +1042,8 @@ export function AssistantChat({
           </button>
         )}
       </div>
-      {full && <p className="mt-1.5 text-center text-[11.5px] text-muted">{t("Entrée pour envoyer · Maj + Entrée pour aller à la ligne · Échap pour quitter le plein écran")}</p>}
+      {/* Aide au clavier : pas sur un téléphone, où le plein écran ne s'ouvre que par-dessus la présentation de bienvenue. */}
+      {full && <p className="mt-1.5 text-center text-[11.5px] text-muted max-md:hidden">{t("Entrée pour envoyer · Maj + Entrée pour aller à la ligne · Échap pour quitter le plein écran")}</p>}
     </>
   );
 

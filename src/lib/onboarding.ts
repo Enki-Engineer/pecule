@@ -4,12 +4,16 @@ import { FRENCH_MODULES, MODULES, type ModuleId } from "./modules.ts";
 /*
  * Bienvenue : la présentation que voit un membre à sa première connexion (écran /bienvenue,
  * src/client/pages/Onboarding.tsx). Règles pures : l'ordre des étapes selon le membre, les réglages du foyer
- * proposés à l'administrateur d'une installation neuve, et l'avancement du guide Enable Banking d'après ce que
- * Pécule sait lire. Aucun accès au réseau ni au stockage.
+ * proposés à l'administrateur d'une installation neuve, l'avancement du guide Enable Banking d'après ce que
+ * Pécule sait lire, et ce que l'assistant apprend d'une étape quand le membre lui pose sa question depuis elle.
+ * Aucun accès au réseau ni au stockage.
  */
 
-/** Étapes de la présentation, dans l'ordre. « banque » prolonge « comptes » : c'est le guide Enable Banking. */
-export const WELCOME_STEPS = ["bienvenue", "foyer", "reperes", "comptes", "banque", "pret"] as const;
+/**
+ * Étapes de la présentation, dans l'ordre. « banque » et « ia » prolongent « comptes » : le guide Enable Banking pour
+ * qui relie sa banque, le branchement d'une IA pour qui veut déposer ses papiers alors que le foyer n'en a pas.
+ */
+export const WELCOME_STEPS = ["bienvenue", "foyer", "reperes", "comptes", "banque", "ia", "pret"] as const;
 export type WelcomeStep = (typeof WELCOME_STEPS)[number];
 
 /** Parcours d'un membre : « Ton foyer » ne se règle que par l'administrateur. */
@@ -18,25 +22,57 @@ export const welcomeFlow = (member: { admin: boolean }): WelcomeStep[] => WELCOM
 /** Une étape lue dans l'adresse ou gardée par l'appareil, si elle fait partie du parcours de ce membre. */
 export const asWelcomeStep = (value: unknown, flow: readonly WelcomeStep[]): WelcomeStep | null => flow.find((s) => s === value) ?? null;
 
-/** Avancement affiché : le guide de la banque compte avec « Tes comptes ». */
+/** Étapes qui prolongent « Tes comptes » : on n'y passe que par un choix fait là. */
+const SIDE_STEPS: readonly WelcomeStep[] = ["banque", "ia"];
+
+/** Avancement affiché : le guide de la banque et le branchement de l'IA comptent avec « Tes comptes ». */
 export function welcomeProgress(step: WelcomeStep, flow: readonly WelcomeStep[]): { index: number; total: number } {
-  const main = flow.filter((s) => s !== "banque");
-  return { index: Math.max(0, main.indexOf(step === "banque" ? "comptes" : step)), total: main.length };
+  const main = flow.filter((s) => !SIDE_STEPS.includes(s));
+  return { index: Math.max(0, main.indexOf(SIDE_STEPS.includes(step) ? "comptes" : step)), total: main.length };
 }
 
-/** Étape suivante. Après « Tes comptes » : le guide de la banque si le membre a choisi de la relier, sinon la fin. */
-export function nextWelcomeStep(step: WelcomeStep, flow: readonly WelcomeStep[], opts: { bank?: boolean } = {}): WelcomeStep | null {
-  if (step === "comptes") return opts.bank ? "banque" : "pret";
+/**
+ * Étape suivante. Après « Tes comptes » : le guide de la banque si le membre a choisi de la relier, le branchement
+ * d'une IA s'il veut déposer ses papiers et que le foyer n'en a pas, sinon la fin. L'un et l'autre mènent à la fin.
+ */
+export function nextWelcomeStep(step: WelcomeStep, flow: readonly WelcomeStep[], opts: { bank?: boolean; ai?: boolean } = {}): WelcomeStep | null {
+  if (step === "comptes") return opts.bank ? "banque" : opts.ai ? "ia" : "pret";
+  if (SIDE_STEPS.includes(step)) return "pret";
   const i = flow.indexOf(step);
   return i < 0 ? null : (flow[i + 1] ?? null);
 }
 
 /** Étape d'avant, quand on ne sait pas par où le membre est passé (présentation reprise en cours de route). */
 export function previousWelcomeStep(step: WelcomeStep, flow: readonly WelcomeStep[]): WelcomeStep | null {
-  if (step === "pret") return "comptes";
+  if (step === "pret" || SIDE_STEPS.includes(step)) return "comptes";
   const i = flow.indexOf(step);
   return i > 0 ? flow[i - 1] : null;
 }
+
+/* ---------- Tes comptes : d'où viendront les opérations ---------- */
+
+/** Ce que le membre choisit à « Tes comptes » : relier sa banque, importer un fichier, déposer ses papiers, ou voir plus tard. */
+export const WELCOME_SOURCES = ["banque", "fichier", "papiers", "plus-tard"] as const;
+export type WelcomeSource = (typeof WELCOME_SOURCES)[number];
+
+/**
+ * Choix proposés. Les papiers (relevés en PDF, bulletins, avis d'impôt) se lisent avec une IA : le choix n'est offert
+ * que si le foyer en a une, ou à l'administrateur, qui peut la brancher — un autre membre n'aurait personne à qui la
+ * demander ici, et se verrait promettre une lecture qui n'aura pas lieu.
+ */
+export const welcomeSources = (member: { admin: boolean }, ai: boolean): WelcomeSource[] => WELCOME_SOURCES.filter((s) => s !== "papiers" || ai || member.admin);
+
+/** Où mène le choix fait à « Tes comptes » : les papiers passent par le branchement d'une IA tant que le foyer n'en a pas. */
+export const sourceRoute = (source: WelcomeSource, ai: boolean): { bank?: boolean; ai?: boolean } => (source === "banque" ? { bank: true } : source === "papiers" && !ai ? { ai: true } : {});
+
+/* ---------- Premier bilan ---------- */
+
+/**
+ * La carte « Faire le point avec l'assistant » se montre-t-elle ? Au membre que le premier bilan attend (noté par le
+ * serveur à sa première connexion, comme la présentation), dès qu'il a des comptes et que le foyer a une IA — jamais
+ * en démo, ni à un foyer installé avant cette carte.
+ */
+export const firstReviewDue = (member: { review?: boolean; demo?: boolean }, ai: boolean, accounts: number): boolean => member.review === true && member.demo !== true && ai && accounts > 0;
 
 /* ---------- Ton foyer : pays, devise, fuseau, écrans gardés ---------- */
 

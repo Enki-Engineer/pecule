@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Copy, ExternalLink, FileKey2, RefreshCw, TriangleAlert } from "lucide-react";
+import { Check, ChevronDown, Copy, ExternalLink, FileKey2, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
-import { api, useMe, type Account } from "../api.ts";
+import { api, useAiReady, useMe, type Account } from "../api.ts";
+import { askAssistant } from "../assistantBus.ts";
 import { BANK_COUNTRIES, BANK_STATE_KEY, consentsOf, guideFacts, useBankState, type Bank, type BankScope, type BankState } from "../api-bank.ts";
 import { BankBadge, ErrorBox, Field } from "./ui.tsx";
 import { mainButton, quietButton } from "./Connector.tsx";
@@ -12,6 +13,7 @@ import { dateFr } from "../format.ts";
 import { region } from "../region.ts";
 import { ebKeyFile } from "../../lib/enable-banking.ts";
 import { BANK_GUIDE_STEPS, bankGuide, type BankGuideState, type BankGuideStep } from "../../lib/onboarding.ts";
+import { stepRefId } from "../../lib/step-context.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 import "../../styles/guide.css";
 
@@ -21,6 +23,10 @@ import "../../styles/guide.css";
  * application active, accord donné) : on le quitte et on y revient sans rien perdre. Il sert dans la présentation
  * de bienvenue et dans Réglages → Comptes et connexions → Enable Banking — une seule façon de faire.
  * Les noms entre guillemets sont ceux de la console d'Enable Banking, en anglais : ils ne se traduisent pas.
+ *
+ * Quand le foyer a une IA, « Demande à l'assistant » joint l'étape ouverte à la question : le serveur dit alors à
+ * l'assistant ce que Pécule sait lire de la liaison (src/lib/step-context.ts). L'assistant explique et situe ; la clé
+ * et l'accord, eux, ne se donnent qu'ici.
  */
 
 const SIGN_IN = "https://enablebanking.com/sign-in/";
@@ -306,6 +312,7 @@ export function BankGuide({ scope, from }: { scope: BankScope; from?: "bienvenue
   const userId = useMe().data?.user?.id;
   const desktop = useDesktop();
   const state = useBankState();
+  const ai = useAiReady();
   const [declared, setDeclared] = useDeclared(scope, userId);
   // Étape dépliée à la main (« aucune » : toutes repliées) ; sinon celle qui est en cours.
   const [picked, setPicked] = useState<BankGuideStep | "aucune" | null>(null);
@@ -357,6 +364,8 @@ export function BankGuide({ scope, from }: { scope: BankScope; from?: "bienvenue
 
   const shown = picked === "aucune" ? null : (picked ?? current);
   const toggle = (id: BankGuideStep) => setPicked(shown === id ? "aucune" : id);
+  // Étape sur laquelle porte une question à l'assistant : celle qui est dépliée, sinon celle qui reste à faire.
+  const asked: BankGuideStep = shown ?? current ?? "accord";
   const origin = new URL(s.redirectUrl).origin;
   const mine = consentsOf(s, scope, userId);
   const read = (accounts.data?.accounts ?? []).filter((a) => a.feed === "enablebanking").length;
@@ -543,6 +552,15 @@ export function BankGuide({ scope, from }: { scope: BankScope; from?: "bienvenue
           </GuideStep>
         ))}
       </ol>
+      {/* Une question sur l'étape ouverte (à défaut, celle qui reste à faire) : elle part avec la demande. */}
+      {ai && (!linked || shown !== null) && (
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13.5px] text-muted" data-guide-aide>
+          {t("Bloqué à une étape ?")}
+          <button type="button" className={cn(quietButton, "inline-flex items-center gap-1.5")} onClick={() => askAssistant("", { type: "etape", id: stepRefId({ guide: "banque", scope, step: asked }), label: t("Relier ta banque · étape {n} : {titre}", { n: BANK_GUIDE_STEPS.indexOf(asked) + 1, titre: titles[asked][0] }) })}>
+            <Sparkles size={14} /> {t("Demande à l'assistant")}
+          </button>
+        </p>
+      )}
     </div>
   );
 }

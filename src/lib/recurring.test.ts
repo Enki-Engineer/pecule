@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expectedIn, recurringKey, recurringSeries, type RecurringRow } from "./recurring.ts";
+import { expectedIn, matchBudget, recurringKey, recurringSeries, type BudgetLine, type RecurringRow, type RecurringSeries } from "./recurring.ts";
 
 const row = (date: string, amount: number, key: string, name = key, kind: "depense" | "revenu" = amount < 0 ? "depense" : "revenu"): RecurringRow => ({ date, amount, key, name, kind, category: null });
 
@@ -91,5 +91,39 @@ describe("recurringKey", () => {
     expect(recurringKey("loyer studio novembre")).toBe("loyer studio");
     expect(recurringKey("mai")).toBe("mai");
     expect(recurringKey("librairie du port")).toBe("librairie du port");
+  });
+});
+
+describe("matchBudget", () => {
+  const serie = (key: string, amount: number, category: string | null = null): RecurringSeries => ({ key, name: key, kind: amount < 0 ? "depense" : "revenu", category, amount, day: 5, lastMonth: "2026-10", months: 4 });
+  const line = (id: number, monthly: number, kind: "depense" | "revenu" = "depense", category: string | null = null): BudgetLine => ({ id, label: `ligne ${id}`, kind, monthly, category });
+
+  it("retrouve la ligne du budget d'une série, à 15 % près et dans le même sens", () => {
+    const m = matchBudget([serie("energie", -70), serie("salaire", 2400), serie("box", -39.99)], [line(1, 75), line(2, 2400, "revenu"), line(3, 60)]);
+    expect(m.get("energie")?.id).toBe(1);
+    expect(m.get("salaire")?.id).toBe(2);
+    // 39,99 contre 60 : trop loin pour être le même engagement.
+    expect(m.has("box")).toBe(false);
+  });
+
+  it("ne rapproche pas une dépense d'un revenu du même montant", () => {
+    expect(matchBudget([serie("loyer", -800)], [line(1, 800, "revenu")]).size).toBe(0);
+  });
+
+  it("ne sert chaque ligne qu'une fois : deux abonnements au même prix ne se cachent pas derrière un seul engagement", () => {
+    const m = matchBudget([serie("musique", -9.99), serie("video", -9.99)], [line(1, 9.99)]);
+    expect(m.size).toBe(1);
+  });
+
+  it("donne la ligne à la série la plus proche, et à écart égal à celle de même catégorie", () => {
+    const close = matchBudget([serie("a", -52), serie("b", -50)], [line(1, 50)]);
+    expect(close.get("b")?.id).toBe(1);
+    expect(close.has("a")).toBe(false);
+    const same = matchBudget([serie("assurance", -30, "Assurances")], [line(1, 30, "depense", "Abonnements"), line(2, 30, "depense", "Assurances")]);
+    expect(same.get("assurance")?.id).toBe(2);
+  });
+
+  it("ignore une ligne sans montant", () => {
+    expect(matchBudget([serie("a", -10)], [line(1, 0)]).size).toBe(0);
   });
 });

@@ -6,7 +6,7 @@ import { labelShape, merchantName, natureOf, natureSql } from "../lib/nature.ts"
 import { txTitle } from "../lib/labels.ts";
 import type { TimelinePoint } from "../lib/timeline.ts";
 import { addMonths, FORECAST_MONTHS, periodRange } from "../lib/periods.ts";
-import { expectedIn, recurringKey, recurringSeries, type Expected, type RecurringRow } from "../lib/recurring.ts";
+import { expectedIn, recurringKey, recurringSeries, type Expected, type RecurringRow, type RecurringSeries } from "../lib/recurring.ts";
 import { mergeDebitRows } from "../lib/debit-rows.ts";
 import { pickColored } from "../lib/breakdown.ts";
 import { t as translated, tk } from "../lib/i18n.ts";
@@ -121,7 +121,7 @@ export async function natureTrend(accountsSql: string, from: string, to: string)
 /* ---------- Récurrences et prévision ---------- */
 
 /** Opérations comptées depuis le mois `from`, avec la clé qui regroupe ce qui revient (forme du libellé d'un prélèvement sans nom, clé du marchand sinon). */
-async function recurringRows(accountsSql: string, from: string): Promise<RecurringRow[]> {
+async function recurringRows(accountsSql: string, from: string, tr: typeof translated = translated): Promise<RecurringRow[]> {
   const kind = lineKind(accountsSql);
   const rows = await q<{ date: string; amount: number; label: string; merchant: string | null; bank_label: string | null; label_key: string; category: string | null; peer: string | null; kind: "depense" | "revenu" }>(
     `SELECT DATE_FORMAT(t.date, '%Y-%m-%d') AS date, ROUND(SUM(t.amount), 2) AS amount, tr.label, tr.merchant, tr.bank_label, tr.label_key, MIN(c.name) AS category, MIN(${peerOwner(accountsSql)}) AS peer, ${kind} AS kind
@@ -132,7 +132,7 @@ async function recurringRows(accountsSql: string, from: string): Promise<Recurri
   );
   return rows
     // Un virement qui franchit la vue revient chaque mois comme un salaire : il porte son nom d'apport ou de versement.
-    .map(({ peer, ...r }) => ({ ...r, amount: Number(r.amount), category: peer ? transferName(transferWay(r.kind), peer, translated) : r.category }))
+    .map(({ peer, ...r }) => ({ ...r, amount: Number(r.amount), category: peer ? transferName(transferWay(r.kind), peer, tr) : r.category }))
     // Une dépense sort, un revenu entre : un remboursement ou une régularisation ne fait pas une récurrence.
     .filter((r) => (r.kind === "depense" ? r.amount < 0 : r.amount > 0))
     .map(recurringRow);
@@ -159,6 +159,17 @@ function seriesName(title: string): string {
   const kept = (cut > 0 ? words.slice(0, cut) : words).join(" ").replace(/[\s·,;:/(-]+$/, "");
   // « Opération n° 2615685 » : le numéro est tout ce qui la nomme.
   return /\p{L}{3}/u.test(kept.replace(/^Opération\b/i, "")) ? kept : title;
+}
+
+/**
+ * Ce qui revient chaque mois dans la vue du membre, tel qu'on le voit aujourd'hui : les séries vivantes (prélèvements,
+ * abonnements payés par carte, virements, salaire, loyers), les plus lourdes d'abord, et le mois d'où part
+ * l'historique lu. La même reconnaissance que la prévision des soldes : une série est ici ce qu'elle est là-bas.
+ */
+export async function recurringNow(accountsSql: string, tr: typeof translated = translated): Promise<{ from: string; current: string; series: RecurringSeries[] }> {
+  const current = householdDay().slice(0, 7);
+  const from = addMonths(current, -5);
+  return { from, current, series: recurringSeries(await recurringRows(accountsSql, from, tr), current) };
 }
 
 /**

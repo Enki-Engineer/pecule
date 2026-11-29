@@ -48,7 +48,10 @@ Mesuré sur une banque en ligne française ; d'une banque à l'autre, les détai
 **L'appli guide ces étapes.** La présentation de bienvenue (à la première connexion) et le bloc « Enable Banking »
 de Réglages → Comptes et connexions les déroulent en quatre temps — créer l'application, y relier ses comptes,
 donner la clé à Pécule, autoriser la lecture — en disant où tu en es : clé reconnue, application active, adresse de
-retour déclarée, banque reliée. On peut quitter le guide et y revenir. Cette page en est la version détaillée.
+retour déclarée, banque reliée. On peut quitter le guide et y revenir. Si le foyer a une IA branchée, « Demande à
+l'assistant », sous le guide, joint l'étape ouverte à la question : l'assistant reçoit ce que Pécule lit de la
+liaison (jamais la clé, qui ne se donne qu'à l'écran — un message qui en porte une est refusé). Cette page en est la
+version détaillée.
 
 ## 1. Créer ton compte
 

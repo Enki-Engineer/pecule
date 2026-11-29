@@ -3,6 +3,47 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.67.0
+
+Premiers pas : l'assistant accompagne celui qui découvre Pécule — une question depuis la présentation de bienvenue
+ou le guide de la banque, un premier bilan quand les comptes arrivent, et ses papiers à déposer dès le départ. La
+présentation, elle, ne dépend toujours pas de l'IA. Aucune migration, aucun réglage nouveau.
+
+- **Une question depuis l'étape où tu es.** Quand le foyer a une IA branchée, « Une question ? », en haut de chaque
+  étape de la présentation de bienvenue, ouvre l'assistant par-dessus elle : il sait de quelle étape tu parles, tu le
+  refermes et tu es toujours au même endroit. Sous le guide « Relier ta banque » — dans la présentation comme dans
+  Réglages → Comptes et connexions —, « Demande à l'assistant » joint l'étape ouverte à ta question, et le serveur
+  lui dit ce que Pécule sait lire de la liaison : la clé est-elle là, l'application est-elle active, quel accord a
+  été donné. Il part de ces faits au lieu de réciter le guide.
+- **Faire le point avec l'assistant.** Les premiers comptes d'un nouveau membre arrivés, l'accueil et le tableau de
+  bord proposent un premier bilan : tes revenus réguliers, ce qui revient chaque mois avec son total, ce qui reste à
+  classer, puis deux ou trois suites à choisir — classer, inscrire au budget ce qui n'y est pas, poser une alerte de
+  solde bas. La carte écrit la demande dans le champ de l'assistant, c'est toi qui l'envoies ; elle ne s'affiche
+  qu'une fois, et pas dans un foyer installé avant cette version. « Faire le point sur mes comptes » reste dans les
+  actions de l'assistant, pour tout le monde.
+- **Ce qui revient chaque mois.** L'assistant sait maintenant répondre à « quels sont mes abonnements ? » ou
+  « quelles sont mes charges fixes ? » : il lit les séries que Pécule reconnaît déjà pour prévoir les soldes
+  (prélèvements, abonnements par carte, loyer, salaire) et dit lesquelles sont déjà au budget. Il faut trois mois
+  d'historique.
+- **Déposer mes papiers, dès la présentation.** L'étape « Tes comptes » a une quatrième voie : relevés de compte en
+  PDF, bulletins de paie, avis d'impôt. Les papiers se lisent avec une IA : si le foyer n'en a pas, l'étape
+  « Brancher une IA » dit d'abord ce qu'elle ouvre, ce qu'elle coûte et ce qui part chez le fournisseur, puis montre
+  le réglage de Réglages → Comptes et connexions, sans quitter la présentation ; « Plus tard » passe à la suite. La
+  fin de la présentation mène alors au coffre. Sur l'accueil, « Bien démarrer » propose de même « Déposer tes
+  papiers » quand une IA est branchée.
+- **Jamais de clé dans une conversation.** Une question à l'assistant part chez le fournisseur d'IA et reste écrite
+  dans la conversation. Un message qui contient une clé privée ou une clé d'API est maintenant refusé : ni envoyé,
+  ni enregistré — l'écran le dit avant l'envoi, le serveur fait foi. L'assistant a aussi pour consigne de ne
+  demander ni clé, ni mot de passe, ni code, et de renvoyer à l'écran qui les garde chiffrés.
+
+Ce que cela coûte : rien de plus tant que tu ne poses pas de question. Un premier bilan est une conversation
+ordinaire, comptée avec l'assistant.
+
+Pour qui héberge : aucune migration. Le premier bilan se note par membre dans `app_kv`, comme la présentation de
+bienvenue ; le serveur MCP offre un outil de plus, `get_recurring` (soixante-treize). Une question posée depuis le
+guide de la banque interroge Enable Banking sur l'état de l'application, comme le fait l'écran ; s'il tarde, la
+réponse part sans attendre.
+
 ## 1.66.0
 
 Assistant : une conversation se retrouve d'un coup d'œil dans l'historique — titre court, début de la dernière

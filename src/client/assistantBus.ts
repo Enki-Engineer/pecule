@@ -1,4 +1,5 @@
 import { pinEntity, type AssistantEntity } from "./assistantContext.ts";
+import { t } from "../lib/i18n.ts";
 
 /*
  * Ouvrir l'assistant depuis n'importe quel écran, sans charger son code : de simples événements,
@@ -23,3 +24,9 @@ export const openThread = (id: string) => {
   localStorage.setItem("pecule.assistant.thread", id);
   window.dispatchEvent(new CustomEvent("pecule-thread", { detail: id }));
 };
+
+/**
+ * La demande du premier bilan, telle que la préparent la carte « Faire le point avec l'assistant », la fin de la
+ * présentation de bienvenue et l'accueil de l'assistant : une seule phrase, que le membre voit avant de l'envoyer.
+ */
+export const reviewQuestion = () => t("Fais le point sur mes comptes pour bien démarrer : ce que tu vois, ce qui revient chaque mois, et ce que tu me proposes de régler en premier.");

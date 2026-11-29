@@ -184,8 +184,23 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   l'accueil, le pays, la devise et les écrans du foyer (administrateur), les repères de l'appli, puis les comptes,
   dont l'étape mène au guide « Relier ta banque » (`src/client/components/BankGuide.tsx`), le même que dans
   Réglages → Comptes et connexions : il suit ce que le serveur sait lire d'Enable Banking (clé reconnue, application
-  active, accord donné), et la banque ramène le membre là d'où il est parti. Un membre inscrit avant cette
-  présentation n'est pas « à accueillir » ; elle se rejoue par son adresse. Jamais en démo.
+  active, accord donné), et la banque ramène le membre là d'où il est parti. L'étape des comptes propose aussi de
+  déposer ses papiers ; ils se lisent avec une IA, et un foyer qui n'en a pas passe par l'étape « Brancher une IA »,
+  qui montre le réglage de Réglages → Comptes et connexions (`AiSettings`) après avoir dit ce que l'IA ouvre, coûte
+  et reçoit. Un membre inscrit avant cette présentation n'est pas « à accueillir » ; elle se rejoue par son adresse.
+  Jamais en démo. Le parcours ne dépend pas de l'IA : sans elle, rien n'y manque.
+- **Premiers pas avec l'assistant** : quand le foyer a une IA, « Une question ? » (présentation) et « Demande à
+  l'assistant » (guide de la banque) joignent l'étape affichée à la question. L'écran n'envoie que la référence de
+  l'étape ; ce que l'assistant en apprend est écrit sur le serveur (`stepContext`, `src/lib/step-context.ts`), avec
+  l'état de la liaison bancaire du membre (`src/server/bank-link.ts` : les faits du guide, jamais une clé). La
+  présentation vit hors de la coquille : c'est elle qui ouvre l'assistant, par-dessus l'étape. Le **premier bilan**
+  suit la règle de la présentation (`bilan:<membre>` dans `app_kv`) : la carte « Faire le point avec l'assistant »
+  (`src/client/components/FirstReview.tsx`) attend le membre annoncé à sa première connexion, se montre dès qu'il a
+  des comptes et une IA (`firstReviewDue`), écrit la demande dans le champ de l'assistant sans l'envoyer, et ne
+  revient plus. L'assistant y lit `get_recurring` : les séries de la prévision des soldes (`recurringNow`,
+  `src/server/flows.ts`), rapprochées des lignes du budget (`matchBudget`, `src/lib/recurring.ts`). Un message qui
+  porte une clé privée ou une clé d'API est refusé avant d'être enregistré ou envoyé au fournisseur (`chatSecret`,
+  `src/lib/chat-secrets.ts` : l'écran prévient, le serveur fait foi).
 - **Visite guidée** (`src/client/components/Tour.tsx`, lancée par `src/client/tour.ts`) : le tour de l'appli dans
   l'appli elle-même, depuis l'entrée « Visite guidée » du menu (ou l'adresse `?visite=1`). Un voile, une zone éclairée
   qui glisse d'un repère de la coquille au suivant (`data-tour`), une bulle qui l'explique ; chaque famille du menu

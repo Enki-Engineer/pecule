@@ -15,9 +15,14 @@ import {
   taxes,
   visibleCommitment,
 } from "../situation.ts";
-import { ToolError, change, day, money, field, longDate, readTool, today, writeTool } from "./registry.ts";
+import { ToolError, change, day, money, field, longDate, r2, readTool, today, writeTool } from "./registry.ts";
 import { t as tr, tk, tn } from "../../lib/i18n.ts";
 import { JOINT, taxYears } from "../../lib/taxes.ts";
+import { q } from "../db.ts";
+import { userAccountsSql } from "../actions.ts";
+import { recurringNow } from "../flows.ts";
+import { matchBudget, type BudgetLine, type RecurringSeries } from "../../lib/recurring.ts";
+import { inFrench } from "../../lib/transfers.ts";
 
 /* Situation du foyer : immobilier, budget, impôts, retraite, projections. */
 
@@ -42,6 +47,57 @@ const getBudget = readTool({
     "Budget du foyer : engagements récurrents (frais fixes, crédits, assurances, abonnements, taxes, garde, budgets courants) avec statut, montant mensuel et dernier prélèvement retrouvé ; revenus du foyer ; totaux recalculés (charges fixes, revenus, reste à vivre) et dépenses réelles moyennes des 3 derniers mois par poste.",
   input: z.object({}),
   run: ({ userId }) => budget(userId),
+});
+
+/** Engagements comptés au budget : ceux qu'une série peut déjà porter (un engagement résilié ne la couvre plus). */
+const COUNTED_STATUS = new Set(["actif", "a_verifier", "a_completer"]);
+
+const getRecurring = readTool({
+  name: "get_recurring",
+  progress: tk("Recherche de ce qui revient chaque mois…"),
+  description:
+    "Ce qui revient chaque mois d'après l'historique des comptes, dans la vue de l'utilisateur : prélèvements, abonnements payés par carte, virements réguliers, salaire, loyers. Pour chaque série : son nom, son montant habituel, son jour dans le mois, le nombre de mois où elle est passée, sa catégorie, son moyen de paiement, et la ligne du budget qui la porte déjà (engagement ou revenu), s'il y en a une. " +
+    "À utiliser pour « quels sont mes abonnements », « mes charges fixes », « qu'est-ce qui tombe chaque mois », et pour faire le point au démarrage : une série sans ligne au budget est ce qu'il reste à y inscrire (add_commitment, add_income_source). " +
+    "C'est la reconnaissance qui sert à la prévision des soldes : une opération par mois pendant au moins trois des quatre derniers mois entiers, d'un montant stable. Ce qui revient tous les trimestres ou tous les ans n'y figure pas, ni un foyer qui a moins de trois mois d'historique.",
+  input: z.object({}),
+  async run({ userId }) {
+    const [{ from, current, series }, b, categories] = await Promise.all([recurringNow(userAccountsSql(userId), inFrench), budget(userId), q<{ id: string; name: string }>("SELECT id, name FROM categories")]);
+    const categoryName = new Map(categories.map((c) => [c.id, c.name]));
+    const lines: BudgetLine[] = [
+      ...b.commitments.filter((c) => COUNTED_STATUS.has(c.status)).map((c) => ({ id: c.id, label: c.label, kind: "depense" as const, monthly: c.monthly_equiv, category: c.category_id ? (categoryName.get(c.category_id) ?? null) : null })),
+      ...b.income.filter((i) => i.monthly != null).map((i) => ({ id: i.id, label: i.label, kind: "revenu" as const, monthly: Number(i.monthly), category: null })),
+    ];
+    const matched = matchBudget(series, lines);
+    const row = (s: RecurringSeries) => {
+      const line = matched.get(s.key);
+      return {
+        name: s.name,
+        monthly: r2(Math.abs(s.amount)),
+        day_of_month: s.day,
+        months_seen: s.months,
+        last_month: s.lastMonth,
+        category: s.category,
+        payment: s.nature ?? null,
+        in_budget: line ? { [s.kind === "revenu" ? "income_source_id" : "commitment_id"]: line.id, label: line.label, monthly: r2(line.monthly) } : null,
+      };
+    };
+    const expenses = series.filter((s) => s.kind === "depense").map(row);
+    const income = series.filter((s) => s.kind === "revenu").map(row);
+    const sum = (rows: { monthly: number }[]) => r2(rows.reduce((t, x) => t + x.monthly, 0));
+    return {
+      history_read: { from, to: current },
+      expenses,
+      income,
+      totals: {
+        expenses_monthly: sum(expenses),
+        income_monthly: sum(income),
+        expenses_not_in_budget: expenses.filter((x) => !x.in_budget).length,
+        income_not_in_budget: income.filter((x) => !x.in_budget).length,
+        budget_lines: lines.length,
+      },
+      ...(series.length ? {} : { note: "Aucune série reconnue : il faut au moins trois mois d'historique, avec une opération par mois. Les opérations elles-mêmes se lisent par search_transactions." }),
+    };
+  },
 });
 
 /** Statut d'un engagement dans un texte de confirmation : l'identifiant reste la valeur, on ne traduit qu'à l'affichage. */
@@ -317,4 +373,4 @@ const saveRetirementTool = writeTool({
   },
 });
 
-export const situationTools = [getPayslips, getProperty, getBudget, getTaxes, updateTaxReturn, getRetirement, getProjections, updateCommitment, setProjection, deleteProjection, saveRetirementTool];
+export const situationTools = [getPayslips, getProperty, getBudget, getRecurring, getTaxes, updateTaxReturn, getRetirement, getProjections, updateCommitment, setProjection, deleteProjection, saveRetirementTool];

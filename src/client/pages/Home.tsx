@@ -1,6 +1,7 @@
 import { loadChunk } from "../reload.ts";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ReconnectCard } from "../components/ReconnectCard.tsx";
+import { FirstReview } from "../components/FirstReview.tsx";
 import { Link } from "react-router";
 import { CalendarClock, LayoutTemplate, RefreshCw, ChevronRight, SlidersHorizontal, Tags } from "lucide-react";
 import { toast } from "sonner";
@@ -235,6 +236,8 @@ function MobileHome() {
       ) : (
         <div className="space-y-4">
           {!demo && !editing && <ReconnectCard dismissible />}
+          {/* Premier bilan d'un nouveau membre, une fois ses comptes arrivés et une IA branchée. */}
+          {!demo && !editing && <FirstReview />}
           <div ref={zone} className={clsx(editing ? "space-y-6" : "space-y-4")}>
             {shown.map((id, i) => (
               <div key={id} ref={sort.register(id)} data-card={id} className={clsx("relative", !editing && "has-[>.dash-body:empty]:hidden", sort.dragging === id && "opacity-40")}>

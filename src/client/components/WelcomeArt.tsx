@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { BookOpen, Check, CircleHelp, Eye, FolderOpen, House, Landmark, LayoutGrid, ListOrdered, PieChart, PiggyBank, Plug, Receipt, RefreshCw, Search, Settings, Sparkles, type LucideIcon } from "lucide-react";
+import { BookOpen, Check, CircleHelp, Eye, FileText, FolderOpen, House, KeyRound, Landmark, LayoutGrid, ListOrdered, PieChart, PiggyBank, Plug, Receipt, RefreshCw, Search, Settings, Sparkles, type LucideIcon } from "lucide-react";
 import { AppLogo } from "./AppLogo.tsx";
 import { ChestLogo } from "./ChestLogo.tsx";
 import { BrandLogo } from "./Logo.tsx";
@@ -347,6 +347,40 @@ export function ArtAccounts({ bank, keyed, linked }: { bank: string | null; keye
       </div>
       <span className="chip text-[12.5px]">
         <Eye size={13} /> {t("Lecture seule")}
+      </span>
+    </div>
+  );
+}
+
+/* ---------- Brancher une IA ---------- */
+
+/**
+ * Qui lit les papiers : tes documents, l'IA que tu choisis, Pécule qui range ce qu'elle y a lu. Les traits se
+ * remplissent quand le foyer a une IA branchée (`ready`).
+ */
+export function ArtPapers({ ready }: { ready: boolean }) {
+  const tile = "grid size-10 place-items-center rounded-xl bg-card text-accent shadow-[0_0_0_1px_var(--color-line)]";
+  return (
+    <div className="bv-chain-zoom flex flex-col items-center gap-5">
+      <div className="bv-chain">
+        <Node label={t("Tes papiers")} done={ready}>
+          <span className={tile}>
+            <FileText size={19} />
+          </span>
+        </Node>
+        <span className="bv-link" data-on={ready} />
+        <Node label={t("Ton IA")} done={ready}>
+          <span className={tile}>
+            <Sparkles size={19} />
+          </span>
+        </Node>
+        <span className="bv-link" data-on={ready} />
+        <Node label="Pécule" done={ready}>
+          <AppLogo className="size-10 rounded-xl" />
+        </Node>
+      </div>
+      <span className="chip text-[12.5px]">
+        <KeyRound size={13} /> {t("Avec ta propre clé")}
       </span>
     </div>
   );

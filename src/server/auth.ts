@@ -21,7 +21,7 @@ import { demoEnabled, exec, one, q } from "./db.ts";
 import { adminMember, listMembers } from "./members.ts";
 import { ensureDemoReady } from "./demo.ts";
 import { setMemberLang, storedLang } from "./lang.ts";
-import { awaitsWelcome, closeWelcome, expectWelcome } from "./welcome.ts";
+import { awaitsReview, awaitsWelcome, closeReview, closeWelcome, expectWelcome } from "./welcome.ts";
 import { runDemo, runReal } from "./demo-context.ts";
 import { isRestoring } from "./maintenance.ts";
 import { dateBasis } from "./stat-dates.ts";
@@ -268,7 +268,9 @@ authRouter.get("/me", async (req, res) => {
   const view = req.user ? await (req.user.demo ? runDemo : runReal)(() => memberView(req.user!.id)).catch(() => null) : null;
   // welcome : la présentation de bienvenue attend ce membre (première connexion) ; jamais en démo, ni pour un jeton.
   const welcome = req.user?.via === "session" && !req.user.demo ? await awaitsWelcome(req.user.id).catch(() => false) : false;
-  res.json({ user: req.user ? { id: req.user.id, name: req.user.name, demo: req.user.demo === true, admin: req.user.admin === true, welcome, language, modulesOff, dateBasis: view?.dateBasis ?? "debit", scopeChoice: view?.scopeChoice ?? true, several: view?.several ?? true, region: req.user.demo ? DEFAULT_REGION : region() } : null, demoAvailable: demoEnabled, ...(desktop ? { desktop: true } : {}), ...(shell ? { shell: true } : {}), ...(setup ? { setup: true, ...(command ? { setupCommand: command } : {}) } : {}) });
+  // review : le premier bilan avec l'assistant attend ce membre (sa carte se montre dès qu'il a des comptes et une IA).
+  const review = req.user?.via === "session" && !req.user.demo ? await awaitsReview(req.user.id).catch(() => false) : false;
+  res.json({ user: req.user ? { id: req.user.id, name: req.user.name, demo: req.user.demo === true, admin: req.user.admin === true, welcome, review, language, modulesOff, dateBasis: view?.dateBasis ?? "debit", scopeChoice: view?.scopeChoice ?? true, several: view?.several ?? true, region: req.user.demo ? DEFAULT_REGION : region() } : null, demoAvailable: demoEnabled, ...(desktop ? { desktop: true } : {}), ...(shell ? { shell: true } : {}), ...(setup ? { setup: true, ...(command ? { setupCommand: command } : {}) } : {}) });
 });
 
 /** Ce que l'écran doit savoir pour proposer la bonne connexion : l'adresse de l'installation et la place du mot de passe. */
@@ -328,6 +330,14 @@ authRouter.put("/welcome", requireAuth, async (req, res) => {
   if (req.user!.demo) return res.status(403).json({ error: tr("Indisponible en mode démo") });
   z.object({ done: z.literal(true) }).parse(req.body);
   await closeWelcome(req.user!.id);
+  res.json({ ok: true });
+});
+
+/** Premier bilan ouvert ou écarté : sa carte ne reviendra plus pour ce membre, sur aucun appareil. */
+authRouter.put("/review", requireAuth, async (req, res) => {
+  if (req.user!.demo) return res.status(403).json({ error: tr("Indisponible en mode démo") });
+  z.object({ done: z.literal(true) }).parse(req.body);
+  await closeReview(req.user!.id);
   res.json({ ok: true });
 });
 

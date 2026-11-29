@@ -22,7 +22,9 @@ contrôle qui rejoue dans une copie neuve le commit qui part sur `main` (`script
 - **Aucune donnée réelle** dans le dépôt : ni nom, ni lieu, ni employeur, ni libellé bancaire, ni montant tiré d'une
   vraie vie. Exemples, tests, consignes de l'IA et captures prennent la famille de la démo (Alex, Camille, Léo ;
   Nantes, Angers). Aucun secret en clair : les réglages sont dans `.env`, les clés saisies dans l'appli sont
-  chiffrées en base (`src/server/secret.ts`).
+  chiffrées en base (`src/server/secret.ts`). Une clé ne passe jamais par l'assistant : un message qui en porte une
+  est refusé avant d'être enregistré ou envoyé au fournisseur (`chatSecret`, `src/lib/chat-secrets.ts`), et ce que
+  l'assistant apprend d'une connexion est son état, lu sur le serveur (`src/server/bank-link.ts`), jamais son secret.
 - **Le code vaut pour un foyer quelconque** : aucun prénom, bien ou banque dans la logique. Les membres sont la table
   `users`, le foyer se décrit par `householdSummary()`.
 - **Un chiffre = une définition** : tout agrégat passe par `src/server/stats.ts` et lit la vue `tx_lines`
@@ -226,7 +228,7 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
 | Le registre d'un exchange (date, cours et frais exacts d'un achat ou d'une vente) | son lecteur dans `src/server/exchanges/` — un seul chemin de lecture de plus sur la liste blanche, écritures rendues en `LedgerEntry` (`src/lib/crypto-ledger.ts`), `null` quand la clé n'en a pas le droit, essayé contre l'exemple de sa documentation — et une ligne dans `HISTORY` (`src/server/exchanges/index.ts`) ; le droit à cocher se dit dans son guide (`EXCHANGES`) |
 | Une devise (cotée par la BCE) ou un pays | `CURRENCIES` (`src/lib/currencies.ts`), `COUNTRIES` (`src/lib/countries.ts`) |
 | Un article du manuel | `src/lib/manual/<thème>.ts` : identifiant, titre, résumé, blocs, écrans à ouvrir, mots de recherche ; l'assistant et la recherche le trouvent seuls |
-| Une étape de la présentation de bienvenue | `WELCOME_STEPS` et ses règles (`src/lib/onboarding.ts`), son contenu et son illustration dans `body` et `art` (`pages/Onboarding.tsx`, `components/WelcomeArt.tsx`), sa place sur téléphone dans `ART_PHONE` ; un temps du guide « Relier ta banque » : `BANK_GUIDE_STEPS` et `components/BankGuide.tsx` (le guide ne se fie qu'à ce que le serveur sait lire, et à ce que le membre dit avoir fait chez Enable Banking) |
+| Une étape de la présentation de bienvenue | `WELCOME_STEPS` et ses règles (`src/lib/onboarding.ts`), son contenu et son illustration dans `body` et `art` (`pages/Onboarding.tsx`, `components/WelcomeArt.tsx`), sa place sur téléphone dans `ART_PHONE`, son nom dans `stepName` et ce que l'assistant en apprend quand une question lui est posée depuis elle dans `WELCOME_STEP_NOTES` (`src/lib/step-context.ts` : l'écran n'envoie que la référence de l'étape, le serveur écrit le contexte) ; la présentation ne dépend jamais de l'IA — ce qui s'appuie sur elle ne se montre qu'une fois branchée (`useAiReady`) ; un temps du guide « Relier ta banque » : `BANK_GUIDE_STEPS` et `components/BankGuide.tsx` (le guide ne se fie qu'à ce que le serveur sait lire, et à ce que le membre dit avoir fait chez Enable Banking) |
 | Une étape de la visite guidée | son identifiant et sa place dans `tourSteps` (`src/lib/tour.ts`), son repère `data-tour` dans la coquille (`components/Layout.tsx`, `MobileShell.tsx` : un test vérifie qu'il existe), son titre et son texte dans `words` (`components/Tour.tsx`) ; la visite ne fait que montrer : elle n'écrit rien et rend l'écran d'où l'on est parti |
 | Une option de la mise à jour | `scripts/maj.mjs` (Node seul, sans dépendance) et `docs/guide/mise-a-jour.md` |
 | Une commande de l'installation | `scripts/<nom>.mjs` (Node seul, `--help`, `--json`) ; pour qu'elle existe avec Docker et dans l'archive : la ligne `COPY` du `Dockerfile` et `SCRIPTS` de `scripts/paquet.mjs` |

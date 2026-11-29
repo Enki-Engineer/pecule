@@ -4,9 +4,9 @@
  * quelques règles de classement pour les grandes enseignes. Chargé une seule fois, quand la base n'a encore
  * aucune catégorie ; le foyer modifie ensuite son référentiel comme il veut (ce sont ses données, plus ce fichier).
  *
- * Une catégorie ajoutée ici après coup porte `added` : un foyer installé avant elle ne la reçoit pas d'office, elle
- * lui est proposée (Réglages → Classement, `src/lib/starter-proposals.ts`). Un code déjà distribué ne change plus de
- * sens et ne se retire pas : des foyers le portent.
+ * Une catégorie ajoutée ici après coup porte `added` : un foyer installé avant elle la reçoit au démarrage qui suit
+ * sa mise à jour, avec ses règles (`src/lib/starter-update.ts`, `updateStarter`). Un code déjà distribué ne change
+ * plus de sens et ne se retire pas : des foyers le portent.
  */
 
 export type StarterCategory = { id: string; poste: string; name: string; description?: string; added?: true };
@@ -338,7 +338,7 @@ export const STARTER_PRIORITY = 200;
 
 /**
  * Règles de départ qui ont changé de cible quand leur catégorie est arrivée : motif → code d'avant. Un foyer installé
- * avant porte encore la règle d'avant ; elle suit la catégorie quand il l'ajoute, s'il ne l'a pas reprise à son compte.
+ * avant porte encore la règle d'avant ; elle suit la catégorie quand il la reçoit, s'il ne l'a pas reprise à son compte.
  */
 export const STARTER_RULES_BEFORE: Record<string, string> = {
   "totalenergies": "B2-04",
@@ -351,8 +351,8 @@ export const STARTER_RULES_BEFORE: Record<string, string> = {
 
 /**
  * Noms revus depuis les premières installations : code de la catégorie → son nom d'avant, et poste d'aujourd'hui →
- * son nom d'avant. Le code, lui, n'a pas changé de sens. Un foyer qui porte encore le nom d'avant, tel quel, se voit
- * proposer le nouveau (`renames`, `src/lib/starter-proposals.ts`) ; s'il l'a déjà changé, c'est le sien.
+ * son nom d'avant. Le code, lui, n'a pas changé de sens. Un foyer qui porte encore le nom d'avant, tel quel, reçoit
+ * le nouveau à sa mise à jour (`renames`, `src/lib/starter-update.ts`) ; s'il l'a déjà changé, c'est le sien.
  */
 export const STARTER_NAMES_BEFORE: Record<string, string> = {
   "B1-06": "Ameublement/Equipement",

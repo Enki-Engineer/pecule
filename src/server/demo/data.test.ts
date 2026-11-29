@@ -1,3 +1,4 @@
+import { STARTER_CATEGORIES } from "../../lib/starter.ts";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -103,7 +104,9 @@ describe("données de démo", () => {
     const used = [...d.transactions.map((t) => t.categoryId), ...d.rules.map((r) => r.categoryId), ...d.commitments.map((c) => c.categoryId), ...d.invoiceItems.map((i) => i.categoryId), ...d.transactionSplits.map((s) => s.categoryId)];
     for (const c of used) if (c != null) expect(cats).toContain(c);
     for (const e of d.envelopes) expect(e.scope === "poste" ? postes : cats).toContain(e.ref);
-    expect(d.categories).toHaveLength(46);
+    // Le référentiel de la démo est celui d'une installation neuve : chaque catégorie du jeu de départ y est, à son poste.
+    expect(d.categories).toHaveLength(STARTER_CATEGORIES.length);
+    for (const c of STARTER_CATEGORIES) expect(d.categories.find((x) => x.id === c.id)?.poste === c.poste || c.id === "B10", c.id).toBe(true);
   });
 
   it("pointent toujours vers une ligne générée (clés étrangères)", () => {

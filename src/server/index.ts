@@ -23,7 +23,7 @@ import { asLogoId, HOME_ICON_COOKIE, pageWithHomeIcon } from "../lib/logo.ts";
 import { loadAiConfig } from "./ai-config.ts";
 import { loadVoiceConfig } from "./voice-config.ts";
 import { readEnableBankingNow, syncBanks } from "./bank-sync.ts";
-import { seedStarter } from "./starter.ts";
+import { seedStarter, updateStarter } from "./starter.ts";
 import { kick as kickImports, resumeImports } from "./imports/batches.ts";
 import { loadServiceKeys } from "./service-keys.ts";
 import { loadRegion } from "./region.ts";
@@ -317,6 +317,10 @@ async function bootstrap(opts: { restored?: boolean } = {}): Promise<{ applied: 
     await loadServiceKeys().catch((e) => console.error("[services] clés illisibles", e));
     // Pays et devise du foyer : sans eux, une synchro convertirait vers la mauvaise devise — le démarrage attend.
     await loadRegion();
+    // Foyer déjà installé : ce que le référentiel de départ a gagné depuis (catégories, règles, noms revus).
+    await updateStarter()
+      .then((u) => u && console.log(`[départ] référentiel mis à jour : ${u.added.length} catégorie(s) ajoutée(s), ${u.renamed.length} nom(s) revu(s), ${u.moved} opération(s) reclassée(s)`))
+      .catch((e) => (console.error("[départ] mise à jour du référentiel", e), recordAlert("depart", `Référentiel des catégories non mis à jour : ${e instanceof Error ? e.message : String(e)}`, e)));
     boot.ready = true;
     boot.phase = "pret";
     // Noms de catégories traduits : en mémoire dès l'ouverture (les textes écrits par le serveur s'en servent).

@@ -1,11 +1,10 @@
-import { ActionError } from "./actions.ts";
 import { saveDataNames } from "./data-i18n.ts";
-import { exec, one, q } from "./db.ts";
+import { exec, one, q, withLock } from "./db.ts";
 import { renamePoste } from "./postes.ts";
+import { today } from "./region.ts";
 import { nextCategoryCode } from "../lib/category-codes.ts";
-import { t } from "../lib/i18n.ts";
-import { STARTER_CATEGORIES, STARTER_GROUPS, STARTER_NAMES, STARTER_PRIORITY, STARTER_RULES, STARTER_RULES_BEFORE, starterKind } from "../lib/starter.ts";
-import { followers, insertRank, ownCode, plannedRules, proposals, renames, rulePlan, type KeyState, type Received, type Rename, type Rule, type RulePlan } from "../lib/starter-proposals.ts";
+import { STARTER_CATEGORIES, STARTER_GROUPS, STARTER_NAMES, STARTER_PRIORITY, STARTER_RULES, STARTER_RULES_BEFORE, starterKind, type StarterCategory } from "../lib/starter.ts";
+import { followers, insertRank, ownCode, plannedRules, renames, rulePlan, type KeyState, type Received, type Rule, type RulePlan } from "../lib/starter-update.ts";
 
 /** Ce que le foyer a reçu des catégories ajoutées au jeu de départ (app_kv) : code du jeu → code chez lui. */
 const RECEIVED_KEY = "depart:categories";
@@ -24,11 +23,11 @@ const saveReceived = (r: Received) => exec("INSERT INTO app_kv (`key`, value) VA
 
 /**
  * Installation neuve : charge le référentiel de départ (catégories, règles pour les grandes enseignes) quand la base
- * n'a encore aucune catégorie. Une base qui a déjà les siennes n'est jamais touchée : le référentiel appartient au
- * foyer, et ce que le jeu de départ a reçu depuis lui est seulement proposé (`starterProposals`).
+ * n'a encore aucune catégorie. Une base qui a déjà les siennes garde ce que le foyer en a fait ; elle reçoit ensuite
+ * ce que le jeu de départ a gagné depuis son installation (`updateStarter`).
  *
- * Les noms du jeu, eux, sont enregistrés dans les cinq langues à chaque démarrage, sans rien remplacer : une
- * catégorie proposée se lit dans la langue du membre avant même d'être ajoutée.
+ * Les noms du jeu sont enregistrés dans les cinq langues à chaque démarrage, sans rien remplacer : une catégorie
+ * reçue par une mise à jour se lit aussitôt dans la langue de chaque membre.
  */
 export async function seedStarter(): Promise<{ categories: number; rules: number } | null> {
   await saveDataNames(
@@ -54,7 +53,7 @@ export async function seedStarter(): Promise<{ categories: number; rules: number
   return { categories: STARTER_CATEGORIES.length, rules };
 }
 
-/* ---------- Catégories proposées à un foyer déjà installé ---------- */
+/* ---------- Mise à jour du référentiel d'un foyer déjà installé ---------- */
 
 type Own = { id: string; name: string; poste: string | null; sort_order: number };
 
@@ -95,122 +94,124 @@ const patternsOf = (plan: RulePlan) => [...plan.add, ...plan.move];
 /** Code qu'aura la catégorie chez le foyer : celui du jeu de départ, ou la suite de son poste s'il est déjà pris. */
 const codeFor = (id: string, poste: string, own: Own[]) => (own.some((o) => o.id === id) ? nextCategoryCode(own, poste, starterKind(id)) : id);
 
-export type StarterProposal = {
-  /** Code dans le jeu de départ : c'est lui qu'on renvoie pour l'ajouter. */
-  id: string;
-  name: string;
-  poste: string;
-  kind: ReturnType<typeof starterKind>;
-  /** Le poste n'existe pas encore chez le foyer : la catégorie l'ouvre. */
-  newPoste: boolean;
-  /** Règles de classement qui arrivent avec elle. */
-  rules: number;
-  /** Opérations déjà là qui la rejoindront : sans catégorie, ou classées par la règle d'avant. */
-  moves: number;
-};
-
-/** Catégories du jeu de départ que le foyer n'a pas, avec ce que chacune écrirait. */
-export async function starterProposals(): Promise<StarterProposal[]> {
-  const { own, got, rules } = await referential();
-  const list = proposals(own, got);
-  const plans = list.map((c) => ({ c, code: codeFor(c.id, c.poste, own), plan: rulePlan(c.id, rules, codeOf(own, got)) }));
-  // Une seule lecture des opérations pour toutes les propositions.
-  const states = await ruleStates([...new Set(plans.flatMap((p) => patternsOf(p.plan)))]);
-  return plans.map(({ c, code, plan }) => ({
-    id: c.id,
-    name: c.name,
-    poste: c.poste,
-    kind: starterKind(c.id),
-    newPoste: !own.some((o) => o.poste === c.poste),
-    rules: plan.add.length + plan.move.length + plan.guard.length,
-    moves: followers(states, rules, plannedRules(rules, plan, code), code).reduce((sum, s) => sum + s.n, 0),
-  }));
-}
-
 const chunks = <T>(list: T[], size = 500) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
+/** Opérations de même libellé passées d'un classement à la catégorie ajoutée. */
+type Move = { key: string; from: string | null; to: string; n: number };
+
 /**
- * Ajoute au référentiel une catégorie proposée : à son rang, avec ses règles de départ, et les opérations que ces
- * règles classent chez elle (voir `followers`). Rend de quoi l'annuler tant que rien d'autre ne s'en sert.
+ * Donne au foyer une catégorie du jeu de départ qu'il n'a pas : à son rang, avec ses règles (`rulePlan`), et les
+ * opérations que ces règles classent chez elle (`followers`) — jamais un classement fait à la main. Rien si le foyer
+ * l'a déjà, reçue ou créée par lui sous ce nom.
+ *
+ * Se reprend sans dégât après un démarrage coupé : la catégorie d'abord, puis les opérations, puis les règles — les
+ * opérations se retrouvent tant que les règles d'avant sont là —, et ce que le foyer a reçu n'est noté qu'à la fin.
  */
-export async function addStarterCategory(starterId: string): Promise<{ id: string; name: string; rules: number; moves: number; undo: () => Promise<void> }> {
+async function addCategory(c: StarterCategory): Promise<{ name: string; moves: Move[] } | null> {
   const { own, got, rules } = await referential();
-  const c = proposals(own, got).find((x) => x.id === starterId);
-  if (!c) throw new ActionError(404, t("Cette catégorie n'est plus proposée"));
+  // Posée par un démarrage coupé avant la fin : même code, même nom, même poste, et rien de noté.
+  const started = got[c.id] === undefined ? own.find((o) => o.id === c.id && o.name === c.name && o.poste === c.poste) : undefined;
+  const has = ownCode(c, own, got);
+  if (has !== null && !started) {
+    if (got[c.id] === undefined) await saveReceived({ ...got, [c.id]: has });
+    return null;
+  }
   const kind = starterKind(c.id);
-  const code = codeFor(c.id, c.poste, own);
-  const rank = insertRank(c, own, got);
+  const code = started ? started.id : codeFor(c.id, c.poste, own);
+  if (!started) {
+    const rank = insertRank(c, own, got);
+    await exec("UPDATE categories SET sort_order = sort_order + 1 WHERE sort_order >= ?", [rank]);
+    await exec("INSERT INTO categories (id, name, group_name, poste, kind, sort_order, description) VALUES (?, ?, ?, ?, ?, ?, ?)", [code, c.name, STARTER_GROUPS[kind], c.poste, kind, rank, c.description ?? null]);
+  }
   const plan = rulePlan(c.id, rules, codeOf(own, got));
-  const moving = followers(await ruleStates(patternsOf(plan)), rules, plannedRules(rules, plan, code), code);
-
-  await exec("UPDATE categories SET sort_order = sort_order + 1 WHERE sort_order >= ?", [rank]);
-  await exec("INSERT INTO categories (id, name, group_name, poste, kind, sort_order, description) VALUES (?, ?, ?, ?, ?, ?, ?)", [code, c.name, STARTER_GROUPS[kind], c.poste, kind, rank, c.description ?? null]);
-  await saveReceived({ ...got, [c.id]: code });
-
-  for (const pattern of plan.add) await exec("INSERT IGNORE INTO rules (pattern, category_id, priority) VALUES (?, ?, ?)", [pattern, code, STARTER_PRIORITY]);
-  for (const pattern of plan.move) await exec("UPDATE rules SET category_id = ? WHERE pattern = ? AND priority = ? AND category_id = ?", [code, pattern, STARTER_PRIORITY, STARTER_RULES_BEFORE[pattern]]);
-  for (const [pattern, target] of plan.guard) await exec("INSERT IGNORE INTO rules (pattern, category_id, priority) VALUES (?, ?, ?)", [pattern, target, STARTER_PRIORITY]);
-
-  const moved: { ids: string[]; category_id: string | null; category_source: string | null }[] = [];
-  for (const s of moving) {
+  const moves: Move[] = [];
+  for (const s of followers(await ruleStates(patternsOf(plan)), rules, plannedRules(rules, plan, code), code)) {
     const rows =
       s.category_id === null
         ? await q<{ id: string }>(`SELECT t.id FROM transactions t WHERE t.label_key = ? AND ${UNCLASSIFIED}`, [s.label_key])
         : await q<{ id: string }>("SELECT id FROM transactions WHERE label_key = ? AND category_source = 'regle' AND category_id = ?", [s.label_key, s.category_id]);
     const ids = rows.map((r) => r.id);
     for (const part of chunks(ids)) await exec("UPDATE transactions SET category_id = ?, category_source = 'regle' WHERE id IN (?)", [code, part]);
-    if (ids.length) moved.push({ ids, category_id: s.category_id, category_source: s.category_id === null ? null : "regle" });
+    if (ids.length) moves.push({ key: s.label_key, from: s.category_id, to: code, n: ids.length });
   }
-
-  const undo = async () => {
-    // Depuis l'ajout, la catégorie a pu servir : on ne la retire pas sous ce qui la porte.
-    const mine = new Set(moved.flatMap((m) => m.ids));
-    const patterns = new Set([...plan.add, ...plan.move]);
-    const elsewhere = [
-      (await q<{ id: string }>("SELECT id FROM transactions WHERE category_id = ?", [code])).some((r) => !mine.has(r.id)),
-      (await q<{ pattern: string }>("SELECT pattern FROM rules WHERE category_id = ?", [code])).some((r) => !patterns.has(r.pattern)),
-      !!(await one("SELECT 1 AS x FROM transaction_splits WHERE category_id = ? LIMIT 1", [code])),
-      !!(await one("SELECT 1 AS x FROM invoice_items WHERE category_id = ? LIMIT 1", [code])),
-      !!(await one("SELECT 1 AS x FROM commitments WHERE category_id = ? LIMIT 1", [code])),
-      !!(await one("SELECT 1 AS x FROM envelopes WHERE scope = 'categorie' AND ref = ? LIMIT 1", [code])),
-    ];
-    if (elsewhere.some(Boolean)) throw new ActionError(409, t("Cette catégorie sert déjà : elle est gardée."));
-    for (const m of moved) for (const part of chunks(m.ids)) await exec("UPDATE transactions SET category_id = ?, category_source = ? WHERE id IN (?) AND category_id = ?", [m.category_id, m.category_source, part, code]);
-    for (const pattern of plan.add) await exec("DELETE FROM rules WHERE pattern = ? AND category_id = ?", [pattern, code]);
-    for (const pattern of plan.move) await exec("UPDATE rules SET category_id = ? WHERE pattern = ? AND category_id = ?", [STARTER_RULES_BEFORE[pattern], pattern, code]);
-    for (const [pattern, target] of plan.guard) await exec("DELETE FROM rules WHERE pattern = ? AND category_id = ? AND priority = ?", [pattern, target, STARTER_PRIORITY]);
-    await exec("DELETE FROM categories WHERE id = ?", [code]);
-    await exec("UPDATE categories SET sort_order = sort_order - 1 WHERE sort_order > ?", [rank]);
-    const now = await received();
-    delete now[c.id];
-    await saveReceived(now);
-  };
-
-  return { id: code, name: c.name, rules: plan.add.length + plan.move.length + plan.guard.length, moves: moved.reduce((sum, m) => sum + m.ids.length, 0), undo };
-}
-
-/* ---------- Noms revus ---------- */
-
-/** Noms du jeu de départ revus depuis l'installation du foyer, pour ce qu'il porte encore sous son nom d'avant. */
-export async function starterRenames(): Promise<Rename[]> {
-  return renames((await referential()).own);
+  for (const pattern of plan.add) await exec("INSERT IGNORE INTO rules (pattern, category_id, priority) VALUES (?, ?, ?)", [pattern, code, STARTER_PRIORITY]);
+  for (const pattern of plan.move) await exec("UPDATE rules SET category_id = ? WHERE pattern = ? AND priority = ? AND category_id = ?", [code, pattern, STARTER_PRIORITY, STARTER_RULES_BEFORE[pattern]]);
+  for (const [pattern, target] of plan.guard) await exec("INSERT IGNORE INTO rules (pattern, category_id, priority) VALUES (?, ?, ?)", [pattern, target, STARTER_PRIORITY]);
+  await saveReceived({ ...(await received()), [c.id]: code });
+  return { name: c.name, moves };
 }
 
 /**
- * Applique un nom revu : `category`, le code d'une catégorie ; `poste`, le nouveau nom d'un poste (ses catégories et
- * ses enveloppes suivent, `renamePoste`). Opérations, règles et classements ne changent pas : ils tiennent au code.
+ * Ce que la dernière mise à jour du référentiel a changé chez le foyer (app_kv), pour le lui dire : le jour, les
+ * catégories ajoutées, les noms revus, le nombre d'opérations qui ont rejoint une catégorie ajoutée.
  */
-export async function applyStarterRename(target: { category?: string; poste?: string }): Promise<{ from: string; to: string; undo: () => Promise<void> }> {
-  const r = (await starterRenames()).find((x) => (x.kind === "categorie" ? x.id === target.category : x.to === target.poste));
-  if (!r) throw new ActionError(404, t("Ce nom n'est plus proposé"));
-  if (r.kind === "categorie") {
-    await exec("UPDATE categories SET name = ? WHERE id = ? AND name = ?", [r.to, r.id, r.from]);
-    return { from: r.from, to: r.to, undo: async () => void (await exec("UPDATE categories SET name = ? WHERE id = ? AND name = ?", [r.from, r.id, r.to])) };
+export type StarterUpdate = { at: string; added: string[]; renamed: { from: string; to: string }[]; moved: number };
+const UPDATE_KEY = "depart:maj";
+/** Le détail des opérations déplacées, par libellé, gardé à part : de quoi revenir sur une mise à jour à la main. */
+const JOURNAL_KEY = "depart:journal";
+
+const readKv = async <T>(key: string): Promise<T | null> => {
+  const row = await one<{ value: string }>("SELECT value FROM app_kv WHERE `key` = ?", [key]);
+  try {
+    return row ? (JSON.parse(row.value) as T) : null;
+  } catch {
+    return null;
   }
-  const moved = await renamePoste(r.from, r.to);
-  const undo = async () => {
-    if (moved.categories.length) await exec("UPDATE categories SET poste = ? WHERE id IN (?) AND poste = ?", [r.from, moved.categories, r.to]);
-    if (moved.envelopes.length) await exec("UPDATE envelopes SET ref = ? WHERE id IN (?) AND scope = 'poste' AND ref = ?", [r.from, moved.envelopes, r.to]);
+};
+const writeKv = (key: string, value: unknown) => exec("INSERT INTO app_kv (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [key, JSON.stringify(value)]);
+
+export const lastStarterUpdate = () => readKv<StarterUpdate>(UPDATE_KEY);
+
+/**
+ * Donne à un foyer déjà installé ce que le jeu de départ a gagné depuis : les noms revus, là où il porte encore le
+ * nom d'avant (`renames`), puis les catégories ajoutées, avec leurs règles et les opérations qu'elles classent
+ * (`addCategory`). Ce que le foyer a fait de son référentiel reste : un nom qu'il a changé, une règle qu'il a
+ * reprise, un classement fait à la main. Rend ce qui a changé, null si rien — c'est le cas à chaque démarrage
+ * qui ne suit pas une mise à jour.
+ */
+async function applyStarterUpdates(): Promise<StarterUpdate | null> {
+  const renamed: StarterUpdate["renamed"] = [];
+  for (const r of renames((await referential()).own)) {
+    if (r.kind === "categorie") await exec("UPDATE categories SET name = ? WHERE id = ? AND name = ?", [r.to, r.id, r.from]);
+    else await renamePoste(r.from, r.to);
+    renamed.push({ from: r.from, to: r.to });
+  }
+  const added: string[] = [];
+  const moves: Move[] = [];
+  for (const c of STARTER_CATEGORIES.filter((x) => x.added)) {
+    const done = await addCategory(c);
+    if (!done) continue;
+    added.push(done.name);
+    moves.push(...done.moves);
+  }
+  if (!renamed.length && !added.length) return null;
+  const at = today();
+  // Une mise à jour reprise le même jour (démarrage coupé) complète ce qui est déjà dit.
+  const before = await readKv<StarterUpdate>(UPDATE_KEY);
+  const same = before?.at === at ? before : null;
+  const update: StarterUpdate = {
+    at,
+    added: [...new Set([...(same?.added ?? []), ...added])],
+    renamed: [...(same?.renamed ?? []), ...renamed],
+    moved: (same?.moved ?? 0) + moves.reduce((sum, m) => sum + m.n, 0),
   };
-  return { from: r.from, to: r.to, undo };
+  await writeKv(UPDATE_KEY, update);
+  const journal = same ? ((await readKv<{ at: string; moves: Move[] }>(JOURNAL_KEY))?.moves ?? []) : [];
+  await writeKv(JOURNAL_KEY, { at, moves: [...journal, ...moves].slice(0, 300) });
+  return update;
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Au démarrage, une fois le pays du foyer connu : la mise à jour du référentiel, sous verrou — un hébergeur peut
+ * lancer deux serveurs à la fois, et arrêter le premier en route : le second attend son tour et reprend.
+ */
+export async function updateStarter(): Promise<StarterUpdate | null> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const done = await withLock("pecule:depart", async () => ({ update: await applyStarterUpdates() }));
+    if (done) return done.update;
+    await pause(500);
+  }
+  return null;
 }

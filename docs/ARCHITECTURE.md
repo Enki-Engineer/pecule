@@ -146,19 +146,21 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   réunies par libellé (`src/lib/classify.ts`), l'IA propose une catégorie par libellé d'après le référentiel et ce
   que le foyer a classé lui-même, et rien n'est écrit avant que le membre applique ce qu'il a retenu (annulable,
   règle créée par libellé s'il le demande). Routes `POST /api/transactions/ai-classify` et `…/apply`, fermées en démo.
-- **Référentiel de départ et catégories proposées** — `src/lib/starter.ts` : les catégories, leurs noms dans les
-  cinq langues et les règles des grandes enseignes qu'une installation neuve reçoit (`seedStarter`,
-  `src/server/starter.ts`). Le référentiel appartient ensuite au foyer : une catégorie ajoutée au jeu après son
-  installation (`added`) lui est proposée dans Réglages → Classement, jamais écrite d'office. Ce qu'il en a reçu est
-  gardé dans `app_kv` (« depart:categories » : code du jeu → code chez lui). Les règles sont pures
-  (`src/lib/starter-proposals.ts`) : ce qui est proposé, le rang de la catégorie, ce que deviennent les règles de
-  départ — ajoutées, reprises à leur ancienne catégorie si le foyer ne les a pas touchées, accompagnées des règles
-  plus précises qui les bornent — et les opérations qui la rejoignent : celles que ces règles classent chez elle et
-  qui n'avaient pas de catégorie, ou que la règle d'avant avait rangées ailleurs. L'ajout s'annule
-  (`registerUndo`) tant que rien d'autre ne se sert de la catégorie. Un nom revu (`STARTER_NAMES_BEFORE`,
-  `STARTER_POSTES_BEFORE`) se propose de même au foyer qui porte encore, tel quel, le nom d'avant (`renames`) ;
-  renommer un poste déplace aussi les enveloppes posées sur lui, qui le désignent par son nom (`renamePoste`,
-  `src/server/postes.ts`, dont se sert aussi l'outil `rename_poste` de l'assistant).
+- **Référentiel de départ et mise à jour du référentiel** — `src/lib/starter.ts` : les catégories, leurs noms dans
+  les cinq langues et les règles des grandes enseignes qu'une installation neuve reçoit (`seedStarter`,
+  `src/server/starter.ts`). Le référentiel appartient ensuite au foyer, mais ce que le jeu de départ gagne lui arrive
+  de lui-même, au démarrage qui suit la mise à jour (`updateStarter`, sous verrou, après la lecture du pays) : les
+  noms revus (`STARTER_NAMES_BEFORE`, `STARTER_POSTES_BEFORE`), là où il porte encore le nom d'avant, puis les
+  catégories ajoutées (`added`). Ce qu'il en a reçu est gardé dans `app_kv` (« depart:categories » : code du jeu →
+  code chez lui). Les règles sont pures (`src/lib/starter-update.ts`) : ce qu'il lui manque, le rang de la catégorie,
+  ce que deviennent les règles de départ — ajoutées, reprises à leur ancienne catégorie si le foyer ne les a pas
+  touchées, accompagnées des règles plus précises qui les bornent — et les opérations qui la rejoignent : celles que
+  ces règles classent chez elle et qui n'avaient pas de catégorie, ou que la règle d'avant avait rangées ailleurs.
+  L'ajout se reprend après un démarrage coupé (la catégorie, puis les opérations, puis les règles ; ce qui est reçu
+  n'est noté qu'à la fin). Ce que la mise à jour a changé est gardé (« depart:maj », rendu par
+  `GET /api/categories/update` et dit dans Réglages → Classement ; « depart:journal » : le détail des opérations
+  déplacées, par libellé). Renommer un poste déplace aussi les enveloppes posées sur lui, qui le désignent par son
+  nom (`renamePoste`, `src/server/postes.ts`, dont se sert aussi l'outil `rename_poste` de l'assistant).
 
 ## Membres, accès, vie privée
 

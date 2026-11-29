@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { STARTER_CATEGORIES, STARTER_NAMES_BEFORE, STARTER_POSTES_BEFORE, STARTER_PRIORITY, STARTER_RULES, STARTER_RULES_BEFORE } from "./starter.ts";
-import { followers, insertRank, ownCode, plannedRules, proposals, renames, ruleFor, rulePlan, type KeyState, type OwnCategory, type Rule } from "./starter-proposals.ts";
+import { followers, insertRank, ownCode, plannedRules, renames, ruleFor, rulePlan, type KeyState, type OwnCategory, type Received, type Rule } from "./starter-update.ts";
+
+/** Catégories ajoutées au jeu de départ que le foyer n'a pas : celles qu'une mise à jour lui donne. */
+const proposals = (own: OwnCategory[], received: Received) => STARTER_CATEGORIES.filter((c) => c.added && ownCode(c, own, received) === null);
 
 const starter = (id: string) => STARTER_CATEGORIES.find((c) => c.id === id)!;
 /** Foyer installé avant les ajouts : les catégories d'origine, à leur rang. */
@@ -10,15 +13,15 @@ const rank = (own: OwnCategory[], id: string) => own.find((c) => c.id === id)!.s
 const GUARDS = ["totalenergies electricite", "totalenergies power", "totalenergies charging", "totalenergies rechar", "shell recharge", "nespresso", "besson chaussures", "bessonchaussures"];
 const oldRules: Rule[] = STARTER_RULES.filter(([p, id]) => !GUARDS.includes(p) && p !== "ev charging" && (!starter(id).added || p in STARTER_RULES_BEFORE)).map(([pattern, id]) => ({ pattern, category_id: STARTER_RULES_BEFORE[pattern] ?? id, priority: STARTER_PRIORITY }));
 
-describe("catégories proposées", () => {
-  it("propose à un foyer d'avant toutes les catégories ajoutées, et rien à une installation neuve", () => {
+describe("catégories qu'une mise à jour donne au foyer", () => {
+  it("donne à un foyer d'avant toutes les catégories ajoutées, et rien à une installation neuve", () => {
     const added = STARTER_CATEGORIES.filter((c) => c.added);
     expect(added.length).toBeGreaterThan(0);
     expect(proposals(before, {}).map((c) => c.id)).toEqual(added.map((c) => c.id));
     const fresh = STARTER_CATEGORIES.map((c, i) => ({ id: c.id, name: c.name, sort_order: i }));
     expect(proposals(fresh, Object.fromEntries(added.map((c) => [c.id, c.id])))).toEqual([]);
   });
-  it("ne repropose pas une catégorie reçue, même renommée, ni une catégorie que le foyer a créée sous ce nom", () => {
+  it("ne redonne pas une catégorie reçue, même renommée, ni une catégorie que le foyer a créée sous ce nom", () => {
     const renamed = [...before, { id: "B2-05", name: "Essence", sort_order: 99 }];
     expect(proposals(renamed, { "B2-05": "B2-05" }).map((c) => c.id)).not.toContain("B2-05");
     const own = [...before, { id: "B2-07", name: "carburant", sort_order: 99 }];
@@ -29,7 +32,7 @@ describe("catégories proposées", () => {
     const own = [...before, { id: "B2-05", name: "Vélo", sort_order: 99 }];
     expect(proposals(own, {}).map((c) => c.id)).toContain("B2-05");
   });
-  it("repropose une catégorie reçue qui n'existe plus", () => {
+  it("redonne une catégorie reçue qui n'existe plus", () => {
     expect(proposals(before, { "B2-05": "B2-05" }).map((c) => c.id)).toContain("B2-05");
   });
 });
@@ -39,7 +42,7 @@ describe("noms revus", () => {
   /** Foyer installé avant les noms revus : catégories et postes d'origine, sous leur nom d'avant. */
   const old: OwnCategory[] = STARTER_CATEGORIES.filter((c) => !c.added).map((c, i) => ({ id: c.id, name: STARTER_NAMES_BEFORE[c.id] ?? c.name, poste: posteBefore.get(c.poste) ?? c.poste, sort_order: i }));
   const fresh: OwnCategory[] = STARTER_CATEGORIES.map((c, i) => ({ id: c.id, name: c.name, poste: c.poste, sort_order: i }));
-  it("propose à un foyer d'avant chaque nom revu, et rien à une installation neuve", () => {
+  it("donne à un foyer d'avant chaque nom revu, et rien à une installation neuve", () => {
     const list = renames(old);
     expect(list.filter((r) => r.kind === "categorie").map((r) => r.kind === "categorie" && r.id).sort()).toEqual(Object.keys(STARTER_NAMES_BEFORE).sort());
     expect(list.filter((r) => r.kind === "poste").map((r) => r.to).sort()).toEqual(Object.keys(STARTER_POSTES_BEFORE).sort());
@@ -53,7 +56,7 @@ describe("noms revus", () => {
     expect(list.some((r) => r.kind === "categorie" && r.id === "B6-02")).toBe(false);
     expect(list.some((r) => r.kind === "poste" && r.to === "Santé")).toBe(false);
   });
-  it("ne propose pas un nom déjà pris chez le foyer", () => {
+  it("ne donne pas un nom déjà pris chez le foyer", () => {
     const own = [...old, { id: "B12-05", name: "Mutuelle / Prévoyance", poste: "Santé", sort_order: 99 }];
     const list = renames(own);
     expect(list.some((r) => r.kind === "categorie" && r.id === "B6-02")).toBe(false);

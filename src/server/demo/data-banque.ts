@@ -1,5 +1,5 @@
 /*
- * Banque de la démo : référentiel des catégories (mêmes codes que le vrai, A2 et B10 adaptés), comptes
+ * Banque de la démo : référentiel des catégories (celui du jeu de départ, A2, B5 et B10 adaptés à la famille), comptes
  * et motifs de règles de classement candidats (gardés seulement s'ils sont cohérents avec les opérations).
  */
 import type * as schema from "../db/schema/index.ts";
@@ -15,16 +15,22 @@ const CATEGORIES: readonly Cat[] = [
   ["A4", "Revenus", "Revenus d'investissements (dividendes, intérêts)", "Intérêts des livrets"],
   ["A5", "Revenus", "Cadeaux/dons"],
   ["A6", "Revenus", "Remboursements", "Assurance maladie, mutuelle"],
+  ["A7", "Revenus", "Allocations et aides", "Allocations familiales, aide au logement, chômage, prime d'activité, bourses"],
+  ["A8", "Revenus", "Pensions et retraite", "Pension de retraite, pension alimentaire reçue, rente"],
+  ["A9", "Revenus", "Autres revenus", "Revenu qui n'entre dans aucune autre catégorie"],
   ["B1-01", "Logement", "Loyer / Crédit immobilier"],
   ["B1-02", "Logement", "Charges de copropriété"],
   ["B1-03", "Logement", "Électricité / Gaz / Eau"],
   ["B1-04", "Logement", "Assurance habitation"],
   ["B1-05", "Logement", "Internet / Téléphonie"],
   ["B1-06", "Logement", "Ameublement / Équipement"],
+  ["B1-07", "Logement", "Travaux / Bricolage / Jardin", "Travaux, matériaux, outillage, jardinerie"],
   ["B2-01", "Transports", "Entretien/réparations"],
   ["B2-02", "Transports", "Assurance auto"],
   ["B2-03", "Transports", "Péages / Recharge électrique"],
   ["B2-04", "Transports", "Transports/déplacements"],
+  ["B2-05", "Transports", "Carburant (essence, gazole)", "Pleins à la station-service : essence, gazole, GPL, éthanol"],
+  ["B2-06", "Transports", "Crédit auto / Leasing", "Mensualités d'un crédit auto, d'une location avec option d'achat ou de longue durée"],
   ["B3-01", "Alimentation", "Courses (supermarché)"],
   ["B3-02", "Alimentation", "Marché"],
   ["B3-03", "Alimentation", "Boulangerie/café"],
@@ -35,6 +41,7 @@ const CATEGORIES: readonly Cat[] = [
   ["B4-03", "Famille", "Crèche/Garderie (enfant)"],
   ["B4-04", "Famille", "Vêtements (enfant)"],
   ["B4-05", "Famille", "Soins (enfant)"],
+  ["B4-06", "Famille", "Pension alimentaire", "Pension versée pour un enfant ou à un ancien conjoint"],
   ["B5-01", "Animaux", "Nourriture (chien)"],
   ["B5-02", "Animaux", "Soins/Vétérinaires (chien)"],
   ["B5-03", "Animaux", "Garde (chien)"],
@@ -53,6 +60,10 @@ const CATEGORIES: readonly Cat[] = [
   ["B12-02", "Divers & Imprévus", "Divers / Imprévus"],
   ["B12-03", "Divers & Imprévus", "Esthétique (coiffure, massage,…)"],
   ["B12-04", "Divers & Imprévus", "Vêtements/chaussures"],
+  ["B13-01", "Tabac, alcool & jeux", "Tabac (cigarettes, vapotage)", "Bureau de tabac, cigarettes, tabac à rouler, cigarette électronique"],
+  ["B13-02", "Tabac, alcool & jeux", "Alcool / Bars", "Bars, cavistes, vins, bières et spiritueux"],
+  ["B13-03", "Tabac, alcool & jeux", "Jeux d'argent (loto, paris)", "Loterie, jeux à gratter, paris sportifs et hippiques, casino"],
+  ["B14", "Crédits", "Crédits à la consommation", "Prêt personnel, crédit renouvelable, paiement en plusieurs fois"],
   ["C1", "Mouvements internes", "Transferts entre comptes"],
   ["C2", "Mouvements internes", "Retraits / dépôts espèces"],
 ];

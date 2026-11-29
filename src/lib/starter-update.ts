@@ -1,9 +1,10 @@
 /*
- * Catégories proposées à un foyer déjà installé : celles que le jeu de départ a reçues après lui (`added`) et qu'il
- * n'a pas, et les noms revus depuis (`renames`). Rien ne s'écrit sans son geste : il les prend un à un (Réglages →
- * Classement). Une catégorie ajoutée
- * arrive avec ses règles de départ ; la règle d'avant la suit si le foyer ne l'a pas reprise à son compte, et avec
- * elle les opérations que cette règle avait classées — jamais un classement fait à la main.
+ * Mise à jour du référentiel d'un foyer déjà installé : ce que le jeu de départ a gagné depuis son installation lui
+ * arrive de lui-même, au démarrage qui suit la mise à jour — les catégories ajoutées (`added`), avec leurs règles,
+ * et les noms revus (`renames`). Ce que le foyer a fait de son référentiel reste : un nom qu'il a changé, une règle
+ * qu'il a reprise à son compte, un classement fait à la main. Une catégorie ajoutée arrive avec ses règles de
+ * départ ; la règle d'avant la suit si le foyer ne l'a pas touchée, et avec elle les opérations que cette règle
+ * avait classées.
  *
  * Règles pures ; ce qui lit et écrit la base est dans `src/server/starter.ts`.
  */
@@ -36,16 +37,13 @@ export function ownCode(c: StarterCategory, own: OwnCategory[], received: Receiv
   return own.find((o) => nameKey(o.name) === nameKey(c.name))?.id ?? null;
 }
 
-/** Catégories à proposer, dans l'ordre du jeu de départ. */
-export const proposals = (own: OwnCategory[], received: Received): StarterCategory[] => STARTER_CATEGORIES.filter((c) => c.added && ownCode(c, own, received) === null);
-
 /** Nom revu : celui d'une catégorie d'origine (par son code), ou celui d'un poste — toutes ses catégories suivent. */
 export type Rename = { kind: "categorie"; id: string; from: string; to: string } | { kind: "poste"; from: string; to: string };
 
 /**
- * Noms revus à proposer à un foyer : une catégorie d'origine qui porte encore, tel quel, son nom d'avant ; un poste
- * d'avant que portent encore ses catégories. Un nom que le foyer a changé est le sien : rien n'est proposé. Rien non
- * plus si le nouveau nom est déjà pris chez lui (autre catégorie, autre poste) : renommer ne doit pas fusionner.
+ * Noms revus qu'un foyer reçoit : une catégorie d'origine qui porte encore, tel quel, son nom d'avant ; un poste
+ * d'avant que portent encore ses catégories. Un nom que le foyer a changé est le sien : il reste. Rien non plus si
+ * le nouveau nom est déjà pris chez lui (autre catégorie, autre poste) : renommer ne doit pas fusionner.
  */
 export function renames(own: OwnCategory[]): Rename[] {
   const out: Rename[] = [];

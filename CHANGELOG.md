@@ -3,6 +3,38 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.62.0
+
+Catégories : une mise à jour apporte d'elle-même au référentiel du foyer ce que Pécule a gagné. Plus rien à accepter
+ligne par ligne : c'est le but d'une mise à jour que d'être plus juste pour tout le monde. Aucune migration, aucun
+réglage nouveau.
+
+- **Le référentiel se met à jour seul.** Au démarrage qui suit la mise à jour, un foyer déjà installé reçoit les
+  catégories ajoutées depuis son installation (carburant, crédit auto, tabac, alcool, jeux d'argent, crédits à la
+  consommation, travaux, pension alimentaire, allocations, pensions, autres revenus), chacune à sa place dans son
+  poste, avec ses règles de classement. Les opérations que ces règles reconnaissent les rejoignent, si elles
+  n'avaient pas de catégorie ou si une règle de départ les avait rangées ailleurs : un plein classé en
+  « Transports/déplacements » passe en carburant.
+- **Les noms revus aussi.** « Santé », « Mutuelle / Prévoyance », « Péages / Recharge électrique » et les accents
+  retrouvés remplacent les noms d'avant.
+- **Ce que le foyer a fait reste.** Un nom qu'il a changé, une règle qu'il a reprise à son compte, une catégorie
+  qu'il a créée sous le même nom, un classement fait à la main, par une facture ou par une de ses règles : rien de
+  cela ne bouge.
+- **Dit après coup.** Réglages → Classement → Catégories dit ce que la dernière mise à jour a changé : catégories
+  ajoutées, noms revus, nombre d'opérations reclassées. Les blocs « Catégories proposées » et « Noms revus » des
+  versions 1.56.0 et 1.58.0 disparaissent : ce qui y attendait encore est appliqué.
+- **La démo** porte le référentiel de départ entier.
+
+Pour qui héberge : rien à faire. Au premier démarrage, le journal du serveur dit ce qui a été appliqué
+(« [départ] référentiel mis à jour : … ») ; un échec n'empêche pas le service d'ouvrir et laisse une alerte dans
+Suivi technique.
+
+Pour qui modifie le code : `updateStarter` (`src/server/starter.ts`) tourne au démarrage, sous verrou, et se
+reprend sans dégât après un démarrage coupé ; ses règles pures sont dans `src/lib/starter-update.ts` (ancien
+`starter-proposals.ts`). `GET /api/categories/update` rend ce que la dernière mise à jour a changé ; les routes
+`/api/categories/proposals` et `/api/categories/renames` sont retirées. Le détail des opérations déplacées est gardé
+par libellé dans `app_kv` (« depart:journal »).
+
 ## 1.61.0
 
 Mode vocal : qui écoute et qui parle se choisit, à part du fournisseur d'IA. Aucune migration, aucun réglage

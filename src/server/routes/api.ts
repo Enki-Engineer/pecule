@@ -28,7 +28,7 @@ import { listMemories } from "../tools/analyse.ts";
 import { getLogo, logoKeyAllowed, logoStatus, refreshWeakLogos, resetLogo } from "../logos.ts";
 import { registerUndo, runUndo, snapshotTransactions } from "../undo.ts";
 import { suggestCategories } from "../suggest.ts";
-import { addStarterCategory, applyStarterRename, starterProposals, starterRenames } from "../starter.ts";
+import { lastStarterUpdate } from "../starter.ts";
 import { applyClassification, CLASSIFY_BATCH, proposeClassification } from "../classify-ai.ts";
 import { meterCost } from "../ai.ts";
 import { assertAiBudget } from "../ai-cost.ts";
@@ -201,22 +201,9 @@ api.get("/categories", async (_req, res) => {
   res.json({ categories: await q("SELECT * FROM categories ORDER BY sort_order, id") });
 });
 
-/** Catégories que le jeu de départ a reçues depuis l'installation du foyer : proposées, jamais ajoutées d'office. */
-api.get("/categories/proposals", async (_req, res) => {
-  res.json({ proposals: await starterProposals(), renames: await starterRenames() });
-});
-
-/** Ajoute une catégorie proposée, avec ses règles ; « Annuler » la retire tant que rien d'autre ne s'en sert. */
-api.post("/categories/proposals/:id", async (req, res) => {
-  const { undo, ...added } = await addStarterCategory(String(req.params.id));
-  res.json({ ...added, undoId: registerUndo(req.user!.id, "Catégorie ajoutée", undo) });
-});
-
-/** Applique un nom revu du jeu de départ : celui d'une catégorie (son code) ou d'un poste (son nouveau nom). */
-api.post("/categories/renames", async (req, res) => {
-  const body = z.object({ category: z.string().max(16).optional(), poste: z.string().max(120).optional() }).parse(req.body);
-  const { undo, ...done } = await applyStarterRename(body);
-  res.json({ ...done, undoId: registerUndo(req.user!.id, "Nom revu", undo) });
+/** Ce que la dernière mise à jour du référentiel a changé chez le foyer (catégories ajoutées, noms revus). */
+api.get("/categories/update", async (_req, res) => {
+  res.json({ update: await lastStarterUpdate() });
 });
 
 api.get("/rules", async (_req, res) => {

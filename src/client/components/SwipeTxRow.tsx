@@ -3,14 +3,13 @@ import { createPortal } from "react-dom";
 import { CalendarDays, Check, Copy, MessageSquare, MoreHorizontal, PanelRight, Shapes, Store, Tag } from "lucide-react";
 import { toast } from "sonner";
 import { api, queryClient, useSuggestions, type Transaction } from "../api.ts";
-import { Sheet } from "./ui.tsx";
+import { ActionRow, Sheet } from "./ui.tsx";
 import { undoToast } from "../undo.ts";
 import { askAssistant } from "../assistantBus.ts";
 import { txTitle } from "../../lib/labels.ts";
 import { operationEntity } from "../txInfo.ts";
 import { merchantName, NATURE_LABELS, natureOf } from "../../lib/nature.ts";
 import { dateFr, money, monthLabel, plainMoney } from "../format.ts";
-import { cn } from "../cn.ts";
 import { t as tr, td, tk } from "../../lib/i18n.ts";
 
 /*
@@ -166,17 +165,5 @@ export function SwipeTxRow({
           document.body,
         )}
     </div>
-  );
-}
-
-function ActionRow({ icon, label, hint, onClick, accent }: { icon: ReactNode; label: string; hint?: string; onClick: () => void; accent?: boolean }) {
-  return (
-    <button type="button" onClick={onClick} className={cn("press flex w-full items-center gap-3 px-4 py-3 text-left", accent && "card")}>
-      <span className={cn("shrink-0", accent ? "text-accent" : "text-muted")}>{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className={cn("block truncate text-[15px]", accent && "font-semibold")}>{label}</span>
-        {hint && <span className="block truncate text-xs text-muted">{hint}</span>}
-      </span>
-    </button>
   );
 }

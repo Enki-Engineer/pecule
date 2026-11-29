@@ -315,7 +315,8 @@
   }
 }
 
-/* Historique : les actions d'une ligne (épingler, renommer, supprimer) au survol, toujours là au doigt. */
+/* Historique : les actions d'une ligne (épingler, renommer, exporter, supprimer) paraissent au survol. Au doigt,
+   il n'y a pas de survol : la ligne porte un bouton « ⋯ » qui ouvre leur feuille (components/AssistantHistory.tsx). */
 .chat-history-actions {
   opacity: 0;
   transition: opacity 0.15s ease;
@@ -323,21 +324,6 @@
 .chat-history-row:hover .chat-history-actions,
 .chat-history-row:focus-within .chat-history-actions {
   opacity: 1;
-}
-/* Au doigt : les actions restent affichées à droite du titre, qui leur laisse la place. */
-@media (hover: none) {
-  .chat-history-actions {
-    opacity: 1;
-    background: transparent !important;
-    box-shadow: none !important;
-  }
-  .chat-history-actions button {
-    width: 2.25rem;
-    height: 2.25rem;
-  }
-  .chat-history-open {
-    padding-right: 7.25rem;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

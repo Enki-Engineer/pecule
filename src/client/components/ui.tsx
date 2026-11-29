@@ -245,6 +245,34 @@ function MobileSheet({ title, onClose, children }: { title?: string; onClose: ()
   );
 }
 
+/**
+ * Une action dans une feuille d'actions (menu d'une ligne, sur téléphone) : icône, libellé, précision éventuelle.
+ * `accent` : l'action proposée d'abord. Avec `href`, c'est un lien (`download` : un fichier à télécharger).
+ */
+export function ActionRow({ icon, label, hint, onClick, accent, href, download }: { icon: ReactNode; label: string; hint?: string; onClick?: () => void; accent?: boolean; href?: string; download?: boolean }) {
+  const className = cn("press flex w-full items-center gap-3 px-4 py-3 text-left", accent && "card");
+  const body = (
+    <>
+      <span className={cn("shrink-0", accent ? "text-accent" : "text-muted")}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className={cn("block truncate text-[15px]", accent && "font-semibold")}>{label}</span>
+        {hint && <span className="block truncate text-xs text-muted">{hint}</span>}
+      </span>
+    </>
+  );
+  if (href)
+    return (
+      <a href={href} download={download} onClick={onClick} className={className}>
+        {body}
+      </a>
+    );
+  return (
+    <button type="button" onClick={onClick} className={className}>
+      {body}
+    </button>
+  );
+}
+
 /** Onglets d'une page (ordinateur et iPhone) ; la valeur vit dans l'adresse (?onglet=…) pour le retour arrière. */
 export function Tabs<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string; count?: number }[]; onChange: (v: T) => void }) {
   return (

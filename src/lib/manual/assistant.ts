@@ -194,7 +194,7 @@ export const assistant: ManualTheme = {
         {
           list: [
             tk("La recherche porte sur les titres et sur le texte des messages."),
-            tk("[[Épingler en tête]], [[Renommer]] et [[Supprimer]] sont sur chaque ligne."),
+            tk("[[Épingler en tête]], [[Renommer]] et [[Supprimer]] sont sur chaque ligne : au survol sur ordinateur, derrière son bouton « ⋯ » sur un écran tactile."),
             tk("[[Exporter en texte]], sur la même ligne, télécharge la conversation en fichier texte : les questions, les réponses, les actions et ce qu'elles sont devenues."),
             tk("[[Nouvelle]] commence une conversation vierge. La dernière conversation est reprise quand tu rouvres l'assistant."),
           ],

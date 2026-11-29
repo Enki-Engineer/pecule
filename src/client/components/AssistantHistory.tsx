@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Pencil, Search, Star, Trash2 } from "lucide-react";
+import { Download, MoreHorizontal, Pencil, Search, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../api.ts";
 import { cn } from "../cn.ts";
+import { ActionRow, Sheet } from "./ui.tsx";
+import { useMedia } from "../useMedia.ts";
 import { aiCost, momentLabel } from "../format.ts";
 import { groupHistory, type HistoryGroup } from "../../lib/chat-history.ts";
 import { t, tk, tn } from "../../lib/i18n.ts";
@@ -11,8 +13,12 @@ import "../../styles/assistant.css";
 
 /*
  * Historique des conversations de l'assistant : recherche (titres et texte des messages), rangement par ancienneté,
- * épinglées en tête ; chaque conversation se rouvre, se renomme, s'épingle ou se supprime. Sert de colonne en plein
- * écran et de liste à la place de la conversation ailleurs (panneau, téléphone).
+ * épinglées en tête ; chaque conversation se rouvre, se renomme, s'épingle, s'exporte ou se supprime. Sert de colonne
+ * en plein écran et de liste à la place de la conversation ailleurs (panneau, téléphone).
+ *
+ * Les actions d'une ligne : à la souris, une barre d'icônes qui paraît au survol ; au doigt (pas de survol), un seul
+ * bouton « ⋯ » qui ouvre la feuille des actions — le titre garde ainsi la largeur de la ligne, quel que soit le
+ * nombre d'actions. `page` (téléphone) : la liste tient dans la page, en plus grand, une carte par période.
  */
 
 export type ThreadSummary = { id: string; title: string; pinned: boolean; messages: number; createdAt: string; updatedAt: string; cost: number };
@@ -32,6 +38,8 @@ function HistoryRow({
   thread,
   current,
   disabled,
+  touch,
+  page,
   onOpen,
   onPatch,
   onRemove,
@@ -39,11 +47,15 @@ function HistoryRow({
   thread: ThreadSummary;
   current: boolean;
   disabled?: boolean;
+  /** Écran sans survol : les actions sont dans la feuille ouverte par « ⋯ ». */
+  touch: boolean;
+  page?: boolean;
   onOpen: () => void;
   onPatch: (patch: { title?: string; pinned?: boolean }) => Promise<void>;
   onRemove: () => void;
 }) {
   const [renaming, setRenaming] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [title, setTitle] = useState(thread.title);
   // Échap rend le titre d'origine : la perte du focus qui suit ne doit pas l'enregistrer.
   const cancelled = useRef(false);
@@ -72,46 +84,100 @@ function HistoryRow({
           if (!cancelled.current && title.trim() !== thread.title) void onPatch({ title: title.trim() });
           cancelled.current = false;
         }}
-        className="w-full rounded-lg bg-card px-2.5 py-2 text-[13.5px] outline-none ring-2 ring-accent"
+        // Au doigt, 16 px : en dessous, l'iPhone agrandit toute la page dès qu'on touche le champ.
+        className={cn("w-full rounded-lg bg-card outline-none ring-2 ring-inset ring-accent", page ? "px-4 py-3" : "px-2.5 py-2", touch ? "text-[16px]" : "text-[13.5px]")}
       />
     );
 
+  const meta = (
+    <>
+      {momentLabel(thread.updatedAt)} · {tn("{n} question", "{n} questions", thread.messages, { n: thread.messages })}
+      {thread.cost > 0 && ` · ${aiCost(thread.cost)}`}
+    </>
+  );
+  const rename = () => {
+    setTitle(thread.title);
+    setRenaming(true);
+  };
+
   return (
-    <div className={cn("chat-history-row group relative rounded-lg", current ? "bg-accent-soft" : "hover:bg-line/40")}>
-      <button type="button" disabled={disabled} onClick={onOpen} aria-current={current ? "true" : undefined} className="chat-history-open block w-full rounded-lg px-2.5 py-2 text-left disabled:opacity-60">
-        <span className={cn("line-clamp-2 text-[13.5px] font-medium leading-snug", current && "text-accent")}>
-          {thread.pinned && <Star size={11} className="mr-1 inline -translate-y-px fill-current text-accent" aria-label={t("Épinglée")} />}
+    <div className={cn("chat-history-row group relative", !page && "rounded-lg", current ? "bg-accent-soft" : !touch && "hover:bg-line/40")}>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onOpen}
+        aria-current={current ? "true" : undefined}
+        className={cn("chat-history-open block w-full rounded-lg text-left disabled:opacity-60", page ? "py-3 pl-4" : "py-2 pl-2.5", touch ? "pr-12" : page ? "pr-4" : "pr-2.5")}
+      >
+        <span className={cn("line-clamp-2 font-medium leading-snug", page ? "text-[15px]" : "text-[13.5px]", current && "text-accent")}>
+          {thread.pinned && <Star size={page ? 12 : 11} className="mr-1 inline -translate-y-px fill-current text-accent" aria-label={t("Épinglée")} />}
           {thread.title}
         </span>
-        <span className="mt-0.5 block text-[11.5px] text-muted tnum">
-          {momentLabel(thread.updatedAt)} · {tn("{n} question", "{n} questions", thread.messages, { n: thread.messages })}
-          {thread.cost > 0 && ` · ${aiCost(thread.cost)}`}
-        </span>
+        <span className={cn("block text-muted tnum", page ? "mt-1 text-[12.5px]" : "mt-0.5 text-[11.5px]")}>{meta}</span>
       </button>
-      <span className={cn("chat-history-actions absolute right-1 top-1 flex rounded-md", current ? "bg-accent-soft" : "bg-card shadow-sm ring-1 ring-line")}>
-        <button type="button" className={cn(actionButton, thread.pinned && "text-accent")} title={thread.pinned ? t("Désépingler") : t("Épingler en tête")} aria-label={thread.pinned ? t("Désépingler") : t("Épingler en tête")} aria-pressed={thread.pinned} onClick={() => void onPatch({ pinned: !thread.pinned })}>
-          <Star size={14} className={cn(thread.pinned && "fill-current")} />
-        </button>
+      {touch ? (
         <button
           type="button"
-          className={actionButton}
-          title={t("Renommer")}
-          aria-label={t("Renommer")}
-          onClick={() => {
-            setTitle(thread.title);
-            setRenaming(true);
-          }}
+          onClick={() => setMenu(true)}
+          aria-haspopup="dialog"
+          aria-label={t("Actions sur la ligne")}
+          className={cn("press absolute top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-muted", page ? "right-1.5" : "right-1")}
         >
-          <Pencil size={14} />
+          <MoreHorizontal size={18} />
         </button>
-        {/* La conversation en fichier texte, fabriquée par le serveur dans la langue du membre. */}
-        <a className={actionButton} href={`/api/assistant/threads/${thread.id}/export`} download title={t("Exporter en texte")} aria-label={t("Exporter en texte")}>
-          <Download size={14} />
-        </a>
-        <button type="button" className={cn(actionButton, "hover:text-neg")} title={t("Supprimer")} aria-label={t("Supprimer")} onClick={onRemove}>
-          <Trash2 size={14} />
-        </button>
-      </span>
+      ) : (
+        <span className={cn("chat-history-actions absolute right-1 top-1 flex rounded-md", current ? "bg-accent-soft" : "bg-card shadow-sm ring-1 ring-line")}>
+          <button type="button" className={cn(actionButton, thread.pinned && "text-accent")} title={thread.pinned ? t("Désépingler") : t("Épingler en tête")} aria-label={thread.pinned ? t("Désépingler") : t("Épingler en tête")} aria-pressed={thread.pinned} onClick={() => void onPatch({ pinned: !thread.pinned })}>
+            <Star size={14} className={cn(thread.pinned && "fill-current")} />
+          </button>
+          <button type="button" className={actionButton} title={t("Renommer")} aria-label={t("Renommer")} onClick={rename}>
+            <Pencil size={14} />
+          </button>
+          {/* La conversation en fichier texte, fabriquée par le serveur dans la langue du membre. */}
+          <a className={actionButton} href={`/api/assistant/threads/${thread.id}/export`} download title={t("Exporter en texte")} aria-label={t("Exporter en texte")}>
+            <Download size={14} />
+          </a>
+          <button type="button" className={cn(actionButton, "hover:text-neg")} title={t("Supprimer")} aria-label={t("Supprimer")} onClick={onRemove}>
+            <Trash2 size={14} />
+          </button>
+        </span>
+      )}
+      {/* Au doigt : les mêmes actions, en toutes lettres, dans une feuille (comme le menu d'une opération). */}
+      <Sheet open={menu} onClose={() => setMenu(false)} title={t("Conversation")}>
+        {/* Le titre entier : la ligne n'en montre que deux lignes, et l'en-tête d'une feuille une seule. */}
+        <p className="-mt-1 text-[15px] font-medium leading-snug">{thread.title}</p>
+        <p className="mb-3 mt-1 text-sm text-muted tnum">{meta}</p>
+        <div className="card mb-3 divide-y divide-line overflow-hidden">
+          <ActionRow
+            icon={<Star size={17} className={cn(thread.pinned && "fill-current text-accent")} />}
+            label={thread.pinned ? t("Désépingler") : t("Épingler en tête")}
+            onClick={() => {
+              setMenu(false);
+              void onPatch({ pinned: !thread.pinned });
+            }}
+          />
+          <ActionRow
+            icon={<Pencil size={17} />}
+            label={t("Renommer")}
+            onClick={() => {
+              setMenu(false);
+              rename();
+            }}
+          />
+          {/* Le lien doit encore être dans la page quand le navigateur lance le téléchargement : la feuille se ferme juste après. */}
+          <ActionRow icon={<Download size={17} />} label={t("Exporter en texte")} href={`/api/assistant/threads/${thread.id}/export`} download onClick={() => setTimeout(() => setMenu(false), 0)} />
+        </div>
+        <div className="card overflow-hidden">
+          <ActionRow
+            icon={<Trash2 size={17} />}
+            label={t("Supprimer")}
+            onClick={() => {
+              setMenu(false);
+              onRemove();
+            }}
+          />
+        </div>
+      </Sheet>
     </div>
   );
 }
@@ -123,6 +189,7 @@ export function AssistantHistory({
   onRemoved,
   onRenamed,
   className,
+  page,
 }: {
   /** Conversation ouverte (mise en avant dans la liste). */
   current?: string;
@@ -132,8 +199,12 @@ export function AssistantHistory({
   onRemoved: (id: string) => void;
   onRenamed: (id: string) => void;
   className?: string;
+  /** Téléphone : la liste tient dans la page, à la place de la conversation — en plus grand, une carte par période. */
+  page?: boolean;
 }) {
   const qc = useQueryClient();
+  // Pas de survol (téléphone, tablette) : les actions d'une ligne passent par sa feuille.
+  const touch = useMedia("(hover: none)");
   const [search, setSearch] = useState("");
   // La recherche part quand la frappe s'arrête.
   const [term, setTerm] = useState("");
@@ -177,9 +248,18 @@ export function AssistantHistory({
 
   return (
     <div className={cn("flex min-h-0 flex-col gap-2", className)}>
-      <label className="focus-frame flex items-center gap-2 rounded-lg bg-card px-2.5 py-2 ring-1 ring-line">
-        <Search size={14} className="shrink-0 text-muted" />
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Rechercher…")} aria-label={t("Rechercher dans mes conversations…")} autoComplete="off" className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-muted" />
+      <label className={cn("focus-frame flex items-center gap-2 bg-card ring-1 ring-line", page ? "rounded-xl px-3.5 py-2.5" : "rounded-lg px-2.5 py-2")}>
+        <Search size={page ? 16 : 14} className="shrink-0 text-muted" />
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={t("Rechercher…")}
+          aria-label={t("Rechercher dans mes conversations…")}
+          autoComplete="off"
+          // Au doigt, 16 px : en dessous, l'iPhone agrandit toute la page dès qu'on touche le champ.
+          className={cn("min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted", touch ? "text-[16px]" : "text-[13.5px]")}
+        />
       </label>
       <div className={cn("-mx-1 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1 pb-2 transition-opacity", list.isPlaceholderData && "opacity-60")}>
         {list.isPending && <div className="skeleton h-14 rounded-lg" />}
@@ -187,10 +267,10 @@ export function AssistantHistory({
         {list.data && threads.length === 0 && <p className="px-2 py-3 text-[13px] text-muted">{term ? t("Aucune conversation ne correspond.") : t("Tes conversations apparaîtront ici.")}</p>}
         {groupHistory(threads).map((g) => (
           <div key={g.group}>
-            <div className="px-2.5 pb-1 pt-3 text-[12.5px] font-medium text-muted">{t(GROUPS[g.group])}</div>
-            <div className="space-y-0.5">
+            <div className={cn("font-medium text-muted", page ? "px-1.5 pb-1.5 pt-4 text-[13px]" : "px-2.5 pb-1 pt-3 text-[12.5px]")}>{t(GROUPS[g.group])}</div>
+            <div className={page ? "card divide-y divide-line overflow-hidden" : "space-y-0.5"}>
               {g.threads.map((h) => (
-                <HistoryRow key={h.id} thread={h} current={h.id === current} disabled={disabled} onOpen={() => onOpen(h.id)} onPatch={(body) => patch(h, body)} onRemove={() => void remove(h)} />
+                <HistoryRow key={h.id} thread={h} current={h.id === current} disabled={disabled} touch={touch} page={page} onOpen={() => onOpen(h.id)} onPatch={(body) => patch(h, body)} onRemove={() => void remove(h)} />
               ))}
             </div>
           </div>

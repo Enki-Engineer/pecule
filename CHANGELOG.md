@@ -3,6 +3,19 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.65.0
+
+Assistant : la liste des conversations se lit mieux sur téléphone, et un titre n'y passe plus sous les icônes.
+Aucune migration, aucun réglage nouveau.
+
+- **Correctif** : sur téléphone, le titre d'une conversation empiétait sur l'étoile. Chaque ligne portait quatre
+  icônes (épingler, renommer, exporter, supprimer) et ne leur réservait que la place de trois.
+- **Un seul bouton par ligne.** Sur un écran tactile, ces quatre actions sont réunies derrière « ⋯ » : la feuille
+  qui s'ouvre les donne en toutes lettres, sous le titre entier de la conversation. Le titre prend ainsi presque
+  toute la largeur de la ligne. Sur ordinateur, rien ne change : la barre d'icônes paraît au survol.
+- **Une liste à la taille du téléphone.** Une carte par période (« Épinglées », « Aujourd'hui », « Hier »…), des
+  titres plus grands, et une recherche et un renommage qui ne font plus zoomer l'iPhone quand on touche leur champ.
+
 ## 1.64.0
 
 Assistant, sur téléphone : « Nouvelle » et « Historique » restent à portée de doigt au bas d'une longue

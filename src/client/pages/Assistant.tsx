@@ -833,6 +833,7 @@ export function AssistantChat({
         if (id === thread?.threadId) void api<ThreadState>(`/assistant/threads/${id}`).then((renamed) => setThread((cur) => (cur?.threadId === id ? { ...cur, title: renamed.title } : cur)));
       }}
       className={sidebar ? "flex-1" : undefined}
+      page={variant === "page"}
     />
   );
 

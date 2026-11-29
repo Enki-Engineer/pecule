@@ -194,6 +194,7 @@ o al Dock: si comporta come un'app. Le guide sono scritte in francese.
 - [Collegare le banche con Enable Banking](docs/connecteurs/enable-banking.md)
 - [Importare i documenti](docs/guide/importer-des-documents.md) · [Dove recuperare i documenti](docs/guide/recuperer-ses-documents.md)
 - [Architettura](docs/ARCHITECTURE.md) · [Contribuire](CONTRIBUTING.md) · [Sicurezza](SECURITY.md)
+- [Domande frequenti](https://pecule.org/en/#faq) · [Cartella stampa](https://pecule.org/en/press/) (in inglese)
 
 ## Un progetto giovane, che va veloce
 
@@ -204,6 +205,14 @@ La prima versione pubblica di Pécule è del novembre 2026, e ogni settimana arr
 - Qualcosa non funziona? [Segnala un problema](https://github.com/Enki-Engineer/pecule/issues/new?template=probleme.md)
   (non allegare mai dati bancari reali: la modalità demo permette quasi sempre di riprodurlo).
 - Vuoi dare una mano sul codice? Vedi [Contribuire](CONTRIBUTING.md).
+
+## Come viene sviluppato Pécule
+
+Pécule è sviluppato da una sola persona, con assistenti di programmazione basati sull'IA: la maggior parte del codice
+è scritta da Claude Code, sotto la direzione dell'autore, che decide che cosa si fa e fa girare ogni versione prima di
+tutto a casa propria, sulle finanze di una famiglia vera. Ogni modifica supera dei controlli automatici prima di essere
+pubblicata: più di mille test e un'installazione da zero su MariaDB e su MySQL, con Docker come dall'archivio. Tutta la
+cronologia è pubblica: leggi il codice e di' che cosa ci trovi.
 
 ## Sostenere Pécule
 

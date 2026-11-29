@@ -195,6 +195,7 @@ téléphone ou au Dock : il se comporte comme une appli.
 - [Relier ses banques avec Enable Banking](docs/connecteurs/enable-banking.md)
 - [Importer ses documents](docs/guide/importer-des-documents.md) · [Où récupérer ses documents](docs/guide/recuperer-ses-documents.md)
 - [Architecture](docs/ARCHITECTURE.md) · [Contribuer](CONTRIBUTING.fr.md) · [Sécurité](SECURITY.fr.md)
+- [Questions fréquentes](https://pecule.org/#faq) · [Espace presse](https://pecule.org/presse/)
 
 ## Un projet jeune, qui avance vite
 
@@ -205,6 +206,14 @@ La première version publique de Pécule date de novembre 2026, et des nouveaut�
 - Quelque chose ne marche pas ? [Signale un problème](https://github.com/Enki-Engineer/pecule/issues/new?template=probleme.md)
   (ne joins jamais de vraies données bancaires : le mode démo permet presque toujours de reproduire).
 - Envie d'aider sur le code ? Vois [Contribuer](CONTRIBUTING.fr.md).
+
+## Comment Pécule est développé
+
+Pécule est développé par une seule personne, avec des assistants IA de programmation : l'essentiel du code est écrit
+par Claude Code, sous la direction de son auteur, qui décide de ce qui se fait et fait tourner chaque version chez lui
+d'abord, sur les finances d'un vrai foyer. Chaque changement passe des contrôles automatiques avant d'être publié :
+plus d'un millier d'essais, et une installation neuve sur MariaDB et sur MySQL, avec Docker comme depuis l'archive.
+Tout l'historique est public : lis le code, et dis ce que tu y trouves.
 
 ## Soutenir Pécule
 

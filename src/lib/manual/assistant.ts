@@ -191,10 +191,12 @@ export const assistant: ManualTheme = {
       summary: tk("L'historique : chercher, renommer, épingler, exporter, supprimer."),
       body: [
         tk("Ouvre [[Mes conversations]] dans l'en-tête de l'assistant ([[Historique]] sur téléphone). Les conversations sont rangées par date, les épinglées en tête."),
+        tk("Chaque conversation porte un titre court, que l'assistant lui trouve après sa première réponse quand ta question est longue, et montre le début de sa dernière réponse. [[Renommer]] lui donne ton propre titre, qui l'emporte toujours ; le vider rend le titre d'origine."),
         {
           list: [
-            tk("La recherche porte sur les titres et sur le texte des messages."),
+            tk("La recherche porte sur les titres et sur le texte des messages ; chaque résultat montre le passage où elle a trouvé, ses mots surlignés."),
             tk("[[Épingler en tête]], [[Renommer]] et [[Supprimer]] sont sur chaque ligne : au survol sur ordinateur, derrière son bouton « ⋯ » sur un écran tactile."),
+            tk("Sur téléphone, glisse une ligne vers la gauche pour l'épingler ou la supprimer — glissée jusqu'au bout, elle est épinglée — ; un appui long ouvre ses actions."),
             tk("[[Exporter en texte]], sur la même ligne, télécharge la conversation en fichier texte : les questions, les réponses, les actions et ce qu'elles sont devenues."),
             tk("[[Nouvelle]] commence une conversation vierge. La dernière conversation est reprise quand tu rouvres l'assistant."),
           ],
@@ -256,7 +258,7 @@ export const assistant: ManualTheme = {
           list: [
             tk("[[Ce mois-ci]] : la dépense depuis le 1er, ce qu'elle donnerait à la fin du mois au même rythme, le mois dernier (entier, et à la même date), et la part des sessions de démo."),
             tk("[[Douze mois]] : une barre par mois, colorée par usage. Touche un mois pour le détailler dessous."),
-            tk("Le détail du mois choisi, [[Par usage]] (assistant, import de dossier, lecture de factures, classement d'articles, rangement de documents, lecture de bulletins, mode vocal, traduction des noms), avec le coût moyen d'une conversation, d'une facture lue ou d'un document ; [[Par membre]] ; [[Par modèle]]."),
+            tk("Le détail du mois choisi, [[Par usage]] (assistant, titres des conversations, import de dossier, lecture de factures, classement d'articles, rangement de documents, lecture de bulletins, mode vocal, traduction des noms), avec le coût moyen d'une conversation, d'une facture lue ou d'un document ; [[Par membre]] ; [[Par modèle]]."),
             tk("L'effet du cache : la part de ce que l'IA relit à prix réduit, et ce que cela a fait économiser."),
             tk("Tes conversations et tes imports de dossier les plus coûteux du mois : touche une ligne pour l'ouvrir. Ceux des autres membres ne sont pas montrés."),
           ],
@@ -266,7 +268,7 @@ export const assistant: ManualTheme = {
         {
           steps: [
             tk("Dans [[Réglages]] → [[Coût de l'IA]], section [[Plafond du mois]], saisis la dépense à ne pas dépasser (en euros). Vide : aucun plafond."),
-            tk("Coche [[Au plafond, mettre en pause les lectures de fond]] pour que les imports de dossier et la traduction des noms attendent le mois suivant, ou un plafond relevé."),
+            tk("Coche [[Au plafond, mettre en pause les lectures de fond]] pour que les imports de dossier, la traduction des noms et les titres courts des conversations attendent le mois suivant, ou un plafond relevé."),
             tk("Coche [[Au plafond, tout mettre en pause, l'assistant compris]] pour que rien ne dépasse : l'assistant, le mode vocal, le classement par l'IA et la lecture des fichiers déposés attendent eux aussi. Un fichier déposé est gardé, sans être lu ; il se relit plus tard."),
           ],
         },

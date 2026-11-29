@@ -24,6 +24,7 @@ import { summarizePayouts } from "../../lib/payouts.ts";
 import { payouts } from "../payouts.ts";
 import { computeWealth, cryptoHistory, cryptoPositions, ensureFreshPrices, refreshWealth, snapshotWealth, wealthHistory } from "../wealth.ts";
 import { assistantEnabled, confirmPending, deleteThread, getThread, listThreads, sendMessage, startReply, stopReply, updateThread, type AssistantEvent, type PublicThread } from "../assistant.ts";
+import { titlingThreads } from "../assistant-title.ts";
 import { listMemories } from "../tools/analyse.ts";
 import { getLogo, logoKeyAllowed, logoStatus, refreshWeakLogos, resetLogo } from "../logos.ts";
 import { registerUndo, runUndo, snapshotTransactions } from "../undo.ts";
@@ -754,7 +755,9 @@ api.delete("/assistant/memories/:id", async (req, res) => {
 
 api.get("/assistant/threads", async (req, res) => {
   const search = typeof req.query.q === "string" ? req.query.q.slice(0, 120) : "";
-  res.json({ threads: await listThreads(req.user!.id, { limit: Math.min(100, Number(req.query.limit) || 30), search }) });
+  const threads = await listThreads(req.user!.id, { limit: Math.min(100, Number(req.query.limit) || 30), search });
+  // `titling` : des conversations reçoivent leur titre court en ce moment — l'écran relit sa liste tant que c'est vrai.
+  res.json({ threads, titling: titlingThreads(req.user!.id) });
 });
 
 api.get("/assistant/threads/:id", async (req, res) => {

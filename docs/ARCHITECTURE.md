@@ -279,7 +279,7 @@ cache, état du plafond) sont purs, dans `src/lib/ai-usage.ts` ; `src/server/ai-
 lisent l'écran Réglages → Coût de l'IA (`GET /api/assistant/usage`) et l'outil `get_ai_usage`. Le plafond du mois et
 le tarif saisi pour un modèle inconnu vivent dans `app_kv` (`ai:budget`, `ai:prices`, `src/server/ai-cost.ts`) :
 au plafond, l'administrateur est prévenu (notification « ia ») et, si le foyer l'a choisi, les lectures de fond —
-file de l'import massif, traduction des noms — attendent (`backgroundPaused()`). Ce qu'un membre demande lui-même
+file de l'import massif, traduction des noms, titres courts des conversations — attendent (`backgroundPaused()`). Ce qu'un membre demande lui-même
 n'est jamais coupé — sauf si le foyer a choisi de tout arrêter au plafond (`pauseAll`) : `assertAiBudget()`
 (`src/server/ai-cost.ts`) refuse alors chaque appel demandé par un membre (assistant, voix, classement en lot, lecture
 d'un bulletin), et un fichier déposé est rangé sans être lu. Une session de démo s'arrête toujours au plafond. La
@@ -290,8 +290,15 @@ Une réponse de l'assistant est du Markdown, enrichi de trois marques que ses co
 (`{+favorable+}`, `{-défavorable-}`). Le découpage est pur (`src/lib/markdown.ts`), l'écran le dessine
 (`components/Markdown.tsx`, `styles/assistant.css`) ; la voix et les notifications lisent le texte sans ses marques.
 Les conversations (`assistant_threads`) appartiennent à leur membre : lui seul les voit, les renomme, les épingle
-ou les supprime. Sur ordinateur, le panneau et le plein écran (`/assistant`) sont un seul composant monté par la
-coquille (`Layout`).
+ou les supprime. Dans l'historique, une conversation porte le titre que lui a donné le membre, à défaut un titre
+court écrit par l'IA (`auto_title`, `src/server/assistant-title.ts` : demandé une fois, après la première réponse,
+quand la première question dépasse `SHORT_TITLE` ; un appel de fond compté sous « titre », en pause avec les
+lectures de fond, jamais bloquant ; les conversations d'avant reçoivent le leur à l'ouverture de l'historique), à
+défaut sa première question. La liste donne aussi le début de la dernière réponse et, pour une recherche, le passage
+où elle a trouvé (`threadExcerpt`, `searchExcerpt`, `markHits`, purs dans `src/lib/chat-history.ts`). Sur téléphone,
+une ligne de l'historique a les gestes d'une ligne d'opération (`components/SwipeReveal.tsx`) : glissée, elle
+s'épingle ou se supprime ; un appui long ouvre ses actions. Sur ordinateur, le panneau et le plein écran
+(`/assistant`) sont un seul composant monté par la coquille (`Layout`).
 
 ## Le manuel
 

@@ -163,7 +163,7 @@ export async function assertAiBudget(): Promise<void> {
 
 /**
  * Le plafond du mois est atteint et le foyer a choisi d'arrêter là les lectures de fond (import de dossier,
- * traduction des noms). Ce qu'un membre demande lui-même — assistant, facture ou document déposé — répond toujours,
+ * traduction des noms, titres courts des conversations). Ce qu'un membre demande lui-même — assistant, facture ou document déposé — répond toujours,
  * sauf si le foyer a choisi de tout arrêter au plafond (`aiPaused`).
  * En cas de doute (base injoignable), rien n'est mis en pause.
  */

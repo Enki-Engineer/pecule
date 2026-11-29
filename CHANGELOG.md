@@ -3,6 +3,30 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.66.0
+
+Assistant : une conversation se retrouve d'un coup d'œil dans l'historique — titre court, début de la dernière
+réponse, recherche qui montre où elle a trouvé, lignes à glisser sur téléphone. Une migration (une colonne), aucun
+réglage nouveau.
+
+- **Des titres courts.** Une conversation portait sa première question, entière. Quand cette question est longue,
+  l'assistant en tire maintenant un titre de quelques mots, après sa première réponse. Le titre que tu donnes toi-même
+  (« Renommer ») l'emporte toujours ; le vider rend le titre d'origine. Une question déjà courte reste son propre
+  titre.
+- **Les conversations d'avant aussi.** À l'ouverture de l'historique, celles qui ont une longue question reçoivent
+  leur titre, une à une, les plus récentes d'abord ; la liste se met à jour à mesure.
+- **Le début de la dernière réponse** se lit sous chaque titre.
+- **La recherche montre où elle a trouvé** : le passage, ses mots surlignés — dans le titre aussi.
+- **Sur téléphone, une ligne se glisse** comme une opération : vers la gauche pour l'épingler ou la supprimer
+  (glissée jusqu'au bout, elle est épinglée), appui long pour ses actions. Le bouton « ⋯ » reste là.
+
+Ce que cela coûte : un appel à l'IA par conversation à longue question — sa question et le début de la réponse,
+quelques centaines de jetons —, compté avec l'assistant sous « Titres des conversations » (Réglages → Coût de l'IA).
+Il attend avec les lectures de fond quand le plafond du mois est atteint ; s'il échoue, la question reste le titre.
+
+Pour qui héberge : la migration `0044_titre_conversation` ajoute la colonne `assistant_threads.auto_title` ; elle
+s'applique au démarrage, après la sauvegarde habituelle. Sans fournisseur d'IA, rien ne change.
+
 ## 1.65.0
 
 Assistant : la liste des conversations se lit mieux sur téléphone, et un titre n'y passe plus sous les icônes.

@@ -4,7 +4,9 @@ import { users } from "./auth.ts";
 
 /**
  * Fils de l'assistant : historique append-only (messages API + affichage) et action en attente.
- * `title` : titre donné par le membre (sinon sa première question) ; `pinned` : épinglée en tête de l'historique.
+ * `title` : titre donné par le membre ; `autoTitle` : titre court trouvé par l'IA quand la première question est
+ * trop longue pour en tenir lieu (vide : rien de mieux que la question, on ne redemande pas) — celui du membre
+ * l'emporte toujours ; `pinned` : épinglée en tête de l'historique.
  */
 export const assistantThreads = mysqlTable(
   "assistant_threads",
@@ -12,6 +14,7 @@ export const assistantThreads = mysqlTable(
     id: char("id", { length: 36 }).primaryKey(),
     userId: int("user_id").notNull(),
     title: varchar("title", { length: 160 }),
+    autoTitle: varchar("auto_title", { length: 160 }),
     pinned: tinyint("pinned").notNull().default(0),
     messages: longtext("messages").notNull(),
     display: longtext("display").notNull(),

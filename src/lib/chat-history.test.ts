@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conversationText, exportFileName, groupHistory, historyGroup, type ExportWords } from "./chat-history.ts";
+import { cleanShortTitle, conversationText, exportFileName, firstQuestion, groupHistory, historyGroup, markHits, searchExcerpt, searchWords, threadExcerpt, threadTitle, wantsShortTitle, type ExportWords } from "./chat-history.ts";
 
 const now = new Date(2026, 10, 14, 9, 30);
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).toISOString();
@@ -31,6 +31,114 @@ describe("groupHistory", () => {
       ["today", ["b", "c"]],
       ["yesterday", ["d"]],
     ]);
+  });
+});
+
+describe("titre d'une conversation", () => {
+  const long = "Peux-tu me préparer une enveloppe pour les vacances de Léo à Angers en août et me dire combien mettre de côté ?";
+  const talk = [
+    { role: "user", text: `${long}\n  ` },
+    { role: "assistant", text: "Voici une **enveloppe** possible." },
+  ];
+
+  it("prend le titre du membre, sinon celui de l'IA, sinon la première question", () => {
+    expect(threadTitle("Vacances de Léo", talk, "Enveloppe vacances")).toBe("Vacances de Léo");
+    expect(threadTitle(null, talk, "Enveloppe vacances")).toBe("Enveloppe vacances");
+    expect(threadTitle("  ", talk, "")).toBe(long);
+    expect(threadTitle(null, talk)).toBe(long);
+    expect(firstQuestion(talk)).toBe(long);
+  });
+
+  it("ne demande un titre court que pour une question longue, déjà répondue, que personne n'a titrée", () => {
+    expect(wantsShortTitle({ title: null, auto: null }, talk)).toBe(true);
+    // Le membre l'a nommée ; l'IA a déjà rendu le sien, ou n'a rien trouvé de mieux (vide) : on ne redemande pas.
+    expect(wantsShortTitle({ title: "Vacances", auto: null }, talk)).toBe(false);
+    expect(wantsShortTitle({ title: null, auto: "Enveloppe vacances" }, talk)).toBe(false);
+    expect(wantsShortTitle({ title: null, auto: "" }, talk)).toBe(false);
+    // Une question courte est déjà un titre ; sans réponse, il n'y a pas encore de quoi titrer.
+    expect(wantsShortTitle({ title: null, auto: null }, [{ role: "user", text: "Abonnements d'Alex" }, talk[1]])).toBe(false);
+    expect(wantsShortTitle({ title: null, auto: null }, [talk[0]])).toBe(false);
+    expect(wantsShortTitle({ title: null, auto: null }, [talk[0], { role: "assistant", text: "  " }])).toBe(false);
+  });
+
+  it("met au propre le titre rendu par l'IA", () => {
+    expect(cleanShortTitle(" « Enveloppe vacances de Léo ». ", long)).toBe("Enveloppe vacances de Léo");
+    expect(cleanShortTitle('Titre : "Budget d\'août à Angers"\n', long)).toBe("Budget d'août à Angers");
+    expect(cleanShortTitle("Enveloppe  vacances\nde Léo", long)).toBe("Enveloppe vacances de Léo");
+  });
+
+  it("refuse un titre vide, ou qui n'est pas plus court que la question", () => {
+    expect(cleanShortTitle("  ", long)).toBeNull();
+    expect(cleanShortTitle("« »", long)).toBeNull();
+    expect(cleanShortTitle(long, long)).toBeNull();
+    expect(cleanShortTitle("Abonnements et prélèvements d'Alex ce mois", "Abonnements d'Alex")).toBeNull();
+  });
+
+  it("refuse un titre qui n'en est plus un : trop long, ou presque aussi long que la question", () => {
+    expect(cleanShortTitle("Bilan de l'année pour le foyer : revenus, dépenses, épargne et ce qui a le plus changé depuis l'an dernier", "x".repeat(300))).toBeNull();
+    // La question rendue telle quelle, à son point final près.
+    expect(cleanShortTitle(long.replace(/ \?$/, "."), long)).toBeNull();
+    expect(cleanShortTitle("Enveloppe pour les vacances de Léo à Angers en août, et combien mettre de côté chaque mois", long)).toBeNull();
+    expect(cleanShortTitle("Enveloppe pour les vacances de Léo à Angers en août", long)).toBe("Enveloppe pour les vacances de Léo à Angers en août");
+  });
+});
+
+describe("extraits de l'historique", () => {
+  const talk = [
+    { role: "user", text: "Combien avons-nous dépensé en courses ?" },
+    { role: "assistant", text: "Ce mois-ci : **412 €** de courses, surtout au marché de Nantes.\n\n- Supermarché : 280 €\n- Marché : 132 €" },
+    { role: "action", text: "Classer 3 opérations" },
+    { role: "user", text: "Et l'électricité ?" },
+    { role: "assistant", text: "La facture d'électricité de novembre s'élève à {-96 €-}, prélevée le 9." },
+  ];
+
+  it("donne sous le titre le début de la dernière réponse, sans mise en forme", () => {
+    expect(threadExcerpt(talk)).toBe("La facture d'électricité de novembre s'élève à 96 €, prélevée le 9.");
+    expect(threadExcerpt(talk.slice(0, 2))).toBe("Ce mois-ci : 412 € de courses, surtout au marché de Nantes. Supermarché : 280 € Marché : 132 €");
+  });
+
+  it("ne donne rien tant que l'assistant n'a pas répondu", () => {
+    expect(threadExcerpt([talk[0]])).toBe("");
+    expect(threadExcerpt([talk[0], { role: "assistant", text: " " }])).toBe("");
+    expect(threadExcerpt([])).toBe("");
+  });
+
+  it("coupe un long extrait sur un mot", () => {
+    const text = threadExcerpt([{ role: "assistant", text: "mot ".repeat(80) }], 40);
+    expect(text).toBe("mot mot mot mot mot mot mot mot mot mot…");
+  });
+
+  it("lit les mots d'une recherche sans accents ni casse, huit au plus", () => {
+    expect(searchWords("  Électricité  NOVEMBRE ")).toEqual(["electricite", "novembre"]);
+    expect(searchWords("a b c d e f g h i j")).toHaveLength(8);
+    expect(searchWords("   ")).toEqual([]);
+  });
+
+  it("montre le passage où la recherche a trouvé, quelques mots avant", () => {
+    expect(searchExcerpt(talk, ["marche"])).toBe("…412 € de courses, surtout au marché de Nantes. Supermarché : 280 € Marché : 132 €");
+    expect(searchExcerpt(talk, ["electricite"])).toBe("Et l'électricité ?");
+    // Le premier message qui porte un des mots l'emporte ; un mot du début ne reçoit pas de points de suspension.
+    expect(searchExcerpt(talk, ["novembre", "combien"])).toBe("Combien avons-nous dépensé en courses ?");
+  });
+
+  it("ne montre rien quand aucun message ne porte les mots (le titre seul répondait), ni dans une action", () => {
+    expect(searchExcerpt(talk, ["vacances"])).toBeNull();
+    expect(searchExcerpt(talk, ["classer"])).toBeNull();
+    expect(searchExcerpt(talk, [])).toBeNull();
+  });
+
+  it("marque les mots trouvés dans le texte tel qu'il est écrit", () => {
+    expect(markHits("Facture d'Électricité de novembre", ["electricite"])).toEqual([
+      { text: "Facture d'", hit: false },
+      { text: "Électricité", hit: true },
+      { text: " de novembre", hit: false },
+    ]);
+    // Deux mots qui se touchent ne font qu'un passage ; un texte déjà décomposé (accent à part) se retrouve aussi.
+    expect(markHits("supermarché", ["super", "marche"])).toEqual([{ text: "supermarché", hit: true }]);
+    expect(markHits("marche\u0301 de Nantes", ["marche"])[0]).toEqual({ text: "marche\u0301", hit: true });
+    expect(markHits("Rien à voir", ["nantes"])).toEqual([{ text: "Rien à voir", hit: false }]);
+    expect(markHits("", ["nantes"])).toEqual([{ text: "", hit: false }]);
+    expect(markHits("Léo 🎒 à Angers", ["angers"]).map((p) => p.text).join("")).toBe("Léo 🎒 à Angers");
   });
 });
 

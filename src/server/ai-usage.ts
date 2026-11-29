@@ -30,7 +30,7 @@ import { threadTitle } from "../lib/chat-history.ts";
  */
 
 /** Ce qu'une unité d'un usage représente, pour un coût moyen parlant (« par conversation », « par facture lue »). */
-const UNIT: Partial<Record<UsageKind, "conversation" | "appel">> = { assistant: "conversation", import: "appel", facture: "appel", classement: "appel", document: "appel", bulletin: "appel", traduction: "appel" };
+const UNIT: Partial<Record<UsageKind, "conversation" | "appel">> = { assistant: "conversation", import: "appel", facture: "appel", classement: "appel", document: "appel", bulletin: "appel", traduction: "appel", titre: "appel" };
 
 const r4 = (n: number) => Math.round(n * 10_000) / 10_000;
 const MONTHS = 12;
@@ -60,8 +60,8 @@ export async function usageReport(userId: number, wanted?: string | null): Promi
     ),
     one<{ n: number }>("SELECT COUNT(DISTINCT thread_id) AS n FROM ai_usage WHERE feature = 'assistant' AND thread_id IS NOT NULL AND created_at >= ? AND created_at < ?", range),
     one<{ eur: number | null }>("SELECT SUM(cost_eur) AS eur FROM ai_usage WHERE created_at >= ? AND created_at < DATE_ADD(?, INTERVAL ? DAY)", [`${previous}-01`, `${previous}-01`, sameDay]),
-    q<{ id: string; title: string | null; display: string; eur: number; calls: number }>(
-      `SELECT t.id, t.title, t.display, x.eur, x.calls
+    q<{ id: string; title: string | null; auto_title: string | null; display: string; eur: number; calls: number }>(
+      `SELECT t.id, t.title, t.auto_title, t.display, x.eur, x.calls
        FROM (SELECT thread_id, SUM(cost_eur) AS eur, COUNT(*) AS calls FROM ai_usage WHERE created_at >= ? AND created_at < ? AND thread_id IS NOT NULL GROUP BY thread_id) x
        JOIN assistant_threads t ON t.id = x.thread_id AND t.user_id = ? ORDER BY x.eur DESC LIMIT 5`,
       [...range, userId],
@@ -167,7 +167,7 @@ export async function usageReport(userId: number, wanted?: string | null): Promi
         .map(([model, m]) => ({ model, total: r4(m.total), calls: m.calls, inputTokens: m.input, outputTokens: m.output, voice: m.voice, source: m.voice ? null : priceOf(model, custom).source }))
         .sort((a, b) => b.total - a.total),
       cache: { input: allInput, read: cache.read, write: cache.write, share: allInput > 0 ? Math.round((cache.read / allInput) * 1000) / 1000 : 0, saved: r4(cache.savedUsd * monthRate) },
-      threads: threads.map((t) => ({ id: t.id, title: threadTitle(t.title, JSON.parse(t.display) as { role: string; text: string }[]), total: r4(Number(t.eur)), calls: Number(t.calls) })),
+      threads: threads.map((t) => ({ id: t.id, title: threadTitle(t.title, JSON.parse(t.display) as { role: string; text: string }[], t.auto_title), total: r4(Number(t.eur)), calls: Number(t.calls) })),
       batches: batches.map((b) => ({ id: b.id, name: b.name, total: r4(Number(b.eur)), files: Number(b.files) })),
     },
     // La dépense du plafond est celle affichée au-dessus : un seul chiffre pour le mois en cours.

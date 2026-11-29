@@ -46,6 +46,9 @@ contrôle qui rejoue dans une copie neuve le commit qui part sur `main` (`script
   une synchronisation attend « Noter » (`src/server/crypto-proposals.ts`). Une mise à jour, elle, apporte d'elle-même
   ce que le référentiel de départ a gagné — catégories, règles, noms revus : ce n'est pas une déduction, ce que le
   foyer a changé reste, et l'écran dit après coup ce qui est arrivé (`updateStarter`, `src/server/starter.ts`).
+  Le titre court d'une conversation, écrit par l'IA, n'attend pas de confirmation non plus : il ne nomme que la
+  conversation, rien du foyer n'est modifié, et le titre que donne le membre l'emporte toujours (`auto_title`,
+  `src/server/assistant-title.ts`).
 - **Privé veut dire privé par tous les chemins** : une donnée qui porte `owner_user_id` se lit et s'écrit avec
   `(owner_user_id IS NULL OR owner_user_id = ?)` partout où elle passe — écran, outil de l'assistant, extracteur de
   l'import massif (lecture de l'existant comme écriture), jointure depuis un objet commun. Un extracteur ne retient

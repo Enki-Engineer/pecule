@@ -162,7 +162,7 @@ export function transcriptionCost(usage: TranscriptionUsage | null | undefined, 
 /* ---------- Usages ---------- */
 
 /** À quoi a servi un appel : ce que l'écran et l'assistant détaillent. */
-export const USAGE_KINDS = ["assistant", "import", "facture", "classement", "operations", "document", "bulletin", "voix", "traduction", "test", "demo", "autre"] as const;
+export const USAGE_KINDS = ["assistant", "titre", "import", "facture", "classement", "operations", "document", "bulletin", "voix", "traduction", "test", "demo", "autre"] as const;
 export type UsageKind = (typeof USAGE_KINDS)[number];
 
 /** Suffixe d'un usage compté pendant une session de démo (le coût, lui, est réel). */
@@ -172,6 +172,7 @@ export const DEMO_SUFFIX = " (démo)";
 export function usageKind(feature: string): UsageKind {
   if (feature.endsWith(DEMO_SUFFIX)) return "demo";
   if (feature === "assistant") return "assistant";
+  if (feature === "titre") return "titre";
   if (feature.startsWith("import")) return "import";
   if (feature === "facture") return "facture";
   if (feature === "classement") return "classement";
@@ -189,6 +190,8 @@ export const USAGE_GROUPS = ["assistant", "import", "factures", "documents", "vo
 export type UsageGroup = (typeof USAGE_GROUPS)[number];
 export const KIND_GROUP: Record<UsageKind, UsageGroup> = {
   assistant: "assistant",
+  // Le titre court d'une conversation fait partie de ce que coûte l'assistant.
+  titre: "assistant",
   import: "import",
   facture: "factures",
   classement: "factures",
@@ -203,7 +206,7 @@ export const KIND_GROUP: Record<UsageKind, UsageGroup> = {
 };
 
 /** Usages lancés sans personne devant l'écran : ce que le plafond du mois peut mettre en pause. */
-export const BACKGROUND_KINDS: readonly UsageKind[] = ["import", "traduction"];
+export const BACKGROUND_KINDS: readonly UsageKind[] = ["import", "traduction", "titre"];
 
 /* ---------- Mois en cours ---------- */
 

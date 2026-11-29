@@ -6,8 +6,9 @@ import { api } from "../api.ts";
 import { cn } from "../cn.ts";
 import { ActionRow, Sheet } from "./ui.tsx";
 import { useMedia } from "../useMedia.ts";
+import { SwipeReveal } from "./SwipeReveal.tsx";
 import { aiCost, momentLabel } from "../format.ts";
-import { groupHistory, type HistoryGroup } from "../../lib/chat-history.ts";
+import { groupHistory, markHits, searchWords, type HistoryGroup } from "../../lib/chat-history.ts";
 import { t, tk, tn } from "../../lib/i18n.ts";
 import "../../styles/assistant.css";
 
@@ -16,12 +17,37 @@ import "../../styles/assistant.css";
  * épinglées en tête ; chaque conversation se rouvre, se renomme, s'épingle, s'exporte ou se supprime. Sert de colonne
  * en plein écran et de liste à la place de la conversation ailleurs (panneau, téléphone).
  *
+ * Une ligne dit, sous son titre, le début de la dernière réponse — ou, pendant une recherche, le passage où elle a
+ * trouvé, ses mots surlignés.
+ *
  * Les actions d'une ligne : à la souris, une barre d'icônes qui paraît au survol ; au doigt (pas de survol), un seul
  * bouton « ⋯ » qui ouvre la feuille des actions — le titre garde ainsi la largeur de la ligne, quel que soit le
- * nombre d'actions. `page` (téléphone) : la liste tient dans la page, en plus grand, une carte par période.
+ * nombre d'actions. `page` (téléphone) : la liste tient dans la page, en plus grand, une carte par période, et la
+ * ligne a les gestes d'une opération (SwipeReveal) : la glisser vers la gauche révèle épingler et supprimer, la
+ * glisser jusqu'au bout l'épingle, un appui long ouvre sa feuille.
  */
 
-export type ThreadSummary = { id: string; title: string; pinned: boolean; messages: number; createdAt: string; updatedAt: string; cost: number };
+/** `excerpt` : début de la dernière réponse ; `match` : passage trouvé par la recherche. Facultatifs : une liste gardée d'une version d'avant ne les porte pas. */
+export type ThreadSummary = { id: string; title: string; excerpt?: string; match?: string; pinned: boolean; messages: number; createdAt: string; updatedAt: string; cost: number };
+
+/** Un texte dont les mots cherchés sont surlignés (sans recherche : le texte tel quel). */
+function Marked({ text, words }: { text: string; words: readonly string[] }) {
+  if (!words.length) return <>{text}</>;
+  return (
+    <>
+      {markHits(text, words).map((part, i) =>
+        part.hit ? (
+          // Lisible aussi sur la ligne de la conversation ouverte, dont le fond est déjà teinté : un fond plus soutenu, à l'encre.
+          <mark key={i} className="rounded-[3px] bg-accent/15 px-0.5 text-ink">
+            {part.text}
+          </mark>
+        ) : (
+          part.text
+        ),
+      )}
+    </>
+  );
+}
 
 const GROUPS: Record<HistoryGroup, string> = {
   pinned: tk("Épinglées"),
@@ -33,6 +59,8 @@ const GROUPS: Record<HistoryGroup, string> = {
 };
 
 const actionButton = "press grid size-7 place-items-center rounded-md text-muted hover:bg-line/60 hover:text-ink";
+/** Largeur des deux actions révélées quand on glisse une ligne (téléphone). */
+const SWIPE = 152;
 
 function HistoryRow({
   thread,
@@ -40,6 +68,7 @@ function HistoryRow({
   disabled,
   touch,
   page,
+  words,
   onOpen,
   onPatch,
   onRemove,
@@ -50,6 +79,8 @@ function HistoryRow({
   /** Écran sans survol : les actions sont dans la feuille ouverte par « ⋯ ». */
   touch: boolean;
   page?: boolean;
+  /** Mots de la recherche en cours, à surligner. */
+  words: readonly string[];
   onOpen: () => void;
   onPatch: (patch: { title?: string; pinned?: boolean }) => Promise<void>;
   onRemove: () => void;
@@ -100,7 +131,10 @@ function HistoryRow({
     setRenaming(true);
   };
 
-  return (
+  // Sous le titre : le passage trouvé par la recherche, sinon le début de la dernière réponse.
+  const under = (words.length ? thread.match : undefined) ?? thread.excerpt;
+  const togglePin = () => void onPatch({ pinned: !thread.pinned });
+  const row = (
     <div className={cn("chat-history-row group relative", !page && "rounded-lg", current ? "bg-accent-soft" : !touch && "hover:bg-line/40")}>
       <button
         type="button"
@@ -111,8 +145,13 @@ function HistoryRow({
       >
         <span className={cn("line-clamp-2 font-medium leading-snug", page ? "text-[15px]" : "text-[13.5px]", current && "text-accent")}>
           {thread.pinned && <Star size={page ? 12 : 11} className="mr-1 inline -translate-y-px fill-current text-accent" aria-label={t("Épinglée")} />}
-          {thread.title}
+          <Marked text={thread.title} words={words} />
         </span>
+        {under && (
+          <span className={cn("chat-history-excerpt line-clamp-1 text-muted", page ? "mt-0.5 text-[13.5px]" : "mt-0.5 text-[12px]")}>
+            <Marked text={under} words={words} />
+          </span>
+        )}
         <span className={cn("block text-muted tnum", page ? "mt-1 text-[12.5px]" : "mt-0.5 text-[11.5px]")}>{meta}</span>
       </button>
       {touch ? (
@@ -127,7 +166,7 @@ function HistoryRow({
         </button>
       ) : (
         <span className={cn("chat-history-actions absolute right-1 top-1 flex rounded-md", current ? "bg-accent-soft" : "bg-card shadow-sm ring-1 ring-line")}>
-          <button type="button" className={cn(actionButton, thread.pinned && "text-accent")} title={thread.pinned ? t("Désépingler") : t("Épingler en tête")} aria-label={thread.pinned ? t("Désépingler") : t("Épingler en tête")} aria-pressed={thread.pinned} onClick={() => void onPatch({ pinned: !thread.pinned })}>
+          <button type="button" className={cn(actionButton, thread.pinned && "text-accent")} title={thread.pinned ? t("Désépingler") : t("Épingler en tête")} aria-label={thread.pinned ? t("Désépingler") : t("Épingler en tête")} aria-pressed={thread.pinned} onClick={togglePin}>
             <Star size={14} className={cn(thread.pinned && "fill-current")} />
           </button>
           <button type="button" className={actionButton} title={t("Renommer")} aria-label={t("Renommer")} onClick={rename}>
@@ -142,6 +181,50 @@ function HistoryRow({
           </button>
         </span>
       )}
+    </div>
+  );
+
+  return (
+    <>
+      {page && touch ? (
+        // Les gestes d'une ligne d'opération : glisser révèle épingler et supprimer, jusqu'au bout épingle, l'appui long ouvre la feuille.
+        <SwipeReveal
+          width={SWIPE}
+          blocked={menu}
+          onLongPress={() => setMenu(true)}
+          onFull={togglePin}
+          actions={(close) => (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  togglePin();
+                }}
+                className="flex flex-1 flex-col items-center justify-center gap-0.5 bg-accent px-1.5 text-[11px] font-semibold text-white"
+              >
+                <Star size={18} className={cn(thread.pinned && "fill-current")} />
+                <span className="line-clamp-2 text-center leading-tight">{thread.pinned ? t("Désépingler") : t("Épingler en tête")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  onRemove();
+                }}
+                className="flex flex-1 flex-col items-center justify-center gap-0.5 bg-ink/80 px-1.5 text-[11px] font-semibold text-white"
+              >
+                <Trash2 size={18} />
+                {t("Supprimer")}
+              </button>
+            </>
+          )}
+        >
+          {row}
+        </SwipeReveal>
+      ) : (
+        row
+      )}
       {/* Au doigt : les mêmes actions, en toutes lettres, dans une feuille (comme le menu d'une opération). */}
       <Sheet open={menu} onClose={() => setMenu(false)} title={t("Conversation")}>
         {/* Le titre entier : la ligne n'en montre que deux lignes, et l'en-tête d'une feuille une seule. */}
@@ -153,7 +236,7 @@ function HistoryRow({
             label={thread.pinned ? t("Désépingler") : t("Épingler en tête")}
             onClick={() => {
               setMenu(false);
-              void onPatch({ pinned: !thread.pinned });
+              togglePin();
             }}
           />
           <ActionRow
@@ -178,7 +261,7 @@ function HistoryRow({
           />
         </div>
       </Sheet>
-    </div>
+    </>
   );
 }
 
@@ -216,11 +299,14 @@ export function AssistantHistory({
   }, [search]);
   const list = useQuery({
     queryKey: ["assistant-threads", term],
-    queryFn: () => api<{ threads: ThreadSummary[] }>(`/assistant/threads?limit=100${term ? `&q=${encodeURIComponent(term)}` : ""}`),
+    queryFn: () => api<{ threads: ThreadSummary[]; titling?: boolean }>(`/assistant/threads?limit=100${term ? `&q=${encodeURIComponent(term)}` : ""}`),
     placeholderData: keepPreviousData,
     staleTime: 10_000,
+    // Des conversations reçoivent leur titre court en ce moment (reprise d'un historique d'avant) : la liste se relit.
+    refetchInterval: (query) => (query.state.data?.titling ? 4000 : false),
   });
   const threads = list.data?.threads ?? [];
+  const words = searchWords(term);
 
   async function patch(thread: ThreadSummary, body: { title?: string; pinned?: boolean }) {
     try {
@@ -270,7 +356,7 @@ export function AssistantHistory({
             <div className={cn("font-medium text-muted", page ? "px-1.5 pb-1.5 pt-4 text-[13px]" : "px-2.5 pb-1 pt-3 text-[12.5px]")}>{t(GROUPS[g.group])}</div>
             <div className={page ? "card divide-y divide-line overflow-hidden" : "space-y-0.5"}>
               {g.threads.map((h) => (
-                <HistoryRow key={h.id} thread={h} current={h.id === current} disabled={disabled} touch={touch} page={page} onOpen={() => onOpen(h.id)} onPatch={(body) => patch(h, body)} onRemove={() => void remove(h)} />
+                <HistoryRow key={h.id} thread={h} current={h.id === current} disabled={disabled} touch={touch} page={page} words={words} onOpen={() => onOpen(h.id)} onPatch={(body) => patch(h, body)} onRemove={() => void remove(h)} />
               ))}
             </div>
           </div>

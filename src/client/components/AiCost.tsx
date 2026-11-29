@@ -26,6 +26,7 @@ const useUsage = (month: string | null) =>
 
 const KIND_LABELS: Record<UsageKind, string> = {
   assistant: t("Assistant"),
+  titre: t("Titres des conversations"),
   import: t("Import de dossier"),
   facture: t("Lecture de factures"),
   classement: t("Classement d'articles"),
@@ -60,6 +61,7 @@ function unitText(kind: UsageKind, cost: number): string | null {
   if (kind === "bulletin") return t("{montant} par bulletin", { montant });
   if (kind === "import") return t("{montant} par lecture", { montant });
   if (kind === "traduction") return t("{montant} par lot de noms", { montant });
+  if (kind === "titre") return t("{montant} par titre", { montant });
   return null;
 }
 
@@ -374,7 +376,7 @@ function Budget({ r }: { r: Report }) {
           <span>
             <span className="block text-[15px] font-medium">{t("Au plafond, mettre en pause les lectures de fond")}</span>
             <span className="block text-[13px] text-muted">
-              {t("Les imports de dossier et la traduction des noms attendent le mois suivant, ou un plafond relevé. L'assistant et les fichiers déposés un à un répondent toujours.")}
+              {t("Les imports de dossier, la traduction des noms et les titres courts des conversations attendent le mois suivant, ou un plafond relevé. L'assistant et les fichiers déposés un à un répondent toujours.")}
             </span>
           </span>
           <input

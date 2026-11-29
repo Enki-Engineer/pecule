@@ -1,5 +1,5 @@
 -- Pécule — schéma de départ d'une installation neuve. Écrit par `pnpm db:initial`, ne pas modifier à la main.
--- inclut-jusqu-a: drizzle/0043_propositions_exactes.sql
+-- inclut-jusqu-a: drizzle/0044_titre_conversation.sql
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 SET UNIQUE_CHECKS = 0;
@@ -194,6 +194,7 @@ CREATE TABLE `assistant_threads` (
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `title` varchar(160) DEFAULT NULL,
   `pinned` tinyint(4) NOT NULL DEFAULT 0,
+  `auto_title` varchar(160) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_threads_user` (`user_id`,`updated_at`),
   CONSTRAINT `fk_threads_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE

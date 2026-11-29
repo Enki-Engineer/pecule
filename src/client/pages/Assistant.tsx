@@ -570,6 +570,19 @@ export function AssistantChat({
     setFiles((cur) => [...cur, ...ok].slice(0, MAX_FILES));
   }
 
+  /** Relit le titre d'une conversation qui vient de commencer, le temps que son titre court soit écrit ; l'historique suit. */
+  function awaitTitle(id: string) {
+    for (const delay of [3500, 9000])
+      setTimeout(() => {
+        void api<ThreadState>(`/assistant/threads/${id}`)
+          .then((fresh) => {
+            setThread((cur) => (cur?.threadId === id && cur.title !== fresh.title ? { ...cur, title: fresh.title } : cur));
+            void qc.invalidateQueries({ queryKey: ["assistant-threads"] });
+          })
+          .catch(() => {});
+      }, delay);
+  }
+
   /** `onText` : chaque fragment de la réponse, au fil de son écriture (mode vocal : il est dit sans attendre la fin). */
   async function call(path: string, body: Record<string, unknown>, onText?: (delta: string) => void) {
     setStream("");
@@ -588,6 +601,8 @@ export function AssistantChat({
       localStorage.setItem(STORAGE, r.threadId);
       // Une action a pu modifier des données : on rafraîchit les écrans (et l'historique des conversations).
       qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+      // Première réponse : le titre court de la conversation, écrit par l'IA sans retarder la réponse, arrive juste après.
+      if (r.display.filter((d) => d.role === "user").length === 1) awaitTitle(r.threadId);
       applyEffects(r.effects, qc);
       return r;
     } catch (e) {

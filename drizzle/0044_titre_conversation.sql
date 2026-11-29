@@ -1,0 +1,1 @@
+ALTER TABLE `assistant_threads` ADD `auto_title` varchar(160);

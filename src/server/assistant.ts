@@ -20,7 +20,8 @@ import { householdSummary } from "./household.ts";
 import { dataNames } from "./data-i18n.ts";
 import { currentLang, langInfo, t as tr, type Lang } from "../lib/i18n.ts";
 import { fold } from "../lib/markdown.ts";
-import { threadTitle } from "../lib/chat-history.ts";
+import { searchExcerpt, searchWords, threadExcerpt, threadTitle } from "../lib/chat-history.ts";
+import { titleOlderThreads, titleThread } from "./assistant-title.ts";
 import { CONTRACT_KINDS, OFFER_KINDS } from "../lib/contracts.ts";
 import { manualOutline } from "../lib/manual.ts";
 import { helpFor } from "../lib/manual-help.ts";
@@ -204,8 +205,10 @@ type Pending = { reads: Anthropic.ToolResultBlockParam[]; writes: Write[] };
 type Thread = {
   id: string;
   userId: number;
-  /** Titre donné par le membre ; sinon la conversation porte sa première question. */
+  /** Titre donné par le membre ; sinon la conversation porte son titre court, ou sa première question. */
   title: string | null;
+  /** Titre court trouvé par l'IA (src/server/assistant-title.ts) ; vide : rien de mieux que la question. */
+  autoTitle: string | null;
   pinned: boolean;
   messages: Anthropic.MessageParam[];
   display: DisplayItem[];
@@ -260,7 +263,7 @@ const writtenChars = (content: readonly Anthropic.ContentBlock[]): number =>
 
 async function loadThread(userId: number, id?: string): Promise<Thread> {
   if (id) {
-    const row = await one<{ id: string; title: string | null; pinned: number; messages: string; display: string; pending: string | null; input_tokens: number; output_tokens: number; cost: number | null }>(
+    const row = await one<{ id: string; title: string | null; auto_title: string | null; pinned: number; messages: string; display: string; pending: string | null; input_tokens: number; output_tokens: number; cost: number | null }>(
       `SELECT t.*, (SELECT SUM(u.cost_eur) FROM ai_usage u WHERE u.thread_id = t.id) AS cost FROM assistant_threads t WHERE t.id = ? AND t.user_id = ?`,
       [id, userId],
     );
@@ -269,6 +272,7 @@ async function loadThread(userId: number, id?: string): Promise<Thread> {
         id: row.id,
         userId,
         title: row.title,
+        autoTitle: row.auto_title,
         pinned: !!row.pinned,
         messages: JSON.parse(row.messages),
         display: JSON.parse(row.display),
@@ -278,7 +282,7 @@ async function loadThread(userId: number, id?: string): Promise<Thread> {
         cost: Number(row.cost ?? 0),
       };
   }
-  return { id: randomUUID(), userId, title: null, pinned: false, messages: [], display: [], pending: null, inputTokens: 0, outputTokens: 0, cost: 0 };
+  return { id: randomUUID(), userId, title: null, autoTitle: null, pinned: false, messages: [], display: [], pending: null, inputTokens: 0, outputTokens: 0, cost: 0 };
 }
 
 async function saveThread(t: Thread) {
@@ -292,7 +296,7 @@ async function saveThread(t: Thread) {
 
 export const publicThread = (t: Thread) => ({
   threadId: t.id,
-  title: threadTitle(t.title, t.display),
+  title: threadTitle(t.title, t.display, t.autoTitle),
   pinned: t.pinned,
   display: t.display,
   // Anciennes conversations (avant la table des actions) : pas d'identifiant d'action.
@@ -634,6 +638,9 @@ const VOICE_BLOCK: Anthropic.TextBlockParam = {
 
 /* ---------- Points d'entrée ---------- */
 
+/** La réponse est partie : la conversation reçoit son titre court en tâche de fond, sans la retarder (titleThread ne lève jamais). */
+const titleSoon = (t: Thread) => void titleThread(t.userId, { id: t.id, title: t.title, auto: t.autoTitle }, t.display);
+
 export async function sendMessage(
   userId: number,
   threadId: string | undefined,
@@ -663,6 +670,7 @@ export async function sendMessage(
   } finally {
     await saveThread(t);
   }
+  titleSoon(t);
   return publicThread(t);
 }
 
@@ -683,6 +691,7 @@ export async function confirmPending(userId: number, threadId: string, approve: 
   } finally {
     await saveThread(t);
   }
+  titleSoon(t);
   return { ...publicThread(t), ...(effects.length ? { effects } : {}) };
 }
 
@@ -695,12 +704,15 @@ const SEARCH_SCAN = 400;
 
 /**
  * Conversations de l'utilisateur : les épinglées d'abord, puis les plus récentes. `search` cherche, sans tenir compte
- * des accents ni de la casse, chacun de ses mots dans le titre et dans le texte des messages.
+ * des accents ni de la casse, chacun de ses mots dans le titre et dans le texte des messages. Chaque conversation
+ * vient avec le début de sa dernière réponse (`excerpt`) et, pour une recherche, le passage où elle a trouvé (`match`).
+ * Celles d'avant les titres courts reçoivent le leur en tâche de fond.
  */
 export async function listThreads(userId: number, { limit = 30, search = "" }: { limit?: number; search?: string } = {}) {
-  const words = fold(search).split(/\s+/).filter(Boolean).slice(0, 8);
-  const rows = await q<{ id: string; title: string | null; pinned: number; display: string; created: number; updated: number; cost: number | null }>(
-    `SELECT t.id, t.title, t.pinned, t.display, UNIX_TIMESTAMP(t.created_at) AS created, UNIX_TIMESTAMP(t.updated_at) AS updated,
+  const words = searchWords(search);
+  titleOlderThreads(userId);
+  const rows = await q<{ id: string; title: string | null; auto_title: string | null; pinned: number; display: string; created: number; updated: number; cost: number | null }>(
+    `SELECT t.id, t.title, t.auto_title, t.pinned, t.display, UNIX_TIMESTAMP(t.created_at) AS created, UNIX_TIMESTAMP(t.updated_at) AS updated,
             (SELECT SUM(u.cost_eur) FROM ai_usage u WHERE u.thread_id = t.id) AS cost
      FROM assistant_threads t WHERE t.user_id = ? ORDER BY t.pinned DESC, t.updated_at DESC LIMIT ?`,
     [userId, words.length ? SEARCH_SCAN : limit],
@@ -709,14 +721,17 @@ export async function listThreads(userId: number, { limit = 30, search = "" }: {
   const out = [];
   for (const r of rows) {
     const display = JSON.parse(r.display) as DisplayItem[];
-    const title = threadTitle(r.title, display);
+    const title = threadTitle(r.title, display, r.auto_title);
     if (words.length) {
       const text = fold(`${title}\n${display.map((d) => d.text).join("\n")}`);
       if (!words.every((w) => text.includes(w))) continue;
     }
+    const match = words.length ? searchExcerpt(display, words) : null;
     out.push({
       id: r.id,
       title,
+      excerpt: threadExcerpt(display),
+      ...(match ? { match } : {}),
       pinned: !!r.pinned,
       messages: display.filter((d) => d.role === "user").length,
       createdAt: iso(r.created),

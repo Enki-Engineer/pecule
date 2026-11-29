@@ -1,9 +1,10 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CalendarDays, Check, Copy, MessageSquare, MoreHorizontal, PanelRight, Shapes, Store, Tag } from "lucide-react";
 import { toast } from "sonner";
 import { api, queryClient, useSuggestions, type Transaction } from "../api.ts";
 import { ActionRow, Sheet } from "./ui.tsx";
+import { SwipeReveal } from "./SwipeReveal.tsx";
 import { undoToast } from "../undo.ts";
 import { askAssistant } from "../assistantBus.ts";
 import { txTitle } from "../../lib/labels.ts";
@@ -13,7 +14,7 @@ import { dateFr, money, monthLabel, plainMoney } from "../format.ts";
 import { t as tr, td, tk } from "../../lib/i18n.ts";
 
 /*
- * Ligne d'opération (iPhone) avec gestes : balayer vers la gauche révèle « Classer dans [suggestion] »
+ * Ligne d'opération (iPhone) avec gestes (SwipeReveal) : balayer vers la gauche révèle « Classer dans [suggestion] »
  * et « Plus » (balayage complet = classer tout de suite) ; appui long = menu d'actions — les mêmes que le clic droit
  * d'une ligne sur ordinateur : ouvrir, filtrer la liste sur ce que porte la ligne, demander à l'assistant, copier.
  */
@@ -34,19 +35,14 @@ export function SwipeTxRow({
   /** Filtrer la liste : paramètre de l'adresse → valeur, null pour le retirer. */
   onFilter: (patch: Record<string, string | null>) => void;
 }) {
-  const [dx, setDx] = useState(0);
+  // La ligne est ouverte sur ses actions (balayage) : de quoi demander sa suggestion de classement.
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
-  const start = useRef<{ x: number; y: number; t: number; base: number; horizontal: boolean | null } | null>(null);
-  const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const moved = useRef(false);
   const sg = useSuggestions(open || menu ? t.id : null);
   const first = sg.data?.suggestions[0];
   const nature = natureOf(t.label, Number(t.amount));
 
   async function classify(categoryId: string, name: string) {
-    setOpen(false);
-    setDx(0);
     try {
       const r = await api<{ undoId?: string }>(`/transactions/${encodeURIComponent(t.id)}`, { method: "PATCH", json: { categoryId } });
       undoToast(tr("Classée dans « {nom} »", { nom: td(name) }), r.undoId);
@@ -56,80 +52,38 @@ export function SwipeTxRow({
     }
   }
 
-  const close = () => {
-    setOpen(false);
-    setDx(0);
-  };
-
   return (
-    <div className="relative overflow-hidden">
-      {/* Actions révélées à droite */}
-      <div className="absolute inset-y-0 right-0 flex" style={{ width: Math.max(REVEAL, -dx) }}>
-        <button
-          type="button"
-          onClick={() => first && classify(first.categoryId, first.name)}
-          className="flex flex-1 flex-col items-center justify-center gap-0.5 bg-accent px-2 text-[11px] font-semibold text-white"
-        >
-          <Check size={18} />
-          <span className="line-clamp-2 text-center leading-tight">{first ? td(first.name) : sg.isLoading ? "…" : tr("Classer")}</span>
-        </button>
-        <button type="button" onClick={() => (close(), setMenu(true))} className="flex w-16 flex-col items-center justify-center gap-0.5 bg-ink/80 text-[11px] font-semibold text-white">
-          <MoreHorizontal size={18} />
-          {tr("Plus")}
-        </button>
-      </div>
-      <div
-        className="relative bg-card"
-        style={{ transform: `translateX(${dx}px)`, transition: start.current ? "none" : "transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1)" }}
-        onTouchStart={(e) => {
-          moved.current = false;
-          start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), base: open ? -REVEAL : 0, horizontal: null };
-          press.current = setTimeout(() => {
-            if (!moved.current) {
-              start.current = null;
-              setMenu(true);
-            }
-          }, 480);
-        }}
-        onTouchMove={(e) => {
-          const s = start.current;
-          if (!s) return;
-          const x = e.touches[0].clientX - s.x;
-          const y = e.touches[0].clientY - s.y;
-          if (Math.abs(x) > 6 || Math.abs(y) > 6) {
-            moved.current = true;
-            clearTimeout(press.current);
-          }
-          if (s.horizontal === null && (Math.abs(x) > 8 || Math.abs(y) > 8)) s.horizontal = Math.abs(x) > Math.abs(y);
-          if (!s.horizontal) return;
-          const next = Math.min(0, s.base + x);
-          if (next < -40 && !open) setOpen(true);
-          setDx(next);
-        }}
-        onTouchEnd={() => {
-          clearTimeout(press.current);
-          const s = start.current;
-          start.current = null;
-          if (!s || !s.horizontal) return setDx(open ? -REVEAL : 0);
-          const width = window.innerWidth;
-          if (dx < -width * 0.6 && first) return void classify(first.categoryId, first.name);
-          if (dx < -REVEAL / 2) {
-            setOpen(true);
-            setDx(-REVEAL);
-          } else close();
-        }}
-        onClickCapture={(e) => {
-          // Un balayage ou un appui long n'ouvre pas la fiche ; une ligne ouverte se referme d'abord.
-          if (moved.current || open || menu) {
-            e.stopPropagation();
-            e.preventDefault();
-            if (open && !moved.current) close();
-          }
-        }}
-        onContextMenu={(e) => e.preventDefault()}
+    <>
+      <SwipeReveal
+        width={REVEAL}
+        blocked={menu}
+        onOpenChange={setOpen}
+        onLongPress={() => setMenu(true)}
+        // Balayage complet = classer tout de suite, s'il y a une suggestion ; sinon la ligne reste ouverte.
+        onFull={() => (first ? void classify(first.categoryId, first.name) : false)}
+        actions={(close) => (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                if (!first) return;
+                close();
+                void classify(first.categoryId, first.name);
+              }}
+              className="flex flex-1 flex-col items-center justify-center gap-0.5 bg-accent px-2 text-[11px] font-semibold text-white"
+            >
+              <Check size={18} />
+              <span className="line-clamp-2 text-center leading-tight">{first ? td(first.name) : sg.isLoading ? "…" : tr("Classer")}</span>
+            </button>
+            <button type="button" onClick={() => (close(), setMenu(true))} className="flex w-16 flex-col items-center justify-center gap-0.5 bg-ink/80 text-[11px] font-semibold text-white">
+              <MoreHorizontal size={18} />
+              {tr("Plus")}
+            </button>
+          </>
+        )}
       >
         {children}
-      </div>
+      </SwipeReveal>
       {menu &&
         createPortal(
           <Sheet open onClose={() => setMenu(false)} title={txTitle(t)}>
@@ -164,6 +118,6 @@ export function SwipeTxRow({
           </Sheet>,
           document.body,
         )}
-    </div>
+    </>
   );
 }

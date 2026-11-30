@@ -19,7 +19,9 @@ import { plainMarkdown } from "../lib/markdown.ts";
  * Jamais à un modèle servi sur la machine ou le réseau local (`servedLocally`) : un tel serveur ne fait le plus
  * souvent qu'une chose à la fois, et ne garde en mémoire que la dernière demande lue. Le titre, demandé juste après
  * la réponse, ferait attendre la question suivante derrière lui, puis lui ferait relire les consignes et les outils
- * de l'assistant depuis le début — 55 secondes de plus avec Ollama, relevé le 30/11/2026. La question reste le titre.
+ * de l'assistant depuis le début — relevé le 30/11/2026 avec le moteur d'Ollama pour Mac : 48 secondes avant le
+ * premier mot de la question suivante, au lieu de 10 ; le serveur de llama.cpp, lui, garde ce qu'il avait lu. La
+ * question reste le titre.
  */
 
 type Spoken = { role: string; text: string };

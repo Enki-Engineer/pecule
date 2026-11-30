@@ -19,8 +19,9 @@
  *   document (réponse à schéma) et pour l'essai du fournisseur (`withoutThinking`) : la réflexion est coupée, des
  *   deux façons qu'ont ces serveurs de l'entendre — `reasoning_effort` à « none » (llama.cpp) et
  *   `chat_template_kwargs.enable_thinking` à faux (llama.cpp, vLLM). Mesuré le 30/11/2026 sur llama.cpp avec
- *   Qwen 3.5 : une réponse de cinq mots demandait 111 secondes de réflexion, contre 0,3 sans elle. Un service en
- *   ligne joint par la même fiche reste « generic » : rien ne change dans ce qu'il reçoit.
+ *   Qwen 3.5 : une réponse de cinq mots demandait de deux à cinq minutes de réflexion (111 secondes à un essai ; 302
+ *   à un autre, coupée à son plafond sans avoir répondu), contre une seconde sans elle. Un service en ligne joint
+ *   par la même fiche reste « generic » : rien ne change dans ce qu'il reçoit.
  * Ce qu'un service refuse quand même se retire à la volée (`chatHeal`, appliqué par `src/server/ai-wires.ts`).
  */
 

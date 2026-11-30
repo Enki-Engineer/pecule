@@ -460,9 +460,11 @@ Relevé avec Pécule 1.69.0 le 30 novembre 2026, sur un ordinateur portable de 2
 | Gemma 3 (4b) | non : il n'appelle pas d'outils | oui, avec des erreurs | oui, avec des erreurs |
 
 - **Le premier mot se fait attendre.** Avant de répondre, le modèle lit les consignes et les outils de l'assistant,
-  près de 30 000 jetons : de 30 secondes à une minute pour ces modèles de 4 milliards de paramètres, plusieurs
-  minutes pour un modèle plus gros. Les étapes et les questions suivantes prennent quelques secondes tant que le
-  serveur garde la conversation en mémoire. Il l'oublie quand il décharge le modèle — cinq minutes après la dernière
+  près de 30 000 jetons : de 30 à 70 secondes pour ces modèles de 4 milliards de paramètres (29 secondes pour
+  Gemma 4 et 51 pour Qwen 3.5 avec Ollama, 61 pour Qwen 3.5 avec `llama-server`), plusieurs minutes pour un modèle
+  plus gros. Les étapes suivantes prennent de 2 à 12 secondes le plus souvent — près d'une minute quand un outil
+  rend une longue liste à lire, une centaine d'opérations par exemple —, et la question suivante une dizaine, tant
+  que le serveur garde la conversation en mémoire. Il l'oublie quand il décharge le modèle — cinq minutes après la dernière
   demande avec Ollama, ce que règle sa variable `OLLAMA_KEEP_ALIVE` — ou quand la mémoire de la machine vient à
   manquer : fermez ce qui en prend.
 - **Les lectures sont rapides.** Une facture, un document à ranger, des opérations à classer prennent de 3 à
@@ -475,8 +477,8 @@ Relevé avec Pécule 1.69.0 le 30 novembre 2026, sur un ordinateur portable de 2
   compté au tarif estimé d'un service en ligne, et n'a ni la réflexion coupée ni le titre épargné, tant que son
   adresse ne dit pas qu'il est chez vous — saisissez-lui un tarif de zéro.
 - **Pas de titre court.** Une conversation garde sa première question pour titre : demandé en tâche de fond, le titre
-  ferait attendre la question suivante derrière lui, et peut faire relire au serveur toutes les consignes de
-  l'assistant.
+  ferait attendre la question suivante derrière lui, et fait relire au moteur d'Ollama pour Mac toutes les consignes
+  de l'assistant (48 secondes avant le premier mot de la question suivante, au lieu de 10).
 - **Un petit modèle se trompe plus souvent que Claude** : un total mal lu, une action proposée sans raison. Rien
   n'est écrit sans confirmation ; relisez ce qu'il propose, et préférez un modèle plus gros si la machine le permet.
 - **Un Pécule hébergé en ligne ne joint pas un modèle resté chez vous** : il lui faut une adresse en https qu'il

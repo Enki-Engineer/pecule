@@ -25,8 +25,10 @@ réels ont montré le 30 novembre 2026, avec Qwen 3.5, Gemma 4 et Gemma 3 servis
   « local/… » — à ressaisir pour un relais vers un service payant.
 - **Les lectures ne font plus réfléchir le modèle.** Pour un serveur local de la fiche « Compatible OpenAI », la
   réflexion du modèle est coupée pour lire une facture, ranger un document ou classer des opérations, comme elle
-  l'était déjà avec Ollama : relevé sur `llama-server`, une demande de cinq mots passait de 111 secondes à moins
-  d'une. Le bouton « Tester » ne fait plus réfléchir un modèle local non plus (25 secondes, puis un dixième).
+  l'était déjà avec Ollama : relevé sur `llama-server`, une réponse de cinq mots demandait de deux à cinq minutes
+  de réflexion (111 secondes à un essai ; 302 à un autre, coupée à son plafond sans avoir répondu), contre une
+  seconde sans elle. Le bouton « Tester » ne fait plus réfléchir un modèle local non plus (25 à 54 secondes, puis
+  moins d'une).
 - **Une image à fond transparent est lue.** Un serveur de modèles voit noir le fond transparent d'une image PNG : un
   texte sombre y disparaît, et le modèle inventait alors une facture entière. L'image part désormais aplatie sur du
   blanc chez tout fournisseur autre que Claude ; le fichier gardé dans Pécule reste celui que tu as déposé. Une
@@ -39,13 +41,14 @@ réels ont montré le 30 novembre 2026, avec Qwen 3.5, Gemma 4 et Gemma 3 servis
 - **Pas de titre court avec un modèle servi chez soi.** Une conversation y garde sa première question pour titre. Le
   titre se demandait en tâche de fond, juste après la réponse : un serveur local ne fait le plus souvent qu'une chose
   à la fois, la question suivante attendait derrière lui, et le moteur d'Ollama pour Mac en perdait ce qu'il gardait
-  de la conversation (55 secondes de plus, relevé).
+  de la conversation (relevé : 48 secondes avant le premier mot de la question suivante, au lieu de 10).
 - **Manuel et guide.** Nouvel article « Faire tourner l'IA chez toi » ; le guide d'installation dit comment brancher
-  LM Studio et llama.cpp, et à quoi s'attendre — une minute environ avant le premier mot d'un petit modèle, quelques
-  secondes ensuite et pour chaque lecture.
+  LM Studio et llama.cpp, et à quoi s'attendre — de 30 à 70 secondes avant le premier mot d'un petit modèle,
+  quelques secondes ensuite et pour chaque lecture.
 
-Ce qui n'a pas été essayé : LM Studio et vLLM (leur prise en charge vient de leur documentation), et un modèle plus
-gros que 4 milliards de paramètres. Un petit modèle se trompe plus souvent que Claude — un total mal lu, une action
+Les durées viennent d'une seule machine (un ordinateur portable de 24 Go de mémoire) : elles donnent un ordre de
+grandeur. Ce qui n'a pas été essayé : LM Studio et vLLM (leur prise en charge vient de leur documentation), et un
+modèle plus gros que 4 milliards de paramètres. Un petit modèle se trompe plus souvent que Claude — un total mal lu, une action
 proposée sans raison : rien n'est écrit sans confirmation.
 
 Pour qui modifie le code : un serveur de modèles local se reconnaît à son adresse (`servedLocally`,

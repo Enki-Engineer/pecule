@@ -3,6 +3,20 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.67.3
+
+Entretien : douze paquets et l'image de base de Docker sont mis à jour. Rien ne change à l'usage. Aucune migration,
+aucun réglage nouveau.
+
+- **Les briques de Pécule à jour.** Le client de l'IA (`@anthropic-ai/sdk` 1.11 → 1.14), le lecteur de PDF (`unpdf`
+  2.2.1 → 2.2.3), et côté écran les requêtes (`@tanstack/react-query` 5.108.4), les icônes (`lucide-react` 1.82), les
+  adresses (`react-router` 8.5.3), les graphiques (`recharts` 3.11.1) ; pour construire et essayer : `vite` 8.4,
+  `vitest` 5.1.2 et les types de Node et de React.
+- **L'image Docker repart de la dernière image officielle de Node 24** (correctifs du système de base).
+- **Ce qui a été comparé avant et après** : les réponses de l'IA en flux (140 passages rejoués devant un faux
+  fournisseur, clients direct et Foundry), le texte tiré des PDF, les réponses du serveur et les écrans. Seule
+  différence visible : l'icône « Retraite » du menu, légèrement redessinée par sa bibliothèque.
+
 ## 1.67.2
 
 Sécurité : le pilote de la base de données passe à sa version corrigée. Aucune migration, aucun réglage nouveau.

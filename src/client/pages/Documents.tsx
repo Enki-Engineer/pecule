@@ -409,7 +409,6 @@ function DropZone(targets: DepositTargets) {
           )}
         </div>
       )}
-      {/* @ts-expect-error webkitdirectory : attribut du sélecteur de dossier, absent des types de React */}
       <input ref={folder} type="file" webkitdirectory="" multiple className="hidden" onChange={(e) => pick(e.target.files, e.target)} />
       <input ref={files} type="file" multiple={!demo} className="hidden" onChange={(e) => pick(e.target.files, e.target)} />
     </section>

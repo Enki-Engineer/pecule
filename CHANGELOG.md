@@ -10,7 +10,7 @@ aucun réglage nouveau.
 
 - **Les briques de Pécule à jour.** Le client de l'IA (`@anthropic-ai/sdk` 1.11 → 1.14), le lecteur de PDF (`unpdf`
   2.2.1 → 2.2.3), et côté écran les requêtes (`@tanstack/react-query` 5.108.4), les icônes (`lucide-react` 1.82), les
-  adresses (`react-router` 8.5.3), les graphiques (`recharts` 3.11.1) ; pour construire et essayer : `vite` 8.4,
+  adresses (`react-router` 8.5.3), les graphiques (`recharts` 3.11.2) ; pour construire et essayer : `vite` 8.4,
   `vitest` 5.1.2 et les types de Node et de React.
 - **L'image Docker repart de la dernière image officielle de Node 24** (correctifs du système de base).
 - **Ce qui a été comparé avant et après** : les réponses de l'IA en flux (140 passages rejoués devant un faux

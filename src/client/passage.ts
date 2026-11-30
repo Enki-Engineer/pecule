@@ -7,12 +7,19 @@
  * pour nous : sa propre option de transition ne vaut que pour son mode « données ». Là où le navigateur ne sait pas
  * faire, ou quand l'appareil réduit les animations, on change simplement d'écran.
  */
+import { guardedChange } from "../lib/passage.ts";
 
 let arrive: (() => void) | null = null;
 
 /** Change d'écran (`change` appelle `navigate`) en laissant le navigateur fondre l'ancien dans le nouveau. */
 export function passage(change: () => void) {
-  if (!("startViewTransition" in document) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+  if (!("startViewTransition" in document) || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+  // Le changement d'écran ne dépend pas du fondu : si le navigateur tarde à le lancer, il se fait sans lui
+  // (`guardedChange`, src/lib/passage.ts).
+  const guarded = guardedChange(change, (fn, ms) => {
+    const timer = setTimeout(fn, ms);
+    return () => clearTimeout(timer);
+  });
   const transition = document.startViewTransition(
     () =>
       new Promise<void>((resolve) => {
@@ -24,7 +31,7 @@ export function passage(change: () => void) {
         // L'écran d'arrivée n'a rien dit (code encore en route, erreur) : on n'attend pas davantage.
         const timer = setTimeout(done, 700);
         arrive = done;
-        change();
+        guarded.run();
       }),
   );
   // Fondu abandonné par le navigateur (onglet masqué, autre passage lancé) : l'écran a changé quand même, rien à dire.

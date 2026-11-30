@@ -110,9 +110,15 @@ async function go(pathname, needle) {
 async function press(label, done, what, ms = 60_000) {
   const deadline = Date.now() + ms;
   const seen = () => done().catch(() => false);
+  // Un bouton peut changer de nom entre deux gestes (« Passer » devient « Fermer » une fois la présentation vue).
+  const labels = Array.isArray(label) ? label : [label];
+  const touch = async () => {
+    for (const one of labels) if (await r.click(one).catch(() => false)) return true;
+    return false;
+  };
   while (Date.now() < deadline) {
     if (await seen()) return;
-    const hit = await r.click(label).catch(() => false);
+    const hit = await touch();
     const wait = Date.now() + (hit ? 12_000 : 600);
     while (Date.now() < wait) {
       if (await seen()) return;
@@ -187,7 +193,7 @@ try {
   await r.fill("Encore une fois", PASSWORD);
   await press("Enregistrer mon mot de passe", pathIs((p) => p.startsWith("/bienvenue")), "la présentation de bienvenue ne s'ouvre pas");
   await r.waitText("Bienvenue, Alex.");
-  await press("Passer", pathIs((p) => !p.startsWith("/bienvenue")), "la présentation ne se ferme pas");
+  await press(["Passer", "Fermer"], pathIs((p) => !p.startsWith("/bienvenue")), "la présentation ne se ferme pas");
   // L'appli finit de s'ouvrir sur l'accueil avant qu'on l'emmène ailleurs.
   await until(async () => (await r.js("document.readyState")) === "complete", 30_000, "l'accueil ne finit pas de se charger");
   await sleep(800);

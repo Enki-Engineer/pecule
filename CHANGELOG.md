@@ -3,7 +3,25 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.70.1
+
+La présentation de bienvenue ne reste plus bloquée, et l'appli pour Mac ouverte sur un Pécule en ligne est publiée.
+Aucune migration, aucun réglage nouveau.
+
+- **« Passer » passe toujours.** En quittant la présentation de bienvenue (ou l'écran de connexion), Pécule change
+  d'écran dans un fondu que le navigateur lance au prochain dessin de la fenêtre. Si le fondu ne démarre pas, le
+  changement n'arrivait pas : la présentation restait à l'écran, bouton grisé — vu une fois sur une machine de
+  contrôle, pas reproduit ailleurs. Le changement d'écran n'attend plus le fondu : sans lui au bout de 0,4 s, il se
+  fait quand même.
+- **L'appli pour Mac ouverte sur un Pécule en ligne** (voir 1.70.0) est publiée avec cette version.
+
+Pour qui modifie le code : `guardedChange` (`src/lib/passage.ts`, avec ses essais), utilisé par `passage`
+(`src/client/passage.ts`), qui change aussi d'écran sans fondu dans un document masqué. L'essai
+`bureau/essais/enligne.mjs` touche « Passer » ou « Fermer », le bouton changeant de nom une fois la présentation vue.
+
 ## 1.70.0
+
+Non publiée : sa fabrication s'est arrêtée sur le défaut corrigé en 1.70.1, qui en reprend tout le contenu.
 
 Appli pour Mac : elle s'ouvre aussi sur un Pécule en ligne. Aucune migration, aucun réglage nouveau.
 

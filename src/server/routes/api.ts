@@ -34,7 +34,8 @@ import { applyClassification, CLASSIFY_BATCH, proposeClassification } from "../c
 import { meterCost } from "../ai.ts";
 import { assertAiBudget } from "../ai-cost.ts";
 import { generateSummary, latestSummary } from "../weekly.ts";
-import { ADMIN_NOTIF_TYPES, NOTIF_TYPES, getSubscription, notify, recentNotifications, subscribe, unsubscribe, updatePrefs, vapidKeys, type NotifPrefs } from "../notify.ts";
+import { ADMIN_NOTIF_TYPES, NOTIF_TYPES, getSubscription, notify, pendingDesktop, recentNotifications, subscribe, subscribeDesktop, unsubscribe, updatePrefs, vapidKeys, type NotifPrefs } from "../notify.ts";
+import { asDesktopDevice } from "../../lib/desktop-push.ts";
 import { deleteEnvelope, deleteGoal, envelopeCandidates, listEnvelopes, listGoals, saveEnvelope, saveGoal } from "../planning.ts";
 import { recordAlert } from "../journal.ts";
 import { agenda } from "../agenda.ts";
@@ -1382,6 +1383,23 @@ api.post("/push/unsubscribe", async (req, res) => {
 api.post("/push/test", hourly(20), async (req, res) => {
   const sent = await notify(req.user!.id, "test", null, { title: "Pécule", body: tr("Les notifications fonctionnent sur cet appareil."), url: "/reglages/notifications" });
   res.json({ sent });
+});
+/**
+ * Appli de bureau : sa fenêtre ne reçoit pas les notifications web. Elle s'inscrit comme appareil du membre, puis
+ * relève ce que le serveur garde pour elle (`appareil` : l'identifiant qu'elle s'est tiré ; `apres` : la dernière
+ * notification déjà relevée). La relève ne retire rien : l'appli qui redemande reçoit la même réponse.
+ */
+api.post("/push/desktop/subscribe", async (req, res) => {
+  const device = asDesktopDevice((req.body as { appareil?: unknown } | undefined)?.appareil);
+  if (!device) return res.status(400).json({ error: tr("Cet ordinateur ne s'est pas présenté : relance l'appli, puis réessaie.") });
+  if (req.user!.demo) return res.status(400).json({ error: tr("Quitte le mode démo pour activer les notifications.") });
+  res.json({ ok: true, subscription: await subscribeDesktop(req.user!.id, device, tr("Cet ordinateur (appli Pécule)")) });
+});
+api.get("/push/desktop", async (req, res) => {
+  const q = z.object({ appareil: z.string().max(64), apres: z.coerce.number().int().min(0).optional() }).parse(req.query);
+  const device = asDesktopDevice(q.appareil);
+  const pending = device && !req.user!.demo ? await pendingDesktop(req.user!.id, device, q.apres ?? null) : null;
+  res.json(pending ?? { notifications: [], last: null });
 });
 api.get("/push/recent", async (req, res) => {
   res.json({ notifications: await recentNotifications(req.user!.id) });

@@ -67,6 +67,13 @@ async function until(test, ms, what) {
 }
 
 // ---------- La coque ----------
+// La fenêtre de la recette garde ses données dans un magasin à elle, d'un lancement à l'autre (la session doit
+// survivre à un redémarrage). D'une recette à l'autre, il repart de zéro : WebKit y tient aussi ses statistiques de
+// prévention du pistage, et, à force de recettes sans personne devant l'écran — redirections d'une fausse banque,
+// aucun geste humain —, il finit par y voir un pisteur et efface ce que la page garde (localStorage) en pleine recette.
+const RECETTE_STORE = "70656375-6c65-2d72-6563-657474652d31"; // « pecule-recette-1 », l'identifiant donné par la coque
+for (const owner of ["pecule", "org.pecule.bureau"]) rmSync(path.join(os.homedir(), "Library", "WebKit", owner, "WebsiteDataStore", RECETTE_STORE), { recursive: true, force: true });
+
 let shell = null;
 /** Lance la coque ; `env` : ce qui change pour ce lancement (un MySQL introuvable, par exemple). */
 async function launch(env = {}) {
@@ -382,7 +389,8 @@ try {
     // Le logo : celui d'une fête, choisi à l'écran.
     check(await js(`(() => { const b = [...document.querySelectorAll("button")].filter((x) => x.innerText.trim() === "Noël").at(-1); if (!b) return false; b.click(); return true; })()`), "« Icône dans le Dock » propose le coffre de Noël");
     const posed = await until(async () => (await journal("icone")).find((x) => x.icone === "noel"), 15_000, "le logo choisi n'arrive pas au Dock");
-    check(posed.ok === true && (await state()).icone === "noel", "un logo choisi à l'écran passe dans le Dock", JSON.stringify(posed));
+    const dock = await state();
+    check(posed.ok === true && dock.icone === "noel", "un logo choisi à l'écran passe dans le Dock", JSON.stringify({ posed, icone: dock.icone, journal: dock.journal.filter((x) => "icone" in x), lien: await js(`(document.querySelector('link[rel="apple-touch-icon"]') || {}).href`), garde: await js(`Object.entries(localStorage).filter(([k]) => /logo|icone|home/.test(k)).map(([k, v]) => k + "=" + v).join(",")`) }));
     check((await text()).includes("Icône dans le Dock"), "le réglage parle du Dock");
     await capture("icone-dock");
     // L'image que l'appli donne au Dock : le logo, avec la marge et l'arrondi d'une icône de Mac.
@@ -415,7 +423,73 @@ try {
     await waitApp();
   });
 
-  // ---------- 9. Fermer la fenêtre ne quitte pas ; quitter arrête tout ; la session revient ----------
+  // ---------- 9. Notifications de cet ordinateur ----------
+  await scenario("notifications", async () => {
+    // En recette, la coque n'affiche rien et ne pose pas la question du système : elle note ce qu'elle aurait montré,
+    // et « le Mac » répond ce que la recette a réglé.
+    await ask({ notifications: "a-demander" });
+    await js(`(location.assign(${JSON.stringify(`${origin}/reglages/notifications`)}), 1)`);
+    await waitPath((p) => p === "/reglages/notifications", "les réglages des notifications ne s'ouvrent pas");
+    await waitText("Activer sur cet ordinateur");
+    const told = await js("({ etat: document.documentElement.dataset.peculeNotifications, appareil: document.documentElement.dataset.peculeAppareil })");
+    check(told.etat === "a-demander" && /^[0-9a-f]{32}$/.test(told.appareil ?? ""), "la fenêtre dit à la page où en sont les notifications, et sous quel identifiant elle s'inscrit", JSON.stringify(told));
+    check(JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8")).appareil === told.appareil, "cet identifiant est gardé dans le dossier des données");
+    const shown = await text();
+    check(shown.includes("tant que Pécule est ouvert") && !shown.includes("pas encore de notifications"), "l'écran dit quand les notifications arrivent", shown.replace(/\n+/g, " | ").slice(-400));
+    await capture("notifications");
+    // « Activer » : la question du système (ici : accordée), puis l'appli devient un appareil du membre.
+    await ask({ dialogues: true });
+    check(await click("Activer sur cet ordinateur"), "« Activer sur cet ordinateur » se touche");
+    await waitText("Désactiver sur cet ordinateur");
+    check((await journal("notifications")).some((x) => x.notifications === "demande" && x.etat === "accordees"), "la question est posée par la fenêtre, pas par la page");
+    const devices = await jsAsync(`return (await fetch("/api/push/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: "pecule-bureau://" + document.documentElement.dataset.peculeAppareil }) })).json()`);
+    check(devices.subscription?.device === "Cet ordinateur (appli Pécule)", "l'appli est inscrite comme un appareil du membre", JSON.stringify(devices).slice(0, 200));
+    // « Essai » : le serveur garde la notification, l'appli la relève aussitôt.
+    const before = (await journal("notification")).length;
+    check(await click("Essai"), "« Essai » se touche");
+    const first = await until(async () => (await journal("notification"))[before], 20_000, "l'appli ne relève pas la notification d'essai");
+    check(first.notification.titre === "Pécule" && first.notification.vers === "/reglages/notifications", "la notification d'essai arrive à l'appli", JSON.stringify(first));
+    // Relevée une fois : une nouvelle relève ne la remontre pas, ni un redémarrage (le numéro est gardé).
+    await ask({ relever: true });
+    await sleep(1500);
+    check((await journal("notification")).length === before + 1, "une notification n'est montrée qu'une fois");
+    check(JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8")).notifications_vues === 1, "l'appli retient la dernière notification relevée");
+    // Le clic sur une notification : la fenêtre revient, sur l'écran dont elle parle — et nulle part ailleurs.
+    await ask({ fermer: true });
+    await ask({ "notification-ouverte": "/echeancier" });
+    await waitPath((p) => p === "/echeancier", "le clic sur une notification n'ouvre pas son écran");
+    check((await windowOf("main")).visible === true, "le clic sur une notification rouvre la fenêtre sur son écran");
+    await ask({ "notification-ouverte": "https://exemple.invalid/ailleurs" });
+    await sleep(500);
+    check((await mainPath()) === "/echeancier" && (await windowOf("main")).url.startsWith(origin), "une notification ne mène jamais hors de Pécule");
+    // Un autre type d'alerte coupé sur cet ordinateur seulement : c'est un appareil comme un autre.
+    await js(`(location.assign(${JSON.stringify(`${origin}/reglages/notifications`)}), 1)`);
+    await waitText("Désactiver sur cet ordinateur");
+    // Notifications refusées dans les réglages du Mac : l'écran y mène.
+    await ask({ notifications: "refusees" });
+    await js(`(location.reload(), 1)`);
+    await waitText("Ouvrir les réglages de l'ordinateur");
+    check(await click("Ouvrir les réglages de l'ordinateur"), "refusées sur le Mac : l'écran propose d'ouvrir ses réglages");
+    await until(async () => (await journal("notifications")).some((x) => x.notifications === "reglages"), 5_000, "les réglages du Mac ne sont pas demandés");
+    const silent = (await journal("notification")).length;
+    await jsAsync(`return (await fetch("/api/push/test", { method: "POST" })).status`);
+    await ask({ relever: true });
+    await sleep(1500);
+    check((await journal("notification")).length === silent, "sans autorisation, l'appli ne relève rien");
+    // Rétablies : ce qui attendait arrive, puis « Désactiver » retire l'appareil.
+    await ask({ notifications: "accordees" });
+    await ask({ relever: true });
+    await until(async () => (await journal("notification")).length === silent + 1, 20_000, "ce qui attendait n'arrive pas une fois l'autorisation rétablie");
+    check(true, "l'autorisation rétablie, ce qui attendait arrive");
+    await js(`(location.reload(), 1)`);
+    await waitText("Désactiver sur cet ordinateur");
+    await click("Désactiver sur cet ordinateur");
+    await waitText("Activer sur cet ordinateur");
+    const gone = await jsAsync(`return (await fetch("/api/push/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: "pecule-bureau://" + document.documentElement.dataset.peculeAppareil }) })).json()`);
+    check(gone.subscription === null, "« Désactiver sur cet ordinateur » retire l'appareil");
+  });
+
+  // ---------- 10. Fermer la fenêtre ne quitte pas ; quitter arrête tout ; la session revient ----------
   await scenario("fermeture et retour", async () => {
     await ask({ fermer: true });
     await sleep(600);
@@ -435,7 +509,7 @@ try {
     await quit();
   });
 
-  // ---------- 10. Un démarrage qui échoue se dit à l'écran ----------
+  // ---------- 11. Un démarrage qui échoue se dit à l'écran ----------
   await scenario("échec au démarrage", async () => {
     if (bundled) return void console.log("  (sauté : l'appli livrée porte son MySQL)");
     await launch({ PECULE_COQUE_MYSQL: path.join(work, "pas-de-mysql") });

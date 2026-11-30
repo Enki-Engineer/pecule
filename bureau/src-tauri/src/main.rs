@@ -10,6 +10,7 @@
 
 mod apparence;
 mod dialogues;
+mod notifications;
 mod recette;
 
 use std::collections::HashMap;
@@ -242,6 +243,7 @@ fn evenement_superviseur(app: &AppHandle, e: Value) {
                 *coque.zoom.lock().unwrap() = apparence::zoom_garde(Path::new(d));
             }
             appliquer_zoom(app);
+            relever_les_notifications(app);
             // Première ouverture : le lien porte le code d'installation, il n'y a qu'un prénom à donner.
             let ouvrir = e["ouvrir"].as_str().and_then(|u| Url::parse(u).ok()).unwrap_or(origine);
             if let Some(principale) = fenetre(app, PRINCIPALE) {
@@ -391,10 +393,34 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                 });
             } else if sur_pecule {
                 // Ce que l'écran de Pécule demande à sa fenêtre : la taille de l'affichage (en pour cent), le logo du Dock,
-                // la mise à jour de l'appli.
+                // la mise à jour de l'appli, les notifications de cet ordinateur.
                 let niveau = demande("niveau").and_then(|n| n.parse::<f64>().ok());
                 let logo = demande("id").and_then(|i| apparence::identifiant_de_logo(&i));
+                let geste = demande("geste").unwrap_or_default();
+                let donnees = demande("d").unwrap_or_default();
                 plus_tard(move || match (quoi.as_str(), niveau, logo) {
+                    // « Activer sur cet ordinateur » : la question du système, puis la page apprend la réponse.
+                    ("notifications", _, _) if geste == "demander" => {
+                        let pour_page = app.clone();
+                        notifications::demander(&app, move |_| {
+                            if let Some(fenetre) = pour_page.get_webview_window(PRINCIPALE) {
+                                notifications::dire_a(&pour_page, &fenetre);
+                            }
+                        });
+                    }
+                    // La page rend ce que le serveur gardait pour cet ordinateur.
+                    ("notifications", _, _) if geste == "recues" => notifications::recues(&app, &donnees),
+                    // Une notification vient d'être demandée à l'écran (« Envoyer un essai ») : sans attendre la minute.
+                    ("notifications", _, _) if geste == "relever" => notifications::relever(&app),
+                    // L'appli vient d'être inscrite comme appareil du membre : sa file est neuve, elle la relève du début.
+                    ("notifications", _, _) if geste == "inscrit" => {
+                        if let Some(dossier) = app.state::<Coque>().dossier.lock().unwrap().clone() {
+                            apparence::garder_vues(&dossier, 0);
+                        }
+                        notifications::relever(&app);
+                    }
+                    // Notifications refusées : c'est dans les réglages du Mac qu'elles se rétablissent.
+                    ("notifications", _, _) if geste == "reglages" => notifications::ouvrir_reglages(&app),
                     ("zoom", Some(n), _) => regler_zoom(&app, n / 100.0),
                     ("icone", _, Some(l)) => apparence::poser_icone(&app, l),
                     // « Mettre à jour », dans les réglages : l'écran a montré la version et ses notes, le geste vaut accord.
@@ -577,6 +603,9 @@ fn page_chargee(app: &AppHandle, window: &WebviewWindow, url: &Url) {
         let zoom = *coque.zoom.lock().unwrap();
         let _ = window.set_zoom(zoom);
         let _ = window.eval(apparence::dire_zoom(zoom));
+        // Les notifications de cet ordinateur : où en est leur autorisation, et ce qui attend peut-être déjà.
+        notifications::dire_a(app, window);
+        notifications::relever(app);
         // Le logo que la page annonce pour l'écran d'accueil est celui que la personne a choisi : c'est celui du Dock.
         let pour_icone = app.clone();
         let _ = window.eval_with_callback("(document.querySelector('link[rel=\"apple-touch-icon\"]') || {}).href || ''", move |lien| {
@@ -586,6 +615,24 @@ fn page_chargee(app: &AppHandle, window: &WebviewWindow, url: &Url) {
             }
         });
     }
+}
+
+// ---------- Notifications ----------
+
+/// Toutes les minutes, tant que l'appli tourne, elle demande au serveur ce qui attend cet ordinateur.
+fn relever_les_notifications(app: &AppHandle) {
+    static LANCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if LANCE.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(60));
+        if app.state::<Coque>().quitte.load(Ordering::SeqCst) {
+            continue;
+        }
+        notifications::relever(&app);
+    });
 }
 
 // ---------- Taille de l'affichage ----------
@@ -941,6 +988,7 @@ fn main() {
             });
             let app = app.handle().clone();
             dialogues::preparer(&app);
+            notifications::preparer(&app);
             app.set_menu(menu(&app)?)?;
             creer_fenetre(&app)?;
             if let Some(socket) = &pour_recette {

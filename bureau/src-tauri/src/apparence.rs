@@ -39,18 +39,53 @@ const LOGO_MAX: u64 = 4 * 1024 * 1024;
 /// Le logo d'origine de Pécule : c'est l'icône de l'appli elle-même, que le Dock sait déjà montrer.
 const LOGO_D_ORIGINE: &str = "sable";
 
+/// Ce que la fenêtre retient d'une ouverture à l'autre (`fenetre.json`, dans le dossier des données).
+fn retenu(dossier: &Path) -> serde_json::Map<String, Value> {
+    std::fs::read_to_string(dossier.join(FICHIER)).ok().and_then(|texte| serde_json::from_str::<Value>(&texte).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+}
+
+fn retenir(dossier: &Path, cle: &str, valeur: Value) {
+    let mut tout = retenu(dossier);
+    tout.insert(cle.to_string(), valeur);
+    let _ = std::fs::write(dossier.join(FICHIER), format!("{}\n", Value::Object(tout)));
+}
+
 /// La taille de l'affichage gardée dans le dossier des données ; 1 (taille réelle) s'il n'y en a pas.
 pub fn zoom_garde(dossier: &Path) -> f64 {
-    std::fs::read_to_string(dossier.join(FICHIER))
-        .ok()
-        .and_then(|texte| serde_json::from_str::<Value>(&texte).ok())
-        .and_then(|v| v["zoom"].as_f64())
-        .filter(|z| (ZOOM_MIN..=ZOOM_MAX).contains(z))
-        .unwrap_or(1.0)
+    retenu(dossier).get("zoom").and_then(Value::as_f64).filter(|z| (ZOOM_MIN..=ZOOM_MAX).contains(z)).unwrap_or(1.0)
 }
 
 pub fn garder_zoom(dossier: &Path, zoom: f64) {
-    let _ = std::fs::write(dossier.join(FICHIER), format!("{}\n", json!({ "zoom": zoom })));
+    retenir(dossier, "zoom", json!(zoom));
+}
+
+/// L'identifiant de cet ordinateur pour les notifications : tiré une fois, gardé avec le reste. Il ne donne aucun
+/// droit — le serveur ne rend les notifications qu'au membre connecté — : il distingue cette appli d'une autre.
+pub fn appareil(dossier: &Path) -> String {
+    if let Some(garde) = retenu(dossier).get("appareil").and_then(Value::as_str).filter(|a| a.len() == 32 && a.chars().all(|c| c.is_ascii_hexdigit())) {
+        return garde.to_string();
+    }
+    let mut octets = [0u8; 16];
+    let tire = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut octets)).is_ok();
+    if !tire {
+        // Sans source d'aléa : l'heure et le processus suffisent à distinguer deux applis.
+        let graine = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()) ^ u128::from(std::process::id());
+        octets = graine.to_le_bytes();
+    }
+    let identifiant: String = octets.iter().map(|o| format!("{o:02x}")).collect();
+    retenir(dossier, "appareil", json!(identifiant));
+    identifiant
+}
+
+/// Le numéro de la dernière notification que l'appli a relevée ; rien tant qu'elle n'a jamais relevé.
+pub fn vues(dossier: &Path) -> Option<u64> {
+    retenu(dossier).get("notifications_vues").and_then(Value::as_u64)
+}
+
+pub fn garder_vues(dossier: &Path, dernier: u64) {
+    if vues(dossier) != Some(dernier) {
+        retenir(dossier, "notifications_vues", json!(dernier));
+    }
 }
 
 /// Un identifiant de logo, tel que Pécule les nomme (« sable », « 14-juillet ») : rien d'autre n'entre dans une adresse.
@@ -65,16 +100,19 @@ pub fn logo_de_la_page(lien: &str) -> Option<String> {
     lien.contains("/icons/coffre/").then(|| identifiant_de_logo(nom)).flatten()
 }
 
-/// Lit une image de Pécule sur son serveur, qui est sur la machine : une requête, sa réponse, rien de plus.
-fn lire_image(origine: &Url, chemin: &str) -> Option<Vec<u8>> {
+/// Lit un fichier que Pécule sert à tous sur son serveur, qui est sur la machine : une requête, sa réponse, rien de
+/// plus. Au-delà de `max`, ce n'est pas la réponse attendue.
+fn lire_local(origine: &Url, chemin: &str, max: u64) -> Option<Vec<u8>> {
+    if origine.scheme() != "http" {
+        return None;
+    }
     let (hote, port) = (origine.host_str()?, origine.port()?);
     let mut flux = TcpStream::connect((hote, port)).ok()?;
-    flux.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
-    write!(flux, "GET {chemin} HTTP/1.0\r\nHost: {hote}:{port}\r\nConnection: close\r\n\r\n").ok()?;
-    // Un logo pèse quelques dizaines de kilo-octets : au-delà de la borne, ce n'en est pas un.
+    flux.set_read_timeout(Some(Duration::from_secs(8))).ok()?;
+    write!(flux, "GET {chemin} HTTP/1.0\r\nHost: {hote}:{port}\r\nAccept: */*\r\nConnection: close\r\n\r\n").ok()?;
     let mut reponse = Vec::new();
-    flux.take(LOGO_MAX).read_to_end(&mut reponse).ok()?;
-    if reponse.len() as u64 >= LOGO_MAX {
+    flux.take(max).read_to_end(&mut reponse).ok()?;
+    if reponse.len() as u64 >= max {
         return None;
     }
     let fin = reponse.windows(4).position(|w| w == b"\r\n\r\n")?;
@@ -102,7 +140,8 @@ pub fn poser_icone(app: &AppHandle, logo: String) {
     }
     let Some(origine) = coque.origine() else { return };
     std::thread::spawn(move || {
-        let image = lire_image(&origine, &format!("/icons/coffre/{logo}-512.png"));
+        // Un logo pèse quelques dizaines de kilo-octets : au-delà de la borne, ce n'en est pas un.
+        let image = lire_local(&origine, &format!("/icons/coffre/{logo}-512.png"), LOGO_MAX);
         let trouvee = image.is_some();
         if let Some(octets) = image {
             let _ = app.run_on_main_thread(move || dessiner(Some(&octets)));
@@ -184,6 +223,12 @@ mod tests {
         assert_eq!(zoom_garde(&dossier), 0.75);
         std::fs::write(dossier.join(FICHIER), "{\"zoom\": 12}").unwrap();
         assert_eq!(zoom_garde(&dossier), 1.0);
+        // L'identifiant de l'ordinateur se tire une fois, et la taille choisie ensuite ne l'efface pas.
+        let identifiant = appareil(&dossier);
+        assert_eq!(identifiant.len(), 32);
+        garder_zoom(&dossier, 0.9);
+        assert_eq!(appareil(&dossier), identifiant);
+        assert_eq!(zoom_garde(&dossier), 0.9);
         std::fs::remove_dir_all(&dossier).unwrap();
     }
 }

@@ -406,14 +406,22 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   (`bankReturnOrigin`), que personne ne sert —, qu'elle rend au serveur local en http. Ses mots viennent des
   dictionnaires de l'appli (`src/lib/desktop-texts.ts` → `textes.json`, un test compare). Fermer la fenêtre la
   cache ; quitter arrête le superviseur, qui s'arrêterait de toute façon en voyant son entrée se fermer.
-  Trois choses sont à elle seule, que l'écran lui demande sans API : la page part vers une adresse de la coque
+  Quatre choses sont à elle seule, que l'écran lui demande sans API : la page part vers une adresse de la coque
   (`shellAction`, `src/client/desktop.ts` : `pecule-action://zoom?niveau=75`, `pecule-action://icone?id=noel`,
-  `pecule-action://maj` pour le bouton « Mettre à jour » des réglages), que la coque n'ouvre pas et n'écoute que
-  venue d'une page de Pécule. La taille de l'affichage est gardée dans le
+  `pecule-action://maj` pour le bouton « Mettre à jour » des réglages, `pecule-action://notifications?geste=…`),
+  que la coque n'ouvre pas et n'écoute que venue d'une page de Pécule. La taille de l'affichage est gardée dans le
   dossier des données (`fenetre.json`), reposée à chaque ouverture, et écrite sur la page (`data-pecule-zoom`) pour
   que les réglages la montrent ; le logo choisi est lu sur le serveur local et posé dans le Dock, avec la marge et
   l'arrondi d'une icône de Mac, le temps que l'appli est ouverte (`bureau/src-tauri/src/apparence.rs`). Le serveur
   dit à l'écran que la fenêtre est là (`shell`, dans `/auth/me`).
+  Les notifications : la fenêtre embarquée ne reçoit pas les notifications web. L'appli s'inscrit comme un appareil
+  du membre, sous une adresse à elle (`pecule-bureau://<identifiant>`, `src/lib/desktop-push.ts`) ; le serveur ne lui
+  envoie rien et garde pour elle une courte file (`notify`, `pendingDesktop`, `src/server/notify.ts`). Toutes les
+  minutes, tant qu'elle tourne, la coque fait demander cette file par la page elle-même (`GET /api/push/desktop`,
+  donc avec la session du membre connecté), qui lui rend la réponse ; elle n'en retient que des textes et un chemin
+  de Pécule, ne montre chaque notification qu'une fois (numéro gardé dans `fenetre.json`) et l'affiche par le centre
+  de notifications du système (`bureau/src-tauri/src/notifications.rs`). L'autorisation se demande à l'écran, et la
+  coque écrit sur la page où elle en est (`data-pecule-notifications`).
 - **Le serveur** sait qu'il tourne là (`PECULE_BUREAU`, `installKind() === "bureau"`) : aucune commande à montrer,
   des mots à lui (`desktop`, dans `/auth/me` et `/auth/access`), la règle « clé d'accès exigée » ignorée, les
   lectures de `/api/auth` hors du compteur d'essais (tout arrive de la même adresse).

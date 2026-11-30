@@ -3,6 +3,29 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.68.0
+
+Appli pour Mac : les notifications arrivent. Aucune migration, aucun réglage nouveau ; rien ne change pour un Pécule
+installé sur un serveur.
+
+- **Notifications sur cet ordinateur.** Réglages → Notifications et appareil → « Activer sur cet ordinateur » : le
+  Mac demande une fois son accord, puis les alertes de Pécule (opérations à classer, prélèvement nouveau ou
+  inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, résumé de la semaine) s'affichent par
+  son centre de notifications. Un clic ouvre l'écran concerné. Les types d'alerte se choisissent comme sur un
+  téléphone, et « Essai » en envoie une tout de suite.
+- **Tant que l'appli tourne.** Elles arrivent fenêtre fermée comprise — l'appli reste dans le Dock. Une fois
+  l'appli quittée, plus rien n'arrive : réveiller une appli fermée passe par le service de notifications d'Apple,
+  réservé aux applis de son programme payant.
+- **Refusées ?** Une question du Mac restée sans réponse vaut un refus : l'écran le dit et ouvre les réglages du
+  Mac, où elles se rétablissent.
+
+Pour qui modifie le code : la fenêtre embarquée ne reçoit pas les notifications web. L'appli s'inscrit comme un
+appareil du membre, sous une adresse à elle (`pecule-bureau://…`, `src/lib/desktop-push.ts`) ; le serveur garde pour
+elle une courte file (`src/server/notify.ts`, routes `POST /api/push/desktop/subscribe` et `GET /api/push/desktop`),
+que la coque fait relever chaque minute par la page elle-même, puis affiche par le centre de notifications du système
+(`bureau/src-tauri/src/notifications.rs`). La recette de la fenêtre repart désormais d'un magasin de données neuf :
+à force de recettes sans personne devant l'écran, WebKit y voyait un pisteur et effaçait ce que la page garde.
+
 ## 1.67.3
 
 Entretien : douze paquets et l'image de base de Docker sont mis à jour. Rien ne change à l'usage. Aucune migration,

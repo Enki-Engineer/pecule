@@ -50,6 +50,18 @@ Fermer la fenêtre ne quitte pas l'appli : elle reste dans le Dock et continue d
 même endroit, « Icône dans le Dock » : elle change aussitôt et reste tant que Pécule est ouvert ; une fois l'appli
 quittée, le Dock montre de nouveau le coffre d'origine (macOS ne laisse pas une appli changer son icône au repos).
 
+## Notifications
+
+Réglages → Notifications et appareil → « Activer sur cet ordinateur ». macOS demande une fois son accord (« Pécule
+souhaite vous envoyer des notifications ») ; ensuite les alertes de Pécule — opérations à classer, prélèvement
+inhabituel, solde bas, échéances… — arrivent par le centre de notifications du Mac, et un clic ouvre l'écran
+concerné. Les types d'alerte se choisissent au même endroit, comme sur un téléphone.
+
+Elles arrivent **tant que l'appli tourne**, fenêtre fermée comprise (elle reste dans le Dock). Une fois l'appli
+quittée, plus rien n'arrive : réveiller une appli fermée passe par le service de notifications d'Apple, réservé aux
+applis de son programme payant. Une demande restée sans réponse vaut un refus pour macOS : les notifications se
+rétablissent dans Réglages Système → Notifications → Pécule.
+
 ## Relier sa banque
 
 Comme sur un serveur, par Enable Banking ([le guide](../connecteurs/enable-banking.md)), avec une différence :
@@ -96,7 +108,7 @@ signature, se remplace et se rouvre ; avant de modifier la base, Pécule en gard
 | `~/Library/Application Support/Pecule/base` | la base MySQL |
 | `…/Pecule/reglages/pecule.env` | les secrets de l'installation, tirés à la première ouverture — à ne jamais publier |
 | `…/Pecule/sauvegardes` | les sauvegardes écrites par Pécule |
-| `…/Pecule/journaux` | ce que disent l'appli, le serveur et la base, chaque ligne à son heure (menu Aide → « Ouvrir les journaux ») |
+| `…/Pecule/journaux` | ce que disent l'appli, le serveur et la base, chaque ligne à son heure (menu Aide → « Ouvrir les journaux ») ; `coque.log` : ce que le Mac a répondu pour les notifications |
 | `…/Pecule/fenetre.json` | la taille de l'affichage choisie |
 
 Rien ne sort de la machine : Pécule n'écoute que sur `127.0.0.1`, et sa base n'a aucun port. Un assistant installé

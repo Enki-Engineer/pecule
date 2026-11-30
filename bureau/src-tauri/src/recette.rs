@@ -116,6 +116,25 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         };
     }
 
+    // { "notifications": "accordees" } : ce que le Mac répond pour les notifications (« a-demander », « refusees »).
+    if let Some(mot) = demande["notifications"].as_str() {
+        let Some(etat) = crate::notifications::Etat::de(mot) else { return json!({ "erreur": "état inconnu" }) };
+        crate::notifications::ETAT_RECETTE.store(etat.pour_recette(), std::sync::atomic::Ordering::SeqCst);
+        return json!({ "ok": true });
+    }
+
+    // { "notification-ouverte": "/chemin" } : le clic sur une notification qui mène à cet écran.
+    if let Some(vers) = demande["notification-ouverte"].as_str() {
+        crate::notifications::ouvrir(vers);
+        return json!({ "ok": true });
+    }
+
+    // { "relever": true } : la relève des notifications, sans attendre la minute.
+    if demande["relever"] == json!(true) {
+        crate::notifications::relever(app);
+        return json!({ "ok": true });
+    }
+
     // { "dialogues": false } : la réponse rendue aux prochaines questions (`confirm` d'une page, question de la coque).
     if let Some(reponse) = demande["dialogues"].as_bool() {
         crate::dialogues::REPONSE_RECETTE.store(reponse, std::sync::atomic::Ordering::SeqCst);

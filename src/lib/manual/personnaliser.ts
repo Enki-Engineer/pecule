@@ -220,10 +220,11 @@ export const personnaliser: ManualTheme = {
           ],
         },
         { warning: tk("Tes données ne sont que sur ce Mac : active les sauvegardes dans [[Réglages]] → [[Compte et sécurité]], et la copie hors de l'ordinateur si tu le peux — c'est la seule qui protège de la perte du Mac.") },
-        { note: tk("L'appli pour Mac n'envoie pas de notifications et ne s'ouvre pas depuis un téléphone : pour cela, il faut un Pécule installé sur un serveur. Une sauvegarde complète se restaure de l'un à l'autre.") },
+        tk("Les notifications s'activent dans [[Réglages]] → [[Notifications et appareil]], [[Activer sur cet ordinateur]] : le Mac demande une fois son accord, puis les alertes arrivent par son centre de notifications, avec les mêmes choix que sur un téléphone. Elles arrivent tant que Pécule est ouvert, fenêtre fermée comprise ; une fois l'appli quittée, plus rien n'arrive. Si elles ont été refusées, elles se rétablissent dans les réglages du Mac, à la rubrique Notifications."),
+        { note: tk("L'appli pour Mac ne s'ouvre pas depuis un téléphone : pour cela, il faut un Pécule installé sur un serveur. Une sauvegarde complète se restaure de l'un à l'autre.") },
       ],
       links: [{ to: "/reglages/compte", label: ["Réglages", "Compte et sécurité"] }],
-      words: tk("mac macos bureau desktop ordinateur appli de bureau application dock quitter fenêtre mise à jour de l'appli zoom zoomer dézoomer taille de l'affichage plus petit plus grand"),
+      words: tk("mac macos bureau desktop ordinateur appli de bureau application dock quitter fenêtre mise à jour de l'appli zoom zoomer dézoomer taille de l'affichage plus petit plus grand notifications alertes centre de notifications"),
     },
   ],
 };

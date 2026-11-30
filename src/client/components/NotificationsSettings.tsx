@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Bell, BellOff, Send } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../api.ts";
-import { useDesktop } from "../desktop.ts";
+import { SHELL_NOTIFICATIONS_EVENT, shellAction, shellNotificationsNow, useDesktop, useShell, useShellNotifications } from "../desktop.ts";
+import { desktopEndpoint } from "../../lib/desktop-push.ts";
 import { Card } from "./ui.tsx";
 import { dateFr } from "../format.ts";
 import { t } from "../../lib/i18n.ts";
@@ -32,10 +33,69 @@ export function NotificationsSettings() {
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [busy, setBusy] = useState(false);
   const desktop = useDesktop();
+  // Dans la fenêtre de l'appli de bureau, pas de notifications web : c'est l'appli qui les affiche, par le centre de
+  // notifications de l'ordinateur, et qui s'inscrit comme appareil sous une adresse à elle.
+  const shell = useShell();
+  const mac = useShellNotifications();
+
+  // L'appli de bureau est-elle déjà un appareil du membre ?
+  useEffect(() => {
+    if (!shell || !mac.device) return;
+    const mine = desktopEndpoint(mac.device);
+    api<{ subscription: { prefs: Prefs } | null }>("/push/status", { method: "POST", json: { endpoint: mine } })
+      .then((r) => {
+        setEndpoint(r.subscription ? mine : null);
+        setPrefs(r.subscription?.prefs ?? null);
+      })
+      .catch(() => {});
+  }, [shell, mac.device]);
+
+  /** Attend ce que l'ordinateur répond à la question posée par la fenêtre. */
+  const answered = () =>
+    new Promise<void>((resolve) => {
+      const done = () => {
+        window.removeEventListener(SHELL_NOTIFICATIONS_EVENT, done);
+        resolve();
+      };
+      window.addEventListener(SHELL_NOTIFICATIONS_EVENT, done);
+      // La question peut rester sans réponse : l'écran ne reste pas en attente.
+      window.setTimeout(done, 120_000);
+    });
+
+  async function enableOnComputer() {
+    if (!mac.device) return;
+    setBusy(true);
+    try {
+      if (mac.state !== "accordees") {
+        const reply = answered();
+        shellAction("notifications", { geste: "demander" });
+        await reply;
+      }
+      if (shellNotificationsNow().state !== "accordees") return;
+      const r = await api<{ subscription: { prefs: Prefs } }>("/push/desktop/subscribe", { method: "POST", json: { appareil: mac.device } });
+      setEndpoint(desktopEndpoint(mac.device));
+      setPrefs(r.subscription.prefs);
+      // L'appli repart du début de sa file, qui est neuve.
+      shellAction("notifications", { geste: "inscrit" });
+      toast.success(t("Notifications activées sur cet ordinateur"));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("Activation impossible"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disableOnComputer() {
+    if (!endpoint) return;
+    await api("/push/unsubscribe", { method: "POST", json: { endpoint } });
+    setEndpoint(null);
+    setPrefs(null);
+    toast.success(t("Notifications désactivées sur cet ordinateur"));
+  }
 
   // Abonnement déjà présent sur cet appareil ?
   useEffect(() => {
-    if (!supported()) return;
+    if (shell || !supported()) return;
     navigator.serviceWorker.ready
       .then((reg) => reg.pushManager.getSubscription())
       .then(async (sub) => {
@@ -85,9 +145,10 @@ export function NotificationsSettings() {
     if (endpoint) await api("/push/prefs", { method: "PATCH", json: { endpoint, prefs: next } }).catch(() => toast.error(t("Réglage non enregistré")));
   }
 
-  // La fenêtre de l'appli de bureau a de quoi s'abonner, mais aucun service ne lui porte les notifications.
-  if (desktop) return <Card className="p-4 text-sm text-muted">{t("L'appli de bureau n'envoie pas encore de notifications.")}</Card>;
-  if (!supported())
+  // L'appli de bureau ouverte dans un navigateur, hors de sa fenêtre : c'est la fenêtre qui affiche les notifications.
+  if (desktop && !shell) return <Card className="p-4 text-sm text-muted">{t("Les notifications de cet ordinateur s'activent dans la fenêtre de l'appli.")}</Card>;
+  if (shell && (mac.state === "indisponibles" || !mac.device)) return <Card className="p-4 text-sm text-muted">{t("Cet ordinateur ne laisse pas l'appli afficher de notifications.")}</Card>;
+  if (!shell && !supported())
     return (
       <Card className="p-4 text-sm text-muted">
         {isIos() && !standalone()
@@ -98,13 +159,29 @@ export function NotificationsSettings() {
 
   return (
     <Card className="divide-y divide-line">
-      {!endpoint ? (
+      {shell && mac.state === "refusees" ? (
+        <div className="space-y-3 px-4 py-3" data-notifications="refusees">
+          <p className="text-sm text-muted">
+            {t("Les notifications de Pécule sont coupées dans les réglages de cet ordinateur — une question du système restée sans réponse y vaut un refus. Rétablis-les dans Réglages Système → Notifications → Pécule, puis reviens ici.")}
+          </p>
+          <button type="button" onClick={() => shellAction("notifications", { geste: "reglages" })} className="press flex items-center gap-2 rounded-lg bg-card px-4 py-2.5 text-[14px] font-semibold ring-1 ring-line">
+            <Bell size={16} /> {t("Ouvrir les réglages de l'ordinateur")}
+          </button>
+        </div>
+      ) : !endpoint ? (
         <div className="space-y-3 px-4 py-3">
           <p className="text-sm text-muted">
-            {t("Reçois sur cet appareil les alertes utiles : opérations à classer, prélèvement nouveau ou inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, et le résumé de la semaine.")}
+            {shell
+              ? t("Reçois sur cet ordinateur les alertes utiles : opérations à classer, prélèvement nouveau ou inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, et le résumé de la semaine. Elles arrivent tant que Pécule est ouvert, fenêtre fermée comprise ; une fois l'appli quittée, plus rien n'arrive.")
+              : t("Reçois sur cet appareil les alertes utiles : opérations à classer, prélèvement nouveau ou inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, et le résumé de la semaine.")}
           </p>
-          <button type="button" disabled={busy || !key.data} onClick={enable} className="press flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-[14px] font-semibold text-white disabled:opacity-50">
-            <Bell size={16} /> {t("Activer sur cet appareil")}
+          <button
+            type="button"
+            disabled={busy || !key.data}
+            onClick={shell ? enableOnComputer : enable}
+            className="press flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-[14px] font-semibold text-white disabled:opacity-50"
+          >
+            <Bell size={16} /> {shell ? t("Activer sur cet ordinateur") : t("Activer sur cet appareil")}
           </button>
         </div>
       ) : (
@@ -118,13 +195,19 @@ export function NotificationsSettings() {
           <div className="flex flex-wrap gap-2 px-4 py-3">
             <button
               type="button"
-              onClick={() => api<{ sent: number }>("/push/test", { method: "POST" }).then((r) => toast.success(r.sent ? t("Notification d'essai envoyée") : t("Aucun appareil n'a reçu l'essai")))}
+              onClick={() =>
+                api<{ sent: number }>("/push/test", { method: "POST" }).then((r) => {
+                  toast.success(r.sent ? t("Notification d'essai envoyée") : t("Aucun appareil n'a reçu l'essai"));
+                  // L'appli relève d'elle-même toutes les minutes : pour un essai, elle n'attend pas.
+                  if (shell) shellAction("notifications", { geste: "relever" });
+                })
+              }
               className="press flex items-center gap-1.5 rounded-lg bg-card px-3 py-2 text-[13px] font-semibold ring-1 ring-line"
             >
               <Send size={14} /> {t("Essai")}
             </button>
-            <button type="button" onClick={disable} className="press flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-neg">
-              <BellOff size={14} /> {t("Désactiver sur cet appareil")}
+            <button type="button" onClick={shell ? disableOnComputer : disable} className="press flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-neg">
+              <BellOff size={14} /> {shell ? t("Désactiver sur cet ordinateur") : t("Désactiver sur cet appareil")}
             </button>
           </div>
         </>

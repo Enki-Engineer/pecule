@@ -1,5 +1,6 @@
 import { householdTimeZone, money } from "./region.ts";
 import { isDemo } from "./demo-context.ts";
+import { asQueue, desktopEndpoint, emptyQueue, isDesktopEndpoint, pendingAfter, queued, type DesktopQueue, type QueuedNotification } from "../lib/desktop-push.ts";
 import { createHash } from "node:crypto";
 import * as webpush from "web-push";
 import { env, origin, sealingSecret } from "./env.ts";
@@ -160,8 +161,62 @@ export async function setDeviceTypes(userId: number, deviceIds: number[], types:
 }
 
 export async function unsubscribe(userId: number, endpoint: string) {
+  const row = isDesktopEndpoint(endpoint) ? await one<{ id: number }>("SELECT id FROM push_subscriptions WHERE endpoint_hash = ? AND user_id = ?", [sha(endpoint), userId]) : null;
   await exec("DELETE FROM push_subscriptions WHERE endpoint_hash = ? AND user_id = ?", [sha(endpoint), userId]);
+  if (row) await exec("DELETE FROM app_kv WHERE `key` = ?", [queueKey(row.id)]);
 }
+
+/* ---------- Appli de bureau ---------- */
+
+/*
+ * La fenêtre de l'appli de bureau ne reçoit pas les notifications web. Elle s'inscrit comme un appareil du membre,
+ * sous une adresse à elle (`src/lib/desktop-push.ts`) : rien ne lui est envoyé, le serveur garde pour elle une courte
+ * file, qu'elle relève tant qu'elle tourne. Types d'alerte, essai et retrait sont ceux de tout appareil.
+ */
+const queueKey = (subscriptionId: number) => `push:bureau:${subscriptionId}`;
+
+/** Une écriture à la fois dans les files : deux notifications rapprochées ne s'effacent pas l'une l'autre. */
+let queueing: Promise<unknown> = Promise.resolve();
+function inQueue<T>(task: () => Promise<T>): Promise<T> {
+  const next = queueing.then(task, task);
+  queueing = next.catch(() => undefined);
+  return next;
+}
+
+async function readQueue(subscriptionId: number): Promise<DesktopQueue> {
+  const row = await one<{ value: string }>("SELECT value FROM app_kv WHERE `key` = ?", [queueKey(subscriptionId)]);
+  try {
+    return asQueue(row ? JSON.parse(row.value) : null);
+  } catch {
+    return emptyQueue();
+  }
+}
+
+/** Inscrit l'appli de bureau comme appareil du membre ; un autre membre qui l'active sur le même ordinateur la reprend. */
+export async function subscribeDesktop(userId: number, device: string, label: string | null) {
+  const endpoint = desktopEndpoint(device);
+  await exec(
+    `INSERT INTO push_subscriptions (user_id, endpoint, endpoint_hash, p256dh, auth, device, prefs) VALUES (?, ?, ?, '', '', ?, ?)
+     ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), device = VALUES(device)`,
+    [userId, endpoint, sha(endpoint), label, JSON.stringify(DEFAULT_PREFS)],
+  );
+  return getSubscription(userId, endpoint);
+}
+
+/**
+ * Ce que l'appli n'a pas encore montré au membre connecté dans sa fenêtre ; `after` : la dernière notification
+ * qu'elle a relevée. Rien si cet ordinateur n'est pas un appareil de ce membre.
+ */
+export async function pendingDesktop(userId: number, device: string, after: number | null): Promise<{ notifications: QueuedNotification[]; last: number } | null> {
+  const row = await one<{ id: number }>("SELECT id FROM push_subscriptions WHERE endpoint_hash = ? AND user_id = ?", [sha(desktopEndpoint(device)), userId]);
+  return row ? pendingAfter(await readQueue(row.id), after) : null;
+}
+
+const queueDesktop = (subscriptionId: number, msg: Message) =>
+  inQueue(async () => {
+    const next = queued(await readQueue(subscriptionId), msg);
+    await exec("INSERT INTO app_kv (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [queueKey(subscriptionId), JSON.stringify(next)]);
+  });
 
 /* ---------- Envoi ---------- */
 
@@ -181,6 +236,13 @@ export async function notify(userId: number, type: NotifType | "test", key: stri
     const prefs = { ...DEFAULT_PREFS, ...(s.prefs ? JSON.parse(s.prefs) : {}) } as NotifPrefs;
     if (type !== "test" && prefs[type] === false) continue;
     try {
+      // L'appli de bureau : rien à envoyer, elle relève elle-même ce qui l'attend.
+      if (isDesktopEndpoint(s.endpoint)) {
+        await queueDesktop(s.id, msg);
+        await exec("UPDATE push_subscriptions SET last_sent_at = UTC_TIMESTAMP() WHERE id = ?", [s.id]);
+        sent++;
+        continue;
+      }
       if (!(await pushEndpointAllowed(s.endpoint))) {
         console.error("[push] envoi refusé : l'adresse de l'abonnement ne mène plus à un service public");
         continue;

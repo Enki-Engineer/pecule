@@ -3,6 +3,17 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.67.2
+
+Sécurité : le pilote de la base de données passe à sa version corrigée. Aucune migration, aucun réglage nouveau.
+
+- **Une faille du pilote MySQL corrigée.** Le pilote par lequel Pécule parle à sa base (`mysql2`) protégeait mal les
+  valeurs d'une requête quand le serveur de base de données tourne dans un mode particulier, `NO_BACKSLASH_ESCAPES` :
+  une valeur bien choisie pouvait alors se faire passer pour du SQL (avis GHSA-f763-mv98-7rv9, gravité haute). Pécule
+  ne demande jamais ce mode, et ni MySQL ni MariaDB ne l'activent d'origine : une installation n'est exposée que si
+  celui qui l'héberge l'a réglé sur son serveur de base. Le pilote passe de la 3.24.6 à la 3.25.0, qui corrige le
+  défaut dans tous les cas. À installer sans attendre si ta base tourne dans ce mode ; sans urgence sinon.
+
 ## 1.67.1
 
 Assistant : « ce qui revient chaque mois » ne dit plus à tort qu'une charge est déjà au budget. Aucune migration,

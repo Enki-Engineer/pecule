@@ -96,6 +96,13 @@ export function effortOf(params: WireParams): "low" | "medium" | "high" | null {
   return e ? "high" : null;
 }
 
+/**
+ * La demande se passe de réflexion : une lecture de document (réponse à schéma), ou une demande qui la refuse
+ * (`thinking` « disabled » : l'essai d'un fournisseur). Dit aux serveurs de modèles, qui réfléchissent sinon de
+ * longues secondes avant le moindre mot ; un service en ligne garde son réglage à lui.
+ */
+export const withoutThinking = (params: WireParams): boolean => schemaOf(params) !== null || (params.thinking as { type?: unknown } | null | undefined)?.type === "disabled";
+
 /** Schéma de la réponse structurée demandée ; null si la réponse est libre. */
 export const schemaOf = (params: WireParams): Record<string, unknown> | null => {
   const f = params.output_config?.format;

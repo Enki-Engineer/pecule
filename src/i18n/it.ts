@@ -3966,7 +3966,6 @@ export const it: Dict = {
   "Libellés de la banque, mes enseignes, catégories, règles de classement": "Descrizioni della banca, i miei negozi, categorie, regole di classificazione",
   "sans coût à l'appel": "nessun costo a chiamata",
   "coût rendu par le fournisseur": "costo comunicato dal fornitore",
-  "Servi par Ollama : rien n'est facturé à l'appel.": "Servito da Ollama: nulla viene fatturato a chiamata.",
   "OpenRouter rend le coût exact de chaque appel : Pécule le compte tel quel.": "OpenRouter comunica il costo esatto di ogni chiamata: Pécule lo conta così com'è.",
   "Aucun appel à l'IA enregistré pour l'instant.": "Nessuna chiamata all'IA registrata per ora.",
   "Autres modèles": "Altri modelli",
@@ -4170,4 +4169,7 @@ export const it: Dict = {
   "Cet ordinateur ne s'est pas présenté : relance l'appli, puis réessaie.": "Questo computer non si è presentato: riavvia l'app, poi riprova.",
   "Quitte le mode démo pour activer les notifications.": "Esci dalla modalità demo per attivare le notifiche.",
   "Cet ordinateur (appli Pécule)": "Questo computer (app Pécule)",
+  "Servi par Ollama, ou par un serveur de ta machine ou de ton réseau : rien n'est facturé à l'appel. S'il relaie un service payant, saisis son tarif.": "Servito da Ollama, o da un server sulla tua macchina o sulla tua rete: nulla viene fatturato a chiamata. Se inoltra a un servizio a pagamento, inserisci la sua tariffa.",
+  "La demande ne tient pas dans la fenêtre de contexte avec laquelle le serveur de modèles a chargé « {modele} » : recharge-le avec une fenêtre plus grande ({conseil} jetons au moins pour l'assistant, dont les consignes et les outils en prennent près de {n} à eux seuls), ou pose une question plus courte.": "La richiesta non entra nella finestra di contesto con cui il server dei modelli ha caricato «{modele}»: ricaricalo con una finestra più grande (almeno {conseil} token per l'assistente, le cui istruzioni e i cui strumenti ne occupano da soli quasi {n}), o fai una domanda più breve.",
+  "Ce modèle est servi avec une fenêtre de contexte de {n} jetons : les consignes et les outils de l'assistant en prennent près de {besoin} à eux seuls. Recharge-le avec {conseil} jetons au moins pour t'en servir comme assistant ; les lectures de documents, plus courtes, peuvent tenir.": "Questo modello è servito con una finestra di contesto di {n} token: le istruzioni e gli strumenti dell'assistente ne occupano da soli quasi {besoin}. Ricaricalo con almeno {conseil} token per usarlo come assistente; le letture di documenti, più brevi, possono starci.",
 };

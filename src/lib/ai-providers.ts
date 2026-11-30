@@ -80,10 +80,13 @@ export type AiModelChoice = { id: string; name?: string; note?: string; tools?: 
 
 /**
  * Fenêtre de contexte demandée à Ollama, en jetons : celle de départ, et les bornes de ce qui se saisit. Les consignes
- * et les outils de l'assistant en prennent à eux seuls près de 27 000 (mesuré le 28/11/2026 sur un modèle Qwen) : la
- * valeur de départ laisse de quoi lire les résultats des outils et répondre.
+ * et les outils de l'assistant en prennent à eux seuls près de 30 000 (29 600 mesurés le 30/11/2026 sur Qwen 3.5,
+ * 25 200 sur Gemma 4) : la valeur de départ laisse de quoi lire les résultats des outils et répondre. `assistant` :
+ * ce que prennent ces consignes, que l'écran annonce ; `advised` : la plus petite fenêtre avec laquelle l'assistant
+ * a de quoi lire une question, les résultats de ses outils, et répondre. Ces deux nombres valent pour tout serveur
+ * de modèles, quelle que soit son API.
  */
-export const OLLAMA_CONTEXT = { default: 65_536, min: 4_096, max: 1_048_576, assistant: 27_000 };
+export const OLLAMA_CONTEXT = { default: 65_536, min: 4_096, max: 1_048_576, assistant: 30_000, advised: 40_000 };
 /** Adresse où Ollama écoute quand rien n'a été changé. */
 export const OLLAMA_PORT = 11_434;
 
@@ -343,6 +346,23 @@ export function normalizeAiUrl(provider: AiProvider, input: string | null | unde
   return null;
 }
 
+/**
+ * La fenêtre avec laquelle un serveur de modèles local a chargé le sien est trop petite pour l'assistant (LM Studio
+ * et llama.cpp n'en donnent que quelques milliers de jetons tant qu'on ne la règle pas). Ne se dit que d'un serveur
+ * local, où elle se règle : un service en ligne a la sienne, et le membre n'y recharge rien.
+ */
+export const crampedForAssistant = (c: Pick<AiConnector, "provider" | "url">, context: number | null | undefined): boolean => servedLocally(c) && typeof context === "number" && context > 0 && context < OLLAMA_CONTEXT.advised;
+
+/**
+ * La demande minuscule qui essaie un fournisseur. Un fournisseur traduit s'y entend dire de ne pas réfléchir
+ * (`withoutThinking`, `src/lib/ai-wire.ts`) : un modèle local passerait de longues secondes sur « ping ». Rien de tel
+ * pour Claude, dont la demande reste celle qu'elle a toujours été.
+ */
+export function pingRequest(c: Pick<AiConnector, "provider" | "model">): { model: string; max_tokens: number; messages: { role: "user"; content: string }[]; thinking?: { type: "disabled" } } {
+  const ping = { model: c.model, max_tokens: 16, messages: [{ role: "user" as const, content: "ping" }] };
+  return AI_PROVIDER_SPEC[c.provider].wire === "messages" ? ping : { ...ping, thinking: { type: "disabled" } };
+}
+
 /** Fenêtre de contexte saisie, ramenée dans ses bornes ; null si ce n'est pas un nombre. */
 export function cleanContext(v: unknown): number | null {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
@@ -416,6 +436,30 @@ export function resolveAiConfig(stored: StoredAiConfig, defaults: AiDefaults, op
 
 /** Adresse de base à laquelle Pécule appelle un fournisseur : celle du service, ou celle des réglages. */
 export const connectorBase = (c: Pick<AiConnector, "provider" | "url">): string | null => AI_PROVIDER_SPEC[c.provider].baseUrl ?? c.url;
+
+/**
+ * Le modèle est servi sur la machine ou le réseau local (Ollama, LM Studio, llama.cpp…), d'après la seule adresse du
+ * serveur de modèles : en http — Pécule ne joint en clair que la machine ou le réseau local (`destination`,
+ * `src/server/ai-http.ts`) — ou vers un hôte au nom local. Ce qui en découle : ses appels sont comptés pour zéro tant
+ * que le foyer n'a pas saisi de tarif (`usageModel`, `priceOf`) ; la réflexion lui est coupée pour une lecture de
+ * document, et une fenêtre de contexte trop petite se dit au membre (dialecte « local », `src/lib/ai-wire-chat.ts`) ;
+ * le titre court d'une conversation ne lui est pas demandé (`src/server/assistant-title.ts`) : il ne fait le plus
+ * souvent qu'une chose à la fois.
+ *
+ * L'adresse ne dit pas tout, et c'est le foyer qui a le dernier mot dans Réglages → Coût de l'IA : un relais
+ * installé chez soi vers un service payant (LiteLLM…) est pris pour un serveur local tant que son tarif n'est pas
+ * saisi ; un serveur de la maison joint en https par un nom public (un réseau privé virtuel, un domaine à soi) est
+ * pris pour un service en ligne, au tarif estimé tant qu'un tarif de zéro n'est pas saisi.
+ */
+export function servedLocally(c: Pick<AiConnector, "provider" | "url">): boolean {
+  if (AI_PROVIDER_SPEC[c.provider].address !== "locale" || !c.url) return false;
+  try {
+    const url = new URL(c.url);
+    return url.protocol === "http:" || isLocalHost(url.hostname);
+  } catch {
+    return false;
+  }
+}
 
 /** Ce que l'écran des réglages reçoit : jamais une clé, seulement si elle existe et d'où elle vient. */
 export type AiConnectorStatus = Omit<AiConnector, "key"> & { id: AiProvider; active: boolean; keySet: boolean };

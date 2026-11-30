@@ -400,7 +400,7 @@ clé se saisissent à l'écran, la clé est gardée chiffrée, et un fournisseur
 | OpenRouter | une clé, et le modèle choisi dans son catalogue |
 | Mistral, Google Gemini | une clé |
 | Ollama | son adresse, et un modèle installé — pas de clé |
-| Compatible OpenAI (LM Studio, Groq, vLLM…) | son adresse de base (« /v1 » compris), un modèle, une clé s'il en faut une |
+| Compatible OpenAI (LM Studio, llama.cpp, vLLM, Groq…) | son adresse de base (« /v1 » compris), un modèle, une clé s'il en faut une |
 
 Pécule a été mis au point avec Claude. Avec un autre modèle, l'assistant demande qu'il sache appeler des outils, et
 la lecture d'une photo ou d'un scan qu'il lise les images : l'essai du fournisseur le signale.
@@ -428,12 +428,62 @@ En http, Pécule n'accepte qu'une adresse qui mène à la machine ou à un rése
 convient) ; ailleurs, il faut du https.
 
 La **fenêtre de contexte** (ce que le modèle lit d'un coup) se règle dans le même écran, et Pécule la demande à
-chaque appel : les consignes et les outils de l'assistant prennent à eux seuls près de 27 000 jetons, bien plus que ce
+chaque appel : les consignes et les outils de l'assistant prennent à eux seuls près de 30 000 jetons, bien plus que ce
 qu'Ollama accorde de lui-même sur une machine modeste. Une fenêtre plus grande demande plus de mémoire. Une demande
 qui n'y tient pas est refusée avec un message, jamais raccourcie en silence.
 
 Mistral, Gemini, Ollama et les services compatibles reçoivent un PDF par son texte : un PDF scanné, sans texte, ne
 peut pas leur être lu — déposez-le en photo, avec un modèle qui lit les images.
+
+### LM Studio, llama.cpp et les autres serveurs compatibles
+
+La fiche « Compatible OpenAI » joint tout serveur de modèles qui parle l'API « Chat Completions » : LM Studio
+(`http://localhost:1234/v1`), `llama-server` de llama.cpp (`http://localhost:8080/v1`), vLLM. Donnez son adresse de
+base, « /v1 » compris, puis choisissez le modèle dans sa liste. Les règles d'adresse sont celles d'Ollama : dans
+Docker, « localhost » ne désigne que le conteneur de Pécule, et le http ne vaut que vers la machine ou un réseau local.
+
+Ici, la **fenêtre de contexte se règle chez le serveur**, au chargement du modèle, et ne vaut souvent que quelques
+milliers de jetons tant qu'on n'y touche pas : donnez-lui 40 000 jetons au moins pour l'assistant
+(`llama-server -c 40000` ; « Context Length » dans LM Studio). Trop petite, l'essai d'un serveur local le signale
+quand le serveur la dit (llama.cpp, vLLM), et l'assistant répond qu'elle ne suffit pas, au lieu de rendre l'erreur du
+serveur.
+
+### Une IA locale : à quoi s'attendre
+
+Relevé avec Pécule 1.69.0 le 30 novembre 2026, sur un ordinateur portable de 24 Go de mémoire, avec Ollama 0.40 et
+`llama-server` :
+
+| Modèle | Assistant | Factures et documents | Photos et scans |
+| --- | --- | --- | --- |
+| Qwen 3.5 (4b) | oui | oui | oui |
+| Gemma 4 (e4b) | oui | oui | oui |
+| Gemma 3 (4b) | non : il n'appelle pas d'outils | oui, avec des erreurs | oui, avec des erreurs |
+
+- **Le premier mot se fait attendre.** Avant de répondre, le modèle lit les consignes et les outils de l'assistant,
+  près de 30 000 jetons : de 30 secondes à une minute pour ces modèles de 4 milliards de paramètres, plusieurs
+  minutes pour un modèle plus gros. Les étapes et les questions suivantes prennent quelques secondes tant que le
+  serveur garde la conversation en mémoire. Il l'oublie quand il décharge le modèle — cinq minutes après la dernière
+  demande avec Ollama, ce que règle sa variable `OLLAMA_KEEP_ALIVE` — ou quand la mémoire de la machine vient à
+  manquer : fermez ce qui en prend.
+- **Les lectures sont rapides.** Une facture, un document à ranger, des opérations à classer prennent de 3 à
+  20 secondes : Pécule coupe la réflexion du modèle pour ces lectures.
+- **Rien n'est facturé.** Les appels d'un modèle servi sur la machine ou le réseau local sont comptés pour zéro dans
+  Réglages → Coût de l'IA, et n'entament pas le plafond du mois. Pécule le reconnaît à son adresse — en http, ou
+  sous un nom du réseau local —, et c'est vous qui avez le dernier mot, par « Modifier » dans les tarifs : un relais
+  installé chez vous vers un service payant (LiteLLM…) est compté pour zéro tant que vous n'avez pas saisi son
+  tarif ; un serveur de la maison joint en https par un nom public (un réseau privé virtuel, un domaine à vous) est
+  compté au tarif estimé d'un service en ligne, et n'a ni la réflexion coupée ni le titre épargné, tant que son
+  adresse ne dit pas qu'il est chez vous — saisissez-lui un tarif de zéro.
+- **Pas de titre court.** Une conversation garde sa première question pour titre : demandé en tâche de fond, le titre
+  ferait attendre la question suivante derrière lui, et peut faire relire au serveur toutes les consignes de
+  l'assistant.
+- **Un petit modèle se trompe plus souvent que Claude** : un total mal lu, une action proposée sans raison. Rien
+  n'est écrit sans confirmation ; relisez ce qu'il propose, et préférez un modèle plus gros si la machine le permet.
+- **Un Pécule hébergé en ligne ne joint pas un modèle resté chez vous** : il lui faut une adresse en https qu'il
+  puisse atteindre. Le plus simple est d'avoir Pécule et le serveur de modèles sur la même machine ou le même réseau
+  — l'appli pour Mac avec Ollama, par exemple.
+
+LM Studio et vLLM n'ont pas été essayés pour de vrai : ce qui les concerne vient de leur documentation.
 
 ### La voix
 

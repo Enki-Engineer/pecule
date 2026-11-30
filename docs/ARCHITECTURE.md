@@ -243,7 +243,12 @@ Ce qu'un fournisseur demande de lui rendre au tour suivant — son raisonnement 
 résultat — voyage dans la conversation en bloc opaque, relu par sa seule API et retiré de ce qui part chez Claude.
 Un réglage facultatif qu'un modèle refuse est retiré et la demande rejouée ; un PDF est donné par son texte à qui ne
 le lit pas tel quel ; un serveur de modèles peut être sur le réseau local, en http seulement là
-(`src/server/ai-http.ts`, même règle que la copie des sauvegardes vers un NAS). Trois usages :
+(`src/server/ai-http.ts`, même règle que la copie des sauvegardes vers un NAS). Un modèle servi sur la machine ou le
+réseau local (`servedLocally`, d'après l'adresse seule) a ses règles : ses appels sont comptés pour zéro tant que le
+foyer ne lui a pas saisi de tarif, la réflexion lui est coupée pour une lecture de document, une fenêtre de contexte
+trop petite se dit au membre, et le titre court d'une conversation ne lui est pas demandé — il ne fait le plus
+souvent qu'une chose à la fois. Chez tout fournisseur traduit, une image PNG à fond transparent part aplatie sur du
+blanc (`src/server/png.ts` : un serveur de modèles la verrait noire). Trois usages :
 lire un document (sortie JSON structurée), l'assistant (boucle d'outils : les lectures s'exécutent, les écritures
 attendent une confirmation — sa mémoire comprise : un fait retenu est joint aux consignes de toutes les conversations
 suivantes, il ne s'écrit donc pas sur la foi d'un texte lu dans un libellé ou un document), et les traductions des

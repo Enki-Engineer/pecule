@@ -3966,7 +3966,6 @@ export const en: Dict = {
   "Libellés de la banque, mes enseignes, catégories, règles de classement": "Bank labels, my shops, categories, categorisation rules",
   "sans coût à l'appel": "no cost per call",
   "coût rendu par le fournisseur": "cost reported by the provider",
-  "Servi par Ollama : rien n'est facturé à l'appel.": "Served by Ollama: nothing is billed per call.",
   "OpenRouter rend le coût exact de chaque appel : Pécule le compte tel quel.": "OpenRouter reports the exact cost of each call: Pécule counts it as is.",
   "Aucun appel à l'IA enregistré pour l'instant.": "No calls to the AI recorded yet.",
   "Autres modèles": "Other models",
@@ -4170,4 +4169,7 @@ export const en: Dict = {
   "Cet ordinateur ne s'est pas présenté : relance l'appli, puis réessaie.": "This computer didn't identify itself: restart the app, then try again.",
   "Quitte le mode démo pour activer les notifications.": "Leave demo mode to turn on notifications.",
   "Cet ordinateur (appli Pécule)": "This computer (Pécule app)",
+  "Servi par Ollama, ou par un serveur de ta machine ou de ton réseau : rien n'est facturé à l'appel. S'il relaie un service payant, saisis son tarif.": "Served by Ollama, or by a server on your machine or your network: nothing is billed per call. If it relays a paid service, enter its price.",
+  "La demande ne tient pas dans la fenêtre de contexte avec laquelle le serveur de modèles a chargé « {modele} » : recharge-le avec une fenêtre plus grande ({conseil} jetons au moins pour l'assistant, dont les consignes et les outils en prennent près de {n} à eux seuls), ou pose une question plus courte.": "The request doesn't fit in the context window the model server loaded “{modele}” with: reload it with a larger window (at least {conseil} tokens for the assistant, whose instructions and tools alone take nearly {n}), or ask a shorter question.",
+  "Ce modèle est servi avec une fenêtre de contexte de {n} jetons : les consignes et les outils de l'assistant en prennent près de {besoin} à eux seuls. Recharge-le avec {conseil} jetons au moins pour t'en servir comme assistant ; les lectures de documents, plus courtes, peuvent tenir.": "This model is served with a context window of {n} tokens: the assistant's instructions and tools alone take nearly {besoin}. Reload it with at least {conseil} tokens to use it as the assistant; document reading, which is shorter, may fit.",
 };

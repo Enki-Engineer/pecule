@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AI_MODELS, DEFAULT_AI_MODEL, AI_PROVIDER_SPEC } from "./ai-providers.ts";
-import { budgetState, budgetStops, cacheSavingUsd, daysInMonth, KIND_GROUP, knownModel, partialUsage, priceOf, projectMonth, REFERENCE_MODEL, shiftMonth, speechCostUsd, transcriptionCost, USAGE_GROUPS, USAGE_KINDS, usageCostUsd, usageKind, usageModel } from "./ai-usage.ts";
+import { budgetState, budgetStops, cacheSavingUsd, daysInMonth, KIND_GROUP, knownModel, partialUsage, priceOf, projectMonth, REFERENCE_MODEL, shiftMonth, speechCostUsd, transcriptionCost, USAGE_GROUPS, USAGE_KINDS, usageCostUsd, usageKind, usageModel, unmarkedModel } from "./ai-usage.ts";
 
 describe("tarif d'un modèle", () => {
   it("reconnaît un modèle daté ou un déploiement qui porte son nom", () => {
@@ -53,6 +53,50 @@ describe("fournisseurs sans tarif à calculer", () => {
     expect(knownModel("ollama/claude-opus-5-5")).toBeNull();
     expect(usageCostUsd("ollama/modele:4b", { input_tokens: 1_000_000, output_tokens: 1_000_000 })).toBe(0);
     expect(cacheSavingUsd("ollama/modele:4b", 1_000_000, 0)).toBe(0);
+  });
+  it("un modèle servi sur la machine ou le réseau local par un service compatible ne coûte rien non plus", () => {
+    // LM Studio, llama.cpp : la fiche « Compatible OpenAI », à une adresse locale.
+    expect(usageModel("openai-compatible", "qwen-local", true)).toBe("local/qwen-local");
+    expect(priceOf("local/qwen-local")).toMatchObject({ source: "local", price: { input: 0, output: 0 } });
+    expect(usageCostUsd("local/qwen-local", { input_tokens: 30_000, output_tokens: 500, cache_read_input_tokens: 29_000 })).toBe(0);
+    // Un nom de modèle connu n'y change rien : c'est le serveur de la maison qui le sert.
+    expect(priceOf(usageModel("openai-compatible", "claude-opus-5-5", true)).source).toBe("local");
+    expect(knownModel("local/claude-opus-5-5")).toBeNull();
+    // La même fiche vers un service en ligne (Groq, un serveur loué) garde un tarif, estimé tant qu'il n'est pas saisi.
+    expect(usageModel("openai-compatible", "qwen-en-ligne")).toBe("qwen-en-ligne");
+    expect(priceOf("qwen-en-ligne").source).toBe("estime");
+    // Et un service en ligne qui nommerait ses modèles « local/… » n'est pas compté pour rien.
+    expect(usageModel("openai-compatible", "local/modele")).toBe("openai-compatible:local/modele");
+    expect(priceOf(usageModel("openai-compatible", "local/modele")).source).toBe("estime");
+    // Ollama et OpenRouter gardent leur marque, où qu'ils soient servis.
+    expect(usageModel("ollama", "modele:4b", true)).toBe("ollama/modele:4b");
+    expect(usageModel("openrouter", "editeur/modele", true)).toBe("openrouter/editeur/modele");
+  });
+  it("un tarif saisi l'emporte sur « servi chez soi » : un relais de la maison vers un service payant reçoit son coût", () => {
+    const usage = { input_tokens: 30_000, output_tokens: 500 };
+    // Saisi depuis l'écran du coût, sur la ligne du modèle tel qu'il est compté.
+    const relay = { "local/modele-relaye": { input: 2, output: 10 } };
+    expect(priceOf("local/modele-relaye", relay)).toMatchObject({ source: "saisi", price: { input: 2, output: 10 } });
+    expect(usageCostUsd("local/modele-relaye", usage, relay)).toBeCloseTo(0.065, 6);
+    // Chaque ligne a son tarif : celui d'un modèle du même nom servi en ligne ne déteint pas sur celui de la maison,
+    // ni sur un autre modèle, ni sur Ollama.
+    const online = { "modele-relaye": { input: 2, output: 10 } };
+    expect(priceOf("modele-relaye", online).source).toBe("saisi");
+    for (const name of ["local/modele-relaye", "local/autre-modele", "ollama/modele-relaye"]) expect(priceOf(name, online), name).toMatchObject({ source: "local", price: { input: 0, output: 0 } });
+    // Un tarif de zéro, saisi pour un serveur de la maison joint par un nom public, est un tarif : rien n'est estimé.
+    expect(priceOf("qwen-en-ligne", { "qwen-en-ligne": { input: 0, output: 0 } })).toMatchObject({ source: "saisi", price: { input: 0, output: 0 } });
+  });
+  it("le modèle d'un appel de Claude garde un tarif, même nommé comme un modèle sans tarif", () => {
+    expect(unmarkedModel("claude-opus-5-5")).toBe("claude-opus-5-5");
+    expect(unmarkedModel("mon-deploiement")).toBe("mon-deploiement");
+    for (const name of ["local/claude-sonnet-5-5", "ollama/claude-sonnet-5-5", "openrouter/claude-sonnet-5-5"]) {
+      expect(priceOf(name).price.input, name).toBe(0);
+      expect(priceOf(unmarkedModel(name)), name).toMatchObject({ source: "public", price: priceOf("claude-sonnet-5-5").price });
+    }
+    expect(priceOf(unmarkedModel("local/mon-deploiement")).source).toBe("estime");
+    // Quand c'est Claude qui répond, le nom est celui de sa ligne « en service » : un tarif saisi là s'applique.
+    expect(unmarkedModel("local/mon-deploiement", "foundry")).toBe(usageModel("foundry", "local/mon-deploiement"));
+    expect(unmarkedModel("claude-opus-5-5", "foundry")).toBe(usageModel("foundry", "claude-opus-5-5"));
   });
   it("le coût rendu par OpenRouter est compté tel quel", () => {
     expect(usageModel("openrouter", "editeur/modele")).toBe("openrouter/editeur/modele");

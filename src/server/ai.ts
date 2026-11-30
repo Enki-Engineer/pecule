@@ -10,8 +10,8 @@ import { currentActor } from "./journal.ts";
 import { ActionError } from "./actions.ts";
 import { HttpRefused } from "./ai-http.ts";
 import { AiNotice, modelTraits, timingOf, wireClient, type AiClient, type AiStream } from "./ai-wires.ts";
-import { AI_PROVIDER_INFO, AI_PROVIDER_SPEC, foundryResource, type AiConnector } from "../lib/ai-providers.ts";
-import { DEMO_SUFFIX, usageCostUsd, usageModel, type Usage } from "../lib/ai-usage.ts";
+import { AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, crampedForAssistant, foundryResource, pingRequest, servedLocally, type AiConnector } from "../lib/ai-providers.ts";
+import { DEMO_SUFFIX, unmarkedModel, usageCostUsd, usageModel, type Usage } from "../lib/ai-usage.ts";
 import { withoutCarriers } from "../lib/ai-wire.ts";
 import { currentLang, t as tr } from "../lib/i18n.ts";
 import { resolvesPublic } from "./net.ts";
@@ -27,8 +27,10 @@ import { resolvesPublic } from "./net.ts";
 export const aiEnabled = () => activeConnector().ready;
 /** Modèle (ou déploiement) du fournisseur choisi. */
 export const aiModel = () => activeConnector().model;
-/** Le modèle du fournisseur choisi, tel que ses appels sont comptés (`usageModel` : Ollama et OpenRouter y laissent leur nom). */
-export const aiUsageModel = () => usageModel(activeConnector().provider, activeConnector().model);
+/** Le modèle du fournisseur choisi, tel que ses appels sont comptés (`usageModel` : Ollama, un serveur local et OpenRouter y laissent leur marque). */
+export const aiUsageModel = () => usageModel(activeConnector().provider, activeConnector().model, servedLocally(activeConnector()));
+/** Le fournisseur choisi sert son modèle sur la machine ou le réseau local : le titre court d'une conversation ne lui est pas demandé. */
+export const aiServedLocally = () => servedLocally(activeConnector());
 
 export type { AiClient, AiStream } from "./ai-wires.ts";
 
@@ -61,10 +63,14 @@ function claudeClient(sdk: { messages: Pick<Anthropic["messages"], "create" | "s
   };
 }
 
+/** Un nombre de jetons, écrit comme dans la langue du membre (« 30 000 », « 30,000 »). */
+const count = (n: number) => new Intl.NumberFormat(currentLang()).format(n);
+
 /** Ce qui tient au réglage (contexte trop petit, modèle sans outils, PDF sans texte) est dit au membre, dans sa langue. */
 const told = <T>(p: Promise<T>): Promise<T> =>
   p.catch((e: unknown) => {
-    throw e instanceof AiNotice ? new ActionError(422, tr(e.key, e.vars)) : e;
+    if (!(e instanceof AiNotice)) throw e;
+    throw new ActionError(422, tr(e.key, Object.fromEntries(Object.entries(e.vars).map(([k, v]) => [k, typeof v === "number" ? count(v) : v]))));
   });
 
 /** Client d'un fournisseur traduit, dont les refus de réglage deviennent des messages lisibles. */
@@ -207,6 +213,17 @@ async function modelNotes(c: AiConnector): Promise<string[]> {
   const notes: string[] = [];
   if (traits?.tools === false) notes.push(tr("Ce modèle ne sait pas appeler d'outils : l'assistant ne pourra pas lire tes comptes."));
   if (traits?.vision === false) notes.push(tr("Ce modèle ne lit pas les images : une photo ou un scan ne seront pas lus."));
+  // La fenêtre avec laquelle un serveur de modèles local a chargé le sien (LM Studio et llama.cpp n'en donnent que
+  // quelques milliers de jetons tant qu'on ne la règle pas) : trop petite, l'assistant ne tiendra pas, et mieux vaut
+  // le dire ici. Un service en ligne règle la sienne : rien à recharger.
+  if (traits?.context && crampedForAssistant(c, traits.context))
+    notes.push(
+      tr("Ce modèle est servi avec une fenêtre de contexte de {n} jetons : les consignes et les outils de l'assistant en prennent près de {besoin} à eux seuls. Recharge-le avec {conseil} jetons au moins pour t'en servir comme assistant ; les lectures de documents, plus courtes, peuvent tenir.", {
+        n: count(traits.context),
+        besoin: count(OLLAMA_CONTEXT.assistant),
+        conseil: count(OLLAMA_CONTEXT.advised),
+      }),
+    );
   return notes;
 }
 
@@ -219,7 +236,7 @@ export async function testConnector(c: AiConnector): Promise<{ ok: boolean; erro
   if (missing) return { ok: false, error: missing, ms: 0 };
   const started = Date.now();
   try {
-    const r = await buildClient(c, TEST).messages.create({ model: c.model, max_tokens: 16, messages: [{ role: "user", content: "ping" }] });
+    const r = await buildClient(c, TEST).messages.create(pingRequest(c));
     const ms = Date.now() - started;
     // Une adresse qui répond autre chose que l'API attendue (page d'accueil, autre API) n'est pas un fournisseur utilisable.
     if (!r || typeof r !== "object" || !Array.isArray(r.content) || !r.usage) return { ok: false, error: tr("Cette adresse ne répond pas comme l'API Messages de Claude."), ms };
@@ -302,8 +319,11 @@ export async function meterCost<T>(fn: () => Promise<T>): Promise<{ value: T | u
 /** Enregistre la consommation d'un appel à Claude ; renvoie son coût en euros. Ne fait jamais échouer l'appelant. */
 export async function recordUsage(feature: string, model: string, u: Usage, threadId?: string | null): Promise<number> {
   const custom = await customPrices().catch(() => ({}));
-  // Un fournisseur traduit dit lui-même sous quel nom son modèle est compté (`usageModel`).
-  const counted = u.label || model;
+  // Un fournisseur traduit dit lui-même sous quel nom son modèle est compté (`usageModel`). Claude ne le dit pas :
+  // un déploiement nommé « local/… » ou « ollama/… » ne doit pas être compté pour rien (`unmarkedModel`), et prend
+  // le nom de la ligne « en service » quand c'est Claude qui répond.
+  const active = activeConnector().provider;
+  const counted = u.label || unmarkedModel(model, AI_PROVIDER_SPEC[active].wire === "messages" ? active : undefined);
   return recordCost(feature, counted, usageCostUsd(counted, u, custom), u, threadId);
 }
 

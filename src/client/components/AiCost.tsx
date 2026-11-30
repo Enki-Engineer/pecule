@@ -426,7 +426,8 @@ function PriceRow({ p, admin }: { p: Report["prices"][number]; admin: boolean })
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : t("Enregistrement impossible")),
   });
-  // Ollama (rien n'est facturé à l'appel) et OpenRouter (il rend le coût de chaque appel) n'ont pas de tarif à saisir.
+  // Un modèle servi chez soi (rien n'est facturé à l'appel) et OpenRouter (il rend le coût de chaque appel) n'ont pas de
+  // tarif à saisir. Le premier peut en recevoir un quand même : un relais de la maison vers un service payant.
   const free = p.source === "local" || p.source === "fournisseur";
   const source =
     p.source === "saisi" ? t("tarif saisi") : p.source === "public" ? t("tarif public") : p.source === "local" ? t("sans coût à l'appel") : p.source === "fournisseur" ? t("coût rendu par le fournisseur") : t("tarif estimé");
@@ -439,7 +440,7 @@ function PriceRow({ p, admin }: { p: Report["prices"][number]; admin: boolean })
         </span>
         <span className="flex items-center gap-2 text-[13px]">
           <span className={cn("chip text-[11.5px]", p.source === "estime" && "chip-warn")}>{source}</span>
-          {admin && !editing && !free && (
+          {admin && !editing && p.source !== "fournisseur" && (
             <button type="button" onClick={() => setEditing(true)} className="press font-medium text-accent">
               {t("Modifier")}
             </button>
@@ -472,7 +473,7 @@ function PriceRow({ p, admin }: { p: Report["prices"][number]; admin: boolean })
         </div>
       ) : free ? (
         <div className="mt-1 text-[13px] text-muted">
-          {p.source === "local" ? t("Servi par Ollama : rien n'est facturé à l'appel.") : t("OpenRouter rend le coût exact de chaque appel : Pécule le compte tel quel.")}
+          {p.source === "local" ? t("Servi par Ollama, ou par un serveur de ta machine ou de ton réseau : rien n'est facturé à l'appel. S'il relaie un service payant, saisis son tarif.") : t("OpenRouter rend le coût exact de chaque appel : Pécule le compte tel quel.")}
         </div>
       ) : (
         <div className="tnum mt-1 text-[13px] text-muted">{t("{entree} l'entrée · {sortie} la sortie, par million de jetons", { entree: usd(p.input), sortie: usd(p.output) })}</div>

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { exec, q } from "./db.ts";
 import { isDemo } from "./demo-context.ts";
-import { aiClient, aiEnabled, aiModel, recordUsage } from "./ai.ts";
+import { aiClient, aiEnabled, aiModel, aiServedLocally, recordUsage } from "./ai.ts";
 import { backgroundPaused } from "./ai-cost.ts";
 import { SHORT_TITLE, cleanShortTitle, firstQuestion, wantsShortTitle } from "../lib/chat-history.ts";
 import { plainMarkdown } from "../lib/markdown.ts";
@@ -15,6 +15,11 @@ import { plainMarkdown } from "../lib/markdown.ts";
  * Ce n'est pas une action de l'assistant : rien du foyer n'est modifié, le titre ne décrit que la conversation qu'il
  * nomme. Un appel de fond comme un autre — compté (« titre », rattaché à sa conversation), arrêté avec les lectures de
  * fond quand le plafond du mois est atteint, et jamais bloquant : un échec laisse la question tenir lieu de titre.
+ *
+ * Jamais à un modèle servi sur la machine ou le réseau local (`servedLocally`) : un tel serveur ne fait le plus
+ * souvent qu'une chose à la fois, et ne garde en mémoire que la dernière demande lue. Le titre, demandé juste après
+ * la réponse, ferait attendre la question suivante derrière lui, puis lui ferait relire les consignes et les outils
+ * de l'assistant depuis le début — 55 secondes de plus avec Ollama, relevé le 30/11/2026. La question reste le titre.
  */
 
 type Spoken = { role: string; text: string };
@@ -84,7 +89,7 @@ function readJson(text: string): unknown {
   }
 }
 
-const canTitle = async (): Promise<boolean> => aiEnabled() && Date.now() - lastFailure >= COOLDOWN && !(await backgroundPaused());
+const canTitle = async (): Promise<boolean> => aiEnabled() && !aiServedLocally() && Date.now() - lastFailure >= COOLDOWN && !(await backgroundPaused());
 
 /**
  * Titre la conversation si elle l'attend (question longue, déjà répondue, ni nommée ni déjà titrée). Ne fait jamais

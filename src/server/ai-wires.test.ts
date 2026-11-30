@@ -4,7 +4,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveAiConfig, type AiProvider } from "../lib/ai-providers.ts";
 import { HttpError, HttpRefused, HttpTimeout, destination, request } from "./ai-http.ts";
-import { AiNotice, listModels, ruleOf, wireClient, type WireTiming } from "./ai-wires.ts";
+import { AiNotice, listModels, opaqueImages, ruleOf, wireClient, type WireTiming } from "./ai-wires.ts";
+import { encodePng, opaquePng } from "./png.ts";
 
 // Un nom que seule la résolution de Pécule connaît : la connexion ne peut réussir que vers l'adresse contrôlée.
 const PINNED = "serveur-epingle.test";
@@ -178,10 +179,99 @@ describe("service compatible OpenAI (Chat Completions)", () => {
     stream.on("text", (d) => text.push(d));
     const reply = await stream.finalMessage();
     expect(text).toEqual(["Bonjour ", "Alex"]);
-    expect(reply).toMatchObject({ role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: "Bonjour Alex" }], usage: { input_tokens: 12, output_tokens: 4, label: "modele-essai" } });
+    // Le faux serveur est sur la machine : son modèle est compté comme local, pour rien.
+    expect(reply).toMatchObject({ role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: "Bonjour Alex" }], usage: { input_tokens: 12, output_tokens: 4, label: "local/modele-essai" } });
     expect(f.seen[0].url).toBe("/chat/completions");
     expect(f.seen[0].headers.authorization).toBe("Bearer cle-essai");
     expect(f.seen[0].body).toMatchObject({ model: "modele-essai", stream: true, messages: [{ role: "user", content: "Bonjour" }] });
+  });
+  it("compte pour rien un modèle servi sur la machine ou le réseau local, et garde son tarif à un service en ligne", async () => {
+    const f = await fake(() => sse([{ choices: [{ delta: { content: "ok" }, finish_reason: "stop" }] }, { choices: [], usage: { prompt_tokens: 30_000, completion_tokens: 400 } }]));
+    const at = (url: string) => {
+      const c = resolveAiConfig({ connectors: { "openai-compatible": { url, model: "modele-essai" } } }, {}, () => null).connectors["openai-compatible"];
+      return wireClient(c, QUICK, { base: f.base, rule: "locale" }).messages.create(ASK);
+    };
+    for (const url of ["http://localhost:1234/v1", "http://192.168.1.20:8080/v1", "https://modeles.lan/v1"]) expect((await at(url)).usage, url).toMatchObject({ label: "local/modele-essai" });
+    // La même fiche vers un service en ligne : le nom du modèle, à son tarif (saisi, ou estimé).
+    expect((await at("https://api.exemple.com/v1")).usage).toMatchObject({ label: "modele-essai" });
+  });
+  it("coupe la réflexion pour une lecture de document, et retire ce réglage à un service qui le refuse", async () => {
+    const strict = await fake((req) =>
+      "chat_template_kwargs" in req.body
+        ? { status: 400, body: JSON.stringify({ error: { message: "Unrecognized request argument supplied: chat_template_kwargs", type: "invalid_request_error" } }) }
+        : "reasoning_effort" in req.body
+          ? { status: 400, body: JSON.stringify({ error: { message: "Invalid value: 'none'. Supported values are: 'low', 'medium', and 'high'.", type: "invalid_request_error" } }) }
+          : sse([{ choices: [{ delta: { content: '{"total":613}' }, finish_reason: "stop" }] }]),
+    );
+    const { ai } = client("openai-compatible", strict.base);
+    const read = { ...ASK, output_config: { format: { type: "json_schema" as const, schema: SCHEMA } } };
+    await expect(ai.messages.create(read)).resolves.toMatchObject({ content: [{ type: "text", text: '{"total":613}' }] });
+    await ai.messages.create(read);
+    expect(strict.seen[0].body).toMatchObject({ reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false } });
+    // Un réglage retiré à chaque refus, puis plus jamais redemandé à ce modèle.
+    expect(strict.seen.map((x) => ["reasoning_effort" in x.body, "chat_template_kwargs" in x.body])).toEqual([[true, true], [true, false], [false, false], [false, false]]);
+    // Une conversation ne dit rien de la réflexion : le modèle garde la sienne.
+    const open = await fake(() => sse([{ choices: [{ delta: { content: "ok" }, finish_reason: "stop" }] }]));
+    await client("openai-compatible", open.base).ai.messages.create(ASK);
+    expect(open.seen[0].body).not.toHaveProperty("reasoning_effort");
+    expect(open.seen[0].body).not.toHaveProperty("chat_template_kwargs");
+    // Un service en ligne joint par la même fiche (son adresse le dit) ne reçoit aucun de ces réglages, même pour une lecture.
+    const online = resolveAiConfig({ connectors: { "openai-compatible": { url: "https://api.exemple.com/v1", model: "modele-essai" } } }, {}, () => null).connectors["openai-compatible"];
+    await wireClient(online, QUICK, { base: open.base, rule: "locale" }).messages.create(read);
+    expect(open.seen[1].body).toHaveProperty("response_format");
+    expect(open.seen[1].body).not.toHaveProperty("reasoning_effort");
+    expect(open.seen[1].body).not.toHaveProperty("chat_template_kwargs");
+  });
+  it("dit au membre qu'un serveur de modèles a chargé le sien avec une fenêtre trop petite", async () => {
+    // La réponse de llama.cpp, relevée le 30/11/2026 sur un serveur chargé avec 8 192 jetons.
+    const small = await fake(() => ({ status: 400, body: JSON.stringify({ error: { code: 400, message: "request (29589 tokens) exceeds the available context size (8192 tokens), try increasing it", type: "exceed_context_size_error", n_prompt_tokens: 29589, n_ctx: 8192 } }) }));
+    const e = await client("openai-compatible", small.base).ai.messages.create(ASK).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(AiNotice);
+    expect((e as AiNotice).key).toContain("fenêtre de contexte");
+    expect((e as AiNotice).vars).toEqual({ modele: "modele-essai", n: 30_000, conseil: 40_000 });
+    // Rejouée une fois, sans le plafond de la réponse que certains serveurs comptent dans la demande ; pas davantage.
+    expect(small.seen.map((x) => "max_tokens" in x.body)).toEqual([true, false]);
+    // Une demande qui tient sans ce plafond passe, sans rien dire au membre.
+    const counted = await fake((req) =>
+      "max_tokens" in req.body
+        ? { status: 400, body: JSON.stringify({ error: { message: "This model's maximum context length is 32768 tokens. However, you requested 45589 tokens (29589 in the messages, 16000 in the completion).", type: "invalid_request_error" } }) }
+        : sse([{ choices: [{ delta: { content: "ok" }, finish_reason: "stop" }] }]),
+    );
+    const fits = client("openai-compatible", counted.base).ai;
+    await expect(fits.messages.create(ASK)).resolves.toMatchObject({ content: [{ type: "text", text: "ok" }] });
+    // Ce retrait ne tenait qu'à cette demande : la suivante repart avec son plafond, au lieu de le perdre pour de bon.
+    await fits.messages.create(ASK);
+    expect(counted.seen.map((x) => "max_tokens" in x.body)).toEqual([true, false, true, false]);
+    // Un service en ligne garde son propre message : le membre n'y recharge rien.
+    const online = resolveAiConfig({ connectors: { "openai-compatible": { url: "https://api.exemple.com/v1", model: "modele-essai" } } }, {}, () => null).connectors["openai-compatible"];
+    const refused = await wireClient(online, QUICK, { base: small.base, rule: "locale" }).messages.create(ASK).catch((x: unknown) => x);
+    expect(refused).toBeInstanceOf(Anthropic.BadRequestError);
+    expect((refused as Error).message).toContain("exceeds the available context size");
+    // Un refus qui nomme le plafond le fait retirer de même ; si la demande ne tient toujours pas, le message.
+    const vllm = await fake((req) =>
+      "max_tokens" in req.body
+        ? { status: 400, body: JSON.stringify({ error: { message: "'max_tokens' is too large: 16000. This model's maximum context length is 32768 tokens and your request has 29589 input tokens.", type: "BadRequestError" } }) }
+        : { status: 400, body: JSON.stringify({ error: { message: "This model's maximum context length is 32768 tokens. However, your request has 40112 input tokens.", type: "BadRequestError" } }) },
+    );
+    expect(await client("openai-compatible", vllm.base).ai.messages.create(ASK).catch((x: unknown) => x)).toBeInstanceOf(AiNotice);
+    expect(vllm.seen.map((x) => "max_tokens" in x.body)).toEqual([true, false]);
+  });
+  it("aplatit sur du blanc une image PNG à fond transparent, et elle seule", async () => {
+    const f = await fake(() => sse([{ choices: [{ delta: { content: "ok" }, finish_reason: "stop" }] }]));
+    // Du noir sur fond transparent ; une image opaque ; un JPEG (ses octets ne sont pas lus).
+    const clear = encodePng(2, 1, 4, Uint8Array.from([0, 0, 0, 255, 0, 0, 0, 0])).toString("base64");
+    const solid = encodePng(1, 1, 3, Uint8Array.from([10, 20, 30])).toString("base64");
+    const image = (media_type: string, data: string) => ({ type: "image" as const, source: { type: "base64" as const, media_type: media_type as "image/png", data } });
+    const messages = [{ role: "user" as const, content: [image("image/png", clear), image("image/png", solid), image("image/jpeg", "/9j/4AAQ"), { type: "text" as const, text: "Lis ces images." }] }];
+    await client("openai-compatible", f.base).ai.messages.create({ ...ASK, messages });
+    const sent = (f.seen[0].body.messages as { content: { type: string; image_url?: { url: string } }[] }[])[0].content.filter((p) => p.type === "image_url").map((p) => p.image_url!.url);
+    expect(sent[0]).toBe(`data:image/png;base64,${(await opaquePng(Buffer.from(clear, "base64")))!.toString("base64")}`);
+    expect(sent[0]).not.toContain(clear);
+    expect(sent.slice(1)).toEqual([`data:image/png;base64,${solid}`, "data:image/jpeg;base64,/9j/4AAQ"]);
+    // Sans image à récrire, la demande est rendue telle quelle (le même objet).
+    const plain = { ...ASK, messages: [{ role: "user" as const, content: [image("image/png", solid), { type: "text" as const, text: "Lis." }] }] };
+    expect(await opaqueImages(plain as never)).toBe(plain);
+    expect(await opaqueImages(ASK as never)).toBe(ASK);
   });
   it("retire un réglage que le service refuse, rejoue la demande, et s'en souvient", async () => {
     const f = await fake((req) =>
@@ -249,6 +339,15 @@ describe("service compatible OpenAI (Chat Completions)", () => {
     const c = resolveAiConfig({ connectors: { "openai-compatible": { url: `${f.base}/v1`, model: "modele-a" } } }, {}, () => null).connectors["openai-compatible"];
     expect(await listModels(c)).toEqual([{ id: "modele-a" }, { id: "modele-b", name: "Modèle B", tools: true, vision: true, context: 128000, price: { input: 2, output: 10 } }]);
     expect(f.seen[0].url).toBe("/v1/models");
+  });
+  it("lit la fenêtre avec laquelle un serveur de modèles a chargé le sien", async () => {
+    // llama.cpp, relevé le 30/11/2026 : la fenêtre du chargement (« n_ctx »), pas celle que le modèle pourrait avoir.
+    const llama = await fake(() => ({ body: JSON.stringify({ object: "list", data: [{ id: "modele.gguf", object: "model", owned_by: "llamacpp", meta: { vocab_type: 2, n_vocab: 248320, n_ctx: 8192, n_ctx_train: 262144, n_embd: 2560, n_params: 4205751296, size: 3021123584 } }] }) }));
+    const at = (base: string) => resolveAiConfig({ connectors: { "openai-compatible": { url: `${base}/v1`, model: "m" } } }, {}, () => null).connectors["openai-compatible"];
+    expect(await listModels(at(llama.base))).toEqual([{ id: "modele.gguf", size: 3021123584, context: 8192 }]);
+    // vLLM dit la sienne par « max_model_len » ; un modèle encore en chargement n'a pas de « meta ».
+    const vllm = await fake(() => ({ body: JSON.stringify({ object: "list", data: [{ id: "modele-servi", object: "model", owned_by: "vllm", max_model_len: 32768 }, { id: "en-chargement", meta: null }] }) }));
+    expect(await listModels(at(vllm.base))).toEqual([{ id: "modele-servi", context: 32768 }, { id: "en-chargement" }]);
   });
 });
 

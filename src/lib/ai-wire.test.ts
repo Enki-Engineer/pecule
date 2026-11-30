@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type WireParams, UNREADABLE_ARGS, WireError, buildReply, carried, carrier, emptyUsage, isStrictSchema, jsonText, roughInput, thinkSplitter, toolId, toolInput, unreadableArgs, usageFrom, withoutCarriers } from "./ai-wire.ts";
-import { GEMINI_NO_SIGNATURE, chatHeal, chatReader, chatRequest, mistralId } from "./ai-wire-chat.ts";
+import { GEMINI_NO_SIGNATURE, chatDropOnce, chatHeal, chatReader, chatRequest, chatTooLong, mistralId } from "./ai-wire-chat.ts";
 import { ollamaHeal, ollamaNoTools, ollamaReader, ollamaRequest, ollamaTooLong } from "./ai-wire-ollama.ts";
 import { responsesHeal, responsesReader, responsesRequest } from "./ai-wire-responses.ts";
 
@@ -143,14 +143,75 @@ describe("Chat Completions", () => {
     expect(body.messages[0].content).toContain(JSON.stringify(SCHEMA));
     expect(body.max_tokens).toBe(16_000);
   });
+  it("coupe la réflexion d'un serveur de modèles local pour une lecture de document, et pour elle seule", () => {
+    // Les deux façons qu'ont les serveurs de l'entendre : l'effort à « none » (llama.cpp), le gabarit (llama.cpp, vLLM).
+    const read = chatRequest(reading, "local");
+    expect(read).toMatchObject({ reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false } });
+    // L'essai d'un fournisseur la refuse aussi, sans schéma.
+    const quiet = { model: "modele-essai", max_tokens: 16, messages: [{ role: "user" as const, content: "ping" }], thinking: { type: "disabled" } };
+    const ping = chatRequest(quiet, "local");
+    expect(ping).toMatchObject({ reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false } });
+    expect(ping).not.toHaveProperty("response_format");
+    // L'assistant garde la réflexion du modèle : rien n'est dit.
+    const spoken = chatRequest(talk, "local");
+    expect(spoken).not.toHaveProperty("reasoning_effort");
+    expect(spoken).not.toHaveProperty("chat_template_kwargs");
+    // Pour le reste, un serveur local reçoit ce que reçoit tout service compatible.
+    expect(spoken).toEqual(chatRequest(talk, "generic"));
+    // Un service en ligne joint par la même fiche ne reçoit ni l'un ni l'autre : rien ne change pour lui.
+    for (const p of [reading, quiet]) {
+      expect(chatRequest(p, "generic")).not.toHaveProperty("reasoning_effort");
+      expect(chatRequest(p, "generic")).not.toHaveProperty("chat_template_kwargs");
+    }
+    // Les fournisseurs nommés gardent leur façon : l'effort demandé, jamais le réglage du gabarit.
+    expect(chatRequest(reading, "mistral")).toMatchObject({ reasoning_effort: "low" });
+    expect(chatRequest(reading, "gemini")).toMatchObject({ reasoning_effort: "low" });
+    for (const d of ["openrouter", "mistral", "gemini"] as const) expect(chatRequest(reading, d), d).not.toHaveProperty("chat_template_kwargs");
+    expect(chatRequest(reading, "openrouter")).not.toHaveProperty("reasoning_effort");
+    // Refusé, chaque réglage se retire seul, et la lecture repart sans lui.
+    expect(chatHeal("Unsupported value: 'reasoning_effort' does not support 'none' with this model.", read)).toBe("reasoning");
+    expect(chatHeal("Invalid value: 'none'. Supported values are: 'low', 'medium', and 'high'.", read)).toBe("reasoning");
+    expect(chatHeal("Unrecognized request argument supplied: chat_template_kwargs", read)).toBe("template");
+    expect(chatHeal("Extra inputs are not permitted: enable_thinking", read)).toBe("template");
+    expect(chatHeal("'none' is not a valid ReasoningEffort", read)).toBe("reasoning");
+    const without = chatRequest(reading, "local", new Set(["reasoning", "template"] as const));
+    expect(without).not.toHaveProperty("reasoning_effort");
+    expect(without).not.toHaveProperty("chat_template_kwargs");
+    expect(without).toHaveProperty("response_format");
+    // Un refus qui parle d'autre chose ne retire ni l'un ni l'autre.
+    expect(chatHeal("The model `none` does not exist", read)).toBeNull();
+    expect(chatHeal("No models loaded. Please load a model.", read)).toBeNull();
+  });
+  it("reconnaît une demande qui ne tient pas dans la fenêtre de contexte du serveur", () => {
+    // llama.cpp, relevé le 30/11/2026 sur un serveur chargé avec 8 192 jetons.
+    expect(chatTooLong("request (29589 tokens) exceeds the available context size (8192 tokens), try increasing it")).toBe(true);
+    expect(chatTooLong("This model's maximum context length is 8192 tokens. However, your request has 29589 input tokens.")).toBe(true);
+    expect(chatTooLong("The number of tokens to keep from the initial prompt is greater than the context length. Try to load the model with a larger context length, or provide a shorter input")).toBe(true);
+    expect(chatTooLong("context_length_exceeded")).toBe(true);
+    for (const other of ["model not found", "Invalid schema for function 'get_overview'", "No models loaded. Please load a model.", "rate limit exceeded"]) expect(chatTooLong(other), other).toBe(false);
+    // Le plafond de la réponse se retire d'abord, que le refus le nomme ou non : certains serveurs le comptent dans
+    // la demande, et elle peut tenir sans lui.
+    const sent = chatRequest(talk, "generic");
+    expect(chatHeal("'max_tokens' is too large: 32000. This model's maximum context length is 32768 tokens and your request has 29589 input tokens.", sent)).toBe("max");
+    expect(chatHeal("This model's maximum context length is 32768 tokens. However, you requested 45589 tokens (29589 in the messages, 16000 in the completion).", sent)).toBe("max");
+    expect(chatHeal("request (29589 tokens) exceeds the available context size (8192 tokens), try increasing it", sent)).toBe("max");
+    // Retiré pour une demande trop longue, le plafond ne l'est que pour elle ; nommé par le refus, il tient au modèle.
+    expect(chatDropOnce("request (29589 tokens) exceeds the available context size (8192 tokens), try increasing it", "max")).toBe(true);
+    expect(chatDropOnce("This model's maximum context length is 32768 tokens. However, you requested 45589 tokens (29589 in the messages, 16000 in the completion).", "max")).toBe(true);
+    expect(chatDropOnce("'max_tokens' is too large: 32000. This model's maximum context length is 32768 tokens and your request has 29589 input tokens.", "max")).toBe(false);
+    expect(chatDropOnce("Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.", "max")).toBe(false);
+    expect(chatDropOnce("request (29589 tokens) exceeds the available context size (8192 tokens), try increasing it", "usage")).toBe(false);
+    // Sans plafond, plus rien à retirer : c'est bien la demande qui ne tient pas.
+    const bare = chatRequest(talk, "generic", new Set(["max"] as const));
+    expect(chatHeal("request (29589 tokens) exceeds the available context size (8192 tokens), try increasing it", bare)).toBeNull();
+  });
   it("retire ce qu'un service refuse, un réglage à la fois", () => {
     const sent = chatRequest(reading, "generic");
     expect(chatHeal("Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.", sent)).toBe("max");
     expect(chatHeal("Extra inputs are not permitted: stream_options", sent)).toBe("usage");
     expect(chatHeal("response_format.type must be json_object or text", sent)).toBe("schema");
     expect(chatHeal("model not found", sent)).toBeNull();
-    // Un refus qui ne nomme pas le réglage ne fait rien retirer : une demande trop longue, un outil mal décrit.
-    expect(chatHeal("This model's maximum context length is 8192 tokens. However, you requested 20000 tokens.", sent)).toBeNull();
+    // Un refus qui ne nomme pas le réglage ne fait rien retirer : un outil mal décrit, un modèle absent.
     expect(chatHeal("Invalid schema for function 'get_overview'", sent)).toBeNull();
     expect(chatHeal("The reasoning model is overloaded", chatRequest(talk, "openrouter"))).toBeNull();
     const dropped = new Set(["max", "usage", "schema"] as const);
@@ -437,6 +498,11 @@ describe("API d'Ollama", () => {
     expect(body.options).toEqual({ num_predict: 4000 });
     expect(body.messages[0].content).toContain(JSON.stringify(SCHEMA));
     expect(ollamaRequest(reading, { context: null }, new Set(["think"] as const))).not.toHaveProperty("think");
+    // L'essai d'un fournisseur refuse la réflexion, sans schéma : elle est coupée aussi ; une conversation la garde.
+    const ping = { model: "modele-essai", max_tokens: 16, messages: [{ role: "user" as const, content: "ping" }], thinking: { type: "disabled" } };
+    expect(ollamaRequest(ping, { context: null })).toMatchObject({ think: false });
+    expect(ollamaRequest(ping, { context: null })).not.toHaveProperty("format");
+    expect(ollamaRequest({ ...ping, thinking: { type: "adaptive" } }, { context: null })).not.toHaveProperty("think");
   });
   it("reconnaît les refus d'Ollama, tels qu'il les écrit", () => {
     const sent = ollamaRequest(reading, { context: 4096 });

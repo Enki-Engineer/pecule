@@ -48,17 +48,26 @@ export const MODEL_PRICES: Record<string, TokenPrice> = {
 };
 
 /**
- * Le modèle tel qu'il est compté. Deux fournisseurs y laissent leur nom, parce que leur coût ne se calcule pas d'après
- * un tarif : Ollama (« ollama/… » : rien n'est facturé à l'appel) et OpenRouter (« openrouter/… » : il rend lui-même
- * le coût exact de chaque appel).
+ * Le modèle tel qu'il est compté. Trois cas y laissent une marque, parce que leur coût ne se calcule pas d'après un
+ * tarif : Ollama (« ollama/… ») et tout modèle servi sur la machine ou le réseau local par un service compatible
+ * (« local/… », `local` : `servedLocally`, `src/lib/ai-providers.ts`) — personne ne facture leurs appels —, et
+ * OpenRouter (« openrouter/… » : il rend lui-même le coût exact de chaque appel).
  */
-export function usageModel(provider: string, model: string): string {
+export function usageModel(provider: string, model: string, local = false): string {
   if (provider === "ollama" || provider === "openrouter") return `${provider}/${model}`;
+  if (local) return `local/${model}`;
   // Chez un autre fournisseur, un modèle dont le nom commence de même (une passerelle qui nomme ses modèles « ollama/… »)
   // garde un tarif à lui : il ne doit pas être compté pour rien.
   return FREE.test(model) || BILLED.test(model) ? `${provider}:${model}` : model;
 }
-const FREE = /^ollama\//;
+const FREE = /^(ollama|local)\//;
+/**
+ * Le nom sous lequel compter le modèle d'un appel que son client n'a pas marqué — Claude, où qu'il soit servi. Un
+ * déploiement ou une passerelle qui nommerait le sien « local/… », « ollama/… » ou « openrouter/… » ne doit pas être
+ * pris pour un modèle sans tarif : il garde le tarif de son modèle (`knownModel` le reconnaît toujours), ou une
+ * estimation. `provider` : celui qui répond, pour que ce nom soit celui de sa ligne « en service » (`usageModel`).
+ */
+export const unmarkedModel = (model: string, provider = "claude"): string => (FREE.test(model) || BILLED.test(model) ? `${provider}:${model}` : model);
 const BILLED = /^openrouter\//;
 const NO_PRICE: TokenPrice = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 /** Modèle dont le tarif sert d'estimation à un modèle inconnu. */
@@ -85,12 +94,16 @@ export const fullPrice = (p: { input: number; output: number }): TokenPrice => (
 
 /**
  * D'où vient un tarif : saisi dans les réglages, tarif public du modèle, estimé au tarif du modèle de référence — ou
- * sans objet : « local » (un modèle servi par Ollama, que personne ne facture à l'appel), « fournisseur » (le
+ * sans objet : « local » (un modèle servi par Ollama ou par un serveur de la maison, que personne ne facture à l'appel
+ * — sauf tarif saisi, pour un relais vers un service payant), « fournisseur » (le
  * fournisseur rend le coût de chaque appel, Pécule n'a rien à calculer).
  */
 export type PriceSource = "saisi" | "public" | "estime" | "local" | "fournisseur";
 
 export function priceOf(model: string, custom: CustomPrices = {}): { price: TokenPrice; source: PriceSource } {
+  // Un tarif saisi l'emporte sur tout, y compris sur « servi chez soi » : un relais de la maison vers un service
+  // payant reçoit ainsi son coût, sur sa ligne « local/… ». Le tarif d'un modèle du même nom servi ailleurs ne
+  // déteint pas : chaque ligne a le sien.
   const own = custom[model];
   if (own) return { price: fullPrice(own), source: "saisi" };
   if (FREE.test(model)) return { price: NO_PRICE, source: "local" };

@@ -3966,7 +3966,6 @@ export const de: Dict = {
   "Libellés de la banque, mes enseignes, catégories, règles de classement": "Bankbezeichnungen, meine Geschäfte, Kategorien, Kategorisierungsregeln",
   "sans coût à l'appel": "keine Kosten pro Aufruf",
   "coût rendu par le fournisseur": "Kosten vom Anbieter gemeldet",
-  "Servi par Ollama : rien n'est facturé à l'appel.": "Von Ollama bereitgestellt: Pro Aufruf wird nichts berechnet.",
   "OpenRouter rend le coût exact de chaque appel : Pécule le compte tel quel.": "OpenRouter meldet die genauen Kosten jedes Aufrufs: Pécule zählt sie unverändert.",
   "Aucun appel à l'IA enregistré pour l'instant.": "Noch kein Aufruf der KI erfasst.",
   "Autres modèles": "Andere Modelle",
@@ -4170,4 +4169,7 @@ export const de: Dict = {
   "Cet ordinateur ne s'est pas présenté : relance l'appli, puis réessaie.": "Dieser Computer hat sich nicht ausgewiesen: Starte die App neu und versuche es dann noch einmal.",
   "Quitte le mode démo pour activer les notifications.": "Verlasse den Demo-Modus, um Benachrichtigungen zu aktivieren.",
   "Cet ordinateur (appli Pécule)": "Dieser Computer (Pécule-App)",
+  "Servi par Ollama, ou par un serveur de ta machine ou de ton réseau : rien n'est facturé à l'appel. S'il relaie un service payant, saisis son tarif.": "Von Ollama oder einem Server auf deinem Rechner oder in deinem Netzwerk bereitgestellt: Pro Aufruf wird nichts berechnet. Leitet er an einen kostenpflichtigen Dienst weiter, trag dessen Preis ein.",
+  "La demande ne tient pas dans la fenêtre de contexte avec laquelle le serveur de modèles a chargé « {modele} » : recharge-le avec une fenêtre plus grande ({conseil} jetons au moins pour l'assistant, dont les consignes et les outils en prennent près de {n} à eux seuls), ou pose une question plus courte.": "Die Anfrage passt nicht in das Kontextfenster, mit dem der Modellserver „{modele}“ geladen hat: Lade es mit einem größeren Fenster neu (mindestens {conseil} Token für den Assistenten, dessen Anweisungen und Tools allein fast {n} brauchen) oder stell eine kürzere Frage.",
+  "Ce modèle est servi avec une fenêtre de contexte de {n} jetons : les consignes et les outils de l'assistant en prennent près de {besoin} à eux seuls. Recharge-le avec {conseil} jetons au moins pour t'en servir comme assistant ; les lectures de documents, plus courtes, peuvent tenir.": "Dieses Modell wird mit einem Kontextfenster von {n} Token bereitgestellt: Allein die Anweisungen und Tools des Assistenten brauchen fast {besoin}. Lade es mit mindestens {conseil} Token neu, um es als Assistenten zu nutzen; das kürzere Lesen von Dokumenten kann hineinpassen.",
 };

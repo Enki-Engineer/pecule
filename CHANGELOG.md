@@ -3,6 +3,60 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.69.0
+
+IA locale : un modèle servi chez soi (Ollama, llama.cpp, LM Studio) est mieux pris en charge. Aucune migration, aucun
+réglage nouveau ; rien ne change pour un foyer dont l'IA est Claude. Pour un autre fournisseur en ligne, deux
+choses seulement : une image PNG à fond transparent lui part aplatie sur du blanc, et une demande qu'il dit trop
+longue est rejouée une fois sans le plafond de réponse que Pécule lui donne — pour cette demande seulement.
+
+Les deux fiches existaient déjà (« Ollama » et « Compatible OpenAI ») ; cette version corrige ce que des essais
+réels ont montré le 30 novembre 2026, avec Qwen 3.5, Gemma 4 et Gemma 3 servis par Ollama 0.40 et par `llama-server`.
+
+- **Rien n'est compté pour un modèle servi chez soi.** Une question posée à un serveur de la machine ou du réseau
+  local par la fiche « Compatible OpenAI » était comptée au tarif estimé d'un modèle en ligne (0,15 € la question,
+  relevé sur `llama-server`), et ce coût fictif entamait le plafond du mois, jusqu'à mettre l'IA en pause. Ses appels
+  sont maintenant notés pour zéro, comme ceux d'Ollama. Un service en ligne joint par la même fiche garde son tarif.
+  Pécule reconnaît un serveur local à son adresse (en http, ou sous un nom du réseau local), et le foyer garde le
+  dernier mot : dans Réglages → Coût de l'IA, « Modifier » donne un tarif à un modèle compté pour zéro — pour un
+  relais installé chez soi vers un service payant, qui serait sinon compté pour rien — et un tarif de zéro à un
+  serveur de la maison joint en https par un nom public, que Pécule prend pour un service en ligne. Chaque ligne a
+  son tarif : celui qui aurait été saisi sous le seul nom d'un modèle, avant cette version, ne suit pas sa ligne
+  « local/… » — à ressaisir pour un relais vers un service payant.
+- **Les lectures ne font plus réfléchir le modèle.** Pour un serveur local de la fiche « Compatible OpenAI », la
+  réflexion du modèle est coupée pour lire une facture, ranger un document ou classer des opérations, comme elle
+  l'était déjà avec Ollama : relevé sur `llama-server`, une demande de cinq mots passait de 111 secondes à moins
+  d'une. Le bouton « Tester » ne fait plus réfléchir un modèle local non plus (25 secondes, puis un dixième).
+- **Une image à fond transparent est lue.** Un serveur de modèles voit noir le fond transparent d'une image PNG : un
+  texte sombre y disparaît, et le modèle inventait alors une facture entière. L'image part désormais aplatie sur du
+  blanc chez tout fournisseur autre que Claude ; le fichier gardé dans Pécule reste celui que tu as déposé. Une
+  image entrelacée, ou plus grande qu'une capture d'écran 5K, part comme avant, tout comme une image GIF ou WebP.
+- **Une fenêtre de contexte trop petite se dit.** LM Studio et llama.cpp chargent un modèle avec quelques milliers de
+  jetons tant qu'on ne règle pas sa fenêtre, quand les consignes et les outils de l'assistant en prennent près de
+  30 000. Avec un serveur local, l'assistant répond maintenant ce qui manque et où le régler, au lieu de l'erreur
+  du serveur ; la liste des modèles montre la fenêtre chargée quand le serveur la dit (llama.cpp, vLLM), et « Tester »
+  prévient sous 40 000 jetons.
+- **Pas de titre court avec un modèle servi chez soi.** Une conversation y garde sa première question pour titre. Le
+  titre se demandait en tâche de fond, juste après la réponse : un serveur local ne fait le plus souvent qu'une chose
+  à la fois, la question suivante attendait derrière lui, et le moteur d'Ollama pour Mac en perdait ce qu'il gardait
+  de la conversation (55 secondes de plus, relevé).
+- **Manuel et guide.** Nouvel article « Faire tourner l'IA chez toi » ; le guide d'installation dit comment brancher
+  LM Studio et llama.cpp, et à quoi s'attendre — une minute environ avant le premier mot d'un petit modèle, quelques
+  secondes ensuite et pour chaque lecture.
+
+Ce qui n'a pas été essayé : LM Studio et vLLM (leur prise en charge vient de leur documentation), et un modèle plus
+gros que 4 milliards de paramètres. Un petit modèle se trompe plus souvent que Claude — un total mal lu, une action
+proposée sans raison : rien n'est écrit sans confirmation.
+
+Pour qui modifie le code : un serveur de modèles local se reconnaît à son adresse (`servedLocally`,
+`src/lib/ai-providers.ts`), jamais à un nom de fournisseur ; `usageModel` marque ses appels « local/… », et
+`priceOf` fait passer un tarif saisi devant ; `withoutThinking` (`src/lib/ai-wire.ts`) dit quelles demandes se
+passent de réflexion, et le dialecte « local » de Chat Completions — « generic » reste celui d'un service en ligne,
+inchangé — l'écrit des deux façons qu'entendent les serveurs (`reasoning_effort` à « none »,
+`chat_template_kwargs`), retirées à la volée par `chatHeal` si l'un d'eux les refuse ; `src/server/png.ts` aplatit
+un PNG sans dépendance, sur place et sans figer le serveur ; `chatTooLong` reconnaît le refus d'une fenêtre trop
+petite.
+
 ## 1.68.0
 
 Appli pour Mac : les notifications arrivent. Aucune migration, aucun réglage nouveau ; rien ne change pour un Pécule

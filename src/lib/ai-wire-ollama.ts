@@ -26,6 +26,7 @@ import {
   toolId,
   toolInput,
   usageFrom,
+  withoutThinking,
 } from "./ai-wire.ts";
 
 /**
@@ -78,11 +79,10 @@ export function ollamaRequest(params: WireParams, opts: { context: number | null
   };
   if (!dropped.has("truncate")) body.truncate = false;
   if (params.tools?.length) body.tools = params.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description ?? "", parameters: t.input_schema } }));
-  if (schema) {
-    if (!dropped.has("format")) body.format = schema;
-    // Une lecture de document n'a pas besoin de réflexion : sur une machine modeste, elle doublerait l'attente.
-    if (!dropped.has("think")) body.think = false;
-  }
+  if (schema && !dropped.has("format")) body.format = schema;
+  // Une lecture de document n'a pas besoin de réflexion, l'essai d'un fournisseur non plus : sur une machine modeste,
+  // elle doublerait l'attente.
+  if (withoutThinking(params) && !dropped.has("think")) body.think = false;
   return body;
 }
 

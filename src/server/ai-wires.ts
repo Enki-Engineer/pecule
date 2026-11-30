@@ -1,13 +1,14 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { AI_PROVIDER_SPEC, connectorBase, type AiConnector, type AiModelChoice } from "../lib/ai-providers.ts";
+import { AI_PROVIDER_SPEC, OLLAMA_CONTEXT, connectorBase, servedLocally, type AiConnector, type AiModelChoice } from "../lib/ai-providers.ts";
 import { usageModel } from "../lib/ai-usage.ts";
 import { tk } from "../lib/i18n.ts";
 import { type WireBlock, type WireEvent, type WireParams, type WireReader, type WireReply, WireError, roughInput, roughTokens, schemaOf } from "../lib/ai-wire.ts";
-import { chatHeal, chatReader, chatRequest } from "../lib/ai-wire-chat.ts";
+import { chatDropOnce, chatHeal, chatReader, chatRequest, chatTooLong } from "../lib/ai-wire-chat.ts";
 import { ollamaHeal, ollamaNoTools, ollamaReader, ollamaRequest, ollamaTooLong } from "../lib/ai-wire-ollama.ts";
 import { responsesHeal, responsesReader, responsesRequest } from "../lib/ai-wire-responses.ts";
 import { HttpError, HttpRefused, HttpTimeout, jsonOnce, jsonStream, type Destination } from "./ai-http.ts";
 import { pdfTextIsolated } from "./pdf-text.ts";
+import { opaquePng } from "./png.ts";
 
 /*
  * Client des fournisseurs qui ne parlent pas l'API Messages de Claude : OpenAI (API Responses), OpenRouter et les
@@ -23,6 +24,8 @@ import { pdfTextIsolated } from "./pdf-text.ts";
  * - une réponse qui ne ressemble pas à celle du service (une page web, une autre API), ou qui s'arrête avant sa fin,
  *   est une erreur : jamais une réponse vide tenue pour bonne ;
  * - un PDF est donné par son texte à qui ne sait pas le lire tel quel (Ollama, les services compatibles) ;
+ * - une image PNG à fond transparent part aplatie sur du blanc : un serveur de modèles la verrait noire, et le modèle
+ *   inventerait ce qu'il n'y lit pas (`src/server/png.ts`) ;
  * - ce qui tient au réglage plutôt qu'à une panne — fenêtre de contexte trop petite, modèle sans outils, PDF sans
  *   texte — remonte en `AiNotice` : un message que le membre lit, dans sa langue.
  */
@@ -73,11 +76,14 @@ type Kit = {
   request(params: WireParams, dropped: ReadonlySet<string>): Record<string, unknown>;
   reader(model: string, json: boolean): WireReader;
   heal(message: string, sent: Record<string, unknown>): string | null;
+  /** Ce retrait ne vaut que pour la demande refusée : il n'est pas retenu pour le modèle. */
+  once?(message: string, drop: string): boolean;
   /** Un refus qui tient au réglage, à dire au membre ; null sinon. */
   notice(message: string, c: AiConnector): AiNotice | null;
 };
 
 const TOO_LONG = tk("La demande ne tient pas dans la fenêtre de contexte réglée pour Ollama ({n} jetons) : augmente-la dans Réglages → Comptes et connexions → Intelligence artificielle, ou pose une question plus courte.");
+const TOO_LONG_SERVER = tk("La demande ne tient pas dans la fenêtre de contexte avec laquelle le serveur de modèles a chargé « {modele} » : recharge-le avec une fenêtre plus grande ({conseil} jetons au moins pour l'assistant, dont les consignes et les outils en prennent près de {n} à eux seuls), ou pose une question plus courte.");
 const NO_TOOLS = tk("Le modèle « {modele} » ne sait pas appeler d'outils : l'assistant en a besoin pour lire tes comptes. Choisis un modèle qui porte la mention « outils ».");
 const NO_TEXT = tk("Ce PDF n'a pas de texte à lire (un scan, sans doute), et le modèle choisi ne lit pas les PDF tels quels : dépose-le en photo, ou confie l'IA à un fournisseur qui lit les PDF.");
 const UNEXPECTED = tk("Cette adresse ne répond pas comme le service attendu : vérifie-la.");
@@ -121,7 +127,9 @@ function kitOf(c: AiConnector, at?: WireTarget): Kit {
       notice: (message, k) => (ollamaNoTools(message) ? new AiNotice(NO_TOOLS, { modele: k.model }) : ollamaTooLong(message) ? new AiNotice(TOO_LONG, { n: k.context ?? 0 }) : null),
     };
   }
-  const dialect = c.provider === "openrouter" || c.provider === "mistral" || c.provider === "gemini" ? c.provider : "generic";
+  // Un service compatible : un serveur de modèles de la machine ou du réseau local a son dialecte, un service en
+  // ligne garde le plus petit dénominateur commun.
+  const dialect = c.provider === "openrouter" || c.provider === "mistral" || c.provider === "gemini" ? c.provider : servedLocally(c) ? "local" : "generic";
   return {
     url: `${base}/chat/completions`,
     headers,
@@ -130,8 +138,37 @@ function kitOf(c: AiConnector, at?: WireTarget): Kit {
     request: (p, d) => chatRequest(p, dialect, d as ReadonlySet<never>),
     reader: (model, json) => chatReader(model, { dialect, json }),
     heal: chatHeal,
-    notice: () => null,
+    once: chatDropOnce,
+    // Un serveur de modèles local charge chaque modèle avec une fenêtre qui se règle chez lui, pas ici : le message
+    // dit où. Un service en ligne garde son propre message : le membre n'y recharge rien.
+    notice: (message, k) => (dialect === "local" && chatTooLong(message) ? new AiNotice(TOO_LONG_SERVER, { modele: k.model, n: OLLAMA_CONTEXT.assistant, conseil: OLLAMA_CONTEXT.advised }) : null),
   };
+}
+
+/**
+ * Les images PNG à fond transparent de la demande, aplaties sur du blanc ; la demande telle quelle s'il n'y en a pas.
+ * Les autres images, et un PNG que Pécule ne sait pas récrire, partent sans changement. Une image à la fois : la
+ * mémoire prise est celle d'une seule.
+ */
+export async function opaqueImages(params: WireParams): Promise<WireParams> {
+  let changed = false;
+  const messages: WireParams["messages"] = [];
+  for (const m of params.messages) {
+    if (!Array.isArray(m.content) || !m.content.some((b) => b.type === "image" && b.source.media_type === "image/png")) {
+      messages.push(m);
+      continue;
+    }
+    const content: WireBlock[] = [];
+    for (const b of m.content) {
+      const png = b.type === "image" && b.source.media_type === "image/png" ? await opaquePng(Buffer.from(b.source.data, "base64")) : null;
+      if (png && b.type === "image") {
+        changed = true;
+        content.push({ ...b, source: { ...b.source, data: png.toString("base64") } });
+      } else content.push(b);
+    }
+    messages.push({ ...m, content });
+  }
+  return changed ? { ...params, messages } : params;
 }
 
 /** Les PDF de la demande, remplacés par leur texte : pour un modèle qui ne les lit pas tels quels. */
@@ -233,17 +270,19 @@ export function wireClient(c: AiConnector, timing: WireTiming = timingOf(c), at?
       const u = reply.usage;
       if (!u.input_tokens && !u.cache_read_input_tokens && !u.cache_creation_input_tokens) u.input_tokens = roughInput(params);
       if (done && !u.output_tokens) u.output_tokens = roughTokens(reply.content.reduce((n, b) => n + (b.type === "text" ? b.text.length : b.type === "tool_use" ? JSON.stringify(b.input).length : 0), 0));
-      u.label = usageModel(c.provider, c.model);
+      u.label = usageModel(c.provider, c.model, servedLocally(c));
       return reply;
     };
 
     const run = async (): Promise<Anthropic.Message> => {
       const known = refused.get(params.model) ?? new Set<string>();
-      // Ce que cette demande a retiré en plus : retenu pour la suite seulement si elle passe alors.
+      // Ce que cette demande a retiré en plus : retenu pour la suite seulement si elle passe alors — sauf ce qui ne
+      // tenait qu'à elle (`once`).
       const dropped = new Set(known);
+      const own = new Set<string>();
       let retries = 0;
       try {
-        const prepared = kit.pdf ? params : await pdfAsText(params);
+        const prepared = await opaqueImages(kit.pdf ? params : await pdfAsText(params));
         for (;;) {
           const body = kit.request(prepared, dropped);
           reader = kit.reader(params.model, schemaOf(params) !== null);
@@ -254,7 +293,8 @@ export function wireClient(c: AiConnector, timing: WireTiming = timingOf(c), at?
             const state = reader.state();
             if (state === "vide") throw new AiNotice(UNEXPECTED);
             if (state === "coupee") throw new Anthropic.APIConnectionError({ message: "réponse interrompue avant sa fin" });
-            if (dropped.size > known.size) refused.set(params.model, dropped);
+            const lasting = new Set([...dropped].filter((d) => !own.has(d)));
+            if (lasting.size > known.size) refused.set(params.model, lasting);
             return settle(reader.reply(), true) as unknown as Anthropic.Message;
           } catch (cause) {
             if (signal.aborted) throw new Anthropic.APIUserAbortError();
@@ -264,6 +304,7 @@ export function wireClient(c: AiConnector, timing: WireTiming = timingOf(c), at?
               const drop = kit.heal(e.message, body);
               if (drop && !dropped.has(drop)) {
                 dropped.add(drop);
+                if (kit.once?.(e.message, drop)) own.add(drop);
                 continue;
               }
             }
@@ -315,6 +356,10 @@ type OpenListed = {
   /** Mistral : ce que sait faire le modèle, et sa fenêtre de contexte. */
   capabilities?: { completion_chat?: boolean; function_calling?: boolean; vision?: boolean } | null;
   max_context_length?: number;
+  /** vLLM : la fenêtre de contexte avec laquelle le modèle est servi. */
+  max_model_len?: number;
+  /** llama.cpp : la fenêtre avec laquelle le modèle est chargé (pas celle qu'il pourrait avoir), et sa taille. */
+  meta?: { n_ctx?: number; size?: number } | null;
 };
 /** Modèles d'un catalogue qui ne servent pas à converser : indexation, images, voix, modération. */
 const NOT_CHAT = /embed|imagen|veo|tts|speech|transcri|whisper|moderation|ocr|image-|-image|aqa|live|voxtral/i;
@@ -370,7 +415,9 @@ export async function listModels(c: AiConnector, timeoutMs = 15_000, at?: WireTa
     .map((m) => {
       const input = perMillion(m.pricing?.prompt);
       const output = perMillion(m.pricing?.completion);
-      const context = typeof m.context_length === "number" ? m.context_length : typeof m.max_context_length === "number" ? m.max_context_length : null;
+      // La fenêtre que le service donne au modèle : celle du chargement d'abord, quand un serveur de modèles la dit.
+      const context = [m.meta?.n_ctx, m.max_model_len, m.context_length, m.max_context_length].find((n) => typeof n === "number" && n > 0) ?? null;
+      const size = typeof m.meta?.size === "number" && m.meta.size > 0 ? m.meta.size : null;
       const tools = Array.isArray(m.supported_parameters) ? m.supported_parameters.includes("tools") : typeof m.capabilities?.function_calling === "boolean" ? m.capabilities.function_calling : null;
       const vision = Array.isArray(m.architecture?.input_modalities) ? m.architecture.input_modalities.includes("image") : typeof m.capabilities?.vision === "boolean" ? m.capabilities.vision : null;
       return {
@@ -378,6 +425,7 @@ export async function listModels(c: AiConnector, timeoutMs = 15_000, at?: WireTa
         ...(typeof m.name === "string" && m.name !== m.id ? { name: m.name } : {}),
         ...(tools !== null ? { tools } : {}),
         ...(vision !== null ? { vision } : {}),
+        ...(size !== null ? { size } : {}),
         ...(context !== null ? { context } : {}),
         ...(input !== null && output !== null ? { price: { input, output } } : {}),
       };

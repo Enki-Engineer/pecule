@@ -3966,7 +3966,6 @@ export const es: Dict = {
   "Libellés de la banque, mes enseignes, catégories, règles de classement": "Conceptos del banco, mis tiendas, categorías, reglas de clasificación",
   "sans coût à l'appel": "sin coste por llamada",
   "coût rendu par le fournisseur": "coste indicado por el proveedor",
-  "Servi par Ollama : rien n'est facturé à l'appel.": "Servido por Ollama: no se factura nada por llamada.",
   "OpenRouter rend le coût exact de chaque appel : Pécule le compte tel quel.": "OpenRouter indica el coste exacto de cada llamada: Pécule lo cuenta tal cual.",
   "Aucun appel à l'IA enregistré pour l'instant.": "Ninguna llamada a la IA registrada por ahora.",
   "Autres modèles": "Otros modelos",
@@ -4170,4 +4169,7 @@ export const es: Dict = {
   "Cet ordinateur ne s'est pas présenté : relance l'appli, puis réessaie.": "Este ordenador no se ha identificado: reinicia la app y vuelve a intentarlo.",
   "Quitte le mode démo pour activer les notifications.": "Sal del modo demo para activar las notificaciones.",
   "Cet ordinateur (appli Pécule)": "Este ordenador (app Pécule)",
+  "Servi par Ollama, ou par un serveur de ta machine ou de ton réseau : rien n'est facturé à l'appel. S'il relaie un service payant, saisis son tarif.": "Servido por Ollama, o por un servidor de tu máquina o de tu red: no se factura nada por llamada. Si reenvía a un servicio de pago, introduce su tarifa.",
+  "La demande ne tient pas dans la fenêtre de contexte avec laquelle le serveur de modèles a chargé « {modele} » : recharge-le avec une fenêtre plus grande ({conseil} jetons au moins pour l'assistant, dont les consignes et les outils en prennent près de {n} à eux seuls), ou pose une question plus courte.": "La petición no cabe en la ventana de contexto con la que el servidor de modelos ha cargado «{modele}»: vuelve a cargarlo con una ventana más grande (al menos {conseil} tokens para el asistente, cuyas instrucciones y herramientas ocupan por sí solas casi {n}), o haz una pregunta más corta.",
+  "Ce modèle est servi avec une fenêtre de contexte de {n} jetons : les consignes et les outils de l'assistant en prennent près de {besoin} à eux seuls. Recharge-le avec {conseil} jetons au moins pour t'en servir comme assistant ; les lectures de documents, plus courtes, peuvent tenir.": "Este modelo se sirve con una ventana de contexto de {n} tokens: las instrucciones y las herramientas del asistente ocupan por sí solas casi {besoin}. Vuelve a cargarlo con al menos {conseil} tokens para usarlo como asistente; las lecturas de documentos, más cortas, pueden caber.",
 };

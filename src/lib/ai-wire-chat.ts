@@ -13,7 +13,14 @@
  * - « gemini » : l'effort se dit `reasoning_effort`, et chaque appel d'outil porte une signature de réflexion
  *   (`extra_content.google.thought_signature`) que Gemini exige de retrouver telle quelle au tour suivant ;
  * - « generic » : le plus petit dénominateur commun. Rien que ce que tout serveur comprend ; un service strict
- *   refuse un champ qu'il ne connaît pas.
+ *   refuse un champ qu'il ne connaît pas ;
+ * - « local » : un serveur de modèles de la machine ou du réseau local (LM Studio, llama.cpp, vLLM chez soi —
+ *   `servedLocally`, `src/lib/ai-providers.ts`). Comme « generic », avec une chose en plus pour une lecture de
+ *   document (réponse à schéma) et pour l'essai du fournisseur (`withoutThinking`) : la réflexion est coupée, des
+ *   deux façons qu'ont ces serveurs de l'entendre — `reasoning_effort` à « none » (llama.cpp) et
+ *   `chat_template_kwargs.enable_thinking` à faux (llama.cpp, vLLM). Mesuré le 30/11/2026 sur llama.cpp avec
+ *   Qwen 3.5 : une réponse de cinq mots demandait 111 secondes de réflexion, contre 0,3 sans elle. Un service en
+ *   ligne joint par la même fiche reste « generic » : rien ne change dans ce qu'il reçoit.
  * Ce qu'un service refuse quand même se retire à la volée (`chatHeal`, appliqué par `src/server/ai-wires.ts`).
  */
 
@@ -41,16 +48,17 @@ import {
   toolId,
   toolInput,
   usageFrom,
+  withoutThinking,
 } from "./ai-wire.ts";
 
-export type ChatDialect = "openrouter" | "mistral" | "gemini" | "generic";
+export type ChatDialect = "openrouter" | "mistral" | "gemini" | "generic" | "local";
 
 /**
  * Ce qui a été retiré d'une demande parce que le service l'a refusé : le plafond de la réponse (« max »), le décompte
- * en fin de flux (« usage »), l'effort (« reasoning »), le schéma imposé (« schema », puis tout format : « format »),
- * les points de cache (« cache »).
+ * en fin de flux (« usage »), l'effort (« reasoning »), le réglage du gabarit de conversation (« template »), le
+ * schéma imposé (« schema », puis tout format : « format »), les points de cache (« cache »).
  */
-export type ChatDrop = "max" | "usage" | "reasoning" | "schema" | "format" | "cache";
+export type ChatDrop = "max" | "usage" | "reasoning" | "template" | "schema" | "format" | "cache";
 
 /** Sortie réservée au moins : un modèle qui raisonne compte sa réflexion dans ce plafond, et rendrait sinon une réponse vide. */
 const MIN_OUTPUT = 16_000;
@@ -178,6 +186,13 @@ export function chatRequest(params: WireParams, dialect: ChatDialect, dropped: R
     if (or) body.reasoning = { effort };
     else if (mistral || gemini) body.reasoning_effort = effort;
   }
+  // Un serveur de modèles local : une lecture de document n'a pas besoin de réflexion — sur une machine modeste, elle
+  // multiplierait l'attente, et la demande suivante attendrait derrière elle. Un serveur qui ne connaît pas ces
+  // réglages les ignore ; celui qui les refuse les voit retirés (`chatHeal`).
+  if (dialect === "local" && withoutThinking(params)) {
+    if (!dropped.has("reasoning")) body.reasoning_effort = "none";
+    if (!dropped.has("template")) body.chat_template_kwargs = { enable_thinking: false };
+  }
   // Cache tenu de lui-même par OpenRouter sur la conversation qui s'allonge, pour les fournisseurs qui le demandent.
   if (cache && params.messages.some((m) => Array.isArray(m.content) && m.content.some((b) => "cache_control" in b && b.cache_control))) body.cache_control = { type: "ephemeral" };
   return body;
@@ -193,12 +208,37 @@ export function chatHeal(message: string, sent: Record<string, unknown>): ChatDr
   // longue, un outil mal décrit) ne fait rien retirer.
   if (sent.stream_options && /stream_options|include_usage/.test(m)) return "usage";
   // Un modèle qui ne prend pas cet effort (chez Mistral, certains n'en connaissent que deux) garde alors le sien.
-  if (sent.reasoning_effort && /reasoning_effort/.test(m)) return "reasoning";
+  if (sent.reasoning_effort && /reasoning[_ ]effort/.test(m)) return "reasoning";
+  // « none » refusé sans que le réglage soit nommé (« invalid value: 'none'. Supported values are… », « 'none' is not
+  // a valid … ») — mais pas un modèle qui s'appellerait ainsi (« the model `none` does not exist »).
+  if (sent.reasoning_effort === "none" && /['"`]none['"`]/.test(m) && /support|valid|expected|must be|allowed|unknown|unrecognized/.test(m)) return "reasoning";
+  if (sent.chat_template_kwargs && /chat_template_kwargs|enable_thinking/.test(m)) return "template";
   if (sent.reasoning && /\breasoning\b/.test(m) && /unsupported|not supported|unknown|unrecognized|extra|invalid|not permitted|unexpected/.test(m)) return "reasoning";
   if (sent.cache_control && /cache_control/.test(m)) return "cache";
   if (sent.response_format && /response_format|json_schema|json_object|structured output/.test(m)) return (sent.response_format as { type?: string }).type === "json_schema" ? "schema" : "format";
-  if (sent.max_tokens && /max_tokens|max_completion_tokens/.test(m)) return "max";
+  // Le plafond de la réponse, nommé — ou une demande dite trop longue pour la fenêtre du modèle : certains serveurs y
+  // comptent ce plafond (« you requested 45589 tokens (29589 in the messages, 16000 in the completion) »), que Pécule
+  // fixe haut. Sans lui, la demande peut tenir ; si elle ne tient toujours pas, le refus suivant ne retire plus rien.
+  // Ce retrait-là ne vaut que pour cette demande (`chatDropOnce`).
+  if (sent.max_tokens && (/max_tokens|max_completion_tokens/.test(m) || chatTooLong(message))) return "max";
   return null;
+}
+
+/**
+ * Ce retrait ne vaut que pour la demande refusée, pas pour le modèle : le plafond de la réponse retiré parce que la
+ * demande était trop longue avec lui. Un refus qui nomme le plafond tient au modèle, et se retient comme avant.
+ */
+export const chatDropOnce = (message: string, drop: string): boolean => drop === "max" && !/max_tokens|max_completion_tokens/i.test(message) && chatTooLong(message);
+
+/**
+ * Le service refuse la demande parce qu'elle ne tient pas dans la fenêtre de contexte avec laquelle le modèle est
+ * chargé : « request (29589 tokens) exceeds the available context size (8192 tokens) » (llama.cpp, relevé le
+ * 30/11/2026), « maximum context length is … tokens » (vLLM, et l'API d'OpenAI), « context_length_exceeded »,
+ * « … greater than the context length » (LM Studio, d'après sa documentation). Ne se dit au membre qu'une fois
+ * `chatHeal` sans effet : le plafond de la réponse se retire d'abord, et la demande est rejouée sans lui.
+ */
+export function chatTooLong(message: string): boolean {
+  return /context[ _](size|length|window)|context_length_exceeded|exceed_context_size|maximum context|tokens to keep/i.test(message);
 }
 
 type Delta = {

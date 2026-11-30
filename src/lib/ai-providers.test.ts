@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AI_PROVIDERS, AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, aiStatusOf, cleanContext, connectorBase, foundryResource, isLocalHost, isPublicHost, normalizeAiUrl, normalizeFoundryUrl, normalizeGatewayUrl, normalizeOllamaUrl, normalizeOpenAiUrl, resolveAiConfig } from "./ai-providers.ts";
+import { AI_PROVIDERS, AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, aiStatusOf, cleanContext, connectorBase, foundryResource, isLocalHost, isPublicHost, normalizeAiUrl, normalizeFoundryUrl, normalizeGatewayUrl, normalizeOllamaUrl, normalizeOpenAiUrl, pingRequest, resolveAiConfig, servedLocally, crampedForAssistant } from "./ai-providers.ts";
 
 const open = (s: string) => (s.startsWith("ok:") ? s.slice(3) : null);
 
@@ -88,6 +88,51 @@ describe("adresse d'un serveur de modèles", () => {
       expect(AI_PROVIDER_INFO[p].label, p).toBeTruthy();
       expect(AI_PROVIDER_INFO[p].url === null, p).toBe(AI_PROVIDER_SPEC[p].address === "fixe");
     }
+  });
+});
+
+describe("modèle servi sur la machine ou le réseau local", () => {
+  it("se reconnaît à l'adresse du serveur de modèles : en http, ou vers un hôte au nom local", () => {
+    const at = (provider: "ollama" | "openai-compatible", url: string | null) => servedLocally({ provider, url });
+    for (const url of ["http://localhost:11434", "http://host.docker.internal:11434", "http://192.168.1.20:11434", "http://ollama:11434", "https://ollama.lan"]) expect(at("ollama", url), url).toBe(true);
+    for (const url of ["http://localhost:1234/v1", "http://127.0.0.1:8080/v1", "http://nas.local:8000/v1", "https://modeles.home/v1"]) expect(at("openai-compatible", url), url).toBe(true);
+    // Un service en ligne joint par la même fiche : https vers un nom public.
+    for (const url of ["https://api.exemple.com/v1", "https://ollama.com"]) expect(at("openai-compatible", url), url).toBe(false);
+    expect(at("ollama", "https://ollama.com")).toBe(false);
+    expect(at("openai-compatible", null)).toBe(false);
+    expect(at("openai-compatible", "pas une adresse")).toBe(false);
+  });
+  it("ne vaut que pour un serveur de modèles : un fournisseur en ligne n'est jamais local", () => {
+    for (const provider of AI_PROVIDERS) {
+      if (AI_PROVIDER_SPEC[provider].address === "locale") continue;
+      expect(servedLocally({ provider, url: "http://localhost:8080" }), provider).toBe(false);
+    }
+  });
+});
+
+describe("essai d'un fournisseur", () => {
+  it("dit de ne pas réfléchir à un fournisseur traduit, et ne change rien à la demande faite à Claude", () => {
+    for (const provider of AI_PROVIDERS) {
+      const ping = pingRequest({ provider, model: "modele-essai" });
+      expect(ping).toMatchObject({ model: "modele-essai", max_tokens: 16, messages: [{ role: "user", content: "ping" }] });
+      if (AI_PROVIDER_SPEC[provider].wire === "messages") expect(Object.keys(ping), provider).toEqual(["model", "max_tokens", "messages"]);
+      else expect(ping.thinking, provider).toEqual({ type: "disabled" });
+    }
+  });
+  it("ne signale une fenêtre trop petite pour l'assistant que chez un serveur de modèles local", () => {
+    const local = { provider: "openai-compatible" as const, url: "http://localhost:1234/v1" };
+    expect(crampedForAssistant(local, 4096)).toBe(true);
+    // Les consignes tiendraient dans 32 768 jetons, pas la question, les résultats des outils et la réponse.
+    expect(crampedForAssistant(local, 32_768)).toBe(true);
+    expect(crampedForAssistant(local, OLLAMA_CONTEXT.advised)).toBe(false);
+    expect(crampedForAssistant(local, 262_144)).toBe(false);
+    // Fenêtre inconnue : rien n'est inventé.
+    for (const unknown of [null, undefined, 0]) expect(crampedForAssistant(local, unknown)).toBe(false);
+    // Un service en ligne règle la sienne : rien à recharger, donc rien à dire.
+    expect(crampedForAssistant({ provider: "openai-compatible", url: "https://api.exemple.com/v1" }, 8192)).toBe(false);
+    expect(crampedForAssistant({ provider: "mistral", url: null }, 8192)).toBe(false);
+    expect(OLLAMA_CONTEXT.advised).toBeGreaterThan(OLLAMA_CONTEXT.assistant);
+    expect(OLLAMA_CONTEXT.default).toBeGreaterThanOrEqual(OLLAMA_CONTEXT.advised);
   });
 });
 

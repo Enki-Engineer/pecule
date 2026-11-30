@@ -15,8 +15,10 @@ import {
   desktopServerEnv,
   desktopUrl,
   firstPort,
+  foreignEntries,
   hasArgument,
   inheritedEnv,
+  isShellAgent,
   keptPort,
   mayRestart,
   mysqlArgs,
@@ -362,5 +364,29 @@ describe("taille de l'affichage", () => {
   it("propose la taille réelle parmi ses choix", () => {
     expect(ZOOM_LEVELS).toContain(100);
     expect([...ZOOM_LEVELS]).toEqual([...ZOOM_LEVELS].sort((a, b) => a - b));
+  });
+});
+
+describe("dossier des données", () => {
+  it("accepte un dossier vide, le nôtre, ou qui ne porte que ce que la fenêtre y garde", () => {
+    expect(foreignEntries([])).toEqual([]);
+    expect(foreignEntries([".DS_Store", "fenetre.json", "journaux"])).toEqual([]);
+    expect(foreignEntries(["reglages", "base", "sauvegardes", "notes.txt"])).toEqual([]);
+  });
+  it("refuse un dossier qui porte autre chose", () => {
+    expect(foreignEntries(["fenetre.json", "Photos", "notes.txt"])).toEqual(["Photos", "notes.txt"]);
+  });
+});
+
+describe("fenêtre de l'appli ouverte sur un Pécule en ligne", () => {
+  it("se reconnaît à ce qu'elle annonce, et à rien d'autre", () => {
+    expect(isShellAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) PeculeBureau/1.69.0")).toBe(true);
+    for (const other of [undefined, null, "", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", "NonPeculeBureau/1.0", "PeculeBureau"]) expect(isShellAgent(other)).toBe(false);
+  });
+  it("fait emballer le lien de la banque, comme dans l'appli de bureau elle-même", () => {
+    const bank = "https://banque.exemple.invalid/accord?x=1";
+    expect(bankAuthLink({}, bank)).toBe(bank);
+    expect(bankAuthLink({}, bank, { shell: true })).toBe(`pecule-banque://ouvrir?vers=${encodeURIComponent(bank)}`);
+    expect(bankAuthLink({ PECULE_BUREAU: "1", PECULE_BUREAU_COQUE: "1" }, bank)).toBe(`pecule-banque://ouvrir?vers=${encodeURIComponent(bank)}`);
   });
 });

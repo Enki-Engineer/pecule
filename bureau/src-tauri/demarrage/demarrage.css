@@ -93,3 +93,73 @@ a.principal {
 [hidden] {
   display: none;
 }
+
+/* La question du premier lancement : où vivront les données. Deux cartes, côte à côte quand la fenêtre le permet. */
+body.choisir main {
+  max-width: 46rem;
+}
+#choix {
+  width: 100%;
+  margin-top: 1.4rem;
+}
+#choix-erreur {
+  margin: 0 0 1rem;
+  font-weight: 600;
+}
+.lieux {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+  text-align: left;
+}
+.lieux article {
+  display: flex;
+  flex-direction: column;
+  padding: 1.2rem;
+  border: 1px solid var(--trait);
+  border-radius: 16px;
+  background: var(--carte);
+}
+.lieux h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+}
+.lieux p {
+  flex: 1;
+  margin: 0 0 1rem;
+  color: var(--doux);
+}
+.lieux form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.lieux input {
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--trait);
+  border-radius: 10px;
+  background: var(--fond);
+  color: var(--encre);
+  font: inherit;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.lieux a,
+.lieux button {
+  display: block;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--trait);
+  border-radius: 10px;
+  background: var(--carte);
+  color: var(--encre);
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: default;
+}
+.lieux a.principal {
+  border-color: var(--encre);
+  background: var(--encre);
+  color: var(--fond);
+}

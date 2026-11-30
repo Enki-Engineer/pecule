@@ -19,7 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { chooseSocket, defaultDataDir, desktopLayout, desktopServerEnv, desktopUrl, firstPort, hasArgument, inheritedEnv, keptPort, mayRestart, mysqlArgs, mysqlInitArgs, parseLock, portCandidates, provisionSql } from "../src/lib/desktop.ts";
+import { chooseSocket, defaultDataDir, foreignEntries, desktopLayout, desktopServerEnv, desktopUrl, firstPort, hasArgument, inheritedEnv, keptPort, mayRestart, mysqlArgs, mysqlInitArgs, parseLock, portCandidates, provisionSql } from "../src/lib/desktop.ts";
 import { formatSettings, parseSettings, SETTINGS_FILE, settleSecrets, setupLink } from "../src/lib/settings-file.ts";
 
 const HELP = `Lance Pécule sur cet ordinateur, avec sa propre base : l'appli de bureau, sans sa fenêtre.
@@ -261,8 +261,10 @@ function privateDir(dir, { root = false } = {}) {
   // Un dossier qui ne serait pas le nôtre (dossier temporaire partagé) : on n'y pose rien.
   if (!info.isDirectory() || (typeof process.getuid === "function" && info.uid !== process.getuid())) throw new Stop(`${dir} n'appartient pas à ce compte : Pécule n'y écrit pas.`);
   if (root) {
-    const names = readdirSync(dir).filter((name) => name !== ".DS_Store");
-    if (names.length && !names.includes("reglages")) throw new Stop(`${dir} porte autre chose que des données de Pécule : rien n'y a été touché.`, "donner un dossier vide, ou qui n'existe pas encore (--donnees)");
+    // Le dossier a pu être créé par la fenêtre de l'appli, avant nous : il est fermé aux autres comptes ici aussi.
+    chmodSync(dir, 0o700);
+    // Ce que la fenêtre de l'appli y garde elle-même (son choix, son journal) n'empêche pas d'y créer un Pécule.
+    if (foreignEntries(readdirSync(dir)).length) throw new Stop(`${dir} porte autre chose que des données de Pécule : rien n'y a été touché.`, "donner un dossier vide, ou qui n'existe pas encore (--donnees)");
   }
   if ((info.mode & 0o077) !== 0) chmodSync(dir, 0o700);
 }

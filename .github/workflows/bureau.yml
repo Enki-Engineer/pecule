@@ -49,6 +49,8 @@ jobs:
         run: node bureau/essais/cycle.mjs --mysql bureau/src-tauri/ressources/mysql
       - name: Appli fabriquée — recette dans sa fenêtre
         run: node bureau/essais/fenetre.mjs --appli "bureau/src-tauri/target/release/bundle/macos/Pécule.app" --captures "$RUNNER_TEMP/captures"
+      - name: Appli fabriquée — ouverte sur un Pécule en ligne
+        run: node bureau/essais/enligne.mjs --appli "bureau/src-tauri/target/release/bundle/macos/Pécule.app" --mysql bureau/src-tauri/ressources/mysql --captures "$RUNNER_TEMP/captures/en-ligne"
       - name: Captures de la recette
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

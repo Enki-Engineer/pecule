@@ -2,13 +2,11 @@
 // le dossier des données, et l'icône du Dock, que l'écran de Pécule laisse choisir. L'écran n'a aucune API de la
 // coque : il demande par une adresse à elle (« pecule-action://zoom », « pecule-action://icone »), depuis une page
 // de Pécule seulement.
-use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::io::Read;
 use std::path::Path;
-use std::time::Duration;
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager, Url};
+use tauri::{AppHandle, Manager};
 
 use crate::Coque;
 
@@ -47,7 +45,7 @@ fn retenu(dossier: &Path) -> serde_json::Map<String, Value> {
 fn retenir(dossier: &Path, cle: &str, valeur: Value) {
     let mut tout = retenu(dossier);
     tout.insert(cle.to_string(), valeur);
-    let _ = std::fs::write(dossier.join(FICHIER), format!("{}\n", Value::Object(tout)));
+    crate::lieu::ecrire_prive(dossier, FICHIER, &format!("{}\n", Value::Object(tout)));
 }
 
 /// La taille de l'affichage gardée dans le dossier des données ; 1 (taille réelle) s'il n'y en a pas.
@@ -100,24 +98,12 @@ pub fn logo_de_la_page(lien: &str) -> Option<String> {
     lien.contains("/icons/coffre/").then(|| identifiant_de_logo(nom)).flatten()
 }
 
-/// Lit un fichier que Pécule sert à tous sur son serveur, qui est sur la machine : une requête, sa réponse, rien de
-/// plus. Au-delà de `max`, ce n'est pas la réponse attendue.
-fn lire_local(origine: &Url, chemin: &str, max: u64) -> Option<Vec<u8>> {
-    if origine.scheme() != "http" {
-        return None;
-    }
-    let (hote, port) = (origine.host_str()?, origine.port()?);
-    let mut flux = TcpStream::connect((hote, port)).ok()?;
-    flux.set_read_timeout(Some(Duration::from_secs(8))).ok()?;
-    write!(flux, "GET {chemin} HTTP/1.0\r\nHost: {hote}:{port}\r\nAccept: */*\r\nConnection: close\r\n\r\n").ok()?;
-    let mut reponse = Vec::new();
-    flux.take(max).read_to_end(&mut reponse).ok()?;
-    if reponse.len() as u64 >= max {
-        return None;
-    }
-    let fin = reponse.windows(4).position(|w| w == b"\r\n\r\n")?;
-    let entete = String::from_utf8_lossy(&reponse[..fin]);
-    (entete.starts_with("HTTP/1.1 200") || entete.starts_with("HTTP/1.0 200")).then(|| reponse[fin + 4..].to_vec())
+/// L'image d'un logo, prise dans l'appli elle-même : Pécule y est embarqué avec ses logos, que ses données vivent
+/// sur cet ordinateur ou sur un serveur. Au-delà de la borne, ce n'est pas un logo.
+fn lire_logo(pecule: &Path, logo: &str) -> Option<Vec<u8>> {
+    let fichier = pecule.join("dist").join("client").join("icons").join("coffre").join(format!("{logo}-512.png"));
+    let taille = std::fs::metadata(&fichier).ok()?.len();
+    (taille > 0 && taille < LOGO_MAX).then(|| std::fs::read(&fichier).ok()).flatten()
 }
 
 /// Pose dans le Dock le logo choisi à l'écran. Il y reste tant que l'appli est ouverte : quittée, le Dock montre
@@ -138,10 +124,9 @@ pub fn poser_icone(app: &AppHandle, logo: String) {
         coque.noter(json!({ "icone": logo, "ok": rendue }));
         return;
     }
-    let Some(origine) = coque.origine() else { return };
+    let pecule = coque.pecule.clone();
     std::thread::spawn(move || {
-        // Un logo pèse quelques dizaines de kilo-octets : au-delà de la borne, ce n'en est pas un.
-        let image = lire_local(&origine, &format!("/icons/coffre/{logo}-512.png"), LOGO_MAX);
+        let image = lire_logo(&pecule, &logo);
         let trouvee = image.is_some();
         if let Some(octets) = image {
             let _ = app.run_on_main_thread(move || dessiner(Some(&octets)));

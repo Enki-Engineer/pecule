@@ -70,8 +70,12 @@ let shell = null;
 try {
   spawnSync("ditto", ["-x", "-k", path.join(older, "Pecule-mac.zip"), work]);
   check(versionOnDisk() === "0.9.0", "l'appli de départ est l'ancienne (0.9.0)", versionOnDisk());
-  shell = spawn(path.join(app, "Contents", "MacOS", "pecule"), ["--recette", socket, "--donnees", data], { stdio: "ignore" });
+  shell = spawn(path.join(app, "Contents", "MacOS", "pecule"), ["--recette", socket, "--donnees", data], { env: { ...process.env, PECULE_COQUE_LANGUE: "fr" }, stdio: "ignore" });
   await until(() => existsSync(socket), 20_000, "la coque n'a pas ouvert son socket de recette");
+  // Dossier neuf : l'appli demande d'abord où vivront les données.
+  await until(async () => (await r.state()).statut.choix, 30_000, "la question du premier lancement n'est pas posée");
+  await until(async () => (await r.js(`!!document.getElementById("ici-bouton") && !document.getElementById("choix").hidden`)) === true, 30_000, "l'écran de démarrage ne montre pas la question");
+  await r.js(`(location.assign("pecule-action://choisir?lieu=ici"), 1)`);
   await until(async () => (await r.state()).origine, 180_000, "Pécule n'est pas prêt");
   check((await r.state()).version === "0.9.0", "elle se dit en 0.9.0");
 

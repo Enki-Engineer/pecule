@@ -81,7 +81,8 @@ async function launch(env = {}) {
   if (shell && shell.exitCode === null) await quit();
   rmSync(socket, { force: true });
   const dev = bundled ? {} : { PECULE_COQUE_NODE: process.execPath, PECULE_COQUE_MYSQL: path.resolve(mysql), PECULE_COQUE_PECULE: root };
-  shell = spawn(binary, ["--recette", socket, "--donnees", data], { env: { ...process.env, ...dev, ...env }, stdio: "ignore" });
+  // Les mots de la coque suivent la langue du système : la recette les lit en français, où qu'elle soit jouée.
+  shell = spawn(binary, ["--recette", socket, "--donnees", data], { env: { ...process.env, PECULE_COQUE_LANGUE: "fr", ...dev, ...env }, stdio: "ignore" });
   shell.exited = new Promise((resolve) => shell.once("exit", (code) => resolve(code)));
   return until(() => existsSync(socket), 20_000, "la coque n'a pas ouvert son socket de recette");
 }
@@ -203,9 +204,24 @@ try {
   await scenario("ouverture", async () => {
     const t0 = Date.now();
     await launch();
+    // Premier lancement, sur un dossier neuf : l'appli demande où vivront les données, et ne lance rien avant.
+    const asked = await until(async () => ((await state()).statut.choix ? (await state()).statut : null), 30_000, "la question du premier lancement n'est pas posée");
+    await waitText("Mon Pécule en ligne");
+    const question = await text();
+    check(asked.titre === "Où vivront tes données ?" && question.includes("Sur cet ordinateur") && question.includes("Créer mon Pécule ici") && question.includes("rien n'est copié ni gardé sur cet ordinateur"), "au premier lancement, l'appli demande où vivront les données : sur cet ordinateur, ou en ligne", question.replace(/\n+/g, " | ").slice(0, 300));
+    check(!existsSync(path.join(data, "bureau.json")) && !existsSync(path.join(data, "base")), "rien n'est lancé ni créé tant que la question n'a pas sa réponse");
+    await capture("ou-vivront-tes-donnees");
+    // Une adresse qui n'en est pas une, puis une adresse en clair hors de la maison : la question revient, avec la raison.
+    await js(`(location.assign("pecule-action://choisir?lieu=en-ligne&adresse=" + encodeURIComponent("pas une adresse")), 1)`);
+    await waitText("Cette adresse n'est pas lisible");
+    await js(`(location.assign("pecule-action://choisir?lieu=en-ligne&adresse=" + encodeURIComponent("http://pecule.exemple.invalid")), 1)`);
+    await waitText("Cette adresse est en http");
+    check(true, "une adresse illisible, ou en http hors de la maison, est refusée avec sa raison");
+    check(await click("Créer mon Pécule ici"), "« Créer mon Pécule ici » se touche");
     await until(async () => (await state()).origine, 180_000, "Pécule n'est pas prêt");
     origin = (await state()).origine.replace(/\/$/, "");
     await waitText("Bienvenue dans Pécule");
+    check(JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8")).lieu === "local" && (await windowOf("main")).titre === "Pécule — sur cet ordinateur", "le choix est gardé, et le titre de la fenêtre dit où sont les données", (await windowOf("main")).titre);
     check(true, `la fenêtre s'ouvre sur le premier démarrage en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     check(/^http:\/\/127\.0\.0\.1:\d+$/.test(origin), "Pécule est servi sur la machine seule", origin);
     check((await text()).includes("Code d'installation reçu avec le lien"), "le code d'installation est venu avec le lien : seul le prénom est demandé");

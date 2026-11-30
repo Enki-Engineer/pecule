@@ -52,6 +52,22 @@ export function defaultDataDir(c: DataDirContext): string {
   return join(c.env?.XDG_DATA_HOME?.trim() || join(c.home, ".local", "share"), DESKTOP_FOLDER.toLowerCase());
 }
 
+/**
+ * Ce que la fenêtre de l'appli garde elle-même dans le dossier des données, avant même qu'un Pécule y soit créé :
+ * son choix (sur cet ordinateur ou en ligne), la taille de l'affichage, son journal. Reliée à un Pécule en ligne,
+ * elle n'y garde que cela.
+ */
+export const SHELL_ENTRIES: readonly string[] = ["fenetre.json", "journaux"];
+
+/**
+ * Ce qu'un dossier porte qui n'est ni à Pécule ni à sa fenêtre. On ne s'installe que dans un dossier vide, ou déjà
+ * le nôtre (il a ses « reglages ») : `names` est ce qu'il contient.
+ */
+export function foreignEntries(names: readonly string[]): string[] {
+  if (names.includes("reglages")) return [];
+  return names.filter((name) => name !== ".DS_Store" && !SHELL_ENTRIES.includes(name));
+}
+
 export type DesktopLayout = {
   root: string;
   /** Réglages gardés (secrets, port) : `pecule.env`, fermé. */
@@ -204,12 +220,22 @@ export function bankReturnOrigin(env: Record<string, string | undefined>, appUrl
 export const SHELL_BANK_SCHEME = "pecule-banque";
 
 /**
+ * Ce par quoi la fenêtre de l'appli de bureau s'annonce à un Pécule en ligne (dans son « User-Agent ») : le serveur
+ * n'est pas sur l'ordinateur, il ne peut pas le savoir autrement. N'importe qui peut l'écrire : cela ne donne aucun
+ * droit, seulement les mots et les réglages qui vont avec la fenêtre.
+ */
+export const SHELL_AGENT = "PeculeBureau";
+export const isShellAgent = (userAgent: string | undefined | null): boolean => typeof userAgent === "string" && new RegExp(`(?:^|\\s)${SHELL_AGENT}/\\d`).test(userAgent);
+
+/**
  * L'adresse où l'écran part donner l'accord chez la banque. Partout, celle de la banque. Dans la fenêtre de l'appli
  * de bureau, la même, emballée : la coque ne laisse jamais la fenêtre de Pécule quitter Pécule — tout autre lien
  * extérieur part dans le navigateur —, et ouvre celle-ci dans une fenêtre à part, qui se referme au retour.
  */
-export function bankAuthLink(env: Record<string, string | undefined>, url: string): string {
-  return env[DESKTOP_FLAG] === "1" && env[DESKTOP_SHELL_FLAG] === "1" ? `${SHELL_BANK_SCHEME}://ouvrir?vers=${encodeURIComponent(url)}` : url;
+export function bankAuthLink(env: Record<string, string | undefined>, url: string, opts: { shell?: boolean } = {}): string {
+  // `shell` : la demande vient de la fenêtre de l'appli, ouverte sur un Pécule en ligne.
+  const window = (env[DESKTOP_FLAG] === "1" && env[DESKTOP_SHELL_FLAG] === "1") || opts.shell === true;
+  return window ? `${SHELL_BANK_SCHEME}://ouvrir?vers=${encodeURIComponent(url)}` : url;
 }
 
 /** Secrets que le serveur reçoit (les mots de passe de la base ne lui arrivent que dans l'adresse de ses deux bases). */

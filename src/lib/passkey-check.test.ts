@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { passkeyBlock, passkeyFailure } from "./passkey-check.ts";
 
-const page = (origin: string, more: Partial<{ secure: boolean; webauthn: boolean; expected: string | null }> = {}) => ({ origin, secure: true, webauthn: true, ...more });
+const page = (origin: string, more: Partial<{ secure: boolean; webauthn: boolean; expected: string | null; shell: boolean }> = {}) => ({ origin, secure: true, webauthn: true, ...more });
 
 describe("passkeyBlock", () => {
   it("ne voit rien à redire en https sur un nom, ni sur localhost", () => {
@@ -26,6 +26,9 @@ describe("passkeyBlock", () => {
   it("refuse le http sur un nom du réseau, puis un navigateur sans clés d'accès", () => {
     expect(passkeyBlock(page("http://nas.local:3000", { secure: false, expected: "http://nas.local:3000" }))).toBe("http");
     expect(passkeyBlock(page("https://pecule.exemple.fr", { webauthn: false }))).toBe("navigateur");
+    // La fenêtre de l'appli de bureau, ouverte sur un Pécule en ligne : pas de clé d'accès, même en https sur un nom.
+    expect(passkeyBlock(page("https://pecule.exemple.fr", { expected: "https://pecule.exemple.fr", shell: true }))).toBe("fenetre");
+    expect(passkeyBlock(page("https://www.exemple.fr", { expected: "https://pecule.exemple.fr", shell: true }))).toBe("adresse");
   });
 });
 

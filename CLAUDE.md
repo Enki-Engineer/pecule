@@ -168,8 +168,12 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   mots : « cet ordinateur », jamais « le serveur », ni commande à lancer. La fenêtre n'est qu'une fenêtre : la page
   ne reçoit aucune API de la coque, tout ce qui peut se décider hors d'elle vit dans le superviseur
   (`scripts/bureau.mjs`, règles pures dans `src/lib/desktop.ts`), et chaque comportement de la coque a son essai
-  rejouable (`bureau/essais/`). Un texte de la coque se déclare dans `src/lib/desktop-texts.ts` et se traduit comme
-  les autres (`pnpm exec tsx scripts/bureau-textes.ts` refait son fichier ; un test compare).
+  rejouable (`bureau/essais/`). La même appli s'ouvre aussi sur un Pécule en ligne (`bureau/src-tauri/src/lieu.rs`) :
+  elle n'en est alors que la fenêtre — ni base ni serveur lancés, ni copie ni synchronisation, et le titre de la
+  fenêtre dit toujours où sont les données. Un serveur ne sait qu'il est dans cette fenêtre que parce qu'elle
+  s'annonce (`isShellAgent`) : cela ne donne aucun droit. Un texte de la coque se déclare dans
+  `src/lib/desktop-texts.ts` et se traduit comme les autres (`pnpm exec tsx scripts/bureau-textes.ts` refait son
+  fichier ; un test compare).
 
 ## Interface
 
@@ -232,7 +236,7 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
 | Une étape de la visite guidée | son identifiant et sa place dans `tourSteps` (`src/lib/tour.ts`), son repère `data-tour` dans la coquille (`components/Layout.tsx`, `MobileShell.tsx` : un test vérifie qu'il existe), son titre et son texte dans `words` (`components/Tour.tsx`) ; la visite ne fait que montrer : elle n'écrit rien et rend l'écran d'où l'on est parti |
 | Une option de la mise à jour | `scripts/maj.mjs` (Node seul, sans dépendance) et `docs/guide/mise-a-jour.md` |
 | Une commande de l'installation | `scripts/<nom>.mjs` (Node seul, `--help`, `--json`) ; pour qu'elle existe avec Docker et dans l'archive : la ligne `COPY` du `Dockerfile` et `SCRIPTS` de `scripts/paquet.mjs` |
-| Une pièce de l'appli de bureau (Node, MySQL) ou sa version | `bureau/pieces.json` : adresse chez l'éditeur, empreinte SHA-256 du fichier, fichiers gardés ; puis `node bureau/fabriquer.mjs` et les cinq essais de `bureau/essais/` |
+| Une pièce de l'appli de bureau (Node, MySQL) ou sa version | `bureau/pieces.json` : adresse chez l'éditeur, empreinte SHA-256 du fichier, fichiers gardés ; puis `node bureau/fabriquer.mjs` et les six essais de `bureau/essais/` |
 | Une chose que l'écran demande à la fenêtre de l'appli de bureau | son nom dans `shellAction` (`src/client/desktop.ts`, gardé par `useShell()`), son traitement sous « pecule-action » dans `naviguer_principale` (`bureau/src-tauri/src/main.rs` : seulement venue d'une page de Pécule, valeurs contrôlées), son essai dans `bureau/essais/fenetre.mjs` ; la page n'apprend rien de la fenêtre, sinon ce que celle-ci écrit sur elle (`data-pecule-zoom`, `data-pecule-notifications`) |
 | Un élément du menu de l'appli de bureau | son texte dans `SHELL_TEXTS` (`src/lib/desktop-texts.ts`), l'élément dans `menu` et son geste dans `action_menu` (`bureau/src-tauri/src/main.rs`), son essai dans `bureau/essais/fenetre.mjs` |
 | Une commande que l'appli affiche à celui qui l'héberge | `src/lib/install.ts` (une par façon d'installer), jamais écrite en dur dans un écran |

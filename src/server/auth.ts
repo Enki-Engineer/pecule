@@ -1,4 +1,4 @@
-import { DESKTOP_SHELL_FLAG } from "../lib/desktop.ts";
+import { DESKTOP_SHELL_FLAG, isShellAgent } from "../lib/desktop.ts";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { householdSettings } from "./household.ts";
 import { region } from "./region.ts";
@@ -257,7 +257,8 @@ authRouter.get("/me", async (req, res) => {
   const desktop = installKind() === "bureau";
   // shell : la fenêtre de l'appli est là (pas un navigateur ouvert sur le superviseur) — l'écran peut lui demander ce
   // qu'elle seule sait faire : la taille de l'affichage, l'icône du Dock.
-  const shell = desktop && process.env[DESKTOP_SHELL_FLAG] === "1";
+  // Sur un serveur, la fenêtre de l'appli s'annonce elle-même (`isShellAgent`) : il n'a pas d'autre moyen de le savoir.
+  const shell = desktop ? process.env[DESKTOP_SHELL_FLAG] === "1" : isShellAgent(req.get("user-agent"));
   const command = linkCommand(installKind());
   // region : pays, devise et fuseau du foyer (l'écran met en forme les montants dans cette devise).
   // modulesOff : écrans facultatifs retirés par le foyer (la démo les montre tous).
@@ -274,9 +275,11 @@ authRouter.get("/me", async (req, res) => {
 });
 
 /** Ce que l'écran doit savoir pour proposer la bonne connexion : l'adresse de l'installation et la place du mot de passe. */
-async function accessFacts() {
+async function accessFacts(req: Request) {
   const only = await passkeysOnly();
-  return { address: origin, password: !only, passwordLogin: !only && (await anyPassword()), ...(installKind() === "bureau" ? { desktop: true } : {}) };
+  const desktop = installKind() === "bureau";
+  // shell : la fenêtre de l'appli de bureau, ouverte sur ce serveur — elle ne sait pas présenter une clé d'accès.
+  return { address: origin, password: !only, passwordLogin: !only && (await anyPassword()), ...(desktop ? { desktop: true } : {}), ...(!desktop && isShellAgent(req.get("user-agent")) ? { shell: true } : {}) };
 }
 
 /**
@@ -540,7 +543,7 @@ authRouter.delete("/password", requireAuth, async (req, res) => {
  * la place du mot de passe, et pour celui qui est connecté ses clés d'accès et son mot de passe.
  */
 authRouter.get("/access", async (req, res) => {
-  const facts = await accessFacts();
+  const facts = await accessFacts(req);
   if (!req.user) return res.json(facts);
   const keys = await runReal(() => one<{ n: number }>("SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?", [req.user!.id]));
   res.json({ ...facts, passkeysOnly: !facts.password, passkeys: Number(keys?.n ?? 0), hasPassword: await hasPassword(req.user.id) });

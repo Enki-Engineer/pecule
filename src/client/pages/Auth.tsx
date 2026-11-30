@@ -196,7 +196,9 @@ export function Login() {
         <p className="mt-3 max-w-xs text-sm">
           {access.desktop
             ? t("Aucun membre n'a encore de mot de passe : pour entrer, ouvre le menu Aide de l'appli, puis « {menu} ».", { menu: t("Mot de passe oublié…") })
-            : t("Aucun membre n'a encore de mot de passe : demande un lien d'inscription à l'administrateur du foyer. Si c'est toi, la commande « lien » de l'installation en donne un.")}
+            : block === "fenetre"
+              ? t("Personne n'a encore de mot de passe sur ce Pécule, ou il n'accepte que les clés d'accès : connecte-toi d'abord dans ton navigateur.")
+              : t("Aucun membre n'a encore de mot de passe : demande un lien d'inscription à l'administrateur du foyer. Si c'est toi, la commande « lien » de l'installation en donne un.")}
         </p>
       )}
       {block === null && password && (
@@ -289,7 +291,13 @@ export function Enroll() {
           <NewPassword jeton={jeton} name={signedIn ? me?.user?.name : undefined} current={signedIn && access?.hasPassword === true} onDone={entered} />
         </>
       )}
-      {block !== null && access && !password && <p className="max-w-xs text-sm">{t("Cette installation n'accepte que les clés d'accès : ouvre-la à une adresse en https, sur un nom de domaine.")}</p>}
+      {block !== null && access && !password && (
+        <p className="max-w-xs text-sm">
+          {block === "fenetre"
+            ? t("Ce Pécule n'accepte que les clés d'accès, que la fenêtre de l'appli ne sait pas présenter : ouvre-le dans ton navigateur.")
+            : t("Cette installation n'accepte que les clés d'accès : ouvre-la à une adresse en https, sur un nom de domaine.")}
+        </p>
+      )}
       {block === null && password && (
         <button type="button" onClick={() => (setByPassword((v) => !v), setError(null))} className={linkButton}>
           {byPassword ? t("Créer plutôt une clé d'accès") : t("Choisir plutôt un mot de passe")}

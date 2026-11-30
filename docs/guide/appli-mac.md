@@ -3,14 +3,15 @@
 Pécule sur votre Mac, sans serveur à tenir ni Docker : une appli qui s'ouvre comme les autres, avec sa propre base.
 Tout reste sur l'ordinateur. Elle convient à qui veut suivre ses finances depuis **un seul Mac** ; pour ouvrir
 Pécule aussi sur un téléphone ou depuis une autre machine, il faut une installation sur un serveur
-([Installer Pécule](installation.md)).
+([Installer Pécule](installation.md)) — et la même appli sait alors s'y relier, comme une simple fenêtre
+([Sur cet ordinateur, ou en ligne](#sur-cet-ordinateur-ou-en-ligne)).
 
 | | |
 | --- | --- |
 | Il faut | un Mac à **puce Apple** (M1 ou plus récent), macOS 14 ou plus récent, 600 Mo de disque |
 | Elle embarque | Pécule, Node.js et MySQL (son serveur seul) — rien d'autre à installer |
 | Vos données | `~/Library/Application Support/Pecule` |
-| Elle n'a pas | les notifications, l'accès depuis le téléphone, la clé d'accès (on y entre par un mot de passe, si l'on en choisit un) |
+| Elle n'a pas | l'accès depuis le téléphone, la clé d'accès (on y entre par un mot de passe, si l'on en choisit un), les notifications une fois l'appli quittée |
 
 ## Installer
 
@@ -29,6 +30,33 @@ que macOS ne s'y oppose. Téléchargée par un navigateur (`Pecule-mac.zip`, sur
 refuse au premier lancement : il faut alors l'autoriser dans Réglages Système → Confidentialité et sécurité →
 « Ouvrir quand même ». L'appli est la même dans les deux cas ; son empreinte est dans `SHA256SUMS-mac`, et son
 origine se vérifie par l'attestation de provenance de la version ([Mettre à jour](mise-a-jour.md)).
+
+## Sur cet ordinateur, ou en ligne
+
+Au premier lancement, l'appli demande **où vivront vos données** :
+
+- **Sur cet ordinateur** — Pécule et sa base tournent sur le Mac. Les données sont dans son dossier
+  (`~/Library/Application Support/Pecule`), nulle part ailleurs, et rien ne sort de la machine.
+- **Mon Pécule en ligne** — vous avez déjà un Pécule installé sur un serveur : donnez son adresse
+  (`pecule.exemple.fr`), l'appli en devient la fenêtre. Elle ne lance alors ni base ni serveur, et ne garde sur le
+  Mac que ce choix et la taille de l'affichage. Les données restent sur le serveur ; ce que vous faites dans l'appli
+  se voit aussitôt dans le navigateur et sur le téléphone, puisque c'est le même Pécule.
+
+Il n'y a **ni copie ni synchronisation** entre les deux : une appli montre soit le Pécule de l'ordinateur, soit
+celui du serveur. Le titre de la fenêtre dit toujours lequel (« Pécule — sur cet ordinateur », ou « Pécule —
+pecule.exemple.fr »). Le menu Pécule → « Changer de Pécule… » repose la question sans rien effacer : le Pécule de
+l'ordinateur reste dans son dossier, celui du serveur sur son serveur. Pour porter vos données de l'un à l'autre :
+une sauvegarde complète, puis sa restauration.
+
+Reliée à un serveur :
+
+- l'adresse est en **https** ; le http n'est admis que pour un serveur de la maison (`http://192.168.1.20:3000`,
+  un nom en `.local`) ;
+- on se connecte par son **mot de passe** : la fenêtre d'une appli ne sait pas présenter une clé d'accès. Si vous
+  n'avez qu'une clé d'accès, choisissez d'abord un mot de passe depuis un navigateur, dans Réglages → Compte et
+  sécurité ; un Pécule réglé pour n'accepter que les clés d'accès ne s'ouvre pas dans l'appli ;
+- la taille de l'affichage, l'icône du Dock et les notifications de l'ordinateur marchent comme sur le Mac seul ;
+  la mise à jour de l'appli (menu Pécule) ne touche pas au serveur, qui se met à jour de son côté.
 
 ## Première ouverture
 

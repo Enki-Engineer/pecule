@@ -135,6 +135,8 @@ pub fn consigner(texte: &str) {
     let Some(dossier) = app.state::<Coque>().dossier.lock().unwrap().clone() else { return };
     let maintenant = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     use std::io::Write;
+    // Reliée à un Pécule en ligne, la coque n'a pas de superviseur pour créer ce dossier.
+    crate::lieu::dossier_prive(&dossier.join("journaux"));
     if let Ok(mut fichier) = std::fs::OpenOptions::new().create(true).append(true).open(dossier.join("journaux").join("coque.log")) {
         let _ = writeln!(fichier, "{} [notifications] {texte}", heure(maintenant));
     }

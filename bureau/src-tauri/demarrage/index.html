@@ -12,6 +12,24 @@
       <h1>Pécule</h1>
       <p id="titre" role="status"></p>
       <pre id="detail" hidden></pre>
+      <section id="choix" hidden>
+        <p id="choix-erreur" class="erreur" role="alert" hidden></p>
+        <div class="lieux">
+          <article>
+            <h2 id="ici-titre"></h2>
+            <p id="ici-texte"></p>
+            <a id="ici-bouton" class="principal" href="pecule-action://choisir?lieu=ici"></a>
+          </article>
+          <article>
+            <h2 id="en-ligne-titre"></h2>
+            <p id="en-ligne-texte"></p>
+            <form id="en-ligne-formulaire">
+              <input id="en-ligne-adresse" type="text" inputmode="url" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" />
+              <button id="en-ligne-bouton" type="submit"></button>
+            </form>
+          </article>
+        </div>
+      </section>
       <nav id="boutons" hidden>
         <a id="reessayer" class="principal" href="pecule-action://reessayer"></a>
         <a id="journaux" href="pecule-action://journaux"></a>

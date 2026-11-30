@@ -3,6 +3,31 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.70.0
+
+Appli pour Mac : elle s'ouvre aussi sur un Pécule en ligne. Aucune migration, aucun réglage nouveau.
+
+- **« Où vivront tes données ? »** Au premier lancement, l'appli pose la question, et ne lance rien avant la réponse.
+  « Sur cet ordinateur » : Pécule et sa base tournent sur le Mac, comme jusqu'ici. « Mon Pécule en ligne » : tu
+  donnes l'adresse d'un Pécule déjà installé sur un serveur, et l'appli en devient la fenêtre. Tes données restent
+  sur ce serveur : rien n'est copié ni gardé sur l'ordinateur, et il n'y a aucune synchronisation entre les deux.
+  Qui a déjà son Pécule sur le Mac ne voit pas la question : l'appli s'ouvre dessus comme avant.
+- **Toujours dit.** Le titre de la fenêtre dit où sont les données : « sur cet ordinateur », ou le nom du serveur.
+  Le menu Pécule → « Changer de Pécule… » repose la question sans rien effacer.
+- **En ligne, par mot de passe.** La fenêtre d'une appli ne sait pas présenter une clé d'accès : on entre par son mot
+  de passe, à choisir d'abord depuis un navigateur si l'on n'en a pas. L'adresse est en https — le http n'est admis
+  que pour un serveur de la maison. Un serveur qui ne répond pas, ou qui n'est pas un Pécule, est dit, et la question
+  revient.
+- **La fenêtre garde ses réglages** en ligne aussi : taille de l'affichage, icône du Dock, notifications de
+  l'ordinateur.
+
+Pour qui modifie le code : règles pures dans `bureau/src-tauri/src/lieu.rs` (adresse admise, choix gardé dans
+`fenetre.json`, reconnaissance d'un Pécule à sa route de santé) ; la fenêtre s'annonce au serveur (`PeculeBureau/x.y.z`,
+`isShellAgent`, `src/lib/desktop.ts`), d'où `shell` dans `/auth/me` et `/auth/access`, l'empêchement « fenetre » de
+la clé d'accès (`src/lib/passkey-check.ts`) et le lien de la banque emballé ; le superviseur accepte un dossier de
+données qui ne porte que ce que la fenêtre y garde (`foreignEntries`) ; essai `bureau/essais/enligne.mjs`, joué
+aussi par le flux « Appli de bureau ».
+
 ## 1.69.0
 
 IA locale : un modèle servi chez soi (Ollama, llama.cpp, LM Studio) est mieux pris en charge. Aucune migration, aucun

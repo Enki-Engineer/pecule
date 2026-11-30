@@ -66,6 +66,27 @@ export const SHELL_TEXTS = {
   bank: tk("Relier ta banque"),
   whichMember: tk("Pour quel membre ?"),
   busy: tk("Pécule n'a pas répondu : réessaie dans un instant."),
+  // Où vit Pécule : la question du premier lancement, et « Changer de Pécule… »
+  switch: tk("Changer de Pécule…"),
+  whereTitle: tk("Où vivront tes données ?"),
+  whereHere: tk("sur cet ordinateur"),
+  hereTitle: tk("Sur cet ordinateur"),
+  hereText: tk("Pécule et sa base tournent ici. Tes données ne sont nulle part ailleurs, et rien ne sort de l'ordinateur."),
+  hereStart: tk("Créer mon Pécule ici"),
+  hereResume: tk("Reprendre le Pécule de cet ordinateur"),
+  onlineTitle: tk("Mon Pécule en ligne"),
+  onlineText: tk("Tu as déjà un Pécule installé sur un serveur : l'appli en devient la fenêtre. Tes données restent sur ce serveur — rien n'est copié ni gardé sur cet ordinateur."),
+  onlineField: tk("Adresse de ton Pécule : pecule.exemple.fr"),
+  onlineConnect: tk("Me connecter"),
+  onlineConnecting: tk("Connexion à {serveur}…"),
+  onlineUnreachable: tk("{serveur} ne répond pas : vérifie l'adresse et ta connexion, puis réessaie."),
+  onlineNotPecule: tk("{serveur} a répondu, mais ce n'est pas un Pécule : vérifie l'adresse."),
+  onlineInsecure: tk("Cette adresse est en http : hors du réseau de la maison, un Pécule ne se joint qu'en https."),
+  onlineUnreadable: tk("Cette adresse n'est pas lisible : donne celle de ton Pécule, comme pecule.exemple.fr."),
+  switchTitle: tk("Changer de Pécule"),
+  switchAsk: tk("L'appli reposera la question du premier lancement : sur cet ordinateur, ou en ligne. Rien n'est effacé : le Pécule de cet ordinateur reste dans son dossier, celui d'un serveur reste sur son serveur."),
+  switchConfirm: tk("Changer"),
+  forgotOnline: tk("Ce Pécule vit sur un serveur : c'est son administrateur qui te redonne un accès, depuis Réglages → Compte et sécurité."),
 } as const;
 
 export type ShellTextId = keyof typeof SHELL_TEXTS;

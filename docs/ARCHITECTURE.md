@@ -427,6 +427,18 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   de Pécule, ne montre chaque notification qu'une fois (numéro gardé dans `fenetre.json`) et l'affiche par le centre
   de notifications du système (`bureau/src-tauri/src/notifications.rs`). L'autorisation se demande à l'écran, et la
   coque écrit sur la page où elle en est (`data-pecule-notifications`).
+- **Sur cet ordinateur, ou en ligne** (`bureau/src-tauri/src/lieu.rs`). Au premier lancement, l'écran de démarrage
+  demande où vivront les données ; rien n'est lancé avant la réponse. « Sur cet ordinateur » : la coque lance le
+  superviseur, comme décrit ci-dessus. « Mon Pécule en ligne » : elle n'en lance aucun et ouvre sa fenêtre sur
+  l'adresse donnée (https, ou http pour un serveur de la maison). La page chargée dit ce que rend sa route de santé :
+  si c'est un Pécule, le choix est gardé (`fenetre.json`) et l'adresse devient l'origine à laquelle s'appliquent
+  toutes les règles de navigation ; sinon — pas de réponse, un autre site, un renvoi vers un autre nom — la question
+  revient avec la raison. Avant d'être reconnue, la page n'obtient rien de la coque. Il n'y a ni copie ni
+  synchronisation : « Changer de Pécule… » repose la question sans rien effacer. Le serveur en ligne ne peut pas
+  savoir qu'il est dans l'appli : la fenêtre s'annonce (`PeculeBureau/x.y.z` dans son « User-Agent », `isShellAgent`),
+  ce qui ne donne aucun droit — seulement `shell` dans `/auth/me` et `/auth/access` (réglages de la fenêtre, mot de
+  passe plutôt que clé d'accès : `PasskeyBlock` « fenetre ») et le lien de la banque emballé (`bankAuthLink`). Essai :
+  `bureau/essais/enligne.mjs`, contre un Pécule ordinaire lancé sur la machine.
 - **Le serveur** sait qu'il tourne là (`PECULE_BUREAU`, `installKind() === "bureau"`) : aucune commande à montrer,
   des mots à lui (`desktop`, dans `/auth/me` et `/auth/access`), la règle « clé d'accès exigée » ignorée, les
   lectures de `/api/auth` hors du compteur d'essais (tout arrive de la même adresse).
@@ -442,8 +454,8 @@ arrêts, plantages, deux lancements, port pris ou usurpé), `parcours.mjs` (le p
 `fenetre.mjs` (l'appli fabriquée, dans sa vraie fenêtre — lancée avec `--recette <socket>`, la coque exécute ce
 qu'on lui envoie et note ce qu'elle aurait ouvert au-dehors), `maj.mjs` (une mise à jour de bout en bout) et
 `mcp.mjs` (un assistant de l'ordinateur qui se branche au serveur MCP : métadonnées, accord dans le navigateur,
-jetons, appels d'outils, accès retiré). Le flux « Appli de bureau » joue `cycle.mjs` et `fenetre.mjs` sur une
-machine Mac avant toute publication.
+jetons, appels d'outils, accès retiré) et `enligne.mjs` (l'appli ouverte sur un Pécule en ligne). Le flux « Appli de
+bureau » joue `cycle.mjs`, `fenetre.mjs` et `enligne.mjs` sur une machine Mac avant toute publication.
 
 ## Démarrage
 

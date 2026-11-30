@@ -19,21 +19,26 @@ export type PageFacts = {
   expected?: string | null;
   /** L'appli de bureau : on y entre par mot de passe, quoi que sache faire sa fenêtre. */
   desktop?: boolean;
+  /** La fenêtre de l'appli de bureau, ouverte sur un Pécule en ligne : elle ne sait pas présenter une clé d'accès. */
+  shell?: boolean;
 };
 
 /**
  * Ce qui empêche une clé d'accès de servir sur cette page :
  * - `adresse` : la page n'est pas ouverte à l'adresse de l'installation (rien n'y marchera, mot de passe compris) ;
  * - `bureau` : l'appli de bureau, servie sur la machine elle-même (`src/lib/desktop.ts`) ;
+ * - `fenetre` : la fenêtre de l'appli de bureau, ouverte sur un Pécule en ligne — le système ne laisse une fenêtre
+ *   embarquée présenter une clé d'accès que pour un domaine déclaré par l'appli, ce qu'un serveur quelconque n'est pas ;
  * - `ip` : l'adresse est une adresse IP ;
  * - `http` : le contexte n'est pas sûr (http hors de localhost) ;
  * - `navigateur` : ce navigateur ne connaît pas les clés d'accès.
  */
-export type PasskeyBlock = "adresse" | "bureau" | "ip" | "http" | "navigateur";
+export type PasskeyBlock = "adresse" | "bureau" | "fenetre" | "ip" | "http" | "navigateur";
 
 export function passkeyBlock(page: PageFacts): PasskeyBlock | null {
   if (page.expected && page.expected !== page.origin) return "adresse";
   if (page.desktop) return "bureau";
+  if (page.shell) return "fenetre";
   if (addressInfo(page.origin)?.ip) return "ip";
   if (!page.secure) return "http";
   if (!page.webauthn) return "navigateur";

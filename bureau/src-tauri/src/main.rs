@@ -10,6 +10,7 @@
 
 mod apparence;
 mod dialogues;
+mod lieu;
 mod notifications;
 mod recette;
 
@@ -42,6 +43,10 @@ const RETOUR_BANQUE: &str = "/reglages/comptes";
 const SCHEMA_BANQUE: &str = "pecule-banque";
 /// Site de Pécule (menu Aide).
 const SITE: &str = "https://pecule.org";
+/// Ce par quoi la fenêtre s'annonce à un Pécule en ligne (`SHELL_AGENT`, src/lib/desktop.ts).
+const AGENT: &str = "PeculeBureau";
+/// Ce qu'on laisse à un serveur en ligne pour répondre, avant de dire qu'il est injoignable (secondes).
+const DELAI_EN_LIGNE: u64 = 20;
 
 /// Le superviseur lancé par la coque, et son entrée : la fermer, c'est lui dire de tout arrêter.
 struct Superviseur {
@@ -75,6 +80,12 @@ pub struct Coque {
     attentes: Mutex<HashMap<u64, Sender<Value>>>,
     numero: AtomicU64,
     zoom: Mutex<f64>,
+    /// Où vit le Pécule que montre la fenêtre (`lieu.rs`) ; rien tant que le choix n'est pas fait.
+    lieu: Mutex<Option<lieu::Lieu>>,
+    /// En ligne : le serveur a répondu comme un Pécule. Avant cela, la page n'obtient rien de la coque.
+    reconnu: AtomicBool,
+    /// Numéro de la tentative de connexion en cours : le délai d'une tentative passée ne dit plus rien.
+    tentative: AtomicU64,
     /// Le logo posé dans le Dock (identifiant de Pécule), pour ne le redessiner que s'il change.
     icone: Mutex<String>,
     quitte: AtomicBool,
@@ -108,7 +119,9 @@ impl Coque {
 /// Les mots de la coque dans la langue du système ; le français quand Pécule ne parle pas cette langue.
 fn charger_textes() -> (String, HashMap<String, String>) {
     let tous: HashMap<String, HashMap<String, String>> = serde_json::from_str(include_str!("../textes.json")).unwrap_or_default();
-    let voulue = sys_locale::get_locale().unwrap_or_default().to_lowercase();
+    // En recette, la langue se fixe : ce que la recette lit à l'écran ne dépend pas de la machine qui la joue.
+    let fixee = option("--recette").and_then(|_| std::env::var("PECULE_COQUE_LANGUE").ok());
+    let voulue = fixee.or_else(sys_locale::get_locale).unwrap_or_default().to_lowercase();
     let langue = voulue.split(['-', '_']).next().unwrap_or("fr").to_string();
     let langue = if tous.contains_key(&langue) { langue } else { "fr".to_string() };
     let textes = tous.get(&langue).cloned().unwrap_or_default();
@@ -157,6 +170,152 @@ fn dire(app: &AppHandle, titre: &str, detail: Option<String>, erreur: bool) {
         "titre": titre, "detail": detail, "erreur": erreur, "langue": coque.langue,
         "reessayer": coque.texte("retry"), "journaux": coque.texte("logs"),
     });
+}
+
+// ---------- Où vit Pécule : sur cet ordinateur, ou en ligne ----------
+
+/// Le dossier des données de l'appli, connu avant que rien ne soit lancé.
+fn dossier_des_donnees(app: &AppHandle) -> Option<PathBuf> {
+    let coque = app.state::<Coque>();
+    let connu = coque.dossier.lock().unwrap().clone();
+    connu.or_else(|| coque.donnees.clone()).or_else(lieu::dossier_par_defaut)
+}
+
+/// Au lancement : le choix déjà fait, sinon le Pécule déjà créé sur cet ordinateur, sinon la question.
+fn demarrer(app: &AppHandle) {
+    let coque = app.state::<Coque>();
+    let dossier = dossier_des_donnees(app);
+    if let Some(d) = &dossier {
+        *coque.dossier.lock().unwrap() = Some(d.clone());
+        *coque.zoom.lock().unwrap() = apparence::zoom_garde(d);
+    }
+    let garde = dossier.as_deref().and_then(lieu::lieu_garde);
+    let deja_ici = dossier.as_deref().is_some_and(lieu::installation_locale);
+    match garde.or(deja_ici.then_some(lieu::Lieu::Local)) {
+        Some(lieu::Lieu::Local) => ouvrir_ici(app),
+        Some(lieu::Lieu::EnLigne(adresse)) => ouvrir_en_ligne(app, adresse),
+        None => proposer_le_choix(app, None),
+    }
+}
+
+/// La question du premier lancement, sur l'écran de démarrage : où vivront les données. `erreur` : pourquoi le
+/// serveur donné n'a pas été retenu.
+fn proposer_le_choix(app: &AppHandle, erreur: Option<String>) {
+    let coque = app.state::<Coque>();
+    *coque.origine.lock().unwrap() = None;
+    *coque.lieu.lock().unwrap() = None;
+    coque.reconnu.store(false, Ordering::SeqCst);
+    coque.tentative.fetch_add(1, Ordering::SeqCst);
+    let deja_ici = dossier_des_donnees(app).as_deref().is_some_and(lieu::installation_locale);
+    coque.noter(json!({ "choix": erreur.clone().unwrap_or_default() }));
+    *coque.statut.lock().unwrap() = json!({
+        "titre": coque.texte("whereTitle"), "detail": null, "erreur": false, "langue": coque.langue,
+        "reessayer": coque.texte("retry"), "journaux": coque.texte("logs"),
+        "choix": {
+            "ici": { "titre": coque.texte("hereTitle"), "texte": coque.texte("hereText"), "bouton": coque.texte(if deja_ici { "hereResume" } else { "hereStart" }) },
+            "enLigne": { "titre": coque.texte("onlineTitle"), "texte": coque.texte("onlineText"), "champ": coque.texte("onlineField"), "bouton": coque.texte("onlineConnect") },
+            "erreur": erreur,
+        },
+    });
+    if let Some(principale) = fenetre(app, PRINCIPALE) {
+        let _ = principale.set_title("Pécule");
+    }
+    montrer_demarrage(app);
+}
+
+/// « Sur cet ordinateur » : la coque lance la base et le serveur de Pécule, et le choix est gardé.
+fn ouvrir_ici(app: &AppHandle) {
+    let coque = app.state::<Coque>();
+    *coque.lieu.lock().unwrap() = Some(lieu::Lieu::Local);
+    if let Some(d) = dossier_des_donnees(app) {
+        lieu::garder_lieu(&d, Some(&lieu::Lieu::Local));
+    }
+    if let Some(principale) = fenetre(app, PRINCIPALE) {
+        let _ = principale.set_title(&format!("Pécule — {}", coque.texte("whereHere")));
+    }
+    lancer_superviseur(app);
+}
+
+/// « En ligne » : la fenêtre va au serveur donné. Rien n'est lancé ici. Le choix n'est gardé qu'une fois le serveur
+/// reconnu pour un Pécule (`serveur_reconnu`) ; s'il ne répond pas, la question revient.
+fn ouvrir_en_ligne(app: &AppHandle, adresse: Url) {
+    let coque = app.state::<Coque>();
+    let serveur = lieu::nom_du_serveur(&adresse);
+    coque.noter(json!({ "en-ligne": adresse.as_str() }));
+    coque.reconnu.store(false, Ordering::SeqCst);
+    *coque.lieu.lock().unwrap() = Some(lieu::Lieu::EnLigne(adresse.clone()));
+    *coque.origine.lock().unwrap() = Some(adresse.clone());
+    dire(app, &coque.texte("onlineConnecting").replace("{serveur}", &serveur), None, false);
+    montrer_demarrage(app);
+    let Some(principale) = fenetre(app, PRINCIPALE) else { return };
+    let _ = principale.navigate(adresse.clone());
+    // Un serveur qui ne répond pas ne charge aucune page : au bout du délai, la question revient, avec la raison.
+    let tentative = coque.tentative.fetch_add(1, Ordering::SeqCst) + 1;
+    let (app, attendue) = (app.clone(), adresse);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(DELAI_EN_LIGNE));
+        let coque = app.state::<Coque>();
+        // Entre-temps, une autre adresse a pu être donnée, ou la question reposée : ce délai-ci ne compte plus.
+        if coque.tentative.load(Ordering::SeqCst) == tentative && !coque.reconnu.load(Ordering::SeqCst) {
+            let raison = coque.texte("onlineUnreachable").replace("{serveur}", &lieu::nom_du_serveur(&attendue));
+            let pour_fil = app.clone();
+            let _ = app.run_on_main_thread(move || proposer_le_choix(&pour_fil, Some(raison)));
+        }
+    });
+}
+
+/// Ce que la coque fait exécuter à la page qui vient de se charger en ligne : sa route de santé, rendue telle quelle.
+const SONDE_EN_LIGNE: &str = "(function () { fetch('/api/health', { cache: 'no-store', credentials: 'omit' }).then(function (r) { return r.text(); }).then(function (t) { window.location.assign('pecule-action://en-ligne?sante=' + encodeURIComponent(t.slice(0, 400))); }).catch(function () { window.location.assign('pecule-action://en-ligne?injoignable=1'); }); })();";
+
+/// La réponse du serveur à la sonde : un Pécule, et le choix est gardé ; autre chose, et la question revient.
+fn serveur_reconnu(app: &AppHandle, sante: &str) {
+    let coque = app.state::<Coque>();
+    let Some(lieu::Lieu::EnLigne(_)) = coque.lieu.lock().unwrap().clone() else { return };
+    if coque.reconnu.load(Ordering::SeqCst) {
+        return;
+    }
+    // L'adresse retenue est celle où la page s'est chargée : un serveur peut renvoyer vers son nom définitif.
+    let Some(adresse) = coque.origine() else { return };
+    if !lieu::est_un_pecule(sante) {
+        let raison = coque.texte("onlineNotPecule").replace("{serveur}", &lieu::nom_du_serveur(&adresse));
+        return proposer_le_choix(app, Some(raison));
+    }
+    coque.reconnu.store(true, Ordering::SeqCst);
+    coque.tentative.fetch_add(1, Ordering::SeqCst);
+    let ici = lieu::Lieu::EnLigne(adresse.clone());
+    *coque.lieu.lock().unwrap() = Some(ici.clone());
+    if let Some(d) = dossier_des_donnees(app) {
+        lieu::garder_lieu(&d, Some(&ici));
+    }
+    coque.noter(json!({ "reconnu": adresse.as_str() }));
+    if let Some(principale) = fenetre(app, PRINCIPALE) {
+        let _ = principale.set_title(&format!("Pécule — {}", lieu::nom_du_serveur(&adresse)));
+        let _ = principale.set_zoom(*coque.zoom.lock().unwrap());
+        notifications::dire_a(app, &principale);
+    }
+    relever_les_notifications(app);
+    notifications::relever(app);
+}
+
+/// Vrai tant que la fenêtre est sur un serveur qui n'a pas encore répondu comme un Pécule.
+fn en_attente_de_reconnaissance(app: &AppHandle) -> bool {
+    let coque = app.state::<Coque>();
+    let en_ligne = matches!(&*coque.lieu.lock().unwrap(), Some(lieu::Lieu::EnLigne(_)));
+    en_ligne && !coque.reconnu.load(Ordering::SeqCst)
+}
+
+/// « Changer de Pécule… » : la question du premier lancement revient. Rien n'est effacé : le Pécule de cet ordinateur
+/// reste dans son dossier, celui du serveur reste sur son serveur.
+fn changer_de_pecule(app: &AppHandle) {
+    let coque = app.state::<Coque>();
+    if !dialogues::demander_depuis(app, coque.texte("switchTitle"), coque.texte("switchAsk"), coque.texte("switchConfirm"), Some(coque.texte("cancel"))) {
+        return;
+    }
+    arreter_superviseur(app);
+    if let Some(d) = dossier_des_donnees(app) {
+        lieu::garder_lieu(&d, None);
+    }
+    proposer_le_choix(app, None);
 }
 
 // ---------- Superviseur ----------
@@ -319,6 +478,12 @@ fn meme_origine(app: &AppHandle, url: &Url) -> bool {
 /// fenêtre n'y aille, et rend le même chemin au serveur local, en http. Aucun certificat, rien sur le réseau.
 fn retour_banque(app: &AppHandle, url: &Url) -> Option<Url> {
     let origine = app.state::<Coque>().origine()?;
+    // En ligne, le serveur a sa propre adresse en https : la banque y ramène tout droit, et c'est la fenêtre de
+    // Pécule — celle qui porte la session — qui doit y aller.
+    if matches!(&*app.state::<Coque>().lieu.lock().unwrap(), Some(lieu::Lieu::EnLigne(_))) {
+        let chez_pecule = url.scheme() == origine.scheme() && url.host_str() == origine.host_str() && url.port() == origine.port();
+        return (chez_pecule && url.path() == RETOUR_BANQUE).then(|| url.clone());
+    }
     // Ce chemin-là, et aucun autre : une page ne fait pas rejouer par la fenêtre de Pécule l'adresse de son choix.
     if url.scheme() != "https" || url.host_str() != Some("localhost") || url.port() != origine.port() || url.path() != RETOUR_BANQUE {
         return None;
@@ -386,11 +551,42 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
             let (app, quoi) = (app.clone(), url.host_str().unwrap_or("").to_string());
             let demande = |nom: &str| url.query_pairs().find(|(n, _)| n == nom).map(|(_, v)| v.to_string());
             if sur_accueil {
-                plus_tard(move || match quoi.as_str() {
-                    "reessayer" => lancer_superviseur(&app),
-                    "journaux" => ouvrir_dossier(&app, Some("journaux")),
+                let (lieu_voulu, adresse) = (demande("lieu").unwrap_or_default(), demande("adresse").unwrap_or_default());
+                plus_tard(move || match (quoi.as_str(), lieu_voulu.as_str()) {
+                    ("reessayer", _) => demarrer(&app),
+                    ("journaux", _) => ouvrir_dossier(&app, Some("journaux")),
+                    // La réponse à la question du premier lancement.
+                    ("choisir", "ici") => ouvrir_ici(&app),
+                    ("choisir", "en-ligne") => match lieu::adresse_admise(&adresse) {
+                        Ok(serveur) => ouvrir_en_ligne(&app, serveur),
+                        Err(refus) => {
+                            let coque = app.state::<Coque>();
+                            let raison = coque.texte(if refus == lieu::Refus::EnClair { "onlineInsecure" } else { "onlineUnreadable" });
+                            let pour_fil = app.clone();
+                            let _ = app.run_on_main_thread(move || proposer_le_choix(&pour_fil, Some(raison)));
+                        }
+                    },
                     _ => {}
                 });
+            } else if sur_pecule && en_attente_de_reconnaissance(&app) {
+                // Un serveur pas encore reconnu pour un Pécule n'obtient rien de la coque, sinon de lui rendre sa réponse.
+                let sante = demande("sante").unwrap_or_default();
+                // La page n'a rien pu demander au serveur (c'est une page d'erreur de la fenêtre) : il ne répond pas.
+                let injoignable = demande("injoignable").is_some();
+                if quoi == "en-ligne" {
+                    plus_tard(move || {
+                        let pour_fil = app.clone();
+                        let _ = app.run_on_main_thread(move || {
+                            if injoignable {
+                                let coque = pour_fil.state::<Coque>();
+                                let raison = coque.texte("onlineUnreachable").replace("{serveur}", &coque.origine().as_ref().map(lieu::nom_du_serveur).unwrap_or_default());
+                                proposer_le_choix(&pour_fil, Some(raison));
+                            } else {
+                                serveur_reconnu(&pour_fil, &sante);
+                            }
+                        });
+                    });
+                }
             } else if sur_pecule {
                 // Ce que l'écran de Pécule demande à sa fenêtre : la taille de l'affichage (en pour cent), le logo du Dock,
                 // la mise à jour de l'appli, les notifications de cet ordinateur.
@@ -424,7 +620,11 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                     ("zoom", Some(n), _) => regler_zoom(&app, n / 100.0),
                     ("icone", _, Some(l)) => apparence::poser_icone(&app, l),
                     // « Mettre à jour », dans les réglages : l'écran a montré la version et ses notes, le geste vaut accord.
-                    ("maj", _, _) => mise_a_jour(&app, true),
+                    // Sur un Pécule en ligne, ce bouton n'existe pas : la demande d'une page y repasse par la question.
+                    ("maj", _, _) => {
+                        let ici = matches!(&*app.state::<Coque>().lieu.lock().unwrap(), Some(lieu::Lieu::Local));
+                        mise_a_jour(&app, ici);
+                    }
                     _ => {}
                 });
             }
@@ -589,6 +789,29 @@ fn page_chargee(app: &AppHandle, window: &WebviewWindow, url: &Url) {
     let coque = app.state::<Coque>();
     // Ni l'écran de démarrage, ni Pécule : la fenêtre principale n'a rien à faire là (une adresse que la coque n'a
     // pas su lire, par exemple). Elle revient.
+    // En ligne, avant d'être reconnu : un serveur peut renvoyer vers son nom définitif (« www. », le https). C'est là
+    // que la fenêtre restera — s'il répond comme un Pécule.
+    if en_attente_de_reconnaissance(app) && !est_accueil(url) && !meme_origine(app, url) {
+        let donnee = coque.origine();
+        // Une page qui n'est pas du Web (page vide ou d'erreur que la fenêtre montre quand rien ne répond, selon la
+        // version du système) : le serveur n'a pas répondu. On le dit tout de suite, sans attendre le délai.
+        if !matches!(url.scheme(), "http" | "https") {
+            let raison = coque.texte("onlineUnreachable").replace("{serveur}", &donnee.as_ref().map(lieu::nom_du_serveur).unwrap_or_default());
+            return proposer_le_choix(app, Some(raison));
+        }
+        match lieu::adresse_admise(&url.origin().ascii_serialization()) {
+            Ok(arrivee) if donnee.as_ref().is_some_and(|d| lieu::meme_serveur(d, &arrivee)) => {
+                coque.noter(json!({ "renvoi": arrivee.as_str() }));
+                *coque.origine.lock().unwrap() = Some(arrivee.clone());
+                *coque.lieu.lock().unwrap() = Some(lieu::Lieu::EnLigne(arrivee));
+            }
+            // Renvoyée vers un autre site : ce n'est pas le Pécule qu'on a donné.
+            _ => {
+                let raison = coque.texte("onlineNotPecule").replace("{serveur}", &donnee.as_ref().map(lieu::nom_du_serveur).unwrap_or_default());
+                return proposer_le_choix(app, Some(raison));
+            }
+        }
+    }
     if !est_accueil(url) && !meme_origine(app, url) && !matches!(url.scheme(), "about" | "blob" | "data") {
         let retour = coque.origine().or_else(|| coque.accueil.lock().unwrap().clone());
         if let Some(retour) = retour {
@@ -598,6 +821,11 @@ fn page_chargee(app: &AppHandle, window: &WebviewWindow, url: &Url) {
     }
     if est_accueil(url) {
         let _ = window.eval(format!("window.afficher && window.afficher({})", coque.statut()));
+    }
+    if meme_origine(app, url) && en_attente_de_reconnaissance(app) {
+        // La page vient d'un serveur donné à la main : est-ce un Pécule ? Elle le dira par sa route de santé.
+        let _ = window.eval(SONDE_EN_LIGNE);
+        return;
     }
     if meme_origine(app, url) {
         let zoom = *coque.zoom.lock().unwrap();
@@ -679,6 +907,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .about_with_text(t("about"), Some(a_propos))
         .separator()
         .item(&element("maj", t("update"), None)?)
+        .item(&element("changer", t("switch"), None)?)
         .separator()
         .hide_with_text(t("hide"))
         .hide_others_with_text(t("hideOthers"))
@@ -803,7 +1032,12 @@ pub fn action_menu(app: &AppHandle, id: &str) {
         "zoom-plus" => zoomer(Some(true)),
         "zoom-moins" => zoomer(Some(false)),
         "manuel" => aller(app, "/manuel"),
+        "oubli" if matches!(&*coque.lieu.lock().unwrap(), Some(lieu::Lieu::EnLigne(_))) => {
+            // En ligne, la coque n'a pas la main sur le serveur : c'est son administrateur qui redonne un accès.
+            annoncer(app, "oubli-en-ligne", coque.texte("forgotOnline"));
+        }
         "oubli" => mot_de_passe_oublie(app, None),
+        "changer" => changer_de_pecule(app),
         "donnees" => ouvrir_dossier(app, None),
         "journaux" => ouvrir_dossier(app, Some("journaux")),
         "site" => {
@@ -901,7 +1135,11 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
     if app.state::<Coque>().recette {
         constructeur = constructeur.data_store_identifier(MAGASIN_RECETTE);
     }
+    // La fenêtre s'annonce : un Pécule en ligne n'a pas d'autre moyen de savoir qu'il est dans l'appli (`isShellAgent`,
+    // src/lib/desktop.ts). Le début est celui de toute fenêtre WebKit du Mac.
+    let annonce = format!("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) {AGENT}/{}", app.package_info().version);
     let principale = constructeur
+        .user_agent(&annonce)
         .title("Pécule")
         .inner_size(1280.0, 860.0)
         .min_inner_size(380.0, 560.0)
@@ -913,7 +1151,8 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
         .on_download(move |_, evenement| telechargement(&c, evenement))
         // Le micro, pour le mode vocal de Pécule, et pour lui seul : ni caméra, ni position, ni rien pour une autre page.
         .on_permission_request(move |webview, quoi| {
-            let chez_nous = webview.url().is_ok_and(|u| meme_origine(&e, &u));
+            // Un serveur donné à la main n'a rien tant qu'il n'a pas répondu comme un Pécule.
+            let chez_nous = webview.url().is_ok_and(|u| meme_origine(&e, &u)) && !en_attente_de_reconnaissance(&e);
             if chez_nous && matches!(quoi, PermissionKind::Microphone) {
                 PermissionResponse::Allow
             } else {
@@ -980,6 +1219,9 @@ fn main() {
                 attentes: Mutex::new(HashMap::new()),
                 numero: AtomicU64::new(0),
                 zoom: Mutex::new(1.0),
+                lieu: Mutex::new(None),
+                reconnu: AtomicBool::new(false),
+                tentative: AtomicU64::new(0),
                 icone: Mutex::new(String::new()),
                 quitte: AtomicBool::new(false),
                 adopte: AtomicBool::new(false),
@@ -994,7 +1236,7 @@ fn main() {
             if let Some(socket) = &pour_recette {
                 recette::ecouter(&app, PathBuf::from(socket));
             }
-            lancer_superviseur(&app);
+            demarrer(&app);
             Ok(())
         })
         .build(tauri::generate_context!())

@@ -232,11 +232,17 @@ export const patrimoine: ManualTheme = {
       module: "projections",
       body: [
         tk("L'écran [[Projections]] montre ton patrimoine à un horizon de plusieurs années, poche par poche, selon trois scénarios : prudent, central et favorable. Chaque poche affiche son point de départ et les hypothèses de chaque scénario."),
-        tk("L'écran se lit ; les projections se construisent avec l'assistant, qui crée, modifie ou supprime une poche après ta confirmation : « ajoute aux projections 2031 une poche PEA : 45 000 en prudent, 60 000 en central, 75 000 en favorable »."),
+        {
+          list: [
+            tk("Ajouter une poche : [[Ajouter]], en haut de l'écran. Donne son nom, ce qu'elle vaudrait à l'horizon dans chacun des trois scénarios et, si tu veux, ce sur quoi tu comptes — versements, rendement, prix. La première poche fixe l'horizon ; les suivantes le reprennent."),
+            tk("Le crayon d'une poche rouvre sa feuille pour la corriger ; [[Retirer cette poche]] la retire avec ses trois scénarios."),
+            tk("L'assistant les construit aussi avec toi, après ta confirmation : « ajoute aux projections 2031 une poche PEA : 45 000 en prudent, 60 000 en central, 75 000 en favorable ». Il sait écrire des hypothèses différentes pour chaque scénario."),
+          ],
+        },
         { note: tk("Ce sont des hypothèses, pas des prévisions : revois-les de temps en temps. Une projection t'est propre, sauf si tu demandes qu'elle soit commune au foyer.") },
       ],
       links: [{ to: "/projections", label: ["Projections"] }],
-      words: tk("simulation futur scénario prévision horizon long terme hypothèses rendement"),
+      words: tk("simulation futur scénario prévision horizon long terme hypothèses rendement poche ajouter saisir à la main corriger retirer"),
     },
   ],
 };

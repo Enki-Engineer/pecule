@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from "recharts";
-import { ExternalLink, X } from "lucide-react";
+import { ExternalLink, Pencil, X } from "lucide-react";
 import type { Projections, Retirement, Taxes, TaxReturn } from "../api-situation.ts";
-import { Card, PageHeader } from "../components/ui.tsx";
+import { AddButton, Card, PageHeader } from "../components/ui.tsx";
+import { RowEdit } from "../components/SituationAdd.tsx";
 import { DocList, FactsCard, Stat, StatGrid } from "../components/blocks.tsx";
 import { DataTable, type Column } from "../components/DataTable.tsx";
 import { AxisTick, StackedBars } from "../components/StackedBars.tsx";
@@ -68,7 +69,11 @@ function usePick<T>(initial: T) {
 /** Clé d'une déclaration : son année de revenus et son déclarant. */
 const returnKey = (r: TaxReturn) => `${r.income_year}:${r.owner_user_id}`;
 
-export function TaxesDesktop({ d }: { d: Taxes }) {
+/**
+ * `editReturn` : ce qu'ouvre « Modifier » pour une déclaration que le membre peut corriger (rien pour celle d'un
+ * autre) ; `editTax` : la feuille d'une taxe foncière.
+ */
+export function TaxesDesktop({ d, onAdd, editReturn, editTax }: { d: Taxes; onAdd: () => void; editReturn: (r: TaxReturn) => (() => void) | undefined; editTax: (tax: Taxes["propertyTaxes"][number]) => void }) {
   const navigate = useNavigate();
   // Une année de revenus peut compter plusieurs déclarations (imposition séparée) : chiffres clés et graphique lisent
   // l'année, le détail et le tableau lisent la déclaration.
@@ -137,11 +142,16 @@ export function TaxesDesktop({ d }: { d: Taxes }) {
           <span className="text-muted">—</span>
         ),
     },
+    { key: "edit", header: "", align: "right", width: "44px", cell: (p) => <RowEdit onClick={() => editTax(p)} /> },
   ];
 
   return (
     <>
-      <PageHeader title={t("Impôts")} subtitle={mine ? t("Tes déclarations, la commune et les taxes foncières") : t("Impôt sur le revenu et taxes foncières du foyer · clique sur une année pour son détail")} />
+      <PageHeader
+        title={t("Impôts")}
+        subtitle={mine ? t("Tes déclarations, la commune et les taxes foncières") : t("Impôt sur le revenu et taxes foncières du foyer · clique sur une année pour son détail")}
+        right={<AddButton onClick={onAdd} />}
+      />
       <SharingNote what="impots" several={d.several} sharing={d.sharing} withheld={d.withheld} scope={d.scope} />
       {last && (
         <StatGrid>
@@ -222,6 +232,11 @@ export function TaxesDesktop({ d }: { d: Taxes }) {
                   className="mt-3 flex items-center gap-1.5 text-[13px] font-medium text-accent hover:underline"
                 >
                   <ExternalLink size={13} /> {t("Ouvrir l'avis")}
+                </button>
+              )}
+              {editReturn(sel) && (
+                <button type="button" onClick={editReturn(sel)} className="mt-3 flex items-center gap-1.5 text-[13px] font-medium text-accent hover:underline">
+                  <Pencil size={13} /> {t("Modifier ces chiffres")}
                 </button>
               )}
             </>
@@ -321,7 +336,7 @@ const SIM_SERIES = [
   { key: "fire", label: t("Arrêt à 55 ans (FIRE)"), short: t("Arrêt à 55 ans (FIRE)"), color: "var(--series-2)", match: (s: Sim) => simFamily(s) === "fire" },
 ] as const;
 
-export function RetirementDesktop({ d }: { d: Retirement }) {
+export function RetirementDesktop({ d, onAdd, onEdit }: { d: Retirement; onAdd: () => void; onEdit: (sim: Retirement["simulations"][number]) => void }) {
   const quarters = Number(retirementFact(d.facts, "quarters") ?? 0);
   const required = Number(retirementFact(d.facts, "required") ?? 0);
   const legalAge = retirementFact(d.facts, "legalAge");
@@ -369,6 +384,7 @@ export function RetirementDesktop({ d }: { d: Retirement }) {
     { key: "gross", header: t("Brut / mois"), align: "right", sort: (s) => n(s.gross_monthly), cell: (s) => money(s.gross_monthly, true) },
     { key: "net", header: t("Net / mois"), align: "right", sort: (s) => n(s.net_monthly), cell: (s) => (s.net_monthly ? <span className="font-semibold">{money(s.net_monthly, true)}</span> : <span className="text-muted">—</span>) },
     { key: "adj", header: t("Décote / surcote"), sort: (s) => s.adjustment ?? "", cell: (s) => <span className="text-[12px] text-muted">{s.adjustment ?? "—"}</span>, hideBelow: "xl" },
+    { key: "edit", header: "", align: "right", width: "44px", cell: (s) => <RowEdit onClick={() => onEdit(s)} /> },
   ];
   const careerColumns: Column<Career>[] = [
     { key: "period", header: t("Période"), width: "90px", sort: (c) => c.start_year, cell: (c) => <span className="font-medium">{c.period}</span> },
@@ -381,7 +397,11 @@ export function RetirementDesktop({ d }: { d: Retirement }) {
 
   return (
     <>
-      <PageHeader title={t("Retraite")} subtitle={d.simulations[0] ? t("Données officielles du {date} · privé", { date: dateFr(d.simulations[0].simulated_on) }) : t("Privé")} />
+      <PageHeader
+        title={t("Retraite")}
+        subtitle={d.simulations[0] ? t("Données officielles du {date} · privé", { date: dateFr(d.simulations[0].simulated_on) }) : t("Privé")}
+        right={<AddButton onClick={onAdd} />}
+      />
       <StatGrid>
         <Stat label={t("Trimestres validés")} value={required ? `${quarters} / ${required}` : quarters || "—"} hint={required ? <ProgressHint value={quarters / required} /> : undefined} />
         <Stat label={t("Départ au plus tôt")} value={legalAge ? t("{age} ans", { age: legalAge }) : "—"} hint={earliest ? t("le {date}", { date: dateFr(earliest) }) : undefined} />
@@ -543,7 +563,7 @@ const SCENARIOS = [
   { key: "favorable", label: t("Favorable"), title: t("Scénario favorable") },
 ];
 
-export function ProjectionsDesktop({ d, today, home = false }: { d: Projections; today: number | null; home?: boolean }) {
+export function ProjectionsDesktop({ d, today, home = false, onAdd, onEdit }: { d: Projections; today: number | null; home?: boolean; onAdd: () => void; onEdit: (poche: string) => void }) {
   const pockets = [...new Set(d.rows.map((r) => r.poche))];
   const horizon = d.rows[0]?.horizon_year;
   const [poche, pickPoche, pocheTouched] = usePick<string | null>(null);
@@ -572,10 +592,11 @@ export function ProjectionsDesktop({ d, today, home = false }: { d: Projections;
       sort: (r: Row) => r[s.key] as number | null,
       cell: (r: Row) => money(r[s.key] as number | null, true),
     })),
+    { key: "edit", header: "", align: "right" as const, width: "44px", cell: (r: Row) => <RowEdit onClick={() => onEdit(r.poche)} /> },
   ];
   return (
     <>
-      <PageHeader title={t("Projections")} subtitle={horizon ? (home ? t("Patrimoine avec la résidence principale à l'horizon {annee} · clique sur une poche pour ses hypothèses", { annee: horizon }) : t("Patrimoine hors résidence principale à l'horizon {annee} · clique sur une poche pour ses hypothèses", { annee: horizon })) : undefined} />
+      <PageHeader title={t("Projections")} subtitle={horizon ? (home ? t("Patrimoine avec la résidence principale à l'horizon {annee} · clique sur une poche pour ses hypothèses", { annee: horizon }) : t("Patrimoine hors résidence principale à l'horizon {annee} · clique sur une poche pour ses hypothèses", { annee: horizon })) : undefined} right={<AddButton onClick={onAdd} />} />
       <StatGrid>
         {SCENARIOS.map((s) => (
           <Stat key={s.key} label={s.title} value={money(d.totals[s.key], true)} hint={today ? t("×{ratio} par rapport à aujourd'hui", { ratio: (d.totals[s.key] / today).toLocaleString(locale(), { maximumFractionDigits: 1 }) }) : horizon ? t("en {annee}", { annee: horizon }) : undefined} />

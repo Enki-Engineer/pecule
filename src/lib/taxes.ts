@@ -95,3 +95,13 @@ export function proposedOwner(notice: { situation: string | null; declarants: re
   if (names.length !== 1) return JOINT;
   return members.find((m) => firstName(m.name) === names[0])?.id ?? JOINT;
 }
+
+/**
+ * Ce qu'une déclaration saisie à la main laisse à calculer : le total (impôt net et prélèvements sociaux) et le taux
+ * moyen (l'impôt net rapporté au revenu imposable, comme sur un avis). null quand ce qu'il faut n'est pas connu.
+ */
+export function returnTotals(r: { net_tax: number | null; social_levies: number | null; taxable_income: number | null }): { total: number | null; avg_rate: number | null } {
+  const net = num(r.net_tax);
+  const taxable = num(r.taxable_income);
+  return { total: sum([r.net_tax, r.social_levies]), avg_rate: net != null && taxable != null && taxable > 0 ? r2((net / taxable) * 100) : null };
+}

@@ -124,6 +124,14 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   fiche ; celui d'un tableau d'amortissement (`'tableau'`) fait foi : on n'en corrige que le nom, la banque, le
   bien et la part. Un écran qui n'a rien à montrer le dit par `components/EmptyState.tsx` : le geste pour le
   remplir à la main, et le document que Pécule sait lire à la place, proposé seulement si le foyer a une IA.
+- **Saisie à la main de la situation** — une année d'impôt, une taxe foncière, une estimation de retraite, un
+  bulletin de paie et une poche des projections s'ajoutent, se corrigent et se retirent de même
+  (`components/SituationAdd.tsx`, `src/server/situation-edit.ts`), dans les tables que remplissent les documents :
+  l'écran, les totaux et l'assistant ne font pas la différence. Ce qui se calcule ne se saisit pas : le total et
+  le taux moyen d'une déclaration (`returnTotals`, `src/lib/taxes.ts`), le taux du prélèvement à la source d'un
+  bulletin (`withholdingRate`, `src/lib/payslips.ts`). Une déclaration se corrige champ par champ — un chiffre
+  absent garde celui de l'avis —, un bulletin et une poche qui changent de clé (mois, employeur, nom, portée) sont
+  déplacés, pas doublés, et gardent leur document ou leurs hypothèses.
 - **Engagements du budget** — ce qui compte dans les charges fixes (`COUNTED_STATUS`), ce qu'un engagement vaut par
   mois (`monthlyOf`) et les sections par groupe ou par type, chacune avec son total par mois et par an
   (`commitmentSections`), sont des règles pures (`src/lib/commitments.ts`) : l'écran Budget, `budget()`

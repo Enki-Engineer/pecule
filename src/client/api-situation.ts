@@ -132,7 +132,8 @@ export type Retirement = {
 };
 
 export type Projections = {
-  rows: { scenario: string; horizon_year: number; poche: string; value: number | null; hypothesis: string | null; as_of: string | null }[];
+  /** `shared` : poche commune au foyer ; absent d'une réponse gardée par l'appareil avant que le serveur ne le rende. */
+  rows: { scenario: string; horizon_year: number; poche: string; value: number | null; hypothesis: string | null; as_of: string | null; shared?: number | boolean }[];
   totals: Record<string, number>;
   documents: { id: number; title: string }[];
 };

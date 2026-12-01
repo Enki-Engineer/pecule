@@ -3,6 +3,44 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.91.0
+
+Impôts, retraite, revenus et projections se remplissent à la main, comme le patrimoine depuis la 1.89.0 : une
+année d'impôt, une taxe foncière, une estimation de retraite, un bulletin de paie, une poche des projections
+s'ajoutent, se corrigent et se retirent à l'écran, sans IA ni document. Aucune migration, aucun réglage nouveau.
+
+- **« Ajouter », en haut de chacun de ces quatre écrans**, sur téléphone comme sur ordinateur. Jusqu'ici ils ne se
+  remplissaient que par un document lu par l'IA ou par l'assistant, et leur écran vide était une ligne grise.
+- **Impôts** : l'année des revenus et ce que porte l'avis — revenu imposable, revenu fiscal de référence, impôt
+  net, prélèvements sociaux, nombre de parts, tranche marginale. Le revenu imposable ou l'impôt suffit ; le total
+  et le taux moyen se calculent seuls, sous les yeux. À plusieurs : la déclaration du foyer, ou la sienne seule.
+  Dès que le foyer a un bien, « Ajouter » propose aussi une taxe foncière : le bien, l'année, le montant.
+- **Retraite** : une estimation par âge de départ — trimestres, pension brute et nette par mois —, recopiée du
+  relevé de sa caisse de retraite (« Estimation officielle ») ou posée comme hypothèse (« Mon scénario », rangé à
+  part).
+- **Revenus** : un bulletin de paie en quelques champs — mois, employeur, brut, net imposable, impôt prélevé, net
+  payé, primes. Un seul montant suffit ; le taux du prélèvement à la source se calcule seul, et le même employeur
+  écrit autrement garde son nom.
+- **Projections** : une poche et ce qu'elle vaudrait à l'horizon dans les trois scénarios, avec ses hypothèses si
+  tu veux. La première poche fixe l'horizon, les suivantes le reprennent.
+- **Tout se corrige et se retire** : un crayon sur chaque ligne (sur ordinateur, « Modifier ces chiffres » dans le
+  détail d'une année d'impôt), et « Retirer… » dans la feuille, après une question qui dit ce qui part. Corriger un
+  chiffre d'une année lue dans un avis garde les autres ; un document au coffre n'est jamais retiré.
+- **Un écran vide dit quoi faire** : ce qu'il montrera, le bouton pour saisir, et — avec une IA branchée — le
+  document à déposer ; sinon il dit qu'il en faut une, et où la brancher.
+- **L'assistant enregistre aussi** une année d'impôt et un bulletin que tu lui dictes, après ta confirmation.
+
+Ce qui ne se saisit pas à la main : la carrière année par année (elle vient du relevé de carrière) et les
+hypothèses propres à chaque scénario d'une poche (l'assistant les écrit ; la feuille en garde une pour les trois).
+Seuls ses propres bulletins se corrigent, et une déclaration personnelle n'est touchée que par son déclarant.
+
+Pour qui modifie le code : `components/SituationAdd.tsx` (les cinq feuilles, `RowEdit`), `AddButton`
+(`components/ui.tsx`), `edit` sur `Table` (`components/blocks.tsx`), `src/server/situation-edit.ts` (écritures),
+`returnTotals` (`src/lib/taxes.ts`) et `withholdingRate` (`src/lib/payslips.ts`) avec leurs essais. Routes :
+`POST /taxes/returns`, `DELETE /taxes/returns/:year`, `POST /taxes/property`, `DELETE /taxes/property/:year/:bien`,
+`POST | PATCH | DELETE /retirement/simulations`, `POST | DELETE /payslips`, `POST | DELETE /projections` ;
+`GET /projections` dit de chaque ligne si sa poche est commune (`shared`). Outils : `save_tax_return`,
+`save_payslip`.
 ## 1.90.0
 
 Les questions avant un geste sont posées par Pécule dans tous les écrans, et « Notifications » dit son état dans le

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { JOINT, allowedOwner, proposedOwner, salaryReturn, taxYears, type ReturnFigures } from "./taxes.ts";
+import { JOINT, allowedOwner, proposedOwner, returnTotals, salaryReturn, taxYears, type ReturnFigures } from "./taxes.ts";
 
 const ret = (income_year: number, owner_user_id: number, taxable_income: number | null, net_tax: number | null, more: Partial<ReturnFigures> = {}): ReturnFigures => ({
   income_year,
@@ -73,5 +73,20 @@ describe("proposedOwner", () => {
     expect(proposedOwner({ situation: "Célibataire", declarants: [] }, members)).toBe(JOINT);
     // Un foyer d'un seul membre : rien à distinguer.
     expect(proposedOwner({ situation: "Célibataire", declarants: ["Alex"] }, [members[0]])).toBe(JOINT);
+  });
+});
+
+describe("returnTotals", () => {
+  it("calcule le total et le taux moyen d'une déclaration saisie à la main", () => {
+    expect(returnTotals({ net_tax: 4200, social_levies: 300, taxable_income: 60000 })).toEqual({ total: 4500, avg_rate: 7 });
+    // Sans prélèvements sociaux, le total est l'impôt net.
+    expect(returnTotals({ net_tax: 1234.5, social_levies: null, taxable_income: 30000 })).toEqual({ total: 1234.5, avg_rate: 4.12 });
+  });
+
+  it("ne dit rien de ce qu'il ne peut pas calculer", () => {
+    expect(returnTotals({ net_tax: null, social_levies: null, taxable_income: 30000 })).toEqual({ total: null, avg_rate: null });
+    // Un foyer non imposable : zéro d'impôt est un chiffre, pas une absence.
+    expect(returnTotals({ net_tax: 0, social_levies: null, taxable_income: 15000 })).toEqual({ total: 0, avg_rate: 0 });
+    expect(returnTotals({ net_tax: 500, social_levies: null, taxable_income: 0 })).toEqual({ total: 500, avg_rate: null });
   });
 });

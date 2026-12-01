@@ -1,14 +1,14 @@
 import { isDiscreet } from "../discret.ts";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { FileText, FolderOpen } from "lucide-react";
+import { FileText, FolderOpen, Pencil } from "lucide-react";
 import { Card, InfoTip } from "./ui.tsx";
 import { cn } from "../cn.ts";
 import { useMedia } from "../useMedia.ts";
 import { dateFr } from "../format.ts";
 import { KIND_LABELS } from "../../lib/documents.ts";
 import { HoverPreview } from "./HoverPreview.tsx";
-import { locale } from "../../lib/i18n.ts";
+import { locale, t } from "../../lib/i18n.ts";
 
 /* Briques communes des écrans de situation (immobilier, budget, impôts, retraite, projections). */
 
@@ -99,14 +99,29 @@ export function Progress({ value, className }: { value: number; className?: stri
  * en titre, dernière valeur forte à droite, les autres en grille libellé / valeur) — plus de
  * défilement horizontal.
  */
-export function Table({ head, rows, align }: { head: string[]; rows: ReactNode[][]; align?: ("left" | "right")[] }) {
+/**
+ * `edit` : ce qu'ouvre une ligne que le membre peut corriger (rien pour celles qu'il ne peut pas) — un crayon à
+ * droite de son titre sur téléphone, en fin de ligne sur ordinateur.
+ */
+export function Table({ head, rows, align, edit }: { head: string[]; rows: ReactNode[][]; align?: ("left" | "right")[]; edit?: (row: number) => (() => void) | undefined }) {
   const desktop = useMedia("(min-width: 768px)");
+  const pencil = (i: number) => {
+    const open = edit?.(i);
+    return open ? (
+      <button type="button" onClick={open} aria-label={t("Modifier")} title={t("Modifier")} className="press grid size-8 shrink-0 place-items-center rounded-full text-accent ring-1 ring-line md:size-7 md:ring-0 md:hover:bg-bg">
+        <Pencil size={14} />
+      </button>
+    ) : null;
+  };
   if (!desktop)
     return (
       <Card className="divide-y divide-line">
         {rows.map((r, i) => (
           <div key={i} className="px-4 py-3">
-            <div className="text-[15px] font-semibold">{r[0]}</div>
+            <div className="flex items-center justify-between gap-3 text-[15px] font-semibold">
+              <span className="min-w-0 flex-1">{r[0]}</span>
+              {pencil(i)}
+            </div>
             <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 text-[13px]">
               {r.slice(1).map((c, j) =>
                 head[j + 1] ? (
@@ -135,6 +150,7 @@ export function Table({ head, rows, align }: { head: string[]; rows: ReactNode[]
                 {h}
               </th>
             ))}
+            {edit && <th className="w-10" />}
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
@@ -145,6 +161,7 @@ export function Table({ head, rows, align }: { head: string[]; rows: ReactNode[]
                   {c}
                 </td>
               ))}
+              {edit && <td className="px-1.5 py-1 text-right">{pencil(i)}</td>}
             </tr>
           ))}
         </tbody>

@@ -27,19 +27,19 @@ import { t } from "../../lib/i18n.ts";
 export type AddKind = "choix" | "placement" | "bien" | "credit";
 
 /** Un montant saisi (« 1 234,50 ») : null s'il est vide, NaN s'il n'en est pas un. */
-const amount = (text: string): number | null => (text.trim() === "" ? null : Number(text.replace(/\s/g, "").replace(",", ".")));
-const filled = (v: number | null): v is number => v != null && !Number.isNaN(v);
-const str = (v: number | null | undefined) => (v == null ? "" : String(v).replace(".", ","));
+export const amount = (text: string): number | null => (text.trim() === "" ? null : Number(text.replace(/\s/g, "").replace(",", ".")));
+export const filled = (v: number | null): v is number => v != null && !Number.isNaN(v);
+export const str = (v: number | null | undefined) => (v == null ? "" : String(v).replace(".", ","));
 
 /** Ce que ces feuilles changent se lit sur plusieurs écrans : patrimoine, biens, crédits, impôts (taxes foncières). */
 export function refreshWealth(qc: QueryClient) {
   return Promise.all(["wealth", "properties", "property", "loans", "loan", "taxes", "goals"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
 }
 
-const submit = "press mt-4 w-full rounded-xl bg-accent py-3.5 font-semibold text-white disabled:opacity-40";
-const remove = "mt-1 flex w-full items-center justify-center gap-1.5 py-2.5 text-sm text-neg";
+export const submit = "press mt-4 w-full rounded-xl bg-accent py-3.5 font-semibold text-white disabled:opacity-40";
+export const remove = "mt-1 flex w-full items-center justify-center gap-1.5 py-2.5 text-sm text-neg";
 
-function DateField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+export function DateField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <label className="card block px-4 py-3">
       <span className="block text-xs text-muted">{label}</span>
@@ -48,7 +48,7 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
   );
 }
 
-function Pills<T extends string>({ value, options, onChange, label }: { value: T | ""; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+export function Pills<T extends string>({ value, options, onChange, label }: { value: T | ""; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
       {options.map((o) => (
@@ -60,7 +60,7 @@ function Pills<T extends string>({ value, options, onChange, label }: { value: T
   );
 }
 
-const Hint = ({ children }: { children: ReactNode }) => <p className="px-1 text-xs leading-relaxed text-muted">{children}</p>;
+export const Hint = ({ children }: { children: ReactNode }) => <p className="px-1 text-xs leading-relaxed text-muted">{children}</p>;
 
 /** À qui est le bien ou le crédit, et pour quelle part il compte : un foyer de plusieurs membres choisit ; seul, on ne donne que sa part. */
 function OwnerFields({ shared, share, onChange }: { shared: boolean; share: string; onChange: (shared: boolean, share: string) => void }) {
@@ -105,7 +105,7 @@ export function WealthEmpty({ onAdd }: { onAdd: () => void }) {
 
 /* ---------- Le choix ---------- */
 
-function Choice({ icon: Icon, title, hint, onClick, id }: { icon: LucideIcon; title: string; hint: string; onClick: () => void; id: string }) {
+export function Choice({ icon: Icon, title, hint, onClick, id }: { icon: LucideIcon; title: string; hint: string; onClick: () => void; id: string }) {
   return (
     <button type="button" onClick={onClick} data-add={id} className="press card flex w-full items-center gap-3 p-3.5 text-left">
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">

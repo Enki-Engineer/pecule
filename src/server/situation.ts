@@ -412,8 +412,9 @@ export async function retirement(userId: number) {
 /* ---------- Projections ---------- */
 
 export async function projectionsFor(userId: number) {
-  const rows = await q<{ scenario: string; horizon_year: number; poche: string; value: number | null; hypothesis: string | null; as_of: string | null }>(
-    `SELECT p.scenario, p.horizon_year, p.poche, p.value, p.hypothesis, p.as_of FROM projections p WHERE ${visible(userId, "p")} ORDER BY p.horizon_year, p.poche, FIELD(p.scenario, 'prudent', 'central', 'favorable')`,
+  // `shared` : poche commune au foyer (elle se corrige et se retire comme telle).
+  const rows = await q<{ scenario: string; horizon_year: number; poche: string; value: number | null; hypothesis: string | null; as_of: string | null; shared: number }>(
+    `SELECT p.scenario, p.horizon_year, p.poche, p.value, p.hypothesis, p.as_of, p.owner_user_id IS NULL AS shared FROM projections p WHERE ${visible(userId, "p")} ORDER BY p.horizon_year, p.poche, FIELD(p.scenario, 'prudent', 'central', 'favorable')`,
   );
   const totals: Record<string, number> = {};
   for (const r of rows) totals[r.scenario] = r2((totals[r.scenario] ?? 0) + Number(r.value ?? 0));

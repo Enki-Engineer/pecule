@@ -1,12 +1,15 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Card, Empty, ErrorBox, PageHeader, Spinner } from "../components/ui.tsx";
+import { BadgeEuro, Landmark, Plus, Sunset, TrendingUp } from "lucide-react";
+import { AddButton, Card, ErrorBox, PageHeader, Spinner } from "../components/ui.tsx";
+import { EmptyAction, EmptyState } from "../components/EmptyState.tsx";
+import { PayslipSheet, ProjectionSheet, PropertyTaxSheet, RetirementSheet, RowEdit, TaxChoice, TaxReturnSheet, ownReturn, pocketOf, type Pocket } from "../components/SituationAdd.tsx";
 import { StackedBars } from "../components/StackedBars.tsx";
 import { HypothesisCard } from "../components/Hypotheses.tsx";
 import { DocList, FactsCard, SectionTitle, Stat, StatGrid, Table } from "../components/blocks.tsx";
 import { dateFr, money } from "../format.ts";
-import { usePayslips, useProjections, useRetirement, useTaxes, type Payslip } from "../api-situation.ts";
-import { useWealth } from "../api.ts";
+import { usePayslips, useProjections, useProperties, useRetirement, useTaxes, type Payslip, type Retirement as RetirementData, type TaxReturn, type Taxes as TaxesData } from "../api-situation.ts";
+import { useMe, useWealth } from "../api.ts";
 import { DataTable } from "../components/DataTable.tsx";
 import { useMedia } from "../useMedia.ts";
 import { includesHome, netWithHomeDebtShare } from "../../lib/projections.ts";
@@ -22,6 +25,8 @@ import { locale, t, tn } from "../../lib/i18n.ts";
 const pct = (v: number | null | undefined) => (v == null ? "—" : `${Number(v).toLocaleString(locale(), { maximumFractionDigits: 2 })} %`);
 const docLink = (id: number | null, label: string) => (id ? <Link to={`/documents?id=${id}`} className="text-accent">{label}</Link> : "—");
 
+type TaxSheet = null | { kind: "choix" } | { kind: "declaration"; r?: TaxReturn } | { kind: "fonciere"; tax?: TaxesData["propertyTaxes"][number] };
+
 export function Taxes() {
   const q = useTaxes();
   const navigate = useNavigate();
@@ -31,22 +36,55 @@ export function Taxes() {
   const last = years[0];
   const prev = years[1];
   const desktop = useMedia("(min-width: 768px)");
-  if (desktop && d && (d.returns.length || d.propertyTaxes.length)) return <TaxesDesktop d={d} />;
+  const me = useMe().data?.user?.id;
+  // Une taxe foncière se rattache à un bien : elle ne se propose que si le foyer en a un.
+  const hasProperty = (useProperties().data?.properties.length ?? 0) > 0;
+  const [sheet, setSheet] = useState<TaxSheet>(null);
+  const add = () => setSheet(hasProperty ? { kind: "choix" } : { kind: "declaration" });
+  const close = () => setSheet(null);
+  const sheets = (
+    <>
+      {sheet?.kind === "choix" && <TaxChoice onPick={(kind) => setSheet({ kind })} onClose={close} />}
+      {sheet?.kind === "declaration" && <TaxReturnSheet r={sheet.r} several={!!d?.several} onClose={close} />}
+      {sheet?.kind === "fonciere" && <PropertyTaxSheet tax={sheet.tax} onClose={close} />}
+    </>
+  );
+  if (desktop && d && (d.returns.length || d.propertyTaxes.length))
+    return (
+      <>
+        <TaxesDesktop d={d} onAdd={add} editReturn={(r) => (ownReturn(r, me) ? () => setSheet({ kind: "declaration", r }) : undefined)} editTax={(tax) => setSheet({ kind: "fonciere", tax })} />
+        {sheets}
+      </>
+    );
   const mine = d?.scope === "moi";
   return (
     <>
       <PageHeader
         title={t("Impôts")}
         subtitle={mine ? t("Tes déclarations, la commune et les taxes foncières") : t("Impôt sur le revenu et taxes foncières du foyer")}
-        right={d?.several ? <ScopeSwitch /> : undefined}
+        right={
+          <div className="flex items-center gap-2">
+            {d?.several && <ScopeSwitch />}
+            <AddButton onClick={add} compact={!!d?.several} />
+          </div>
+        }
       />
+      {sheets}
       {q.error && <ErrorBox error={q.error} />}
       {!d ? (
         <Spinner />
       ) : !d.returns.length && !d.propertyTaxes.length ? (
         <>
           <SharingNote what="impots" several={d.several} sharing={d.sharing} withheld={d.withheld} scope={d.scope} />
-          <Empty>{t("Aucune donnée fiscale pour l'instant.")}</Empty>
+          <EmptyState
+            icon={Landmark}
+            title={t("Aucune année d'impôt pour l'instant")}
+            actions={<EmptyAction icon={Plus} label={t("Ajouter une année")} onClick={() => setSheet({ kind: "declaration" })} />}
+            docs={t("Ton avis d'impôt sur le revenu ou de taxe foncière : Pécule le lit et te propose ses chiffres.")}
+            help="impots"
+          >
+            {t("Année après année : ton revenu imposable, ce que tu as payé, ton taux. Recopie les chiffres de ton avis d'impôt — deux suffisent pour commencer.")}
+          </EmptyState>
         </>
       ) : (
         <>
@@ -87,6 +125,7 @@ export function Taxes() {
           <SectionTitle>{t("Impôt sur le revenu")}</SectionTitle>
           <Table
             head={[t("Revenus"), t("Imposable"), t("RFR"), t("Impôt net"), t("PS"), t("Total"), t("TMI"), t("Taux moyen"), t("Avis##impot")]}
+            edit={(i) => (ownReturn(d.returns[i], me) ? () => setSheet({ kind: "declaration", r: d.returns[i] }) : undefined)}
             rows={d.returns.map((r) => [
               // Le titre de la ligne porte l'année et, dans un foyer de plusieurs membres, de qui est la déclaration :
               // un choix pour la commune ou la sienne, le prénom pour celle d'un autre membre.
@@ -121,6 +160,7 @@ export function Taxes() {
               <Table
                 head={[t("Année"), t("Bien"), t("Cotisations"), t("dont TEOM"), t("Total"), t("Avis##impot")]}
                 align={["left", "left", "right", "right", "right", "right"]}
+                edit={(i) => () => setSheet({ kind: "fonciere", tax: d.propertyTaxes[i] })}
                 rows={d.propertyTaxes.map((p) => [
                   p.year,
                   <Link key="b" to={`/immobilier/${p.property_id}`} className="text-accent">
@@ -144,6 +184,8 @@ export function Taxes() {
   );
 }
 
+type Simulation = RetirementData["simulations"][number];
+
 export function Retirement() {
   const r = useRetirement();
   const d = r.data;
@@ -152,15 +194,37 @@ export function Retirement() {
   const desktop = useMedia("(min-width: 768px)");
   const simRows = (list: NonNullable<typeof d>["simulations"]) =>
     list.map((s) => [s.label, s.age ?? "—", s.quarters ?? "—", money(s.gross_monthly, true), <strong key="n">{money(s.net_monthly, true)}</strong>, s.adjustment ?? "—"]);
-  if (desktop && d && (d.simulations.length || d.career.length)) return <RetirementDesktop d={d} />;
+  // La feuille d'une estimation : une nouvelle (« ajout »), ou celle qu'on corrige.
+  const [sheet, setSheet] = useState<Simulation | "ajout" | null>(null);
+  const sheets = sheet && <RetirementSheet sim={sheet === "ajout" ? null : sheet} onClose={() => setSheet(null)} />;
+  if (desktop && d && (d.simulations.length || d.career.length))
+    return (
+      <>
+        <RetirementDesktop d={d} onAdd={() => setSheet("ajout")} onEdit={setSheet} />
+        {sheets}
+      </>
+    );
   return (
     <>
-      <PageHeader title={t("Retraite")} subtitle={d?.simulations[0] ? t("Données officielles du {date} · privé", { date: dateFr(d.simulations[0].simulated_on) }) : t("Privé")} />
+      <PageHeader
+        title={t("Retraite")}
+        subtitle={d?.simulations[0] ? t("Données officielles du {date} · privé", { date: dateFr(d.simulations[0].simulated_on) }) : t("Privé")}
+        right={<AddButton onClick={() => setSheet("ajout")} />}
+      />
+      {sheets}
       {r.error && <ErrorBox error={r.error} />}
       {!d ? (
         <Spinner />
       ) : !d.simulations.length && !d.career.length ? (
-        <Empty>{t("Aucune donnée de retraite.")}</Empty>
+        <EmptyState
+          icon={Sunset}
+          title={t("Aucune estimation pour l'instant")}
+          actions={<EmptyAction icon={Plus} label={t("Ajouter une estimation")} onClick={() => setSheet("ajout")} />}
+          docs={t("Ton relevé de carrière ou ton estimation de retraite : Pécule le lit et te propose ses chiffres.")}
+          help="retraite"
+        >
+          {t("Ce que tu toucheras selon l'âge de ton départ. Recopie les estimations que te donne ta caisse de retraite — un âge, une pension — ou pose ton propre scénario.")}
+        </EmptyState>
       ) : (
         <>
           {d.facts.length > 0 && (
@@ -184,13 +248,13 @@ export function Retirement() {
           {official.length > 0 && (
             <>
               <SectionTitle>{t("Simulations officielles par âge de départ")}</SectionTitle>
-              <Table head={[t("Départ##retraite"), t("Âge"), t("Trimestres"), t("Brut / mois"), t("Net / mois"), t("Décote / surcote")]} rows={simRows(official)} />
+              <Table head={[t("Départ##retraite"), t("Âge"), t("Trimestres"), t("Brut / mois"), t("Net / mois"), t("Décote / surcote")]} rows={simRows(official)} edit={(i) => () => setSheet(official[i])} />
             </>
           )}
           {scenarios.length > 0 && (
             <>
               <SectionTitle>{t("Scénarios")}</SectionTitle>
-              <Table head={[t("Scénario"), t("Âge"), t("Trimestres"), t("Brut / mois"), t("Net / mois"), t("Remarque")]} rows={simRows(scenarios)} />
+              <Table head={[t("Scénario"), t("Âge"), t("Trimestres"), t("Brut / mois"), t("Net / mois"), t("Remarque")]} rows={simRows(scenarios)} edit={(i) => () => setSheet(scenarios[i])} />
             </>
           )}
           {d.career.length > 0 && (
@@ -229,15 +293,32 @@ export function ProjectionsPage() {
   const home = includesHome(pockets);
   const today = !w.data ? null : home ? netWithHomeDebtShare(w.data.net, w.data.assets, w.data.loans) : w.data.net - (w.data.assets.find((a) => /résidence principale/i.test(a.name))?.value ?? 0) * 0.5;
   const desktop = useMedia("(min-width: 768px)");
-  if (desktop && d && d.rows.length) return <ProjectionsDesktop d={d} today={today} home={home} />;
+  // La feuille d'une poche : une nouvelle (« ajout »), ou celle qu'on corrige.
+  const [sheet, setSheet] = useState<Pocket | "ajout" | null>(null);
+  const edit = (poche: string) => d && setSheet(pocketOf(d.rows, poche));
+  const sheets = sheet && <ProjectionSheet pocket={sheet === "ajout" ? null : sheet} horizon={horizon} onClose={() => setSheet(null)} />;
+  if (desktop && d && d.rows.length)
+    return (
+      <>
+        <ProjectionsDesktop d={d} today={today} home={home} onAdd={() => setSheet("ajout")} onEdit={edit} />
+        {sheets}
+      </>
+    );
   return (
     <>
-      <PageHeader title={t("Projections")} subtitle={horizon ? (home ? t("Patrimoine avec la résidence principale à l'horizon {annee}", { annee: horizon }) : t("Patrimoine hors résidence principale à l'horizon {annee}", { annee: horizon })) : undefined} />
+      <PageHeader
+        title={t("Projections")}
+        subtitle={horizon ? (home ? t("Patrimoine avec la résidence principale à l'horizon {annee}", { annee: horizon }) : t("Patrimoine hors résidence principale à l'horizon {annee}", { annee: horizon })) : undefined}
+        right={<AddButton onClick={() => setSheet("ajout")} />}
+      />
+      {sheets}
       {p.error && <ErrorBox error={p.error} />}
       {!d ? (
         <Spinner />
       ) : !d.rows.length ? (
-        <Empty>{t("Aucune projection.")}</Empty>
+        <EmptyState icon={TrendingUp} title={t("Aucune projection pour l'instant")} actions={<EmptyAction icon={Plus} label={t("Ajouter une poche")} onClick={() => setSheet("ajout")} />} help="projections">
+          {t("Ce que deviendrait ton patrimoine dans quelques années, poche par poche — épargne, immobilier, placements — selon trois scénarios : prudent, central, favorable. Donne à chaque poche ses trois valeurs.")}
+        </EmptyState>
       ) : (
         <>
           <StatGrid>
@@ -258,6 +339,7 @@ export function ProjectionsPage() {
           <Table
             head={[t("Poche"), ...SCENARIOS.map((s) => s.label)]}
             rows={pockets.map((poche) => [poche, ...SCENARIOS.map((s) => money(d.rows.find((r) => r.poche === poche && r.scenario === s.key)?.value, true))])}
+            edit={(i) => () => edit(pockets[i])}
           />
           <SectionTitle>{t("Hypothèses")}</SectionTitle>
           <p className="-mt-0.5 mb-2 px-1 text-xs text-muted">{t("Ce qui change d'un scénario à l'autre, puis ce qui vaut pour tous. L'écart se lit par rapport au point de départ.")}</p>
@@ -300,20 +382,38 @@ export function Income() {
   const sum = (f: (b: Payslip) => number | null) => lastRows.reduce((s, b) => s + (Number(f(b)) || 0), 0);
   const year = d?.years[0];
   const rate = lastRows.length === 1 ? lastRows[0].tax_rate : null;
+  const me = useMe().data?.user?.id;
+  // La feuille d'un bulletin : un nouveau (« ajout »), ou celui qu'on corrige — les siens seulement.
+  const [sheet, setSheet] = useState<Payslip | "ajout" | null>(null);
+  const employers = useMemo(() => [...new Set((d?.payslips ?? []).filter((b) => b.user_id === me).map((b) => b.employer))], [d, me]);
   return (
     <>
       <PageHeader
         title={t("Revenus")}
         subtitle={household ? t("D'après les bulletins de paie du foyer") : d?.several && d.sharing ? t("D'après tes bulletins de paie · partagés avec le foyer") : t("D'après tes bulletins de paie · privé")}
-        right={d?.several ? <ScopeSwitch /> : undefined}
+        right={
+          <div className="flex items-center gap-2">
+            {d?.several && <ScopeSwitch />}
+            <AddButton onClick={() => setSheet("ajout")} compact={!!d?.several} />
+          </div>
+        }
       />
+      {sheet && <PayslipSheet slip={sheet === "ajout" ? null : sheet} employers={employers} onClose={() => setSheet(null)} />}
       {p.error && <ErrorBox error={p.error} />}
       {!d ? (
         <Spinner />
       ) : !d.payslips.length ? (
         <>
           <SharingNote what="revenus" several={d.several} sharing={d.sharing} withheld={d.withheld} scope={d.scope} />
-          <Empty>{t("Aucun bulletin de paie lu pour l'instant.")}</Empty>
+          <EmptyState
+            icon={BadgeEuro}
+            title={t("Aucun bulletin pour l'instant")}
+            actions={<EmptyAction icon={Plus} label={t("Ajouter un bulletin")} onClick={() => setSheet("ajout")} />}
+            docs={t("Tes bulletins de paie, un par un ou par dossier entier : Pécule les lit et remplit cet écran.")}
+            help="revenus"
+          >
+            {t("Mois après mois : ton brut, ton net et l'impôt prélevé à la source. Un bulletin se saisit en quelques champs, et un seul montant suffit pour commencer.")}
+          </EmptyState>
         </>
       ) : (
         <>
@@ -401,8 +501,14 @@ export function Income() {
               { key: "tax", header: t("Impôt"), width: "90px", align: "right", sort: (b) => b.income_tax, cell: (b) => money(b.income_tax) },
               { key: "net_paid", header: t("Net payé"), width: "110px", align: "right", sort: (b) => b.net_paid, cell: (b) => <strong>{money(b.net_paid)}</strong> },
               // Le bulletin lui-même reste à son propriétaire : seuls les siens s'ouvrent.
-              { key: "pdf", header: "", width: "50px", align: "right", cell: (b) => (b.document_id ? docLink(b.document_id, "PDF") : "") },
+              { key: "pdf", header: "", width: "50px", align: "right", cell: (b) => (b.document_id ? <span onClick={(e) => e.stopPropagation()}>{docLink(b.document_id, "PDF")}</span> : "") },
+              // Seuls ses propres bulletins se corrigent.
+              { key: "edit", header: "", width: "44px", align: "right", cell: (b) => (b.user_id === me ? <RowEdit onClick={() => setSheet(b)} /> : "") },
             ]}
+            // Sur téléphone le tableau défile de côté et le crayon est hors de vue : toucher la ligne ouvre aussi sa feuille.
+            onRowClick={(b) => {
+              if (b.user_id === me) setSheet(b);
+            }}
           />
         </>
       )}

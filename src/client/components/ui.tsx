@@ -6,7 +6,7 @@ import { MobileHeader } from "./MobileShell.tsx";
 import { LogoImg, type LogoSize } from "./Logo.tsx";
 import { useBankLogoKey, useBrandsVersion } from "../api-brands.ts";
 import { brandOf } from "../../lib/brands.ts";
-import { Info, X } from "lucide-react";
+import { Info, Plus, X } from "lucide-react";
 import { money, moneyIn } from "../format.ts";
 import { useMedia } from "../useMedia.ts";
 import { isDiscreet } from "../discret.ts";
@@ -42,6 +42,27 @@ export function PageHeader({ title, subtitle, right, sticky }: { title: string; 
       </div>
       {right}
     </header>
+  );
+}
+
+/**
+ * « Ajouter », à droite du titre d'un écran : le même geste, à la même place, sur téléphone et sur ordinateur.
+ * `compact` : sur téléphone, le seul « + » — pour un en-tête qui porte déjà un autre choix (Foyer | Moi).
+ */
+export function AddButton({ label = t("Ajouter"), onClick, compact }: { label?: string; onClick: () => void; compact?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className={cn(
+        "press flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-accent text-[14px] font-semibold text-white shadow-[0_1px_2px_color-mix(in_srgb,var(--color-accent)_30%,transparent)] md:h-auto md:rounded-md md:px-3 md:py-1.5 md:text-[13px] md:font-medium",
+        compact ? "w-9 justify-center md:w-auto" : "px-3",
+      )}
+    >
+      <Plus size={16} />
+      <span className={cn(compact && "hidden md:inline")}>{label}</span>
+    </button>
   );
 }
 

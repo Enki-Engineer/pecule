@@ -18,6 +18,7 @@ import {
   upsertFacts,
 } from "../situation.ts";
 import { deleteProperty, looseEstateAssets, saveProperty } from "../properties.ts";
+import { deletePayslip, deletePocket, deletePropertyTax, deleteSimulation, deleteTaxReturn, savePayslip, savePocket, savePropertyTax, saveSimulation, saveTaxReturn } from "../situation-edit.ts";
 import { PROPERTY_KIND_IDS } from "../../lib/properties.ts";
 import { addCryptoEvent, cryptoEvents, cryptoTotals, deleteCryptoEvent, updateCryptoEvent } from "../crypto-events.ts";
 import { EVENT_KINDS, EVENT_STATUSES, kindOf } from "../../lib/crypto-events.ts";
@@ -147,6 +148,36 @@ situationApi.put("/taxes/returns/:year/owner", async (req, res) => {
   res.json({ ok: true });
 });
 
+/* Saisie à la main : ce qu'un avis lu par l'IA apporte s'écrit aussi champ par champ (src/server/situation-edit.ts). */
+
+const year = z.number().int().min(1990).max(2100);
+const yearParam = z.coerce.number().int().min(1990).max(2100);
+const amount = z.number().min(0).max(1e10).nullable().optional();
+
+situationApi.post("/taxes/returns", async (req, res) => {
+  const b = z
+    .object({ incomeYear: year, personal: z.boolean().optional(), taxableIncome: amount, rfr: amount, netTax: amount, socialLevies: amount, parts: z.number().min(0.5).max(20).nullable().optional(), tmi: z.number().min(0).max(100).nullable().optional(), notes: z.string().trim().max(2000).nullable().optional() })
+    .parse(req.body);
+  await saveTaxReturn(req.user!.id, b);
+  res.json({ ok: true });
+});
+
+situationApi.delete("/taxes/returns/:year", async (req, res) => {
+  await deleteTaxReturn(req.user!.id, yearParam.parse(req.params.year), req.query.personal === "1");
+  res.json({ ok: true });
+});
+
+situationApi.post("/taxes/property", async (req, res) => {
+  const b = z.object({ year, propertyId: z.string().max(32), total: z.number().min(0).max(1e9), teom: z.number().min(0).max(1e9).nullable().optional() }).parse(req.body);
+  await savePropertyTax(req.user!.id, b);
+  res.json({ ok: true });
+});
+
+situationApi.delete("/taxes/property/:year/:propertyId", async (req, res) => {
+  await deletePropertyTax(req.user!.id, yearParam.parse(req.params.year), z.string().max(32).parse(req.params.propertyId));
+  res.json({ ok: true });
+});
+
 // Partage de ses revenus avec le foyer : chacun règle le sien.
 situationApi.get("/sharing", async (req, res) => {
   const who = await audience(req.user!.id, "foyer");
@@ -163,12 +194,68 @@ situationApi.get("/retirement", async (req, res) => {
   res.json(await retirement(req.user!.id));
 });
 
+const simulationBody = z.object({
+  simulatedOn: day.optional(),
+  label: z.string().trim().min(1).max(160).optional(),
+  age: z.number().min(40).max(90).nullable().optional(),
+  quarters: z.number().int().min(0).max(400).nullable().optional(),
+  grossMonthly: z.number().min(0).max(1e7).nullable().optional(),
+  netMonthly: z.number().min(0).max(1e7).nullable().optional(),
+  official: z.boolean().optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
+});
+
+situationApi.post("/retirement/simulations", async (req, res) => {
+  res.json({ id: await saveSimulation(req.user!.id, null, simulationBody.parse(req.body)) });
+});
+
+situationApi.patch("/retirement/simulations/:id", async (req, res) => {
+  await saveSimulation(req.user!.id, z.coerce.number().int().parse(req.params.id), simulationBody.parse(req.body));
+  res.json({ ok: true });
+});
+
+situationApi.delete("/retirement/simulations/:id", async (req, res) => {
+  await deleteSimulation(req.user!.id, z.coerce.number().int().parse(req.params.id));
+  res.json({ ok: true });
+});
+
 situationApi.get("/projections", async (req, res) => {
   res.json(await projectionsFor(req.user!.id));
 });
 
+const pocketKey = { poche: z.string().trim().min(1).max(60), horizonYear: z.number().int().min(2025).max(2100), shared: z.boolean().optional() };
+
+situationApi.post("/projections", async (req, res) => {
+  const value = z.number().min(-1e10).max(1e10);
+  const b = z
+    .object({ ...pocketKey, prudent: value, central: value, favorable: value, hypothesis: z.string().max(2000).nullable().optional(), previous: z.object({ poche: z.string().max(60), shared: z.boolean() }).optional() })
+    .parse(req.body);
+  await savePocket(req.user!.id, b);
+  res.json({ ok: true });
+});
+
+// La poche à retirer se nomme dans l'adresse : une demande de suppression n'a pas toujours de corps en chemin.
+situationApi.delete("/projections", async (req, res) => {
+  const b = z.object({ poche: pocketKey.poche, horizon: z.coerce.number().int().min(2025).max(2100), shared: z.enum(["0", "1"]).optional() }).parse(req.query);
+  await deletePocket(req.user!.id, { poche: b.poche, horizonYear: b.horizon, shared: b.shared === "1" });
+  res.json({ ok: true });
+});
+
 situationApi.get("/payslips", async (req, res) => {
   res.json(await payslipHistory(req.user!.id, scopeOf(req)));
+});
+
+const payslipKey = { period: z.string().regex(/^\d{4}-\d{2}$/), employer: z.string().trim().min(1).max(120) };
+
+situationApi.post("/payslips", async (req, res) => {
+  const b = z.object({ ...payslipKey, gross: amount, netTaxable: amount, incomeTax: amount, netPaid: amount, bonus: amount, previous: z.object(payslipKey).optional() }).parse(req.body);
+  res.json(await savePayslip(req.user!.id, b));
+});
+
+situationApi.delete("/payslips", async (req, res) => {
+  const b = z.object(payslipKey).parse(req.query);
+  await deletePayslip(req.user!.id, b.period, b.employer);
+  res.json({ ok: true });
 });
 
 /** Le journal du membre, ce que Pécule lui propose d'y noter, et ses totaux (dépôts, retraits, frais), en tout et par année. */

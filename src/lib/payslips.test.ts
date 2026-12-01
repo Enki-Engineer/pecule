@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalEmployer, payslipMonths, payslipYears, type PayslipLine } from "./payslips.ts";
+import { canonicalEmployer, isPeriod, payslipMonths, payslipYears, withholdingRate, type PayslipLine } from "./payslips.ts";
 
 describe("canonicalEmployer", () => {
   const known = ["Nexalia Conseil", "Clinique de l'Estuaire", "Orvale"];
@@ -41,5 +41,21 @@ describe("payslipMonths", () => {
     const months = payslipMonths([line(1, "2026-02", 2400, { document_id: 7 }), line(2, "2026-02", 1900), line(1, "2026-01", 2400), line(1, "2025-12", 2300)], 2);
     expect(months.map((m) => m.period)).toEqual(["2026-01", "2026-02"]);
     expect(months[1]).toMatchObject({ net: 4300, tax: 215, byMember: { 1: 2400, 2: 1900 }, doc: 7, employers: ["Nexalia Conseil", "Clinique de l'Estuaire"] });
+  });
+});
+
+describe("bulletin saisi à la main", () => {
+  it("donne le taux du prélèvement à la source, ou rien", () => {
+    expect(withholdingRate(187.2, 2340)).toBe(8);
+    expect(withholdingRate(0, 2340)).toBe(0);
+    expect(withholdingRate(null, 2340)).toBeNull();
+    expect(withholdingRate(100, 0)).toBeNull();
+  });
+
+  it("reconnaît un mois", () => {
+    expect(isPeriod("2026-11")).toBe(true);
+    expect(isPeriod("2026-13")).toBe(false);
+    expect(isPeriod("11/2026")).toBe(false);
+    expect(isPeriod("2026-11-01")).toBe(false);
   });
 });

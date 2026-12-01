@@ -16,8 +16,10 @@ import {
   visibleCommitment,
 } from "../situation.ts";
 import { ToolError, change, day, money, field, longDate, r2, readTool, today, writeTool } from "./registry.ts";
-import { t as tr, tk, tn } from "../../lib/i18n.ts";
-import { JOINT, taxYears } from "../../lib/taxes.ts";
+import { locale, t as tr, tk, tn } from "../../lib/i18n.ts";
+import { JOINT, returnTotals, taxYears } from "../../lib/taxes.ts";
+import { withholdingRate } from "../../lib/payslips.ts";
+import { savePayslip, saveTaxReturn } from "../situation-edit.ts";
 import { q } from "../db.ts";
 import { userAccountsSql } from "../actions.ts";
 import { recurringNow } from "../flows.ts";
@@ -374,4 +376,91 @@ const saveRetirementTool = writeTool({
   },
 });
 
-export const situationTools = [getPayslips, getProperty, getBudget, getRecurring, getTaxes, updateTaxReturn, getRetirement, getProjections, updateCommitment, setProjection, deleteProjection, saveRetirementTool];
+/* ---------- Saisie à la main : une année d'impôt, un bulletin de paie ---------- */
+
+const euros = z.number().min(0).max(1e10).nullable().optional();
+const pctText = (v: number) => `${v.toLocaleString(locale(), { maximumFractionDigits: 2 })} %`;
+
+const saveTaxReturnTool = writeTool({
+  name: "save_tax_return",
+  description:
+    "Enregistre les chiffres d'une déclaration d'impôt sur le revenu que l'utilisateur dicte ou recopie de son avis, sans document : année de revenus, revenu imposable, revenu fiscal de référence, impôt net, prélèvements sociaux, nombre de parts, tranche marginale. " +
+    "Crée la déclaration de l'année ou corrige celle qui existe : un chiffre non fourni garde sa valeur, null l'efface. Le total (impôt net + prélèvements sociaux) et le taux moyen sont recalculés. " +
+    "`declaration` : « commune » (défaut : celle du foyer) ou « personnelle » (celle de l'utilisateur seul, imposition séparée). S'il a l'avis, il peut aussi le déposer au coffre.",
+  input: z.object({
+    income_year: z.number().int().min(1990).max(2100).describe("Année des revenus (l'avis arrive l'année suivante)"),
+    declaration: z.enum(["commune", "personnelle"]).optional(),
+    taxable_income: euros.describe("Revenu net imposable"),
+    rfr: euros.describe("Revenu fiscal de référence"),
+    net_tax: euros.describe("Impôt sur le revenu net"),
+    social_levies: euros.describe("Prélèvements sociaux"),
+    parts: z.number().min(0.5).max(20).nullable().optional(),
+    tmi: z.number().min(0).max(100).nullable().optional().describe("Tranche marginale d'imposition, en %"),
+  }),
+  async describe({ userId }, i) {
+    const personal = i.declaration === "personnelle";
+    const d = await taxes(userId, "moi");
+    const r = d.returns.find((x) => x.income_year === i.income_year && x.owner_user_id === (personal ? userId : JOINT));
+    const lines: [string, number | null | undefined, number | null | undefined, boolean][] = [
+      [tr("Revenu imposable"), r?.taxable_income, i.taxable_income, true],
+      [tr("Revenu fiscal de référence"), r?.rfr, i.rfr, true],
+      [tr("Impôt net"), r?.net_tax, i.net_tax, true],
+      [tr("Prélèvements sociaux"), r?.social_levies, i.social_levies, true],
+      [tr("Parts##fiscales"), r?.parts, i.parts, false],
+      [tr("Tranche marginale"), r?.tmi, i.tmi, false],
+    ];
+    const show = (v: number | null | undefined, euro: boolean) => (v == null ? "—" : euro ? money(Number(v)) : String(Number(v)));
+    const details = lines.filter(([, , after]) => after !== undefined).map(([label, before, after, euro]) => (r ? change(label, show(before, euro), show(after, euro)) : field(label, show(after, euro))));
+    if (!details.length) throw new ToolError("Aucun chiffre fourni : donne au moins le revenu imposable ou l'impôt net");
+    if (!r && i.net_tax == null && i.taxable_income == null) throw new ToolError("Pour une nouvelle année, donne au moins le revenu imposable ou l'impôt net");
+    const totals = returnTotals({
+      net_tax: i.net_tax !== undefined ? i.net_tax : (r?.net_tax ?? null),
+      social_levies: i.social_levies !== undefined ? i.social_levies : (r?.social_levies ?? null),
+      taxable_income: i.taxable_income !== undefined ? i.taxable_income : (r?.taxable_income ?? null),
+    });
+    if (totals.total != null) details.push(field(tr("Total"), money(totals.total)));
+    if (totals.avg_rate != null) details.push(field(tr("Taux moyen"), pctText(totals.avg_rate)));
+    if (d.several) details.push(field(tr("Déclaration"), personal ? tr("Personnelle##declaration") : tr("Commune##declaration")));
+    return { label: r ? tr("Modifier la déclaration des revenus {annee}", { annee: i.income_year }) : tr("Ajouter les revenus {annee} aux impôts", { annee: i.income_year }), details };
+  },
+  async run({ userId }, i) {
+    await saveTaxReturn(userId, { incomeYear: i.income_year, personal: i.declaration === "personnelle", taxableIncome: i.taxable_income, rfr: i.rfr, netTax: i.net_tax, socialLevies: i.social_levies, parts: i.parts, tmi: i.tmi });
+    return "Fait : déclaration enregistrée (total et taux moyen recalculés).";
+  },
+});
+
+const savePayslipTool = writeTool({
+  name: "save_payslip",
+  description:
+    "Enregistre un bulletin de paie de l'utilisateur (privé) qu'il dicte ou recopie, sans document : mois, employeur, brut, net imposable, impôt prélevé à la source, net payé, primes. " +
+    "Même mois et même employeur = le bulletin est corrigé (tous ses montants sont réécrits : redonne ceux qui ne changent pas, lus par get_payslips). Un seul montant suffit. S'il a ses bulletins, il peut aussi les déposer au coffre.",
+  input: z.object({
+    period: z.string().regex(/^\d{4}-\d{2}$/, "mois AAAA-MM attendu").describe("Mois du bulletin, AAAA-MM"),
+    employer: z.string().trim().min(1).max(120),
+    gross: euros.describe("Salaire brut"),
+    net_taxable: euros.describe("Net imposable"),
+    income_tax: euros.describe("Impôt prélevé à la source"),
+    net_paid: euros.describe("Net payé"),
+    bonus: euros.describe("Primes comprises dans le brut"),
+  }),
+  async describe(_ctx, i) {
+    const amounts: [string, number | null | undefined][] = [
+      [tr("Brut"), i.gross],
+      [tr("Net imposable"), i.net_taxable],
+      [tr("Impôt prélevé"), i.income_tax],
+      [tr("Net payé"), i.net_paid],
+      [tr("Primes"), i.bonus],
+    ];
+    const details = amounts.filter(([, v]) => v != null).map(([label, v]) => field(label, money(v!)));
+    if ([i.gross, i.net_taxable, i.net_paid].every((v) => v == null)) throw new ToolError("Donne au moins un montant : le brut, le net imposable ou le net payé");
+    const rate = withholdingRate(i.income_tax, i.net_taxable);
+    if (rate != null) details.push(field(tr("Prélèvement à la source"), pctText(rate)));
+    return { label: tr("Enregistrer le bulletin de {mois} · {employeur}", { mois: new Date(`${i.period}-15T12:00:00Z`).toLocaleDateString(locale(), { month: "long", year: "numeric", timeZone: "UTC" }), employeur: i.employer }), details };
+  },
+  async run({ userId }, i) {
+    const r = await savePayslip(userId, { period: i.period, employer: i.employer, gross: i.gross, netTaxable: i.net_taxable, incomeTax: i.income_tax, netPaid: i.net_paid, bonus: i.bonus });
+    return `Fait : bulletin de ${r.period} enregistré (employeur : ${r.employer}).`;
+  },
+});
+
+export const situationTools = [getPayslips, getProperty, getBudget, getRecurring, getTaxes, updateTaxReturn, saveTaxReturnTool, savePayslipTool, getRetirement, getProjections, updateCommitment, setProjection, deleteProjection, saveRetirementTool];

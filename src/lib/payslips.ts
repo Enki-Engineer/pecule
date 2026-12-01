@@ -95,3 +95,12 @@ export function payslipMonths(rows: readonly PayslipLine[], last = 36): PayslipM
     .slice(-last)
     .map((m) => ({ ...m, net: r2(m.net), tax: r2(m.tax), gross: r2(m.gross), bonus: r2(m.bonus), byMember: Object.fromEntries(Object.entries(m.byMember).map(([k, v]) => [k, r2(v)])) }));
 }
+
+/** Taux du prélèvement à la source d'un bulletin saisi à la main : l'impôt prélevé rapporté au net imposable. */
+export function withholdingRate(incomeTax: number | null | undefined, netTaxable: number | null | undefined): number | null {
+  if (incomeTax == null || netTaxable == null || !(Number(netTaxable) > 0)) return null;
+  return Math.round((Number(incomeTax) / Number(netTaxable)) * 10000) / 100;
+}
+
+/** Un mois de bulletin, « AAAA-MM ». */
+export const isPeriod = (text: string): boolean => /^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(text);

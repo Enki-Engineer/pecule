@@ -9,10 +9,17 @@ export const situation: ManualTheme = {
     {
       id: "revenus",
       title: tk("Revenus et bulletins de paie"),
-      summary: tk("Ton salaire mois par mois, lu dans tes bulletins de paie, et celui du foyer si chacun partage les siens."),
+      summary: tk("Ton salaire mois par mois, saisi ou lu dans tes bulletins de paie, et celui du foyer si chacun partage les siens."),
       module: "revenus",
       body: [
-        tk("L'écran [[Revenus]] se remplit avec tes bulletins de paie : dépose-les dans le coffre, un par un ou par dossier entier. Pécule lit le brut, le net imposable, l'impôt prélevé à la source, le net payé et les primes, et te propose ces données à valider."),
+        tk("L'écran [[Revenus]] se remplit avec tes bulletins de paie, de deux façons."),
+        {
+          list: [
+            tk("À la main : [[Ajouter]], en haut de l'écran, ouvre [[Ajouter un bulletin]]. Choisis le mois et l'employeur, puis saisis ce que tu veux suivre — le brut, le net imposable, l'impôt prélevé, le net payé, les primes. Un seul montant suffit ; le taux du prélèvement à la source se calcule seul."),
+            tk("Par tes documents, si ton foyer a une IA : dépose tes bulletins dans le coffre, un par un ou par dossier entier. Pécule lit les mêmes montants et te les propose à valider."),
+            tk("Le crayon d'un bulletin, dans le tableau, rouvre sa feuille pour le corriger ; [[Retirer ce bulletin]] le retire (son document, s'il est au coffre, y reste). Seuls tes propres bulletins se corrigent."),
+          ],
+        },
         {
           list: [
             tk("En tête : le dernier net payé, le brut du mois, le net imposable et l'impôt prélevé de l'année."),
@@ -36,7 +43,7 @@ export const situation: ManualTheme = {
         { to: "/reglages/membres#partage", label: ["Réglages", "Membres"] },
         { to: "/documents", label: ["Coffre"] },
       ],
-      words: tk("salaire fiche de paie bulletin net brut prime bonus prélèvement à la source employeur revenus du foyer couple conjoint partager partage privé foyer moi"),
+      words: tk("salaire fiche de paie bulletin net brut prime bonus prélèvement à la source employeur revenus du foyer couple conjoint partager partage privé foyer moi ajouter saisir à la main corriger retirer"),
     },
     {
       id: "impots",
@@ -44,7 +51,15 @@ export const situation: ManualTheme = {
       summary: tk("L'impôt sur le revenu et les taxes foncières du foyer, année après année."),
       module: "impots",
       body: [
-        tk("L'écran [[Impôts]] se remplit avec tes avis : dépose dans le coffre l'avis d'impôt sur le revenu et les avis de taxe foncière. Pécule les lit et te propose leurs chiffres à valider."),
+        tk("L'écran [[Impôts]] se remplit avec les chiffres de tes avis, de deux façons."),
+        {
+          list: [
+            tk("À la main : [[Ajouter]], en haut de l'écran, puis [[Une année d'impôt sur le revenu]]. Donne l'année des revenus et recopie ce que porte ton avis — revenu imposable, revenu fiscal de référence, impôt net, prélèvements sociaux, nombre de parts, tranche marginale. Le revenu imposable ou l'impôt suffit ; le total et le taux moyen se calculent seuls."),
+            tk("[[Une taxe foncière]] : le bien, l'année et le montant payé. Elle se propose dès que le foyer a un bien dans [[Immobilier]]."),
+            tk("Par tes documents, si ton foyer a une IA : dépose dans le coffre l'avis d'impôt sur le revenu et les avis de taxe foncière. Pécule les lit et te propose leurs chiffres à valider."),
+            tk("Corriger : le crayon d'une ligne sur téléphone, [[Modifier ces chiffres]] dans le détail de l'année sur ordinateur. [[Retirer cette année]] retire les chiffres d'une déclaration ; son avis, s'il est au coffre, y reste."),
+          ],
+        },
         {
           list: [
             tk("Impôt sur le revenu : revenu imposable, revenu fiscal de référence, impôt net, prélèvements sociaux, taux moyen et tranche marginale, pour chaque année."),
@@ -68,7 +83,7 @@ export const situation: ManualTheme = {
         { to: "/impots", label: ["Impôts"] },
         { to: "/documents", label: ["Coffre"] },
       ],
-      words: tk("impôt sur le revenu avis d'imposition taxe foncière fiscalité tmi déclaration revenu fiscal de référence déclaration commune séparée personnelle pacs mariage concubinage foyer moi"),
+      words: tk("impôt sur le revenu avis d'imposition taxe foncière fiscalité tmi déclaration revenu fiscal de référence déclaration commune séparée personnelle pacs mariage concubinage foyer moi ajouter saisir à la main corriger retirer"),
     },
     {
       id: "retraite",
@@ -76,7 +91,14 @@ export const situation: ManualTheme = {
       summary: tk("Trimestres, carrière et estimations de pension selon l'âge de départ."),
       module: "retraite",
       body: [
-        tk("L'écran [[Retraite]] se remplit avec ton relevé de carrière ou ton estimation de retraite : dépose le document dans le coffre, Pécule le lit et te propose ses données à valider."),
+        tk("L'écran [[Retraite]] se remplit avec les estimations de ta caisse de retraite, de deux façons."),
+        {
+          list: [
+            tk("À la main : [[Ajouter]], en haut de l'écran, ouvre [[Ajouter une estimation]]. Recopie une ligne de ton relevé — l'âge de départ, les trimestres, la pension brute et nette par mois — et ajoute une estimation par âge pour les comparer. [[Mon scénario]] range à part une hypothèse que tu te donnes : partir plus tôt, travailler à temps partiel."),
+            tk("Par tes documents, si ton foyer a une IA : dépose ton relevé de carrière ou ton estimation de retraite dans le coffre, Pécule le lit et te propose ses données à valider. C'est ce qui apporte aussi ta carrière, année par année."),
+            tk("Le crayon d'une estimation rouvre sa feuille pour la corriger ; [[Retirer cette estimation]] la retire."),
+          ],
+        },
         {
           list: [
             tk("Les trimestres validés face aux trimestres requis, la date de départ au plus tôt et l'âge du taux plein."),
@@ -84,14 +106,14 @@ export const situation: ManualTheme = {
             tk("Ta carrière : périodes, employeurs, revenus et trimestres."),
           ],
         },
-        tk("L'assistant peut y ajouter un scénario — un départ plus tôt, une carrière interrompue — à côté des simulations officielles."),
+        tk("L'assistant peut aussi y ajouter un scénario — un départ plus tôt, une carrière interrompue — à côté des simulations officielles."),
         { note: tk("Ces données sont privées : toi seul les vois. L'écran lit des documents français ; il est retiré d'office quand le foyer vit dans un autre pays.") },
       ],
       links: [
         { to: "/retraite", label: ["Retraite"] },
         { to: "/documents", label: ["Coffre"] },
       ],
-      words: tk("pension trimestres relevé de carrière âge de départ taux plein info-retraite estimation"),
+      words: tk("pension trimestres relevé de carrière âge de départ taux plein info-retraite estimation scénario ajouter saisir à la main corriger retirer"),
     },
   ],
 };

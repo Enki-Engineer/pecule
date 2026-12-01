@@ -9,6 +9,7 @@ import {
   Car,
   CircleHelp,
   Coffee,
+  CreditCard,
   Gift,
   HeartPulse,
   House,
@@ -136,10 +137,17 @@ export function TxLogo({
   t,
   size = "lg",
 }: {
-  t: { label: string; merchant: string | null; bank_label?: string | null; category_name?: string | null; category_poste?: string | null; category_kind?: string | null; amount?: number };
+  t: { label: string; merchant: string | null; bank_label?: string | null; category_name?: string | null; category_poste?: string | null; category_kind?: string | null; amount?: number; statement?: unknown };
   size?: LogoSize;
 }) {
   useBrandsVersion();
+  // Le relevé d'une carte à débit différé : une carte, pas les flèches d'un virement entre comptes.
+  if (t.statement)
+    return (
+      <Tile size={size} tone={t.category_name ? "neutral" : "warn"}>
+        <CreditCard size={size === "sm" ? 15 : size === "md" ? 17 : 18} strokeWidth={2} />
+      </Tile>
+    );
   // Dernier essai sur le nom du marchand tiré du libellé (sans « Carte JJ MM AA ») : les motifs ancrés en début de nom s'y retrouvent.
   // Puis sur l'intitulé du libellé de la banque : un prélèvement au libellé codé y porte le nom du créancier.
   const brand = t.category_kind === "interne" ? null : brandOf(t.merchant, t.label, merchantName(t.label, t.merchant), t.bank_label?.split("\n")[0]);

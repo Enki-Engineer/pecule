@@ -145,7 +145,7 @@ export const comptes: ManualTheme = {
     {
       id: "carte-debit-differe",
       title: tk("Cartes à débit différé"),
-      summary: tk("Les achats déjà faits mais pas encore prélevés, et le jour où ils comptent."),
+      summary: tk("Les achats déjà faits mais pas encore prélevés, le relevé du mois et ce qu'il contient, et le jour où ils comptent."),
       body: [
         tk("Avec une carte à débit différé, la banque prélève en une fois, le mois suivant, les achats du mois. Quand la banque le transmet, Pécule montre cet encours : le total des achats en attente et la date du prélèvement."),
         {
@@ -155,11 +155,25 @@ export const comptes: ManualTheme = {
             tk("[[Soldes à venir]] compte le prochain relevé de la carte dans le solde prévu du compte."),
           ],
         },
+        tk("Le jour du prélèvement, la banque écrit sur le compte une seule ligne : le relevé de la carte. Dans [[Opérations]], cette ligne porte le nom de la carte et dit combien d'achats elle prélève. Elle ne compte pas dans tes dépenses : ses achats y sont déjà, un par un, chacun dans sa catégorie. C'est pourquoi un gros relevé peut partir du compte un mois où tu as peu dépensé."),
+        {
+          list: [
+            tk("Ouvre le relevé : [[Ce que prélève ce relevé]] donne le nombre d'achats, le jour du premier et du dernier, leur répartition [[Par catégorie]] et la liste des achats. Chaque achat s'ouvre et se classe de là."),
+            tk("La fiche d'un achat par carte dit avec quel relevé il a été prélevé, et l'ouvre."),
+            tk("Pécule compare la somme des achats au montant du relevé. Si elles diffèrent, la fiche donne l'écart : un achat manque dans Pécule, ou y figure en trop."),
+            tk("Une banque arrête le relevé un jour ouvré avant la date qu'elle donne ensuite aux achats : ceux de la veille de l'arrêté portent le jour d'un relevé et partent avec le suivant. Pécule s'en tient au montant du relevé pour dire lesquels il contient, et le signale dans la fiche."),
+          ],
+        },
+        { warning: tk("Un relevé de carte reste classé en mouvement entre comptes. Classé en dépense, ou laissé à classer, il compterait une seconde fois : sa fiche le dit et propose de le ranger.") },
+        { tip: tk("L'assistant sait le lire : « de quoi est fait le relevé de carte du 1er décembre ? ».") },
         tk("Un achat par carte peut compter le jour de l'achat ou le jour où la banque le prélève : c'est un réglage du foyer, voir [Jour d'achat ou jour du débit](/manuel/jour-achat-debit)."),
         tk("Les relevés en PDF déposés au coffre suivent la même règle : chaque achat garde son jour d'achat, et le total du mois écrit sur le compte ne compte pas une seconde fois ([Reprendre l'historique d'un compte avec ses relevés](/manuel/reprendre-un-historique))."),
       ],
-      links: [{ to: "/soldes", label: ["Soldes à venir"] }],
-      words: tk("carte bancaire différé encours prélèvement fin de mois en attente visa"),
+      links: [
+        { to: "/operations", label: ["Opérations"] },
+        { to: "/soldes", label: ["Soldes à venir"] },
+      ],
+      words: tk("carte bancaire différé encours prélèvement fin de mois en attente visa relevé différé relevé de carte détail du relevé composition achats du relevé compté deux fois arrêté"),
     },
     {
       id: "devises",

@@ -3,6 +3,46 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.88.0
+
+Le relevé d'une carte à débit différé se lit : la liste dit de quelle carte il s'agit et combien d'achats il
+prélève, sa fiche montre ce qu'il contient. Aucune migration, aucun réglage nouveau.
+
+- **Dans « Opérations », un relevé de carte ne ressemble plus à un virement.** La ligne que la banque écrit le jour
+  du prélèvement (« Relevé différé Carte … ») porte une carte, le nom de sa carte — « Relevé · Visa … » — et, à la
+  place de « Transferts entre comptes », ce qu'elle prélève : « 15 achats déjà comptés ». Elle reste hors des
+  dépenses, mais son titre n'est plus écrit en gris.
+- **Sa fiche dit ce qu'il contient.** « Ce que prélève ce relevé » : le nombre d'achats, le jour du premier et du
+  dernier, pourquoi il ne compte pas une seconde fois (ses achats comptent déjà un par un, au jour retenu par le
+  foyer), leur répartition par catégorie, et la liste des achats — chacun s'ouvre et se classe de là, « Retour »
+  ramène au relevé. Dans l'autre sens, la fiche d'un achat par carte dit avec quel relevé il a été prélevé, et
+  l'ouvre.
+- **Le compte y est, ou la fiche dit l'écart.** Pécule compare la somme des achats au montant du relevé. Une banque
+  arrête le relevé un jour ouvré avant la date qu'elle donne ensuite aux achats : ceux de la veille de l'arrêté
+  portent le jour d'un relevé et partent avec le suivant. Pécule s'en tient au montant du relevé pour dire lesquels
+  il contient, et le signale ; quand rien ne tombe juste, il donne l'écart au lieu de le taire. Un relevé que la
+  banque écrit en deux lignes, les remboursements à part, est lu comme un seul.
+- **Un relevé qui compterait deux fois se voit.** Laissé « à classer », ou classé en dépense, un relevé s'ajoute à
+  ses propres achats : sa fiche le dit et propose de le ranger en mouvement entre comptes, qui est aussi la
+  première suggestion pour un relevé sans catégorie.
+- **L'assistant sait le lire** : « de quoi est fait le relevé de carte du 1er ? » (`get_transaction` rend la carte,
+  les achats, leur répartition et l'écart ; pour un achat, son relevé).
+- **Le compte prélevé d'une carte reste connu.** La carte « Comptes » et « Soldes à venir » rangent l'encours d'une
+  carte sous le compte qui sera prélevé, d'après ses relevés passés : ils le retrouvent maintenant aussi quand les
+  achats d'un jour n'égalent plus le relevé, pour la raison dite plus haut.
+
+Rien n'est écrit : le lien entre un relevé et ses achats se recalcule à chaque lecture, et le jour qu'une banque
+donne à un achat n'est pas corrigé. La liste des opérations écrit donc toujours « prélevé le … » d'après la
+banque ; c'est la fiche de l'achat qui dit avec quel relevé il est parti. La démo n'a pas de carte à débit
+différé : la fonction ne s'y voit pas.
+
+Pour qui modifie le code : `linkStatements` (`src/lib/card-statements.ts`, règles pures et leurs essais) relie
+chaque relevé à sa carte et à ses achats ; `src/server/card-statements.ts` le lit par les comptes du membre
+(`cardStatements`, `statementInfo`, `statementPurchases`) pour la liste (`statement` sur une ligne), le détail
+d'une opération (`statement`, `inStatement`), le filtre `statement` de `GET /transactions`, la suggestion de
+catégorie, l'outil `get_transaction` et `cardDebitAccounts`. À l'écran : `components/CardStatement.tsx`,
+`txHeading` et `statementHint` (`src/client/txInfo.ts`).
+
 ## 1.87.0
 
 La barre du haut ne déborde plus, et le mois ne se choisit plus qu'à un endroit. Aucune migration, aucun réglage

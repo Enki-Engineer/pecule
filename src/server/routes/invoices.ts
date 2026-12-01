@@ -4,6 +4,7 @@ import { z } from "zod";
 import { exec, one, q } from "../db.ts";
 import { memberByName } from "../members.ts";
 import { ActionError, userAccountsSql } from "../actions.ts";
+import { statementInfo } from "../card-statements.ts";
 import { t as tr } from "../../lib/i18n.ts";
 import { hourly } from "../limits.ts";
 import {
@@ -223,7 +224,8 @@ invoicesApi.get("/transactions/:id/details", async (req, res) => {
   // Ventilation venue d'une facture privée d'un autre membre : les montants restent (ils font les statistiques du
   // foyer), les libellés d'articles ne sont pas servis.
   const hidden = await one(`SELECT i.id FROM invoice_transactions it JOIN invoices i ON i.id = it.invoice_id WHERE it.transaction_id = ? AND NOT ${invoiceVisible(req.user!.id)} LIMIT 1`, [req.params.id]);
-  res.json({ invoices, items, splits: hidden ? (splits as { label: string | null }[]).map((s) => ({ ...s, label: null })) : splits });
+  // Le relevé d'une carte à débit différé dit ce qu'il prélève ; un achat par carte, avec quel relevé il est parti.
+  res.json({ invoices, items, splits: hidden ? (splits as { label: string | null }[]).map((s) => ({ ...s, label: null })) : splits, ...(await statementInfo(userAccounts(req), String(req.params.id))) });
 });
 
 /* ---------- Administration (jeton d'API) : imports des collecteurs ---------- */

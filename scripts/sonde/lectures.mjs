@@ -41,9 +41,9 @@ export function lectures(jour) {
   for (const base of BASES) out.push(`/analysis/compare?from=${mois}-01&to=${fin}&base=${base}`, `/analysis/compare?from=${an}-01-01&to=${an}-12-31&base=${base}`);
   out.push(`/analysis/compare?from=${mois}-01&to=${fin}&base=custom&bfrom=${avant}-01&bto=${avant}-28`, "/analysis/forecast", "/analysis/debit-series", `/analysis/natures?from=${an}-01&to=${mois}`, "/analysis/natures", `/trend?from=${an}-01&to=${mois}`);
   for (const nature of NATURES) out.push(`/transactions?nature=${nature}&month=${mois}`, `/transactions/months?nature=${nature}`);
-  out.push("/transactions?q=ab", "/transactions?uncategorized=1", `/transactions?debits=1&month=${mois}`, `/transactions?credits=1&month=${an}`, "/transactions?merchant=ab", "/transactions?poste=ab", "/transactions?category=ab", "/transactions?account=ab", "/transactions?limit=5&offset=5");
+  out.push("/transactions?q=ab", "/transactions?uncategorized=1", `/transactions?debits=1&month=${mois}`, `/transactions?credits=1&month=${an}`, "/transactions?merchant=ab", "/transactions?poste=ab", "/transactions?category=ab", "/transactions?account=ab", "/transactions?limit=5&offset=5", "/transactions?statement=ab");
   out.push("/push/desktop?appareil=0123456789abcdef0123456789abcdef", "/push/desktop?appareil=0123456789abcdef0123456789abcdef&apres=3");
-  out.push("/transactions/months?q=ab", "/transactions/months?uncategorized=1", "/search?q=ab", "/brands/match?pattern=ab", "/balance-series?days=30", `/assistant/usage?mois=${mois}`, "/assistant/threads?q=ab&limit=5", "/audit?limit=20");
+  out.push("/transactions/months?q=ab", "/transactions/months?uncategorized=1", "/transactions/months?statement=ab", "/search?q=ab", "/brands/match?pattern=ab", "/balance-series?days=30", `/assistant/usage?mois=${mois}`, "/assistant/threads?q=ab&limit=5", "/audit?limit=20");
   out.push("/documents?q=ab", "/documents?kind=contrat&domain=banque", "/documents?topic=energie&limit=5&offset=5", "/invoices?q=ab", "/invoices?filtre=a_rapprocher", `/agenda?from=${an}-01-01&to=${an}-12-31&done=1`, "/agenda?faits=30", "/check/monthly", `/check/monthly?month=${avant}`);
   return out;
 }

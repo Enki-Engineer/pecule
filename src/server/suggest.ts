@@ -1,6 +1,8 @@
 import { one, q } from "./db.ts";
 import { userAccountsSql } from "./actions.ts";
 import { merchantName, natureOf } from "../lib/nature.ts";
+import { isStatementLabel } from "../lib/card-statements.ts";
+import { cardStatements } from "./card-statements.ts";
 import { t, tn } from "../lib/i18n.ts";
 
 /*
@@ -11,11 +13,11 @@ import { t, tn } from "../lib/i18n.ts";
 
 export type Suggestion = { categoryId: string; name: string; poste: string | null; reason: string; score: number };
 
-type Row = { id: string; label: string; merchant: string | null; amount: number; label_key: string | null; category_id: string | null; category_source: string | null };
+type Row = { id: string; label: string; merchant: string | null; amount: number; label_key: string | null; category_id: string | null; category_source: string | null; account_kind?: string; booked?: string };
 
 export async function suggestCategories(userId: number, txId: string, limit = 3): Promise<Suggestion[]> {
   const A = userAccountsSql(userId);
-  const tx = await one<Row>(`SELECT t.id, t.label, t.merchant, t.amount, t.label_key, t.category_id, t.category_source FROM transactions t JOIN ${A} a ON a.id = t.account_id WHERE t.id = ?`, [txId]);
+  const tx = await one<Row>(`SELECT t.id, t.label, t.merchant, t.amount, t.label_key, t.category_id, t.category_source, a.kind AS account_kind, DATE_FORMAT(t.date, '%Y-%m-%d') AS booked FROM transactions t JOIN ${A} a ON a.id = t.account_id WHERE t.id = ?`, [txId]);
   if (!tx) return [];
   const cats = new Map((await q<{ id: string; name: string; poste: string | null }>("SELECT id, name, poste FROM categories")).map((c) => [c.id, c]));
   const out = new Map<string, Suggestion>();
@@ -27,6 +29,12 @@ export async function suggestCategories(userId: number, txId: string, limit = 3)
     out.set(categoryId, { categoryId, name: c.name, poste: c.poste, reason, score });
   };
 
+  // 0. Le relevé d'une carte à débit différé dont Pécule retrouve les achats : ils sont comptés un par un, lui est un
+  //    mouvement entre comptes. Sans ses achats, rien n'est proposé d'office : ce relevé est peut-être leur seule trace.
+  if (tx.account_kind !== "carte" && isStatementLabel(tx.label) && tx.booked && (await cardStatements(A, tx.booked, tx.booked)).has(tx.id)) {
+    const internal = await one<{ id: string }>("SELECT id FROM categories WHERE kind = 'interne' ORDER BY sort_order, id LIMIT 1");
+    add(internal?.id ?? null, t("Relevé d'une carte : ses achats sont déjà comptés"), 95);
+  }
   // 1. Règle de classement du libellé.
   if (tx.label_key) {
     const rule = await one<{ category_id: string }>("SELECT category_id FROM rules WHERE pattern = ?", [tx.label_key]);

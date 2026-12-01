@@ -20,6 +20,7 @@ export const operations: ManualTheme = {
             tk("Un mois qui compte des opérations à classer le dit dans son bilan : touche cette étiquette pour ne garder que celles-là."),
             tk("Une opération à classer porte un liseré orangé à gauche."),
             tk("Un mouvement entre tes comptes est écrit en gris : il ne compte ni dans les revenus ni dans les dépenses."),
+            tk("Le relevé d'une carte à débit différé porte le nom de sa carte et le nombre d'achats qu'il prélève ; sa fiche les détaille. Voir [Cartes à débit différé](/manuel/carte-debit-differe)."),
             tk("Devant la catégorie d'une dépense, une pastille prend la couleur de son poste, la même que sur l'anneau des dépenses de l'Analyse ; grise, le poste n'a pas de couleur à lui."),
             tk("Sur ordinateur, la date n'est écrite qu'à la première opération du jour ; elle réapparaît au survol d'une ligne."),
           ],

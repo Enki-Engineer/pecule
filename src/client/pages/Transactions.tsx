@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronsDownUp, Eye, Search, Tags, X, Sparkles, Paperclip, ShieldCheck, PanelRight, CheckSquare, Store, Tag, CalendarDays, Shapes, Copy, MessageSquare } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronsDownUp, Eye, Search, Tags, X, Sparkles, Paperclip, ShieldCheck, PanelRight, CheckSquare, Store, Tag, CalendarDays, Shapes, Copy, MessageSquare } from "lucide-react";
 import { ContextMenu, useContextMenu } from "../components/ContextMenu.tsx";
 import { TxLogo } from "../components/Logo.tsx";
 import { undoToast } from "../undo.ts";
@@ -27,7 +27,8 @@ import { AddInvoiceButton, FileIcon } from "./Invoices.tsx";
 import { Amount, Card, Empty, ErrorBox, PageHeader, Sheet, Spinner, TxAmount } from "../components/ui.tsx";
 import { OpsTabs, useListSearch, useTabParams, useTabState } from "../components/OpsSection.tsx";
 import { dateFr, dateShort, dayLabel, money, moneyIn, monthLabel, plainMoney } from "../format.ts";
-import { operationEntity, txDateHint, txSubline } from "../txInfo.ts";
+import { operationEntity, statementHint, txDateHint, txHeading, txSubline } from "../txInfo.ts";
+import { InStatement, StatementBlock } from "../components/CardStatement.tsx";
 import { Equivalence } from "../components/Equivalence.tsx";
 import { txTitle } from "../../lib/labels.ts";
 import { balanceOf, defaultSince, groupByMonth, isInternal, olderYear, posteSlot, sumMonths, type DayGroup, type MonthTotals } from "../../lib/tx-groups.ts";
@@ -270,18 +271,23 @@ function MonthTitle({ month, totals, onUncategorized }: { month: string; totals:
 function TxRow({ t, colored, onClick }: { t: Transaction; colored: string[] | undefined; onClick: () => void }) {
   // Un mouvement entre deux comptes du foyer ne compte pas dans le bilan du mois : sa ligne s'efface.
   const internal = isInternal(t);
+  // Le relevé d'une carte ne compte pas non plus, mais il se lit : c'est souvent la plus grosse ligne du mois.
+  const faded = internal && !t.statement;
   return (
     <button type="button" onClick={onClick} className={clsx("press flex w-full items-center gap-3 px-4 py-3 text-left", toClassify(t) && TO_CLASSIFY_EDGE)}>
-      <span className={clsx("flex shrink-0", internal && "opacity-60")}>
+      <span className={clsx("flex shrink-0", faded && "opacity-60")}>
         <TxLogo t={t} />
       </span>
       <div className="min-w-0 flex-1">
-        <div className={clsx("truncate text-[15px]", internal ? "text-muted" : "font-medium")}>{txTitle(t)}</div>
+        <div className={clsx("truncate text-[15px]", faded ? "text-muted" : !internal && "font-medium")}>{txHeading(t)}</div>
         {txSubline(t) && <div className="truncate text-xs text-muted">{txSubline(t)}</div>}
         <div className="flex items-center gap-1 truncate text-xs text-muted">
           <PosteDot t={t} colored={colored} />
           {t.split_count ? (
             <span>{tr("Ventilée · {n} catégories", { n: t.split_count })}</span>
+          ) : internal && statementHint(t) ? (
+            // Le relevé d'une carte : ce qu'il prélève en dit plus que « mouvement entre comptes ».
+            <span>{statementHint(t)}</span>
           ) : t.category_name ? (
             <span className={clsx(t.category_source === "auto" && "italic")}>{td(t.category_name)}</span>
           ) : (
@@ -304,7 +310,28 @@ export function OperationSheet({ t, onClose }: { t: Transaction; onClose: () => 
   return <TransactionSheet t={t} categories={categories.data?.categories ?? []} onClose={onClose} />;
 }
 
-function TransactionSheet({ t, categories, onClose, panel = false }: { t: Transaction | null; categories: Category[]; onClose: () => void; panel?: boolean }) {
+function TransactionSheet({ t: root, categories, onClose, panel = false }: { t: Transaction | null; categories: Category[]; onClose: () => void; panel?: boolean }) {
+  // Une fiche s'ouvre depuis une autre — un achat depuis le relevé de sa carte, le relevé depuis un de ses achats — :
+  // « Retour » ramène à la précédente, et ce qui fermait la fiche (classer, retirer) y ramène aussi.
+  const [trail, setTrail] = useState<Transaction[]>([]);
+  const rootId = root?.id;
+  useEffect(() => {
+    setTrail([]);
+  }, [rootId]);
+  const t = trail.at(-1) ?? root;
+  const depth = trail.length;
+  const back = depth ? () => setTrail((list) => list.slice(0, -1)) : null;
+  const done = back ?? onClose;
+  const openOther = (other: Transaction) => setTrail((list) => [...list, other]);
+  const start = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // La fiche qui en remplace une autre se lit depuis son début : le défilement de la feuille repart d'en haut.
+    for (let el = start.current?.parentElement; el; el = el.parentElement)
+      if (/auto|scroll/.test(getComputedStyle(el).overflowY)) {
+        el.scrollTop = 0;
+        break;
+      }
+  }, [depth]);
   const update = useUpdateTransaction();
   // Une règle ne se crée que sur demande explicite : la case reste décochée à chaque ouverture.
   const [remember, setRemember] = useState(false);
@@ -312,6 +339,7 @@ function TransactionSheet({ t, categories, onClose, panel = false }: { t: Transa
   const [filter, setFilter] = useState("");
   const [showAll, setShowAll] = useState(false);
   const suggestions = useSuggestions(t?.id);
+  const details = useTransactionDetails(t?.id ?? null);
   useAssistantEntity(t ? operationEntity(t) : null);
   useEffect(() => {
     setNote(t?.note ?? "");
@@ -341,7 +369,7 @@ function TransactionSheet({ t, categories, onClose, panel = false }: { t: Transa
       const r = await update.mutateAsync({ id: t.id, categoryId, remember, note: note !== (t.note ?? "") ? note : undefined });
       const nom = td(categories.find((c) => c.id === categoryId)?.name) ?? categoryId;
       undoToast(remember ? tr("Classée dans « {nom} » · règle créée", { nom }) : tr("Classée dans « {nom} »", { nom }), r.undoId);
-      onClose();
+      done();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : tr("Enregistrement impossible"));
     }
@@ -355,11 +383,21 @@ function TransactionSheet({ t, categories, onClose, panel = false }: { t: Transa
     if (!window.matchMedia(PANEL_MEDIA).matches) onClose();
   }
 
+  const part = details.data?.inStatement;
+  const offStatement = !!part && t.status !== "pending" && (!part.id || part.date.slice(0, 10) !== (t.booked_date ?? t.date).slice(0, 10));
+  // Catégorie des mouvements entre comptes (la première du référentiel) : celle d'un relevé de carte.
+  const internalId = categories.find((c) => c.kind === "interne")?.id;
   const content = (
     <>
+      <div ref={start} />
+      {back && (
+        <button type="button" onClick={back} className="press -ml-1 mb-2 flex items-center gap-0.5 rounded-lg py-1 pr-2 text-sm font-medium text-accent">
+          <ChevronLeft size={17} /> {tr("Retour")}
+        </button>
+      )}
       <Card className="mb-3 p-4">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 text-[15px] font-semibold">{txTitle(t)}</div>
+          <div className="min-w-0 text-[15px] font-semibold">{txHeading(t, true)}</div>
           <button
             type="button"
             onClick={ask}
@@ -379,11 +417,12 @@ function TransactionSheet({ t, categories, onClose, panel = false }: { t: Transa
         <div className="mt-3 flex items-end justify-between">
           <div className="text-sm text-muted">
             {dateFr(t.date)} · {t.account_name}
-            {txDateHint(t) && <div className="text-xs">{txDateHint(t)}</div>}
+            {/* Un achat que la banque date d'un autre jour que son relevé : c'est le relevé, plus bas, qui dit quand il est parti. */}
+            {txDateHint(t) && !offStatement && <div className="text-xs">{txDateHint(t)}</div>}
           </div>
           <TxAmount tx={t} className="text-xl font-bold" />
         </div>
-        {Number(t.amount) < 0 && t.category_kind !== "interne" && !t.transfer && <Equivalence amount={Number(t.amount)} className="mt-1 text-right" />}
+        {Number(t.amount) < 0 && t.category_kind !== "interne" && !t.transfer && !t.statement && <Equivalence amount={Number(t.amount)} className="mt-1 text-right" />}
         <div className="mt-3 flex items-center gap-2 text-sm">
           <span className="shrink-0 text-muted">{tr("Catégorie :")}</span>
           {t.split_count ? (
@@ -411,6 +450,9 @@ function TransactionSheet({ t, categories, onClose, panel = false }: { t: Transa
           </div>
         )}
       </Card>
+
+      {/* Carte à débit différé : ce que prélève un relevé ; pour un achat, le relevé avec lequel il est parti. */}
+      {t.statement ? <StatementBlock t={t} onOpen={openOther} onFix={!isInternal(t) && !t.transfer && internalId ? () => choose(internalId) : undefined} /> : <InStatement t={t} onOpen={openOther} />}
 
       {/* Suggestions : la façon la plus rapide de classer (règle, facture, même libellé, même marchand). */}
       {(suggestions.data?.suggestions.length ?? 0) > 0 && (
@@ -504,11 +546,11 @@ function TransactionSheet({ t, categories, onClose, panel = false }: { t: Transa
       <TxInvoices t={t} />
 
       {t.category_id && (
-        <button type="button" onClick={() => update.mutate({ id: t.id, categoryId: null }, { onSuccess: onClose })} className="mt-4 w-full py-2 text-sm text-muted">
+        <button type="button" onClick={() => update.mutate({ id: t.id, categoryId: null }, { onSuccess: done })} className="mt-4 w-full py-2 text-sm text-muted">
           {tr("Retirer la catégorie ({montant} redeviendra « à classer »)", { montant: money(t.amount) })}
         </button>
       )}
-      <DeleteManualOperation tx={t} onDone={onClose} />
+      <DeleteManualOperation tx={t} onDone={done} />
     </>
   );
   return panel ? (
@@ -831,12 +873,12 @@ function DesktopOperations({ rows, list, search, setSearch, params, setParam, fi
         {/* La date n'est écrite qu'à la première ligne du jour ; les suivantes la montrent au survol. */}
         <span className={cn("tnum text-muted", !firstOfDay && !current && "opacity-0 group-hover:opacity-100")}>{dateShort(t.date)}</span>
         <span className="flex min-w-0 items-center gap-2.5">
-          <span className={cn("flex shrink-0", internal && "opacity-60")}>
+          <span className={cn("flex shrink-0", internal && !t.statement && "opacity-60")}>
             <TxLogo t={t} size="sm" />
           </span>
           <span className="min-w-0">
-            <span className={cn("block truncate", !internal && "font-medium")}>{txTitle(t)}</span>
-            {txSubline(t) && <span className="block truncate text-xs text-muted">{txSubline(t)}</span>}
+            <span className={cn("block truncate", !internal && "font-medium", t.statement && "text-ink")}>{txHeading(t)}</span>
+            {(statementHint(t) || txSubline(t)) && <span className="block truncate text-xs text-muted">{[statementHint(t), txSubline(t)].filter(Boolean).join(" · ")}</span>}
           </span>
         </span>
         {wideTable && <NatureBadge n={natureOf(t.label, Number(t.amount))} />}

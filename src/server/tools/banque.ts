@@ -5,6 +5,7 @@ import { one, q } from "../db.ts";
 import { setTransactionCategory, setTransactionNote, userAccountsSql } from "../actions.ts";
 import { syncBanks } from "../bank-sync.ts";
 import { invoiceVisible } from "../invoices.ts";
+import { statementInfo, statementPurchases } from "../card-statements.ts";
 import { monthDebits, monthFlows, monthMerchants } from "../flows.ts";
 import { displayLabel } from "../../lib/labels.ts";
 import { natureSql } from "../../lib/nature.ts";
@@ -160,7 +161,8 @@ const searchTransactions = readTool({
 const getTransaction = readTool({
   name: "get_transaction",
   progress: tk("Lecture de l'opération…"),
-  description: "Détail d'une opération : catégorie, note, factures reliées (avec leurs articles) et ventilation éventuelle.",
+  description:
+    "Détail d'une opération : catégorie, note, factures reliées (avec leurs articles) et ventilation éventuelle. Pour le relevé d'une carte à débit différé (la ligne mensuelle écrite sur le compte prélevé, « Relevé différé … ») : card_statement donne la carte, ce qu'elle a fait prélever, les achats qui le composent (purchases, avec leur jour d'achat et leur catégorie), leur répartition par catégorie et gap = ce qui manque aux achats connus pour égaler le relevé (0 : le compte y est). Ces achats sont déjà comptés un par un dans les dépenses : le relevé est un mouvement interne, il ne compte pas une seconde fois. not_in_statement = achats que la banque date du jour du relevé et qu'il ne compte pas (faits la veille de l'arrêté, ils partent avec le suivant). Pour un achat par carte : in_card_statement dit avec quel relevé il a été prélevé.",
   input: z.object({ transaction_id: z.string().max(160) }),
   async run({ userId }, { transaction_id }) {
     const tx = await one(
@@ -185,9 +187,41 @@ const getTransaction = readTool({
     // Ventilation venue de la facture privée d'un autre membre : les montants restent (ils font les statistiques du
     // foyer), les libellés d'articles ne sont pas rendus — même règle que l'écran (`/transactions/:id/details`).
     const hidden = await one(`SELECT i.id FROM invoice_transactions it JOIN invoices i ON i.id = it.invoice_id WHERE it.transaction_id = ? AND NOT ${invoiceVisible(userId)} LIMIT 1`, [transaction_id]);
-    return { transaction: tx, invoices, splits: hidden ? (splits as { label: string | null }[]).map((s) => ({ ...s, label: null })) : splits };
+    return { transaction: tx, invoices, splits: hidden ? (splits as { label: string | null }[]).map((s) => ({ ...s, label: null })) : splits, ...(await cardStatementOf(userAccountsSql(userId), transaction_id)) };
   },
 });
+
+/** Ce qu'une opération a à voir avec un relevé de carte à débit différé, dans les mots de l'outil (même lecture que la fiche de l'écran). */
+async function cardStatementOf(A: string, id: string) {
+  const { statement: s, inStatement } = await statementInfo(A, id);
+  if (inStatement) return { in_card_statement: { statement_id: inStatement.id, date: inStatement.date, total: inStatement.total, card: inStatement.card, ...(inStatement.id ? {} : { note: "La banque date cet achat du jour de ce relevé, qui ne le compte pas : il part avec le relevé suivant." }) } };
+  if (!s) return {};
+  if (!s.card) return { card_statement: { card: null, date: s.date, total: s.total, note: "Relevé d'une carte à débit différé dont Pécule ne retrouve pas les achats." } };
+  const ids = await statementPurchases(A, id);
+  const purchases = ids.length
+    ? await q(
+        `SELECT t.id, DATE_FORMAT(COALESCE(t.purchase_date, t.date), '%Y-%m-%d') AS bought, t.label, t.merchant, t.amount, c.name AS category
+         FROM transactions t LEFT JOIN categories c ON c.id = t.category_id WHERE t.id IN (${ids.map(() => "?").join(",")}) ORDER BY bought, t.id`,
+        ids,
+      )
+    : [];
+  return {
+    card_statement: {
+      card: s.card.name,
+      counted_in_stats: s.card.counted,
+      date: s.date,
+      total: s.total,
+      purchases_count: s.count,
+      purchases_sum: s.sum,
+      gap: s.gap,
+      not_in_statement: s.later,
+      bought_from: s.from,
+      bought_to: s.to,
+      by_category: s.categories.map((c) => ({ category_id: c.id, category: c.name, total: c.total, count: c.count })),
+      purchases,
+    },
+  };
+}
 
 const monthBreakdown = readTool({
   name: "month_breakdown",

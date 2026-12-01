@@ -156,6 +156,11 @@ export type Transaction = {
    * compte d'en face. Absent pour toute autre opération, mouvement interne resté neutre compris.
    */
   transfer?: { way: "recu" | "verse"; owner: string; id: string } | null;
+  /**
+   * Relevé d'une carte à débit différé : le prélèvement mensuel de ses achats, écrit sur le compte prélevé. `card` :
+   * le nom de la carte quand Pécule retrouve les achats qui le composent (`count`), sinon null.
+   */
+  statement?: { card: string | null; count: number } | null;
   account_name: string;
   account_owner: Owner;
   invoice_count?: number;
@@ -318,6 +323,8 @@ export function useUpdateTransaction() {
       qc.invalidateQueries({ queryKey: ["summary"] });
       qc.invalidateQueries({ queryKey: ["month"] });
       qc.invalidateQueries({ queryKey: ["suggestions"] });
+      // La composition d'un relevé de carte se lit dans le détail : elle suit le classement d'un de ses achats.
+      qc.invalidateQueries({ queryKey: ["transaction-details"] });
       qc.invalidateQueries({ queryKey: ["nav-counts"] });
       // L'opération se classe aussi depuis le tiroir de forage, sans quitter l'écran : la liste du
       // tiroir et les chiffres de l'écran resté dessous suivent (seules les requêtes affichées repartent).
@@ -497,6 +504,30 @@ export type TransactionDetails = {
   invoices: Pick<InvoiceSummary, "id" | "merchant" | "title" | "invoice_date" | "total" | "currency" | "file_mime" | "warranty_until">[];
   items: (InvoiceItem & { invoice_id: number })[];
   splits: { id: number; amount: number; category_id: string | null; category_name: string | null; label: string | null }[];
+  /** La composition d'un relevé de carte à débit différé (absent pour toute autre opération). */
+  statement?: CardStatement | null;
+  /** Pour un achat par carte : le relevé avec lequel il est parti. `id` null : la banque le date du jour d'un relevé qui ne le compte pas. */
+  inStatement?: { id: string | null; date: string; total: number | null; card: string } | null;
+};
+
+export type CardStatement = {
+  /** La carte, quand ses achats sont retrouvés. `counted` faux : elle est hors des statistiques du membre. */
+  card: { id: string; name: string; counted: boolean } | null;
+  date: string;
+  /** Ce que la carte a fait prélever ; `lines` vaut 2 quand la banque écrit les remboursements à part. */
+  total: number;
+  lines: number;
+  count: number;
+  sum: number;
+  /** Ce qui manque aux achats pour égaler le relevé (0 : le compte y est). */
+  gap: number;
+  /** Achats que la banque date de ce jour et que le relevé ne compte pas. */
+  later: number;
+  from: string | null;
+  to: string | null;
+  categories: { id: string | null; name: string | null; poste: string | null; kind: string | null; total: number; count: number }[];
+  /** Jour qui compte pour un achat dans les statistiques du foyer. */
+  basis: "achat" | "debit";
 };
 
 export const useInvoice = (id: number | null) =>

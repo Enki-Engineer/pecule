@@ -29,6 +29,8 @@ import { listMemories } from "../tools/analyse.ts";
 import { getLogo, logoKeyAllowed, logoStatus, refreshWeakLogos, resetLogo } from "../logos.ts";
 import { registerUndo, runUndo, snapshotTransactions } from "../undo.ts";
 import { suggestCategories } from "../suggest.ts";
+import { cardStatements, mayBeStatement, statementPurchases, type LinkedStatement } from "../card-statements.ts";
+import { isStatementLabel } from "../../lib/card-statements.ts";
 import { lastStarterUpdate } from "../starter.ts";
 import { applyClassification, CLASSIFY_BATCH, proposeClassification } from "../classify-ai.ts";
 import { meterCost } from "../ai.ts";
@@ -239,6 +241,8 @@ const txFilters = z.object({
   debits: z.enum(["1"]).optional(),
   /** Crédits seulement. */
   credits: z.enum(["1"]).optional(),
+  /** Les achats qui composent un relevé de carte à débit différé (identifiant de la ligne du relevé). */
+  statement: z.string().max(160).optional(),
 });
 
 /**
@@ -280,7 +284,12 @@ async function txWhere(req: Request, f: z.infer<typeof txFilters>, x = "t") {
          LEFT JOIN invoice_items ii ON ii.invoice_id = i.id WHERE (i.owner_user_id IS NULL OR i.owner_user_id = ${Number(req.user!.id)}) AND (i.title LIKE ? OR ii.label LIKE ?)))`,
     ),
       params.push(...Array(6).fill(`%${f.q}%`));
-  if (!f.account && !f.id) where.push("a.excluded = 0");
+  // Les achats d'un relevé de carte : ceux que son montant désigne, même si la carte est hors des statistiques du membre.
+  if (f.statement) {
+    const ids = await statementPurchases(userAccounts(req), f.statement);
+    where.push(ids.length ? `${x}.id IN (${ids.map(() => "?").join(",")})` : "1 = 0"), params.push(...ids);
+  }
+  if (!f.account && !f.id && !f.statement) where.push("a.excluded = 0");
   return { where, params, transfer };
 }
 
@@ -298,10 +307,10 @@ api.get("/transactions", async (req, res) => {
     .parse(req.query);
   const { where, params } = await txWhere(req, f);
   const day = statDate("t");
-  const raw = await q<{ label: string; merchant: string | null; amount: number; peer: string | null; category_name: string | null; category_poste: string | null; category_kind: string | null }>(
+  const raw = await q<{ id: string; booked_date: string; account_kind: string; label: string; merchant: string | null; amount: number; peer: string | null; category_name: string | null; category_poste: string | null; category_kind: string | null }>(
     `SELECT t.id, t.account_id, ${day} AS date, t.date AS booked_date, t.purchase_date, t.amount, t.original_amount, t.original_currency, t.label, t.merchant, t.bank_label, t.status, t.category_id, t.category_source, t.note,
             c.name AS category_name, c.poste AS category_poste, c.kind AS category_kind, ${peerOwner(userAccounts(req))} AS peer,
-            COALESCE(a.display_name, a.name) AS account_name, a.owner AS account_owner,
+            COALESCE(a.display_name, a.name) AS account_name, a.owner AS account_owner, a.kind AS account_kind,
             (SELECT COUNT(*) FROM invoice_transactions it WHERE it.transaction_id = t.id) AS invoice_count,
             (SELECT COUNT(*) FROM transaction_splits s WHERE s.transaction_id = t.id) AS split_count
      FROM transactions t JOIN ${userAccounts(req)} a ON a.id = t.account_id LEFT JOIN categories c ON c.id = t.category_id ${STAT_DATE_JOIN}
@@ -313,8 +322,18 @@ api.get("/transactions", async (req, res) => {
   const rows = f.merchant ? raw.filter((r) => merchantName(r.label, r.merchant) === f.merchant).slice(f.offset, f.offset + f.limit + 1) : raw;
   // Un virement qui franchit la vue compte : la ligne porte son nom d'apport ou de versement et la nature qu'elle a
   // dans les statistiques ; `transfer` dit pourquoi à l'écran. Sa catégorie en base (`category_id`) ne change pas.
-  const shown = rows.slice(0, f.limit).map(({ peer, ...r }) => {
-    if (!peer) return r;
+  const page = rows.slice(0, f.limit);
+  // Le relevé d'une carte à débit différé se dit tel quel : sa carte, et le nombre d'achats qu'il prélève. Le lien
+  // se lit au jour d'écriture de la banque (un rapprochement), sur les seules pages qui portent une ligne de ce genre.
+  const candidates = page.filter(mayBeStatement);
+  const booked = candidates.map((r) => String(r.booked_date).slice(0, 10)).sort();
+  const statements = booked.length ? await cardStatements(userAccounts(req), booked[0], booked.at(-1)!) : new Map<string, LinkedStatement>();
+  const statementOf = (r: (typeof page)[number]) => {
+    const link = statements.get(r.id);
+    return link ? { statement: { card: link.card.name, count: link.purchaseIds.length } } : mayBeStatement(r) && isStatementLabel(r.label) ? { statement: { card: null, count: 0 } } : {};
+  };
+  const shown = page.map(({ peer, account_kind: _kind, ...r }) => {
+    if (!peer) return { ...r, ...statementOf({ ...r, peer, account_kind: _kind }) };
     const way = Number(r.amount) > 0 ? ("recu" as const) : ("verse" as const);
     const name = transferName(way, peer, tr);
     return { ...r, category_name: name, category_poste: way === "verse" ? name : null, category_kind: way === "recu" ? "revenu" : "depense", transfer: { way, owner: peer, id: transferId(way, peer) } };

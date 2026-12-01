@@ -2,6 +2,7 @@ import { exec, one, q } from "./db.ts";
 import { userAccountsSql } from "./actions.ts";
 import { isDemo } from "./demo-context.ts";
 import { ebCards } from "./enable-banking.ts";
+import { cardStatements } from "./card-statements.ts";
 import { recurringRow } from "./flows.ts";
 import { householdDay } from "./region.ts";
 import { STAT_DATE_JOIN, statDate } from "./stats.ts";
@@ -131,7 +132,19 @@ export async function cardDebitAccounts(A: string, today: string, cards: { accou
      GROUP BY t.account_id, DATE_FORMAT(t.date, '%Y-%m-%d') ORDER BY date DESC`,
     [today, today],
   );
-  return cardDebitTargets(cards, statements.map((s) => ({ ...s, amount: Number(s.amount) })), totals.map((x) => ({ ...x, total: Number(x.total) })));
+  const targets = cardDebitTargets(cards, statements.map((s) => ({ ...s, amount: Number(s.amount) })), totals.map((x) => ({ ...x, total: Number(x.total) })));
+  // Une banque date du relevé d'avant les achats de la veille de l'arrêté : ce que la carte a fait écrire un jour
+  // n'égale alors plus son relevé, mois après mois. Le rapprochement des relevés retrouve leur carte quand même
+  // (src/lib/card-statements.ts) : son dernier relevé relié désigne le compte.
+  if (cards.some((c) => !targets.has(c.accountId))) {
+    const since = addDays(today, -125);
+    const recent = [...new Set((await cardStatements(A, since, today)).values())].filter((l) => l.date >= since).sort((x, y) => y.date.localeCompare(x.date));
+    for (const c of cards) {
+      const last = targets.has(c.accountId) ? undefined : recent.find((l) => l.cardId === c.accountId);
+      if (last) targets.set(c.accountId, last.accountId);
+    }
+  }
+  return targets;
 }
 
 /** Encours des cartes à débit différé du membre, chacune avec le compte qui sera prélevé (tableau de bord, accueil). */

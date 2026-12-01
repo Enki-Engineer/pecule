@@ -190,13 +190,13 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   la présentation avant tout autre écran, jusqu'à ce qu'il l'ait finie ou passée — sur n'importe lequel de ses
   appareils. Quelques étapes, dont l'ordre et les réglages proposés sont des règles pures (`src/lib/onboarding.ts`) :
   l'accueil, le pays, la devise et les écrans du foyer (administrateur), l'allure de l'appli sur l'appareil — clair
-  ou sombre, couleur, densité (ordinateur), thèmes de l'année : les commandes de Réglages → Apparence (`src/client/components/LookChoice.tsx`),
+  ou sombre, couleur, densité (ordinateur), thèmes de l'année : les commandes de Réglages → Langue et apparence (`src/client/components/LookChoice.tsx`),
   dont le choix s'applique aussitôt à la présentation elle-même —, les repères de l'appli, puis les comptes,
   dont l'étape mène au guide « Relier ta banque » (`src/client/components/BankGuide.tsx`), le même que dans
-  Réglages → Comptes et connexions : il suit ce que le serveur sait lire d'Enable Banking (clé reconnue, application
+  Réglages → Comptes et banques : il suit ce que le serveur sait lire d'Enable Banking (clé reconnue, application
   active, accord donné), et la banque ramène le membre là d'où il est parti. L'étape des comptes propose aussi de
   déposer ses papiers ; ils se lisent avec une IA, et un foyer qui n'en a pas passe par l'étape « Brancher une IA »,
-  qui montre le réglage de Réglages → Comptes et connexions (`AiSettings`) après avoir dit ce que l'IA ouvre, coûte
+  qui montre le réglage de Réglages → Intelligence artificielle (`AiSettings`) après avoir dit ce que l'IA ouvre, coûte
   et reçoit. Un membre inscrit avant cette présentation n'est pas « à accueillir » ; elle se rejoue par son adresse.
   Jamais en démo. Le parcours ne dépend pas de l'IA : sans elle, rien n'y manque.
 - **Premiers pas avec l'assistant** : quand le foyer a une IA, « Une question ? » (présentation) et « Demande à
@@ -232,8 +232,16 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   emporte donc fermées ; reprise sur une autre installation, aucune ne s'ouvre. Ce que l'installation garde sans
   savoir l'ouvrir se lit à la demande (`src/server/reconnect.ts`, règles pures dans `src/lib/reconnect.ts` : la clé
   du foyer pour l'administrateur, celles d'un membre pour lui seul) et se montre sous « À reconnecter »
-  (`components/ReconnectCard.tsx`) : à l'ouverture, dans Réglages → Comptes et connexions, et, par genre, dans le
+  (`components/ReconnectCard.tsx`) : à l'ouverture, dans Réglages → Comptes et banques, et, par genre, dans le
   compte rendu de la restauration.
+- **Les réglages se rangent d'après qui ils concernent** (`pages/Settings.tsx`, `GROUPS` et `GROUP_SECTIONS`) :
+  « Moi » (Mon accès, Langue et apparence, Notifications, Assistant, Cet appareil), « Le foyer » (Membres, Foyer,
+  Classement), « Connexions » (Comptes et banques, Intelligence artificielle, Accès extérieurs — les trois parties de
+  `components/ConnectionsSettings.tsx`, `CONNECTION_BLOCKS` disant quel bloc est sur quel écran) et « Pécule » (Mises
+  à jour et Sauvegardes, au menu de l'administrateur seulement, puis Suivi technique). Un écran qui s'ouvre depuis un
+  autre n'a pas sa ligne au menu (`parent` : le détail du coût de l'IA) ; « Mode démo » et « Se déconnecter », qui ne
+  sont pas des réglages, sont au pied du menu. Une adresse d'avant mène toujours au bon écran : `GROUP_ALIASES` (un
+  groupe renommé), `MOVED_SECTIONS` (une section passée ailleurs) et `CONNECTION_BLOCKS` (un bloc `?c=…`).
 - Écritures tracées dans `audit_log`, erreurs dans `alerts` (Réglages → Suivi technique). Une erreur d'affichage
   sur l'appareil d'un membre y arrive aussi : le garde-fou d'affichage (`components/ErrorBoundary.tsx`) et l'écoute
   de ce que rien n'attrape (`src/client/report.ts`) l'envoient à `POST /api/client-errors`, qui en fait une alerte
@@ -309,7 +317,7 @@ Le coût de chaque appel est enregistré (`ai_usage`, une ligne par appel : `rec
 jetons, `recordCost` pour le mode vocal, compté au caractère lu et à l'audio transcrit), en dollars et en euros au
 cours du jour. Les tarifs, le rangement d'un appel dans son usage et les calculs (projection du mois, économie du
 cache, état du plafond) sont purs, dans `src/lib/ai-usage.ts` ; `src/server/ai-usage.ts` en tire le rapport que
-lisent l'écran Réglages → Coût de l'IA (`GET /api/assistant/usage`) et l'outil `get_ai_usage`. Le plafond du mois et
+lisent l'écran Réglages → Intelligence artificielle → Coût de l'IA (`GET /api/assistant/usage`) et l'outil `get_ai_usage`. Le plafond du mois et
 le tarif saisi pour un modèle inconnu vivent dans `app_kv` (`ai:budget`, `ai:prices`, `src/server/ai-cost.ts`) :
 au plafond, l'administrateur est prévenu (notification « ia ») et, si le foyer l'a choisi, les lectures de fond —
 file de l'import massif, traduction des noms, titres courts des conversations — attendent (`backgroundPaused()`). Ce qu'un membre demande lui-même

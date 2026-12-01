@@ -19,7 +19,7 @@ import { loadVoiceConfig, previewVoice, previewVoiceConfig, saveVoice, setVoiceC
 import { openrouterListen, openrouterSpeech } from "../voice-services.ts";
 
 /*
- * Réglages → Comptes et connexions → Intelligence artificielle : choisir qui répond à Pécule, avec son adresse, son modèle et sa clé.
+ * Réglages → Intelligence artificielle → Intelligence artificielle : choisir qui répond à Pécule, avec son adresse, son modèle et sa clé.
  * Sous /api, pour un membre connecté dans son navigateur ou le jeton d'administration ; interdit en démo
  * (BLOCKED, demo.ts). Une clé n'est jamais renvoyée, ni journalisée : ces routes sont hors de l'audit
  * automatique (qui garde le corps des demandes) et tracent elles-mêmes ce qui a changé.

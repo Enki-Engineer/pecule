@@ -5,7 +5,7 @@ import { storeBirthdays } from "./theme.ts";
 import type { Birthday } from "../lib/seasons.ts";
 
 /**
- * Anniversaires du foyer (Réglages → Apparence) : gardés sur le serveur, partagés par les membres, et recopiés sur
+ * Anniversaires du foyer (Réglages → Langue et apparence) : gardés sur le serveur, partagés par les membres, et recopiés sur
  * chaque appareil pour que le thème « Anniversaire » s'applique dès l'ouverture, le jour J. La coquille de l'appli
  * appelle ce hook : un appareil qui n'ouvre jamais Réglages reçoit quand même la liste.
  */

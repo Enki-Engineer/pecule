@@ -58,7 +58,7 @@ trouve la même compétence (`.claude/skills/pecule`).
 ## Après l'installation
 
 - **Brancher votre assistant sur Pécule** : Pécule expose un serveur MCP (`https://votre-adresse/api/mcp`), par
-  lequel un assistant lit vos finances et, si vous le permettez, agit. Réglages → Comptes et connexions →
+  lequel un assistant lit vos finances et, si vous le permettez, agit. Réglages → Accès extérieurs →
   « Applications connectées » donne l'adresse. Pécule reconnaît Claude, ChatGPT, Mistral Le Chat et Perplexity, ainsi
   que tout assistant de votre ordinateur (Claude Code, Codex, Cursor, Visual Studio Code, Gemini CLI…) : ils s'y
   connectent par votre clé d'accès, en lecture seule ou en lecture et actions. Un outil qui ne sait pas faire cette

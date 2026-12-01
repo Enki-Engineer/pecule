@@ -90,7 +90,7 @@
     "eraseRunning": "Pécule tourne encore sur cet ordinateur : quitte l'appli, rouvre-la, puis réessaie.",
     "eraseFailed": "Le Pécule de cet ordinateur n'a pas pu être effacé : rien n'a été touché.",
     "eraseKept": "Le Pécule de cet ordinateur n'a pas pu aller à la corbeille : il est dans le dossier {dossier}.",
-    "forgotOnline": "Ce Pécule vit sur un serveur : c'est son administrateur qui te redonne un accès, depuis Réglages → Compte et sécurité."
+    "forgotOnline": "Ce Pécule vit sur un serveur : c'est son administrateur qui te redonne un accès, depuis Réglages → Membres."
   },
   "en": {
     "about": "About Pécule",
@@ -183,7 +183,7 @@
     "eraseRunning": "Pécule is still running on this computer: quit the app, open it again, then retry.",
     "eraseFailed": "This computer's Pécule could not be erased: nothing was touched.",
     "eraseKept": "This computer's Pécule could not go to the Bin: it is in the folder {dossier}.",
-    "forgotOnline": "This Pécule lives on a server: its administrator gives you access again, from Settings → Account and security."
+    "forgotOnline": "This Pécule lives on a server: its administrator gives you access again, from Settings → Members."
   },
   "de": {
     "about": "Über Pécule",
@@ -276,7 +276,7 @@
     "eraseRunning": "Pécule läuft noch auf diesem Computer: Beende die App, öffne sie erneut und versuche es dann noch einmal.",
     "eraseFailed": "Das Pécule dieses Computers konnte nicht gelöscht werden: Nichts wurde angerührt.",
     "eraseKept": "Das Pécule dieses Computers konnte nicht in den Papierkorb gelegt werden: Es liegt im Ordner {dossier}.",
-    "forgotOnline": "Dieses Pécule liegt auf einem Server: Sein Administrator gibt dir wieder Zugang, unter Einstellungen → Konto und Sicherheit."
+    "forgotOnline": "Dieses Pécule liegt auf einem Server: Sein Administrator gibt dir wieder Zugang, unter Einstellungen → Mitglieder."
   },
   "it": {
     "about": "Informazioni su Pécule",
@@ -369,7 +369,7 @@
     "eraseRunning": "Pécule è ancora in esecuzione su questo computer: esci dall'app, riaprila, poi riprova.",
     "eraseFailed": "Il Pécule di questo computer non ha potuto essere cancellato: niente è stato toccato.",
     "eraseKept": "Il Pécule di questo computer non ha potuto finire nel Cestino: è nella cartella {dossier}.",
-    "forgotOnline": "Questo Pécule vive su un server: è il suo amministratore a ridarti l'accesso, da Impostazioni → Account e sicurezza."
+    "forgotOnline": "Questo Pécule vive su un server: è il suo amministratore a ridarti l'accesso, da Impostazioni → Membri."
   },
   "es": {
     "about": "Acerca de Pécule",
@@ -462,6 +462,6 @@
     "eraseRunning": "Pécule sigue en marcha en este ordenador: sal de la app, vuelve a abrirla y reinténtalo.",
     "eraseFailed": "El Pécule de este ordenador no se pudo borrar: no se ha tocado nada.",
     "eraseKept": "El Pécule de este ordenador no pudo ir a la Papelera: está en la carpeta {dossier}.",
-    "forgotOnline": "Este Pécule vive en un servidor: su administrador te devuelve el acceso, desde Ajustes → Cuenta y seguridad."
+    "forgotOnline": "Este Pécule vive en un servidor: su administrador te devuelve el acceso, desde Ajustes → Miembros."
   }
 }

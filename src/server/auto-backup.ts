@@ -11,7 +11,7 @@ import { RemoteError, type RemoteProblem } from "./remote.ts";
 import { AUTO_PREFIX, autoBackupDue, autoBackupName, autoBackupsToPrune, backupReminder, cleanBackupSettings, RETRY_MS, type BackupSettings } from "../lib/backup-plan.ts";
 
 /*
- * Sauvegardes automatiques. Quand l'administrateur l'a demandé (Réglages → Compte et sécurité), le serveur écrit
+ * Sauvegardes automatiques. Quand l'administrateur l'a demandé (Réglages → Sauvegardes), le serveur écrit
  * lui-même une sauvegarde complète chaque nuit — ou chaque semaine — dans le dossier des sauvegardes, la relit en
  * entier, puis ne garde que les plus récentes. Éteint tant qu'on ne l'a pas demandé : une installation existante ne
  * change pas, et ne voit pas son disque se remplir sans l'avoir voulu.

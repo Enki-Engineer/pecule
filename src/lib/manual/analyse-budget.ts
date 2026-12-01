@@ -63,7 +63,7 @@ export const analyseBudget: ManualTheme = {
             tk("**Versements à …** : un virement parti vers un compte qui n'est pas compté dans ta vue. Il s'ajoute aux dépenses, dans son propre poste."),
           ],
         },
-        tk("Un compte n'est pas compté dans ta vue dans deux cas : tu l'as sorti de tes statistiques ([[Hors statistiques]], dans [[Réglages]] → [[Comptes et connexions]]), ou tu regardes [[Moi]] et ce compte n'est pas à toi — le compte commun, par exemple."),
+        tk("Un compte n'est pas compté dans ta vue dans deux cas : tu l'as sorti de tes statistiques ([[Hors statistiques]], dans [[Réglages]] → [[Comptes et banques]]), ou tu regardes [[Moi]] et ce compte n'est pas à toi — le compte commun, par exemple."),
         { note: tk("Exemple. Alex et Camille ont chacun leur compte, et un compte commun qui paie le loyer et les courses. Alex a sorti le compte de Camille de ses statistiques. Chaque mois, Camille vire 900 € sur le compte commun. Sans cela, la vue d'Alex compterait toutes les dépenses du compte commun mais un seul salaire, le sien : le foyer semblerait dépenser plus qu'il ne gagne. Pécule ajoute donc « Apports de Camille : 900 € » à ses revenus. Le salaire de Camille et ses dépenses personnelles, eux, restent hors de la vue d'Alex.") },
         tk("Dans [[Moi]], c'est le même principe dans l'autre sens : les dépenses du compte commun ne sont plus dans ta vue, et ce que tu lui vires apparaît en « Versements au compte commun »."),
         tk("Dans une répartition, la ligne compte des virements au lieu d'opérations, et une phrase sous la liste rappelle ce que c'est ; un clic ouvre les virements. Dans le détail d'une opération, une note dit pourquoi elle compte."),
@@ -79,7 +79,7 @@ export const analyseBudget: ManualTheme = {
       ],
       links: [
         { to: "/mois", label: ["Analyse"] },
-        { to: "/reglages/connexions", label: ["Réglages", "Comptes et connexions"] },
+        { to: "/reglages/connexions", label: ["Réglages", "Comptes et banques"] },
       ],
       words: tk("apport versement virement interne compte commun participation contribution conjoint revenus du foyer dépenses supérieures aux revenus solde négatif balance transfert entre comptes"),
     },

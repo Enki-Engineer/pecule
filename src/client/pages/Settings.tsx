@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { startRegistration } from "@simplewebauthn/browser";
-import { Activity, AppWindowMac, ArrowLeftRight, Bell, ChevronRight, CircleArrowUp, Coins, Copy, House, KeyRound, Laptop, MonitorSmartphone, Plug, LogOut, Palette, Presentation, ScanFace, Search, Server, Smartphone, Sparkles, Tags, Trash2 } from "lucide-react";
+import { Activity, AppWindowMac, BrainCircuit, ArrowLeftRight, Bell, ChevronLeft, ChevronRight, CircleArrowUp, Coins, Copy, HardDriveDownload, House, KeyRound, Landmark, Laptop, MonitorSmartphone, Blocks, LogOut, Palette, Presentation, ScanFace, Search, Server, Smartphone, Sparkles, Tags, Trash2, Users as UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import clsx from "clsx";
 import { api, useCategories, useMe } from "../api.ts";
@@ -32,8 +32,8 @@ import { AutoBackupSettings, BackupSettings } from "../components/BackupSettings
 import { OffsiteBackupSettings } from "../components/BackupOffsite.tsx";
 import { UpdateSettings } from "../components/UpdateSettings.tsx";
 import { ServerCommand } from "../components/ServerCommand.tsx";
-import { HouseholdSettings } from "../components/HouseholdSettings.tsx";
-import { ConnectionsSettings } from "../components/ConnectionsSettings.tsx";
+import { HouseholdSettings, PeopleSettings } from "../components/HouseholdSettings.tsx";
+import { CONNECTION_BLOCKS, ConnectionsSettings, type ConnectionPart } from "../components/ConnectionsSettings.tsx";
 import { AiCostScreen, AiCostSummary } from "../components/AiCost.tsx";
 import { Section } from "../components/SettingsSection.tsx";
 import { region } from "../region.ts";
@@ -41,7 +41,7 @@ import { SEASONS, SOUTHERN, seasonAt, upcomingSeasons, type Season } from "../..
 import { dateFr, timeAgo } from "../format.ts";
 import { useMedia } from "../useMedia.ts";
 import { useCrumb } from "../shell.ts";
-import { locale, t, td, tn } from "../../lib/i18n.ts";
+import { locale, t, td, tk, tn } from "../../lib/i18n.ts";
 import { MCP_CLIENTS } from "../../lib/mcp-clients.ts";
 
 type Users = { users: { id: number; name: string; hasPassword?: boolean; passkeys: { id_hash: string; device_name: string | null; created_at: string; last_used_at: string | null }[] }[] };
@@ -72,6 +72,14 @@ export function Settings() {
   useEffect(() => {
     if (moved) navigate(`/reglages/${moved}${hash}`, { replace: true });
   }, [moved, hash, navigate]);
+  // Un bloc de l'ancien écran « Comptes et connexions » (« ?c=ia ») porté par un autre écran : même chose.
+  const [params] = useSearchParams();
+  const block = params.get("c");
+  const blockPart = block ? CONNECTION_BLOCKS[block] : undefined;
+  const blockGroup = current && blockPart && PART_GROUP[blockPart] !== current.id && Object.values(PART_GROUP).includes(current.id) ? PART_GROUP[blockPart] : null;
+  useEffect(() => {
+    if (blockGroup && block) navigate(`/reglages/${blockGroup}?c=${block}`, { replace: true });
+  }, [blockGroup, block, navigate]);
   useEffect(() => {
     const target = hash ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
     if (!target) return;
@@ -160,29 +168,93 @@ export function Settings() {
   }
 
   const demo = me.data?.user?.demo === true;
-  // « Mises à jour » n'est au menu que de l'administrateur, hors démo.
-  const updates = !demo && me.data?.user?.admin === true;
-  const shown = (g: { id: GroupId }) => g.id !== "mises-a-jour" || updates;
+  const admin = me.data?.user?.admin === true;
+  // « Mises à jour » et « Sauvegardes » ne sont au menu que de l'administrateur, hors démo.
+  const updates = !demo && admin;
+  const shown = (g: { id: GroupId }) => (g.id !== "mises-a-jour" && g.id !== "sauvegardes") || updates;
+  const mine = users.data?.users.find((u) => u.id === me.data?.user?.id);
+  const slots = { apps: <ConnectedAppsSection />, shortcut: <ShortcutSection />, calendar: <CalendarSection /> };
+  /** Une clé d'accès : son appareil, sa date, et le bouton qui la retire pour qui en a le droit. */
+  const keyRow = (k: Users["users"][number]["passkeys"][number], removable: boolean) => (
+    <div key={k.id_hash} className="mt-1.5 flex items-center justify-between text-sm text-muted">
+      <span>
+        {k.device_name ?? t("Appareil")} · {t("créée le {date}", { date: dateFr(k.created_at) })}
+        {k.last_used_at && ` · ${t("utilisée {quand}", { quand: timeAgo(k.last_used_at) })}`}
+      </span>
+      {removable && (
+        <button type="button" onClick={() => removeKey(k.id_hash)} aria-label={t("Supprimer la clé")} className="ml-3 shrink-0 p-1">
+          <Trash2 size={15} />
+        </button>
+      )}
+    </div>
+  );
   const content: Record<GroupId, ReactNode> = {
     demo: <DemoSection />,
     foyer: <HouseholdSettings />,
-    connexions: <ConnectionsSettings slots={{ apps: <ConnectedAppsSection />, shortcut: <ShortcutSection />, calendar: <CalendarSection /> }} />,
-    compte: (
+    connexions: <ConnectionsSettings part="comptes" />,
+    // Tout ce qui fait tourner l'IA du foyer : qui répond, qui écoute et qui parle, et ce que cela coûte.
+    ia: (
       <>
-        <Section id="membres" title={t("Membres et clés d'accès")}>
+        <ConnectionsSettings part="ia" />
+        <AiCostSummary />
+        <p className="px-1 text-xs text-muted">
+          {t("La voix qui te répond et ce que l'assistant retient de toi se règlent dans")}{" "}
+          <Link to="/reglages/assistant" className="font-medium text-accent">
+            {t("Réglages → Assistant")}
+          </Link>
+          .
+        </p>
+      </>
+    ),
+    "acces-exterieurs": demo ? <DemoUnavailable what={t("Accès extérieurs")} /> : <ConnectionsSettings part="acces" slots={slots} />,
+    // Ce qui me laisse entrer : mes clés d'accès, mon mot de passe, mes autres appareils.
+    acces: (
+      <>
+        <Section id="cles" title={t("Clés d'accès et mot de passe")}>
+          <Card className="px-4 py-3.5">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold">{mine?.name ?? me.data?.user?.name}</span>
+              {/* Là où une clé d'accès ne peut pas servir, le bouton laisse la place à l'explication (plus bas). */}
+              {demo || pageBlock(access.data) ? null : (
+                <button type="button" onClick={addDevice} className="press flex items-center gap-1 text-sm font-medium text-accent">
+                  <KeyRound size={15} /> {t("Ajouter cet appareil")}
+                </button>
+              )}
+            </div>
+            {mine?.passkeys.map((k) => keyRow(k, !demo))}
+            {!demo && mine && <PasswordSettings name={mine.name} />}
+          </Card>
+        </Section>
+        {!demo && (
+          <button
+            type="button"
+            onClick={() =>
+              confirm(t("Fermer toutes tes autres sessions ? Tes autres appareils devront se reconnecter.")) &&
+              api<{ closed: number }>("/auth/logout-others", { method: "POST" })
+                .then((r) => toast.success(tn("{n} session fermée", "{n} sessions fermées", r.closed, { n: r.closed })))
+                .catch((e) => toast.error(e instanceof Error ? e.message : t("Action impossible")))
+            }
+            className="press card flex w-full items-center justify-center gap-2 py-3 text-sm font-medium"
+          >
+            <Smartphone size={16} /> {t("Déconnecter mes autres appareils")}
+          </button>
+        )}
+      </>
+    ),
+    // Qui fait partie du foyer : ceux qui se connectent, ceux qui ne se connectent pas, et ce que je leur partage.
+    membres: (
+      <>
+        <Section id="membres" title={t("Membres du foyer")}>
           <Card className="divide-y divide-line">
             {users.data?.users.map((u) => (
               <div key={u.id} className="px-4 py-3.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold">{u.name}</span>
-                  {demo ? null : u.id === me.data?.user?.id ? (
-                    // Là où une clé d'accès ne peut pas servir, le bouton laisse la place à l'explication (plus bas).
-                    pageBlock(access.data) ? null : (
-                      <button type="button" onClick={addDevice} className="press flex items-center gap-1 text-sm font-medium text-accent">
-                        <KeyRound size={15} /> {t("Ajouter cet appareil")}
-                      </button>
-                    )
-                  ) : me.data?.user?.admin ? (
+                  <span className="font-semibold">{u.id === me.data?.user?.id ? t("{nom} (toi)", { nom: u.name }) : u.name}</span>
+                  {u.id === me.data?.user?.id ? (
+                    <Link to="/reglages/acces" className="press flex items-center gap-0.5 text-sm font-medium text-accent">
+                      {t("Mon accès")} <ChevronRight size={15} />
+                    </Link>
+                  ) : !demo && admin ? (
                     <span className="flex items-center gap-4">
                       <button type="button" onClick={() => revokeAccess(u)} className="press text-sm font-medium text-muted">
                         {t("Couper ses accès")}
@@ -197,23 +269,11 @@ export function Settings() {
                     </span>
                   ) : null}
                 </div>
-                {/* Un autre membre qui ne peut pas entrer : ni clé d'accès ni mot de passe. Le sien se dit plus bas, avec ce qu'il peut y faire. */}
+                {/* Un autre membre qui ne peut pas entrer : ni clé d'accès ni mot de passe. */}
                 {!demo && u.id !== me.data?.user?.id && u.passkeys.length === 0 && !u.hasPassword && <div className="mt-1 text-sm text-warn">{me.data?.desktop ? t("Pas encore de mot de passe : « {bouton} » lui en fait choisir un, ici même.", { bouton: t("Choisir son mot de passe") }) : t("Aucune clé d'accès : envoie-lui un lien d'inscription.")}</div>}
                 {!demo && u.id !== me.data?.user?.id && u.hasPassword && <div className="mt-1 text-sm text-muted">{t("Se connecte avec un mot de passe")}</div>}
-                {u.passkeys.map((k) => (
-                  <div key={k.id_hash} className="mt-1.5 flex items-center justify-between text-sm text-muted">
-                    <span>
-                      {k.device_name ?? t("Appareil")} · {t("créée le {date}", { date: dateFr(k.created_at) })}
-                      {k.last_used_at && ` · ${t("utilisée {quand}", { quand: timeAgo(k.last_used_at) })}`}
-                    </span>
-                    {!demo && (u.id === me.data?.user?.id || me.data?.user?.admin) && (
-                      <button type="button" onClick={() => removeKey(k.id_hash)} aria-label={t("Supprimer la clé")} className="ml-3 shrink-0 p-1">
-                        <Trash2 size={15} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-                {!demo && u.id === me.data?.user?.id && <PasswordSettings name={u.name} />}
+                {/* Les clés d'accès d'un autre membre ; les miennes sont dans « Mon accès ». */}
+                {u.id !== me.data?.user?.id && u.passkeys.map((k) => keyRow(k, !demo && admin))}
                 {links[u.id] && (
                   <div className="mt-2 rounded-xl bg-bg p-3 text-xs">
                     <div className="break-all">{links[u.id]}</div>
@@ -229,44 +289,32 @@ export function Settings() {
               </div>
             ))}
           </Card>
-          {!demo && me.data?.user?.admin && <AddMember />}
-          {!demo && me.data?.user?.admin && <AccessPolicy />}
+          {!demo && admin && <AddMember />}
+          {!demo && admin && <AccessPolicy />}
         </Section>
+        <PeopleSettings />
         {/* Partage de ses revenus avec le foyer : chaque membre règle le sien (absent d'un foyer d'un seul membre). */}
         <SharingSettings />
-        {!demo && me.data?.user?.admin && (
-          <Section id="sauvegarde" title={t("Sauvegarde complète")}>
-            <BackupSettings />
-          </Section>
-        )}
-        {!demo && me.data?.user?.admin && (
-          <Section id="sauvegardes-automatiques" title={t("Sauvegardes automatiques")}>
-            <AutoBackupSettings />
-          </Section>
-        )}
-        {!demo && me.data?.user?.admin && (
-          <Section id="sauvegardes-dehors" title={me.data?.desktop ? t("Copie hors de cet ordinateur") : t("Copie hors du serveur")}>
-            <OffsiteBackupSettings />
-          </Section>
-        )}
-        {!demo && (
-          <button
-            type="button"
-            onClick={() =>
-              confirm(t("Fermer toutes tes autres sessions ? Tes autres appareils devront se reconnecter.")) &&
-              api<{ closed: number }>("/auth/logout-others", { method: "POST" })
-                .then((r) => toast.success(tn("{n} session fermée", "{n} sessions fermées", r.closed, { n: r.closed })))
-                .catch((e) => toast.error(e instanceof Error ? e.message : t("Action impossible")))
-            }
-            className="press card flex w-full items-center justify-center gap-2 py-3 text-sm font-medium"
-          >
-            <Smartphone size={16} /> {t("Déconnecter mes autres appareils")}
-          </button>
-        )}
-        <button type="button" onClick={logout} className="press card flex w-full items-center justify-center gap-2 py-3.5 font-medium text-neg">
-          <LogOut size={18} /> {t("Se déconnecter")}
-        </button>
       </>
+    ),
+    // Les sauvegardes tiennent à l'installation : c'est l'administrateur qui les prend, et lui seul voit ce groupe
+    // dans le menu. Un autre membre n'y arrive que par un lien : l'écran lui dit pourquoi.
+    sauvegardes: demo ? (
+      <DemoUnavailable what={t("Sauvegardes")} />
+    ) : admin ? (
+      <>
+        <Section id="sauvegarde" title={t("Sauvegarde complète")}>
+          <BackupSettings />
+        </Section>
+        <Section id="sauvegardes-automatiques" title={t("Sauvegardes automatiques")}>
+          <AutoBackupSettings />
+        </Section>
+        <Section id="sauvegardes-dehors" title={me.data?.desktop ? t("Copie hors de cet ordinateur") : t("Copie hors du serveur")}>
+          <OffsiteBackupSettings />
+        </Section>
+      </>
+    ) : (
+      <Card className="p-4 text-sm text-muted">{t("C'est l'administrateur du foyer qui prend les sauvegardes de Pécule : lui seul les voit, parce qu'elles contiennent les données de tous les membres.")}</Card>
     ),
     classement: <>
         {!demo && (
@@ -347,17 +395,30 @@ export function Settings() {
           <OfflineSetting />
         </Section>
         <ShellPlaceSetting />
+        {/* Ce qui se règle aussi pour cet appareil seulement, sur d'autres écrans : le chemin pour y aller. */}
+        <Section id="aussi" title={t("Aussi réglé sur cet appareil")}>
+          <Card className="divide-y divide-line">
+            {DEVICE_LINKS.map((x) => (
+              <Link key={x.to} to={x.to} className="press flex items-center justify-between gap-3 px-4 py-3">
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-medium">{t(x.label)}</span>
+                  <span className="block text-xs text-muted">{t(x.hint)}</span>
+                </span>
+                <ChevronRight size={17} className="shrink-0 text-muted" />
+              </Link>
+            ))}
+          </Card>
+        </Section>
       </>
     ),
     assistant: (
       <>
         <VoiceSettings />
         <MemorySection />
-        <AiCostSummary />
         <p className="px-1 text-xs text-muted">
-          {t("Le fournisseur d'IA (adresse, modèle, clé) se règle dans")}{" "}
-          <Link to="/reglages/connexions?c=ia" className="font-medium text-accent">
-            {t("Réglages → Comptes et connexions")}
+          {t("Le fournisseur d'IA (adresse, modèle, clé), le service vocal et la dépense se règlent dans")}{" "}
+          <Link to="/reglages/ia" className="font-medium text-accent">
+            {t("Réglages → Intelligence artificielle")}
           </Link>
           .
         </p>
@@ -402,7 +463,9 @@ export function Settings() {
         <div className="space-y-4">
           {demo && <DemoBanner />}
           {GROUP_SECTIONS.map((sec) => (
-            <Card key={sec.title} className="divide-y divide-line overflow-hidden">
+            <div key={sec.title}>
+              <div className="px-3 pb-1.5 text-[13px] font-medium text-muted">{sec.title}</div>
+              <Card className="divide-y divide-line overflow-hidden">
               {GROUPS.filter((g) => sec.ids.includes(g.id) && shown(g)).map((g) => (
                 <Link key={g.id} to={`/reglages/${g.id}`} className="press flex items-center gap-3 px-4 py-3">
                   <span className={clsx("grid size-8 shrink-0 place-items-center rounded-lg text-white", g.tone)}>
@@ -417,8 +480,15 @@ export function Settings() {
                   <ChevronRight size={17} className="text-muted" />
                 </Link>
               ))}
-            </Card>
+              </Card>
+            </div>
           ))}
+          {/* Ce qui n'est pas un réglage : deux gestes, au pied. En démo, le bandeau du haut mène déjà à la sortie. */}
+          {!demo && (
+            <Link to="/reglages/demo" className="press card flex w-full items-center justify-center gap-2 py-3.5 font-medium">
+              <DEMO_GROUP.icon size={18} /> {DEMO_GROUP.label}
+            </Link>
+          )}
           <button type="button" onClick={logout} className="press card flex w-full items-center justify-center gap-2 py-3.5 font-medium text-neg">
             <LogOut size={18} /> {t("Se déconnecter")}
           </button>
@@ -426,6 +496,7 @@ export function Settings() {
       </>
     );
   const g = current ?? GROUPS[0];
+  const parent = g.parent ? GROUPS.find((x) => x.id === g.parent) : undefined;
   if (!desktop)
     return (
       <>
@@ -442,11 +513,7 @@ export function Settings() {
             <div key={sec.title} className="mb-3">
               <div className="px-3 pb-1 text-[12.5px] font-medium text-muted">{sec.title}</div>
               {GROUPS.filter((x) => sec.ids.includes(x.id) && shown(x)).map((x) => (
-                <Link
-                  key={x.id}
-                  to={`/reglages/${x.id}`}
-                  className={clsx("flex h-9 items-center gap-2.5 rounded-xl px-3 text-[14px] font-medium", x.id === g.id ? "bg-card font-semibold text-ink shadow-[0_1px_1px_rgb(20_20_19/0.04),0_6px_16px_-10px_rgb(20_20_19/0.18)]" : "text-muted hover:bg-card/70 hover:text-ink")}
-                >
+                <Link key={x.id} to={`/reglages/${x.id}`} className={clsx(NAV_ITEM, x.id === (g.parent ?? g.id) ? NAV_ON : NAV_OFF)}>
                   <x.icon size={15} className="shrink-0" />
                   <span className="flex-1 truncate">{x.label}</span>
                   {/* Menu étroit : un point suffit, la section dit le reste. */}
@@ -456,9 +523,26 @@ export function Settings() {
               ))}
             </div>
           ))}
+          {/* Ce qui n'est pas un réglage : deux gestes, au pied du menu. */}
+          <div className="mt-1 border-t border-line pt-3">
+            <Link to="/reglages/demo" className={clsx(NAV_ITEM, g.id === "demo" ? NAV_ON : NAV_OFF)}>
+              <DEMO_GROUP.icon size={15} className="shrink-0" />
+              <span className="flex-1 truncate">{DEMO_GROUP.label}</span>
+            </Link>
+            <button type="button" onClick={logout} className={clsx(NAV_ITEM, NAV_OFF, "w-full text-left")}>
+              <LogOut size={15} className="shrink-0" />
+              <span className="flex-1 truncate">{t("Se déconnecter")}</span>
+            </button>
+          </div>
         </nav>
         <div className="min-w-0 max-w-[880px] space-y-6">
           <div>
+            {/* Un écran ouvert depuis un autre : le chemin du retour, au-dessus de son titre. */}
+            {parent && (
+              <Link to={`/reglages/${parent.id}`} className="press mb-1 inline-flex items-center gap-1 text-[13px] font-medium text-accent">
+                <ChevronLeft size={15} /> {parent.label}
+              </Link>
+            )}
             <h2 className="text-[17px] font-semibold">{g.label}</h2>
             <p className="text-[13px] text-muted">{g.hint}</p>
           </div>
@@ -469,34 +553,67 @@ export function Settings() {
   );
 }
 
-type GroupId = "compte" | "foyer" | "connexions" | "demo" | "classement" | "apparence" | "notifications" | "appareil" | "assistant" | "cout-ia" | "mises-a-jour" | "suivi";
-/** Anciennes adresses de groupes, gardées valides (liens déjà enregistrés, notifications). */
-const GROUP_ALIASES: Record<string, GroupId> = { comptes: "connexions" };
+type GroupId = "acces" | "apparence" | "notifications" | "assistant" | "appareil" | "membres" | "foyer" | "classement" | "connexions" | "ia" | "acces-exterieurs" | "mises-a-jour" | "sauvegardes" | "suivi" | "cout-ia" | "demo";
+/** Anciennes adresses de groupes, gardées valides (liens déjà enregistrés, notifications, retour de la banque). */
+const GROUP_ALIASES: Record<string, GroupId> = { comptes: "connexions", compte: "acces" };
 /** Sections passées d'un groupe à un autre : leur ancienne adresse (« groupe#section ») y mène encore. */
-const MOVED_SECTIONS: Record<string, GroupId> = { "notifications#hors-ligne": "appareil", "notifications#lieu": "appareil", "suivi#version": "mises-a-jour" };
-const GROUPS: { id: GroupId; label: string; hint: string; icon: typeof Bell; tone: string }[] = [
-  { id: "compte", label: t("Compte et sécurité"), hint: t("Membres, clés d'accès, partage avec le foyer, déconnexion"), icon: KeyRound, tone: "bg-[#5e6a7c]" },
-  { id: "foyer", label: t("Foyer"), hint: t("Pays et devise, écrans affichés, personnes sans connexion, banques professionnelles"), icon: House, tone: "bg-[#7a5c1f]" },
-  { id: "demo", label: t("Mode démo"), hint: t("Montrer Pécule avec une famille fictive"), icon: Presentation, tone: "bg-[#0f766e]" },
-  { id: "connexions", label: t("Comptes et connexions"), hint: t("Tes comptes et ce qui les alimente, IA, crypto, applications reliées"), icon: Plug, tone: "bg-[#1863c2]" },
-  { id: "classement", label: t("Classement"), hint: t("Libellés de la banque, mes enseignes, catégories, règles de classement"), icon: Tags, tone: "bg-[#1f7a5c]" },
-  { id: "apparence", label: t("Apparence"), hint: t("Langue, clair ou sombre, couleur, thèmes de l'année"), icon: Palette, tone: "bg-[#b83e33]" },
+const MOVED_SECTIONS: Record<string, GroupId> = {
+  "notifications#hors-ligne": "appareil",
+  "notifications#lieu": "appareil",
+  "suivi#version": "mises-a-jour",
+  // « Compte et sécurité » (devenu « Mon accès ») portait aussi les membres, le partage et les sauvegardes.
+  "acces#membres": "membres",
+  "acces#partage": "membres",
+  "acces#sauvegarde": "sauvegardes",
+  "acces#sauvegardes-automatiques": "sauvegardes",
+  "acces#sauvegardes-dehors": "sauvegardes",
+  "foyer#personnes": "membres",
+  "assistant#ia": "ia",
+};
+/** L'écran qui porte chaque partie des connexions (`CONNECTION_BLOCKS` dit quel bloc est dans quelle partie). */
+const PART_GROUP: Record<ConnectionPart, GroupId> = { comptes: "connexions", ia: "ia", acces: "acces-exterieurs" };
+/** `parent` : un écran qui s'ouvre depuis un autre, et n'a pas sa ligne au menu (le menu montre alors son parent). */
+const GROUPS: { id: GroupId; label: string; hint: string; icon: typeof Bell; tone: string; parent?: GroupId }[] = [
+  // Moi : ce qui ne change que pour moi, ou pour cet appareil.
+  { id: "acces", label: t("Mon accès"), hint: t("Clés d'accès, mot de passe, mes autres appareils"), icon: KeyRound, tone: "bg-[#5e6a7c]" },
+  { id: "apparence", label: t("Langue et apparence"), hint: t("Langue, clair ou sombre, couleur, thèmes de l'année"), icon: Palette, tone: "bg-[#b83e33]" },
   { id: "notifications", label: t("Notifications"), hint: t("Solde bas, alertes de cet appareil"), icon: Bell, tone: "bg-[#c2410c]" },
+  { id: "assistant", label: t("Assistant"), hint: t("La voix qui te répond, ce qu'il retient de toi"), icon: Sparkles, tone: "bg-accent" },
   // Ce qui tient à l'appareil lui-même, pas au membre : ce que Pécule y garde, et — dans l'appli de bureau — où vit le Pécule qu'elle ouvre.
   { id: "appareil", label: t("Cet appareil"), hint: t("Ouverture instantanée, ce que Pécule garde ici"), icon: MonitorSmartphone, tone: "bg-[#0e7490]" },
-  { id: "assistant", label: t("Assistant"), hint: t("Mode vocal, mémoire, coût de l'IA"), icon: Sparkles, tone: "bg-accent" },
-  { id: "cout-ia", label: t("Coût de l'IA"), hint: t("Dépense du mois, par usage, par membre et par modèle, plafond, tarifs"), icon: Coins, tone: "bg-[#6b4fa3]" },
-  // Pécule lui-même : la version en service et la suivante (administrateur), puis ce qui dit si tout tourne.
+  // Le foyer : ce qui vaut pour tout le monde ; l'administrateur règle.
+  { id: "membres", label: t("Membres"), hint: t("Qui fait partie du foyer, ce que je lui partage"), icon: UsersIcon, tone: "bg-[#0f766e]" },
+  { id: "foyer", label: t("Foyer"), hint: t("Pays et devise, écrans affichés, comptes professionnels"), icon: House, tone: "bg-[#7a5c1f]" },
+  { id: "classement", label: t("Classement"), hint: t("Libellés de la banque, mes enseignes, catégories, règles de classement"), icon: Tags, tone: "bg-[#1f7a5c]" },
+  // Connexions : ce qui relie Pécule au reste.
+  { id: "connexions", label: t("Comptes et banques"), hint: t("Tes comptes et ce qui les alimente, crypto"), icon: Landmark, tone: "bg-[#1863c2]" },
+  { id: "ia", label: t("Intelligence artificielle"), hint: t("Fournisseur, service vocal, dépense"), icon: BrainCircuit, tone: "bg-[#6b4fa3]" },
+  { id: "acces-exterieurs", label: t("Accès extérieurs"), hint: t("Applications reliées, raccourci, calendrier, jetons"), icon: Blocks, tone: "bg-[#2f6f8f]" },
+  // Pécule lui-même : la version en service et la suivante, les sauvegardes (administrateur), puis ce qui dit si tout tourne.
   { id: "mises-a-jour", label: t("Mises à jour"), hint: t("Version en service, ce qu'apporte la suivante, comment l'installer"), icon: CircleArrowUp, tone: "bg-[#2f6f8f]" },
+  { id: "sauvegardes", label: t("Sauvegardes"), hint: t("Télécharger, automatiques, copie ailleurs"), icon: HardDriveDownload, tone: "bg-[#3d4a5c]" },
   { id: "suivi", label: t("Suivi technique"), hint: t("Alertes, synchronisations, journal des modifications"), icon: Activity, tone: "bg-[#5e6a7c]" },
+  // Hors du menu : le détail de la dépense s'ouvre depuis « Intelligence artificielle », la démo depuis le pied du menu.
+  { id: "cout-ia", label: t("Coût de l'IA"), hint: t("Dépense du mois, par usage, par membre et par modèle, plafond, tarifs"), icon: Coins, tone: "bg-[#6b4fa3]", parent: "ia" },
+  { id: "demo", label: t("Mode démo"), hint: t("Montrer Pécule avec une famille fictive"), icon: Presentation, tone: "bg-[#0f766e]" },
 ];
+/** Les familles du menu, d'après qui le réglage concerne. « Mode démo » et « Se déconnecter » sont au pied : ce ne sont pas des réglages. */
 const GROUP_SECTIONS: { title: string; ids: GroupId[] }[] = [
-  { title: t("Compte"), ids: ["compte", "foyer", "demo"] },
-  { title: t("Données"), ids: ["connexions", "classement", "appareil"] },
-  { title: t("Affichage et alertes"), ids: ["apparence", "notifications"] },
-  { title: t("Intelligence artificielle"), ids: ["assistant", "cout-ia"] },
-  { title: "Pécule", ids: ["mises-a-jour", "suivi"] },
+  { title: t("Moi"), ids: ["acces", "apparence", "notifications", "assistant", "appareil"] },
+  { title: t("Le foyer"), ids: ["membres", "foyer", "classement"] },
+  { title: t("Connexions"), ids: ["connexions", "ia", "acces-exterieurs"] },
+  { title: "Pécule", ids: ["mises-a-jour", "sauvegardes", "suivi"] },
 ];
+const DEMO_GROUP = GROUPS.find((g) => g.id === "demo")!;
+/** Les réglages gardés par l'appareil qui vivent sur un autre écran : « Cet appareil » y mène. */
+const DEVICE_LINKS = [
+  { to: "/reglages/apparence#apparence", label: tk("Allure de Pécule"), hint: tk("Style, clair ou sombre, couleur, thèmes de l'année, logo") },
+  { to: "/reglages/notifications#notifications", label: tk("Notifications de cet appareil"), hint: tk("Les alertes que cet appareil reçoit") },
+  { to: "/reglages/assistant#voix", label: tk("Mode vocal"), hint: tk("La voix qui te répond, les sons de la conversation") },
+];
+const NAV_ITEM = "flex h-9 items-center gap-2.5 rounded-xl px-3 text-[14px] font-medium";
+const NAV_ON = "bg-card font-semibold text-ink shadow-[0_1px_1px_rgb(20_20_19/0.04),0_6px_16px_-10px_rgb(20_20_19/0.18)]";
+const NAV_OFF = "text-muted hover:bg-card/70 hover:text-ink";
 
 type AlertRow = { id: number; at: string; lastAt: string; level: string; source: string; message: string; details?: string | null; occurrences: number; resolvedAt: string | null };
 const SOURCES: Record<string, string> = { serveur: t("Serveur"), synchro: t("Synchro"), cours: t("Cours##source d'alerte"), processus: t("Processus"), demarrage: t("Démarrage"), ecran: t("Écran##source d'alerte") };

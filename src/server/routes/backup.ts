@@ -22,7 +22,7 @@ import { ENCRYPTED_SUFFIX, KEEP_MAX, KEEP_MIN } from "../../lib/backup-plan.ts";
 import { t } from "../../lib/i18n.ts";
 
 /*
- * Sauvegarde complète (Réglages → Compte et sécurité, `pnpm sauvegarde`) : réservée à
+ * Sauvegarde complète (Réglages → Sauvegardes, `pnpm sauvegarde`) : réservée à
  * l'administrateur, car l'archive contient les données privées de tous les membres. Toujours la
  * vraie base, jamais en démo. Chaque téléchargement abouti est noté dans le journal.
  * Ici aussi : le réglage des sauvegardes automatiques (`src/server/auto-backup.ts`) et les archives que le serveur

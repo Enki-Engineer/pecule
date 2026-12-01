@@ -99,7 +99,7 @@ async function handle(req: Request, m: RpcRequest): Promise<RpcResponse | null> 
         // Vue d'un autre membre : l'outil s'exécute avec son identifiant, le journal garde l'auteur réel.
         let view: { userId: number; name: string } | null = null;
         if (oauth && member !== undefined) return ok({ content: [{ type: "text", text: "Le paramètre membre est réservé au jeton d'administration : cet accès ne donne que la vue du membre qui l'a accordé." }], isError: true });
-        if (oauth && tool.kind === "write" && !req.user!.canWrite) return ok({ content: [{ type: "text", text: "Accès en lecture seule : les actions n'ont pas été autorisées pour cette application (Réglages de Pécule → Compte et sécurité pour reconnecter avec les actions)." }], isError: true });
+        if (oauth && tool.kind === "write" && !req.user!.canWrite) return ok({ content: [{ type: "text", text: "Accès en lecture seule : les actions n'ont pas été autorisées pour cette application (Réglages de Pécule → Accès extérieurs pour reconnecter avec les actions)." }], isError: true });
         if (member !== undefined) {
           const members = await listMembers();
           const u = typeof member === "string" ? members.find((x) => x.name.toLowerCase() === member.trim().toLowerCase()) : undefined;

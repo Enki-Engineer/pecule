@@ -308,7 +308,7 @@ export function RestoreSetup({ onBack, linkedCode, command }: { onBack: () => vo
   return (
     <>
       <p className="mb-1 text-lg font-semibold">{t("Choisis la sauvegarde")}</p>
-      <p className="mb-5 max-w-xs text-sm text-muted">{desktop ? t("L'archive téléchargée depuis Réglages → Compte et sécurité, une copie chiffrée reprise de ton stockage extérieur, ou une archive écrite par Pécule.") : t("L'archive téléchargée depuis Réglages → Compte et sécurité, une copie chiffrée reprise de ton stockage extérieur, ou une archive écrite par le serveur.")}</p>
+      <p className="mb-5 max-w-xs text-sm text-muted">{desktop ? t("L'archive téléchargée depuis Réglages → Sauvegardes, une copie chiffrée reprise de ton stockage extérieur, ou une archive écrite par Pécule.") : t("L'archive téléchargée depuis Réglages → Sauvegardes, une copie chiffrée reprise de ton stockage extérieur, ou une archive écrite par le serveur.")}</p>
       <input
         key="archive"
         ref={input}

@@ -75,7 +75,7 @@ export function Welcome() {
     // Une IA déjà branchée : elle peut lire des années de papiers. Sinon, de quoi la brancher.
     ai === true
       ? { to: "/documents", icon: FolderUp, title: t("Déposer tes papiers"), hint: t("Relevés de compte en PDF, bulletins de paie, avis d'impôt : Pécule les lit et te propose ce qu'il y trouve.") }
-      : { to: "/reglages/connexions?c=ia", icon: Sparkles, title: t("Brancher l'assistant"), hint: t("Facultatif : avec ta propre clé d'IA, Pécule lit tes factures et répond à tes questions.") },
+      : { to: "/reglages/ia?c=ia", icon: Sparkles, title: t("Brancher l'assistant"), hint: t("Facultatif : avec ta propre clé d'IA, Pécule lit tes factures et répond à tes questions.") },
   ];
 
   return (

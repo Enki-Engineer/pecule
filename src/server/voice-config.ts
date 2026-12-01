@@ -8,7 +8,7 @@ import { normalizeOpenAiUrl, type AiConnector } from "../lib/ai-providers.ts";
 
 /*
  * Configuration de la voix : le service vocal choisi et, par service, ses modèles, ses voix et — pour un serveur de
- * voix à soi — son adresse et sa clé. Réglée depuis Réglages → Comptes et connexions (bloc « Voix ») et gardée dans
+ * voix à soi — son adresse et sa clé. Réglée depuis Réglages → Intelligence artificielle (bloc « Voix ») et gardée dans
  * `app_kv` (clé `voice:config`), la clé chiffrée. Les clés des autres services sont celles des fiches
  * d'« Intelligence artificielle » (`ai-config.ts`) ; AI_STT_DEPLOYMENT reste le déploiement de transcription de
  * départ de Foundry : tant que rien n'est enregistré, rien ne change.

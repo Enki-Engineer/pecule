@@ -21,7 +21,7 @@ import "../../styles/guide.css";
  * « Relier ta banque », pas à pas : créer son application chez Enable Banking, l'activer en y reliant ses comptes,
  * donner sa clé à Pécule, puis autoriser Pécule à lire. Le guide suit ce que Pécule sait lire (clé reconnue,
  * application active, accord donné) : on le quitte et on y revient sans rien perdre. Il sert dans la présentation
- * de bienvenue et dans Réglages → Comptes et connexions → Enable Banking — une seule façon de faire.
+ * de bienvenue et dans Réglages → Comptes et banques → Enable Banking — une seule façon de faire.
  * Les noms entre guillemets sont ceux de la console d'Enable Banking, en anglais : ils ne se traduisent pas.
  *
  * Quand le foyer a une IA, « Demande à l'assistant » joint l'étape ouverte à la question : le serveur dit alors à

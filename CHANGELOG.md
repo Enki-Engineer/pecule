@@ -3,6 +3,37 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.81.0
+
+Les réglages se rangent d'après qui ils concernent. Aucune migration, aucun réglage nouveau.
+
+- **Quatre familles au menu des réglages.** « Moi » — ce qui ne change que pour toi ou pour ton appareil : Mon accès,
+  Langue et apparence, Notifications, Assistant, Cet appareil. « Le foyer » — ce qui vaut pour tout le monde :
+  Membres, Foyer, Classement. « Connexions » — ce qui relie Pécule au reste : Comptes et banques, Intelligence
+  artificielle, Accès extérieurs. « Pécule » — l'installation : Mises à jour, Sauvegardes, Suivi technique. Sur
+  téléphone, chaque famille porte son nom au-dessus de sa carte.
+- **« Compte et sécurité » devient trois écrans.** « Mon accès » garde tes clés d'accès, ton mot de passe et
+  « Déconnecter mes autres appareils ». « Membres » réunit les membres du foyer, leur invitation, « Couper ses
+  accès », « Exiger une clé d'accès de tous les membres », les personnes sans connexion (jusqu'ici dans « Foyer ») et
+  le partage de tes revenus. « Sauvegardes » porte la sauvegarde complète, les sauvegardes automatiques et la copie
+  hors du serveur ; comme « Mises à jour », il n'est au menu que de l'administrateur.
+- **« Comptes et connexions » devient trois écrans.** « Comptes et banques » : tes comptes et ce qui les alimente,
+  et la crypto. « Intelligence artificielle » : le fournisseur d'IA, le service vocal et la dépense, qui étaient à
+  trois endroits ; le détail du coût s'ouvre depuis cet écran. « Accès extérieurs » : les applications reliées, le
+  raccourci, l'échéancier dans Calendrier et les jetons d'administration.
+- **« Assistant » ne garde que ce qui t'est propre** : la voix qui te répond et ce qu'il retient de toi.
+- **« Cet appareil » mène à tout ce qui est réglé sur l'appareil** : en plus de l'ouverture instantanée, il donne le
+  chemin de l'allure, des notifications de l'appareil et du mode vocal.
+- **« Mode démo » et « Se déconnecter » passent au pied du menu** : ce ne sont pas des réglages.
+- **Les anciens chemins mènent au bon écran** : un lien gardé, une notification déjà reçue, l'adresse de retour de
+  la banque. La recherche (⌘K), le « ? » de chaque écran, l'assistant et le manuel portent les nouveaux noms ; le
+  manuel gagne l'article « Trouver un réglage ».
+
+Pour qui modifie le code : `GROUPS`, `GROUP_SECTIONS`, `GROUP_ALIASES`, `MOVED_SECTIONS` et `parent`
+(`pages/Settings.tsx`) ; `ConnectionsSettings` prend une partie (`comptes`, `ia`, `acces`), `CONNECTION_BLOCKS` dit
+quel bloc `?c=…` est sur quel écran ; `PeopleSettings` (`components/HouseholdSettings.tsx`) ; adresses nouvelles
+`/reglages/acces`, `membres`, `sauvegardes`, `ia`, `acces-exterieurs`.
+
 ## 1.80.0
 
 Un logo qui se voit, et un seul mot pour classer. Aucune migration, aucun réglage nouveau.

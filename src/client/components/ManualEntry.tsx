@@ -124,7 +124,7 @@ export function DeleteManualOperation({ tx, onDone }: { tx: Transaction; onDone:
 export const isManualAccount = isManual;
 
 /**
- * Réglages → Comptes et connexions : devise d'un compte saisi à la main. La changer relit ses montants et son solde dans la
+ * Réglages → Comptes et banques : devise d'un compte saisi à la main. La changer relit ses montants et son solde dans la
  * nouvelle devise (un compte créé dans la mauvaise) ; ils sont ensuite ramenés à la devise du foyer.
  */
 export function ManualCurrency({ a }: { a: Account }) {
@@ -153,7 +153,7 @@ export function ManualCurrency({ a }: { a: Account }) {
   );
 }
 
-/** Réglages → Comptes et connexions : solde d'un compte saisi à la main, tenu par son titulaire. */
+/** Réglages → Comptes et banques : solde d'un compte saisi à la main, tenu par son titulaire. */
 export function ManualBalance({ a }: { a: Account }) {
   const qc = useQueryClient();
   // Le solde se tient dans la devise du compte.
@@ -183,7 +183,7 @@ export function ManualBalance({ a }: { a: Account }) {
   );
 }
 
-/** Réglages → Comptes et connexions : créer un compte tenu à la main (espèces, compte d'une banque qu'on ne relie pas). */
+/** Réglages → Comptes et banques : créer un compte tenu à la main (espèces, compte d'une banque qu'on ne relie pas). */
 export function NewManualAccount() {
   const qc = useQueryClient();
   const household = useQuery({ queryKey: ["household"], queryFn: () => api<{ members: { id: number; name: string }[] }>("/household"), staleTime: 3600_000 });

@@ -33,7 +33,14 @@ describe("aide de l'écran ouvert", () => {
     expect(helpFor("/documents?id=8")).toBe("coffre");
     expect(helpFor("/reglages/connexions?c=banque")).toBe("relier-une-banque");
     expect(helpFor("/reglages/connexions")).toBe("comptes");
-    expect(helpFor("/reglages/comptes?c=ia")).toBe("brancher-ia");
+    expect(helpFor("/reglages/comptes?c=fichiers")).toBe("importer-fichier-banque");
+    expect(helpFor("/reglages/ia?c=ia")).toBe("brancher-ia");
+    expect(helpFor("/reglages/ia?c=voix")).toBe("mode-vocal");
+    expect(helpFor("/reglages/acces-exterieurs?c=calendrier")).toBe("calendrier-abonnement");
+    expect(helpFor("/reglages/acces-exterieurs")).toBe("acces-exterieurs");
+    expect(helpFor("/reglages/compte")).toBe("appareils");
+    expect(helpFor("/reglages/membres#partage")).toBe("membres");
+    expect(helpFor("/reglages/sauvegardes")).toBe("sauvegarde");
     expect(helpFor("/reglages/appareil")).toBe("ouverture-instantanee");
     expect(helpFor("/reglages/mises-a-jour")).toBe("mise-a-jour");
     expect(helpFor("/reglages/suivi")).toBe("suivi-technique");

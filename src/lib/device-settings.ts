@@ -5,7 +5,7 @@ import { tk } from "./i18n.ts";
 /*
  * Réglages gardés par l'appareil (stockage du navigateur), que l'assistant peut changer à la demande : le serveur ne
  * les connaît pas, il renvoie donc à l'écran, avec l'action confirmée, ce qu'il doit appliquer (`ClientEffect`).
- * Les noms affichés sont ceux de Réglages → Apparence.
+ * Les noms affichés sont ceux de Réglages → Langue et apparence.
  */
 
 export const THEME_PREFS = ["auto", "clair", "sombre"] as const;

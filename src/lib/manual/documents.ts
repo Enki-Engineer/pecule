@@ -194,7 +194,7 @@ export const documents: ManualTheme = {
       body: [
         {
           steps: [
-            tk("Ouvre [[Réglages]] → [[Comptes et connexions]], bloc [[Échéancier dans Calendrier]]."),
+            tk("Ouvre [[Réglages]] → [[Accès extérieurs]], bloc [[Échéancier dans Calendrier]]."),
             tk("Touche [[Créer le lien d'abonnement]]."),
             tk("Touche [[S'abonner sur cet appareil]], ou copie le lien pour l'ajouter à un autre agenda. Le lien n'est affiché qu'une fois."),
           ],
@@ -203,7 +203,7 @@ export const documents: ManualTheme = {
         { warning: tk("Le lien est privé : qui l'a peut lire ton échéancier. [[Nouveau lien]] remplace l'ancien, [[Couper##abonnement]] l'arrête.") },
         { note: tk("Indisponible en mode démo.") },
       ],
-      links: [{ to: "/reglages/connexions?c=calendrier", label: ["Réglages", "Comptes et connexions"] }],
+      links: [{ to: "/reglages/acces-exterieurs?c=calendrier", label: ["Réglages", "Accès extérieurs"] }],
       words: tk("ical agenda apple google calendar abonnement synchroniser le calendrier webcal rappel"),
     },
   ],

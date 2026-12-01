@@ -68,7 +68,7 @@ export type ClassProposal = Omit<LabelGroup, "ids"> & { categoryId: string | nul
 
 /** Demande à l'IA une catégorie pour les libellés les plus fréquents encore sans catégorie. Rien n'est écrit. */
 export async function proposeClassification(userId: number): Promise<{ proposals: ClassProposal[]; operations: number; labels: number; remaining: number }> {
-  if (!aiEnabled()) throw new ActionError(400, t("L'IA n'est pas réglée : Réglages → Comptes et connexions."));
+  if (!aiEnabled()) throw new ActionError(400, t("L'IA n'est pas réglée : Réglages → Intelligence artificielle."));
   await assertAiBudget();
   const scope = await unclassed(userId);
   const groups = scope.groups.slice(0, CLASSIFY_BATCH);

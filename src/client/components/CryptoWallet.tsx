@@ -368,13 +368,13 @@ export function AddWalletSheet({ open, onClose, st }: { open: boolean; onClose: 
             <ol className="list-decimal space-y-1.5 pl-5 leading-relaxed">
               <li>{t("Relie tes portefeuilles et tes exchanges dans ton compte CoinStats.")}</li>
               <li>{t("Crée une clé d'API sur openapi.coinstats.app.")}</li>
-              <li>{t("L'administrateur du foyer la saisit dans Réglages → Comptes et connexions.")}</li>
+              <li>{t("L'administrateur du foyer la saisit dans Réglages → Comptes et banques.")}</li>
             </ol>
             <div className="mt-2 text-xs leading-relaxed text-muted">{t("Un seul compte CoinStats par foyer : ses portefeuilles sont ceux de l'administrateur. Si tu relies aussi l'un d'eux directement, Pécule te signale ce qui serait compté deux fois.")}</div>
           </Card>
           <div className="px-1 text-sm">{st.enabled ? t("CoinStats est relié à ce foyer.") : t("CoinStats n'est pas relié à ce foyer.")}</div>
           <Link to="/reglages/connexions?c=coinstats" onClick={close} className="press block w-full rounded-xl bg-accent py-3 text-center font-semibold text-white">
-            {t("Ouvrir Comptes et connexions")}
+            {t("Ouvrir Comptes et banques")}
           </Link>
         </div>
       ) : mode === "adresse" ? (

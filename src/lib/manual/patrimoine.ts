@@ -128,7 +128,7 @@ export const patrimoine: ManualTheme = {
             tk("[[Un portefeuille, par son adresse publique]] : colle l'adresse, Pécule reconnaît la blockchain, montre ce qu'il a trouvé, puis relit le portefeuille chaque jour. Aucun compte à ouvrir, aucune clé à créer ; chaque membre ajoute les siens."),
             tk("[[Un exchange, par une clé en lecture seule]] : Kraken, Binance, Coinbase, Bitpanda, Bitvavo, OKX, Bybit, KuCoin, Bitget, Bitfinex ou Crypto.com Exchange. Choisis l'exchange et suis ses trois étapes ; Pécule lit le compte tout de suite, puis chaque jour ; chaque membre relie les siens."),
             tk("[[Une appli, par son export]] : l'appli Crypto.com (historique « Crypto Wallet », au format CSV) et SwissBorg (relevé « Account Statement », au format Excel) n'ont pas de clé d'API. Dépose leur fichier ; Pécule en tire le solde de chaque crypto, et un mouvement déjà connu n'est jamais compté deux fois. À refaire de temps en temps, avec l'export de la période écoulée."),
-            tk("[[Un compte CoinStats]] : un agrégateur, utile pour ce que Pécule ne lit pas lui-même (une blockchain ou un exchange absents de la liste, un jeton rare, un dépôt dans un protocole). Un compte par foyer ; l'administrateur saisit sa clé dans [[Réglages]] → [[Comptes et connexions]]."),
+            tk("[[Un compte CoinStats]] : un agrégateur, utile pour ce que Pécule ne lit pas lui-même (une blockchain ou un exchange absents de la liste, un jeton rare, un dépôt dans un protocole). Un compte par foyer ; l'administrateur saisit sa clé dans [[Réglages]] → [[Comptes et banques]]."),
             tk("À la main : demande à l'assistant d'ajouter une position, puis touche une crypto pour corriger sa quantité."),
           ],
         },
@@ -165,7 +165,7 @@ export const patrimoine: ManualTheme = {
       ],
       links: [
         { to: "/patrimoine/crypto", label: ["Crypto"] },
-        { to: "/reglages/connexions?c=coinstats", label: ["Réglages", "Comptes et connexions"] },
+        { to: "/reglages/connexions?c=coinstats", label: ["Réglages", "Comptes et banques"] },
       ],
       words: tk("bitcoin ethereum solana cryptomonnaie wallet portefeuille adresse publique xpub ledger trezor metamask phantom coinstats coingecko cardano vechain multiversx exchange kraken binance coinbase bitpanda bitvavo okx bybit kucoin bitget bitfinex crypto.com swissborg export csv excel xlsx relevé fichier clé api lecture seule staking blockchain"),
     },

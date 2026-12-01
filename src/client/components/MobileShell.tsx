@@ -50,6 +50,9 @@ const ROUTES: [RegExp, Meta][] = [
   [/^\/echeancier/, { title: t("Échéancier"), parent: "/" }],
   [/^\/manuel\/./, { title: t("Manuel"), parent: "/manuel" }],
   [/^\/manuel/, { title: t("Manuel"), parent: "/" }],
+  // Le détail de la dépense s'ouvre depuis « Intelligence artificielle » : le retour y ramène, et porte son nom.
+  [/^\/reglages\/cout-ia/, { title: t("Coût de l'IA"), parent: "/reglages/ia" }],
+  [/^\/reglages\/ia(\?|#|$)/, { title: t("Intelligence artificielle"), parent: "/reglages" }],
   [/^\/reglages\/./, { title: t("Réglages"), parent: "/reglages" }],
   [/^\/reglages/, { title: t("Réglages"), parent: "/" }],
 ];

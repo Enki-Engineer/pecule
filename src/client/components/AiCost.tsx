@@ -534,7 +534,7 @@ export function AiCostScreen() {
         {t(
           "Comment c'est compté : chaque appel à l'IA est noté avec ce que le fournisseur a compté (jetons lus et écrits, caractères lus à voix haute, audio transcrit), multiplié par son tarif public et converti en euros au cours du jour. C'est une estimation : ta facture fait foi. Interroger Pécule depuis l'appli Claude ne coûte rien ici, c'est ton abonnement Claude qui le porte.",
         )}{" "}
-        <Link to="/reglages/connexions?c=ia" className="font-medium text-accent">
+        <Link to="/reglages/ia?c=ia" className="font-medium text-accent">
           {t("Changer de fournisseur ou de modèle")}
         </Link>
       </p>
@@ -547,7 +547,7 @@ export function AiCostSummary() {
   const usage = useUsage(null);
   const r = usage.data;
   return (
-    <Section id="ia" title={t("Coût de l'IA")}>
+    <Section id="cout" title={t("Coût de l'IA")}>
       <Link to="/reglages/cout-ia" viewTransition className="press card flex items-center justify-between gap-3 px-4 py-3">
         <span className="min-w-0">
           <span className="block text-[15px] font-medium">{r ? t("{montant} ce mois-ci", { montant: aiCost(r.current.total) }) : t("Ce mois-ci")}</span>

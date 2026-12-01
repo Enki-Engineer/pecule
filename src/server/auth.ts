@@ -94,7 +94,7 @@ export async function loadUser(req: Request, res: Response, next: NextFunction) 
       else res.locals.noMemberYet = true;
       return next();
     }
-    // Jeton d'administration créé dans l'appli (Réglages → Comptes et connexions) : mêmes droits que celui de l'hébergement,
+    // Jeton d'administration créé dans l'appli (Réglages → Accès extérieurs) : mêmes droits que celui de l'hébergement,
     // mais nommé, révocable, et gardé en empreinte seulement.
     if (b && b.startsWith("pecadm_")) {
       const tok = await one<{ id: number; user_id: number; name: string }>(

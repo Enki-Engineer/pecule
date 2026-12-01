@@ -34,20 +34,18 @@ const split = (text: string) => [...new Set(text.split(/[,;\n]/).map((v) => v.tr
 const title = "mb-2 px-1 text-[15px] font-semibold text-ink";
 
 /**
- * Réglages → Foyer : les écrans facultatifs que le foyer garde, les personnes qui ne se connectent pas (un enfant)
- * et les banques dont les comptes sont professionnels. Tout le foyer lit ces réglages ; seul l'administrateur les change.
+ * Réglages → Foyer : le pays, la devise et le fuseau, les écrans facultatifs que le foyer garde, et les banques dont
+ * les comptes sont professionnels. Tout le foyer lit ces réglages ; seul l'administrateur les change.
  */
 export function HouseholdSettings() {
   const qc = useQueryClient();
   const me = useMe();
   const admin = me.data?.user?.admin === true;
   const household = useQuery({ queryKey: ["household"], queryFn: () => api<Household>("/household") });
-  const [people, setPeople] = useState("");
   const [pro, setPro] = useState("");
   const data = household.data;
   useEffect(() => {
     if (!data) return;
-    setPeople(data.people.join(", "));
     setPro(data.proInstitutions.join(", "));
   }, [data]);
 
@@ -102,7 +100,7 @@ export function HouseholdSettings() {
     }
   }
   const toggle = (m: ModuleId, shown: boolean) => save.mutate({ modulesOff: shown ? off.filter((x) => x !== m) : [...off, m] });
-  const dirty = !!data && (split(people).join("|") !== data.people.join("|") || split(pro).join("|") !== data.proInstitutions.join("|"));
+  const dirty = !!data && split(pro).join("|") !== data.proInstitutions.join("|");
 
   return (
     <>
@@ -176,13 +174,9 @@ export function HouseholdSettings() {
         </p>
       </section>
 
-      <section id="personnes" className="scroll-mt-20">
-        <h2 className={title}>{t("Personnes et banques")}</h2>
+      <section id="banques" className="scroll-mt-20">
+        <h2 className={title}>{t("Comptes professionnels")}</h2>
         <div className="space-y-3">
-          <div>
-            <Field text label={t("Personnes sans connexion")} value={people} onChange={setPeople} placeholder="Léo" />
-            <p className="mt-1 text-xs text-muted">{t("Un enfant, par exemple : ses comptes portent son prénom et lui sont attribués. Sépare les prénoms par une virgule.")}</p>
-          </div>
           <div>
             <Field text label={t("Banques des comptes professionnels")} value={pro} onChange={setPro} placeholder={t("Nom de la banque")} />
             <p className="mt-1 text-xs text-muted">{t("Les comptes de ces banques sont rangés à part, masqués et hors statistiques dès leur arrivée.")}</p>
@@ -191,7 +185,7 @@ export function HouseholdSettings() {
             <button
               type="button"
               disabled={!dirty || save.isPending}
-              onClick={() => save.mutate({ people: split(people), proInstitutions: split(pro) }, { onSuccess: () => toast.success(t("Foyer enregistré")) })}
+              onClick={() => save.mutate({ proInstitutions: split(pro) }, { onSuccess: () => toast.success(t("Foyer enregistré")) })}
               className="press rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
             >
               {t("Enregistrer")}
@@ -200,5 +194,46 @@ export function HouseholdSettings() {
         </div>
       </section>
     </>
+  );
+}
+
+/**
+ * Réglages → Membres : les personnes du foyer qui ne se connectent pas (un enfant). Leurs comptes portent leur prénom
+ * et leur sont attribués. Tout le foyer lit ce réglage ; seul l'administrateur le change.
+ */
+export function PeopleSettings() {
+  const qc = useQueryClient();
+  const admin = useMe().data?.user?.admin === true;
+  const household = useQuery({ queryKey: ["household"], queryFn: () => api<Household>("/household") });
+  const [people, setPeople] = useState("");
+  const data = household.data;
+  useEffect(() => {
+    if (!data) return;
+    setPeople(data.people.join(", "));
+  }, [data]);
+  const save = useMutation({
+    mutationFn: (body: Pick<Household, "people">) => api<Household>("/household", { method: "PUT", json: body }),
+    onSuccess: (r) => {
+      qc.setQueryData(["household"], r);
+      toast.success(t("Foyer enregistré"));
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : t("Réglage non enregistré")),
+  });
+  const dirty = !!data && split(people).join("|") !== data.people.join("|");
+  return (
+    <section id="personnes" className="scroll-mt-20">
+      <h2 className={title}>{t("Personnes sans connexion")}</h2>
+      <div className="space-y-3">
+        <div>
+          <Field text label={t("Prénoms")} value={people} onChange={setPeople} placeholder="Léo" />
+          <p className="mt-1 text-xs text-muted">{t("Un enfant, par exemple : ses comptes portent son prénom et lui sont attribués. Sépare les prénoms par une virgule.")}</p>
+        </div>
+        {admin && (
+          <button type="button" disabled={!dirty || save.isPending} onClick={() => save.mutate({ people: split(people) })} className="press rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+            {t("Enregistrer")}
+          </button>
+        )}
+      </div>
+    </section>
   );
 }

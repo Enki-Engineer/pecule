@@ -1,7 +1,7 @@
 import { dayIn } from "./countries.ts";
 
 /*
- * Sauvegardes automatiques (Réglages → Compte et sécurité, `src/server/auto-backup.ts`) : le réglage, et les règles
+ * Sauvegardes automatiques (Réglages → Sauvegardes, `src/server/auto-backup.ts`) : le réglage, et les règles
  * qui ne dépendent de rien — quand en faire une, lesquelles garder, quand rappeler qu'il n'y en a plus. Testées.
  */
 

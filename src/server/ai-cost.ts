@@ -146,7 +146,7 @@ export const aiPaused = (): Promise<boolean> =>
     .then(([b, eur]) => budgetStops(b, budgetState(eur, b.monthly), isDemo()).all)
     .catch(() => false);
 
-const AI_PAUSED = tk("Le plafond du mois pour l'IA est atteint : l'assistant et la lecture des documents reprennent le mois prochain, ou dès que l'administrateur relève le plafond (Réglages → Coût de l'IA).");
+const AI_PAUSED = tk("Le plafond du mois pour l'IA est atteint : l'assistant et la lecture des documents reprennent le mois prochain, ou dès que l'administrateur relève le plafond (Réglages → Intelligence artificielle → Coût de l'IA).");
 
 /** Refus d'un appel à l'IA parce que le plafond du mois est atteint (réponse 429, message dans la langue du membre). */
 export class AiPausedError extends Error {

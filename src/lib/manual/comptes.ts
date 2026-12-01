@@ -11,7 +11,7 @@ export const comptes: ManualTheme = {
       title: tk("D'où viennent les opérations"),
       summary: tk("Trois façons d'alimenter un compte : la banque en lecture seule, un fichier, ou la saisie à la main."),
       body: [
-        tk("Tout se règle dans [[Réglages]] → [[Comptes et connexions]]. Chaque source y montre ses comptes ; rien n'est obligatoire, et les sources se combinent."),
+        tk("Tout se règle dans [[Réglages]] → [[Comptes et banques]]. Chaque source y montre ses comptes ; rien n'est obligatoire, et les sources se combinent."),
         {
           list: [
             tk("**Enable Banking** : Pécule lit tes comptes auprès de ta banque, avec ton accord — comptes, soldes, opérations et encours des cartes à débit différé. Gratuit pour un usage personnel. Voir [Relier une banque](/manuel/relier-une-banque)."),
@@ -22,7 +22,7 @@ export const comptes: ManualTheme = {
         tk("Les documents (relevés, bulletins de paie, avis d'impôt, tableaux d'amortissement) entrent par le coffre : voir [Quel document alimente quel écran](/manuel/documents-vers-ecrans)."),
         { note: tk("Une banque ne transmet qu'un historique limité : pour remonter plus loin, importe les fichiers des années passées.") },
       ],
-      links: [{ to: "/reglages/connexions", label: ["Réglages", "Comptes et connexions"] }],
+      links: [{ to: "/reglages/connexions", label: ["Réglages", "Comptes et banques"] }],
       words: tk("connexion banque source alimenter ajouter un compte agrégateur dsp2 historique"),
     },
     {
@@ -30,7 +30,7 @@ export const comptes: ManualTheme = {
       title: tk("Relier une banque"),
       summary: tk("Créer ton application Enable Banking et donner à Pécule l'accord de lire tes comptes, pas à pas."),
       body: [
-        tk("Enable Banking est un prestataire agréé qui lit tes comptes auprès de ta banque, en lecture seule. Chaque foyer y crée sa propre application, gratuite pour un usage personnel. Le bloc « Enable Banking » de [[Réglages]] → [[Comptes et connexions]] te guide en quatre temps, comme la présentation de bienvenue à son étape [[Tes comptes]] ; il retient où tu en es, tu peux le quitter et y revenir."),
+        tk("Enable Banking est un prestataire agréé qui lit tes comptes auprès de ta banque, en lecture seule. Chaque foyer y crée sa propre application, gratuite pour un usage personnel. Le bloc « Enable Banking » de [[Réglages]] → [[Comptes et banques]] te guide en quatre temps, comme la présentation de bienvenue à son étape [[Tes comptes]] ; il retient où tu en es, tu peux le quitter et y revenir."),
         {
           steps: [
             tk("[[Crée ton application]] : sur enablebanking.com, crée ton compte, puis une application en environnement « Production », avec l'adresse de retour que Pécule t'affiche. Ton navigateur télécharge sa clé (un fichier .pem)."),
@@ -51,7 +51,7 @@ export const comptes: ManualTheme = {
         { tip: tk("Bloqué à une étape ? Si le foyer a une IA branchée, [[Demande à l'assistant]], sous le guide : l'étape ouverte part avec ta question, et il sait ce que Pécule lit de la liaison — la clé est-elle là, l'application est-elle active, quel accord a été donné.") },
         { note: tk("Réglages réservés à l'écran : l'assistant explique et situe, mais ne peut ni relier une banque ni saisir une clé. Ne lui écris jamais ta clé : un message qui en contient une est refusé. Indisponible en mode démo.") },
       ],
-      links: [{ to: "/reglages/connexions?c=banque", label: ["Réglages", "Comptes et connexions"] }],
+      links: [{ to: "/reglages/connexions?c=banque", label: ["Réglages", "Comptes et banques"] }],
       words: tk("connecter banque enable banking accord consentement dsp2 synchronisation automatique ajouter ma banque boursobank application clé privée fichier pem activer"),
     },
     {
@@ -59,7 +59,7 @@ export const comptes: ManualTheme = {
       title: tk("Renouveler ou retirer l'accord d'une banque"),
       summary: tk("L'accord donné à une banque dure 180 jours au plus : le prolonger, ou y mettre fin."),
       body: [
-        tk("Dans [[Réglages]] → [[Comptes et connexions]], le bloc « Enable Banking » liste les accords donnés : la banque, le membre, la date de fin et le nombre de comptes. Une date proche passe en orange, et l'échéancier porte un rappel « Accord bancaire à renouveler »."),
+        tk("Dans [[Réglages]] → [[Comptes et banques]], le bloc « Enable Banking » liste les accords donnés : la banque, le membre, la date de fin et le nombre de comptes. Une date proche passe en orange, et l'échéancier porte un rappel « Accord bancaire à renouveler »."),
         {
           list: [
             tk("[[Renouveler]] relance le parcours d'accord auprès de la même banque."),
@@ -70,7 +70,7 @@ export const comptes: ManualTheme = {
         { warning: tk("Un accord expiré n'alimente plus ses comptes : leurs opérations restent, mais plus rien n'arrive tant qu'il n'est pas renouvelé.") },
       ],
       links: [
-        { to: "/reglages/connexions?c=banque", label: ["Réglages", "Comptes et connexions"] },
+        { to: "/reglages/connexions?c=banque", label: ["Réglages", "Comptes et banques"] },
         { to: "/echeancier", label: ["Échéancier"] },
       ],
       words: tk("expiration expiré 180 jours reconnecter consentement révoquer déconnecter la banque plus de nouvelles opérations"),
@@ -83,7 +83,7 @@ export const comptes: ManualTheme = {
         {
           steps: [
             tk("Télécharge l'export de tes opérations sur le site de ta banque (OFX, QIF ou CSV)."),
-            tk("Dans Pécule, ouvre [[Réglages]] → [[Comptes et connexions]], bloc [[Fichiers de la banque]]."),
+            tk("Dans Pécule, ouvre [[Réglages]] → [[Comptes et banques]], bloc [[Fichiers de la banque]]."),
             tk("Choisis le compte qui reçoit les opérations, ou [[Nouveau compte…]] : donne alors sa nature, son titulaire et son nom."),
             tk("Touche [[Choisir un fichier]]. Pécule montre d'abord un aperçu — combien d'opérations seront ajoutées, combien sont déjà connues, sur quelle période — sans rien écrire."),
             tk("Touche [[Importer]]."),
@@ -92,7 +92,7 @@ export const comptes: ManualTheme = {
         tk("Tu peux redéposer un fichier qui recouvre le précédent : une opération déjà présente à la même date et pour le même montant n'est pas ajoutée deux fois. Les opérations ajoutées sont classées par tes règles et par les libellés déjà classés."),
         { note: tk("Fichier de 12 Mo au plus. Si le fichier mêle plusieurs comptes, Pécule demande lequel importer. Indisponible en mode démo.") },
       ],
-      links: [{ to: "/reglages/connexions?c=fichiers", label: ["Réglages", "Comptes et connexions"] }],
+      links: [{ to: "/reglages/connexions?c=fichiers", label: ["Réglages", "Comptes et banques"] }],
       words: tk("export relevé ofx qif csv télécharger import manuel historique ancien doublons"),
     },
     {
@@ -102,7 +102,7 @@ export const comptes: ManualTheme = {
       body: [
         {
           steps: [
-            tk("Ouvre [[Réglages]] → [[Comptes et connexions]], bloc [[Comptes tenus à la main]]."),
+            tk("Ouvre [[Réglages]] → [[Comptes et banques]], bloc [[Comptes tenus à la main]]."),
             tk("Touche [[Créer un compte à la main]] : nom, nature, titulaire, solde et devise."),
             tk("Touche [[Créer le compte]]."),
           ],
@@ -118,7 +118,7 @@ export const comptes: ManualTheme = {
         { note: tk("Indisponible en mode démo.") },
       ],
       links: [
-        { to: "/reglages/connexions?c=manuel", label: ["Réglages", "Comptes et connexions"] },
+        { to: "/reglages/connexions?c=manuel", label: ["Réglages", "Comptes et banques"] },
         { to: "/operations", label: ["Opérations"] },
       ],
       words: tk("compte manuel espèces liquide cash saisir une opération ajouter une dépense à la main sans banque"),
@@ -128,7 +128,7 @@ export const comptes: ManualTheme = {
       title: tk("Renommer, masquer ou sortir un compte des statistiques"),
       summary: tk("Les réglages d'un compte : son nom, sa place sur ton tableau de bord, sa part dans tes totaux."),
       body: [
-        tk("Ouvre [[Réglages]] → [[Comptes et connexions]] et touche un compte pour le déplier."),
+        tk("Ouvre [[Réglages]] → [[Comptes et banques]] et touche un compte pour le déplier."),
         {
           list: [
             tk("[[Nom affiché]] : le nom du compte dans toute l'appli, pour tout le foyer. Laisse vide pour reprendre le nom donné par la banque."),
@@ -139,7 +139,7 @@ export const comptes: ManualTheme = {
         tk("Masquer un compte ou le sortir des statistiques ne vaut que pour toi : les autres membres gardent leurs propres réglages. Les comptes masqués sont repliés en bas de la liste."),
         { tip: tk("L'assistant peut le faire à ta place : « masque le livret de Léo », « sors le compte professionnel de mes statistiques ».") },
       ],
-      links: [{ to: "/reglages/connexions", label: ["Réglages", "Comptes et connexions"] }],
+      links: [{ to: "/reglages/connexions", label: ["Réglages", "Comptes et banques"] }],
       words: tk("renommer compte cacher exclure ignorer ne pas compter nom du compte hors stats"),
     },
     {

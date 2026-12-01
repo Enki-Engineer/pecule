@@ -594,7 +594,7 @@ function StepHousehold({ draft, onChange, guess, locked, busy, back, onNext }: {
 /**
  * L'allure de Pécule sur cet appareil : clair ou sombre, la couleur, la densité (ordinateur), les thèmes de l'année. Ce qu'on choisit
  * s'applique aussitôt — à la présentation elle-même et à la maquette de l'appli montrée à côté — et se retrouve tel
- * quel dans Réglages → Apparence (mêmes commandes : components/LookChoice.tsx).
+ * quel dans Réglages → Langue et apparence (mêmes commandes : components/LookChoice.tsx).
  */
 function StepLook({ desktop, back, onNext }: { desktop: boolean; back?: () => void; onNext: () => void }) {
   const { seasons } = useAppearance();
@@ -605,7 +605,7 @@ function StepLook({ desktop, back, onNext }: { desktop: boolean; back?: () => vo
   return (
     <>
       <Heading>{t("Pécule, à ton goût.")}</Heading>
-      <p className={lead}>{t("Choisis son allure : elle change sous tes yeux. Tu pourras y revenir quand tu veux, dans Réglages, à « Apparence ».")}</p>
+      <p className={lead}>{t("Choisis son allure : elle change sous tes yeux. Tu pourras y revenir quand tu veux, dans Réglages, à « Langue et apparence ».")}</p>
       <section className="mt-5 lg:mt-6">
         <h2 className={sectionTitle}>{t("Style")}</h2>
         <StyleChoice />
@@ -1010,8 +1010,8 @@ function StepReady({
     // Des comptes et une IA : le premier bilan, la demande déjà écrite dans le champ de l'assistant.
     accounts > 0 && assistant && { icon: Sparkles, title: t("Faire le point avec l'assistant"), text: t("Tes revenus, ce qui revient chaque mois, ce qui reste à classer : il regarde et te propose par où commencer."), to: `/assistant?q=${encodeURIComponent(reviewQuestion())}` },
     accounts > 0 && { icon: Tags, title: t("Classer tes opérations"), text: t("Pécule retient tes choix et classe les suivantes de lui-même."), to: "/tri" },
-    admin && !ai && { icon: Sparkles, title: t("Brancher l'assistant"), text: t("Facultatif : avec ta propre clé d'IA, Pécule lit tes factures et répond à tes questions."), to: "/reglages/connexions?c=ia" },
-    admin && alone && { icon: UserPlus, title: t("Inviter un autre adulte"), text: desktop ? t("À chacun son mot de passe et sa vue du foyer.") : t("À chacun sa clé d'accès et sa vue du foyer."), to: "/reglages/compte" },
+    admin && !ai && { icon: Sparkles, title: t("Brancher l'assistant"), text: t("Facultatif : avec ta propre clé d'IA, Pécule lit tes factures et répond à tes questions."), to: "/reglages/ia?c=ia" },
+    admin && alone && { icon: UserPlus, title: t("Inviter un autre adulte"), text: desktop ? t("À chacun son mot de passe et sa vue du foyer.") : t("À chacun sa clé d'accès et sa vue du foyer."), to: "/reglages/membres" },
     !installed && { icon: Smartphone, title: t("Installer Pécule sur ton téléphone"), text: t("Sur l'écran d'accueil, il s'ouvre comme une appli et peut te prévenir."), to: "/manuel/installer-telephone" },
   ];
   const tiles = all.filter((x) => x !== false).slice(0, 3);

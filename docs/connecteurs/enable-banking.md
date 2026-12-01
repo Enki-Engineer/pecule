@@ -46,7 +46,7 @@ Mesuré sur une banque en ligne française ; d'une banque à l'autre, les détai
   elles ne contiennent aucune donnée du foyer).
 
 **L'appli guide ces étapes.** La présentation de bienvenue (à la première connexion) et le bloc « Enable Banking »
-de Réglages → Comptes et connexions les déroulent en quatre temps — créer l'application, y relier ses comptes,
+de Réglages → Comptes et banques les déroulent en quatre temps — créer l'application, y relier ses comptes,
 donner la clé à Pécule, autoriser la lecture — en disant où tu en es : clé reconnue, application active, adresse de
 retour déclarée, banque reliée. On peut quitter le guide et y revenir. Si le foyer a une IA branchée, « Demande à
 l'assistant », sous le guide, joint l'étape ouverte à la question : l'assistant reçoit ce que Pécule lit de la
@@ -103,7 +103,7 @@ Tant que cette étape n'est pas faite, l'API répond `403 Application is not act
 
 ## 4. Donner la clé à Pécule
 
-Dans Pécule, connecté comme administrateur du foyer : **Réglages → Comptes et connexions → Enable Banking**, temps
+Dans Pécule, connecté comme administrateur du foyer : **Réglages → Comptes et banques → Enable Banking**, temps
 « Donne sa clé à Pécule » (ou la dernière étape de la présentation de bienvenue).
 
 - « Choisir le fichier de la clé » : avec le fichier `<identifiant>.pem` téléchargé à l'étape 2, Pécule lit
@@ -134,7 +134,7 @@ L'usage gratuit ne couvre que les comptes de la personne inscrite. Dans un foyer
 
 - l'administrateur crée l'application du foyer (étapes 1 à 5) : elle lit ses comptes et les comptes joints ;
 - l'autre adulte, s'il a des comptes à son seul nom, refait les étapes 1 à 3 avec sa propre adresse mail, puis
-  ouvre **Réglages → Comptes et connexions → Enable Banking → Application et clé → « J'ai des comptes à mon seul nom »** :
+  ouvre **Réglages → Comptes et banques → Enable Banking → Application et clé → « J'ai des comptes à mon seul nom »** :
   le même guide s'y déroule pour sa clé personnelle, qui sert alors à ses accords. Sa présentation de bienvenue le
   lui propose aussi.
 
@@ -168,7 +168,7 @@ curl -X POST -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application
 Une carte à débit immédiat n'a pas d'opérations à comparer : sa cible se donne à la main, avec
 `{"apply": true, "map": {"<compte lu, eb:…>": "<compte de Pécule>"}}`.
 
-Prends une sauvegarde complète avant (Réglages → Compte et sécurité). Sur une installation neuve, rien de tout
+Prends une sauvegarde complète avant (Réglages → Sauvegardes). Sur une installation neuve, rien de tout
 cela : les comptes lus sont créés directement, visibles.
 
 ## Tous les six mois

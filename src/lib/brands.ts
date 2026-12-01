@@ -47,7 +47,7 @@ export const BRANDS: Brand[] = [
   b("metamask.io", "MetaMask", /\bmetamask\b/),
   b("trezor.io", "Trezor", /\btrezor\b/),
   b("phantom.com", "Phantom", /\bphantom\b/),
-  // Services que Pécule relie (Réglages → Comptes et connexions)
+  // Services que Pécule relie (Réglages → Connexions)
   b("enablebanking.com", "Enable Banking", /enable ?banking/),
   b("finta.io", "Finta", /\bfinta\b/),
   b("coingecko.com", "CoinGecko", /\bcoingecko\b/),

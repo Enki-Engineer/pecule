@@ -140,11 +140,14 @@ try {
   await page.waitForTimeout(600);
   await shot("accueil");
 
-  // 3. Réglages → Compte et sécurité : pas de clé d'accès à ajouter ni à exiger, un mot de passe à choisir.
-  await page.goto(`${url}/reglages/compte`);
+  // 3. Réglages → Membres : pas de clé d'accès à exiger ; Réglages → Mon accès : pas de clé à ajouter, un mot de passe à choisir.
+  await page.goto(`${url}/reglages/membres`);
+  await page.getByText("Membres du foyer").waitFor();
+  const members = await text();
+  await page.goto(`${url}/reglages/acces`);
   await page.getByText("Pas de mot de passe").waitFor();
   body = await text();
-  check(body.includes("sans mot de passe, Pécule s'ouvre sur cet ordinateur sans rien demander") && !body.includes("Ajouter cet appareil") && !body.includes("Exiger une clé d'accès"), "réglages : ni « Ajouter cet appareil » ni « Exiger une clé d'accès »", body.replace(/\n+/g, " | ").slice(0, 400));
+  check(body.includes("sans mot de passe, Pécule s'ouvre sur cet ordinateur sans rien demander") && !body.includes("Ajouter cet appareil") && !members.includes("Exiger une clé d'accès"), "réglages : ni « Ajouter cet appareil » ni « Exiger une clé d'accès »", `${body} ${members}`.replace(/\n+/g, " | ").slice(0, 400));
   await shot("reglages-compte");
   await page.getByRole("button", { name: "Choisir un mot de passe" }).click();
   await page.getByPlaceholder("Nouveau mot de passe").fill(PASSWORD);
@@ -208,7 +211,7 @@ try {
   await page.getByRole("button", { name: "Se connecter" }).click();
   await page.waitForURL((u) => u.pathname === "/");
   await page.waitForLoadState("networkidle").catch(() => undefined);
-  await page.goto(`${url}/reglages/compte`);
+  await page.goto(`${url}/reglages/membres`);
   await page.getByText("Pas encore de mot de passe").waitFor();
   check(!(await text()).includes("Lien d'inscription") && !(await text()).includes("iPhone"), "réglages : pas de lien à envoyer sur un autre appareil, un bouton « Choisir son mot de passe »");
   page.once("dialog", (dialog) => void dialog.accept());
@@ -271,7 +274,7 @@ try {
   check((await page.locator("[data-reconnect]").count()) === 0, "« Plus tard » range le rappel de l'accueil sur cet appareil");
   await page.goto(`${url}/reglages/connexions`);
   await page.locator("[data-reconnect]").first().waitFor();
-  check(true, "… il reste dans Réglages → Comptes et connexions, tant que la clé n'est pas redonnée");
+  check(true, "… il reste dans Réglages → Comptes et banques, tant que la clé n'est pas redonnée");
 
   check(errors.length === 0, "aucune erreur dans la page", errors.join(" | ").slice(0, 300));
 } catch (e) {

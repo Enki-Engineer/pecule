@@ -35,20 +35,22 @@ export const HELP_RULES: readonly HelpRule[] = [
   { path: "/importer", to: "import-massif" },
   { path: "/echeancier", to: "echeancier" },
   { path: "/assistant", to: "assistant" },
-  { path: "/reglages/compte", to: "securite" },
+  { path: "/reglages/acces", to: "appareils" },
+  { path: "/reglages/membres", to: "membres" },
   { path: "/reglages/foyer", to: "foyer" },
   { path: "/reglages/demo", to: "mode-demo" },
   { path: "/reglages/connexions", param: ["c", "banque"], to: "relier-une-banque" },
   { path: "/reglages/connexions", param: ["c", "fichiers"], to: "importer-fichier-banque" },
   { path: "/reglages/connexions", param: ["c", "manuel"], to: "compte-a-la-main" },
-  { path: "/reglages/connexions", param: ["c", "ia"], to: "brancher-ia" },
   { path: "/reglages/connexions", param: ["c", "coinstats"], to: "crypto" },
   { path: "/reglages/connexions", param: ["c", "coingecko"], to: "crypto" },
-  { path: "/reglages/connexions", param: ["c", "applications"], to: "claude-mcp" },
-  { path: "/reglages/connexions", param: ["c", "raccourci"], to: "raccourci-iphone" },
-  { path: "/reglages/connexions", param: ["c", "calendrier"], to: "calendrier-abonnement" },
-  { path: "/reglages/connexions", param: ["c", "jetons"], to: "acces-exterieurs" },
   { path: "/reglages/connexions", to: "comptes" },
+  { path: "/reglages/ia", param: ["c", "voix"], to: "mode-vocal" },
+  { path: "/reglages/ia", to: "brancher-ia" },
+  { path: "/reglages/acces-exterieurs", param: ["c", "applications"], to: "claude-mcp" },
+  { path: "/reglages/acces-exterieurs", param: ["c", "raccourci"], to: "raccourci-iphone" },
+  { path: "/reglages/acces-exterieurs", param: ["c", "calendrier"], to: "calendrier-abonnement" },
+  { path: "/reglages/acces-exterieurs", to: "acces-exterieurs" },
   { path: "/reglages/classement", to: "regles-de-classement" },
   { path: "/reglages/apparence", to: "personnaliser" },
   { path: "/reglages/notifications", to: "notifications" },
@@ -56,13 +58,17 @@ export const HELP_RULES: readonly HelpRule[] = [
   { path: "/reglages/assistant", to: "assistant" },
   { path: "/reglages/cout-ia", to: "assistant-cout" },
   { path: "/reglages/mises-a-jour", to: "mise-a-jour" },
+  { path: "/reglages/sauvegardes", to: "sauvegarde" },
   { path: "/reglages/suivi", to: "suivi-technique" },
-  { path: "/reglages", to: "personnaliser" },
+  { path: "/reglages", to: "reglages" },
   { path: "/", to: "tableau-de-bord" },
 ];
 
 /** Anciennes adresses de groupes de réglages, encore valides (src/client/pages/Settings.tsx). */
-const ALIASES: [string, string][] = [["/reglages/comptes", "/reglages/connexions"]];
+const ALIASES: [string, string][] = [
+  ["/reglages/comptes", "/reglages/connexions"],
+  ["/reglages/compte", "/reglages/acces"],
+];
 
 const under = (path: string, base: string) => (base === "/" ? path === "/" : path === base || path.startsWith(`${base}/`));
 

@@ -18,7 +18,7 @@ const OPTIONS = [
 
 /**
  * Consentement OAuth : un assistant demande l'accès au serveur MCP de Pécule. Le membre connecté choisit lecture
- * seule ou lecture et actions ; l'accès vaut pour sa vue, et se retire dans Réglages → Comptes et connexions.
+ * seule ou lecture et actions ; l'accès vaut pour sa vue, et se retire dans Réglages → Accès extérieurs.
  * Le nom affiché vient de l'adresse où le membre retournera (un assistant reconnu), jamais du seul dire du client :
  * un programme de l'ordinateur est annoncé comme tel, avec le nom qu'il se donne.
  */
@@ -120,7 +120,7 @@ export function Authorize() {
             </button>
           </div>
           {error && <p className="mt-3 text-center text-sm text-neg">{error}</p>}
-          <p className="mt-4 text-center text-xs text-muted">{t("Tu pourras retirer cet accès à tout moment dans Réglages → Comptes et connexions.")}</p>
+          <p className="mt-4 text-center text-xs text-muted">{t("Tu pourras retirer cet accès à tout moment dans Réglages → Accès extérieurs.")}</p>
         </>
       )}
     </div>

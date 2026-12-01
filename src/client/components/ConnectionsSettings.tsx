@@ -54,13 +54,33 @@ function Flat({ children }: { children: ReactNode }) {
 
 const daysUntil = (day: string) => Math.round((Date.parse(day.slice(0, 10)) - Date.now()) / 86400_000);
 
+/** Les trois écrans de la famille « Connexions » des réglages, et les blocs que chacun porte. */
+export type ConnectionPart = "comptes" | "ia" | "acces";
+/** Bloc d'un connecteur (`?c=<bloc>`) → l'écran qui le porte : un ancien lien vers « Comptes et connexions » y mène. */
+export const CONNECTION_BLOCKS: Record<string, ConnectionPart> = {
+  demo: "comptes",
+  banque: "comptes",
+  finta: "comptes",
+  fichiers: "comptes",
+  manuel: "comptes",
+  historique: "comptes",
+  coinstats: "comptes",
+  coingecko: "comptes",
+  ia: "ia",
+  voix: "ia",
+  applications: "acces",
+  raccourci: "acces",
+  calendrier: "acces",
+  jetons: "acces",
+};
+
 /**
- * Réglages → Comptes et connexions : un bloc par connecteur, avec son logo et son état. On le déplie pour voir les
- * comptes qu'il alimente et le régler sur place. D'abord les sources des comptes (Enable Banking, Finta, fichiers,
- * comptes tenus à la main, historique), puis les services (IA, crypto), puis ce qui accède à Pécule en ton nom.
- * L'adresse `?c=<bloc>` ouvre un bloc.
+ * Réglages → Connexions : un bloc par connecteur, avec son logo et son état. On le déplie pour le régler sur place.
+ * Trois écrans : « Comptes et banques » (les sources des comptes — Enable Banking, Finta, fichiers, comptes tenus à
+ * la main, historique — et la crypto), « Intelligence artificielle » (le fournisseur et le service vocal) et « Accès
+ * extérieurs » (ce qui accède à Pécule en ton nom). L'adresse `?c=<bloc>` ouvre un bloc.
  */
-export function ConnectionsSettings({ slots }: { slots: ConnectionSlots }) {
+export function ConnectionsSettings({ part, slots }: { part: ConnectionPart; slots?: ConnectionSlots }) {
   const c = useQuery({ queryKey: ["connections"], queryFn: () => api<Connections>("/connections") }).data;
   const accounts = useAccounts().data?.accounts;
   const members = useQuery({ queryKey: ["household"], queryFn: () => api<{ members: { id: number; name: string }[] }>("/household"), staleTime: 3600_000 }).data?.members ?? [];
@@ -82,6 +102,86 @@ export function ConnectionsSettings({ slots }: { slots: ConnectionSlots }) {
   const count = (n: number) => tn("{n} compte", "{n} comptes", n, { n });
   const keyState = (k: KeyStatus): { state: ConnectorState; label: string } =>
     k.unreadable ? { state: "attention", label: t("Clé à ressaisir") } : k.keySet ? { state: "ok", label: t("Clé enregistrée") } : { state: "off", label: t("Sans clé") };
+
+  if (part === "ia")
+    return (
+      <Family title={t("Fournisseur et voix")} hint={t("Facultatifs, avec ta propre clé : l'assistant et la lecture des documents, puis le mode vocal.")}>
+        <Connector
+          {...block("ia")}
+          logo={<ConnectorIcon tone="bg-accent"><Sparkles size={19} /></ConnectorIcon>}
+          name={t("Fournisseur d'IA")}
+          state={c.ai.enabled ? "ok" : "off"}
+          stateLabel={c.ai.enabled ? t("Branché") : t("Non branché")}
+          summary={c.ai.enabled ? [c.ai.provider ? (AI_PROVIDER_INFO[c.ai.provider as AiProvider]?.label ?? c.ai.provider) : null, c.ai.model].filter(Boolean).join(" · ") : t("Avec ta propre clé d'IA : l'assistant, la lecture des factures et des documents")}
+        >
+          {demo ? (
+            <Part>
+              <p className="text-sm text-muted">{t("Indisponible en mode démo")}</p>
+            </Part>
+          ) : (
+            <Part flush>
+              <Flat>
+                <AiSettings />
+              </Flat>
+            </Part>
+          )}
+        </Connector>
+        <Connector
+          {...block("voix")}
+          logo={<ConnectorIcon tone="bg-accent"><AudioLines size={19} /></ConnectorIcon>}
+          name={t("Voix")}
+          state={c.voice?.enabled ? "ok" : "off"}
+          stateLabel={c.voice?.enabled ? t("Branchée") : t("Non branchée")}
+          summary={
+            c.voice?.enabled && c.voice.service
+              ? t("{service} écoute et parle dans le mode vocal", { service: VOICE_SERVICE_INFO[c.voice.service as VoiceService]?.label ?? c.voice.service })
+              : t("Parler à l'assistant et l'écouter répondre : qui écoute, qui parle")
+          }
+        >
+          {demo ? (
+            <Part>
+              <p className="text-sm text-muted">{t("Indisponible en mode démo")}</p>
+            </Part>
+          ) : (
+            <Part flush>
+              <Flat>
+                <VoiceServiceSettings />
+              </Flat>
+            </Part>
+          )}
+        </Connector>
+      </Family>
+    );
+
+  if (part === "acces")
+    return (
+      <Family title={t("Ce qui accède à Pécule en ton nom")} hint={t("Chaque accès se retire d'un geste.")}>
+        <Connector {...block("applications")} logo={<ConnectorIcon tone="bg-[#2f6f8f]"><Blocks size={19} /></ConnectorIcon>} name={t("Applications connectées")} state={c.apps > 0 ? "ok" : "off"} stateLabel={c.apps > 0 ? tn("{n} application", "{n} applications", c.apps, { n: c.apps }) : t("Aucune")} summary={t("Ton assistant (Claude…) relié à Pécule par son serveur MCP")}>
+          <Part flush>
+            <Flat>{slots?.apps}</Flat>
+          </Part>
+        </Connector>
+        <Connector {...block("raccourci")} logo={<ConnectorIcon tone="bg-[#3d4a5c]"><Smartphone size={19} /></ConnectorIcon>} name={t("Raccourci « Envoyer à Pécule »")} state={c.shortcuts > 0 ? "ok" : "off"} stateLabel={c.shortcuts > 0 ? tn("{n} jeton", "{n} jetons", c.shortcuts, { n: c.shortcuts }) : t("Non installé")} summary={t("Déposer une photo ou un PDF depuis le menu de partage de l'iPhone")}>
+          <Part flush>
+            <Flat>{slots?.shortcut}</Flat>
+          </Part>
+        </Connector>
+        <Connector {...block("calendrier")} logo={<ConnectorIcon tone="bg-[#b83e33]"><CalendarClock size={19} /></ConnectorIcon>} name={t("Échéancier dans Calendrier")} state={c.calendar ? "ok" : "off"} stateLabel={c.calendar ? t("Abonné") : t("Non abonné")} summary={t("Tes échéances dans l'appli Calendrier, par un lien privé")}>
+          <Part flush>
+            <Flat>{slots?.calendar}</Flat>
+          </Part>
+        </Connector>
+        {admin && (
+          <Connector {...block("jetons")} logo={<ConnectorIcon tone="bg-[#5e6a7c]"><KeyRound size={19} /></ConnectorIcon>} name={t("Jetons d'administration")} state="off" stateLabel={t("Administrateur")} summary={t("Pour la ligne de commande, tes scripts ou un assistant en accès complet")}>
+            <Part flush>
+              <Flat>
+                <AdminTokens />
+              </Flat>
+            </Part>
+          </Connector>
+        )}
+      </Family>
+    );
 
   return (
     <>
@@ -188,93 +288,19 @@ export function ConnectionsSettings({ slots }: { slots: ConnectionSlots }) {
         </p>
       </Family>
 
-      <Family title={t("Services")} hint={t("Facultatifs : l'assistant et la lecture des documents, les cours et les portefeuilles crypto.")}>
-        <Connector
-          {...block("ia")}
-          logo={<ConnectorIcon tone="bg-accent"><Sparkles size={19} /></ConnectorIcon>}
-          name={t("Intelligence artificielle")}
-          state={c.ai.enabled ? "ok" : "off"}
-          stateLabel={c.ai.enabled ? t("Branchée") : t("Non branchée")}
-          summary={c.ai.enabled ? [c.ai.provider ? (AI_PROVIDER_INFO[c.ai.provider as AiProvider]?.label ?? c.ai.provider) : null, c.ai.model].filter(Boolean).join(" · ") : t("Avec ta propre clé d'IA : l'assistant, la lecture des factures et des documents")}
-        >
-          {demo ? (
-            <Part>
-              <p className="text-sm text-muted">{t("Indisponible en mode démo")}</p>
-            </Part>
-          ) : (
-            <Part flush>
-              <Flat>
-                <AiSettings />
-              </Flat>
-            </Part>
-          )}
-        </Connector>
-        <Connector
-          {...block("voix")}
-          logo={<ConnectorIcon tone="bg-accent"><AudioLines size={19} /></ConnectorIcon>}
-          name={t("Voix")}
-          state={c.voice?.enabled ? "ok" : "off"}
-          stateLabel={c.voice?.enabled ? t("Branchée") : t("Non branchée")}
-          summary={
-            c.voice?.enabled && c.voice.service
-              ? t("{service} écoute et parle dans le mode vocal", { service: VOICE_SERVICE_INFO[c.voice.service as VoiceService]?.label ?? c.voice.service })
-              : t("Parler à l'assistant et l'écouter répondre : qui écoute, qui parle")
-          }
-        >
-          {demo ? (
-            <Part>
-              <p className="text-sm text-muted">{t("Indisponible en mode démo")}</p>
-            </Part>
-          ) : (
-            <Part flush>
-              <Flat>
-                <VoiceServiceSettings />
-              </Flat>
-            </Part>
-          )}
-        </Connector>
-        {!demo && (
+      {!demo && (
+        <Family title={t("Crypto")} hint={t("Facultatifs : les quantités de tes portefeuilles et les cours.")}>
           <Connector {...block("coinstats")} logo={<BrandLogo texts={["CoinStats"]} icon={Bitcoin} />} name="CoinStats" {...stateProps(keyState(c.services.coinstats))} summary={c.services.coinstats.keySet && c.crypto.lastRun?.at ? t("Portefeuilles crypto · dernière lecture le {date}", { date: dateFr(c.crypto.lastRun.at.slice(0, 10)) }) : t("Quantités de tes portefeuilles crypto, lues une fois par jour")}>
             <Part>
               <ServiceKey service="coinstats" name="CoinStats" hint={t("Quantités de tes portefeuilles, lues une fois par jour (clé d'API en lecture seule).")} status={c.services.coinstats} admin={admin} />
             </Part>
           </Connector>
-        )}
-        {!demo && (
           <Connector {...block("coingecko")} logo={<BrandLogo texts={["CoinGecko"]} icon={Bitcoin} />} name="CoinGecko" {...stateProps(keyState(c.services.coingecko))} summary={t("Cours des cryptos ; marche sans clé, dans une limite partagée")}>
             <Part>
               <ServiceKey service="coingecko" name="CoinGecko" hint={t("Cours des cryptos (clé « Demo » gratuite : sans elle, la limite est partagée avec les autres visiteurs de l'hébergement).")} status={c.services.coingecko} admin={admin} />
             </Part>
           </Connector>
-        )}
-      </Family>
 
-      {!demo && (
-        <Family title={t("Ce qui accède à Pécule en ton nom")} hint={t("Chaque accès se retire d'un geste.")}>
-          <Connector {...block("applications")} logo={<ConnectorIcon tone="bg-[#2f6f8f]"><Blocks size={19} /></ConnectorIcon>} name={t("Applications connectées")} state={c.apps > 0 ? "ok" : "off"} stateLabel={c.apps > 0 ? tn("{n} application", "{n} applications", c.apps, { n: c.apps }) : t("Aucune")} summary={t("Ton assistant (Claude…) relié à Pécule par son serveur MCP")}>
-            <Part flush>
-              <Flat>{slots.apps}</Flat>
-            </Part>
-          </Connector>
-          <Connector {...block("raccourci")} logo={<ConnectorIcon tone="bg-[#3d4a5c]"><Smartphone size={19} /></ConnectorIcon>} name={t("Raccourci « Envoyer à Pécule »")} state={c.shortcuts > 0 ? "ok" : "off"} stateLabel={c.shortcuts > 0 ? tn("{n} jeton", "{n} jetons", c.shortcuts, { n: c.shortcuts }) : t("Non installé")} summary={t("Déposer une photo ou un PDF depuis le menu de partage de l'iPhone")}>
-            <Part flush>
-              <Flat>{slots.shortcut}</Flat>
-            </Part>
-          </Connector>
-          <Connector {...block("calendrier")} logo={<ConnectorIcon tone="bg-[#b83e33]"><CalendarClock size={19} /></ConnectorIcon>} name={t("Échéancier dans Calendrier")} state={c.calendar ? "ok" : "off"} stateLabel={c.calendar ? t("Abonné") : t("Non abonné")} summary={t("Tes échéances dans l'appli Calendrier, par un lien privé")}>
-            <Part flush>
-              <Flat>{slots.calendar}</Flat>
-            </Part>
-          </Connector>
-          {admin && (
-            <Connector {...block("jetons")} logo={<ConnectorIcon tone="bg-[#5e6a7c]"><KeyRound size={19} /></ConnectorIcon>} name={t("Jetons d'administration")} state="off" stateLabel={t("Administrateur")} summary={t("Pour la ligne de commande, tes scripts ou un assistant en accès complet")}>
-              <Part flush>
-                <Flat>
-                  <AdminTokens />
-                </Flat>
-              </Part>
-            </Connector>
-          )}
         </Family>
       )}
     </>

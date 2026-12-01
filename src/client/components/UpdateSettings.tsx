@@ -160,7 +160,7 @@ export function UpdateSettings() {
                   ? t("Avant une mise à jour qui change la base, Pécule en garde une sauvegarde complète, dans {dossier}. Aucune pour l'instant.", { dossier: d.backupDir })
                   : t("Avant une mise à jour qui change la base, le serveur en garde une sauvegarde complète, dans {dossier}. Aucune pour l'instant.", { dossier: d.backupDir })}
           </p>
-          <Link to="/reglages/compte#sauvegardes-automatiques" className="press mt-3 inline-flex items-center gap-1 font-medium text-accent">
+          <Link to="/reglages/sauvegardes#sauvegardes-automatiques" className="press mt-3 inline-flex items-center gap-1 font-medium text-accent">
             {t("Voir les sauvegardes")}
             <ChevronRight size={15} />
           </Link>

@@ -221,7 +221,7 @@ const getPayslips = readTool({
   description:
     "Revenus salariaux lus dans les bulletins de paie : par mois (brut, net imposable, impôt prélevé à la source, net payé, primes, employeur) et totaux par année. " +
     "`perimetre` : « moi » (défaut) = les bulletins de l'utilisateur connecté, privés ; « foyer » = les siens et ceux des membres qui partagent leurs revenus avec le foyer (`member` nomme le membre de chaque bulletin, `years[].members` donne la part de chacun). " +
-    "`not_shared` nomme les membres dont les revenus ne sont pas lus, faute de partage : le dire plutôt que de présenter un total du foyer comme complet. Le partage se règle par chaque membre, à l'écran seulement (Réglages → Compte et sécurité, /reglages/compte#partage).",
+    "`not_shared` nomme les membres dont les revenus ne sont pas lus, faute de partage : le dire plutôt que de présenter un total du foyer comme complet. Le partage se règle par chaque membre, à l'écran seulement (Réglages → Membres, /reglages/membres#partage).",
   input: z.object({ months: z.number().int().min(1).max(240).optional().describe("Nombre de mois détaillés, défaut 24"), perimetre: perimetre.describe("moi (défaut) ou foyer") }),
   async run({ userId }, { months, perimetre: scope }) {
     const h = await payslipHistory(userId, scope ?? "moi");

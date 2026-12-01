@@ -44,7 +44,7 @@ function kindLabel(kind: Archive["kind"]): string {
 }
 
 /**
- * Réglages → Compte et sécurité (administrateur seulement) : les sauvegardes que le serveur écrit lui-même, chaque
+ * Réglages → Sauvegardes (administrateur seulement) : les sauvegardes que le serveur écrit lui-même, chaque
  * nuit ou chaque semaine, et les archives qu'il garde dans son dossier — à télécharger ou à retirer. Éteint tant
  * qu'on ne l'a pas demandé.
  */
@@ -187,7 +187,7 @@ export function AutoBackupSettings() {
 }
 
 /**
- * Réglages → Compte et sécurité (administrateur seulement) : téléchargement de la sauvegarde complète.
+ * Réglages → Sauvegardes (administrateur seulement) : téléchargement de la sauvegarde complète.
  * Le navigateur télécharge lui-même l'archive (lien simple : rien ne passe par la mémoire de la page) ;
  * la fin se lit dans le journal, où le serveur note chaque sauvegarde aboutie.
  */

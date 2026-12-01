@@ -122,10 +122,10 @@ try {
   check(true, "foyer créé dans l'appli, mot de passe choisi");
 
   // ---------- 2. Ce que l'appli dit à qui veut y brancher un assistant ----------
-  await first.goto(`${url}/reglages/connexions?c=applications`);
+  await first.goto(`${url}/reglages/acces-exterieurs?c=applications`);
   await first.getByText(`${url}/api/mcp`).first().waitFor();
   const shown = await first.locator("body").innerText();
-  check(shown.includes(`claude mcp add --transport http pecule ${url}/api/mcp`), "Réglages → Comptes et connexions donne l'adresse du serveur MCP de cet ordinateur, et la commande de Claude Code");
+  check(shown.includes(`claude mcp add --transport http pecule ${url}/api/mcp`), "Réglages → Accès extérieurs donne l'adresse du serveur MCP de cet ordinateur, et la commande de Claude Code");
   check(/Un assistant installé sur cet ordinateur/.test(shown) && /ne peut pas joindre un Pécule qui ne sort pas de cet ordinateur/.test(shown) && !/Ajouter un connecteur personnalisé/.test(shown), "l'appli de bureau dit qui peut s'y brancher : un assistant de cet ordinateur, pas un assistant en ligne", shown.replace(/\n+/g, " | ").slice(-900, -300));
   await shot(first, "reglages-connexions");
 
@@ -219,9 +219,9 @@ try {
   const renewed = await renewedResponse.json();
   check(renewedResponse.ok && renewed.access_token && renewed.access_token !== live.access_token, "le jeton se renouvelle sans repasser par le navigateur", `${renewedResponse.status} ${JSON.stringify(renewed).slice(0, 160)}`);
   check((await rpc(url, renewed.access_token, "tools/list")).status === 200 && (await rpc(url, live.access_token, "tools/list")).status === 401, "le nouveau jeton sert, l'ancien ne vaut plus");
-  await first.goto(`${url}/reglages/connexions?c=applications`);
+  await first.goto(`${url}/reglages/acces-exterieurs?c=applications`);
   await first.getByText("Assistant d'essai").first().waitFor();
-  check(true, "l'appli montre l'assistant connecté, dans Réglages → Comptes et connexions");
+  check(true, "l'appli montre l'assistant connecté, dans Réglages → Accès extérieurs");
   await shot(first, "assistant-connecte");
   const grants = await first.evaluate(() => fetch("/api/oauth/grants").then((r) => r.json()));
   const mine = grants.grants ?? [];

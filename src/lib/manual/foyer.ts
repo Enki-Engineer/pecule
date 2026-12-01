@@ -14,8 +14,8 @@ export const foyer: ManualTheme = {
         tk("Une installation de Pécule sert un foyer. Le premier membre créé en est l'administrateur ; c'est lui qui ajoute les autres."),
         {
           steps: [
-            tk("Ouvre [[Réglages]] → [[Compte et sécurité]]."),
-            tk("Sous [[Membres et clés d'accès]], saisis le prénom du nouveau membre et touche [[Ajouter un membre]]."),
+            tk("Ouvre [[Réglages]] → [[Membres]]."),
+            tk("Sous [[Membres du foyer]], saisis le prénom du nouveau membre et touche [[Ajouter un membre]]."),
             tk("Sur sa ligne, touche [[Lien d'inscription]], puis copie le lien et envoie-le lui."),
             tk("Il ouvre le lien sur son appareil et touche [[Créer ma clé d'accès]] — ou [[Choisir plutôt un mot de passe]], là où une clé d'accès ne peut pas servir."),
           ],
@@ -23,7 +23,7 @@ export const foyer: ManualTheme = {
         tk("Le lien est valable sept jours. Un prénom ne peut servir qu'une fois dans le foyer."),
         { note: tk("Réservé à l'administrateur, à l'écran seulement. Pour une personne qui ne se connecte pas — un enfant —, voir [Enfants et comptes professionnels](/manuel/personnes-et-banques-pro).") },
       ],
-      links: [{ to: "/reglages/compte#membres", label: ["Réglages", "Compte et sécurité"] }],
+      links: [{ to: "/reglages/membres", label: ["Réglages", "Membres"] }],
       words: tk("inviter conjoint partenaire famille utilisateur compte partagé nouveau membre invitation"),
     },
     {
@@ -37,7 +37,7 @@ export const foyer: ManualTheme = {
             tk("Comptes : chacun voit les comptes du foyer, et règle pour lui seul ceux qu'il masque ou sort de ses statistiques. [[Moi]] ne garde que ses propres comptes."),
             tk("Patrimoine : chacun voit sa part — un bien ou un crédit commun compte pour sa quote-part, un compte commun pour moitié."),
             tk("Toujours privés : la retraite, les conversations avec l'assistant et ce qu'il retient, l'alerte de solde bas, les imports en cours."),
-            tk("Privés tant que tu ne les partages pas : tes bulletins de paie et tes déclarations d'impôt personnelles. Avec [[Partager mes revenus avec le foyer]] ([[Réglages]] → [[Compte et sécurité]]), les autres membres en lisent les montants dans la vue [[Foyer]] de [[Revenus]] et d'[[Impôts]] — jamais les documents eux-mêmes."),
+            tk("Privés tant que tu ne les partages pas : tes bulletins de paie et tes déclarations d'impôt personnelles. Avec [[Partager mes revenus avec le foyer]] ([[Réglages]] → [[Membres]]), les autres membres en lisent les montants dans la vue [[Foyer]] de [[Revenus]] et d'[[Impôts]] — jamais les documents eux-mêmes."),
             tk("Privés au choix : une facture, un document, une tâche de l'échéancier, avec la case [[Visible par moi seul]]."),
             tk("Communs au foyer : les catégories, les règles de classement, les enseignes, le budget, et les réglages du foyer."),
           ],
@@ -45,7 +45,7 @@ export const foyer: ManualTheme = {
         tk("Les réglages de l'appareil (apparence, mode discret, notifications) ne concernent que l'appareil où ils sont faits."),
         { note: tk("La sauvegarde complète contient les données de tous les membres : seul l'administrateur peut la télécharger.") },
       ],
-      links: [{ to: "/reglages/compte", label: ["Réglages", "Compte et sécurité"] }],
+      links: [{ to: "/reglages/membres#partage", label: ["Réglages", "Membres"] }],
       words: tk("confidentialité privé partagé commun qui voit mes données conjoint vie privée séparé"),
     },
     {
@@ -91,17 +91,20 @@ export const foyer: ManualTheme = {
       title: tk("Enfants et comptes professionnels"),
       summary: tk("Dire à Pécule à qui attribuer un compte qui arrive."),
       body: [
-        tk("Dans [[Réglages]] → [[Foyer]], section [[Personnes et banques]] :"),
+        tk("Deux listes, à deux endroits des réglages :"),
         {
           list: [
-            tk("[[Personnes sans connexion]] : un enfant, par exemple. Les comptes qui portent son prénom lui sont attribués."),
-            tk("[[Banques des comptes professionnels]] : les comptes de ces banques sont rangés à part, comme professionnels."),
+            tk("[[Réglages]] → [[Membres]], section [[Personnes sans connexion]] : un enfant, par exemple. Les comptes qui portent son prénom lui sont attribués."),
+            tk("[[Réglages]] → [[Foyer]], section [[Comptes professionnels]] : les comptes des banques que tu y nommes sont rangés à part, comme professionnels."),
           ],
         },
         tk("Sépare les noms par une virgule, puis touche [[Enregistrer]]. Ces listes servent quand un nouveau compte arrive, pour lui donner son titulaire d'après son intitulé."),
         { note: tk("Réservé à l'administrateur.") },
       ],
-      links: [{ to: "/reglages/foyer#personnes", label: ["Réglages", "Foyer"] }],
+      links: [
+        { to: "/reglages/membres#personnes", label: ["Réglages", "Membres"] },
+        { to: "/reglages/foyer#banques", label: ["Réglages", "Foyer"] },
+      ],
       words: tk("enfant mineur livret jeune compte pro professionnel entreprise titulaire attribuer"),
     },
     {

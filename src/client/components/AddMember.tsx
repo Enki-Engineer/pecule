@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { api } from "../api.ts";
 import { t } from "../../lib/i18n.ts";
 
-/** Réglages → Compte et sécurité : l'administrateur ajoute un membre au foyer, puis lui envoie son lien d'inscription. */
+/** Réglages → Membres : l'administrateur ajoute un membre au foyer, puis lui envoie son lien d'inscription. */
 export function AddMember() {
   const qc = useQueryClient();
   const [name, setName] = useState("");

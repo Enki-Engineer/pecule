@@ -36,7 +36,7 @@ export function SharingNote({ what, several, sharing, withheld, scope }: { what:
   return (
     <p className="mb-4 px-1 text-[13px] text-muted">
       {lines.join(" ")}{" "}
-      <Link to="/reglages/compte#partage" className="font-medium text-accent">
+      <Link to="/reglages/membres#partage" className="font-medium text-accent">
         {t("Régler le partage")}
       </Link>
     </p>

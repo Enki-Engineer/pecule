@@ -18,7 +18,7 @@ import { logAudit } from "../journal.ts";
 import { t } from "../../lib/i18n.ts";
 
 /*
- * Réglages → Comptes et connexions → Enable Banking : Enable Banking (lecture des comptes par l'interface
+ * Réglages → Comptes et banques → Enable Banking : Enable Banking (lecture des comptes par l'interface
  * officielle des banques). Sous /api, pour un membre connecté ; interdit en démo (BLOCKED, demo.ts). La clé
  * privée n'est jamais renvoyée ni journalisée : sa route est hors de l'audit automatique (qui garde le corps
  * des demandes) et trace elle-même le changement.

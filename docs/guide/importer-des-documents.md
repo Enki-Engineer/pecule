@@ -85,7 +85,7 @@ Une fois les relevés validés, les opérations sans catégorie se classent en l
 
 ## Coût et confidentialité
 
-La lecture passe par **votre** fournisseur d'IA (Réglages → Comptes et connexions → Intelligence artificielle) : les documents lui sont envoyés. Le coût est
+La lecture passe par **votre** fournisseur d'IA (Réglages → Intelligence artificielle) : les documents lui sont envoyés. Le coût est
 estimé avant l'envoi, mesuré appel par appel et **plafonné par lot** (5 € par défaut ; la lecture se met en pause au
 plafond et reprend si vous l'élevez). Ordres de grandeur : quelques centimes pour un bulletin, un avis ou un relevé
 de compte mensuel, quelques dizaines de centimes pour un échéancier de 300 lignes ou un relevé de 300 opérations. Sans fournisseur d'IA, les fichiers sont rangés au coffre sans
@@ -127,7 +127,7 @@ docker compose exec -u 0 pecule rm -rf /tmp/documents                           
 `-u 0` : les fichiers copiés gardent le compte de votre machine, et certains ne sont lisibles que par lui ; la
 commande les lit donc en administrateur du conteneur.
 
-Depuis un autre ordinateur que le serveur : créez un jeton d'administration dans Réglages → Comptes et connexions,
+Depuis un autre ordinateur que le serveur : créez un jeton d'administration dans Réglages → Accès extérieurs,
 et donnez-le à la commande par `PECULE_API_TOKEN`, avec `PECULE_URL` (les scripts viennent de l'archive prête à
 l'emploi ou du dépôt).
 

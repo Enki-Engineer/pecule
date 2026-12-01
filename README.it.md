@@ -112,7 +112,7 @@ classificare un gruppo, analizzare un mese, confrontare un contratto, aggiornare
 strumenti, in sola lettura o con le azioni: legge e agisce sul tuo Pécule, con i diritti che gli dai.
 
 Pécule riconosce Claude, ChatGPT, Mistral Le Chat e Perplexity, oltre a qualsiasi assistente del tuo computer
-(Claude Code, Codex, Cursor, Gemini CLI…). Si collegano con la tua passkey; Impostazioni → Conti e connessioni →
+(Claude Code, Codex, Cursor, Gemini CLI…). Si collegano con la tua passkey; Impostazioni → Accessi esterni →
 «App collegate» indica l'indirizzo.
 
 ## I tuoi dati sono tuoi

@@ -104,7 +104,7 @@ export const factures: ManualTheme = {
         tk("Depuis Mail, Fichiers ou Photos, le raccourci « Envoyer à Pécule » dépose un PDF ou une photo : une facture va dans [[Factures]], tout autre document dans le coffre."),
         {
           steps: [
-            tk("Ouvre [[Réglages]] → [[Comptes et connexions]], bloc du raccourci iPhone."),
+            tk("Ouvre [[Réglages]] → [[Accès extérieurs]], bloc du raccourci iPhone."),
             tk("Touche [[Créer un jeton]] et copie-le aussitôt : il n'est affiché qu'une fois."),
             tk("Touche [[Mode d'emploi]] et suis les étapes dans l'app Raccourcis de l'iPhone."),
           ],
@@ -112,7 +112,7 @@ export const factures: ManualTheme = {
         tk("Le jeton ne permet que de déposer des fichiers, en ton nom. Révoque-le dans le même bloc s'il ne sert plus : le raccourci cesse aussitôt de fonctionner."),
         { note: tk("Indisponible en mode démo.") },
       ],
-      links: [{ to: "/reglages/connexions?c=raccourci", label: ["Réglages", "Comptes et connexions"] }],
+      links: [{ to: "/reglages/acces-exterieurs?c=raccourci", label: ["Réglages", "Accès extérieurs"] }],
       words: tk("partager partage ios raccourcis shortcut envoyer photo mail pièce jointe jeton"),
     },
   ],

@@ -6,7 +6,7 @@ import { equivalence, workTime, type FunData } from "../lib/fun.ts";
 
 /**
  * Équivalences amusantes : un montant écrit dans l'unité du thème affiché (litres de bière, kilos de bonbons…)
- * et en temps de travail. Rien si le membre les a coupées (Réglages → Apparence) ; pas d'unité de thème quand
+ * et en temps de travail. Rien si le membre les a coupées (Réglages → Langue et apparence) ; pas d'unité de thème quand
  * l'appareil n'affiche aucun thème.
  */
 export function useFun() {

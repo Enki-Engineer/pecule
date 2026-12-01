@@ -6,7 +6,7 @@ import { AI_PROVIDER_INFO, AI_PROVIDER_SPEC, cleanContext, normalizeAiUrl, resol
 
 /*
  * Configuration de l'IA : fournisseur choisi et, par fournisseur, adresse, modèle et clé d'accès (et, pour Ollama, sa fenêtre de contexte).
- * Réglée depuis Réglages → Comptes et connexions (bloc « Intelligence artificielle ») et gardée dans `app_kv` (clé `ai:config`), les clés chiffrées.
+ * Réglée depuis Réglages → Intelligence artificielle (bloc « Intelligence artificielle ») et gardée dans `app_kv` (clé `ai:config`), les clés chiffrées.
  * Les variables d'environnement (AI_FOUNDRY_RESOURCE, AI_FOUNDRY_API_KEY, AI_MODEL) restent les valeurs
  * de départ de Foundry : tant que rien n'est enregistré, rien ne change.
  *

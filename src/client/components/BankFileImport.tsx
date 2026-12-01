@@ -33,7 +33,7 @@ const button = "press inline-flex items-center gap-2 rounded-xl bg-accent px-4 p
 const select = "card px-3 py-2 text-sm";
 
 /**
- * Réglages → Comptes et connexions → Fichiers de la banque : pour qui ne relie aucun prestataire, ou pour
+ * Réglages → Comptes et banques → Fichiers de la banque : pour qui ne relie aucun prestataire, ou pour
  * reprendre un historique. Le fichier (OFX, QIF, CSV) est lu par le serveur ; on voit d'abord ce qui serait ajouté.
  */
 export function BankFileImport() {

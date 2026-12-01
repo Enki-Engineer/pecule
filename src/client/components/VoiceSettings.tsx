@@ -34,7 +34,7 @@ export function VoiceSettings() {
         <h2 className="mb-2 px-1 text-[15px] font-semibold text-ink">{t("Mode vocal")}</h2>
         <Card className="px-4 py-3 text-sm text-muted">
           {status.data.off ? t("Le mode vocal est coupé : aucun service n'écoute ni ne parle.") : t("Le mode vocal n'est pas réglé : il lui faut un service qui écoute et qui parle, à côté du fournisseur d'IA.")}{" "}
-          <Link to="/reglages/connexions?c=voix" className="font-medium text-accent">
+          <Link to="/reglages/ia?c=voix" className="font-medium text-accent">
             {t("Régler la voix")}
           </Link>
         </Card>

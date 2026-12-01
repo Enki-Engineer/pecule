@@ -111,7 +111,7 @@ movimiento, clasificar un lote, analizar un mes, comparar un contrato, actualiza
 herramientas, en solo lectura o con acciones: lee y actúa sobre tu Pécule, con los permisos que le das.
 
 Pécule reconoce a Claude, ChatGPT, Mistral Le Chat y Perplexity, además de cualquier asistente de tu ordenador
-(Claude Code, Codex, Cursor, Gemini CLI…). Se conectan con tu llave de acceso; Ajustes → Cuentas y conexiones →
+(Claude Code, Codex, Cursor, Gemini CLI…). Se conectan con tu llave de acceso; Ajustes → Accesos externos →
 «Aplicaciones conectadas» indica la dirección.
 
 ## Tus datos te pertenecen

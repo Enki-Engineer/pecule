@@ -7,7 +7,7 @@ import { NewPassword } from "./AccessForms.tsx";
 import { t } from "../../lib/i18n.ts";
 
 /*
- * Réglages → Compte et sécurité : le mot de passe du membre connecté (en choisir un, le changer, le retirer), et le
+ * Réglages → Mon accès : le mot de passe du membre connecté (en choisir un, le changer, le retirer), et le
  * réglage de l'administrateur qui exige la clé d'accès de tous. La clé d'accès reste proposée d'abord ; le mot de
  * passe sert là où elle ne peut pas se créer, ou si le membre le préfère.
  */

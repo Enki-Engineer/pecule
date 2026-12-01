@@ -340,7 +340,7 @@ async function bootstrap(opts: { restored?: boolean } = {}): Promise<{ applied: 
     if (isProd || process.env.ENABLE_SYNC === "1") scheduleSync();
     // Une fois par jour : une version plus récente est-elle publiée ? (UPDATE_CHECK=0 pour ne jamais le demander.)
     if (isProd) scheduleUpdateCheck(() => boot.ready);
-    // Sauvegardes automatiques, si l'administrateur les a demandées (Réglages → Compte et sécurité).
+    // Sauvegardes automatiques, si l'administrateur les a demandées (Réglages → Sauvegardes).
     scheduleAutoBackup(() => boot.ready);
     return { applied };
   } catch (e) {

@@ -163,7 +163,7 @@ export async function agenda(userId: number, from: string, to: string, opts: { i
       kind: "echeance",
       domain: "banque",
       source: "contrat",
-      notes: tr("Réglages → Comptes et connexions → Enable Banking, « Renouveler »."),
+      notes: tr("Réglages → Comptes et banques → Enable Banking, « Renouveler »."),
       link: "/reglages/connexions?c=banque",
     });
   }

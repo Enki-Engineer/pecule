@@ -874,8 +874,8 @@ export function AssistantChat({
         <div className="card p-4 text-sm">
           <p className="font-medium">{t("L'assistant n'est pas branché")}</p>
           <p className="mt-1 text-muted">{t("Pécule fonctionne sans IA : seules la lecture automatique des factures et des documents et les réponses à tes questions en dépendent. Pour les activer, ajoute la clé de ton fournisseur d'IA.")}</p>
-          <Link to="/reglages/connexions?c=ia" className="mt-2 inline-block font-medium text-accent">
-            {t("Réglages → Comptes et connexions")}
+          <Link to="/reglages/ia?c=ia" className="mt-2 inline-block font-medium text-accent">
+            {t("Réglages → Intelligence artificielle")}
           </Link>
         </div>
       )}
@@ -1024,7 +1024,7 @@ export function AssistantChat({
           </button>
         ) : voiceToSet && !text.trim() && !files.length && !busy ? (
           <Link
-            to="/reglages/connexions?c=voix"
+            to="/reglages/ia?c=voix"
             className="press grid size-10 shrink-0 place-items-center rounded-full bg-line/60 text-muted"
             aria-label={t("Régler le mode vocal")}
             title={t("Régler le mode vocal")}

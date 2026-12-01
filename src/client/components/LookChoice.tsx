@@ -7,7 +7,7 @@ import { t } from "../../lib/i18n.ts";
 
 /*
  * L'allure de Pécule sur cet appareil : le style, clair ou sombre, la couleur, la densité (ordinateur), les thèmes
- * de l'année. Les mêmes commandes servent à Réglages → Apparence et à l'étape « À ton goût » de la présentation de
+ * de l'année. Les mêmes commandes servent à Réglages → Langue et apparence et à l'étape « À ton goût » de la présentation de
  * bienvenue : ce qu'on choisit à l'une se retrouve à l'autre, et s'applique aussitôt à l'écran qu'on a sous les yeux.
  * Un style peut imposer le sombre, ou laisser de côté les thèmes de l'année (src/lib/styles.ts) : la commande
  * concernée le dit, et garde le choix du membre pour le jour où il change de style.

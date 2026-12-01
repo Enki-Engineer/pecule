@@ -87,7 +87,7 @@ function Recovery({ identity, onStored }: { identity: string; onStored: () => vo
 }
 
 /**
- * Réglages → Compte et sécurité (administrateur seulement) : la copie des sauvegardes hors du serveur. D'abord la clé
+ * Réglages → Sauvegardes (administrateur seulement) : la copie des sauvegardes hors du serveur. D'abord la clé
  * de chiffrement — Pécule n'en garde que la moitié qui chiffre —, puis le stockage (compatible S3 ou WebDAV), essayé
  * avant d'être enregistré, et ce qu'on y garde.
  */

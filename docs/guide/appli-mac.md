@@ -85,13 +85,13 @@ utiliser, avec sa session verrouillée. Le mot de passe se choisit aussi plus ta
 sécurité.
 
 **Plusieurs membres** partagent la même appli, sur le même compte du Mac : l'administrateur les ajoute dans
-Réglages → Compte et sécurité, et « Choisir son mot de passe », sur la ligne d'un membre, lui fait choisir le sien
+Réglages → Membres, et « Choisir son mot de passe », sur la ligne d'un membre, lui fait choisir le sien
 dans la fenêtre. Chacun se connecte ensuite avec son prénom et son mot de passe, après « Se déconnecter ».
 
 Fermer la fenêtre ne quitte pas l'appli : elle reste dans le Dock et continue de synchroniser. « Quitter Pécule »
 (⌘Q) arrête tout, base comprise. **Pécule ne synchronise que lorsqu'il est ouvert.**
 
-**La taille de l'affichage** se règle dans Réglages → Apparence (de 75 % à 125 %), ou par le menu Présentation
+**La taille de l'affichage** se règle dans Réglages → Langue et apparence (de 75 % à 125 %), ou par le menu Présentation
 (⌘+, ⌘−, ⌘0 pour la taille réelle) : l'appli la retient d'une ouverture à l'autre. **L'icône du Dock** se choisit au
 même endroit, « Icône dans le Dock » : elle change aussitôt et reste tant que Pécule est ouvert ; une fois l'appli
 quittée, le Dock montre de nouveau le coffre d'origine (macOS ne laisse pas une appli changer son icône au repos).
@@ -135,7 +135,7 @@ Vos données ne sont que sur ce Mac. Trois protections, de la plus simple à la 
 - **Time Machine**, ou toute sauvegarde du Mac, qui emporte `~/Library/Application Support/Pecule` — réglages
   compris (ils portent le secret qui chiffre les clés gardées en base : sans eux, une copie de la base ne suffit
   pas). À copier de préférence quand l'appli est quittée.
-- **Les sauvegardes de Pécule** : Réglages → Compte et sécurité → Sauvegardes. Une archive complète se télécharge
+- **Les sauvegardes de Pécule** : Réglages → Sauvegardes. Une archive complète se télécharge
   à la demande, et Pécule peut en écrire une de lui-même, chaque jour ou chaque semaine, quand il est ouvert, dans
   `~/Library/Application Support/Pecule/sauvegardes`.
 - **La copie hors de l'ordinateur** : chaque sauvegarde automatique part, chiffrée, sur un stockage à vous. C'est
@@ -163,7 +163,7 @@ signature, se remplace et se rouvre ; avant de modifier la base, Pécule en gard
 
 Rien ne sort de la machine : Pécule n'écoute que sur `127.0.0.1`, et sa base n'a aucun port. Un assistant installé
 sur le même Mac (Claude Code, Cursor…) peut se brancher au serveur MCP de Pécule, à l'adresse que donne Réglages →
-Comptes et connexions, tant que l'appli est ouverte — l'accord se donne dans le navigateur, où l'on se connecte par
+Accès extérieurs, tant que l'appli est ouverte — l'accord se donne dans le navigateur, où l'on se connecte par
 son mot de passe : il en faut donc un. Un assistant en ligne, lui, ne peut pas joindre un Pécule qui ne sort pas
 du Mac.
 
@@ -176,7 +176,7 @@ du Mac.
 - **Après une sauvegarde restaurée, la banque, l'IA ou les cryptos ne se lisent plus** : c'est attendu. Les clés
   enregistrées dans Pécule sont chiffrées par un secret propre à chaque installation ; une sauvegarde les emporte
   fermées, et seule l'installation d'origine les ouvre. Pécule dit lesquelles redonner sous « À reconnecter », à
-  l'ouverture et dans Réglages → Comptes et connexions : Enable Banking, le fournisseur d'IA, chaque compte crypto
+  l'ouverture et dans Réglages → Comptes et banques : Enable Banking, le fournisseur d'IA, chaque compte crypto
   (le retirer, puis l'ajouter de nouveau). Les accords donnés aux banques, eux, sont dans la sauvegarde : inutile
   de les redonner. Si le Pécule d'origine reste en service,
   les deux lisent les mêmes accords, et se partagent le nombre de lectures que la banque admet par jour.

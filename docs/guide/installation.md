@@ -236,7 +236,7 @@ Réglages d'un hébergeur relié à GitHub : branche **`stable`**, gestionnaire 
 Ouvrez le **lien du premier démarrage** : l'écran « Bienvenue dans Pécule » propose la langue, puis ne demande que
 votre prénom. Vous devenez l'administrateur du foyer, et vous êtes aussitôt connecté. L'écran suivant propose de
 protéger votre accès : une clé d'accès ou, là où elle ne peut pas servir, un mot de passe (douze caractères au
-moins). Ce choix peut attendre — rien ne vous barre l'entrée — et se fait ensuite dans Réglages → Compte et sécurité.
+moins). Ce choix peut attendre — rien ne vous barre l'entrée — et se fait ensuite dans Réglages → Mon accès.
 
 Le lien porte le code d'installation, qui ne sert qu'une fois. Vous avez ouvert l'adresse sans lui ? L'écran demande
 ce code et affiche la commande qui redonne le lien :
@@ -266,13 +266,13 @@ Tant que le foyer n'a aucun compte, le tableau de bord affiche aussi « Bien dé
   si votre navigateur en indique d'autres, « Bien démarrer » propose de les adopter — puis les écrans utiles. Un
   compte peut être tenu dans une autre devise que celle du foyer : ses montants sont convertis au cours de référence
   de la Banque centrale européenne et gardent leur valeur d'origine ;
-- **brancher l'assistant** (Réglages → Comptes et connexions → Intelligence artificielle), facultatif : Claude
+- **brancher l'assistant** (Réglages → Intelligence artificielle), facultatif : Claude
   (Microsoft Foundry, API d'Anthropic, passerelle compatible), OpenAI, OpenRouter, Mistral, Google Gemini, des
   modèles ouverts servis par Ollama, ou tout service compatible OpenAI — voir
   [Le fournisseur d'IA](#le-fournisseur-dia) ;
 - **importer vos documents** (Documents → Coffre, zone de dépôt) : voir [`importer-des-documents.md`](importer-des-documents.md).
 
-Les autres membres du foyer s'ajoutent dans Réglages → Compte et sécurité : chacun reçoit un lien d'inscription,
+Les autres membres du foyer s'ajoutent dans Réglages → Membres : chacun reçoit un lien d'inscription,
 crée sa propre clé d'accès (ou choisit son mot de passe), et voit la présentation à sa première connexion. Un mot de
 passe oublié se remplace par un nouveau lien d'inscription, que l'administrateur donne dans les réglages — ou, pour
 l'administrateur lui-même, le serveur : `node scripts/lien.mjs --membre <prénom>` (avec Docker :
@@ -298,11 +298,11 @@ Pour tout retirer après un `down -v` : `docker rmi ghcr.io/enki-engineer/pecule
 
 ## Sauvegarder, restaurer, mettre à jour
 
-- **Sauvegarde** : Réglages → Compte et sécurité → Sauvegarde complète télécharge une archive de toute la base et de
+- **Sauvegarde** : Réglages → Sauvegardes → Sauvegarde complète télécharge une archive de toute la base et de
   tous les fichiers (réservée à l'administrateur). Les secrets de l'installation n'y figurent pas : gardez à part le
   fichier `.env`, ou avec Docker les réglages gardés (voir « Où sont les données ») — sans `SECRET_KEY`, les clés
   enregistrées dans l'appli (banque, IA) sont illisibles.
-- **Sauvegardes automatiques** : éteintes au départ. Dans Réglages → Compte et sécurité, l'administrateur peut demander
+- **Sauvegardes automatiques** : éteintes au départ. Dans Réglages → Sauvegardes, l'administrateur peut demander
   au serveur d'écrire une sauvegarde complète chaque nuit (ou chaque semaine) dans son dossier de sauvegardes (voir
   « Où le serveur garde ses sauvegardes », plus bas : il n'y a rien à régler), relue en entier, les plus récentes
   seules étant gardées. Elles sont sur le même serveur que la base : elles protègent d'une erreur, pas de la perte du
@@ -350,7 +350,7 @@ dossier fixe par `BACKUP_DIR`.
 
 Ce qu'il faut savoir :
 
-- **Le dossier utilisé est toujours affiché** : Réglages → Compte et sécurité → Sauvegardes automatiques
+- **Le dossier utilisé est toujours affiché** : Réglages → Sauvegardes → Sauvegardes automatiques
   (« Dossier du serveur »), `doctor`, et la première ligne `[sauvegardes]` du journal du serveur.
 - **Le sous-dossier porte l'adresse de l'appli** (`APP_URL`, avec son port s'il y en a un : `localhost-3000`). Deux
   installations hébergées sur le même compte ne mélangent pas leurs archives. Si l'adresse change, le dossier change
@@ -380,7 +380,7 @@ Ce qu'il faut savoir :
 | La clé d'accès ne se crée pas | L'écran dit pourquoi. La page n'est pas ouverte à l'adresse d'`APP_URL` (`127.0.0.1` au lieu de `localhost`, une adresse IP) : il donne le lien de la bonne. L'adresse est une IP, ou en http hors de `localhost` : il propose un mot de passe. « Le navigateur ne fait pas confiance au certificat » : un certificat autosigné ne convient pas, il faut celui d'un nom de domaine. Voir [Quelle adresse choisir](#quelle-adresse-choisir). |
 | La page ne s'ouvre pas depuis une autre machine de la maison | Avec Docker, `PECULE_BIND=0.0.0.0` manque dans `.env` ; sinon, le pare-feu de la machine ferme le port. |
 | « Ouvre Pécule à son adresse » | La page est ouverte à une autre adresse que celle d'`APP_URL` : on ne se connecte qu'à celle-ci. |
-| Mot de passe oublié, ou appareil perdu avec sa seule clé d'accès | L'administrateur donne un lien d'inscription dans Réglages → Compte et sécurité. S'il s'agit de lui : `lien --membre <prénom>`, sur le serveur. |
+| Mot de passe oublié, ou appareil perdu avec sa seule clé d'accès | L'administrateur donne un lien d'inscription dans Réglages → Membres. S'il s'agit de lui : `lien --membre <prénom>`, sur le serveur. |
 | « Code d'installation incorrect » | Le lien a déjà servi, ou vient d'une autre installation : `lien` redonne le bon. |
 | Le prénom est donné, mais la session s'est perdue avant le choix d'une clé d'accès ou d'un mot de passe | `lien` redonne le lien d'inscription du premier membre. |
 | MariaDB affiche `io_uring_queue_init() failed` ou « Aborted connection » au démarrage | Sans effet : seul `GET /api/health` fait foi. |
@@ -392,7 +392,7 @@ Ce qu'il faut savoir :
 ## Le fournisseur d'IA
 
 L'assistant et la lecture des documents passent par le fournisseur que l'administrateur du foyer choisit dans
-Réglages → Comptes et connexions → Intelligence artificielle. Rien à écrire dans `.env` : l'adresse, le modèle et la
+Réglages → Intelligence artificielle. Rien à écrire dans `.env` : l'adresse, le modèle et la
 clé se saisissent à l'écran, la clé est gardée chiffrée, et un fournisseur est essayé avant d'être choisi.
 
 | Fournisseur | Ce qu'il demande |
@@ -494,7 +494,7 @@ Relevé avec Pécule 1.69.0 le 30 novembre 2026, sur un ordinateur portable de 2
 - **Les lectures sont rapides.** Une facture, un document à ranger, des opérations à classer prennent de 3 à
   20 secondes : Pécule coupe la réflexion du modèle pour ces lectures.
 - **Rien n'est facturé.** Les appels d'un modèle servi sur la machine ou le réseau local sont comptés pour zéro dans
-  Réglages → Coût de l'IA, et n'entament pas le plafond du mois. Pécule le reconnaît à son adresse — en http, ou
+  Réglages → Intelligence artificielle → Coût de l'IA, et n'entament pas le plafond du mois. Pécule le reconnaît à son adresse — en http, ou
   sous un nom du réseau local —, et c'est vous qui avez le dernier mot, par « Modifier » dans les tarifs : un relais
   installé chez vous vers un service payant (LiteLLM…) est compté pour zéro tant que vous n'avez pas saisi son
   tarif ; un serveur de la maison joint en https par un nom public (un réseau privé virtuel, un domaine à vous) est
@@ -514,7 +514,7 @@ vLLM n'a pas été essayé pour de vrai : ce qui le concerne vient de sa documen
 ### La voix
 
 Le mode vocal de l'assistant (lui parler, l'écouter répondre) tient à deux services à part du fournisseur d'IA : l'un
-écoute, l'autre parle. Un même service vocal fait les deux, et se règle dans Réglages → Comptes et connexions →
+écoute, l'autre parle. Un même service vocal fait les deux, et se règle dans Réglages → Intelligence artificielle →
 Voix. Rien à écrire dans `.env`.
 
 | Service vocal | Ce qu'il demande |

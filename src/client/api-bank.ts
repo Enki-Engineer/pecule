@@ -3,7 +3,7 @@ import { api } from "./api.ts";
 import { consentsWith, type BankGuideInput, type BankScope } from "../lib/onboarding.ts";
 
 /*
- * Enable Banking vu de l'écran : l'état lu par Réglages → Comptes et connexions et par le guide « Relier ta banque »
+ * Enable Banking vu de l'écran : l'état lu par Réglages → Comptes et banques et par le guide « Relier ta banque »
  * (components/BankGuide.tsx), qui s'affiche aussi dans la présentation de bienvenue. Une seule lecture, partagée.
  */
 

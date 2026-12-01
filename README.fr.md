@@ -112,7 +112,7 @@ opération, classer un lot, analyser un mois, comparer un contrat, mettre à jou
 en lecture seule ou avec les actions : il lit et agit sur ton Pécule, avec les droits que tu lui donnes.
 
 Pécule reconnaît Claude, ChatGPT, Mistral Le Chat et Perplexity, ainsi que tout assistant de ton ordinateur
-(Claude Code, Codex, Cursor, Gemini CLI…). Ils s'y connectent par ta clé d'accès ; Réglages → Comptes et connexions →
+(Claude Code, Codex, Cursor, Gemini CLI…). Ils s'y connectent par ta clé d'accès ; Réglages → Accès extérieurs →
 « Applications connectées » donne l'adresse.
 
 ## Tes données t'appartiennent

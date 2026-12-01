@@ -7,13 +7,34 @@ export const personnaliser: ManualTheme = {
   hint: tk("Langue, apparence, tableau de bord, notifications"),
   articles: [
     {
+      id: "reglages",
+      title: tk("Trouver un réglage"),
+      summary: tk("Les réglages sont rangés d'après qui ils concernent : toi, le foyer, ce qui relie Pécule au reste, et Pécule lui-même."),
+      body: [
+        tk("Le menu de [[Réglages]] a quatre familles."),
+        {
+          list: [
+            tk("**[[Moi]]** — ce qui ne change que pour toi, ou pour l'appareil que tu utilises : [[Mon accès]] (clés d'accès, mot de passe, autres appareils), [[Langue et apparence]], [[Notifications]], [[Assistant]] (la voix qui te répond, ce qu'il retient de toi) et [[Cet appareil]]."),
+            tk("**[[Le foyer]]** — ce qui vaut pour tout le monde, et que l'administrateur règle : [[Membres]], [[Foyer]] (pays, devise, écrans affichés) et [[Classement]]."),
+            tk("**[[Connexions]]** — ce qui relie Pécule au reste : [[Comptes et banques]], [[Intelligence artificielle]] (fournisseur, service vocal, dépense) et [[Accès extérieurs]] (applications reliées, raccourci, calendrier, jetons)."),
+            tk("**Pécule** — l'installation elle-même : [[Mises à jour]] et [[Sauvegardes]], que seul l'administrateur voit, et [[Suivi technique]]."),
+          ],
+        },
+        tk("[[Mode démo]] et [[Se déconnecter]] ne sont pas des réglages : ils sont au pied du menu."),
+        { tip: tk("La recherche (⌘K sur ordinateur, la loupe sur téléphone) mène à chaque écran de réglages par ses mots : « mot de passe », « devise », « sauvegarde ».") },
+        { note: tk("Une ancienne adresse — un lien gardé, une notification déjà reçue — mène toujours au bon écran.") },
+      ],
+      links: [{ to: "/reglages", label: ["Réglages"] }],
+      words: tk("où est le réglage menu des réglages paramètres préférences options familles compte et sécurité comptes et connexions apparence"),
+    },
+    {
       id: "langue",
       title: tk("Changer de langue"),
       summary: tk("Français, anglais, allemand, italien ou espagnol : la langue te suit sur tous tes appareils."),
       body: [
         {
           steps: [
-            tk("Ouvre [[Réglages]] → [[Apparence]]."),
+            tk("Ouvre [[Réglages]] → [[Langue et apparence]]."),
             tk("Sous [[Langue]], touche la langue voulue."),
             tk("L'appli se recharge dans cette langue."),
           ],
@@ -21,7 +42,7 @@ export const personnaliser: ManualTheme = {
         tk("La langue t'est propre : chaque membre choisit la sienne. Elle vaut pour les écrans, les réponses de l'assistant, le mode vocal et les notifications. Les montants et les dates prennent le format habituel de la langue."),
         { tip: tk("Tu peux le demander à l'assistant : « mets Pécule en anglais ».") },
       ],
-      links: [{ to: "/reglages/apparence#langue", label: ["Réglages", "Apparence"] }],
+      links: [{ to: "/reglages/apparence#langue", label: ["Réglages", "Langue et apparence"] }],
       words: tk("english deutsch italiano español traduction traduire anglais allemand italien espagnol français language"),
     },
     {
@@ -29,7 +50,7 @@ export const personnaliser: ManualTheme = {
       title: tk("Clair, sombre, couleur et densité"),
       summary: tk("L'allure de l'appli sur cet appareil."),
       body: [
-        tk("Tout se règle dans [[Réglages]] → [[Apparence]], et vaut pour l'appareil que tu utilises."),
+        tk("Tout se règle dans [[Réglages]] → [[Langue et apparence]], et vaut pour l'appareil que tu utilises."),
         {
           list: [
             tk("[[Auto]], [[Clair]] ou [[Sombre]] : « Auto » suit le réglage de l'appareil."),
@@ -41,7 +62,7 @@ export const personnaliser: ManualTheme = {
         tk("La présentation de bienvenue propose ces choix dès la première connexion, à son étape [[À ton goût]] : style, clair ou sombre, couleur, densité sur ordinateur, thèmes de l'année."),
         { tip: tk("L'assistant peut le faire pour toi : « passe en sombre », « mets la couleur océan », « affichage compact ».") },
       ],
-      links: [{ to: "/reglages/apparence#apparence", label: ["Réglages", "Apparence"] }],
+      links: [{ to: "/reglages/apparence#apparence", label: ["Réglages", "Langue et apparence"] }],
       words: tk("thème sombre mode nuit dark mode clair couleur accent compact dense taille affichage design"),
     },
     {
@@ -49,7 +70,7 @@ export const personnaliser: ManualTheme = {
       title: tk("Le style : Papier ou Néon"),
       summary: tk("L'allure d'ensemble de l'appli, et la place de son menu."),
       body: [
-        tk("Le style donne à Pécule son allure d'ensemble — son fond, ses formes, ses chiffres — et décide de la place du menu sur ordinateur. Il se choisit dans [[Réglages]] → [[Apparence]], à [[Style]], et vaut pour l'appareil que tu utilises."),
+        tk("Le style donne à Pécule son allure d'ensemble — son fond, ses formes, ses chiffres — et décide de la place du menu sur ordinateur. Il se choisit dans [[Réglages]] → [[Langue et apparence]], à [[Style]], et vaut pour l'appareil que tu utilises."),
         {
           list: [
             tk("[[Papier]], le style d'origine : clair ou sombre à ton choix, le menu en colonne à gauche."),
@@ -59,7 +80,7 @@ export const personnaliser: ManualTheme = {
         tk("Avec [[Néon]], l'appli est toujours sombre et les thèmes de l'année ne s'appliquent pas ; tes réglages sont gardés et reprennent quand tu reviens à [[Papier]]. La couleur que tu as choisie, elle, vaut dans les deux styles."),
         { tip: tk("L'assistant peut le faire pour toi : « passe en style néon ».") },
       ],
-      links: [{ to: "/reglages/apparence#apparence", label: ["Réglages", "Apparence"] }],
+      links: [{ to: "/reglages/apparence#apparence", label: ["Réglages", "Langue et apparence"] }],
       words: tk("style allure thème futuriste neon néon dock menu en bas disposition papier look design"),
     },
     {
@@ -77,7 +98,7 @@ export const personnaliser: ManualTheme = {
         },
         tk("Pendant un thème, il remplace la couleur que tu as choisie."),
       ],
-      links: [{ to: "/reglages/apparence", label: ["Réglages", "Apparence"] }],
+      links: [{ to: "/reglages/apparence", label: ["Réglages", "Langue et apparence"] }],
       words: tk("noël halloween pâques saison fête décor anniversaire thème saisonnier désactiver les décorations"),
     },
     {
@@ -87,10 +108,10 @@ export const personnaliser: ManualTheme = {
       body: [
         tk("Les équivalences donnent une autre lecture d'un montant : toute l'année, en temps de travail d'après tes bulletins de paie ; pendant un thème, dans l'unité du moment. Elles apparaissent dans la fiche d'une opération et, sur le tableau de bord, dans le bloc [[Le chiffre du moment]]."),
         tk("Aucun montant ne change : c'est seulement une autre façon de le dire."),
-        tk("Pour les couper ou les remettre : [[Réglages]] → [[Apparence]], case [[Équivalences amusantes]]. Le réglage t'est propre et vaut sur tous tes appareils, assistant compris."),
+        tk("Pour les couper ou les remettre : [[Réglages]] → [[Langue et apparence]], case [[Équivalences amusantes]]. Le réglage t'est propre et vaut sur tous tes appareils, assistant compris."),
         { note: tk("Les unités des thèmes ont un prix fixé en euros : dans une autre devise, seule l'équivalence en temps de travail s'affiche.") },
       ],
-      links: [{ to: "/reglages/apparence", label: ["Réglages", "Apparence"] }],
+      links: [{ to: "/reglages/apparence", label: ["Réglages", "Langue et apparence"] }],
       words: tk("fun heures de travail chiffre du moment équivalent ludique désactiver"),
     },
     {
@@ -98,7 +119,7 @@ export const personnaliser: ManualTheme = {
       title: tk("Logo et icône de l'écran d'accueil"),
       summary: tk("Choisir le fond du coffre, et l'icône de l'appli installée."),
       body: [
-        tk("Dans [[Réglages]] → [[Apparence]] :"),
+        tk("Dans [[Réglages]] → [[Langue et apparence]] :"),
         {
           list: [
             tk("[[Logo]] : le fond du coffre affiché dans l'appli et dans l'onglet du navigateur. Pendant un thème, il prend le décor du moment."),
@@ -109,7 +130,7 @@ export const personnaliser: ManualTheme = {
         { warning: tk("L'iPhone garde l'icône du jour où Pécule a été ajouté à l'écran d'accueil. Pour en changer : ouvre Pécule dans Safari, choisis l'icône, supprime l'ancienne de l'écran d'accueil, puis ajoute Pécule de nouveau. Il faudra te reconnecter et réactiver les notifications.") },
         { note: tk("Sur Mac, Safari lit l'icône à l'ouverture de la page : après ton choix, recharge la page, puis Fichier → « Ajouter au Dock ». Une icône déjà dans le Dock garde son dessin : supprime-la d'abord.") },
       ],
-      links: [{ to: "/reglages/apparence", label: ["Réglages", "Apparence"] }],
+      links: [{ to: "/reglages/apparence", label: ["Réglages", "Langue et apparence"] }],
       words: tk("icône app logo coffre fond écran d'accueil dock mac changer l'icône"),
     },
     {
@@ -233,21 +254,22 @@ export const personnaliser: ManualTheme = {
         tk("Dans l'appli pour Mac, Pécule et sa base tournent sur ton ordinateur : rien ne sort de la machine, et il n'y a ni serveur à tenir ni commande à lancer."),
         {
           list: [
-            tk("Ton accès se protège par un mot de passe, à choisir dans [[Réglages]] → [[Compte et sécurité]] ; sans lui, Pécule s'ouvre sur cet ordinateur sans rien demander."),
+            tk("Ton accès se protège par un mot de passe, à choisir dans [[Réglages]] → [[Mon accès]] ; sans lui, Pécule s'ouvre sur cet ordinateur sans rien demander."),
             tk("Mot de passe oublié : ouvre le menu Aide de l'appli, puis « [[Mot de passe oublié…]] »."),
             tk("Fermer la fenêtre ne quitte pas l'appli ; « [[Quitter Pécule]] » arrête tout. Pécule ne synchronise que lorsqu'il est ouvert."),
             tk("Une mise à jour s'installe par [[Mettre à jour]], dans [[Réglages]] → [[Mises à jour]], ou par le menu Pécule, « [[Rechercher une mise à jour…]] » : l'appli la télécharge, vérifie sa signature et se rouvre."),
             tk("Quand tu relies ta banque, l'accord se donne dans une fenêtre à part, qui se referme d'elle-même."),
-            tk("Pour voir tout Pécule en plus petit ou en plus grand : [[Réglages]] → [[Apparence]], [[Taille de l'affichage]], ou le menu Présentation de l'appli (⌘+ et ⌘−). L'appli retient ton choix d'une ouverture à l'autre."),
+            tk("Pour voir tout Pécule en plus petit ou en plus grand : [[Réglages]] → [[Langue et apparence]], [[Taille de l'affichage]], ou le menu Présentation de l'appli (⌘+ et ⌘−). L'appli retient ton choix d'une ouverture à l'autre."),
           ],
         },
-        { warning: tk("Tes données ne sont que sur ce Mac : active les sauvegardes dans [[Réglages]] → [[Compte et sécurité]], et la copie hors de l'ordinateur si tu le peux — c'est la seule qui protège de la perte du Mac.") },
+        { warning: tk("Tes données ne sont que sur ce Mac : active les sauvegardes dans [[Réglages]] → [[Sauvegardes]], et la copie hors de l'ordinateur si tu le peux — c'est la seule qui protège de la perte du Mac.") },
         tk("Les notifications s'activent dans [[Réglages]] → [[Notifications]], [[Activer sur cet ordinateur]] : le Mac demande une fois son accord, puis les alertes arrivent par son centre de notifications, avec les mêmes choix que sur un téléphone. Elles arrivent tant que Pécule est ouvert, fenêtre fermée comprise ; une fois l'appli quittée, plus rien n'arrive. La question du Mac ne reste que quelques secondes, en haut à droite de l'écran, et vaut un refus si elle reste sans réponse : les notifications se rétablissent alors dans les réglages du Mac, à la rubrique Notifications, et l'écran de Pécule termine l'activation de lui-même."),
         { note: tk("Sur un Pécule en ligne, la fenêtre de l'appli ne sait pas présenter une clé d'accès, mais ton navigateur si. Sur l'écran de connexion, [[Se connecter avec le navigateur]] l'ouvre sur ton Pécule : tu t'y connectes comme d'habitude, tu vérifies que le code affiché est celui que montre l'appli, puis [[Ouvrir l'appli]] te ramène dans l'appli, connecté. Un mot de passe, si tu en as choisi un, marche aussi.") },
         { note: tk("L'appli pour Mac ne s'ouvre pas depuis un téléphone : pour cela, il faut un Pécule installé sur un serveur. Une sauvegarde complète se restaure de l'un à l'autre.") },
       ],
       links: [
-        { to: "/reglages/compte", label: ["Réglages", "Compte et sécurité"] },
+        { to: "/reglages/acces", label: ["Réglages", "Mon accès"] },
+        { to: "/reglages/sauvegardes", label: ["Réglages", "Sauvegardes"] },
         { to: "/reglages/appareil#lieu", label: ["Réglages", "Cet appareil"] },
       ],
       words: tk("mac macos bureau desktop ordinateur appli de bureau application dock quitter fenêtre mise à jour de l'appli zoom zoomer dézoomer taille de l'affichage plus petit plus grand notifications alertes centre de notifications changer de pécule réinitialiser remise à zéro effacer supprimer corbeille passer en ligne clé d'accès passkey se connecter avec le navigateur"),

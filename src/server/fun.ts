@@ -16,7 +16,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const key = (userId: number) => `fun:${Number(userId)}`;
 
-/** Activées par défaut ; le membre les coupe dans Réglages → Apparence (valable sur tous ses appareils). */
+/** Activées par défaut ; le membre les coupe dans Réglages → Langue et apparence (valable sur tous ses appareils). */
 export async function funEnabled(userId: number): Promise<boolean> {
   const row = await one<{ value: string }>("SELECT value FROM app_kv WHERE `key` = ?", [key(userId)]);
   return row?.value !== "off";
@@ -26,7 +26,7 @@ export async function setFunEnabled(userId: number, enabled: boolean) {
   await exec("INSERT INTO app_kv (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [key(userId), enabled ? "on" : "off"]);
 }
 
-/** Anniversaires du foyer (Réglages → Apparence) : une liste partagée par les membres, gardée dans app_kv. */
+/** Anniversaires du foyer (Réglages → Langue et apparence) : une liste partagée par les membres, gardée dans app_kv. */
 export async function listBirthdays(): Promise<Birthday[]> {
   const row = await one<{ value: string }>("SELECT value FROM app_kv WHERE `key` = 'birthdays'");
   if (!row) return [];

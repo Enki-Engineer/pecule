@@ -35,8 +35,8 @@ se crée qu'en **https sur un nom de domaine** ou sur `http://localhost` ; aille
 - Un réglage à ajouter (`.env.example` les décrit) : une ligne `CLÉ=valeur` ajoutée à `.env`, sans afficher le
   fichier, puis un redémarrage.
 - L'appli parle la langue de la personne, choisie sur le premier écran ; les écrans sont nommés ici en français. En
-  anglais : « Bienvenue dans Pécule » = *Welcome to Pécule*, Réglages = *Settings*, Compte et sécurité = *Account and
-  security*, Comptes et connexions = *Accounts and connections*, Mises à jour = *Updates*, Suivi technique = *Technical monitoring*.
+  anglais : « Bienvenue dans Pécule » = *Welcome to Pécule*, Réglages = *Settings*, Mon accès = *My access*, Membres = *Members*,
+  Comptes et banques = *Accounts and banks*, Intelligence artificielle = *Artificial intelligence*, Accès extérieurs = *External access*, Sauvegardes = *Backups*, Mises à jour = *Updates*, Suivi technique = *Technical monitoring*.
 
 ## 1. Choisir le chemin
 
@@ -147,12 +147,12 @@ Tout le reste se règle à l'écran, par la personne ou avec elle. Rien n'est ob
 
 - **Découvrir sans rien saisir** : Réglages → Mode démo ouvre Pécule sur une famille fictive ; on en sort en se
   reconnectant.
-- **Banques** : Réglages → Comptes et connexions. Enable Banking (lecture seule, gratuit pour un usage personnel)
+- **Banques** : Réglages → Comptes et banques. Enable Banking (lecture seule, gratuit pour un usage personnel)
   demande un compte à son nom et son accord auprès de sa banque : le bloc « Enable Banking » la guide pas à pas,
   comme la présentation de bienvenue (détail : `docs/connecteurs/enable-banking.md`). Sinon : un fichier de la banque
   (OFX, QIF, CSV), ou un compte tenu à la main.
-- **IA** (assistant, documents) : même écran, bloc « Intelligence artificielle » — Claude, OpenAI, Mistral, Ollama…
-- **Ton accès à Pécule** : son serveur MCP est à `<adresse>/api/mcp` (Réglages → Comptes et connexions →
+- **IA** (assistant, documents) : Réglages → Intelligence artificielle — Claude, OpenAI, Mistral, Ollama…
+- **Ton accès à Pécule** : son serveur MCP est à `<adresse>/api/mcp` (Réglages → Accès extérieurs →
   Applications connectées donne l'adresse). Ajoute-le comme serveur MCP distant (`claude mcp add --transport http
   pecule <adresse>/api/mcp`, `codex mcp add pecule --url <adresse>/api/mcp`…) : la personne s'identifie par sa clé
   d'accès et choisit lecture seule ou lecture et actions. Un client qui ne sait pas faire cette connexion (OAuth)
@@ -194,5 +194,5 @@ qu'avec l'accord de la personne. Détail : `docs/guide/mise-a-jour.md`.
 
 Dis à la personne, en quelques lignes : l'adresse de Pécule, le lien à ouvrir, le dossier où il est installé (à
 garder), la commande qui le met à jour (section 6), comment le serveur est tenu en marche s'il n'est pas dans Docker,
-qu'une sauvegarde hors du serveur se règle dans Réglages → Compte et sécurité — et, pour un essai sur sa machine, que
+qu'une sauvegarde hors du serveur se règle dans Réglages → Sauvegardes — et, pour un essai sur sa machine, que
 son téléphone ne pourra pas s'y connecter.

@@ -218,7 +218,7 @@ export type Payslips = {
 };
 export const usePayslips = () => useQuery({ placeholderData: keepPreviousData, queryKey: ["payslips", currentScopeKey()], queryFn: () => api<Payslips>("/payslips") });
 
-/** Partage de ses revenus avec le foyer (Réglages → Compte et sécurité). */
+/** Partage de ses revenus avec le foyer (Réglages → Membres). */
 export const useSharing = () => useQuery({ queryKey: ["sharing"], queryFn: () => api<{ income: boolean; several: boolean }>("/sharing") });
 
 /* ---------- Enveloppes et objectifs d'épargne ---------- */

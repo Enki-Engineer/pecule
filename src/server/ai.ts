@@ -18,7 +18,7 @@ import { resolvesPublic } from "./net.ts";
 
 /*
  * L'IA de Pécule : assistant, lecture des factures, des documents et des bulletins. Le fournisseur qui répond
- * (Microsoft Foundry par défaut), son adresse, son modèle et sa clé se règlent dans Réglages → Comptes et connexions
+ * (Microsoft Foundry par défaut), son adresse, son modèle et sa clé se règlent dans Réglages → Intelligence artificielle
  * (`ai-config.ts`). Le reste du code ne voit que `aiClient()` et `aiModel()`, et écrit toutes ses demandes au format
  * de l'API Messages de Claude : un fournisseur qui parle une autre API passe par une traduction (`ai-wires.ts`).
  */

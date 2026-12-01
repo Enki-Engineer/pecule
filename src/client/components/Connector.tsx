@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "../cn.ts";
 
 /*
- * Réglages → Comptes et connexions : un bloc par connecteur (Enable Banking, Finta, CoinStats…), avec son logo, son
+ * Réglages → Comptes et banques : un bloc par connecteur (Enable Banking, Finta, CoinStats…), avec son logo, son
  * nom et son état. Replié, il dit l'essentiel en une ligne ; déplié, il montre ce qu'il alimente puis ses réglages,
  * en parties séparées par un trait (`Part`) — jamais de cadre dans un cadre.
  */

@@ -188,7 +188,7 @@ function ServiceForm({ s }: { s: VoiceSetupStatus }) {
             : s.keySet
               ? t("Clé : celle de la fiche « {nom} » d'« Intelligence artificielle ».", { nom: from })
               : t("Il lui faut une clé : elle se saisit dans la fiche « {nom} » d'« Intelligence artificielle ».", { nom: from })}{" "}
-          <Link to="/reglages/connexions?c=ia" className="font-medium text-accent">
+          <Link to="/reglages/ia?c=ia" className="font-medium text-accent">
             {t("Ouvrir « Intelligence artificielle »")}
           </Link>
         </p>

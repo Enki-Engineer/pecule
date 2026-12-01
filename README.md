@@ -110,7 +110,7 @@ transaction, categorise a batch, analyse a month, compare a contract, update you
 or with actions: it reads and acts on your Pécule, with the rights you grant.
 
 Pécule recognises Claude, ChatGPT, Mistral Le Chat and Perplexity, as well as any assistant on your computer
-(Claude Code, Codex, Cursor, Gemini CLI…). They sign in with your passkey; Settings → Accounts and connections →
+(Claude Code, Codex, Cursor, Gemini CLI…). They sign in with your passkey; Settings → External access →
 "Connected apps" gives the address.
 
 ## Your data stays yours

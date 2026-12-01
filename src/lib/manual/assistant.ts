@@ -175,7 +175,7 @@ export const assistant: ManualTheme = {
         },
         tk("Quand il propose une action, il la dit en une phrase : réponds « confirme » ou « annule ». La question comprise et la réponse restent écrites dans la conversation."),
         tk("La voix et les sons de la conversation se choisissent dans [[Réglages]] → [[Assistant]], section [[Mode vocal]] : [[Écouter]] fait entendre chaque voix. Ces réglages sont propres à l'appareil."),
-        tk("**Qui écoute, qui parle.** Dans le mode vocal, ton fournisseur d'IA réfléchit ; un service vocal, à part, écoute ta question et dit la réponse. L'administrateur du foyer le règle dans [[Réglages]] → [[Comptes et connexions]], bloc [[Voix]]."),
+        tk("**Qui écoute, qui parle.** Dans le mode vocal, ton fournisseur d'IA réfléchit ; un service vocal, à part, écoute ta question et dit la réponse. L'administrateur du foyer le règle dans [[Réglages]] → [[Intelligence artificielle]], bloc [[Voix]]."),
         {
           list: [
             tk("**Microsoft Foundry** : la transcription et les voix Azure de ta ressource. Tant que personne n'a choisi, c'est elle qui écoute et parle si elle est réglée."),
@@ -190,7 +190,7 @@ export const assistant: ManualTheme = {
       ],
       links: [
         { to: "/reglages/assistant#voix", label: ["Réglages", "Assistant"] },
-        { to: "/reglages/connexions?c=voix", label: ["Réglages", "Comptes et connexions"] },
+        { to: "/reglages/ia?c=voix", label: ["Réglages", "Intelligence artificielle"] },
       ],
       words: tk("voix parler micro dictée oral conversation mains libres écouter audio service vocal transcription lecture foundry openrouter mistral voxtral"),
     },
@@ -239,7 +239,7 @@ export const assistant: ManualTheme = {
         tk("La présentation de bienvenue le propose aussi, à qui choisit [[Déposer mes papiers]] : son étape [[Brancher une IA]] montre ce même réglage."),
         {
           steps: [
-            tk("Ouvre [[Réglages]] → [[Comptes et connexions]], bloc [[Intelligence artificielle]]."),
+            tk("Ouvre [[Réglages]] → [[Intelligence artificielle]], bloc [[Fournisseur d'IA]]."),
             tk("Choisis le fournisseur. Pour Claude : Microsoft Foundry, l'API Claude d'Anthropic, ou une passerelle compatible. Sous [[Autres modèles]] : OpenAI, OpenRouter, Mistral, Google Gemini, Ollama, ou tout service compatible OpenAI."),
             tk("Saisis ce qu'il demande : l'adresse ou la ressource s'il y a lieu, la clé d'accès, le modèle. [[Voir les modèles du service]] propose ceux qu'il a, avec ce que chacun sait faire."),
             tk("Touche [[Tester]], puis [[Enregistrer]] et [[Utiliser ce fournisseur]]."),
@@ -269,7 +269,7 @@ export const assistant: ManualTheme = {
         tk("Mistral, Gemini, Ollama et les services compatibles reçoivent un PDF par son texte. Un PDF scanné, sans texte, ne peut donc pas leur être lu : dépose-le en photo, avec un modèle qui lit les images."),
         { note: tk("Ce réglage ne se fait qu'à l'écran : l'assistant ne peut pas le changer. Indisponible en mode démo. Qui écoute et qui parle dans le mode vocal se règle à part : voir [Le mode vocal](/manuel/mode-vocal).") },
       ],
-      links: [{ to: "/reglages/connexions?c=ia", label: ["Réglages", "Comptes et connexions"] }],
+      links: [{ to: "/reglages/ia?c=ia", label: ["Réglages", "Intelligence artificielle"] }],
       words: tk("clé api anthropic claude foundry azure openai gpt openrouter mistral google gemini ollama local lm studio groq fournisseur modèle contexte configurer l'ia activer l'assistant"),
     },
     {
@@ -279,7 +279,7 @@ export const assistant: ManualTheme = {
       body: [
         tk("Pécule peut confier son IA à un modèle ouvert qui tourne chez toi — Qwen, Gemma et les autres — plutôt qu'à un fournisseur en ligne. Rien ne quitte alors ta machine ou ton réseau, et rien n'est facturé à l'appel : dans [[Coût de l'IA]], ses appels sont comptés pour zéro."),
         tk("Avec la fiche Compatible OpenAI, Pécule reconnaît un serveur de chez toi à son adresse : en http, ou sous un nom du réseau local. Joint en https par un nom public, il est pris pour un service en ligne, au tarif estimé : saisis-lui un tarif de zéro dans [[Coût de l'IA]], par [[Modifier]]. Un modèle de la fiche Ollama est compté pour zéro quelle que soit son adresse."),
-        tk("**Deux fiches** le permettent, dans [[Réglages]] → [[Comptes et connexions]], bloc [[Intelligence artificielle]] :"),
+        tk("**Deux fiches** le permettent, dans [[Réglages]] → [[Intelligence artificielle]], bloc [[Fournisseur d'IA]] :"),
         {
           list: [
             tk("**Ollama** : son adresse, puis un modèle de sa liste. Pécule lui demande lui-même la fenêtre de contexte, à chaque question."),
@@ -302,8 +302,8 @@ export const assistant: ManualTheme = {
         { note: tk("Un Pécule hébergé en ligne ne joint pas un modèle resté chez toi : il lui faut une adresse en https qu'il puisse atteindre. Le plus simple est d'avoir Pécule et le serveur de modèles sur la même machine ou le même réseau.") },
       ],
       links: [
-        { to: "/reglages/connexions?c=ia", label: ["Réglages", "Comptes et connexions"] },
-        { to: "/reglages/cout-ia", label: ["Réglages", "Coût de l'IA"] },
+        { to: "/reglages/ia?c=ia", label: ["Réglages", "Intelligence artificielle"] },
+        { to: "/reglages/cout-ia", label: ["Réglages", "Intelligence artificielle", "Coût de l'IA"] },
       ],
       words: tk("ia locale local chez soi ollama lm studio llama.cpp vllm qwen gemma modèle ouvert open source hors ligne confidentialité vie privée contexte lent attente gratuit"),
     },
@@ -313,7 +313,7 @@ export const assistant: ManualTheme = {
       summary: tk("La dépense du mois et sa projection, douze mois par usage, par membre et par modèle, un plafond et les tarifs."),
       body: [
         tk("L'IA est facturée par ton fournisseur, à l'usage. Pécule note chaque appel avec ce que le fournisseur a compté — jetons lus et écrits, caractères lus à voix haute, audio transcrit — et l'estime à son tarif public, converti en euros. Tout le foyer est compté ensemble : c'est une seule facture."),
-        tk("**Suivre la dépense.** [[Réglages]] → [[Coût de l'IA]] réunit tout :"),
+        tk("**Suivre la dépense.** [[Réglages]] → [[Intelligence artificielle]] → [[Coût de l'IA]] réunit tout :"),
         {
           list: [
             tk("[[Ce mois-ci]] : la dépense depuis le 1er, ce qu'elle donnerait à la fin du mois au même rythme, le mois dernier (entier, et à la même date), et la part des sessions de démo."),
@@ -327,7 +327,7 @@ export const assistant: ManualTheme = {
         tk("**Fixer un plafond.** Pour ne pas dépasser une dépense dans le mois :"),
         {
           steps: [
-            tk("Dans [[Réglages]] → [[Coût de l'IA]], section [[Plafond du mois]], saisis la dépense à ne pas dépasser (en euros). Vide : aucun plafond."),
+            tk("Dans [[Réglages]] → [[Intelligence artificielle]] → [[Coût de l'IA]], section [[Plafond du mois]], saisis la dépense à ne pas dépasser (en euros). Vide : aucun plafond."),
             tk("Coche [[Au plafond, mettre en pause les lectures de fond]] pour que les imports de dossier, la traduction des noms et les titres courts des conversations attendent le mois suivant, ou un plafond relevé."),
             tk("Coche [[Au plafond, tout mettre en pause, l'assistant compris]] pour que rien ne dépasse : l'assistant, le mode vocal, le classement par l'IA et la lecture des fichiers déposés attendent eux aussi. Un fichier déposé est gardé, sans être lu ; il se relit plus tard."),
           ],
@@ -337,7 +337,7 @@ export const assistant: ManualTheme = {
         tk("Deux cas n'ont pas de tarif à saisir. Un modèle servi chez toi — par Ollama, ou par un serveur compatible sur ta machine ou ton réseau — ne coûte rien à l'appel : ses appels sont notés, pour zéro, et n'entament pas le plafond. Si ce serveur ne fait que relayer un service payant, [[Modifier]] lui donne son tarif. OpenRouter rend lui-même le coût exact de chaque appel : Pécule le compte tel quel."),
         { note: tk("C'est une estimation : la facture de ton fournisseur fait foi. Interroger Pécule depuis l'appli Claude ne coûte rien ici : c'est ton abonnement Claude qui le porte.") },
       ],
-      links: [{ to: "/reglages/cout-ia", label: ["Réglages", "Coût de l'IA"] }],
+      links: [{ to: "/reglages/cout-ia", label: ["Réglages", "Intelligence artificielle", "Coût de l'IA"] }],
       words: tk("prix tarif facturation consommation dépense ia jetons tokens combien coûte plafond budget cache projection modèle membre"),
     },
     {
@@ -347,7 +347,7 @@ export const assistant: ManualTheme = {
       body: [
         {
           steps: [
-            tk("Ouvre [[Réglages]] → [[Comptes et connexions]], bloc [[Applications connectées]], et copie l'adresse affichée."),
+            tk("Ouvre [[Réglages]] → [[Accès extérieurs]], bloc [[Applications connectées]], et copie l'adresse affichée."),
             tk("Dans ton assistant, ajoute un serveur MCP (un « connecteur ») avec cette adresse. Dans l'appli Claude : Personnaliser → Connecteurs → ajoute un connecteur personnalisé."),
             tk("Pécule te demande de te connecter, puis de choisir entre [[Lecture seule]] et [[Lecture et actions]]. Touche [[Autoriser]]."),
           ],
@@ -358,7 +358,7 @@ export const assistant: ManualTheme = {
         tk("Pour des scripts, ou un outil qui ne sait pas faire cette connexion, l'administrateur crée un jeton dans le bloc [[Jetons d'administration]] : il donne tous les droits, en son nom, et s'envoie dans l'en-tête « Authorization: Bearer »."),
         { warning: tk("Avec [[Lecture et actions]], l'application peut modifier tes données sans passer par l'écran de confirmation de Pécule : c'est elle qui te demande ton accord.") },
       ],
-      links: [{ to: "/reglages/connexions?c=applications", label: ["Réglages", "Comptes et connexions"] }],
+      links: [{ to: "/reglages/acces-exterieurs?c=applications", label: ["Réglages", "Accès extérieurs"] }],
       words: tk("mcp connecteur claude desktop claude code chatgpt codex vs code assistant api accès externe oauth jeton"),
     },
   ],

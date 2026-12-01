@@ -77,9 +77,12 @@ export function reconnectScreen(kind: ReconnectKind): string {
     case "banque-perso":
       return "/reglages/connexions?c=banque";
     case "stockage":
-      return "/reglages/compte#sauvegardes-automatiques";
+      return "/reglages/sauvegardes#sauvegardes-automatiques";
     case "crypto":
       return "/patrimoine/crypto";
+    case "ia":
+    case "voix":
+      return `/reglages/ia?c=${kind}`;
     default:
       return `/reglages/connexions?c=${kind}`;
   }

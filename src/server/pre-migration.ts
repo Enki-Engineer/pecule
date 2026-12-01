@@ -9,7 +9,7 @@ import { recordAlert } from "./journal.ts";
 /*
  * Sauvegarde d'avant migration. Une mise à jour change la structure de la base au démarrage, et une instruction de
  * structure ne se défait pas : avant d'y toucher, le serveur écrit donc lui-même une sauvegarde complète (la même
- * archive que Réglages → Compte et sécurité) dans un dossier de l'installation. Elle sert à revenir en arrière :
+ * archive que Réglages → Sauvegardes) dans un dossier de l'installation. Elle sert à revenir en arrière :
  * `pnpm restaurer` dans une base vide, puis la version précédente de Pécule.
  *
  * Filet de sécurité, pas condition de démarrage : dossier non inscriptible, disque plein ou base injoignable sont

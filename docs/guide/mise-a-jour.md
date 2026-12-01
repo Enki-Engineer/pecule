@@ -35,7 +35,7 @@ docker compose pull && docker compose up -d
 
 La nouvelle image est récupérée et le conteneur remplacé ; la base, les réglages et les sauvegardes restent dans
 leurs volumes. Avant d'appliquer une migration, le serveur écrit lui-même une sauvegarde complète de la base
-(volume `pecule-sauvegardes`). Pour en avoir une sous la main avant de commencer : Réglages → Compte et sécurité →
+(volume `pecule-sauvegardes`). Pour en avoir une sous la main avant de commencer : Réglages → Sauvegardes →
 Sauvegarde complète.
 
 - **Rester sur une version précise** plutôt que sur la dernière : `PECULE_IMAGE=ghcr.io/enki-engineer/pecule:1.34.0`

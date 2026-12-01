@@ -441,7 +441,7 @@ export async function syncEnableBanking(opts: { force?: boolean; client?: EbClie
     // Des accords, mais plus aucune clé qui s'ouvre (sauvegarde reprise dans une autre installation, secret de
     // chiffrement changé) : rien ne sera lu. Sans cette alerte, la synchronisation semblerait aboutir, à vide.
     if (first.key || Object.keys(first.members ?? {}).length)
-      await recordAlert("banque", "Banque non lue : la clé Enable Banking enregistrée n'est plus lisible (sauvegarde reprise dans une autre installation, ou secret de chiffrement changé). Ressaisis-la dans Réglages → Comptes et connexions.", undefined, "alerte");
+      await recordAlert("banque", "Banque non lue : la clé Enable Banking enregistrée n'est plus lisible (sauvegarde reprise dans une autre installation, ou secret de chiffrement changé). Ressaisis-la dans Réglages → Comptes et banques.", undefined, "alerte");
     return null;
   }
   if (!opts.force && first.lastSyncAt && Date.now() - Date.parse(first.lastSyncAt) < MIN_HOURS_BETWEEN_SYNCS * 3600_000) return null;

@@ -15,7 +15,7 @@ import { voiceConfig } from "../voice-config.ts";
 import { t } from "../../lib/i18n.ts";
 
 /*
- * Vue d'ensemble de ce à quoi Pécule est relié (Réglages → Comptes et connexions) : banques, fichiers, IA, crypto, assistants
+ * Vue d'ensemble de ce à quoi Pécule est relié (Réglages → Comptes et banques, Intelligence artificielle, Accès extérieurs) : banques, fichiers, IA, crypto, assistants
  * extérieurs, appareils. Une lecture seule, sans appel réseau ; chaque connexion se règle sur son propre écran.
  * Les clés des services crypto se règlent ici, par l'administrateur.
  */

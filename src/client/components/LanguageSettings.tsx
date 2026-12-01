@@ -7,7 +7,7 @@ import { Card } from "./ui.tsx";
 import { LANGS, t, type Lang } from "../../lib/i18n.ts";
 
 /**
- * Langue de Pécule (Réglages → Apparence) : choisie par le membre, gardée sur le serveur — elle le suit sur
+ * Langue de Pécule (Réglages → Langue et apparence) : choisie par le membre, gardée sur le serveur — elle le suit sur
  * tous ses appareils, dans les réponses de l'assistant et à la voix. L'appli se recharge dans la langue choisie.
  */
 export function LanguageSettings() {

@@ -1,7 +1,7 @@
 import { DEFAULT_LANG, extendDict, isLang, registerData, registerDict, setLangResolver, type Dict, type Lang } from "../lib/i18n.ts";
 
 /*
- * Langue de Pécule sur cet appareil. Elle est choisie par le membre (Réglages → Apparence → Langue, gardée
+ * Langue de Pécule sur cet appareil. Elle est choisie par le membre (Réglages → Langue et apparence → Langue, gardée
  * sur le serveur : elle le suit sur tous ses appareils, dans l'assistant et à la voix) et recopiée ici pour
  * être connue avant le premier rendu, écran de connexion compris. Sans choix : le français — la langue du
  * navigateur ne décide de rien.

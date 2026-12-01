@@ -116,8 +116,8 @@ aktualisieren. Dreiundsiebzig Werkzeuge, nur lesend oder mit Aktionen: Er liest 
 Rechten, die du ihm gibst.
 
 Pécule erkennt Claude, ChatGPT, Mistral Le Chat und Perplexity sowie jeden Assistenten auf deinem Computer
-(Claude Code, Codex, Cursor, Gemini CLI…). Sie melden sich mit deinem Passkey an; Einstellungen → Konten und
-Verbindungen → „Verbundene Apps“ nennt die Adresse.
+(Claude Code, Codex, Cursor, Gemini CLI…). Sie melden sich mit deinem Passkey an; Einstellungen → Externe
+Zugriffe → „Verbundene Apps“ nennt die Adresse.
 
 ## Deine Daten gehören dir
 

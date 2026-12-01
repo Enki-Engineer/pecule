@@ -105,7 +105,7 @@ const getSettings = readTool({
             ? "ses bulletins de paie (montants seuls) et ses déclarations d'impôt personnelles comptent dans la vue « Foyer » des écrans Revenus et Impôts des autres membres"
             : "ses bulletins de paie et ses déclarations d'impôt personnelles ne sont vus que de lui",
           other_members_not_sharing: who.withheld.map((m) => m.name),
-          where: "/reglages/compte#partage",
+          where: "/reglages/membres#partage",
           change_with: "écran seulement : chaque membre décide pour lui-même",
         },
         // Tableau de bord de l'ordinateur ; l'accueil du téléphone a son propre réglage, gardé par l'appareil.
@@ -205,7 +205,7 @@ const updateSettings = writeTool({
   description:
     "Change un réglage gardé par Pécule, à la demande de l'utilisateur. Pour lui : `language` (fr, en, de, it, es : la langue de l'appli sur tous ses appareils, réponses de l'assistant et voix comprises ; l'écran se recharge) `fun_equivalences` (équivalences amusantes) et `dashboard_template` (repartir d'un modèle pour son tableau de bord d'ordinateur : ensemble, essentiel — le plus léger, à proposer à qui trouve l'écran trop chargé —, quotidien, budget ou patrimoine ; son agencement actuel est remplacé ; get_settings décrit chaque modèle). " +
     "Pour tout le foyer, administrateur seulement : `card_purchase_day` (« achat » : un achat par carte compte au jour de l'achat ; « debit » : au jour où la banque le prélève — tous les chiffres datés du foyer changent de jour ; libre en mode démo), `show_screens` et `hide_screens` (écrans facultatifs : immobilier, crypto, projections, revenus, impots, retraite ; retirer un écran ne supprime aucune donnée). " +
-    "Coût de l'IA, administrateur seulement, indisponible en mode démo : `ai_monthly_budget` (plafond de dépense du mois, en euros ; null pour le retirer — à 80 % puis au plafond, l'administrateur est prévenu par une notification) et `ai_pause_background` (une fois le plafond atteint, mettre en pause les lectures de fond : imports de dossier, traduction des noms et titres courts des conversations ; l'assistant et les fichiers déposés un à un répondent toujours) et `ai_pause_all` (au plafond, tout mettre en pause jusqu'au mois suivant : l'assistant lui-même, le mode vocal, le classement par l'IA et la lecture des fichiers déposés, en plus des lectures de fond — c'est ce qui borne vraiment la dépense ; le plafond se relève alors à l'écran, Réglages → Coût de l'IA). " +
+    "Coût de l'IA, administrateur seulement, indisponible en mode démo : `ai_monthly_budget` (plafond de dépense du mois, en euros ; null pour le retirer — à 80 % puis au plafond, l'administrateur est prévenu par une notification) et `ai_pause_background` (une fois le plafond atteint, mettre en pause les lectures de fond : imports de dossier, traduction des noms et titres courts des conversations ; l'assistant et les fichiers déposés un à un répondent toujours) et `ai_pause_all` (au plafond, tout mettre en pause jusqu'au mois suivant : l'assistant lui-même, le mode vocal, le classement par l'IA et la lecture des fichiers déposés, en plus des lectures de fond — c'est ce qui borne vraiment la dépense ; le plafond se relève alors à l'écran, Réglages → Intelligence artificielle → Coût de l'IA). " +
     "Ne donner que ce qui change. Lire d'abord get_settings pour connaître la valeur actuelle.",
   input: z.object({
     language: z.enum(LANG_IDS).optional(),
@@ -246,7 +246,7 @@ const updateSettings = writeTool({
     }
     if (i.ai_monthly_budget !== undefined || i.ai_pause_background !== undefined || i.ai_pause_all !== undefined) {
       if (isDemo()) throw new ToolError("Indisponible en mode démo : le plafond du coût de l'IA est un réglage du vrai foyer");
-      if (!(await isAdmin(userId))) throw new ToolError("Réservé à l'administrateur du foyer : le plafond du coût de l'IA se règle dans Réglages → Coût de l'IA (/reglages/cout-ia)");
+      if (!(await isAdmin(userId))) throw new ToolError("Réservé à l'administrateur du foyer : le plafond du coût de l'IA se règle dans Réglages → Intelligence artificielle → Coût de l'IA (/reglages/cout-ia)");
       const now = await aiBudget();
       const monthly = i.ai_monthly_budget !== undefined ? i.ai_monthly_budget || null : now.monthly;
       if ((i.ai_pause_background || i.ai_pause_all) && !monthly) throw new ToolError("ai_pause_background et ai_pause_all demandent un plafond : donner aussi ai_monthly_budget");
@@ -321,7 +321,7 @@ const updateAccount = writeTool({
 /** Où en sont les sauvegardes (administrateur seulement : l'archive porte les données de tous les membres). */
 async function backupInfo(admin: boolean) {
   if (isDemo()) return { note: "Indisponible en mode démo." };
-  const where = "/reglages/compte#sauvegarde";
+  const where = "/reglages/sauvegardes#sauvegarde";
   if (!admin) return { where, note: "La sauvegarde complète est réservée à l'administrateur." };
   const [settings, state, latest, dest, key] = await Promise.all([backupSettings(), backupState(), lastBackupAt(), destination(), encryptionKey()]);
   return {

@@ -43,7 +43,7 @@ import {
  *    connecté par clé d'accès choisit « lecture seule » ou « lecture et actions ».
  *  - Jetons : accès d'une heure (pmca_…), renouvellement tournant de 90 jours (pmcr_…) ; seules les
  *    empreintes sont en base. Un jeton d'accès n'ouvre que POST /api/mcp, dans la vue du membre.
- *  - Révocation : Réglages → Compte et sécurité → Applications connectées.
+ *  - Révocation : Réglages → Accès extérieurs → Applications connectées.
  */
 
 export const MCP_URL = `${origin}/api/mcp`;

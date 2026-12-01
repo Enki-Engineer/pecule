@@ -398,16 +398,16 @@ async function checksFor(userId: number) {
       await notify(userId, "sauvegarde", `sauvegarde:echec:${watch.echec.at.slice(0, 10)}`, {
         title: watch.dehors ? t("La copie de la sauvegarde hors du serveur n'est pas partie") : t("La sauvegarde automatique a échoué"),
         body: watch.dehors
-          ? t("La sauvegarde est écrite sur le serveur, mais pas sa copie extérieure : la raison est dans Réglages → Compte et sécurité.")
-          : t("Aucune sauvegarde n'a été écrite cette fois : la raison est dans Réglages → Compte et sécurité."),
-        url: "/reglages/compte#sauvegarde",
+          ? t("La sauvegarde est écrite sur le serveur, mais pas sa copie extérieure : la raison est dans Réglages → Sauvegardes.")
+          : t("Aucune sauvegarde n'a été écrite cette fois : la raison est dans Réglages → Sauvegardes."),
+        url: "/reglages/sauvegardes#sauvegarde",
         tag: "sauvegarde",
       });
     else if (watch.jours !== null)
       await notify(userId, "sauvegarde", `sauvegarde:rappel:${month}`, {
         title: t("Aucune sauvegarde depuis {n} jours", { n: watch.jours }),
-        body: t("Télécharge une sauvegarde complète, ou active les sauvegardes automatiques : Réglages → Compte et sécurité."),
-        url: "/reglages/compte#sauvegarde",
+        body: t("Télécharge une sauvegarde complète, ou active les sauvegardes automatiques : Réglages → Sauvegardes."),
+        url: "/reglages/sauvegardes#sauvegarde",
         tag: "sauvegarde",
       });
   }

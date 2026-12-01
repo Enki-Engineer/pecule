@@ -30,7 +30,7 @@ export const securite: ManualTheme = {
         },
         { warning: tk("En http, le mot de passe et tes données circulent en clair sur le réseau : à garder pour le réseau de la maison. Pour un usage durable, ou hors de chez toi, sers Pécule en https.") },
       ],
-      links: [{ to: "/reglages/compte#membres", label: ["Réglages", "Compte et sécurité"] }],
+      links: [{ to: "/reglages/acces", label: ["Réglages", "Mon accès"] }, { to: "/reglages/membres", label: ["Réglages", "Membres"] }],
       words: tk("mot de passe password passkey connexion login identifiant face id touch id empreinte authentification adresse ip http https réseau local certificat opération annulée"),
     },
     {
@@ -38,7 +38,7 @@ export const securite: ManualTheme = {
       title: tk("Ajouter un appareil, en retirer un, se déconnecter"),
       summary: tk("Gérer les clés d'accès, le mot de passe et les sessions ouvertes."),
       body: [
-        tk("Tout est dans [[Réglages]] → [[Compte et sécurité]], sous [[Membres et clés d'accès]]."),
+        tk("Tes clés d'accès, ton mot de passe et tes sessions sont dans [[Réglages]] → [[Mon accès]] ; les autres membres, dans [[Réglages]] → [[Membres]]."),
         {
           list: [
             tk("[[Ajouter cet appareil]], sur ta ligne, crée une clé d'accès sur l'appareil que tu utilises."),
@@ -54,7 +54,7 @@ export const securite: ManualTheme = {
         tk("L'administrateur peut cocher [[Exiger une clé d'accès de tous les membres]] : plus aucun mot de passe n'est accepté, et ceux qui existent sont effacés. C'est le réglage d'une installation servie en https, où chacun a sa clé."),
         tk("Appareil perdu, ou membre qui quitte le foyer : sur la ligne de ce membre, l'administrateur touche [[Couper ses accès]]. Ses clés d'accès, son mot de passe, ses sessions, son lien de calendrier, ses jetons de dépôt, ses applications connectées et les notifications de ses appareils cessent d'un coup. Ses données restent ; un nouveau [[Lien d'inscription]] le fait revenir."),
       ],
-      links: [{ to: "/reglages/compte#membres", label: ["Réglages", "Compte et sécurité"] }],
+      links: [{ to: "/reglages/acces", label: ["Réglages", "Mon accès"] }, { to: "/reglages/membres", label: ["Réglages", "Membres"] }],
       words: tk("nouvel appareil nouveau téléphone déconnexion appareil perdu volé supprimer une clé session couper les accès révoquer membre parti changer de mot de passe mot de passe oublié"),
     },
     {
@@ -64,7 +64,7 @@ export const securite: ManualTheme = {
       body: [
         {
           steps: [
-            tk("Ouvre [[Réglages]] → [[Compte et sécurité]], section [[Sauvegarde complète]]."),
+            tk("Ouvre [[Réglages]] → [[Sauvegardes]], section [[Sauvegarde complète]]."),
             tk("Touche [[Télécharger la sauvegarde]] et garde Pécule ouvert jusqu'à la fin du téléchargement."),
           ],
         },
@@ -77,7 +77,7 @@ export const securite: ManualTheme = {
         tk("Une sauvegarde se [restaure](/manuel/restaurer) dans une installation neuve de Pécule. La commande de [mise à jour](/manuel/mise-a-jour) en prend une avant de commencer."),
         { note: tk("Réservé à l'administrateur, à l'écran seulement. Indisponible en mode démo.") },
       ],
-      links: [{ to: "/reglages/compte#sauvegarde", label: ["Réglages", "Compte et sécurité"] }],
+      links: [{ to: "/reglages/sauvegardes#sauvegarde", label: ["Réglages", "Sauvegardes"] }],
       words: tk("backup archive exporter mes données export zip copie de sécurité automatique chaque nuit planifiée programmée rotation"),
     },
     {
@@ -88,7 +88,7 @@ export const securite: ManualTheme = {
         tk("Une sauvegarde gardée sur le même serveur que la base ne protège pas de la perte du serveur. Pécule peut déposer une copie chiffrée de chaque sauvegarde automatique sur un stockage extérieur : compatible S3 (Amazon S3, Backblaze B2, Scaleway, OVH, Cloudflare R2…) ou WebDAV (Nextcloud, kDrive, un NAS…)."),
         {
           steps: [
-            tk("Ouvre [[Réglages]] → [[Compte et sécurité]], section [[Copie hors du serveur]]."),
+            tk("Ouvre [[Réglages]] → [[Sauvegardes]], section [[Copie hors du serveur]]."),
             tk("Touche [[Créer la clé de chiffrement]] : Pécule te montre une seule fois ta clé de récupération. Range-la dans ton gestionnaire de mots de passe, coche [[Je l'ai rangée en lieu sûr]], puis touche [[Continuer]]."),
             tk("Choisis [[Compatible S3]] ou WebDAV, donne l'adresse et les identifiants, puis touche [[Essayer et enregistrer]] : Pécule dépose un petit fichier d'essai, le retrouve et le retire avant d'enregistrer quoi que ce soit."),
             tk("Active les sauvegardes automatiques, section [[Sauvegardes automatiques]] : chaque sauvegarde part alors aussi sur ton stockage."),
@@ -100,7 +100,7 @@ export const securite: ManualTheme = {
         tk("La sauvegarde téléchargée à la main peut être chiffrée de la même façon : coche [[Chiffrer l'archive : elle ne s'ouvrira qu'avec ta clé de récupération]] avant de la télécharger."),
         { note: tk("Réservé à l'administrateur. Indisponible en mode démo.") },
       ],
-      links: [{ to: "/reglages/compte#sauvegardes-dehors", label: ["Réglages", "Compte et sécurité"] }],
+      links: [{ to: "/reglages/sauvegardes#sauvegardes-dehors", label: ["Réglages", "Sauvegardes"] }],
       words: tk("hors site offsite cloud s3 webdav nextcloud nas backblaze scaleway chiffrement chiffrer age clé de récupération externaliser stockage extérieur copie distante"),
     },
     {
@@ -122,7 +122,7 @@ export const securite: ManualTheme = {
         {
           list: [
             tk("Si l'adresse de Pécule a changé, les clés d'accès d'avant ne fonctionnent plus : l'administrateur crée la sienne par le bouton proposé, puis donne un lien d'inscription à chaque membre."),
-            tk("Une sauvegarde emporte les clés enregistrées dans l'appli (banque, IA, voix, cours, comptes crypto) fermées : seule l'installation d'origine les ouvre. Reprises ailleurs, elles sont à redonner — Pécule dit lesquelles sous [[À reconnecter]], à l'ouverture et dans [[Réglages]] → [[Comptes et connexions]] — et les notifications sont à réactiver sur chaque appareil. Tes comptes, ton historique et les accords donnés aux banques, eux, sont dans la sauvegarde."),
+            tk("Une sauvegarde emporte les clés enregistrées dans l'appli (banque, IA, voix, cours, comptes crypto) fermées : seule l'installation d'origine les ouvre. Reprises ailleurs, elles sont à redonner — Pécule dit lesquelles sous [[À reconnecter]], à l'ouverture et dans [[Réglages]] → [[Comptes et banques]] — et les notifications sont à réactiver sur chaque appareil. Tes comptes, ton historique et les accords donnés aux banques, eux, sont dans la sauvegarde."),
             tk("Les sauvegardes automatiques sont mises en pause sur l'installation restaurée, pour qu'une copie d'essai n'écrive pas à la place de l'installation d'origine : réactive-les dans les réglages quand c'est bien elle qui sert.")
           ],
         },
@@ -136,10 +136,10 @@ export const securite: ManualTheme = {
       title: tk("Voir et retirer les accès donnés"),
       summary: tk("Banques, applications, jetons, liens : tout ce qui accède à Pécule en ton nom."),
       body: [
-        tk("[[Réglages]] → [[Comptes et connexions]] réunit tout ce qui lit Pécule ou l'alimente. Chaque accès se retire d'un geste."),
+        tk("[[Réglages]] → [[Accès extérieurs]] réunit tout ce qui lit Pécule en ton nom. Chaque accès se retire d'un geste."),
         {
           list: [
-            tk("Accords donnés aux banques : [[Retirer]], dans le bloc « Enable Banking »."),
+            tk("Accords donnés aux banques : [[Retirer]], dans le bloc « Enable Banking » de [[Réglages]] → [[Comptes et banques]]."),
             tk("[[Applications connectées]] : les accès accordés à l'appli Claude."),
             tk("Jetons du raccourci iPhone : ils ne permettent que de déposer des fichiers."),
             tk("[[Échéancier dans Calendrier]] : le lien d'abonnement de ton agenda."),
@@ -148,7 +148,10 @@ export const securite: ManualTheme = {
         },
         { tip: tk("Un jeton ou un lien n'est affiché qu'une fois, à sa création : s'il est perdu, révoque-le et crées-en un autre.") },
       ],
-      links: [{ to: "/reglages/connexions", label: ["Réglages", "Comptes et connexions"] }],
+      links: [
+        { to: "/reglages/acces-exterieurs", label: ["Réglages", "Accès extérieurs"] },
+        { to: "/reglages/connexions?c=banque", label: ["Réglages", "Comptes et banques"] },
+      ],
       words: tk("révoquer accès autorisations applications tierces jeton token partage sécurité"),
     },
     {
@@ -211,7 +214,7 @@ export const securite: ManualTheme = {
         },
         tk("Aucun de ces services n'est utilisé sans une décision du foyer. Les pages [Confidentialité](/confidentialite) et [Conditions d'utilisation](/conditions) de ton installation le détaillent."),
       ],
-      links: [{ to: "/reglages/connexions", label: ["Réglages", "Comptes et connexions"] }],
+      links: [{ to: "/reglages/connexions", label: ["Réglages", "Comptes et banques"] }],
       words: tk("données personnelles rgpd vie privée hébergement serveur sécurité chiffrement où sont stockées"),
     },
   ],

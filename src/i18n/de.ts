@@ -4219,7 +4219,6 @@ export const de: Dict = {
   "Reviens à l'appli : elle s'ouvre, connectée.": "Geh zurück zur App: Sie öffnet sich, angemeldet.",
   "Ton navigateur demande d'abord s'il peut ouvrir Pécule : accepte. Tu peux ensuite fermer cet onglet.": "Dein Browser fragt zuerst, ob er Pécule öffnen darf: Stimme zu. Danach kannst du diesen Tab schließen.",
   "Rien ne se passe ? Vérifie que l'appli est à jour, puis relance la connexion depuis elle.": "Nichts passiert? Prüfe, ob die App aktuell ist, und starte die Anmeldung dann erneut von ihr aus.",
-  "L'appli Pécule de cet ordinateur demande à entrer. Sa fenêtre ne sait pas présenter une clé d'accès : c'est ici que tu donnes ton accord.": "Die Pécule-App dieses Computers möchte sich anmelden. Ihr Fenster kann keinen Passkey vorlegen: Hier gibst du deine Zustimmung.",
   "Elle sera connectée à ton compte, {membre}, comme ce navigateur.": "Sie wird mit deinem Konto, {membre}, angemeldet, wie dieser Browser.",
   "L'appli doit afficher ce code": "Die App muss diesen Code anzeigen",
   "N'accepte que si tu viens de lancer cette connexion toi-même depuis l'appli, et que le code est le même. Sinon, refuse.": "Stimme nur zu, wenn du diese Anmeldung gerade selbst von der App aus gestartet hast und der Code derselbe ist. Andernfalls lehne ab.",
@@ -4254,4 +4253,5 @@ export const de: Dict = {
   "Choisis son allure : elle change sous tes yeux. Tu pourras y revenir quand tu veux, dans Réglages, à « Apparence ».": "Wähle sein Aussehen: Es ändert sich vor deinen Augen. Du kannst jederzeit darauf zurückkommen, in den Einstellungen unter „Darstellung“.",
   "Avec eux, Pécule change d'allure de lui-même, aux fêtes et au fil des saisons.": "Mit ihnen ändert Pécule sein Aussehen von selbst, zu den Festen und im Lauf der Jahreszeiten.",
   "Ces choix sont gardés par cet appareil : chacun de tes appareils a les siens.": "Diese Auswahl wird auf diesem Gerät gespeichert: Jedes deiner Geräte hat seine eigene.",
+  "L'appli Pécule de cet ordinateur demande à entrer : c'est ici que tu donnes ton accord.": "Die Pécule-App dieses Computers möchte sich anmelden: Hier gibst du deine Zustimmung.",
 };

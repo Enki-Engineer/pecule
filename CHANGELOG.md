@@ -3,6 +3,17 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.76.1
+
+Appli pour Mac ouverte sur un Pécule en ligne : la page d'accord du navigateur dit seulement ce qu'elle demande.
+Aucune migration, aucun réglage nouveau.
+
+- **Page « Ouvrir l'appli Pécule » : une phrase en moins.** Elle expliquait que la fenêtre de l'appli « ne sait pas
+  présenter une clé d'accès ». À cet endroit, la question n'est plus là : on vient de se connecter, et la page ne
+  sert qu'à confirmer que c'est bien son Pécule et la connexion qu'on vient de lancer. Elle dit maintenant :
+  « L'appli Pécule de cet ordinateur demande à entrer : c'est ici que tu donnes ton accord. » L'explication reste
+  où elle sert, avant le geste : sur l'écran de connexion de l'appli et dans « Protège ton accès ».
+
 ## 1.76.0
 
 Le vert et le rouge de l'argent sont accordés, et l'allure de Pécule se choisit dès la présentation de bienvenue.

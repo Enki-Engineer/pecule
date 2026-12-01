@@ -4219,7 +4219,6 @@ export const it: Dict = {
   "Reviens à l'appli : elle s'ouvre, connectée.": "Torna all'app: si apre, già connessa.",
   "Ton navigateur demande d'abord s'il peut ouvrir Pécule : accepte. Tu peux ensuite fermer cet onglet.": "Il browser chiede prima se può aprire Pécule: accetta. Poi puoi chiudere questa scheda.",
   "Rien ne se passe ? Vérifie que l'appli est à jour, puis relance la connexion depuis elle.": "Non succede nulla? Verifica che l'app sia aggiornata, poi riavvia l'accesso da lì.",
-  "L'appli Pécule de cet ordinateur demande à entrer. Sa fenêtre ne sait pas présenter une clé d'accès : c'est ici que tu donnes ton accord.": "L'app Pécule di questo computer chiede di entrare. La sua finestra non sa presentare una passkey: è qui che dai il tuo consenso.",
   "Elle sera connectée à ton compte, {membre}, comme ce navigateur.": "Sarà connessa al tuo account, {membre}, come questo browser.",
   "L'appli doit afficher ce code": "L'app deve mostrare questo codice",
   "N'accepte que si tu viens de lancer cette connexion toi-même depuis l'appli, et que le code est le même. Sinon, refuse.": "Accetta solo se hai appena avviato tu questo accesso dall'app, e se il codice è lo stesso. Altrimenti, rifiuta.",
@@ -4254,4 +4253,5 @@ export const it: Dict = {
   "Choisis son allure : elle change sous tes yeux. Tu pourras y revenir quand tu veux, dans Réglages, à « Apparence ».": "Scegli il suo aspetto: cambia sotto i tuoi occhi. Potrai tornarci quando vuoi, in Impostazioni, alla voce «Aspetto».",
   "Avec eux, Pécule change d'allure de lui-même, aux fêtes et au fil des saisons.": "Con loro, Pécule cambia aspetto da solo, per le feste e con il passare delle stagioni.",
   "Ces choix sont gardés par cet appareil : chacun de tes appareils a les siens.": "Queste scelte restano su questo dispositivo: ognuno dei tuoi dispositivi ha le sue.",
+  "L'appli Pécule de cet ordinateur demande à entrer : c'est ici que tu donnes ton accord.": "L'app Pécule di questo computer chiede di entrare: è qui che dai il tuo consenso.",
 };

@@ -99,7 +99,7 @@ export function OpenApp() {
           <div className="card divide-y divide-line">
             <p className="flex items-start gap-3 px-4 py-3.5 text-sm">
               <AppWindowMac size={18} className="mt-0.5 shrink-0 text-accent" />
-              <span>{t("L'appli Pécule de cet ordinateur demande à entrer. Sa fenêtre ne sait pas présenter une clé d'accès : c'est ici que tu donnes ton accord.")}</span>
+              <span>{t("L'appli Pécule de cet ordinateur demande à entrer : c'est ici que tu donnes ton accord.")}</span>
             </p>
             <p className="flex items-start gap-3 px-4 py-3.5 text-sm">
               <ShieldCheck size={18} className="mt-0.5 shrink-0 text-accent" />

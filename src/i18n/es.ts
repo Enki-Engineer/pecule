@@ -4219,7 +4219,6 @@ export const es: Dict = {
   "Reviens à l'appli : elle s'ouvre, connectée.": "Vuelve a la app: se abre, con la sesión iniciada.",
   "Ton navigateur demande d'abord s'il peut ouvrir Pécule : accepte. Tu peux ensuite fermer cet onglet.": "Tu navegador pregunta primero si puede abrir Pécule: acepta. Después puedes cerrar esta pestaña.",
   "Rien ne se passe ? Vérifie que l'appli est à jour, puis relance la connexion depuis elle.": "¿No pasa nada? Comprueba que la app está actualizada y vuelve a iniciar la conexión desde ella.",
-  "L'appli Pécule de cet ordinateur demande à entrer. Sa fenêtre ne sait pas présenter une clé d'accès : c'est ici que tu donnes ton accord.": "La app Pécule de este ordenador pide entrar. Su ventana no sabe presentar una llave de acceso: aquí es donde das tu acuerdo.",
   "Elle sera connectée à ton compte, {membre}, comme ce navigateur.": "Quedará conectada a tu cuenta, {membre}, como este navegador.",
   "L'appli doit afficher ce code": "La app debe mostrar este código",
   "N'accepte que si tu viens de lancer cette connexion toi-même depuis l'appli, et que le code est le même. Sinon, refuse.": "Acepta solo si acabas de iniciar tú esta conexión desde la app, y si el código es el mismo. Si no, rechaza.",
@@ -4254,4 +4253,5 @@ export const es: Dict = {
   "Choisis son allure : elle change sous tes yeux. Tu pourras y revenir quand tu veux, dans Réglages, à « Apparence ».": "Elige su aspecto: cambia ante tus ojos. Podrás volver a ello cuando quieras, en Ajustes, en «Apariencia».",
   "Avec eux, Pécule change d'allure de lui-même, aux fêtes et au fil des saisons.": "Con ellos, Pécule cambia de aspecto por sí solo, en las fiestas y con el paso de las estaciones.",
   "Ces choix sont gardés par cet appareil : chacun de tes appareils a les siens.": "Estas elecciones se guardan en este dispositivo: cada uno de tus dispositivos tiene las suyas.",
+  "L'appli Pécule de cet ordinateur demande à entrer : c'est ici que tu donnes ton accord.": "La app Pécule de este ordenador pide entrar: aquí es donde das tu acuerdo.",
 };

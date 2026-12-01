@@ -4219,7 +4219,6 @@ export const en: Dict = {
   "Reviens à l'appli : elle s'ouvre, connectée.": "Go back to the app: it opens, signed in.",
   "Ton navigateur demande d'abord s'il peut ouvrir Pécule : accepte. Tu peux ensuite fermer cet onglet.": "Your browser first asks whether it may open Pécule: accept. You can then close this tab.",
   "Rien ne se passe ? Vérifie que l'appli est à jour, puis relance la connexion depuis elle.": "Nothing happens? Check that the app is up to date, then start the sign-in again from it.",
-  "L'appli Pécule de cet ordinateur demande à entrer. Sa fenêtre ne sait pas présenter une clé d'accès : c'est ici que tu donnes ton accord.": "The Pécule app on this computer is asking to sign in. Its window can't present a passkey: this is where you give your consent.",
   "Elle sera connectée à ton compte, {membre}, comme ce navigateur.": "It will be signed in to your account, {membre}, like this browser.",
   "L'appli doit afficher ce code": "The app must show this code",
   "N'accepte que si tu viens de lancer cette connexion toi-même depuis l'appli, et que le code est le même. Sinon, refuse.": "Only accept if you have just started this sign-in yourself from the app, and the code is the same. Otherwise, decline.",
@@ -4254,4 +4253,5 @@ export const en: Dict = {
   "Choisis son allure : elle change sous tes yeux. Tu pourras y revenir quand tu veux, dans Réglages, à « Apparence ».": "Choose how it looks: it changes before your eyes. You can come back to it whenever you like, in Settings, under “Appearance”.",
   "Avec eux, Pécule change d'allure de lui-même, aux fêtes et au fil des saisons.": "With them, Pécule changes its look by itself, for the holidays and as the seasons go by.",
   "Ces choix sont gardés par cet appareil : chacun de tes appareils a les siens.": "These choices are kept by this device: each of your devices has its own.",
+  "L'appli Pécule de cet ordinateur demande à entrer : c'est ici que tu donnes ton accord.": "The Pécule app on this computer is asking to sign in: this is where you give your consent.",
 };

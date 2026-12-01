@@ -9,6 +9,7 @@ import { region } from "../region.ts";
 import { CurrencySelect } from "./CurrencySelect.tsx";
 import { ownerLabel } from "../../lib/labels.ts";
 import { t } from "../../lib/i18n.ts";
+import { ask } from "./Ask.tsx";
 
 /* Comptes saisis à la main (aucune banque ne les alimente) : ajouter une opération, la supprimer, tenir le solde. */
 
@@ -101,7 +102,7 @@ export function DeleteManualOperation({ tx, onDone }: { tx: Transaction; onDone:
   const [busy, setBusy] = useState(false);
   if (!isManualTx(tx)) return null;
   async function remove() {
-    if (!confirm(t("Supprimer cette opération saisie à la main ({montant}) ?", { montant: money(tx.amount) }))) return;
+    if (!(await ask(t("Supprimer cette opération saisie à la main ({montant}) ?", { montant: money(tx.amount) }), { action: t("Supprimer"), danger: true }))) return;
     setBusy(true);
     try {
       await api(`/bank/transactions/${encodeURIComponent(tx.id)}`, { method: "DELETE" });
@@ -133,7 +134,7 @@ export function ManualCurrency({ a }: { a: Account }) {
   if (!isManual(a)) return null;
   async function change(currency: string) {
     if (currency === a.currency) return;
-    if (!confirm(t("Passer ce compte en {devise} ? Ses montants et son solde, tels qu'ils ont été saisis, seront lus dans cette devise.", { devise: currency }))) return;
+    if (!(await ask(t("Passer ce compte en {devise} ? Ses montants et son solde, tels qu'ils ont été saisis, seront lus dans cette devise.", { devise: currency }), { action: t("Changer de devise") }))) return;
     setBusy(true);
     try {
       await api(`/bank/accounts/${encodeURIComponent(a.id)}/currency`, { method: "PUT", json: { currency } });

@@ -17,6 +17,7 @@ import { useMedia } from "../useMedia.ts";
 import { Stat, StatGrid } from "../components/blocks.tsx";
 import { DataTable, type Column } from "../components/DataTable.tsx";
 import { locale, t, tn } from "../../lib/i18n.ts";
+import { ask } from "../components/Ask.tsx";
 
 const qty = (n: number) => n.toLocaleString(locale(), { maximumFractionDigits: n < 1 ? 6 : 4 });
 const SMALL = 1; // lignes de moins d'une unité de la devise du foyer : regroupées
@@ -455,7 +456,7 @@ function Portfolios({ positions, st, hints, onAdd, focus, onFocus }: { positions
   };
   // Un portefeuille que le membre a relié lui-même se retire ; celui d'un agrégateur se décoche (il reviendrait).
   const remove = async (s: CryptoSource) => {
-    if (!confirm(t("Retirer « {nom} » ? Ses lignes ne seront plus comptées. Tu pourras l'ajouter de nouveau.", { nom: s.name }))) return;
+    if (!(await ask(t("Retirer « {nom} » ? Ses lignes ne seront plus comptées. Tu pourras l'ajouter de nouveau.", { nom: s.name }), { action: t("Retirer"), danger: true }))) return;
     try {
       await api(`/crypto/sources/${encodeURIComponent(s.portfolioId)}`, { method: "DELETE" });
       await refresh();
@@ -511,7 +512,7 @@ function Archived({ st }: { st: CryptoStatus }) {
       .then(() => toast.success(t("Ligne remise en compte")));
   // Une ligne archivée ne compte plus : la supprimer ne change aucun total, mais ne se rattrape pas.
   const remove = async (id: number, symbol: string) => {
-    if (!confirm(t("Supprimer pour de bon la ligne « {nom} » ? Elle ne pourra plus être remise en compte.", { nom: symbol }))) return;
+    if (!(await ask(t("Supprimer pour de bon la ligne « {nom} » ? Elle ne pourra plus être remise en compte.", { nom: symbol }), { action: t("Supprimer"), danger: true }))) return;
     try {
       await api(`/crypto/${id}`, { method: "DELETE" });
       await qc.invalidateQueries({ queryKey: ["crypto"] });

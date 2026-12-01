@@ -9,7 +9,7 @@
 //                                                                             la coque en développement, sur ce dépôt
 //
 // Options : --captures <dossier> (une image de la fenêtre à chaque étape), --garder (laisse le dossier de données),
-// --seulement <nom> (un seul scénario).
+// --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »).
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import http from "node:http";
@@ -199,9 +199,9 @@ const bank = http.createServer((req, res) => {
 await new Promise((resolve) => bank.listen(0, "127.0.0.1", resolve));
 const bankUrl = `http://127.0.0.1:${bank.address().port}`;
 
-const only = value("seulement");
+const only = value("seulement")?.split(",").map((x) => x.trim());
 const scenario = async (name, run) => {
-  if (only && only !== name) return;
+  if (only && !only.includes(name)) return;
   console.log(`\n— ${name}`);
   try {
     await run();
@@ -467,13 +467,88 @@ try {
     check(shown.includes("Mettre à jour") && shown.includes("Vérifier maintenant"), "une version plus récente : « Mettre à jour » s'affiche à côté de « Vérifier maintenant »", shown.replace(/\n+/g, " | ").slice(0, 300));
     await capture("mettre-a-jour");
     const before = (await journal("maj")).length;
+    const builtAt = statSync(binary).mtimeMs;
     check(await click("Mettre à jour"), "le bouton se touche");
     const said = await until(async () => (await journal("maj")).slice(before).find((x) => ["a-jour", "injoignable", "disponible", "palier"].includes(x.maj)), 60_000, "la fenêtre ne cherche pas la mise à jour");
     check(true, `la fenêtre cherche la mise à jour sur la page des versions (« ${said.maj} ») : c'est elle qui installe, pas la page`);
     check((await mainPath()) === "/reglages/mises-a-jour", "la page n'a pas bougé");
+    // En recette, une version trouvée est notée, jamais installée : l'appli qu'on essaie reste celle qu'on essaie
+    // (une coque plus ancienne que la dernière version publiée s'est un jour remplacée elle-même par celle-ci).
+    if (said.maj === "disponible") {
+      const kept = await until(async () => (await journal("maj")).slice(before).find((x) => x.maj === "non-installee"), 10_000, "une version trouvée en recette n'est pas laissée de côté");
+      check(kept.version === said.version, `la version trouvée (${said.version}) est notée, sans être installée`, JSON.stringify(kept));
+    }
+    await sleep(2000);
+    const after = (await journal("maj")).slice(before).map((x) => x.maj);
+    check(!after.includes("installee") && !after.includes("echec") && statSync(binary).mtimeMs === builtAt && (await windowOf("main")) != null, "en recette, rien n'est téléchargé ni installé : l'appli essayée n'est pas remplacée", after.join(" · "));
     // La page retrouve ses vraies réponses pour la suite.
     await js(`(location.assign(${JSON.stringify(`${origin}/`)}), 1)`);
     await waitApp();
+  });
+
+  // ---------- 8 bis. Les écrans de réglages, dans la fenêtre ----------
+  // (Après « Mettre à jour » : ce scénario-là compte sur la première demande que l'écran fait de sa version.)
+  // Chaque écran s'ouvre dans la vraie fenêtre de l'appli, sans déborder ; un interrupteur bascule, un repli se
+  // déplie, et une question est posée par une feuille de Pécule — jamais par une fenêtre du Mac.
+  await scenario("réglages", async () => {
+    const go = async (to, shown) => {
+      await js(`(history.pushState({}, "", ${JSON.stringify(to)}), dispatchEvent(new PopStateEvent("popstate")), window.scrollTo(0, 0), 1)`);
+      await waitPath((p) => p === to, `${to} ne s'ouvre pas`);
+      await waitText(shown);
+    };
+    await waitApp();
+    await js(`(location.assign(${JSON.stringify(`${origin}/reglages/acces`)}), 1)`);
+    await waitPath((p) => p === "/reglages/acces", "les réglages ne s'ouvrent pas");
+    await waitText("Déconnecter mes autres appareils");
+    const SCREENS = [
+      ["acces", "Clés d'accès et mot de passe"],
+      ["apparence", "Logo et icône"],
+      ["notifications", "Activer sur cet ordinateur"],
+      ["assistant", "Mode vocal"],
+      ["appareil", "Où sont tes données"],
+      ["membres", "Membres du foyer"],
+      ["foyer", "Écrans affichés"],
+      ["classement", "Règles de classement"],
+      ["connexions", "Tes comptes et ce qui les alimente"],
+      ["ia", "Fournisseur et voix"],
+      ["acces-exterieurs", "Ce qui accède à Pécule en ton nom"],
+      ["mises-a-jour", "Version en service"],
+      ["sauvegardes", "Sauvegardes automatiques"],
+      ["suivi", "Journal des modifications"],
+    ];
+    const wide = [];
+    for (const [group, shown] of SCREENS) {
+      await go(`/reglages/${group}`, shown);
+      const over = await js("document.documentElement.scrollWidth - window.innerWidth");
+      if (over > 1) wide.push(`${group} (${over} points)`);
+    }
+    check(wide.length === 0, `les ${SCREENS.length} écrans de réglages s'ouvrent dans la fenêtre, sans déborder`, wide.join(", "));
+    // Un interrupteur : « Ouverture instantanée », gardé par l'appareil — basculé, puis remis.
+    await go("/reglages/appareil", "Ouverture instantanée");
+    const toggle = `document.querySelector("main [role=switch]")`;
+    const was = await js(`${toggle}.getAttribute("aria-checked")`);
+    await js(`(${toggle}.click(), 1)`);
+    await until(async () => (await js(`${toggle}.getAttribute("aria-checked")`)) !== was, 20_000, "l'interrupteur ne bascule pas");
+    await js(`(${toggle}.click(), 1)`);
+    await until(async () => (await js(`${toggle}.getAttribute("aria-checked")`)) === was, 20_000, "l'interrupteur ne revient pas");
+    check(true, "un interrupteur bascule au toucher, et revient");
+    // Ce qui sert rarement se déplie.
+    await go("/reglages/classement", "Voir les catégories de chaque poste");
+    await press("Voir les catégories de chaque poste", async () => (await text()).includes("Masquer les catégories"), "les catégories de chaque poste ne se déplient pas");
+    check(true, "les catégories de chaque poste se déplient");
+    await capture("reglages-classement");
+    // Une question avant un geste : la feuille de Pécule, et la coque n'a rien eu à montrer.
+    await go("/reglages/acces", "Déconnecter mes autres appareils");
+    const natives = (await journal("dialogue")).length;
+    const asked = () => js(`(() => { const d = document.querySelector("[data-ask] [role=alertdialog]"); return d ? { titre: d.querySelector("h2").innerText.trim(), boutons: [...d.querySelectorAll("button")].map((b) => b.innerText.trim()) } : null; })()`);
+    await press("Déconnecter mes autres appareils", async () => !!(await asked()), "la question n'est pas posée");
+    const sheet = await asked();
+    check(sheet.titre === "Fermer toutes tes autres sessions ?" && sheet.boutons.join(" | ") === "Annuler | Déconnecter mes autres appareils" && (await journal("dialogue")).length === natives, "la question est posée par une feuille de Pécule, pas par une fenêtre du Mac", JSON.stringify(sheet));
+    await capture("reglages-question");
+    await press("Annuler", async () => !(await asked()), "la feuille ne se referme pas");
+    check(true, "« Annuler » referme la feuille");
+    const me = await jsAsync(`return (await fetch("/api/auth/me")).json()`);
+    check(me.user?.name === "Alex", "« Annuler » n'a rien coupé : la session est toujours là", JSON.stringify(me).slice(0, 120));
   });
 
   // ---------- 9. Notifications de cet ordinateur ----------

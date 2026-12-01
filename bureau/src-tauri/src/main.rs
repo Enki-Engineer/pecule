@@ -1341,6 +1341,13 @@ fn mise_a_jour(app: &AppHandle, accord_donne: bool) {
         }
         let annonce = coque.texte("updateAvailable").replace("{version}", &nouvelle.version);
         coque.noter(json!({ "maj": "disponible", "version": nouvelle.version }));
+        // En recette, personne n'a demandé de remplacer l'appli qu'on essaie : ce qui est trouvé est noté, rien n'est
+        // téléchargé ni installé. Seul l'essai de la mise à jour elle-même (bureau/essais/maj.mjs) le demande, par
+        // PECULE_RECETTE_MAJ=installer — et il fait chercher l'appli sur la machine, pas sur la page des versions.
+        if coque.recette && std::env::var("PECULE_RECETTE_MAJ").as_deref() != Ok("installer") {
+            coque.noter(json!({ "maj": "non-installee", "version": nouvelle.version }));
+            return;
+        }
         let accepte = accord_donne || dialogues::demander_depuis(&app, annonce, coque.texte("updateAsk"), coque.texte("updateInstall"), Some(coque.texte("updateLater")));
         if !accepte {
             return;

@@ -12,6 +12,7 @@ import { askAssistant } from "../assistantBus.ts";
 import { cn } from "../cn.ts";
 import { useMedia } from "../useMedia.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
+import { ask } from "../components/Ask.tsx";
 
 /*
  * Échéancier : tâches à faire (en retard en tête), jalons, et échéances calculées (crédits,
@@ -166,7 +167,7 @@ export function Agenda() {
   }
 
   async function remove(e: AgendaEntry) {
-    if (e.id == null || !confirm(t("Supprimer « {titre} » ?", { titre: e.title }))) return;
+    if (e.id == null || !(await ask(t("Supprimer « {titre} » ?", { titre: e.title }), { action: t("Supprimer"), danger: true }))) return;
     try {
       await api(`/agenda/${e.id}`, { method: "DELETE" });
       if (openKey === e.key) setOpenKey(null);

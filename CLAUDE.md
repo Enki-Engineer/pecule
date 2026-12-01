@@ -127,7 +127,10 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   version : ce qui change pour le foyer d'abord, puis les migrations et les réglages nouveaux) et le titre du
   commit. Versionnage sémantique : une version majeure pour ce qui demande un geste à celui qui héberge (réglage
   obligatoire, version de Node, migrations repliées).
-- Publier : pousser l'étiquette `vX.Y.Z` sur le commit de la version (`git tag v1.22.0 && git push origin v1.22.0`).
+- Publier : pousser l'étiquette `vX.Y.Z` sur le commit de la version — par `node scripts/etiquette.mjs`, qui la
+  pose quand la machine Mac de GitHub est libre, suit la publication et la redemande si elle n'a pas eu de machine
+  (deux étiquettes poussées ensemble suffisent à en faire échouer une ; règles dans `src/lib/release-queue.ts`). À
+  la main : `git tag v1.22.0 && git push origin v1.22.0`, une publication à la fois.
   `.github/workflows/publication.yml` refuse une étiquette qui n'est pas la version du paquet, publie l'image
   (`ghcr.io/enki-engineer/pecule`), joint à la version ses formats (`compose.yaml`, `pecule.tar.gz`, `pecule.zip`,
   `SHA256SUMS`, fabriqués par `scripts/paquet.mjs`), crée la version sur GitHub et avance la branche `stable`. Une
@@ -168,7 +171,8 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   mots : « cet ordinateur », jamais « le serveur », ni commande à lancer. La fenêtre n'est qu'une fenêtre : la page
   ne reçoit aucune API de la coque, tout ce qui peut se décider hors d'elle vit dans le superviseur
   (`scripts/bureau.mjs`, règles pures dans `src/lib/desktop.ts`), et chaque comportement de la coque a son essai
-  rejouable (`bureau/essais/`). La même appli s'ouvre aussi sur un Pécule en ligne (`bureau/src-tauri/src/lieu.rs`) :
+  rejouable (`bureau/essais/`) — lancée pour un essai (`--recette`), elle ne sort rien d'elle-même et n'installe
+  aucune mise à jour : ce qu'elle trouve est noté (seul `maj.mjs` le lui demande, par `PECULE_RECETTE_MAJ`). La même appli s'ouvre aussi sur un Pécule en ligne (`bureau/src-tauri/src/lieu.rs`) :
   elle n'en est alors que la fenêtre — ni base ni serveur lancés, ni copie ni synchronisation, et le titre de la
   fenêtre dit toujours où sont les données. Un serveur ne sait qu'il est dans cette fenêtre que parce qu'elle
   s'annonce (`isShellAgent`) : cela ne donne aucun droit. On y entre par sa clé d'accès en passant par le
@@ -237,12 +241,16 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   phrase, la commande à droite ; `wide` ou `stacked` pour une commande large), `Switch` pour ce qui s'allume et
   s'éteint (la case à cocher reste pour choisir dans une liste), `NameList` pour une liste de noms, `Disclosure` pour
   ce qui sert rarement. Chaque geste est enregistré aussitôt : pas de bouton « Enregistrer », sauf pour un texte
-  qu'on saisit (une clé, une adresse). Une question avant un geste qui coupe ou retire passe par `ask()`
-  (`components/Ask.tsx` : une feuille de Pécule, découpée par `splitQuestion`), jamais par `confirm()` — un test le
-  vérifie pour les écrans de réglages. Les essais de l'appli de bureau passent par ces écrans (apparence,
-  notifications, mises à jour, cet appareil, le retour de la banque : `bureau/essais/fenetre.mjs`, `enligne.mjs`) :
-  ce qui s'y replie, s'y renomme ou s'y déplace se reporte dans l'essai, rejoué sur une branche `bureau/…` avant
-  l'étiquette — une publication échoue sur un essai qui ne suit plus l'écran.
+  qu'on saisit (une clé, une adresse). Les essais de l'appli de bureau passent par ces écrans (chacun s'y ouvre,
+  et l'apparence, les notifications, les mises à jour, cet appareil et le retour de la banque y sont joués :
+  `bureau/essais/fenetre.mjs`, `enligne.mjs`) : ce qui s'y replie, s'y renomme ou s'y déplace se reporte dans
+  l'essai, rejoué sur une branche `bureau/…` avant l'étiquette (`node scripts/etiquette.mjs --controle <nom>` : il
+  attend que la machine Mac soit libre et dit le bilan) — une publication échoue sur un essai qui ne suit plus
+  l'écran.
+- Une question avant un geste qui coupe, retire ou efface passe par `ask()` (`components/Ask.tsx` : une feuille de
+  Pécule, découpée par `splitQuestion` ; `action` nomme le bouton qui confirme, `danger` un geste qui ne se défait
+  pas, `cancel` le bouton qui renonce quand « Annuler » se confondrait avec le geste), jamais par `confirm()`,
+  `alert()` ni `prompt()` — dans les réglages comme ailleurs : un test le vérifie pour tout l'écran (`src/client`).
 - **Rien de ce qu'un écran montre ne dépend de l'IA seule.** Ce qu'un document apporte (un bien, un crédit, un
   placement) se saisit aussi à la main, en quelques champs, au même endroit ; l'IA accélère, elle ne conditionne
   jamais. Un écran qui n'a encore rien à montrer passe par `EmptyState` (`components/EmptyState.tsx`) : ce qu'il

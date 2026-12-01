@@ -45,11 +45,13 @@ describe("question posée avant un geste", () => {
   });
 });
 
-describe("écrans de réglages", () => {
+describe("écrans de l'appli", () => {
   it("posent leurs questions par ask(), jamais par la fenêtre du navigateur", () => {
-    const dir = "src/client/components";
-    const files = ["src/client/pages/Settings.tsx", ...readdirSync(dir).filter((f) => /Settings\.tsx$|^Backup|^BankConnections|^Connector/.test(f)).map((f) => `${dir}/${f}`)];
-    expect(files.length).toBeGreaterThan(15);
-    expect(files.filter((f) => /(^|[^\w.])confirm\(/.test(readFileSync(f, "utf8")))).toEqual([]);
+    const files = (readdirSync("src/client", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f)).map((f) => `src/client/${f}`);
+    expect(files.length).toBeGreaterThan(150);
+    // `window.confirm` ne reste qu'à un endroit : le filet de `ask()` quand la feuille n'est pas montée.
+    const asks = (f: string) => /(^|[^\w.])(confirm|alert|prompt)\(/.test(readFileSync(f, "utf8"));
+    expect(files.filter(asks)).toEqual([]);
+    expect(files.filter((f) => /window\.(confirm|alert|prompt)\(/.test(readFileSync(f, "utf8")))).toEqual(["src/client/components/Ask.tsx"]);
   });
 });

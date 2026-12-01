@@ -12,6 +12,7 @@ import { isDiscreet } from "../discret.ts";
 import { cn } from "../cn.ts";
 import { defaultTitle, EVENT_KIND_INFO, EVENT_KINDS, kindOf, unitPrice, type EventKind } from "../../lib/crypto-events.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
+import { ask } from "./Ask.tsx";
 
 /*
  * Journal des mouvements crypto : le récit que le membre tient de ses achats, ventes, transferts et staking. Il
@@ -108,7 +109,7 @@ function Proposals({ proposals, onNote }: { proposals: CryptoProposal[]; onNote:
   if (!proposals.length) return null;
   const shown = all ? proposals : proposals.slice(0, 3);
   const dismiss = async (refs: string[]) => {
-    if (refs.length > 1 && !confirm(t("Écarter ces {n} propositions ? Elles ne seront plus montrées.", { n: refs.length }))) return;
+    if (refs.length > 1 && !(await ask(t("Écarter ces {n} propositions ? Elles ne seront plus montrées.", { n: refs.length }), { action: t("Tout écarter") }))) return;
     setBusy(true);
     try {
       await api("/crypto/proposals/dismiss", { method: "POST", json: { refs } });
@@ -445,7 +446,7 @@ function EventSheet({ event, proposal, hints, onClose }: { event: CryptoEvent | 
   }
 
   async function remove() {
-    if (!event || !confirm(t("Supprimer « {titre} » du journal ?", { titre: event.title }))) return;
+    if (!event || !(await ask(t("Supprimer « {titre} » du journal ?", { titre: event.title }), { action: t("Supprimer"), danger: true }))) return;
     setBusy(true);
     try {
       await api(`/crypto/events/${event.id}`, { method: "DELETE" });

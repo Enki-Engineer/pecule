@@ -30,6 +30,7 @@ import { useMedia } from "../useMedia.ts";
 import { FilePreview } from "../components/FilePreview.tsx";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { t, td, tk, tn } from "../../lib/i18n.ts";
+import { ask } from "../components/Ask.tsx";
 
 const today = () => new Date().toLocaleDateString("sv-SE");
 
@@ -326,7 +327,7 @@ function InvoiceSheet({ id, onClose }: { id: number; onClose: () => void }) {
   }
 
   async function remove() {
-    if (!confirm(t("Supprimer cette facture et son fichier ?"))) return;
+    if (!(await ask(t("Supprimer cette facture et son fichier ?"), { action: t("Supprimer"), danger: true }))) return;
     if (await call(`/invoices/${id}`, { method: "DELETE" }, t("Facture supprimée"))) onClose();
   }
 

@@ -3,6 +3,36 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.90.0
+
+Les questions avant un geste sont posées par Pécule dans tous les écrans, et « Notifications » dit son état dans le
+menu des réglages. Aucune migration, aucun réglage nouveau.
+
+- **Plus aucune question par la fenêtre du navigateur.** Supprimer un document, une facture, un engagement, une
+  enveloppe, un objectif, une échéance, un mouvement du journal crypto, une conversation avec l'assistant, une
+  opération saisie à la main ; retirer un portefeuille crypto ; annuler un import ; passer un compte tenu à la main
+  dans une autre devise : quinze questions passaient encore par le navigateur. Elles passent par la même feuille que
+  dans les réglages — la question en titre, ce que le geste change dessous, un bouton qui nomme le geste. Elle
+  s'ouvre devant la fiche d'où elle vient ; Échap, « Annuler » ou un geste à côté la referme sans fermer la fiche.
+- **Annuler un import ne propose plus deux fois « Annuler »** : la feuille offre « Garder l'import » ou « Annuler
+  l'import ».
+- **« Notifications » dit son état dans le menu des réglages du téléphone** : « Activées sur cet appareil » ou
+  « Pas activées sur cet appareil » (« sur cet ordinateur » dans l'appli pour Mac). L'abonnement est lu sur
+  l'appareil et ne compte que si le serveur le connaît encore ; quand Pécule ne peut pas le savoir — un navigateur
+  sans notifications web, le mode démo —, la ligne garde son inventaire plutôt que d'affirmer.
+- **Appli pour Mac** : rien ne change à l'usage ; ses écrans de réglages sont désormais essayés dans sa vraie
+  fenêtre avant chaque publication.
+
+Pour qui modifie le code : `ask()` partout (`components/Ask.tsx`, option `cancel`), et le test de
+`src/lib/question.test.ts` refuse `confirm()`, `alert()` et `prompt()` dans tout `src/client` ; `useDevicePush`
+(`src/client/push-device.ts`). Appli de bureau : lancée pour un essai (`--recette`), la coque n'installe plus aucune
+mise à jour — la version trouvée est notée (`non-installee`) ; seul `bureau/essais/maj.mjs` le lui demande, par
+`PECULE_RECETTE_MAJ=installer` (le 01/12/2026, une coque d'essai plus ancienne que la version publiée s'était
+remplacée par elle) ; `fenetre.mjs` gagne le scénario « réglages » (les quatorze écrans, un interrupteur, un repli,
+une question) et `--seulement` prend plusieurs noms. Publication : `node scripts/etiquette.mjs` pose l'étiquette
+quand la machine Mac de GitHub est libre, suit la publication et la redemande si elle n'a pas eu de machine
+(`src/lib/release-queue.ts`).
+
 ## 1.89.0
 
 Le patrimoine se remplit à la main : un bien, un crédit, un placement s'ajoutent, se corrigent et se retirent à

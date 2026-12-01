@@ -21,6 +21,7 @@ import { Copy, FileDown, MessageSquare, PanelRight } from "lucide-react";
 import { FilePreview } from "../components/FilePreview.tsx";
 import { useMedia } from "../useMedia.ts";
 import { t, tn } from "../../lib/i18n.ts";
+import { ask } from "../components/Ask.tsx";
 
 /*
  * Coffre : tous les papiers du foyer au même endroit. En haut, on dépose (un fichier, plusieurs, un dossier entier) ;
@@ -548,7 +549,7 @@ function DocumentSheet({ id, onClose }: { id: number; onClose: () => void }) {
   }
 
   async function remove() {
-    if (!confirm(t("Supprimer ce document et son fichier ?"))) return;
+    if (!(await ask(t("Supprimer ce document et son fichier ?"), { action: t("Supprimer"), danger: true }))) return;
     if (await call(`/documents/${id}`, { method: "DELETE" }, t("Document supprimé"))) onClose();
   }
 

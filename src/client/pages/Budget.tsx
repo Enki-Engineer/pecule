@@ -13,6 +13,7 @@ import { useMedia } from "../useMedia.ts";
 import { BrandLogo, commitmentIcon } from "../components/Logo.tsx";
 import { EnvelopesSection } from "../components/Planning.tsx";
 import { t, td, tn } from "../../lib/i18n.ts";
+import { ask } from "../components/Ask.tsx";
 import { askAssistant } from "../assistantBus.ts";
 import { COMPARABLE_COMMITMENTS } from "../../lib/contracts.ts";
 import { COUNTED_STATUS, NO_GROUP, asCommitmentAxis, commitmentSections, sectionKey, type CommitmentAxis, type CommitmentSection } from "../../lib/commitments.ts";
@@ -341,7 +342,7 @@ function CommitmentSheet({ c, onClose }: { c: Commitment | null; onClose: () => 
   }
 
   async function remove() {
-    if (!c || !confirm(t("Supprimer « {nom} » ?", { nom: c.label }))) return;
+    if (!c || !(await ask(t("Supprimer « {nom} » ?", { nom: c.label }), { action: t("Supprimer"), danger: true }))) return;
     await api(`/commitments/${c.id}`, { method: "DELETE" });
     await qc.invalidateQueries({ queryKey: ["budget"] });
     onClose();

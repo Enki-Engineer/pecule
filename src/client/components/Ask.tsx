@@ -8,10 +8,11 @@ import { splitQuestion } from "../../lib/question.ts";
  * La question qu'un écran pose avant un geste qui coupe, retire ou efface : une feuille de Pécule, dans ses mots et
  * son allure, à la place de la fenêtre du navigateur (`confirm`). `ask(texte)` rend une promesse : vrai si la
  * personne confirme. Le texte est celui de la question ; sa première phrase (jusqu'au « ? ») en fait le titre, la
- * suite dit ce que le geste change. `action` nomme le bouton qui confirme ; `danger` : un geste qui ne se défait pas.
+ * suite dit ce que le geste change. `action` nomme le bouton qui confirme ; `danger` : un geste qui ne se défait pas ;
+ * `cancel` nomme le bouton qui renonce, quand « Annuler » se confondrait avec le geste lui-même (annuler un import).
  */
 
-type Options = { action?: string; danger?: boolean };
+type Options = { action?: string; cancel?: string; danger?: boolean };
 type Question = Options & { text: string; resolve: (ok: boolean) => void };
 
 let post: ((q: Question) => void) | null = null;
@@ -89,7 +90,7 @@ export function AskHost() {
         )}
         <div className="mt-5 flex flex-col-reverse gap-2 md:flex-row md:justify-end">
           <button ref={cancel} type="button" onClick={() => answer(false)} className={BUTTON.second}>
-            {t("Annuler")}
+            {q.cancel ?? t("Annuler")}
           </button>
           <button ref={confirm} type="button" data-ask-confirm onClick={() => answer(true)} className={q.danger ? BUTTON.danger : BUTTON.main}>
             {q.action ?? t("Confirmer")}

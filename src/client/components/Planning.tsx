@@ -13,6 +13,7 @@ import { cn } from "../cn.ts";
 import { useMedia } from "../useMedia.ts";
 import { Stat } from "./blocks.tsx";
 import { t, td, tn } from "../../lib/i18n.ts";
+import { ask } from "./Ask.tsx";
 
 /*
  * Piloter : enveloppes mensuelles par poste (jauge, projection de fin de mois, alerte) et objectifs
@@ -117,7 +118,7 @@ function EnvelopeSheet({ envelope, candidates, taken, onClose }: { envelope: Env
     }
   }
   async function remove() {
-    if (!envelope || !confirm(t("Supprimer l'enveloppe « {nom} » ?", { nom: td(envelope.label) }))) return;
+    if (!envelope || !(await ask(t("Supprimer l'enveloppe « {nom} » ?", { nom: td(envelope.label) }), { action: t("Supprimer"), danger: true }))) return;
     await api(`/envelopes/${envelope.id}`, { method: "DELETE" });
     await qc.invalidateQueries({ queryKey: ["envelopes"] });
     onClose();
@@ -344,7 +345,7 @@ function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose: () => void }
     }
   }
   async function remove() {
-    if (!goal || !confirm(t("Supprimer l'objectif « {nom} » ?", { nom: goal.name }))) return;
+    if (!goal || !(await ask(t("Supprimer l'objectif « {nom} » ?", { nom: goal.name }), { action: t("Supprimer"), danger: true }))) return;
     await api(`/goals/${goal.id}`, { method: "DELETE" });
     await qc.invalidateQueries({ queryKey: ["goals"] });
     onClose();

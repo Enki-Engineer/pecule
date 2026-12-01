@@ -533,7 +533,10 @@ version palier).
 Essais, tous rejouables sans personne devant l'écran (`bureau/essais/`) : `cycle.mjs` (le superviseur : création,
 arrêts, plantages, deux lancements, port pris ou usurpé), `parcours.mjs` (le premier usage, dans WebKit),
 `fenetre.mjs` (l'appli fabriquée, dans sa vraie fenêtre — lancée avec `--recette <socket>`, la coque exécute ce
-qu'on lui envoie et note ce qu'elle aurait ouvert au-dehors), `maj.mjs` (une mise à jour de bout en bout) et
+qu'on lui envoie, note ce qu'elle aurait ouvert au-dehors et n'installe aucune mise à jour : la version qu'elle
+trouve est notée, l'appli essayée n'est pas remplacée ; les quatorze écrans de réglages s'y ouvrent, une question y
+est posée par une feuille de Pécule), `maj.mjs` (une mise à jour de bout en bout : lui seul demande à la coque
+d'installer, par `PECULE_RECETTE_MAJ=installer`, depuis une adresse de la machine) et
 `mcp.mjs` (un assistant de l'ordinateur qui se branche au serveur MCP : métadonnées, accord dans le navigateur,
 jetons, appels d'outils, accès retiré) et `enligne.mjs` (l'appli ouverte sur un Pécule en ligne). Le flux « Appli de
 bureau » joue `cycle.mjs`, `fenetre.mjs` et `enligne.mjs` sur une machine Mac avant toute publication.
@@ -563,7 +566,10 @@ membre n'a ni clé d'accès ni mot de passe et a perdu sa session, `lien` redonn
   `pecule-mac.sh`, `pecule-mac.json`, `SHA256SUMS-mac` — sous des noms
   qui ne changent pas d'une version à l'autre : la dernière se télécharge toujours à la même adresse), version GitHub
   dont les notes sont le tableau « Installer ou mettre à jour » puis la section de `CHANGELOG.md`
-  (`scripts/notes-de-version.mjs`), branche `stable` avancée jusqu'à elle. Les actions du flux sont épinglées par
+  (`scripts/notes-de-version.mjs`), branche `stable` avancée jusqu'à elle. `scripts/etiquette.mjs` pose l'étiquette
+  quand aucune publication ni aucun essai de l'appli n'occupe la machine Mac de GitHub, suit la publication et la
+  redemande si elle n'a pas eu de machine (`src/lib/release-queue.ts`) ; `--controle <nom>` essaie d'abord l'appli
+  sur une branche `bureau/<nom>`, sans rien publier. Les actions du flux sont épinglées par
   l'empreinte de leur commit ; `latest`, `1` et `1.36` ne se posent que sur la version la plus haute de leur rang
   (elles ne reculent jamais) ; l'archive et l'image reçoivent une attestation de provenance dès que le dépôt est
   public — `SHA256SUMS`, téléchargé au même endroit que l'archive, ne dit que si elle est arrivée entière.

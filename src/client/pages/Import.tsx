@@ -11,6 +11,7 @@ import { dateFr, money, moneyIn } from "../format.ts";
 import type { ImportBatch, ImportDetail, ImportField, ImportItem, ImportRows, RowEdit } from "../importer.ts";
 import { isPending, STATUS_LABELS, type ItemStatus } from "../../lib/imports.ts";
 import { t, tn } from "../../lib/i18n.ts";
+import { ask } from "../components/Ask.tsx";
 
 /*
  * Relecture d'un import (un « lot ») : ce qu'on a déposé dans le coffre, une ligne par fichier. Chaque fichier est
@@ -148,7 +149,12 @@ export function Batch({ id, onBack }: { id: number; onBack: () => void }) {
                 type="button"
                 disabled={busy}
                 className={cn(ghost, "text-neg")}
-                onClick={() => confirm(t("Annuler cet import ? Tout ce qu'il a apporté (documents, factures, données validées) sera retiré.")) && act(() => api(`/imports/${id}`, { method: "DELETE" }), t("Import annulé"))}
+                onClick={() =>
+                  // « Annuler » nommerait ici les deux boutons : celui qui renonce dit ce qu'il garde.
+                  void ask(t("Annuler cet import ? Tout ce qu'il a apporté (documents, factures, données validées) sera retiré."), { action: t("Annuler l'import"), cancel: t("Garder l'import"), danger: true }).then(
+                    (ok) => void (ok && act(() => api(`/imports/${id}`, { method: "DELETE" }), t("Import annulé"))),
+                  )
+                }
               >
                 <Trash2 size={15} /> {t("Annuler l'import")}
               </button>
@@ -388,7 +394,10 @@ function Review({ id, onClose, onChange }: { id: number; onClose: () => void; on
                 onClick={() => {
                   // Un contrôle en échec : ce qui serait écrit est peut-être faux, on le dit avant d'écrire.
                   const failed = d.checks.filter((c) => !c.ok).length;
-                  if (!failed || confirm(tn("Un contrôle ne passe pas : ce qui sera écrit dans tes écrans est peut-être faux. Valider quand même ?", "{n} contrôles ne passent pas : ce qui sera écrit dans tes écrans est peut-être faux. Valider quand même ?", failed, { n: failed }))) void act("validate", t("Fichier validé"));
+                  const sure = failed
+                    ? ask(tn("Un contrôle ne passe pas : ce qui sera écrit dans tes écrans est peut-être faux. Valider quand même ?", "{n} contrôles ne passent pas : ce qui sera écrit dans tes écrans est peut-être faux. Valider quand même ?", failed, { n: failed }), { action: t("Valider quand même") })
+                    : Promise.resolve(true);
+                  void sure.then((ok) => void (ok && act("validate", t("Fichier validé"))));
                 }}
               >
                 <Check size={16} /> {t("Valider")}

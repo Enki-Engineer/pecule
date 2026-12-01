@@ -4453,4 +4453,10 @@ export const en: Dict = {
   "Ajouter le crédit « {nom} »": "Add the loan “{nom}”",
   "Assurance par mois": "Insurance per month",
   "Votre part": "Your share",
+  "Garder l'import": "Keep the import",
+  "Valider quand même": "Approve anyway",
+  "Activées sur cet ordinateur": "Turned on for this computer",
+  "Pas activées sur cet ordinateur": "Not turned on for this computer",
+  "Activées sur cet appareil": "Turned on for this device",
+  "Pas activées sur cet appareil": "Not turned on for this device",
 };

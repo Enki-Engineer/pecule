@@ -62,6 +62,7 @@ const work = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pecule-recette-maj
 const socket = path.join(work, "recette.sock");
 const data = path.join(work, "donnees");
 const app = path.join(work, "Pécule.app");
+// En recette, la coque n'installe rien d'elle-même : cet essai, lui, le lui demande (PECULE_RECETTE_MAJ).
 const r = recette(socket);
 const versionOnDisk = () => (spawnSync("plutil", ["-extract", "CFBundleShortVersionString", "raw", path.join(app, "Contents", "Info.plist")], { encoding: "utf8" }).stdout ?? "").trim();
 const lastUpdate = async () => (await r.journal("maj")).at(-1);
@@ -70,7 +71,7 @@ let shell = null;
 try {
   spawnSync("ditto", ["-x", "-k", path.join(older, "Pecule-mac.zip"), work]);
   check(versionOnDisk() === "0.9.0", "l'appli de départ est l'ancienne (0.9.0)", versionOnDisk());
-  shell = spawn(path.join(app, "Contents", "MacOS", "pecule"), ["--recette", socket, "--donnees", data], { env: { ...process.env, PECULE_COQUE_LANGUE: "fr" }, stdio: "ignore" });
+  shell = spawn(path.join(app, "Contents", "MacOS", "pecule"), ["--recette", socket, "--donnees", data], { env: { ...process.env, PECULE_COQUE_LANGUE: "fr", PECULE_RECETTE_MAJ: "installer" }, stdio: "ignore" });
   await until(() => existsSync(socket), 20_000, "la coque n'a pas ouvert son socket de recette");
   // Dossier neuf : l'appli demande d'abord où vivront les données.
   await until(async () => (await r.state()).statut.choix, 30_000, "la question du premier lancement n'est pas posée");

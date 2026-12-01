@@ -707,7 +707,7 @@ export function AssistantChat({
     }
   }
 
-  async function confirm(approve: boolean) {
+  async function settle(approve: boolean) {
     if (!thread || busy) return;
     setBusy(true);
     stick.current = true;
@@ -897,7 +897,7 @@ export function AssistantChat({
             </button>
           )}
           {busy && stream && <Markdown text={stream} streaming className="w-full" />}
-          {thread?.pending && !busy && <PendingCard pending={thread.pending} onConfirm={(approve) => void confirm(approve)} />}
+          {thread?.pending && !busy && <PendingCard pending={thread.pending} onConfirm={(approve) => void settle(approve)} />}
           {busy && (
             <div className="flex items-center gap-2 text-sm" role="status">
               <span className="chat-dots" aria-hidden>

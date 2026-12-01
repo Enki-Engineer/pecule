@@ -13,6 +13,7 @@ import { Card, PageHeader, Segmented } from "../components/ui.tsx";
 import { AccentChoice, DensityChoice, SeasonChoice, StyleChoice, ThemeChoice } from "../components/LookChoice.tsx";
 import { useAppearance, useTheme } from "../theme.ts";
 import { shellAction, useDesktop, useShell, useZoom } from "../desktop.ts";
+import { useDevicePush } from "../push-device.ts";
 import { ZOOM_LEVELS } from "../../lib/desktop.ts";
 import { SHELL_TEXTS } from "../../lib/desktop-texts.ts";
 import { clearOfflineCache, offlineCacheEnabled, setOfflineCache } from "../offline.tsx";
@@ -77,6 +78,9 @@ export function Settings() {
   const ruleCount = useQuery({ queryKey: ["rules"], queryFn: () => api<{ rules: unknown[] }>("/rules"), enabled: listing });
   const memories = useQuery({ queryKey: ["assistant-memories"], queryFn: () => api<{ memories: unknown[] }>("/assistant/memories"), enabled: listing });
   const release = useQuery({ queryKey: ["updates"], queryFn: () => api<{ version: string; state: { kind: string } }>("/updates"), enabled: listing && manager, staleTime: 60_000 });
+  // Cet appareil reçoit-il les notifications ? Lu sur l'appareil ; hors démo, où elles sont coupées.
+  const push = useDevicePush(listing && me.data?.user != null && me.data.user.demo !== true);
+  const computer = useDesktop();
   const backups = useQuery({ queryKey: ["backup-info"], queryFn: () => api<{ last: { at: number } | null; state: { ok: { at: string } | null } }>("/backup/info"), enabled: listing && manager });
   const [links, setLinks] = useState<Record<number, string>>({});
   // Lien vers une section précise (« /reglages/notifications#solde », depuis le manuel, l'assistant ou une fiche) : on
@@ -198,11 +202,12 @@ export function Settings() {
     if (access.data) states.acces = keys ? [tn("{n} clé d'accès", "{n} clés d'accès", keys, { n: keys }), access.data.hasPassword ? t("mot de passe") : null].filter(Boolean).join(" · ") : access.data.hasPassword ? t("Mot de passe choisi") : t("Accès non protégé");
     states.apparence = [LANGS.find((l) => l.id === appLang())?.label, { auto: t("Auto"), clair: t("Clair"), sombre: t("Sombre") }[theme], ACCENTS.find((a) => a.id === look.accent)?.label].filter(Boolean).join(" · ");
     if (memories.data) states.assistant = memories.data.memories.length ? tn("{n} fait retenu", "{n} faits retenus", memories.data.memories.length, { n: memories.data.memories.length }) : undefined;
+    if (push != null) states.notifications = computer ? (push ? t("Activées sur cet ordinateur") : t("Pas activées sur cet ordinateur")) : push ? t("Activées sur cet appareil") : t("Pas activées sur cet appareil");
     states.appareil = offlineCacheEnabled() ? t("Ouverture instantanée : active") : t("Ouverture instantanée : coupée");
     if (users.data) states.membres = users.data.users.map((u) => u.name).join(", ");
     if (household.data) states.foyer = `${countryName(household.data.country)} · ${currencyName(household.data.currency)}`;
     if (categories.data && ruleCount.data) states.classement = `${tn("{n} catégorie", "{n} catégories", categories.data.categories.length, { n: categories.data.categories.length })} · ${tn("{n} règle", "{n} règles", ruleCount.data.rules.length, { n: ruleCount.data.rules.length })}`;
-    if (accounts.data) states.connexions = [tn("{n} compte", "{n} comptes", accounts.data.accounts.length, { n: accounts.data.accounts.length }), c?.banks.lastSync?.status === "error" ? t("dernière lecture en erreur") : null].filter(Boolean).join(" · ");
+    if (accounts.data) states.connexions = [accounts.data.accounts.length ? tn("{n} compte", "{n} comptes", accounts.data.accounts.length, { n: accounts.data.accounts.length }) : t("Aucun compte"), c?.banks.lastSync?.status === "error" ? t("dernière lecture en erreur") : null].filter(Boolean).join(" · ");
     if (c) states.ia = c.ai.enabled ? [c.ai.provider ? (AI_PROVIDER_INFO[c.ai.provider as AiProvider]?.label ?? c.ai.provider) : null, c.ai.model].filter(Boolean).join(" · ") : t("Non branché");
     if (c) states["acces-exterieurs"] = [c.apps ? tn("{n} application", "{n} applications", c.apps, { n: c.apps }) : null, c.shortcuts ? tn("{n} jeton", "{n} jetons", c.shortcuts, { n: c.shortcuts }) : null, c.calendar ? t("Calendrier abonné") : null].filter(Boolean).join(" · ") || t("Aucun accès donné");
     if (release.data) states["mises-a-jour"] = release.data.state.kind === "a-jour" ? `Pécule ${release.data.version} · ${t("à jour")}` : `Pécule ${release.data.version}`;

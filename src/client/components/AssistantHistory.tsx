@@ -10,6 +10,7 @@ import { SwipeReveal } from "./SwipeReveal.tsx";
 import { aiCost, momentLabel } from "../format.ts";
 import { groupHistory, markHits, searchWords, type HistoryGroup } from "../../lib/chat-history.ts";
 import { t, tk, tn } from "../../lib/i18n.ts";
+import { ask } from "./Ask.tsx";
 import "../../styles/assistant.css";
 
 /*
@@ -321,7 +322,7 @@ export function AssistantHistory({
   async function remove(thread: ThreadSummary) {
     // La conversation ouverte ne se supprime pas pendant qu'une réponse s'y écrit (elle serait recréée à la fin).
     if (disabled && thread.id === current) return void toast.error(t("Attends la fin de la réponse pour supprimer cette conversation."));
-    if (!confirm(t("Supprimer la conversation « {titre} » ? Elle ne pourra pas être retrouvée.", { titre: thread.title }))) return;
+    if (!(await ask(t("Supprimer la conversation « {titre} » ? Elle ne pourra pas être retrouvée.", { titre: thread.title }), { action: t("Supprimer"), danger: true }))) return;
     try {
       await api(`/assistant/threads/${thread.id}`, { method: "DELETE" });
       await qc.invalidateQueries({ queryKey: ["assistant-threads"] });

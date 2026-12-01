@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Area, AreaChart, CartesianGrid, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from "recharts";
 import { AlertTriangle, Settings2, ShieldCheck } from "lucide-react";
-import { Card, Empty, ErrorBox, PageHeader, Spinner } from "../components/ui.tsx";
+import { Card, ErrorBox, PageHeader, Spinner } from "../components/ui.tsx";
+import { NoAccounts } from "../components/NoAccounts.tsx";
 import { useBalanceAlert, type AccountForecast } from "../api-balance.ts";
 import { dateLong, kMoney, money } from "../format.ts";
 import { cn } from "../cn.ts";
@@ -41,7 +42,7 @@ export function Balances() {
       {!q.data ? (
         <Spinner />
       ) : !accounts.length ? (
-        <Empty>{t("Aucun compte à suivre pour l'instant.")}</Empty>
+        <NoAccounts title={t("Aucun compte à suivre pour l'instant")}>{t("Cet écran annonce ce qui est attendu sur tes comptes — prélèvements, salaire, cartes à débit différé — et te prévient avant un solde trop bas. Il lui faut un compte.")}</NoAccounts>
       ) : (
         <div className="space-y-4">
           <Card className={cn("flex items-start gap-3 p-4 text-[14.5px]", flagged ? "text-warn" : "text-pos")}>

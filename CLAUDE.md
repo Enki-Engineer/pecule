@@ -256,7 +256,11 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   jamais. Un écran qui n'a encore rien à montrer passe par `EmptyState` (`components/EmptyState.tsx`) : ce qu'il
   montrera, le geste pour le remplir à la main (`EmptyAction`), et — `docs` — le document que Pécule sait lire à
   la place, proposé seulement si le foyer a une IA (`useAiReady`) ; sinon l'écran dit qu'il en faut une, et où la
-  brancher. Ce qui s'ajoute à la main se corrige et se retire à la main : un geste qui retire passe par `ask()`.
+  brancher (`here` : l'écran est lui-même l'endroit où l'on dépose). Un écran qui vit des comptes, quand le foyer
+  n'en a aucun, passe par `NoAccounts` : relier sa banque, importer un fichier, tenir un compte à la main. Le grand
+  écran vide ne vaut que pour « rien encore » : une recherche ou un filtre qui ne garde rien dit seulement
+  « aucun » (`Empty`). Ce qui s'ajoute à la main se corrige et se retire à la main : un geste qui retire passe par
+  `ask()`. La présentation de bienvenue et « Bien démarrer » proposent toujours un chemin sans service ni IA.
 - Un `useEffect(() => expr)` qui renvoie une valeur casse l'écran : toujours des accolades.
 - Une réponse gardée sur l'appareil (requêtes de `KEEP`, `src/client/offline.tsx`) peut dater de la version d'avant :
   un champ ajouté à l'une d'elles se lit avec un repli (`data.history ?? []`) et se déclare facultatif — sans quoi

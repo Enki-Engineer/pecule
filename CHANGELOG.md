@@ -3,6 +3,33 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.92.0
+
+Démarrer sans banque ni IA : la présentation de bienvenue et « Bien démarrer » proposent de tout tenir à la main,
+et les écrans encore vides disent quoi faire. Dernière des trois versions qui font de « Pécule fonctionne sans
+IA » une promesse tenue partout. Aucune migration, aucun réglage nouveau.
+
+- **« Tes comptes », dans la présentation de bienvenue, propose « Tenir mes comptes à la main »** à côté de la
+  banque à relier, du fichier à importer et des papiers à déposer : rien à relier, rien à déposer. La
+  présentation se termine alors sur « Créer mon premier compte », qui mène droit au bon réglage.
+- **« Bien démarrer », sur l'accueil, gagne deux chemins** : « Tenir un compte à la main » et « Saisir ton
+  patrimoine ».
+- **Opérations et Soldes à venir, tant que le foyer n'a aucun compte**, ne disent plus « Aucune opération » : ils
+  disent d'où elles viendront et proposent les trois façons d'avoir un compte — relier une banque, importer un
+  fichier, tenir un compte à la main. Aucune ne demande une IA.
+- **Factures, Coffre et Budget ont leur écran vide** : à quoi sert l'écran, le bouton pour commencer, et ce qu'une
+  IA y ajouterait. Sans IA, une facture ou un document est rangé tel quel et sa fiche se complète à la main —
+  l'écran le dit au lieu de promettre une lecture.
+- **Une recherche ou un filtre qui ne garde rien** dit toujours seulement « aucun » : le grand écran vide ne vaut
+  que pour « rien encore ».
+- **Le manuel a son article « Tout remplir à la main »** : où saisir chaque chose, écran par écran, sans banque
+  reliée, sans document, sans IA.
+
+Pour qui modifie le code : `WELCOME_SOURCES` porte « main » (`src/lib/onboarding.ts`, et son essai),
+`components/NoAccounts.tsx`, `EmptyAction quiet` et `EmptyState here` (`components/EmptyState.tsx`). La règle
+« rien de ce qu'un écran montre ne dépend de l'IA seule » (règles du code, Interface) dit maintenant quand passer
+par `NoAccounts`, et que le grand écran vide ne remplace pas « aucun » sous un filtre.
+
 ## 1.91.0
 
 Impôts, retraite, revenus et projections se remplissent à la main, comme le patrimoine depuis la 1.89.0 : une

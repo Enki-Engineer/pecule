@@ -74,7 +74,7 @@ export const documents: ManualTheme = {
           ],
         },
         tk("Sur ordinateur, tout dépôt dans le coffre ouvre un import, où chaque proposition se relit ([Relire, valider ou annuler un import](/manuel/relire-un-import)). Pour un document déjà au coffre, sa fiche propose [[Extraire les données vers mes écrans]]."),
-        { note: tk("La lecture passe par ton fournisseur d'IA ; les exports de la banque (OFX, QIF, CSV) sont lus sans lui.") },
+        { note: tk("La lecture passe par ton fournisseur d'IA ; les exports de la banque (OFX, QIF, CSV) sont lus sans lui. Sans IA, chacun de ces écrans se remplit aussi à la main : voir [Tout remplir à la main](/manuel/a-la-main).") },
       ],
       links: [{ to: "/documents", label: ["Coffre"] }],
       words: tk("ajouter un crédit ajouter un bien ajouter un bulletin extraire données lecture automatique ocr alimenter remplir"),

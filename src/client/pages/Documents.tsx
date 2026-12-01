@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, ChevronRight, ExternalLink, FolderUp, ListChecks, Lock, Plus, Scale, Search, Sparkles, TableProperties, Trash2, X } from "lucide-react";
+import { CalendarClock, ChevronRight, ExternalLink, FolderOpen, FolderUp, ListChecks, Lock, Plus, Scale, Search, Sparkles, TableProperties, Trash2, X } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
 import { api, invalidateDocuments, invalidateInvoices, uploadToInbox, useDemo, useDocument, useMe, type DocDetail, type DocSummary } from "../api.ts";
 import { useProperties } from "../api-situation.ts";
 import { Card, Empty, ErrorBox, Field, PageHeader, Sheet, Spinner, Tabs } from "../components/ui.tsx";
+import { EmptyState } from "../components/EmptyState.tsx";
 import { dateFr } from "../format.ts";
 import { DOMAIN_LABELS, KIND_LABELS, TOPIC_LABELS } from "../../lib/documents.ts";
 import { CONTRACT_KINDS, OFFER_KINDS } from "../../lib/contracts.ts";
@@ -247,7 +248,13 @@ function Vault() {
           )}
         </>
       ) : rows.length === 0 ? (
-        <Empty>{debounced ? t("Aucun document ne contient ces mots.") : wide ? t("Le coffre est vide. Glisse un fichier ou un dossier dans la zone ci-dessus : Pécule le range.") : t("Le coffre est vide. Ajoute un PDF ou une photo : Pécule le range.")}</Empty>
+        debounced || domain || topic ? (
+          <Empty>{debounced ? t("Aucun document ne contient ces mots.") : t("Aucun document dans ce rangement.")}</Empty>
+        ) : (
+          <EmptyState icon={FolderOpen} title={t("Le coffre est vide")} docs={t("Pécule lit ce que tu déposes : il le nomme, le range, et te propose ce qu'il y trouve pour tes écrans.")} here help="coffre">
+            {wide ? t("Glisse un fichier ou un dossier dans la zone ci-dessus : contrats, avis, bulletins, actes, garanties. Chacun est gardé, rangé par domaine, et se retrouve par ses mots.") : t("Ajoute un PDF ou une photo : contrats, avis, bulletins, actes, garanties. Chacun est gardé, rangé par domaine, et se retrouve par ses mots.")}
+          </EmptyState>
+        )
       ) : (
         <div className="space-y-4">
           {groups.map((g) => (

@@ -8,6 +8,7 @@ import { SwipeTxRow } from "../components/SwipeTxRow.tsx";
 import { OpsFilterBar } from "../components/OpsFilters.tsx";
 import { NATURE_ICONS } from "../natureIcons.ts";
 import { NameDebit } from "../components/NameDebit.tsx";
+import { NoAccounts } from "../components/NoAccounts.tsx";
 import { AddOperationButton, DeleteManualOperation } from "../components/ManualEntry.tsx";
 import { HoverPreview } from "../components/HoverPreview.tsx";
 import { openInvoiceViewer } from "../components/InvoiceViewer.tsx";
@@ -37,6 +38,11 @@ import { MissingCategory } from "../components/CategorySettings.tsx";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { t as tr, td, tk, tn } from "../../lib/i18n.ts";
 
+
+/** Pas un seul compte encore : l'écran dit d'où viendront les opérations, au lieu de « Aucune opération ». */
+function NoOperations() {
+  return <NoAccounts title={tr("Aucune opération pour l'instant")}>{tr("Tes opérations arrivent avec tes comptes : relie ta banque, importe le fichier qu'elle exporte, ou tiens un compte à la main et saisis-les toi-même.")}</NoAccounts>;
+}
 
 export function Transactions() {
   const [params, setParams] = useTabParams();
@@ -167,7 +173,11 @@ export function Transactions() {
       {list.isLoading ? (
         <Spinner />
       ) : rows.length === 0 ? (
-        <Empty>{tr("Aucune opération.")}</Empty>
+        accounts.data?.accounts.length === 0 ? (
+          <NoOperations />
+        ) : (
+          <Empty>{tr("Aucune opération.")}</Empty>
+        )
       ) : (
         <div className={clsx("space-y-4 transition-opacity duration-200", list.isPlaceholderData && "opacity-50")}>
           {byMonth.map((m) => (
@@ -1027,6 +1037,8 @@ function DesktopOperations({ rows, list, search, setSearch, params, setParam, fi
           <Card>
             <Spinner />
           </Card>
+        ) : (grouped ? groups.length : sorted.length) === 0 && accounts.length === 0 ? (
+          <NoOperations />
         ) : (grouped ? groups.length : sorted.length) === 0 ? (
           <Card>
             <Empty>{tr("Aucune opération.")}</Empty>

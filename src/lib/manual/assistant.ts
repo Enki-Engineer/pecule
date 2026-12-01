@@ -235,7 +235,7 @@ export const assistant: ManualTheme = {
       title: tk("Brancher un fournisseur d'IA"),
       summary: tk("L'assistant et la lecture des documents passent par ta propre clé de fournisseur."),
       body: [
-        tk("Pécule fonctionne sans IA. Avec elle s'ajoutent l'assistant, la lecture des factures et des documents, et le résumé de la semaine. Le fournisseur est un réglage commun au foyer, réservé à son administrateur."),
+        tk("Pécule fonctionne sans IA : chaque écran se remplit aussi à la main ([Tout remplir à la main](/manuel/a-la-main)). Avec elle s'ajoutent l'assistant, la lecture des factures et des documents, qui remplit ces écrans à ta place, et le résumé de la semaine. Le fournisseur est un réglage commun au foyer, réservé à son administrateur."),
         tk("La présentation de bienvenue le propose aussi, à qui choisit [[Déposer mes papiers]] : son étape [[Brancher une IA]] montre ce même réglage."),
         {
           steps: [

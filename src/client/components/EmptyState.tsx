@@ -13,19 +13,19 @@ import { t } from "../../lib/i18n.ts";
 const primary = "press inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-[15px] font-semibold text-white md:rounded-md md:py-2 md:text-[13.5px] md:font-medium";
 const secondary = "press inline-flex items-center justify-center gap-2 rounded-xl bg-card px-4 py-3 text-[15px] font-medium text-accent ring-1 ring-line md:rounded-md md:py-2 md:text-[13.5px]";
 
-/** Le geste proposé d'abord sur un écran vide : saisir à la main. */
-export function EmptyAction({ icon: Icon, label, onClick, to }: { icon?: LucideIcon; label: string; onClick?: () => void; to?: string }) {
+/** Le geste proposé sur un écran vide : le premier en couleur, les autres (`quiet`) à côté de lui. */
+export function EmptyAction({ icon: Icon, label, onClick, to, quiet }: { icon?: LucideIcon; label: string; onClick?: () => void; to?: string; quiet?: boolean }) {
   const body = (
     <>
       {Icon && <Icon size={17} />} {label}
     </>
   );
   return to ? (
-    <Link to={to} className={primary}>
+    <Link to={to} className={quiet ? secondary : primary}>
       {body}
     </Link>
   ) : (
-    <button type="button" onClick={onClick} className={primary}>
+    <button type="button" onClick={onClick} className={quiet ? secondary : primary}>
       {body}
     </button>
   );
@@ -33,9 +33,10 @@ export function EmptyAction({ icon: Icon, label, onClick, to }: { icon?: LucideI
 
 /**
  * `docs` : la phrase qui dit quel document déposer et ce que Pécule en tire. Elle n'est montrée, avec son bouton,
- * que si le foyer a une IA ; sinon l'écran dit qu'il en faut une, et où la brancher.
+ * que si le foyer a une IA ; sinon l'écran dit qu'il en faut une, et où la brancher. `here` : l'écran est lui-même
+ * l'endroit où l'on dépose (le coffre, les factures) — pas de bouton qui y mènerait.
  */
-export function EmptyState({ icon: Icon, title, children, actions, docs, help }: { icon: LucideIcon; title: string; children: ReactNode; actions?: ReactNode; docs?: string; help?: string }) {
+export function EmptyState({ icon: Icon, title, children, actions, docs, here, help }: { icon: LucideIcon; title: string; children: ReactNode; actions?: ReactNode; docs?: string; here?: boolean; help?: string }) {
   const ai = useAiReady(!!docs);
   const admin = useMe().data?.user?.admin === true;
   const demo = useDemo();
@@ -46,10 +47,10 @@ export function EmptyState({ icon: Icon, title, children, actions, docs, help }:
       </span>
       <h2 className="mt-4 text-[17px] font-semibold">{title}</h2>
       <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-muted">{children}</p>
-      {(actions || (docs && ai)) && (
-        <div className="mt-5 flex flex-col items-stretch justify-center gap-2 sm:flex-row sm:items-center">
+      {(actions || (docs && ai && !here)) && (
+        <div className="mt-5 flex flex-col items-stretch justify-center gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           {actions}
-          {docs && ai && (
+          {docs && ai && !here && (
             <Link to="/documents" className={secondary}>
               <FolderUp size={17} /> {t("Déposer un document")}
             </Link>
@@ -59,7 +60,7 @@ export function EmptyState({ icon: Icon, title, children, actions, docs, help }:
       {docs && ai === true && <p className="mx-auto mt-3 max-w-md text-[13px] leading-relaxed text-muted">{docs}</p>}
       {docs && ai === false && (
         <p className="mx-auto mt-4 max-w-md text-[13px] leading-relaxed text-muted" data-empty-ai>
-          {t("Pécule sait aussi lire tes documents et remplir cet écran pour toi, avec une IA : ton foyer n'en a pas encore branché.")}{" "}
+          {here ? t("Avec une IA, Pécule lit ce que tu déposes ici ; ton foyer n'en a pas encore branché : tes fichiers sont rangés tels quels, et leur fiche se complète à la main.") : t("Pécule sait aussi lire tes documents et remplir cet écran pour toi, avec une IA : ton foyer n'en a pas encore branché.")}{" "}
           {admin && !demo ? (
             <Link to="/reglages/ia?c=ia" className="font-medium text-accent">
               {t("Brancher une IA")}

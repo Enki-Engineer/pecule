@@ -62,9 +62,10 @@ describe("parcours de bienvenue", () => {
 
 describe("d'où viendront les opérations", () => {
   it("ne propose les papiers que si une IA peut les lire, ou à qui peut la brancher", () => {
-    expect(welcomeSources({ admin: true }, false)).toEqual(["banque", "fichier", "papiers", "plus-tard"]);
-    expect(welcomeSources({ admin: false }, true)).toEqual(["banque", "fichier", "papiers", "plus-tard"]);
-    expect(welcomeSources({ admin: false }, false)).toEqual(["banque", "fichier", "plus-tard"]);
+    expect(welcomeSources({ admin: true }, false)).toEqual(["banque", "fichier", "papiers", "main", "plus-tard"]);
+    expect(welcomeSources({ admin: false }, true)).toEqual(["banque", "fichier", "papiers", "main", "plus-tard"]);
+    // Tenir ses comptes à la main ne dépend de rien : proposé à chacun, avec ou sans IA.
+    expect(welcomeSources({ admin: false }, false)).toEqual(["banque", "fichier", "main", "plus-tard"]);
   });
 
   it("fait passer les papiers par le branchement de l'IA tant que le foyer n'en a pas", () => {
@@ -73,6 +74,8 @@ describe("d'où viendront les opérations", () => {
     expect(sourceRoute("papiers", true)).toEqual({});
     expect(sourceRoute("fichier", false)).toEqual({});
     expect(sourceRoute("plus-tard", true)).toEqual({});
+    // À la main : ni guide de banque, ni IA à brancher — la présentation se termine.
+    expect(sourceRoute("main", false)).toEqual({});
   });
 });
 

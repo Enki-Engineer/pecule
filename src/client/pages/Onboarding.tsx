@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, ChevronRight, CircleHelp, Clock, Coins, Compass, Eye, FileUp, FolderUp, Globe, Landmark, LayoutGrid, PanelBottom, PanelLeft, PanelTop, Presentation, ScanText, Search, Send, Server, Shapes, Smartphone, Sparkles, Tags, TriangleAlert, UserPlus, Users, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, CircleHelp, Clock, Coins, Compass, Eye, FileUp, FolderUp, Globe, Landmark, LayoutGrid, PanelBottom, PanelLeft, PanelTop, PenLine, Presentation, ScanText, Search, Send, Server, Shapes, Smartphone, Sparkles, Tags, TriangleAlert, UserPlus, Users, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api, closeReview, closeWelcome, useAccounts, useAiReady, useMe, type Me } from "../api.ts";
 import { askAssistant, reviewQuestion } from "../assistantBus.ts";
@@ -324,6 +324,7 @@ export function Onboarding() {
         linked={linked}
         importing={choice === "fichier" && count === 0 && !linked}
         papers={choice === "papiers" && ai === true}
+        manual={choice === "main" && count === 0 && !linked}
         ai={ai !== false}
         assistant={ai === true}
         back={back}
@@ -835,6 +836,8 @@ function StepAccounts({
         ? t("Relevés de compte en PDF, bulletins de paie, avis d'impôt : Pécule les lit et te propose ce qu'il y trouve, des années en arrière.")
         : t("Relevés de compte en PDF, bulletins de paie, avis d'impôt : Pécule les lit avec une IA, que tu branches à l'étape suivante."),
     },
+    // Sans service ni IA : un compte dont on saisit soi-même le solde et les opérations.
+    { id: "main", icon: PenLine, title: t("Tenir mes comptes à la main"), text: t("Tu saisis toi-même le solde et les opérations d'un compte : espèces, banque que tu ne relies pas. Rien à relier ni à déposer.") },
     { id: "plus-tard", icon: Clock, title: t("Plus tard"), text: t("Fais d'abord le tour : la carte « Bien démarrer » du tableau de bord t'y ramènera.") },
   ];
   const options = all.filter((o) => sources.includes(o.id));
@@ -983,6 +986,7 @@ function StepReady({
   linked,
   importing,
   papers,
+  manual,
   ai,
   assistant,
   back,
@@ -997,6 +1001,8 @@ function StepReady({
   importing: boolean;
   /** Il a choisi de déposer ses papiers, et le foyer a de quoi les lire : la sortie mène au coffre. */
   papers: boolean;
+  /** Le membre a choisi de tenir ses comptes à la main : la fin mène à son premier compte. */
+  manual: boolean;
   ai: boolean;
   /** Le foyer a une IA branchée (su, pas supposé) : l'assistant peut faire le point sur les comptes. */
   assistant: boolean;
@@ -1029,7 +1035,9 @@ function StepReady({
               ? t("Ton Pécule est réglé. Il ne reste qu'à déposer l'export de ta banque : ses opérations arrivent aussitôt.")
               : papers
                 ? t("Ton Pécule est réglé. Il ne reste qu'à déposer tes papiers dans le coffre : Pécule les lit un à un, et te propose ce qu'il y trouve avant de rien écrire.")
-                : t("Ton Pécule est réglé. Il ne lui manque que tes comptes : la carte « Bien démarrer » du tableau de bord t'y ramènera.")}
+                : manual
+                  ? t("Ton Pécule est réglé. Il ne reste qu'à créer ton premier compte : donne-lui un nom et son solde, puis saisis tes opérations quand tu veux.")
+                  : t("Ton Pécule est réglé. Il ne lui manque que tes comptes : la carte « Bien démarrer » du tableau de bord t'y ramènera.")}
       </p>
       <section className="mt-6">
         <h2 className={sectionTitle}>{t("Et ensuite ?")}</h2>
@@ -1056,7 +1064,9 @@ function StepReady({
             ? { label: t("Importer mon fichier"), onClick: () => onFinish("/reglages/connexions?c=fichiers") }
             : papers
               ? { label: t("Déposer mes papiers"), onClick: () => onFinish("/documents") }
-              : { label: t("Découvrir mon Pécule"), onClick: () => onFinish("/") }
+              : manual
+                ? { label: t("Créer mon premier compte"), onClick: () => onFinish("/reglages/connexions?c=manuel") }
+                : { label: t("Découvrir mon Pécule"), onClick: () => onFinish("/") }
         }
       />
     </>

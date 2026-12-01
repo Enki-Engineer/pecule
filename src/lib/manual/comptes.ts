@@ -19,7 +19,7 @@ export const comptes: ManualTheme = {
             tk("[[Comptes tenus à la main]] : aucun lien avec une banque, tu ajoutes toi-même les opérations. Voir [Tenir un compte à la main](/manuel/compte-a-la-main)."),
           ],
         },
-        tk("Les documents (relevés, bulletins de paie, avis d'impôt, tableaux d'amortissement) entrent par le coffre : voir [Quel document alimente quel écran](/manuel/documents-vers-ecrans)."),
+        tk("Les documents (relevés, bulletins de paie, avis d'impôt, tableaux d'amortissement) entrent par le coffre : voir [Quel document alimente quel écran](/manuel/documents-vers-ecrans). Ce qu'ils apportent se saisit aussi à la main : voir [Tout remplir à la main](/manuel/a-la-main)."),
         { note: tk("Une banque ne transmet qu'un historique limité : pour remonter plus loin, importe les fichiers des années passées.") },
       ],
       links: [{ to: "/reglages/connexions", label: ["Réglages", "Comptes et banques"] }],

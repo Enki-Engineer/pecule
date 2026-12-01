@@ -132,6 +132,12 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   bulletin (`withholdingRate`, `src/lib/payslips.ts`). Une déclaration se corrige champ par champ — un chiffre
   absent garde celui de l'avis —, un bulletin et une poche qui changent de clé (mois, employeur, nom, portée) sont
   déplacés, pas doublés, et gardent leur document ou leurs hypothèses.
+- **Démarrer sans banque ni IA** — la présentation de bienvenue (« Tes comptes » : `WELCOME_SOURCES` porte « main »,
+  qui finit sur « Créer mon premier compte ») et la carte « Bien démarrer » proposent de tenir ses comptes à la
+  main et de saisir son patrimoine. Un écran qui vit des comptes et n'en trouve aucun le dit par
+  `components/NoAccounts.tsx` (Opérations, Soldes à venir) ; Factures, Coffre et Budget ont leur écran vide
+  (`EmptyState`), qui dit ce qu'une IA y ajouterait sans en dépendre. L'article du manuel « Tout remplir à la
+  main » (`a-la-main`) dit où saisir chaque chose.
 - **Engagements du budget** — ce qui compte dans les charges fixes (`COUNTED_STATUS`), ce qu'un engagement vaut par
   mois (`monthlyOf`) et les sections par groupe ou par type, chacune avec son total par mois et par an
   (`commitmentSections`), sont des règles pures (`src/lib/commitments.ts`) : l'écran Budget, `budget()`

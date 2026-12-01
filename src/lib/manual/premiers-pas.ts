@@ -44,7 +44,7 @@ export const premiersPas: ManualTheme = {
           ],
         },
         tk("Son étape [[À ton goût]] te fait choisir l'allure de l'appli sur l'appareil que tu utilises : le [[Style]], [[Auto]], [[Clair]] ou [[Sombre]], la [[Couleur]], la [[Densité]] sur ordinateur et les [[Thèmes de l'année]]. Le choix s'applique aussitôt, à la présentation elle-même, et ce sont les réglages de [[Réglages]] → [[Langue et apparence]] : tu les y retrouves. Voir [Clair, sombre, couleur et densité](/manuel/apparence)."),
-        tk("Son étape [[Tes comptes]] demande d'où viendront tes opérations : le guide [Relier une banque](/manuel/relier-une-banque), un fichier de ta banque à importer, ou [[Déposer mes papiers]] — relevés de compte en PDF, bulletins de paie, avis d'impôt. Tu peux aussi y revenir plus tard."),
+        tk("Son étape [[Tes comptes]] demande d'où viendront tes opérations : le guide [Relier une banque](/manuel/relier-une-banque), un fichier de ta banque à importer, [[Déposer mes papiers]] — relevés de compte en PDF, bulletins de paie, avis d'impôt —, ou [[Tenir mes comptes à la main]], sans rien relier ni déposer : la présentation se termine alors sur [[Créer mon premier compte]]. Tu peux aussi y revenir plus tard."),
         tk("Les papiers se lisent avec une IA. Si le foyer n'en a pas, l'étape [[Brancher une IA]] dit d'abord ce qu'elle ouvre, ce qu'elle coûte et ce qui part chez le fournisseur, puis montre le même réglage que [[Réglages]] → [[Intelligence artificielle]] ; [[Plus tard]] passe à la suite. Voir [Brancher un fournisseur d'IA](/manuel/brancher-ia)."),
         tk("Quand le foyer a une IA branchée, [[Une question ?]], en haut de chaque étape, ouvre l'assistant par-dessus la présentation : il sait de quelle étape tu parles. Referme-le, tu es toujours au même endroit."),
         tk("Sa dernière étape propose la [visite guidée](/manuel/visite-guidee), le tour de l'appli elle-même, et, si tes comptes sont déjà là, de [faire le point avec l'assistant](/manuel/premier-bilan)."),
@@ -52,6 +52,33 @@ export const premiersPas: ManualTheme = {
       ],
       links: [{ to: "/bienvenue", label: ["Présentation de Pécule"] }],
       words: tk("onboarding accueil bienvenue premier lancement première fois réglages du foyer démarrage guide de démarrage"),
+    },
+    {
+      id: "a-la-main",
+      title: tk("Tout remplir à la main"),
+      summary: tk("Sans banque reliée, sans document, sans IA : où saisir chaque chose, écran par écran."),
+      body: [
+        tk("Rien dans Pécule ne dépend d'une banque reliée ni d'une IA : chaque écran se remplit aussi à la main, en quelques champs. Les services vont plus vite, ils ne sont jamais obligatoires. Tant qu'un écran est vide, il dit ce qu'il montrera et propose le bouton pour commencer ; ensuite [[Ajouter]], en haut de l'écran, fait la même chose."),
+        {
+          list: [
+            tk("Un compte et ses opérations : [[Réglages]] → [[Comptes et banques]], bloc [[Comptes tenus à la main]], puis [[Ajouter]] sur l'écran [[Opérations]]. Voir [Tenir un compte à la main](/manuel/compte-a-la-main)."),
+            tk("Un livret ou un placement, un bien immobilier, un crédit : [[Ajouter]] sur [[Patrimoine]]. Voir [Ajouter ou mettre à jour un placement](/manuel/placements), [Suivre un bien immobilier](/manuel/immobilier) et [Suivre un crédit](/manuel/credits)."),
+            tk("Une année d'impôt, une taxe foncière : [[Ajouter]] sur [[Impôts]]. Voir [Impôts](/manuel/impots)."),
+            tk("Un bulletin de paie : [[Ajouter]] sur [[Revenus]]. Voir [Revenus et bulletins de paie](/manuel/revenus)."),
+            tk("Une estimation de retraite : [[Ajouter]] sur [[Retraite]]. Voir [Retraite](/manuel/retraite)."),
+            tk("Une poche des projections : [[Ajouter]] sur [[Projections]]. Voir [Projections de patrimoine](/manuel/projections)."),
+            tk("Un engagement — loyer, assurance, abonnement —, une enveloppe : sur [[Budget]]. Un objectif d'épargne : sur [[Objectifs]]. Une tâche ou une échéance : [[Ajouter]] sur [[Échéancier]]."),
+            tk("Une facture, un document : ils s'ajoutent sans IA aussi. Ils sont rangés tels quels, et leur fiche se complète à la main."),
+          ],
+        },
+        tk("Ce qui est saisi à la main se corrige et se retire de la même façon : un crayon sur la ligne, ou [[Modifier]] sur la fiche, rouvre sa feuille ; son dernier bouton — [[Retirer ce placement]], [[Retirer ce bien]], [[Retirer ce bulletin]]… — le retire, après une question qui dit ce qui part."),
+        { note: tk("Ce que l'IA ajoute, quand le foyer en branche une : la lecture des documents et des factures, qui remplit ces mêmes écrans à ta place, et l'assistant. Voir [Brancher un fournisseur d'IA](/manuel/brancher-ia) et [Quel document alimente quel écran](/manuel/documents-vers-ecrans).") },
+      ],
+      links: [
+        { to: "/patrimoine", label: ["Patrimoine"] },
+        { to: "/reglages/connexions?c=manuel", label: ["Réglages", "Comptes et banques"] },
+      ],
+      words: tk("saisir à la main manuellement ajouter sans banque sans ia sans document saisie manuelle remplir bouton ajouter écran vide"),
     },
     {
       id: "visite-guidee",

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, FileText, Image, Link2, Package, Plus, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { ExternalLink, FileText, Image, Link2, Package, Plus, ReceiptText, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
 import {
@@ -19,6 +19,7 @@ import {
 } from "../api.ts";
 import { Amount, Card, Empty, ErrorBox, Field, PageHeader, Sheet, Spinner } from "../components/ui.tsx";
 import { OpsTabs, useListSearch, useTabParams } from "../components/OpsSection.tsx";
+import { EmptyState } from "../components/EmptyState.tsx";
 import { dateFr, moneyIn, moneySymbol } from "../format.ts";
 import { displayLabel } from "../../lib/labels.ts";
 import { DataTable, type Column } from "../components/DataTable.tsx";
@@ -179,6 +180,19 @@ export function Invoices() {
       {list.error && <ErrorBox error={list.error} />}
       {list.isLoading ? (
         <Spinner />
+      ) : rows.length === 0 && !debounced && !filtre ? (
+        // Pas une seule facture, sur téléphone comme sur ordinateur : l'écran dit à quoi elles servent. Une recherche ou
+        // un filtre qui ne garde rien dit seulement « aucune ».
+        <EmptyState
+          icon={ReceiptText}
+          title={t("Aucune facture pour l'instant")}
+          actions={<AddInvoiceButton label={t("Ajouter une facture")} onAdded={(id) => setParam("id", String(id))} />}
+          docs={t("Pécule lit chaque facture ajoutée : son marchand, sa date, son montant et ses articles.")}
+          here
+          help="ajouter-une-facture"
+        >
+          {t("Ajoute le PDF ou la photo d'une facture : elle est rangée, reliée à l'opération qui l'a payée, et sa garantie est retenue. Son marchand, sa date et son montant se corrigent dans sa fiche.")}
+        </EmptyState>
       ) : desktop ? (
         <>
           <DataTable

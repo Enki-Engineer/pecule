@@ -53,8 +53,11 @@ export function previousWelcomeStep(step: WelcomeStep, flow: readonly WelcomeSte
 
 /* ---------- Tes comptes : d'où viendront les opérations ---------- */
 
-/** Ce que le membre choisit à « Tes comptes » : relier sa banque, importer un fichier, déposer ses papiers, ou voir plus tard. */
-export const WELCOME_SOURCES = ["banque", "fichier", "papiers", "plus-tard"] as const;
+/**
+ * Ce que le membre choisit à « Tes comptes » : relier sa banque, importer un fichier, déposer ses papiers, tenir ses
+ * comptes à la main (« main » : rien à relier, rien à déposer, ni service ni IA), ou voir plus tard.
+ */
+export const WELCOME_SOURCES = ["banque", "fichier", "papiers", "main", "plus-tard"] as const;
 export type WelcomeSource = (typeof WELCOME_SOURCES)[number];
 
 /**

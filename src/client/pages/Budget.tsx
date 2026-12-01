@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Plus, Scale, Trash2 } from "lucide-react";
+import { Check, Plus, Repeat, Scale, Trash2 } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
 import { api } from "../api.ts";
 import { Card, Empty, ErrorBox, Field, PageHeader, Segmented, Sheet, Spinner } from "../components/ui.tsx";
 import { SectionTitle, Stat, StatGrid } from "../components/blocks.tsx";
+import { EmptyAction, EmptyState } from "../components/EmptyState.tsx";
 import { dateFr, money, moneySymbol } from "../format.ts";
 import { COMMITMENT_STATUS, COMMITMENT_TYPES, useBudget, type Commitment } from "../api-situation.ts";
 import { DataTable, type Column } from "../components/DataTable.tsx";
@@ -179,8 +180,22 @@ export function Budget() {
               </div>
             </div>
           </div>
-          {!sections.length && <Empty>{t("Aucun engagement.")}</Empty>}
-          {desktop ? (
+          {/* Pas un seul engagement : l'écran dit à quoi ils servent ; un filtre qui ne garde rien dit seulement « aucun ». */}
+          {!sections.length &&
+            (d.commitments.length ? (
+              <Empty>{t("Aucun engagement.")}</Empty>
+            ) : (
+              <EmptyState
+                icon={Repeat}
+                title={t("Aucun engagement pour l'instant")}
+                actions={<EmptyAction icon={Plus} label={t("Ajouter un engagement")} onClick={() => setEditing("new")} />}
+                docs={t("Un contrat, un échéancier, une offre : Pécule le lit et te propose l'engagement.")}
+                help="engagements"
+              >
+                {t("Loyer, crédit, assurances, abonnements : ce qui revient chaque mois. Saisis-les un à un — un nom, un montant — pour connaître tes charges fixes et ton reste à vivre.")}
+              </EmptyState>
+            ))}
+          {!sections.length ? null : desktop ? (
             <DataTable
               // Changer de rangement retrie le tableau par sa colonne.
               key={axis}

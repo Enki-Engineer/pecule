@@ -237,7 +237,10 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   ce qui sert rarement. Chaque geste est enregistré aussitôt : pas de bouton « Enregistrer », sauf pour un texte
   qu'on saisit (une clé, une adresse). Une question avant un geste qui coupe ou retire passe par `ask()`
   (`components/Ask.tsx` : une feuille de Pécule, découpée par `splitQuestion`), jamais par `confirm()` — un test le
-  vérifie pour les écrans de réglages.
+  vérifie pour les écrans de réglages. Les essais de l'appli de bureau passent par ces écrans (apparence,
+  notifications, mises à jour, cet appareil, le retour de la banque : `bureau/essais/fenetre.mjs`, `enligne.mjs`) :
+  ce qui s'y replie, s'y renomme ou s'y déplace se reporte dans l'essai, rejoué sur une branche `bureau/…` avant
+  l'étiquette — une publication échoue sur un essai qui ne suit plus l'écran.
 - Un `useEffect(() => expr)` qui renvoie une valeur casse l'écran : toujours des accolades.
 - Une réponse gardée sur l'appareil (requêtes de `KEEP`, `src/client/offline.tsx`) peut dater de la version d'avant :
   un champ ajouté à l'une d'elles se lit avec un repli (`data.history ?? []`) et se déclare facultatif — sans quoi

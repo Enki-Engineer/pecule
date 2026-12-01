@@ -435,8 +435,12 @@ try {
     check(true, "le réglage suit le menu Présentation");
     await js(`(location.assign("pecule-action://zoom?niveau=75"), 1)`);
     await until(async () => (await state()).zoom === 0.75, 10_000, "la page ne peut pas redemander 75 %");
-    // Le logo : celui d'une fête, choisi à l'écran.
-    check(await js(`(() => { const b = [...document.querySelectorAll("button")].filter((x) => x.innerText.trim() === "Noël").at(-1); if (!b) return false; b.click(); return true; })()`), "« Icône dans le Dock » propose le coffre de Noël");
+    // Le logo : celui d'une fête, choisi à l'écran. Les icônes sont repliées (on n'en change presque jamais) : la
+    // ligne dit celle qui sert, et se déplie pour en choisir une autre.
+    const christmas = `[...document.querySelectorAll("button")].filter((x) => x.innerText.trim() === "Noël").at(-1)`;
+    check((await js(`!${christmas}`)) && (await click("Choisir une icône")), "« Icône dans le Dock » replie ses icônes, et les déplie");
+    await until(() => js(`!!${christmas}`), 10_000, "les icônes ne se déplient pas");
+    check(await js(`(() => { const b = ${christmas}; if (!b) return false; b.click(); return true; })()`), "« Icône dans le Dock » propose le coffre de Noël");
     const posed = await until(async () => (await journal("icone")).find((x) => x.icone === "noel"), 15_000, "le logo choisi n'arrive pas au Dock");
     const dock = await state();
     check(posed.ok === true && dock.icone === "noel", "un logo choisi à l'écran passe dans le Dock", JSON.stringify({ posed, icone: dock.icone, journal: dock.journal.filter((x) => "icone" in x), lien: await js(`(document.querySelector('link[rel="apple-touch-icon"]') || {}).href`), garde: await js(`Object.entries(localStorage).filter(([k]) => /logo|icone|home/.test(k)).map(([k, v]) => k + "=" + v).join(",")`) }));

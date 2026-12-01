@@ -3,6 +3,30 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.86.1
+
+Rien ne change dans Pécule depuis la 1.86.0 : cette version publie ce que les 1.85.0 et 1.86.0 apportaient. Aucune
+migration, aucun réglage nouveau.
+
+- **Les 1.85.0 et 1.86.0 n'ont pas été publiées.** L'essai de l'appli pour Mac, joué avant chaque publication,
+  cherchait le coffre de Noël de « Icône dans le Dock » là où il n'est plus : depuis la 1.85.0, les icônes se
+  déplient par « Choisir une icône ». L'appli faisait ce qu'il fallait, l'essai ne la suivait pas ; il déplie
+  maintenant la ligne avant de choisir. Qui passe de la 1.84.0 à celle-ci reçoit d'un coup les deux versions.
+- **Une seule façon d'écrire un réglage** (1.85.0) : une pastille dit qui un réglage concerne — « Cet appareil »,
+  « Moi », « Tout le foyer », « Administrateur » — ; « Langue et apparence » tient en lignes, les thèmes de l'année
+  et les icônes repliés ; un interrupteur pour ce qui s'allume et s'éteint ; les listes de noms s'écrivent nom par
+  nom ; les questions avant un geste qui coupe ou retire sont posées par une feuille de Pécule, plus par le
+  navigateur.
+- **Les réglages se trouvent, et disent où ils en sont** (1.86.0) : sur téléphone, le menu des réglages dit l'état
+  de chaque écran ; la recherche connaît chaque réglage ; « Classement » n'a plus de cadre qui défile dans la page ;
+  une version qui attend se voit par un point sur « Réglages » ; « Voir ce que cette version a apporté », dans
+  Réglages → Mises à jour, rappelle ce que la version en service a changé.
+
+Le détail est dans les sections 1.85.0 et 1.86.0 du journal des versions (`CHANGELOG.md`).
+
+Pour qui modifie le code : `bureau/essais/fenetre.mjs` (scénario « taille de l'affichage et icône du Dock »). Les
+essais de l'appli pour Mac passent par les écrans de réglages ; la règle qui en découle est dans CLAUDE.md.
+
 ## 1.86.0
 
 Les réglages se trouvent, et disent où ils en sont. Aucune migration, aucun réglage nouveau.

@@ -154,13 +154,6 @@ export async function propertyDetail(userId: number, id: string) {
   return { property: p, figures, facts, documents, taxes, commitments, tasks };
 }
 
-export async function updateProperty(userId: number, id: string, b: Partial<Record<"rent_monthly" | "charges_monthly" | "deposit" | "next_rent_revision" | "lease_start" | "tax_regime", unknown>>) {
-  const p = await one(`SELECT p.id FROM properties p WHERE p.id = ? AND ${visible(userId, "p")}`, [id]);
-  if (!p) throw new ActionError(404, tr("Bien introuvable"));
-  const sets = Object.entries(b).filter(([, v]) => v !== undefined);
-  if (sets.length) await exec(`UPDATE properties SET ${sets.map(([k]) => `${k} = ?`).join(", ")} WHERE id = ?`, [...sets.map(([, v]) => v), id]);
-}
-
 /* ---------- Budget ---------- */
 
 export type CommitmentRow = {

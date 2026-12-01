@@ -15,9 +15,10 @@ import {
   saveRetirement,
   setReturnOwner,
   taxes,
-  updateProperty,
   upsertFacts,
 } from "../situation.ts";
+import { deleteProperty, looseEstateAssets, saveProperty } from "../properties.ts";
+import { PROPERTY_KIND_IDS } from "../../lib/properties.ts";
 import { addCryptoEvent, cryptoEvents, cryptoTotals, deleteCryptoEvent, updateCryptoEvent } from "../crypto-events.ts";
 import { EVENT_KINDS, EVENT_STATUSES, kindOf } from "../../lib/crypto-events.ts";
 import { cryptoProposals, dismissProposals, noteProposal, sourceMoves } from "../crypto-proposals.ts";
@@ -36,7 +37,8 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const money = z.number().nullable().optional();
 
 situationApi.get("/properties", async (req, res) => {
-  res.json({ properties: await listProperties(req.user!.id) });
+  // `looseAssets` : placements « immobilier » qui ne sont la valeur d'aucun bien — un bien saisi peut les reprendre.
+  res.json({ properties: await listProperties(req.user!.id), looseAssets: await looseEstateAssets(req.user!.id) });
 });
 
 situationApi.get("/properties/:id", async (req, res) => {
@@ -45,18 +47,41 @@ situationApi.get("/properties/:id", async (req, res) => {
   res.json(d);
 });
 
+/** Un bien saisi ou corrigé à la main : sa fiche, sa valeur (le placement lié), sa part, ses crédits. */
+const propertyBody = z.object({
+  name: z.string().trim().min(1).max(160).optional(),
+  kind: z.enum(PROPERTY_KIND_IDS).optional(),
+  city: z.string().trim().max(120).nullable().optional(),
+  surface: z.number().min(0).max(100_000).nullable().optional(),
+  rooms: z.number().int().min(0).max(999).nullable().optional(),
+  acquisitionDate: day.nullable().optional(),
+  acquisitionPrice: z.number().min(0).nullable().optional(),
+  acquisitionCosts: z.number().min(0).nullable().optional(),
+  rentMonthly: z.number().min(0).nullable().optional(),
+  chargesMonthly: z.number().min(0).nullable().optional(),
+  deposit: z.number().min(0).nullable().optional(),
+  leaseKind: z.string().trim().max(24).nullable().optional(),
+  leaseStart: day.nullable().optional(),
+  nextRentRevision: day.nullable().optional(),
+  taxRegime: z.string().trim().max(40).nullable().optional(),
+  value: z.number().min(0).optional(),
+  shared: z.boolean().optional(),
+  share: z.number().gt(0).max(1).optional(),
+  loanIds: z.array(z.string().max(32)).max(7).optional(),
+});
+
+situationApi.post("/properties", async (req, res) => {
+  const b = propertyBody.extend({ assetId: z.number().int().optional() }).parse(req.body);
+  res.json({ id: await saveProperty(req.user!.id, null, b) });
+});
+
 situationApi.patch("/properties/:id", async (req, res) => {
-  const b = z
-    .object({ rentMonthly: money, chargesMonthly: money, deposit: money, nextRentRevision: day.nullable().optional(), leaseStart: day.nullable().optional(), taxRegime: z.string().max(40).nullable().optional() })
-    .parse(req.body);
-  await updateProperty(req.user!.id, z.string().max(32).parse(req.params.id), {
-    rent_monthly: b.rentMonthly,
-    charges_monthly: b.chargesMonthly,
-    deposit: b.deposit,
-    next_rent_revision: b.nextRentRevision,
-    lease_start: b.leaseStart,
-    tax_regime: b.taxRegime,
-  });
+  await saveProperty(req.user!.id, z.string().max(32).parse(req.params.id), propertyBody.parse(req.body));
+  res.json({ ok: true });
+});
+
+situationApi.delete("/properties/:id", async (req, res) => {
+  await deleteProperty(req.user!.id, z.string().max(32).parse(req.params.id));
   res.json({ ok: true });
 });
 

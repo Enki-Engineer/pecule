@@ -19,7 +19,8 @@ import { syncBanks } from "../bank-sync.ts";
 import { labelKey } from "../../lib/labels.ts";
 import { locale, t as tr } from "../../lib/i18n.ts";
 import { labelShape, merchantName, natureSql, shapeRegex } from "../../lib/nature.ts";
-import { summarizeLoan, type ScheduleRow } from "../../lib/loans.ts";
+import { LOAN_LIMITS, summarizeLoan, type ScheduleRow } from "../../lib/loans.ts";
+import { deleteLoan, saveLoan } from "../loans.ts";
 import { summarizePayouts } from "../../lib/payouts.ts";
 import { payouts } from "../payouts.ts";
 import { computeWealth, cryptoHistory, cryptoPositions, ensureFreshPrices, refreshWealth, snapshotWealth, wealthHistory } from "../wealth.ts";
@@ -68,7 +69,7 @@ import { connectionsApi } from "./connections.ts";
 import { bankApi } from "./bank.ts";
 import { aiSettingsApi } from "./ai-settings.ts";
 import { aiCostApi } from "./ai-cost.ts";
-import { ActionError, saveAccountSettings, setTransactionCategory, setTransactionNote, updateAsset, updateCryptoPosition, userAccountsSql } from "../actions.ts";
+import { ActionError, deleteAsset, saveAccountSettings, setTransactionCategory, setTransactionNote, updateAsset, updateCryptoPosition, userAccountsSql } from "../actions.ts";
 import { hourly } from "../limits.ts";
 import { memberIdByName } from "../members.ts";
 import { isDemo } from "../demo-context.ts";
@@ -530,6 +531,34 @@ api.get("/loans/:id", async (req, res) => {
   res.json({ ...item.loan, summary: item.summary, schedule: item.schedule });
 });
 
+/** Un crédit saisi à la main : son échéancier est calculé d'après le capital, le taux et la durée (src/server/loans.ts). */
+const loanBody = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  bank: z.string().trim().max(120).optional(),
+  principal: z.number().positive().optional(),
+  rate: z.number().min(0).max(LOAN_LIMITS.rate).optional(),
+  durationMonths: z.number().int().min(1).max(LOAN_LIMITS.months).optional(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  insurance: z.number().min(0).optional(),
+  propertyId: z.string().max(32).nullable().optional(),
+  shared: z.boolean().optional(),
+  share: z.number().gt(0).max(1).optional(),
+});
+
+api.post("/loans", async (req, res) => {
+  res.json({ id: await saveLoan(req.user!.id, null, loanBody.parse(req.body)) });
+});
+
+api.patch("/loans/:id", async (req, res) => {
+  await saveLoan(req.user!.id, z.string().max(32).parse(req.params.id), loanBody.parse(req.body));
+  res.json({ ok: true });
+});
+
+api.delete("/loans/:id", async (req, res) => {
+  await deleteLoan(req.user!.id, z.string().max(32).parse(req.params.id));
+  res.json({ ok: true });
+});
+
 
 /* ---------- Patrimoine ---------- */
 
@@ -697,6 +726,8 @@ api.post("/assets", async (req, res) => {
       institution: z.string().max(255).nullable().optional(),
     })
     .parse(req.body);
+  // Deux placements du même nom se confondraient à l'écran, et la base n'en veut qu'un par membre.
+  if (await one("SELECT id FROM assets WHERE owner_user_id = ? AND name = ?", [req.user!.id, body.name])) throw new ActionError(409, tr("Tu as déjà un placement « {nom} » : touche sa ligne pour changer sa valeur.", { nom: body.name }));
   await exec("INSERT INTO assets (owner_user_id, name, category, value, value_date, institution) VALUES (?, ?, ?, ?, CURDATE(), ?)", [
     req.user!.id,
     body.name,
@@ -705,6 +736,11 @@ api.post("/assets", async (req, res) => {
     body.institution ?? null,
   ]);
   await snapshotWealth(req.user!.id);
+  res.json({ ok: true });
+});
+
+api.delete("/assets/:id", async (req, res) => {
+  await deleteAsset(req.user!.id, z.coerce.number().int().parse(req.params.id));
   res.json({ ok: true });
 });
 

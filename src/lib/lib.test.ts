@@ -48,6 +48,10 @@ describe("prêts", () => {
   });
   it("formate les durées", () => {
     expect(formatDuration(302)).toBe("25 ans 2 mois");
+    // Un compte rond ne dit que ce qui compte.
+    expect(formatDuration(300)).toBe("25 ans");
+    expect(formatDuration(8)).toBe("8 mois");
+    expect(formatDuration(0)).toBe("0 mois");
     expect(monthsBetween("2019-11-09", "2045-01-10")).toBe(302);
   });
 });

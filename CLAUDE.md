@@ -243,6 +243,12 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   notifications, mises à jour, cet appareil, le retour de la banque : `bureau/essais/fenetre.mjs`, `enligne.mjs`) :
   ce qui s'y replie, s'y renomme ou s'y déplace se reporte dans l'essai, rejoué sur une branche `bureau/…` avant
   l'étiquette — une publication échoue sur un essai qui ne suit plus l'écran.
+- **Rien de ce qu'un écran montre ne dépend de l'IA seule.** Ce qu'un document apporte (un bien, un crédit, un
+  placement) se saisit aussi à la main, en quelques champs, au même endroit ; l'IA accélère, elle ne conditionne
+  jamais. Un écran qui n'a encore rien à montrer passe par `EmptyState` (`components/EmptyState.tsx`) : ce qu'il
+  montrera, le geste pour le remplir à la main (`EmptyAction`), et — `docs` — le document que Pécule sait lire à
+  la place, proposé seulement si le foyer a une IA (`useAiReady`) ; sinon l'écran dit qu'il en faut une, et où la
+  brancher. Ce qui s'ajoute à la main se corrige et se retire à la main : un geste qui retire passe par `ask()`.
 - Un `useEffect(() => expr)` qui renvoie une valeur casse l'écran : toujours des accolades.
 - Une réponse gardée sur l'appareil (requêtes de `KEEP`, `src/client/offline.tsx`) peut dater de la version d'avant :
   un champ ajouté à l'une d'elles se lit avec un repli (`data.history ?? []`) et se déclare facultatif — sans quoi
@@ -284,6 +290,7 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
 | Une chose que l'écran demande à la fenêtre de l'appli de bureau | son nom dans `shellAction` (`src/client/desktop.ts`, gardé par `useShell()` — et par `shellAtLeast` : l'appli se met à jour à son rythme, une demande nouvelle ne se propose qu'à une fenêtre qui la connaît), son traitement sous « pecule-action » dans `naviguer_principale` (`bureau/src-tauri/src/main.rs` : seulement venue d'une page de Pécule, valeurs contrôlées), son essai dans `bureau/essais/fenetre.mjs` ; la page n'apprend rien de la fenêtre, sinon ce que celle-ci écrit sur elle (`data-pecule-zoom`, `data-pecule-notifications`) |
 | Un élément du menu de l'appli de bureau | son texte dans `SHELL_TEXTS` (`src/lib/desktop-texts.ts`), l'élément dans `menu` et son geste dans `action_menu` (`bureau/src-tauri/src/main.rs`), son essai dans `bureau/essais/fenetre.mjs` |
 | Une commande que l'appli affiche à celui qui l'héberge | `src/lib/install.ts` (une par façon d'installer), jamais écrite en dur dans un écran |
+| Un objet du patrimoine saisi à la main | sa feuille dans `components/WealthAdd.tsx` (ajouter, corriger, « Retirer » après `ask()`) et son choix dans `AddChoice` ; ses écritures dans `src/server/` (`properties.ts`, `loans.ts` : toujours par `(owner_user_id IS NULL OR owner_user_id = ?)`, « commun » ou le membre qui saisit, puis `snapshotWealth`) ; ses règles pures dans `src/lib/` ; son outil d'ajout pour l'assistant (`src/server/tools/patrimoine.ts`) ; son article du manuel |
 | Un réglage que l'assistant peut changer | `src/server/tools/reglages.ts` ; s'il est gardé par l'appareil : `DeviceSettings` (`src/lib/device-settings.ts`) et `applyDeviceSettings` (`src/client/deviceSettings.ts`) |
 
 La logique qui peut être pure va dans `src/lib/` avec son test à côté (`*.test.ts`).

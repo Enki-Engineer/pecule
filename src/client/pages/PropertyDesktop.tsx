@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Link } from "react-router";
 import { useQueries } from "@tanstack/react-query";
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowLeft, ChevronRight, Landmark } from "lucide-react";
+import { ArrowLeft, ChevronRight, Landmark, Pencil } from "lucide-react";
 import { api, type Loan } from "../api.ts";
 import { Card, PageHeader } from "../components/ui.tsx";
 import { DocList, Progress, Stat, factValue } from "../components/blocks.tsx";
@@ -139,7 +139,7 @@ function debtSeries(loans: Loan[]): { date: string; dette: number }[] {
   }));
 }
 
-export function PropertyDesktop({ d }: { d: PropertyDetail }) {
+export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () => void }) {
   const p = d.property;
   const f = d.figures;
   const rental = p.kind === "locatif" || p.rent_monthly != null;
@@ -172,9 +172,14 @@ export function PropertyDesktop({ d }: { d: PropertyDetail }) {
         title={cleanName(p.name)}
         subtitle={[PROPERTY_KINDS[p.kind] ?? p.kind, p.city, p.surface && `${p.surface} m²`, p.rooms && tn("{n} pièce", "{n} pièces", p.rooms), p.acquisition_date && t("acquis le {date}", { date: dateFr(p.acquisition_date) })].filter(Boolean).join(" · ")}
         right={
-          <Link to="/immobilier" className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium text-muted hover:bg-card hover:text-ink">
-            <ArrowLeft size={14} /> {t("Tous les biens")}
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link to="/immobilier" className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium text-muted hover:bg-card hover:text-ink">
+              <ArrowLeft size={14} /> {t("Tous les biens")}
+            </Link>
+            <button type="button" onClick={onEdit} className="flex items-center gap-1.5 rounded-md bg-card px-3 py-1.5 text-[13px] font-medium text-accent ring-1 ring-line hover:brightness-[0.98]">
+              <Pencil size={14} /> {t("Modifier")}
+            </button>
+          </div>
         }
       />
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">

@@ -22,9 +22,10 @@ export const patrimoine: ManualTheme = {
         },
         tk("Le patrimoine se range en six poches : immobilier, crypto, placements, épargne, comptes et autres. Sur ordinateur, clique sur une poche pour filtrer le tableau des actifs, et sur une date de la courbe pour voir la répartition ce jour-là et l'écart depuis."),
         tk("Les soldes des comptes viennent de la banque ; la crypto et les placements cotés suivent les cours du marché ; les autres valeurs se mettent à jour à la main. Un relevé du patrimoine est gardé chaque jour : c'est ce qui dessine la courbe."),
+        tk("[[Ajouter]], en haut de l'écran, demande ce que tu ajoutes : [[Un livret ou un placement]], [[Un bien immobilier]], [[Un crédit]], [[De la crypto]] ou [[Un compte tenu à la main]]. Chacun se saisit en quelques champs, sans rien d'autre que ce que tu sais déjà ; si ton foyer a une IA, [[Déposer un document]] lui fait lire un acte, un tableau d'amortissement ou un relevé à ta place."),
       ],
       links: [{ to: "/patrimoine", label: ["Patrimoine"] }],
-      words: tk("fortune richesse valeur nette actifs passifs évolution répartition combien je possède"),
+      words: tk("fortune richesse valeur nette actifs passifs évolution répartition combien je possède ajouter saisir à la main manuellement"),
     },
     {
       id: "placements",
@@ -33,8 +34,8 @@ export const patrimoine: ManualTheme = {
       body: [
         {
           steps: [
-            tk("Sur [[Patrimoine]], touche [[Ajouter un placement]]."),
-            tk("Donne son nom, sa poche (épargne, placements, immobilier ou autres), sa valeur actuelle et, si tu veux, l'établissement."),
+            tk("Sur [[Patrimoine]], touche [[Ajouter]], puis [[Un livret ou un placement]]."),
+            tk("Donne son nom, sa poche (épargne, placements ou autres), sa valeur actuelle et, si tu veux, l'établissement."),
             tk("Touche [[Ajouter]]."),
           ],
         },
@@ -46,10 +47,11 @@ export const patrimoine: ManualTheme = {
             tk("L'assistant peut le faire : « mets mon livret A à 12 000 »."),
           ],
         },
-        { note: tk("Un placement ajouté ici t'est propre. Les comptes bancaires, eux, arrivent avec leur banque.") },
+        tk("Un placement saisi par erreur, ou que tu n'as plus : touche sa ligne, puis [[Retirer ce placement]]. Il ne compte plus ; les valeurs déjà relevées restent dans la courbe."),
+        { note: tk("Un placement ajouté ici t'est propre. Les comptes bancaires, eux, arrivent avec leur banque. Un bien immobilier a sa propre fiche : il s'ajoute par [[Un bien immobilier]].") },
       ],
       links: [{ to: "/patrimoine", label: ["Patrimoine"] }],
-      words: tk("livret assurance vie pea compte titres actions épargne salariale valeur mettre à jour ajouter un actif"),
+      words: tk("livret assurance vie pea compte titres actions épargne salariale valeur mettre à jour ajouter un actif retirer supprimer saisir à la main"),
     },
     {
       id: "versements-recus",
@@ -86,8 +88,11 @@ export const patrimoine: ManualTheme = {
         tk("Elle rattache aussi ce qui concerne le bien : ses crédits, son bail, sa taxe foncière, ses frais (les engagements du budget), ses documents et ses tâches."),
         {
           list: [
-            tk("Créer un bien : dépose son acte, son compromis ou son bail dans le coffre ; Pécule en lit les données et te les propose."),
-            tk("Mettre à jour sa valeur : sur [[Patrimoine]], touche sa ligne dans la poche immobilier."),
+            tk("Ajouter un bien : [[Ajouter un bien]], en haut de l'écran. Donne son nom, son type, sa valeur estimée et ta part, puis coche les crédits qui le financent ; pour un bien loué, ajoute le loyer et les charges. La date et le prix d'achat, la surface sont facultatifs."),
+            tk("Tu avais déjà saisi ce bien comme un placement ? La feuille le propose ([[Déjà dans ton patrimoine ?]]) : le bien reprend sa valeur au lieu de compter deux fois."),
+            tk("Avec une IA branchée, tu peux aussi déposer son acte, son compromis ou son bail dans le coffre : Pécule en lit les données et te les propose."),
+            tk("Corriger sa fiche : [[Modifier]], en haut de la fiche — nom, type, valeur, part, loyer et charges, achat, crédits. [[Retirer ce bien]] retire sa fiche, sa valeur et ses taxes foncières ; ses crédits et ses documents restent."),
+            tk("Mettre à jour sa seule valeur : sur [[Patrimoine]], touche sa ligne dans la poche immobilier."),
             tk("Loyer, charges, bail, valeur : l'assistant peut les corriger — « passe le loyer de l'appartement d'Angers à 720 »."),
             tk("Faits clés : l'assistant les tient à jour — « note que le diagnostic de l'appartement d'Angers est passé en C », « retire l'ancienne assurance de sa fiche »."),
           ],
@@ -95,7 +100,7 @@ export const patrimoine: ManualTheme = {
         { note: tk("Un bien commun est compté pour ta part dans ton patrimoine.") },
       ],
       links: [{ to: "/immobilier", label: ["Immobilier"] }],
-      words: tk("maison appartement résidence principale locatif loyer sci équité rendement bien immobilier valeur"),
+      words: tk("maison appartement résidence principale secondaire locatif loyer sci équité rendement bien immobilier valeur ajouter saisir à la main modifier retirer supprimer"),
     },
     {
       id: "credits",
@@ -106,15 +111,18 @@ export const patrimoine: ManualTheme = {
         tk("Sur ordinateur s'y ajoutent ce que coûte chaque année, les conditions du prêt, le coût total du crédit et le tableau d'amortissement, année par année."),
         {
           list: [
-            tk("Ajouter un crédit : dépose son tableau d'amortissement ou son offre de prêt dans le coffre ; Pécule le lit et te propose le crédit, à valider."),
-            tk("Le capital restant dû est celui du tableau de la banque, à la dernière échéance passée."),
+            tk("Ajouter un crédit : sur [[Patrimoine]], [[Ajouter]] puis [[Un crédit]]. Donne le capital emprunté, le taux, la durée en mois et le jour de la première échéance ; l'assurance et le bien financé sont facultatifs. Pécule calcule l'échéancier et affiche la mensualité avant d'enregistrer : compare-la à ce que ta banque prélève."),
+            tk("Tu n'as plus le prêt d'origine sous la main ? Saisis ce qu'il en reste : le capital restant dû, la prochaine échéance et le nombre de mois restants."),
+            tk("Avec une IA branchée, tu peux aussi déposer son tableau d'amortissement ou son offre de prêt dans le coffre : Pécule le lit et te propose le crédit, à valider. C'est alors le tableau de la banque qui fait foi."),
+            tk("Le capital restant dû est celui de l'échéancier, à la dernière échéance passée."),
             tk("La prochaine mensualité et la fin du crédit figurent dans l'échéancier."),
+            tk("[[Modifier]], en haut de la fiche : le nom, la banque, le bien financé et ta part. Pour un crédit saisi à la main, aussi le capital, le taux, la durée et l'assurance : l'échéancier est recalculé. [[Retirer ce crédit]] le retire avec son échéancier."),
           ],
         },
-        { note: tk("Un prêt renégocié ou remboursé en partie se met à jour en déposant le nouveau tableau d'amortissement.") },
+        { note: tk("Un crédit saisi à la main le dit sur sa fiche : son échéancier est un calcul, qui peut s'écarter de quelques euros de celui de la banque. Un prêt renégocié ou remboursé en partie se met à jour en déposant le nouveau tableau d'amortissement, ou en corrigeant ses chiffres s'il est saisi à la main.") },
       ],
       links: [{ to: "/patrimoine", label: ["Patrimoine"] }],
-      words: tk("prêt emprunt immobilier mensualité amortissement capital restant dû intérêts assurance emprunteur"),
+      words: tk("prêt emprunt immobilier mensualité amortissement capital restant dû intérêts assurance emprunteur ajouter saisir à la main taux durée modifier retirer supprimer"),
     },
     {
       id: "crypto",

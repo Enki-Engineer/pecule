@@ -1,5 +1,5 @@
 -- Pécule — schéma de départ d'une installation neuve. Écrit par `pnpm db:initial`, ne pas modifier à la main.
--- inclut-jusqu-a: drizzle/0044_titre_conversation.sql
+-- inclut-jusqu-a: drizzle/0045_credits_saisis.sql
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 SET UNIQUE_CHECKS = 0;
@@ -672,6 +672,7 @@ CREATE TABLE `loans` (
   `sort_order` int(11) NOT NULL DEFAULT 0,
   `owner_user_id` int(11) DEFAULT NULL,
   `share` decimal(5,4) NOT NULL DEFAULT 1.0000,
+  `source` varchar(16) NOT NULL DEFAULT 'tableau',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 -- § table loan_schedule

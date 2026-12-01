@@ -1,6 +1,9 @@
-import { Link, useParams } from "react-router";
-import { ChevronRight, Home, Landmark } from "lucide-react";
-import { Card, Empty, ErrorBox, PageHeader, Spinner } from "../components/ui.tsx";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { Building2, ChevronRight, Home, Landmark, Pencil, Plus } from "lucide-react";
+import { Card, ErrorBox, PageHeader, Spinner } from "../components/ui.tsx";
+import { EmptyAction, EmptyState } from "../components/EmptyState.tsx";
+import { PropertySheet } from "../components/WealthAdd.tsx";
 import { DocList, FactsCard, Progress, SectionTitle, Stat, StatGrid } from "../components/blocks.tsx";
 import { dateFr, money } from "../format.ts";
 import { COMMITMENT_STATUS, PROPERTY_KINDS, useProperties, useProperty } from "../api-situation.ts";
@@ -17,25 +20,53 @@ import { locale, t } from "../../lib/i18n.ts";
 
 const pct = (v: number | null) => (v == null ? "—" : `${v.toLocaleString(locale(), { maximumFractionDigits: 1 })} %`);
 
+/** « Ajouter un bien », en haut de l'écran : le même geste sur téléphone et sur ordinateur. */
+const addButton = "press flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-[14px] font-semibold text-white shadow-[0_1px_2px_color-mix(in_srgb,var(--color-accent)_30%,transparent)] md:h-auto md:rounded-md md:py-1.5 md:text-[13px] md:font-medium";
+/** « Modifier », sur une fiche : un geste discret à côté du titre. */
+export const editButton = "press flex h-9 items-center gap-1.5 rounded-lg bg-card px-3 text-[14px] font-medium text-accent ring-1 ring-line md:h-auto md:rounded-md md:py-1.5 md:text-[13px]";
+
 export function Properties() {
   const list = useProperties();
   const rows = list.data?.properties ?? [];
+  const [adding, setAdding] = useState(false);
   const desktop = useMedia("(min-width: 1024px)");
+  const header = (
+    <PageHeader
+      title={t("Immobilier")}
+      subtitle={t("Valeur, crédits, loyers et documents de chaque bien")}
+      right={
+        <button type="button" onClick={() => setAdding(true)} className={addButton}>
+          <Plus size={16} /> {t("Ajouter un bien")}
+        </button>
+      }
+    />
+  );
+  const sheet = adding && <PropertySheet onClose={() => setAdding(false)} />;
   if (desktop && rows.length)
     return (
       <>
-        <PageHeader title={t("Immobilier")} subtitle={t("Valeur, crédits, loyers et documents de chaque bien")} />
+        {header}
         <PropertiesDesktop rows={rows} />
+        {sheet}
       </>
     );
   return (
     <>
-      <PageHeader title={t("Immobilier")} subtitle={t("Valeur, crédits, loyers et documents de chaque bien")} />
+      {header}
+      {sheet}
       {list.error && <ErrorBox error={list.error} />}
       {list.isLoading ? (
         <Spinner />
       ) : !rows.length ? (
-        <Empty>{t("Aucun bien enregistré.")}</Empty>
+        <EmptyState
+          icon={Building2}
+          title={t("Aucun bien pour l'instant")}
+          actions={<EmptyAction icon={Plus} label={t("Ajouter un bien")} onClick={() => setAdding(true)} />}
+          docs={t("Son acte, son compromis ou son bail : Pécule le lit et te propose sa fiche.")}
+          help="immobilier"
+        >
+          {t("Ta résidence, un bien que tu loues : donne son nom, sa valeur et ta part. Sa fiche suit ce qu'il vaut, ce qu'il te reste à rembourser et, s'il est loué, ce qu'il rapporte.")}
+        </EmptyState>
       ) : (
         <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {rows.map((p) => (
@@ -83,9 +114,18 @@ export function PropertyDetail() {
   useAssistantEntity(d ? { type: "bien", id, label: `${t("Bien")} · ${d.property.name}` } : null);
   useCrumb(d?.property.name.replace(/^\p{Extended_Pictographic}\s*/u, ""));
   const desktop = useMedia("(min-width: 1024px)");
+  const navigate = useNavigate();
+  const [editing, setEditing] = useState(false);
   if (q.error) return <ErrorBox error={q.error} />;
   if (!d) return <Spinner />;
-  if (desktop) return <PropertyDesktop d={d} />;
+  const sheet = editing && <PropertySheet detail={d} onClose={() => setEditing(false)} onRemoved={() => navigate("/immobilier", { replace: true })} />;
+  if (desktop)
+    return (
+      <>
+        <PropertyDesktop d={d} onEdit={() => setEditing(true)} />
+        {sheet}
+      </>
+    );
   const p = d.property;
   const f = d.figures;
   const rental = p.kind === "locatif";
@@ -94,7 +134,13 @@ export function PropertyDetail() {
       <PageHeader
         title={p.name}
         subtitle={[PROPERTY_KINDS[p.kind] ?? p.kind, p.city, p.surface && `${p.surface} m²`, p.acquisition_date && t("acquis le {date}", { date: dateFr(p.acquisition_date) })].filter(Boolean).join(" · ")}
+        right={
+          <button type="button" onClick={() => setEditing(true)} className={editButton}>
+            <Pencil size={15} /> {t("Modifier")}
+          </button>
+        }
       />
+      {sheet}
       <StatGrid>
         <Stat label={t("Valeur estimée")} value={money(f.value, true)} hint={f.valueDate ? t("relevé le {date}", { date: dateFr(f.valueDate) }) : undefined} />
         <Stat label={t("Capital restant dû")} value={money(f.debt, true)} hint={f.monthlyLoans ? t("{montant}/mois de crédits", { montant: money(f.monthlyLoans) }) : undefined} />

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ActionError } from "../../actions.ts";
 import { one, q } from "../../db.ts";
 import { t, tk } from "../../../lib/i18n.ts";
+import { slug } from "../../../lib/slug.ts";
 import { day, diffs, num, str, type Extractor } from "../registry.ts";
 
 /* Acte de vente, compromis, bail → fiche du bien (`properties`) et ses faits clés (écran Immobilier). Clé : le bien. */
@@ -45,7 +46,6 @@ const LABELS = {
 const TYPES: Record<string, "texte" | "montant" | "nombre" | "date"> = { city: "texte", surface: "nombre", rooms: "nombre", lease_kind: "texte", acquisition_date: "date", lease_start: "date", next_rent_revision: "date" };
 
 const properties = (userId: number) => q<{ id: string; name: string; city: string | null }>("SELECT id, name, city FROM properties WHERE owner_user_id IS NULL OR owner_user_id = ? ORDER BY sort_order, id", [userId]);
-const slug = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24);
 
 export const bien: Extractor<Deed> = {
   id: "bien",

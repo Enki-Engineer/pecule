@@ -5,7 +5,9 @@ import { BadgeEuro, Building2, CalendarClock, ChevronRight, FolderOpen, Landmark
 import clsx from "clsx";
 import { toast } from "sonner";
 import { api, useAssetPayouts, useWealth, type Asset, type Wealth as WealthData, type WealthCategory } from "../api.ts";
+import { useProperties } from "../api-situation.ts";
 import { AssetPayouts } from "../components/AssetPayouts.tsx";
+import { RemoveAsset, WealthAdd, WealthEmpty, nothingYet, type AddKind } from "../components/WealthAdd.tsx";
 import { BankBadge, Card, ErrorBox, Field, PageHeader, ProgressBar, Segmented, Sheet, Spinner } from "../components/ui.tsx";
 import { dateFr, money, moneySymbol, pct } from "../format.ts";
 import { CATEGORY } from "../wealth.ts";
@@ -17,28 +19,39 @@ import { useEnabled } from "../modules.ts";
 export function Wealth() {
   const { data: w, isLoading, error } = useWealth();
   const [editing, setEditing] = useState<Asset | null>(null);
-  const [adding, setAdding] = useState(false);
+  // « Ajouter » demande d'abord quoi : un placement, un bien, un crédit…
+  const [adding, setAdding] = useState<AddKind | null>(null);
   const desktop = useMedia("(min-width: 768px)");
 
   if (desktop && w)
     return (
       <>
-        <WealthDesktop w={w} onEdit={setEditing} onAdd={() => setAdding(true)} />
+        <WealthDesktop w={w} onEdit={setEditing} onAdd={() => setAdding("choix")} />
         <AssetSheet asset={editing} onClose={() => setEditing(null)} />
-        <AddAssetSheet open={adding} onClose={() => setAdding(false)} />
+        <WealthAdd kind={adding} onPick={setAdding} onClose={() => setAdding(null)} />
       </>
     );
 
   return (
     <>
-      <PageHeader title={t("Patrimoine")} subtitle={w ? t("Ta part · {date}", { date: dateFr(w.date) }) : undefined} />
+      <PageHeader
+        title={t("Patrimoine")}
+        subtitle={w ? t("Ta part · {date}", { date: dateFr(w.date) }) : undefined}
+        right={
+          <button type="button" onClick={() => setAdding("choix")} className="press flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-[14px] font-semibold text-white shadow-[0_1px_2px_color-mix(in_srgb,var(--color-accent)_30%,transparent)]">
+            <Plus size={16} /> {t("Ajouter")}
+          </button>
+        }
+      />
       <MoreScreens />
       {error && <ErrorBox error={error} />}
       {isLoading || !w ? (
         <Spinner />
       ) : (
         <div className="space-y-4">
-          <MobileWealthTop w={w} />
+          {/* Rien encore : l'écran dit d'abord quoi ajouter ; sans même un compte, il ne montre pas de chiffres à zéro. */}
+          {nothingYet(w) && <WealthEmpty onAdd={() => setAdding("choix")} />}
+          {(!nothingYet(w) || w.accounts.length > 0) && <MobileWealthTop w={w} />}
 
           {w.accounts.length > 0 && (
             <Section id="poche-comptes" title={t("Comptes")} total={w.byCategory.comptes}>
@@ -109,16 +122,18 @@ export function Wealth() {
             </Section>
           )}
 
-          <button type="button" onClick={() => setAdding(true)} className="press card flex w-full items-center justify-center gap-2 py-3.5 font-medium text-accent">
-            <Plus size={18} /> {t("Ajouter un placement")}
-          </button>
+          {!nothingYet(w) && (
+            <button type="button" onClick={() => setAdding("choix")} className="press card flex w-full items-center justify-center gap-2 py-3.5 font-medium text-accent">
+              <Plus size={18} /> {t("Ajouter un placement, un bien ou un crédit")}
+            </button>
+          )}
           <p className="px-1 text-xs leading-relaxed text-muted">
             {t("Biens communs comptés pour ta part. Crypto et PEA suivent les cours du marché ; les autres valeurs se mettent à jour à la main en touchant la ligne.")}
           </p>
         </div>
       )}
       <AssetSheet asset={editing} onClose={() => setEditing(null)} />
-      <AddAssetSheet open={adding} onClose={() => setAdding(false)} />
+      <WealthAdd kind={adding} onPick={setAdding} onClose={() => setAdding(null)} />
     </>
   );
 }
@@ -225,6 +240,8 @@ function AssetSheet({ asset, onClose }: { asset: Asset | null; onClose: () => vo
   }, [asset]);
   // Versements reçus du placement ; s'il les suit, sa valeur ne se saisit pas (la fiche a pu être ouverte avant le réglage : on lit le serveur).
   const payouts = useAssetPayouts(asset?.id).data;
+  // Le placement qui porte la valeur d'un bien : il a sa fiche, et ne se retire qu'avec lui.
+  const property = useProperties().data?.properties.find((p) => asset != null && p.asset_id === asset.id);
   if (!asset) return null;
   const follows = payouts?.follows ?? asset.valuation === "versements";
   const num = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
@@ -282,54 +299,13 @@ function AssetSheet({ asset, onClose }: { asset: Asset | null; onClose: () => vo
         </button>
       )}
       <AssetPayouts asset={asset} p={payouts} onNavigate={onClose} />
-    </Sheet>
-  );
-}
-
-function AddAssetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const qc = useQueryClient();
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState<"epargne" | "placement" | "immobilier" | "autre">("epargne");
-  const [value, setValue] = useState("");
-  const [institution, setInstitution] = useState("");
-  const valid = useMemo(() => name.trim() && !Number.isNaN(Number(value.replace(",", "."))) && value !== "", [name, value]);
-
-  async function add() {
-    try {
-      await api("/assets", { method: "POST", json: { name: name.trim(), category, value: Number(value.replace(",", ".")), institution: institution || null } });
-      await qc.invalidateQueries({ queryKey: ["wealth"] });
-      toast.success(t("Placement ajouté"));
-      setName("");
-      setValue("");
-      setInstitution("");
-      onClose();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : t("Ajout impossible"));
-    }
-  }
-
-  return (
-    <Sheet open={open} onClose={onClose} title={t("Ajouter un placement")}>
-      <div className="space-y-3">
-        <Field label={t("Nom")} value={name} onChange={setName} text placeholder={t("Livret A, PEL, assurance vie…")} />
-        <div className="flex flex-wrap gap-2">
-          {(["epargne", "placement", "immobilier", "autre"] as const).map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setCategory(c)}
-              className={clsx("press rounded-full px-3 py-2 text-sm font-medium", category === c ? "bg-accent text-white" : "bg-card ring-1 ring-line")}
-            >
-              {CATEGORY[c].label}
-            </button>
-          ))}
-        </div>
-        <Field label={t("Valeur actuelle ({devise})", { devise: moneySymbol() })} value={value} onChange={setValue} />
-        <Field label={t("Établissement (facultatif)")} value={institution} onChange={setInstitution} text />
-      </div>
-      <button type="button" disabled={!valid} onClick={add} className="press mt-4 w-full rounded-xl bg-accent py-3.5 font-semibold text-white disabled:opacity-40">
-        {t("Ajouter")}
-      </button>
+      {property ? (
+        <Link to={`/immobilier/${property.id}`} onClick={onClose} className="mt-3 flex items-center justify-center gap-1.5 py-2.5 text-sm font-medium text-accent">
+          <Building2 size={15} /> {t("Ouvrir la fiche du bien")}
+        </Link>
+      ) : (
+        <RemoveAsset asset={asset} onDone={onClose} />
+      )}
     </Sheet>
   );
 }

@@ -114,6 +114,16 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   ou une vente reconnu dans les soldes y trouve sa date, son cours et ses frais exacts (`src/lib/crypto-ledger.ts`).
 - **Situation** — `properties`, `commitments` (engagements récurrents), `payslips`, `tax_returns`, `property_taxes`,
   `retirement_simulations`, `career_periods`, `projections`. Les indicateurs sont recalculés, jamais stockés.
+- **Saisie à la main du patrimoine** — un placement, un bien et un crédit s'ajoutent, se corrigent et se retirent à
+  l'écran, sans IA ni document (`components/WealthAdd.tsx` : « Ajouter » demande quoi, puis ouvre la feuille).
+  La valeur d'un bien vit dans le placement qui lui est lié (`properties.asset_id`), créé avec lui ou repris d'un
+  placement « immobilier » déjà saisi ; ses crédits sont ceux de `properties.loan_ids`, que tiennent
+  `src/server/properties.ts` et `attachLoan` (`src/server/loans.ts`) — l'extracteur de prêt l'écrit aussi. Un
+  crédit saisi à la main a un échéancier calculé d'après son capital, son taux et sa durée (`buildSchedule`,
+  `src/lib/loans.ts` ; `loans.source = 'calcul'`), recalculé quand ils changent et signalé comme tel sur sa
+  fiche ; celui d'un tableau d'amortissement (`'tableau'`) fait foi : on n'en corrige que le nom, la banque, le
+  bien et la part. Un écran qui n'a rien à montrer le dit par `components/EmptyState.tsx` : le geste pour le
+  remplir à la main, et le document que Pécule sait lire à la place, proposé seulement si le foyer a une IA.
 - **Engagements du budget** — ce qui compte dans les charges fixes (`COUNTED_STATUS`), ce qu'un engagement vaut par
   mois (`monthlyOf`) et les sections par groupe ou par type, chacune avec son total par mois et par an
   (`commitmentSections`), sont des règles pures (`src/lib/commitments.ts`) : l'écran Budget, `budget()`

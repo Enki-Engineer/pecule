@@ -1,0 +1,1 @@
+ALTER TABLE `loans` ADD `source` varchar(16) DEFAULT 'tableau' NOT NULL;

@@ -185,7 +185,9 @@ export type CryptoProposal = {
 export type CryptoFigures = { deposited: number; withdrawn: number; fees: number; count: number };
 export type CryptoJournal = { events: CryptoEvent[]; proposals?: CryptoProposal[]; totals?: { total: CryptoFigures; years: (CryptoFigures & { year: string })[] } };
 
-export const useProperties = () => useQuery({ queryKey: ["properties"], queryFn: () => api<{ properties: Property[] }>("/properties") });
+/** `looseAssets` : placements « immobilier » qui ne sont la valeur d'aucun bien (un bien saisi peut en reprendre un) ; absents d'une réponse gardée par l'appareil avant que le serveur ne les rende. */
+export type LooseAsset = { id: number; name: string; value: number | null; share: number };
+export const useProperties = () => useQuery({ queryKey: ["properties"], queryFn: () => api<{ properties: Property[]; looseAssets?: LooseAsset[] }>("/properties") });
 export const useProperty = (id: string) => useQuery({ queryKey: ["property", id], queryFn: () => api<PropertyDetail>(`/properties/${encodeURIComponent(id)}`) });
 export const useBudget = () => useQuery({ queryKey: ["budget"], queryFn: () => api<Budget>("/budget") });
 // Revenus et impôts dépendent du périmètre Foyer / Moi : la clé le porte, et l'écran garde ses chiffres pendant la bascule.
@@ -204,7 +206,7 @@ export const useCryptoEvents = () => useQuery({ queryKey: ["crypto-events"], que
 
 export const COMMITMENT_TYPES: Record<string, string> = { credit: t("Crédit"), assurance: t("Assurance"), abonnement: t("Contrat & abonnement"), taxe: t("Taxe & impôt"), garde: t("Garde & école"), budget: t("Budget courant") };
 export const COMMITMENT_STATUS: Record<string, string> = { actif: t("Actif##engagement"), a_verifier: t("À vérifier"), a_completer: t("À compléter"), resilie: t("Résilié"), non_compte: t("Non compté") };
-export const PROPERTY_KINDS: Record<string, string> = { residence_principale: t("Résidence principale"), locatif: t("Location##bien"), sci: "SCI" };
+export const PROPERTY_KINDS: Record<string, string> = { residence_principale: t("Résidence principale"), residence_secondaire: t("Résidence secondaire"), locatif: t("Location##bien"), sci: "SCI", autre: t("Autre##bien") };
 
 export type Payslip = { user_id: number; period: string; employer: string; gross: number | null; net_taxable: number | null; income_tax: number | null; net_paid: number | null; bonus: number | null; tax_rate: number | null; document_id: number | null; notes: string | null };
 export type Payslips = {

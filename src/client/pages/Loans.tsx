@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import { useCrumb } from "../shell.ts";
-import { useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
+import { Pencil } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from "recharts";
 import { useLoan, type Loan } from "../api.ts";
 import { BankBadge, Card, ErrorBox, PageHeader, ProgressBar, Row, Segmented, Spinner } from "../components/ui.tsx";
+import { LoanSheet } from "../components/WealthAdd.tsx";
 import { Stat, StatGrid } from "../components/blocks.tsx";
 import { DataTable, type Column } from "../components/DataTable.tsx";
 import { dateFr, kMoney, money, pct, kAxis } from "../format.ts";
@@ -38,16 +40,32 @@ export function LoanDetail() {
   }, [chart]);
 
   const desktop = useMedia("(min-width: 768px)");
-  if (desktop && l) return <LoanDesktop l={l} chart={chart} yearTicks={yearTicks} today={today} />;
+  const navigate = useNavigate();
+  const [editing, setEditing] = useState(false);
+  const sheet = editing && l && <LoanSheet loan={l} onClose={() => setEditing(false)} onRemoved={() => navigate("/patrimoine", { replace: true })} />;
+  const edit = (
+    <button type="button" onClick={() => setEditing(true)} className="press flex h-9 items-center gap-1.5 rounded-lg bg-card px-3 text-[14px] font-medium text-accent ring-1 ring-line md:h-auto md:rounded-md md:py-1.5 md:text-[13px]">
+      <Pencil size={15} /> {t("Modifier")}
+    </button>
+  );
+  if (desktop && l)
+    return (
+      <>
+        <LoanDesktop l={l} chart={chart} yearTicks={yearTicks} today={today} edit={edit} />
+        {sheet}
+      </>
+    );
 
   return (
     <>
-      <PageHeader title={l?.name ?? t("Crédit")} subtitle={l ? `${l.bank} · ${l.property}` : undefined} right={l ? <BankBadge bank={l.bank} /> : undefined} />
+      <PageHeader title={l?.name ?? t("Crédit")} subtitle={l ? [l.bank, l.property].filter(Boolean).join(" · ") : undefined} right={l ? edit : undefined} />
+      {sheet}
       {error && <ErrorBox error={error} />}
       {isLoading || !l ? (
         <Spinner />
       ) : (
         <div className="space-y-4">
+          {l.source === "calcul" && <ComputedNote />}
           <Card className="p-5">
             <div className="text-sm text-muted">{t("Capital restant dû")}</div>
             <div className="figure mt-1 text-[30px]">{money(l.summary.remaining)}</div>
@@ -144,7 +162,16 @@ const SCHEDULE_COLUMNS: Column<ScheduleRow>[] = [
   { key: "remaining", header: t("Restant dû"), align: "right", cell: (r) => money(r.remaining) },
 ];
 
-function LoanDesktop({ l, chart, yearTicks, today }: { l: Loan; chart: { date: string; restant: number }[]; yearTicks: string[]; today: string }) {
+/** Un crédit saisi à la main : son échéancier est un calcul, pas le tableau de la banque — l'écran le dit. */
+function ComputedNote() {
+  return (
+    <p className="rounded-xl border border-line bg-card px-4 py-3 text-[13px] leading-relaxed text-muted" data-loan-computed>
+      {t("Échéancier calculé d'après le capital, le taux et la durée que tu as saisis : il peut s'écarter de quelques euros de celui de ta banque. Dépose son tableau d'amortissement dans le coffre pour suivre le sien.")}
+    </p>
+  );
+}
+
+function LoanDesktop({ l, chart, yearTicks, today, edit }: { l: Loan; chart: { date: string; restant: number }[]; yearTicks: string[]; today: string; edit: React.ReactNode }) {
   const schedule = l.schedule ?? [];
   const thisYear = today.slice(0, 4);
   const [year, setYear] = useState<string | null>(thisYear);
@@ -167,7 +194,21 @@ function LoanDesktop({ l, chart, yearTicks, today }: { l: Loan; chart: { date: s
   const paidInsurance = schedule.filter((r) => r.date <= today).reduce((s, r) => s + Number(r.insurance), 0);
   return (
     <>
-      <PageHeader title={l.name} subtitle={`${l.bank} · ${l.property}${l.reference ? ` · ${t("réf. {reference}", { reference: l.reference })}` : ""}`} right={<BankBadge bank={l.bank} />} />
+      <PageHeader
+        title={l.name}
+        subtitle={[l.bank, l.property, l.reference && t("réf. {reference}", { reference: l.reference })].filter(Boolean).join(" · ")}
+        right={
+          <div className="flex items-center gap-3">
+            {edit}
+            <BankBadge bank={l.bank} />
+          </div>
+        }
+      />
+      {l.source === "calcul" && (
+        <div className="mb-4">
+          <ComputedNote />
+        </div>
+      )}
       <StatGrid>
         <Stat label={t("Capital restant dû")} value={money(l.summary.remaining, true)} hint={t("sur {montant} empruntés", { montant: money(l.principal, true) })} />
         <Stat label={t("Déjà remboursé")} value={pct(l.summary.progress * 100, 1)} hint={<ProgressBar value={l.summary.progress} className="mt-1.5 h-1.5" />} />

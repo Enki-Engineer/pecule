@@ -2,9 +2,12 @@ import { z } from "zod";
 import { exec, one, q } from "../db.ts";
 import { updateAsset, updateCryptoPosition } from "../actions.ts";
 import { computeWealth, refreshWealth, snapshotWealth } from "../wealth.ts";
-import { summarizeLoan, type ScheduleRow } from "../../lib/loans.ts";
-import { ToolError, change, money, field, r2, readTool, today, writeTool } from "./registry.ts";
-import { t as tr, tk } from "../../lib/i18n.ts";
+import { LOAN_LIMITS, formatDuration, monthlyPayment, summarizeLoan, type ScheduleRow } from "../../lib/loans.ts";
+import { PROPERTY_KIND_IDS, PROPERTY_KIND_LABELS } from "../../lib/properties.ts";
+import { saveLoan } from "../loans.ts";
+import { saveProperty } from "../properties.ts";
+import { ToolError, change, day, longDate, money, field, r2, readTool, today, writeTool } from "./registry.ts";
+import { locale, t as tr, tk } from "../../lib/i18n.ts";
 
 /** Nature d'un placement dans un texte de confirmation : l'identifiant reste la valeur, on ne traduit qu'à l'affichage. */
 const ASSET_CATEGORIES: Record<string, string> = { epargne: tk("Épargne"), placement: tk("Placement"), immobilier: tk("immobilier"), autre: tk("autre") };
@@ -221,4 +224,127 @@ const addCrypto = writeTool({
   },
 });
 
-export const patrimoineTools = [getWealth, getLoan, updateAssetTool, updateCrypto, addAsset, addCrypto];
+/** Part d'un bien ou d'un crédit, telle que l'assistant la donne. */
+const shareInput = z.number().gt(0).max(1).optional().describe("Part comptée pour le membre, entre 0 et 1 (0.5 pour un bien ou un crédit pris à deux ; défaut : 1)");
+const sharedInput = z.boolean().optional().describe("true : commun au foyer, chaque membre le voit et le compte pour la part donnée ; défaut : propre au membre");
+const pct = (share: number) => Math.round(share * 10000) / 100;
+
+const addProperty = writeTool({
+  name: "add_property",
+  description:
+    "Ajoute un bien immobilier SAISI À LA MAIN (résidence, bien loué) : sa fiche dans Immobilier et sa valeur dans le patrimoine, comptée pour la part donnée. loan_ids rattache des crédits déjà enregistrés (loan_id de get_wealth). À utiliser quand l'utilisateur décrit son bien de vive voix ; s'il a son acte ou son bail, il peut aussi le déposer au coffre. Pour le corriger ensuite : update_property.",
+  input: z.object({
+    name: z.string().trim().min(2).max(160).describe("Nom affiché (ex. « Appartement de Nantes »)"),
+    kind: z.enum(PROPERTY_KIND_IDS).describe("locatif pour un bien loué : il ouvre le loyer, le rendement et ce qu'il laisse chaque mois"),
+    value: z.number().min(0).describe("Valeur estimée du bien entier (pas la part)"),
+    city: z.string().trim().max(120).nullable().optional(),
+    share: shareInput,
+    shared: sharedInput,
+    rent_monthly: z.number().min(0).nullable().optional().describe("Loyer mensuel hors charges, pour un bien loué"),
+    charges_monthly: z.number().min(0).nullable().optional(),
+    acquisition_date: day.nullable().optional(),
+    acquisition_price: z.number().min(0).nullable().optional(),
+    acquisition_costs: z.number().min(0).nullable().optional().describe("Frais d'acquisition (notaire, agence)"),
+    surface: z.number().min(0).nullable().optional(),
+    rooms: z.number().int().min(0).nullable().optional(),
+    loan_ids: z.array(z.string().max(32)).max(7).optional(),
+  }),
+  async describe({ userId }, i) {
+    if (await one("SELECT id FROM properties WHERE name = ? AND (owner_user_id IS NULL OR owner_user_id = ?)", [i.name, userId])) throw new ToolError(`Un bien « ${i.name} » existe déjà : utilise update_property pour le corriger`);
+    const loans: string[] = [];
+    for (const id of i.loan_ids ?? []) {
+      const l = await one<{ name: string }>("SELECT name FROM loans WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)", [id, userId]);
+      if (!l) throw new ToolError(`Crédit introuvable : ${id} (les crédits et leur loan_id sont dans get_wealth)`);
+      loans.push(l.name);
+    }
+    const share = i.share ?? 1;
+    return {
+      label: tr("Ajouter le bien « {nom} »", { nom: i.name }),
+      details: [
+        tr(PROPERTY_KIND_LABELS[i.kind]),
+        i.city ? field(tr("Commune"), i.city) : null,
+        field(tr("Valeur estimée"), money(i.value)),
+        share < 1 ? tr("Votre part ({pct} %) : {montant}", { pct: pct(share), montant: money(i.value * share) }) : null,
+        i.shared ? tr("Commun au foyer") : null,
+        i.rent_monthly != null ? field(tr("Loyer mensuel"), money(i.rent_monthly)) : null,
+        i.charges_monthly != null ? field(tr("Charges mensuelles"), money(i.charges_monthly)) : null,
+        i.acquisition_price != null ? field(tr("Prix d'acquisition"), money(i.acquisition_price)) : null,
+        loans.length ? field(tr("Crédits"), loans.join(", ")) : null,
+      ].filter((x): x is string => !!x),
+    };
+  },
+  async run({ userId }, i) {
+    const id = await saveProperty(userId, null, {
+      name: i.name,
+      kind: i.kind,
+      value: i.value,
+      city: i.city ?? null,
+      share: i.share ?? 1,
+      shared: i.shared ?? false,
+      rentMonthly: i.rent_monthly ?? undefined,
+      chargesMonthly: i.charges_monthly ?? undefined,
+      acquisitionDate: i.acquisition_date ?? undefined,
+      acquisitionPrice: i.acquisition_price ?? undefined,
+      acquisitionCosts: i.acquisition_costs ?? undefined,
+      surface: i.surface ?? undefined,
+      rooms: i.rooms ?? undefined,
+      loanIds: i.loan_ids,
+    });
+    return `Fait : bien ajouté (property_id ${id}), sa valeur compte dans le patrimoine.`;
+  },
+});
+
+const addLoan = writeTool({
+  name: "add_loan",
+  description:
+    "Ajoute un crédit SAISI À LA MAIN, quand l'utilisateur n'a pas son tableau d'amortissement sous la main : capital emprunté, taux nominal annuel, durée en mois et jour de la première échéance. Pécule calcule l'échéancier (prêt amortissable à mensualités constantes) et le capital restant dû ; la mensualité calculée figure dans la confirmation, à comparer à ce que la banque prélève. Pour un prêt en cours dont on ne connaît que la suite : le capital restant dû, la prochaine échéance et le nombre de mois restants. Le tableau de la banque, déposé au coffre, fait foi et remplace ce calcul.",
+  input: z.object({
+    name: z.string().trim().min(2).max(120).describe("Nom affiché (ex. « Prêt immobilier »)"),
+    bank: z.string().trim().max(120).nullable().optional(),
+    principal: z.number().positive().describe("Capital emprunté"),
+    rate: z.number().min(0).max(LOAN_LIMITS.rate).describe("Taux nominal annuel en % (1.5 pour 1,5 %)"),
+    duration_months: z.number().int().min(1).max(LOAN_LIMITS.months),
+    start_date: day.describe("Jour de la première échéance"),
+    insurance: z.number().min(0).nullable().optional().describe("Assurance emprunteur par mois, comprise dans l'échéance"),
+    property_id: z.string().max(32).nullable().optional().describe("Bien financé (id donné par get_property ou add_property)"),
+    share: shareInput,
+    shared: sharedInput,
+  }),
+  async describe({ userId }, i) {
+    const property = i.property_id ? await one<{ name: string }>("SELECT name FROM properties WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)", [i.property_id, userId]) : null;
+    if (i.property_id && !property) throw new ToolError("Bien introuvable");
+    const share = i.share ?? 1;
+    return {
+      label: tr("Ajouter le crédit « {nom} »", { nom: i.name }),
+      details: [
+        i.bank ? field(tr("Banque"), i.bank) : null,
+        field(tr("Capital emprunté"), money(i.principal)),
+        field(tr("Taux"), `${i.rate.toLocaleString(locale(), { maximumFractionDigits: 4 })} %`),
+        field(tr("Durée"), formatDuration(i.duration_months)),
+        field(tr("Première échéance"), longDate(i.start_date)),
+        field(tr("Mensualité calculée, hors assurance"), money(monthlyPayment(i.principal, i.rate, i.duration_months))),
+        i.insurance ? field(tr("Assurance par mois"), money(i.insurance)) : null,
+        property ? field(tr("Bien financé"), property.name) : null,
+        share < 1 ? field(tr("Votre part"), `${pct(share)} %`) : null,
+        i.shared ? tr("Commun au foyer") : null,
+      ].filter((x): x is string => !!x),
+    };
+  },
+  async run({ userId }, i) {
+    const id = await saveLoan(userId, null, {
+      name: i.name,
+      bank: i.bank ?? "",
+      principal: i.principal,
+      rate: i.rate,
+      durationMonths: i.duration_months,
+      startDate: i.start_date,
+      insurance: i.insurance ?? 0,
+      propertyId: i.property_id ?? null,
+      share: i.share ?? 1,
+      shared: i.shared ?? false,
+    });
+    return `Fait : crédit ajouté (loan_id ${id}), échéancier calculé sur ${i.duration_months} échéances.`;
+  },
+});
+
+export const patrimoineTools = [getWealth, getLoan, updateAssetTool, updateCrypto, addAsset, addCrypto, addProperty, addLoan];

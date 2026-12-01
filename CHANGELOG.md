@@ -3,6 +3,52 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.89.0
+
+Le patrimoine se remplit à la main : un bien, un crédit, un placement s'ajoutent, se corrigent et se retirent à
+l'écran, sans IA ni document. Une migration (une colonne sur les crédits), aucun réglage nouveau.
+
+- **« Ajouter », en haut de Patrimoine, demande ce que tu ajoutes** : un livret ou un placement, un bien
+  immobilier, un crédit, de la crypto, un compte tenu à la main — sur téléphone comme sur ordinateur. Le bouton
+  s'appelait « Ajouter un placement » et, sur téléphone, se trouvait tout en bas de la page.
+- **Un bien immobilier se saisit en quelques champs** : son nom, son type, sa valeur estimée, ta part, les crédits
+  qui le financent ; le loyer et les charges d'un bien loué ; l'achat et la surface si tu veux. Il a sa fiche dans
+  Immobilier et compte dans le patrimoine pour ta part. Un bien déjà saisi comme simple placement est proposé à la
+  reprise, pour ne pas compter deux fois.
+- **Un crédit aussi** : capital emprunté, taux, durée, première échéance, assurance. Pécule calcule l'échéancier —
+  la mensualité s'affiche avant d'enregistrer, à comparer à ce que la banque prélève — et le capital restant dû
+  entre dans le patrimoine. Sa fiche dit que l'échéancier est un calcul, qui peut s'écarter de quelques euros de
+  celui de la banque ; le tableau d'amortissement, déposé au coffre, le remplace et fait foi.
+- **Ce qui est saisi se corrige et se retire.** « Modifier », en haut de la fiche d'un bien ou d'un crédit, rouvre
+  sa feuille ; « Retirer ce bien », « Retirer ce crédit », « Retirer ce placement » posent d'abord la question, en
+  disant ce qui part et ce qui reste. La fiche d'un bien ne se modifiait jusqu'ici que par l'assistant, et un
+  placement saisi par erreur ne se retirait pas.
+- **À plusieurs, on dit à qui c'est** : commun au foyer ou à soi seul, et pour quelle part (la moitié est proposée
+  pour un bien commun).
+- **Un écran vide dit quoi faire.** Patrimoine et Immobilier, tant qu'ils n'ont rien à montrer, disent ce qu'ils
+  montreront et proposent d'ajouter ; avec une IA branchée, ils proposent aussi de déposer un document, sinon ils
+  disent qu'il en faut une et où la brancher. Un patrimoine vide n'affiche plus de chiffres à zéro, ni « NaN % » au
+  pied de son tableau.
+- **L'assistant sait ajouter un bien et un crédit** que tu lui décris (« j'ai un prêt de 200 000 € à 1,5 % sur
+  25 ans depuis mars 2021 »), après ta confirmation.
+- **Un crédit lu dans un tableau d'amortissement est enfin rattaché à son bien** : choisir le « bien financé » à
+  l'import ne se voyait pas sur la fiche du bien, qui gardait un capital restant dû à zéro.
+
+Migration : `0045_credits_saisis` ajoute `loans.source` (« tableau » pour les crédits déjà là, « calcul » pour un
+crédit saisi à la main). Les crédits existants ne changent pas.
+
+Ce qui ne se saisit pas encore à la main : les impôts, la retraite, les bulletins de paie et les projections —
+c'est l'objet de la version suivante. Un crédit saisi est un prêt amortissable à mensualités constantes ; un prêt
+in fine ou à paliers se suit par son tableau.
+
+Pour qui modifie le code : `components/WealthAdd.tsx` (le choix et les trois feuilles), `components/EmptyState.tsx`
+(l'écran vide et ses deux chemins), `src/server/properties.ts` et `src/server/loans.ts` (écritures, lien d'un
+crédit avec son bien par `attachLoan`), `buildSchedule` et `monthlyPayment` (`src/lib/loans.ts`, règles pures et
+leurs essais), `src/lib/properties.ts` (genres de bien, part), `src/lib/slug.ts`. Routes : `POST`, `PATCH`,
+`DELETE` sur `/properties` et `/loans`, `DELETE /assets/:id` ; `GET /properties` rend aussi `looseAssets`. Outils :
+`add_property`, `add_loan`. Règle ajoutée aux règles du code (Interface) : rien de ce qu'un écran montre ne dépend
+de l'IA seule.
+
 ## 1.88.0
 
 Le relevé d'une carte à débit différé se lit : la liste dit de quelle carte il s'agit et combien d'achats il

@@ -4,6 +4,7 @@ import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Too
 import { Plus, X } from "lucide-react";
 import type { Asset, Wealth, WealthCategory } from "../api.ts";
 import { BankBadge, Card, PageHeader, ProgressBar, Segmented } from "../components/ui.tsx";
+import { WealthEmpty, nothingYet } from "../components/WealthAdd.tsx";
 import { Stat, StatGrid } from "../components/blocks.tsx";
 import { DataTable, type Column } from "../components/DataTable.tsx";
 import { CATEGORY, ORDER } from "../wealth.ts";
@@ -65,6 +66,11 @@ export function WealthDesktop({ w, onEdit, onAdd }: { w: Wealth; onEdit: (a: Ass
   const liquid = w.byCategory.comptes + w.byCategory.epargne;
   const monthly = w.loans.reduce((s, l) => s + (l.summary.currentMonthly ?? 0) * l.share, 0);
 
+  // Ni placement, ni bien, ni crédit : l'écran dit d'abord quoi ajouter. Pas même un compte : il ne dit que cela
+  // (des chiffres à zéro et des graphiques vides n'apprennent rien).
+  const empty = nothingYet(w);
+  const bare = empty && !w.accounts.length;
+
   const pick = (k: WealthCategory | null) => {
     setFilter(k);
     if (k) tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -77,68 +83,77 @@ export function WealthDesktop({ w, onEdit, onAdd }: { w: Wealth; onEdit: (a: Ass
         subtitle={t("Ta part · {date} · biens communs comptés pour ta part", { date: dateFr(w.date) })}
         right={
           <button type="button" onClick={onAdd} className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-[13px] font-medium text-white hover:brightness-110">
-            <Plus size={15} /> {t("Ajouter un placement")}
+            <Plus size={15} /> {t("Ajouter")}
           </button>
         }
       />
-      <StatGrid>
-        <Stat
-          label={t("Patrimoine net")}
-          info={t("Ce que tu possèdes (comptes, épargne, biens, crypto) moins ce que tu dois encore. Les biens et les crédits communs comptent pour ta part.")}
-          value={money(w.net, true)}
-          hint={monthAgo ? <Delta value={w.net - monthAgo.net} suffix={t("sur 30 jours")} /> : undefined}
-        />
-        <Stat label={t("Actifs bruts")} info={t("Tout ce que tu possèdes, avant de retirer ce que tu dois encore.")} value={money(w.gross, true)} hint={t("dont immobilier {part}", { part: pct((w.byCategory.immobilier / w.gross) * 100, 0) })} />
-        <Stat label={t("Crédits restants")} info={t("Capital qu'il te reste à rembourser sur tes crédits, pour ta part.")} value={money(w.debts, true)} hint={monthly ? t("{montant} de mensualités (ta part)", { montant: money(monthly, true) }) : undefined} />
-        <Stat label={t("Disponible")} info={t("Comptes courants et épargne : ce qui se mobilise sans vendre un bien ni un placement.")} value={money(liquid, true)} hint={t("comptes et épargne")} />
-      </StatGrid>
-
-      <div className="grid grid-cols-12 gap-4">
-        <Card className="col-span-12 p-5 xl:col-span-8">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-semibold">{t("Évolution")}</h2>
-              <p className="text-[12px] text-muted">{t("Clique sur une date pour voir sa répartition.")}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Segmented<Mode>
-                value={mode}
-                onChange={setMode}
-                options={[
-                  { value: "poches", label: t("Par poche") },
-                  { value: "net", label: t("Net") },
-                ]}
-              />
-              <Segmented<Range>
-                value={shownRange}
-                onChange={setRange}
-                options={[
-                  ...(["1m", "3m", "6m"] as const).map((r) => ({ value: r, label: RANGE_LABELS[r], disabled: !usable(r), title: usable(r) ? undefined : since })),
-                  { value: "tout", label: t("Tout") },
-                ]}
-              />
-            </div>
-          </div>
-          <EvolutionChart points={points} mode={mode} range={shownRange} selected={selected} onSelect={selectDate} />
-        </Card>
-
-        <Card key={selected ?? "aujourd'hui"} className={cn("col-span-12 p-5 xl:col-span-4", dated && "sel-swap")}>
-          <Composition w={w} at={selectedPoint} onClear={() => selectDate(null)} filter={filter} onPick={pick} />
-        </Card>
-
-        <div ref={tableRef} className="col-span-12 scroll-mt-16">
-          <AssetsTable w={w} filter={filter} onFilter={setFilter} onEdit={onEdit} />
+      {empty && (
+        <div className="mb-5">
+          <WealthEmpty onAdd={onAdd} />
         </div>
+      )}
+      {!bare && (
+        <>
+          <StatGrid>
+            <Stat
+              label={t("Patrimoine net")}
+              info={t("Ce que tu possèdes (comptes, épargne, biens, crypto) moins ce que tu dois encore. Les biens et les crédits communs comptent pour ta part.")}
+              value={money(w.net, true)}
+              hint={monthAgo ? <Delta value={w.net - monthAgo.net} suffix={t("sur 30 jours")} /> : undefined}
+            />
+            <Stat label={t("Actifs bruts")} info={t("Tout ce que tu possèdes, avant de retirer ce que tu dois encore.")} value={money(w.gross, true)} hint={w.gross > 0 ? t("dont immobilier {part}", { part: pct((w.byCategory.immobilier / w.gross) * 100, 0) }) : undefined} />
+            <Stat label={t("Crédits restants")} info={t("Capital qu'il te reste à rembourser sur tes crédits, pour ta part.")} value={money(w.debts, true)} hint={monthly ? t("{montant} de mensualités (ta part)", { montant: money(monthly, true) }) : undefined} />
+            <Stat label={t("Disponible")} info={t("Comptes courants et épargne : ce qui se mobilise sans vendre un bien ni un placement.")} value={money(liquid, true)} hint={t("comptes et épargne")} />
+          </StatGrid>
 
-        {w.loans.length > 0 && (
-          <div className="col-span-12">
-            <LoansTable w={w} />
+          <div className="grid grid-cols-12 gap-4">
+            <Card className="col-span-12 p-5 xl:col-span-8">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold">{t("Évolution")}</h2>
+                  <p className="text-[12px] text-muted">{t("Clique sur une date pour voir sa répartition.")}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Segmented<Mode>
+                    value={mode}
+                    onChange={setMode}
+                    options={[
+                      { value: "poches", label: t("Par poche") },
+                      { value: "net", label: t("Net") },
+                    ]}
+                  />
+                  <Segmented<Range>
+                    value={shownRange}
+                    onChange={setRange}
+                    options={[
+                      ...(["1m", "3m", "6m"] as const).map((r) => ({ value: r, label: RANGE_LABELS[r], disabled: !usable(r), title: usable(r) ? undefined : since })),
+                      { value: "tout", label: t("Tout") },
+                    ]}
+                  />
+                </div>
+              </div>
+              <EvolutionChart points={points} mode={mode} range={shownRange} selected={selected} onSelect={selectDate} />
+            </Card>
+
+            <Card key={selected ?? "aujourd'hui"} className={cn("col-span-12 p-5 xl:col-span-4", dated && "sel-swap")}>
+              <Composition w={w} at={selectedPoint} onClear={() => selectDate(null)} filter={filter} onPick={pick} />
+            </Card>
+
+            <div ref={tableRef} className="col-span-12 scroll-mt-16">
+              <AssetsTable w={w} filter={filter} onFilter={setFilter} onEdit={onEdit} />
+            </div>
+
+            {w.loans.length > 0 && (
+              <div className="col-span-12">
+                <LoansTable w={w} />
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      <p className="mt-4 text-[12px] leading-relaxed text-muted">
-        {t("Crypto et PEA suivent les cours du marché ; les autres valeurs se mettent à jour à la main (clique sur la ligne). Un instantané est enregistré chaque jour.")}
-      </p>
+          <p className="mt-4 text-[12px] leading-relaxed text-muted">
+            {t("Crypto et PEA suivent les cours du marché ; les autres valeurs se mettent à jour à la main (clique sur la ligne). Un instantané est enregistré chaque jour.")}
+          </p>
+        </>
+      )}
     </>
   );
 }
@@ -590,7 +605,7 @@ function AssetsTable({ w, filter, onFilter, onEdit }: { w: Wealth; filter: Wealt
             <td className="hidden lg:table-cell" />
             <td />
             <td className="tnum px-3 text-right font-semibold">{money(total, true)}</td>
-            <td className="tnum px-3 text-right text-[12px] text-muted">{pct((total / w.gross) * 100, 0)}</td>
+            <td className="tnum px-3 text-right text-[12px] text-muted">{w.gross > 0 ? pct((total / w.gross) * 100, 0) : ""}</td>
           </>
         }
       />

@@ -25,6 +25,12 @@ export const loans = mysqlTable("loans", {
   sortOrder: int("sort_order").notNull().default(0),
   ownerUserId: int("owner_user_id"),
   share: decimal("share", { precision: 5, scale: 4, mode: "number" }).notNull().default(1),
+  /**
+   * D'où vient l'échéancier. tableau : lu dans le tableau d'amortissement de la banque — il fait foi et ne se
+   * retouche pas à la main ; calcul : calculé par Pécule d'après le capital, le taux et la durée saisis à l'écran
+   * (src/lib/loans.ts), et recalculé quand ils changent.
+   */
+  source: varchar("source", { length: 16 }).notNull().default("tableau"),
 });
 
 export const loanSchedule = mysqlTable(

@@ -111,6 +111,20 @@ export async function updateAsset(
   await snapshotWealth(userId);
 }
 
+/**
+ * Retire un placement saisi à la main. Celui qui porte la valeur d'un bien ne se retire qu'avec le bien (sa fiche
+ * resterait sans valeur) ; un objectif d'épargne qui le suivait garde son nom et son montant, sans placement lié.
+ */
+export async function deleteAsset(userId: number, id: number) {
+  const asset = await one<{ id: number }>("SELECT id FROM assets WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)", [id, userId]);
+  if (!asset) throw new ActionError(404, t("Élément introuvable"));
+  const property = await one<{ name: string }>("SELECT name FROM properties WHERE asset_id = ?", [id]);
+  if (property) throw new ActionError(409, t("C'est la valeur du bien « {nom} » : retire le bien depuis sa fiche, dans Immobilier.", { nom: property.name }));
+  await exec("UPDATE goals SET asset_id = NULL WHERE asset_id = ?", [id]);
+  await exec("DELETE FROM assets WHERE id = ?", [id]);
+  await snapshotWealth(userId);
+}
+
 export async function updateCryptoPosition(userId: number, id: number, body: { quantity?: number; manualValue?: number | null }) {
   const pos = await one<{ source: string }>("SELECT id, source FROM crypto_positions WHERE id = ? AND owner_user_id = ?", [id, userId]);
   if (!pos) throw new ActionError(404, t("Position introuvable"));

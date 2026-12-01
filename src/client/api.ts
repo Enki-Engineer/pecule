@@ -204,6 +204,11 @@ export type Loan = {
   notes: string | null;
   summary: LoanSummary;
   schedule?: ScheduleRow[];
+  /** Commun au foyer (null) ou propre à un membre ; absents d'une réponse gardée par l'appareil avant que le serveur ne les rende. */
+  owner_user_id?: number | null;
+  share?: number;
+  /** D'où vient l'échéancier : « tableau » (celui de la banque, qui fait foi) ou « calcul » (crédit saisi à la main). */
+  source?: string;
 };
 
 /** `region` : pays, devise et fuseau du foyer. `language` : langue de Pécule choisie par le membre (null tant qu'il n'a rien choisi) ; `admin` : administrateur de Pécule (sauvegarde complète). */

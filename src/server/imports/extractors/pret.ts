@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ActionError } from "../../actions.ts";
 import { one, q } from "../../db.ts";
 import { near, sum } from "../../../lib/imports.ts";
+import { slug } from "../../../lib/slug.ts";
 import { t, tk } from "../../../lib/i18n.ts";
 import { day, diffs, money, str, type Extractor } from "../registry.ts";
 
@@ -31,7 +32,6 @@ const LABELS = { name: tk("Nom du crédit"), bank: tk("Banque"), type: tk("Type 
 // Crédits visibles du membre : communs ou à lui (jamais ceux, privés, d'un autre membre).
 const loans = (userId: number) => q<{ id: string; name: string; bank: string; principal: number }>("SELECT id, name, bank, principal FROM loans WHERE owner_user_id IS NULL OR owner_user_id = ? ORDER BY sort_order, id", [userId]);
 const properties = (userId: number) => q<{ id: string; name: string }>("SELECT id, name FROM properties WHERE owner_user_id IS NULL OR owner_user_id = ? ORDER BY sort_order, id", [userId]);
-const slug = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24);
 /** Date d'une échéance : celle du tableau, sinon la première échéance décalée d'autant de mois que son rang (tableau prévisionnel, sans dates). */
 function addMonths(day: string, months: number): string {
   const [y, m, d] = day.split("-").map(Number);
@@ -150,7 +150,19 @@ export const pret: Extractor<Loan> = {
       for (let i = 2; await one("SELECT id FROM loans WHERE id = ?", [id]); i++) id = `${base.slice(0, 28)}-${i}`;
     }
     const order = known ? {} : { sort_order: Number((await one<{ n: number }>("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM loans"))?.n ?? 1) };
-    await track.upsert("loans", { id }, { name: d.name, property: d.property_id ?? "", bank: d.bank, reference: d.reference, type: d.type, principal: d.principal, rate: d.rate, duration_months: d.duration_months, start_date: b.start, end_date: b.end, ...order });
+    // Le bien financé, s'il est de ceux que le membre voit : son nom est recopié sur le crédit, qui le garde sinon.
+    const property = d.property_id ? await one<{ id: string; name: string; asset_id: number | null; loan_ids: string | null }>("SELECT id, name, asset_id, loan_ids FROM properties WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)", [d.property_id, ctx.userId]) : null;
+    // Le tableau de la banque fait foi : un crédit saisi à la main (échéancier calculé) passe à celui-ci.
+    await track.upsert("loans", { id }, { name: d.name, property: property ? property.name.slice(0, 60) : known ? null : "", bank: d.bank, reference: d.reference, type: d.type, principal: d.principal, rate: d.rate, duration_months: d.duration_months, start_date: b.start, end_date: b.end, source: "tableau", ...order });
+    // La fiche du bien lit ses crédits dans sa propre liste, et le placement qui porte sa valeur la suit.
+    const linked = (property?.loan_ids ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (property && !linked.includes(id)) {
+      const joined = [...linked, id].join(",");
+      if (joined.length <= 255) {
+        await track.upsert("properties", { id: property.id }, { loan_ids: joined });
+        if (property.asset_id) await track.upsert("assets", { id: property.asset_id }, { loan_ids: joined });
+      }
+    }
     await track.replace("loan_schedule", { loan_id: id }, dated(d).map((s) => ({ rang: s.rang, date: s.due, payment: s.payment, principal: s.principal, interest: s.interest, insurance: s.insurance, deferred_interest: s.deferred, remaining: s.remaining })));
     return known ? t("Crédit mis à jour : {n} échéances.", { n: d.schedule.length }) : t("Crédit ajouté : {n} échéances.", { n: d.schedule.length });
   },

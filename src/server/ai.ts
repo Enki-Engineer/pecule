@@ -213,6 +213,7 @@ async function modelNotes(c: AiConnector): Promise<string[]> {
   const notes: string[] = [];
   if (traits?.tools === false) notes.push(tr("Ce modèle ne sait pas appeler d'outils : l'assistant ne pourra pas lire tes comptes."));
   if (traits?.vision === false) notes.push(tr("Ce modèle ne lit pas les images : une photo ou un scan ne seront pas lus."));
+  if (traits?.remote) notes.push(tr("Ce modèle n'est pas sur cette machine : le serveur le relaie en ligne, et ce que Pécule lui confie part chez son hébergeur."));
   // La fenêtre avec laquelle un serveur de modèles local a chargé le sien (LM Studio et llama.cpp n'en donnent que
   // quelques milliers de jetons tant qu'on ne la règle pas) : trop petite, l'assistant ne tiendra pas, et mieux vaut
   // le dire ici. Un service en ligne règle la sienne : rien à recharger.

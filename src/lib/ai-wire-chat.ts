@@ -239,8 +239,19 @@ export const chatDropOnce = (message: string, drop: string): boolean => drop ===
  * `chatHeal` sans effet : le plafond de la réponse se retire d'abord, et la demande est rejouée sans lui.
  */
 export function chatTooLong(message: string): boolean {
-  return /context[ _](size|length|window)|context_length_exceeded|exceed_context_size|maximum context|tokens to keep/i.test(message);
+  // Un dépassement dit en toutes lettres : un message qui ne fait que nommer la fenêtre de contexte n'en est pas un
+  // (« invalid context length setting »). Les deux derniers motifs sont ceux de LM Studio avant sa version 0.4 :
+  // « … when context the overflows … Try to load the model with a larger context length ».
+  return TOO_LONG.some((re) => re.test(message));
 }
+const TOO_LONG = [
+  /exceed_context_size|context_length_exceeded|maximum context length|tokens to keep/i,
+  /exceed(s|ed|ing)? (the |its )?(available |maximum |model'?s? )?context (size|length|window)/i,
+  /context (size|length|window) (is |was |has been )?(exceeded|full)/i,
+  /(greater|longer|larger|more) than the (model'?s? )?(available |maximum )?context (size|length|window)/i,
+  /context (the )?overflows?/i,
+  /larger context (size|length|window)/i,
+];
 
 type Delta = {
   content?: unknown;

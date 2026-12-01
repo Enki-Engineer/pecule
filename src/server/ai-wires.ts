@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { AI_PROVIDER_SPEC, OLLAMA_CONTEXT, connectorBase, servedLocally, type AiConnector, type AiModelChoice } from "../lib/ai-providers.ts";
+import { AI_PROVIDER_SPEC, LOCAL_SERVERS, OLLAMA_CONTEXT, connectorBase, servedLocally, type AiConnector, type AiModelChoice, type LocalServer, type LocalServerKind } from "../lib/ai-providers.ts";
 import { usageModel } from "../lib/ai-usage.ts";
 import { tk } from "../lib/i18n.ts";
 import { type WireBlock, type WireEvent, type WireParams, type WireReader, type WireReply, WireError, roughInput, roughTokens, schemaOf } from "../lib/ai-wire.ts";
@@ -80,6 +80,8 @@ type Kit = {
   once?(message: string, drop: string): boolean;
   /** Un refus qui tient au réglage, à dire au membre ; null sinon. */
   notice(message: string, c: AiConnector): AiNotice | null;
+  /** Le service annonce ses refus au milieu d'une réponse commencée en « 200 » (LM Studio) : ils se lisent comme les autres. */
+  midStream?: boolean;
 };
 
 const TOO_LONG = tk("La demande ne tient pas dans la fenêtre de contexte réglée pour Ollama ({n} jetons) : augmente-la dans Réglages → Comptes et connexions → Intelligence artificielle, ou pose une question plus courte.");
@@ -142,6 +144,7 @@ function kitOf(c: AiConnector, at?: WireTarget): Kit {
     // Un serveur de modèles local charge chaque modèle avec une fenêtre qui se règle chez lui, pas ici : le message
     // dit où. Un service en ligne garde son propre message : le membre n'y recharge rien.
     notice: (message, k) => (dialect === "local" && chatTooLong(message) ? new AiNotice(TOO_LONG_SERVER, { modele: k.model, n: OLLAMA_CONTEXT.assistant, conseil: OLLAMA_CONTEXT.advised }) : null),
+    midStream: dialect === "local",
   };
 }
 
@@ -308,7 +311,11 @@ export function wireClient(c: AiConnector, timing: WireTiming = timingOf(c), at?
                 continue;
               }
             }
-            const notice = e instanceof Anthropic.APIError && typeof e.status === "number" && e.status < 500 ? kit.notice(e.message, c) : null;
+            // Un refus : un code d'erreur du service, ou — chez un serveur qui les annonce ainsi — une erreur dite au
+            // milieu d'une réponse commencée en « 200 » : LM Studio dit de cette façon qu'une demande ne tient pas
+            // dans sa fenêtre (relevé le 01/12/2026). Ailleurs, une erreur dans le flux reste une panne, reprise.
+            const refused = (kit.midStream === true && cause instanceof WireError) || (e instanceof Anthropic.APIError && typeof e.status === "number" && e.status < 500);
+            const notice = refused && e instanceof Anthropic.APIError ? kit.notice(e.message, c) : null;
             if (notice) throw notice;
             if (!emitted && retries < timing.maxRetries && retryable(e)) {
               await wait(500 * 4 ** retries++, signal);
@@ -345,7 +352,8 @@ export function wireClient(c: AiConnector, timing: WireTiming = timingOf(c), at?
 
 /* ---------- Modèles d'un service ---------- */
 
-type Listed = { models?: { name?: string; size?: number; capabilities?: string[]; details?: { parameter_size?: string } }[]; data?: OpenListed[] };
+/** `remote_host`, `remote_model` : un modèle « cloud » d'Ollama, que le serveur local relaie vers ollama.com (d'après sa documentation). */
+type Listed = { models?: { name?: string; size?: number; capabilities?: string[]; details?: { parameter_size?: string }; remote_host?: string; remote_model?: string }[]; data?: OpenListed[] };
 type OpenListed = {
   id?: string;
   name?: string;
@@ -361,6 +369,49 @@ type OpenListed = {
   /** llama.cpp : la fenêtre avec laquelle le modèle est chargé (pas celle qu'il pourrait avoir), et sa taille. */
   meta?: { n_ctx?: number; size?: number } | null;
 };
+/** Un modèle de LM Studio, tel que le rend son API à lui (« /api/v1/models », relevé le 01/12/2026 sur la 0.4.29). */
+type LmStudioModel = {
+  type?: string;
+  key?: string;
+  size_bytes?: number;
+  params_string?: string | null;
+  loaded_instances?: { id?: string; config?: { context_length?: number } | null }[] | null;
+  capabilities?: { vision?: boolean; trained_for_tool_use?: boolean } | null;
+};
+
+/**
+ * Les modèles d'un LM Studio, par son API à lui : elle dit ce que l'API d'OpenAI tait — lesquels conversent, s'ils
+ * lisent les images, et la fenêtre avec laquelle un modèle est chargé. `base` : l'adresse de base du service
+ * (« …/v1 »). null si le service n'est pas un LM Studio, ou ne répond pas.
+ */
+async function lmStudioModels(base: string, o: { headers: Record<string, string>; rule: Destination; timeoutMs: number }): Promise<LmStudioModel[] | null> {
+  if (!/\/v1$/.test(base)) return null;
+  const got = (await jsonOnce(`${base.slice(0, -3)}/api/v1/models`, { headers: o.headers, rule: o.rule, firstByteMs: o.timeoutMs, idleMs: o.timeoutMs, signal: AbortSignal.timeout(o.timeoutMs * 2) }).catch(() => null)) as { models?: unknown } | null;
+  const models = Array.isArray(got?.models) ? (got.models as LmStudioModel[]) : null;
+  return models && models.every((m) => m && typeof m === "object" && typeof m.key === "string" && typeof m.type === "string") ? models : null;
+}
+
+/**
+ * Ce que LM Studio dit d'un modèle, sous la forme que l'écran attend ; `chat` : il converse (ce n'est pas un modèle
+ * d'indexation). `instance` : le chargement dont on veut la fenêtre ; null : le modèle n'est pas chargé sous ce nom.
+ */
+function lmStudioTraits(m: LmStudioModel, instance: NonNullable<LmStudioModel["loaded_instances"]>[number] | null): { chat: boolean; traits: Omit<AiModelChoice, "id"> } {
+  const context = instance?.config?.context_length;
+  return {
+    chat: m.type === "llm",
+    traits: {
+      // « Entraîné pour les outils » : sans cela, LM Studio fait quand même appeler des outils au modèle, à sa façon —
+      // rien n'est donc affirmé d'un modèle qui ne l'est pas.
+      ...(m.capabilities?.trained_for_tool_use === true ? { tools: true } : {}),
+      ...(typeof m.capabilities?.vision === "boolean" ? { vision: m.capabilities.vision } : {}),
+      ...(typeof m.size_bytes === "number" && m.size_bytes > 0 ? { size: m.size_bytes } : {}),
+      ...(m.params_string ? { note: m.params_string } : {}),
+      // La fenêtre du chargement, quand le modèle est chargé : celle qu'il pourrait avoir n'est pas celle qu'il a.
+      ...(typeof context === "number" && context > 0 ? { context } : {}),
+    },
+  };
+}
+
 /** Modèles d'un catalogue qui ne servent pas à converser : indexation, images, voix, modération. */
 const NOT_CHAT = /embed|imagen|veo|tts|speech|transcri|whisper|moderation|ocr|image-|-image|aqa|live|voxtral/i;
 
@@ -397,16 +448,33 @@ export async function listModels(c: AiConnector, timeoutMs = 15_000, at?: WireTa
       .map((m) => {
         // Un Ollama ancien ne dit pas ce que sait faire un modèle : on ne l'invente pas.
         const caps = Array.isArray(m.capabilities) ? m.capabilities : null;
-        return { id: m.name!, ...(caps ? { tools: caps.includes("tools"), vision: caps.includes("vision") } : {}), ...(typeof m.size === "number" ? { size: m.size } : {}), ...(m.details?.parameter_size ? { note: m.details.parameter_size } : {}) };
+        return {
+          id: m.name!,
+          ...(caps ? { tools: caps.includes("tools"), vision: caps.includes("vision") } : {}),
+          ...(typeof m.size === "number" ? { size: m.size } : {}),
+          ...(m.details?.parameter_size ? { note: m.details.parameter_size } : {}),
+          ...(m.remote_host || m.remote_model ? { remote: true } : {}),
+        };
       })
       .filter((m) => !/embed/i.test(m.id))
       .sort((a, b) => a.id.localeCompare(b.id));
   }
   // Mistral et Gemini donnent tout leur catalogue : seuls les modèles qui conversent sont proposés.
   const named = c.provider === "mistral" || c.provider === "gemini";
+  // Un serveur de modèles local qui se trouve être un LM Studio : son API à lui complète la liste.
+  // (Un délai court : un autre serveur compatible répond « introuvable » aussitôt, et la liste ne l'attend pas.)
+  const studio = c.provider === "openai-compatible" && servedLocally(c) ? await lmStudioModels(base, { headers: c.key ? { Authorization: `Bearer ${c.key}` } : {}, rule: at?.rule ?? ruleOf(c), timeoutMs: Math.min(timeoutMs, 1_500) }) : null;
+  const known = new Map<string, ReturnType<typeof lmStudioTraits>>();
+  for (const m of studio ?? []) {
+    // Un modèle chargé sous un autre nom (« --identifier ») est listé sous ce nom-là, avec la fenêtre de ce chargement.
+    for (const i of m.loaded_instances ?? []) if (typeof i?.id === "string") known.set(i.id, lmStudioTraits(m, i));
+    if (!known.has(m.key!)) known.set(m.key!, lmStudioTraits(m, null));
+  }
   const seen = new Set<string>();
   return (Array.isArray(listed.data) ? listed.data : [])
     .filter((m) => typeof m.id === "string" && m.id)
+    // Un service compatible sert parfois aussi un modèle d'indexation (LM Studio en fournit un d'office) : il ne converse pas.
+    .filter((m) => c.provider !== "openai-compatible" || (known.get(m.id!)?.chat ?? !/embed/i.test(m.id!)))
     // Gemini nomme ses modèles « models/… » dans sa liste, et sans ce début dans ses demandes.
     .map((m) => ({ ...m, id: c.provider === "gemini" ? m.id!.replace(/^models\//, "") : m.id! }))
     .filter((m) => !named || (m.capabilities?.completion_chat !== false && !NOT_CHAT.test(m.id)))
@@ -428,8 +496,40 @@ export async function listModels(c: AiConnector, timeoutMs = 15_000, at?: WireTa
         ...(size !== null ? { size } : {}),
         ...(context !== null ? { context } : {}),
         ...(input !== null && output !== null ? { price: { input, output } } : {}),
+        ...known.get(m.id)?.traits,
       };
     });
+}
+
+/* ---------- Serveurs de modèles de la machine ---------- */
+
+/**
+ * Les serveurs de modèles qui répondent sur la machine où Pécule tourne (`host` : « localhost », ou le nom de la
+ * machine vue d'un conteneur), parmi ceux qu'il sait reconnaître (`LOCAL_SERVERS`). Chacun est interrogé à son port
+ * habituel, par la question qui lui est propre — une adresse écrite ici, jamais saisie —, et n'est retenu que si sa
+ * réponse a la forme attendue : un autre programme qui écouterait au même port ne passe pas pour lui. Rien n'est
+ * réglé : c'est une proposition, que l'administrateur accepte ou non.
+ */
+export async function findLocalServers(host: string, servers: readonly LocalServerKind[] = LOCAL_SERVERS, timeoutMs = 1_500): Promise<LocalServer[]> {
+  const ask = (url: string) => jsonOnce(url, { rule: "locale", firstByteMs: timeoutMs, idleMs: timeoutMs, signal: AbortSignal.timeout(timeoutMs * 2) }).catch(() => null);
+  const probe = async (s: LocalServerKind): Promise<LocalServer | null> => {
+    const origin = `http://${host}:${s.port}`;
+    const server = { id: s.id, provider: s.provider, name: s.name, url: `${origin}${s.path}` };
+    if (s.id === "ollama") {
+      const tags = (await ask(`${origin}/api/tags`)) as { models?: unknown } | null;
+      if (!Array.isArray(tags?.models)) return null;
+      // Prêts sur la machine : ni un modèle d'indexation, ni un modèle qu'Ollama ne fait que relayer en ligne.
+      const local = (tags.models as { name?: unknown; remote_host?: unknown; remote_model?: unknown }[]).filter((m) => typeof m?.name === "string" && m.name && !/embed/i.test(m.name) && !m.remote_host && !m.remote_model);
+      return { ...server, models: local.length };
+    }
+    const models = await lmStudioModels(server.url, { headers: {}, rule: "locale", timeoutMs });
+    return models ? { ...server, models: models.filter((m) => m.type === "llm").length } : null;
+  };
+  // Chaque question a son délai, résolution du nom comprise (elle n'en a pas d'elle-même) : un nom qui ne répond
+  // pas ne retient pas l'écran.
+  const late = () => new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs * 2 + 250).unref());
+  const found = await Promise.all(servers.map((s) => Promise.race([probe(s).catch(() => null), late()])));
+  return found.filter((f): f is LocalServer => f !== null);
 }
 
 /** Ce que le service dit du modèle choisi ; null s'il ne le connaît pas ou ne donne pas de liste. */

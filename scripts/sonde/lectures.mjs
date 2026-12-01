@@ -7,6 +7,7 @@
 export const HORS_SONDE = {
   "/backup": "fabrique et envoie une sauvegarde complète",
   "/ai/voice/catalogue": "lit le catalogue d'un service extérieur (OpenRouter), pas la base",
+  "/ai/local": "interroge les serveurs de modèles de la machine (Ollama, LM Studio), pas la base",
 };
 
 /** Routes appelées telles quelles. */

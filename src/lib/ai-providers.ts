@@ -16,6 +16,7 @@
  * l'une des API déjà traduites.
  */
 
+import { addressInfo } from "./address.ts";
 import { localized, tk } from "./i18n.ts";
 import { isLocalAddress } from "./net.ts";
 
@@ -74,9 +75,10 @@ export const AI_PROVIDER_SPEC: Record<AiProvider, AiProviderSpec> = {
 
 /**
  * Un modèle que le service propose, avec ce qu'il en dit. `tools` : il sait appeler des outils (l'assistant en a
- * besoin) ; `vision` : il lit les images (photos, scans). Absents quand le service ne le dit pas.
+ * besoin) ; `vision` : il lit les images (photos, scans). Absents quand le service ne le dit pas. `remote` : un
+ * serveur de modèles local ne fait que le relayer — ses demandes partent en ligne (les modèles « cloud » d'Ollama).
  */
-export type AiModelChoice = { id: string; name?: string; note?: string; tools?: boolean; vision?: boolean; size?: number; context?: number; price?: { input: number; output: number } };
+export type AiModelChoice = { id: string; name?: string; note?: string; tools?: boolean; vision?: boolean; size?: number; context?: number; price?: { input: number; output: number }; remote?: boolean };
 
 /**
  * Fenêtre de contexte demandée à Ollama, en jetons : celle de départ, et les bornes de ce qui se saisit. Les consignes
@@ -179,7 +181,7 @@ export const AI_PROVIDER_INFO: Record<AiProvider, { label: string; hint: string;
   ollama: localized(
     {
       label: "Ollama",
-      hint: tk("Des modèles ouverts qui tournent chez toi : rien ne part chez un fournisseur"),
+      hint: tk("Des modèles ouverts servis par ta machine ou ton réseau"),
       url: localized(
         {
           label: tk("Adresse"),
@@ -344,6 +346,39 @@ export function normalizeAiUrl(provider: AiProvider, input: string | null | unde
   if (provider === "ollama") return normalizeOllamaUrl(input);
   if (provider === "openai-compatible") return normalizeOpenAiUrl(input);
   return null;
+}
+
+/**
+ * Les serveurs de modèles que Pécule sait repérer de lui-même sur la machine où il tourne : la fiche qui les joint,
+ * le port où ils écoutent quand rien n'a été changé, et ce que Pécule ajoute à leur adresse. Ajouter un serveur =
+ * une ligne ici, et la question qui le reconnaît dans `findLocalServers` (`src/server/ai-wires.ts`).
+ */
+export type LocalServerKind = { id: "ollama" | "lmstudio"; provider: AiProvider; name: string; port: number; path: string };
+export const LOCAL_SERVERS: readonly LocalServerKind[] = [
+  { id: "ollama", provider: "ollama", name: "Ollama", port: OLLAMA_PORT, path: "" },
+  { id: "lmstudio", provider: "openai-compatible", name: "LM Studio", port: 1234, path: "/v1" },
+];
+/** Un serveur de modèles trouvé sur la machine : son adresse telle qu'elle se saisirait, et ses modèles prêts à converser. */
+export type LocalServer = { id: LocalServerKind["id"]; provider: AiProvider; name: string; url: string; models: number };
+
+/**
+ * Pécule cherche-t-il de lui-même un serveur de modèles sur la machine où il tourne ? Là où cette machine a toutes les
+ * chances d'être celle du foyer : l'appli de bureau, Docker (la machine qui porte le conteneur, quelle que soit
+ * l'adresse où Pécule est servi), ou un Pécule servi à une adresse de la machine ou du réseau local — en http, ou en
+ * https sous un nom ou une adresse qui n'existent que là. Installé sans Docker à une adresse publique, il ne cherche
+ * pas : chez un hébergeur mutualisé, « localhost » est une machine partagée avec d'autres, et ce qui y répond n'est
+ * pas au foyer. Ce n'est qu'une présomption : Pécule sait qu'un serveur répond, pas à qui il est.
+ */
+export function seeksLocalServers(install: "bureau" | "docker" | "node", appUrl: string): boolean {
+  if (install !== "node") return true;
+  const kind = addressInfo(appUrl)?.kind;
+  if (kind === "local" || kind === "reseau") return true;
+  if (kind !== "https") return false;
+  try {
+    return isLocalHost(new URL(appUrl).hostname);
+  } catch {
+    return false;
+  }
 }
 
 /**

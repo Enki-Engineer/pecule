@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { unreadableKeyText, useDesktop } from "../desktop.ts";
 import { toast } from "sonner";
@@ -7,7 +7,7 @@ import { api, useMe } from "../api.ts";
 import { cn } from "../cn.ts";
 import { Card } from "./ui.tsx";
 import { Section } from "./SettingsSection.tsx";
-import { AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, type AiConnectorStatus, type AiModelChoice, type AiProvider, type AiStatus } from "../../lib/ai-providers.ts";
+import { AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, type AiConnectorStatus, type AiModelChoice, type AiProvider, type AiStatus, type LocalServer } from "../../lib/ai-providers.ts";
 import { locale, t, tk, tn } from "../../lib/i18n.ts";
 
 /** `ollamaUrl` : où un Ollama installé sur la même machine se joint depuis Pécule (dans un conteneur, ce n'est pas « localhost »). */
@@ -30,10 +30,44 @@ export function AiSettings() {
   const [open, setOpen] = useState<AiProvider | null>(null);
   // Le fournisseur d'IA reçoit les documents de tout le foyer : seul l'administrateur le règle.
   const admin = useMe().data?.user?.admin === true;
+  const desktop = useDesktop();
   const data = status.data;
+  // Un serveur de modèles qui répond sur la machine où Pécule tourne : sa fiche se propose toute prête. Une aide pour
+  // brancher une première IA : rien n'est cherché pour un foyer dont l'IA répond déjà. Le serveur, lui, ne cherche que
+  // là où cette machine a toutes les chances d'être celle du foyer ; un échec (démo, serveur muet) ne se montre pas.
+  const local = useQuery({ queryKey: ["ai-local"], queryFn: () => api<{ found: LocalServer[] }>("/ai/local"), enabled: admin && !!data && !data.enabled, staleTime: 60_000, retry: false });
+  // L'adresse proposée ne sert qu'une fois : à l'ouverture de la fiche, jusqu'à son enregistrement ou sa fermeture.
+  const [suggested, setSuggested] = useState<LocalServer | null>(null);
+  // Rien n'est proposé pour une fiche déjà entamée — une adresse (ce serveur, un autre, un service en ligne) ou une
+  // clé : elle se règle alors à la main, et une clé enregistrée ne part pas vers une adresse proposée.
+  const untouched = (provider: AiProvider) => {
+    const c = data?.connectors.find((x) => x.id === provider);
+    return !!c && !c.url && !c.keySet && !c.keyUnreadable;
+  };
+  const found = data && !data.enabled ? (local.data?.found ?? []).filter((s) => untouched(s.provider)) : [];
   const other = data ? AI_PROVIDER_SPEC[data.provider]?.family === "autres" : false;
   return (
     <Section id="fournisseur" title={t("Fournisseur d'IA")}>
+      {found.map((s) => (
+        <Card key={s.id} className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+          <p className="min-w-0 flex-1 basis-64 text-sm">
+            <span className="font-medium">{desktop ? t("{nom} répond sur cet ordinateur.", { nom: s.name }) : t("{nom} répond sur la machine où Pécule tourne.", { nom: s.name })}</span>{" "}
+            <span className="text-muted">
+              {s.models ? tn("{n} modèle y est prêt.", "{n} modèles y sont prêts.", s.models) : t("Aucun modèle n'y est encore installé.")}
+            </span>
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSuggested(s);
+              setOpen(s.provider);
+            }}
+            className="press rounded-xl bg-bg px-4 py-2 text-sm font-semibold text-accent"
+          >
+            {t("Préparer sa fiche")}
+          </button>
+        </Card>
+      ))}
       {data &&
         FAMILIES.map((f) => (
           <div key={f.id} className="mb-3">
@@ -42,7 +76,19 @@ export function AiSettings() {
               {data.connectors
                 .filter((c) => AI_PROVIDER_SPEC[c.id]?.family === f.id)
                 .map((c) => (
-                  <ConnectorRow key={c.id} c={c} ollamaUrl={data.ollamaUrl} open={admin && open === c.id} onToggle={() => admin && setOpen(open === c.id ? null : c.id)} />
+                  <ConnectorRow
+                    key={c.id}
+                    c={c}
+                    ollamaUrl={data.ollamaUrl}
+                    suggested={suggested?.provider === c.id ? suggested.url : undefined}
+                    onSaved={() => setSuggested(null)}
+                    open={admin && open === c.id}
+                    onToggle={() => {
+                      if (!admin) return;
+                      setSuggested(null);
+                      setOpen(open === c.id ? null : c.id);
+                    }}
+                  />
                 ))}
             </Card>
           </div>
@@ -68,10 +114,10 @@ const hostOf = (url: string) => {
   }
 };
 
-function ConnectorRow({ c, ollamaUrl, open, onToggle }: { c: AiConnectorStatus; ollamaUrl?: string; open: boolean; onToggle: () => void }) {
+function ConnectorRow({ c, ollamaUrl, suggested, onSaved, open, onToggle }: { c: AiConnectorStatus; ollamaUrl?: string; suggested?: string; onSaved: () => void; open: boolean; onToggle: () => void }) {
   const info = AI_PROVIDER_INFO[c.id];
   return (
-    <div>
+    <div className="scroll-mt-20">
       <button type="button" onClick={onToggle} aria-expanded={open} className="press flex w-full items-center gap-3 px-4 py-3 text-left">
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-medium">{info.label}</span>
@@ -83,7 +129,7 @@ function ConnectorRow({ c, ollamaUrl, open, onToggle }: { c: AiConnectorStatus; 
         <ChevronDown size={16} className={cn("shrink-0 text-muted transition-transform", open && "rotate-180")} />
       </button>
       {/* La fiche repart des valeurs enregistrées après chaque modification (adresse remise en forme, clé vidée). */}
-      {open && <ConnectorForm key={[c.url, c.model, c.keySource, c.active, c.context].join("|")} c={c} ollamaUrl={ollamaUrl} />}
+      {open && <ConnectorForm key={[c.url, c.model, c.keySource, c.active, c.context, suggested].join("|")} c={c} ollamaUrl={ollamaUrl} suggested={suggested} onSaved={onSaved} />}
     </div>
   );
 }
@@ -99,6 +145,7 @@ function traitsOf(m: AiModelChoice): string[] {
   return [
     m.tools === true ? t("outils") : m.tools === false ? t("sans outils") : null,
     m.vision === true ? t("images") : m.vision === false ? t("sans images") : null,
+    m.remote ? t("relayé en ligne") : null,
     m.note ?? null,
     m.size ? gigas(m.size) : null,
     m.context ? t("{n} jetons de contexte", { n: m.context.toLocaleString(locale()) }) : null,
@@ -106,13 +153,17 @@ function traitsOf(m: AiModelChoice): string[] {
   ].filter((x): x is string => !!x);
 }
 
-function ConnectorForm({ c, ollamaUrl }: { c: AiConnectorStatus; ollamaUrl?: string }) {
+/**
+ * `suggested` : l'adresse d'un serveur de modèles repéré sur la machine, posée dans la fiche sans être enregistrée ;
+ * `onSaved` : la fiche vient d'être enregistrée — la proposition a servi.
+ */
+function ConnectorForm({ c, ollamaUrl, suggested, onSaved }: { c: AiConnectorStatus; ollamaUrl?: string; suggested?: string; onSaved: () => void }) {
   const desktop = useDesktop();
   const info = AI_PROVIDER_INFO[c.id];
   const spec = AI_PROVIDER_SPEC[c.id];
   const qc = useQueryClient();
   const id = useId();
-  const [url, setUrl] = useState(c.url ?? "");
+  const [url, setUrl] = useState(suggested ?? c.url ?? "");
   const [model, setModel] = useState(c.model);
   const [key, setKey] = useState("");
   const [context, setContext] = useState(c.context ? String(c.context) : "");
@@ -131,6 +182,15 @@ function ConnectorForm({ c, ollamaUrl }: { c: AiConnectorStatus; ollamaUrl?: str
     retry: false,
   });
   const models = listed ?? saved.data?.models ?? [];
+  const formRef = useRef<HTMLFormElement>(null);
+  // Ouverte sur l'adresse d'un serveur repéré sur la machine : la fiche vient sous les yeux, son nom en haut de
+  // l'écran (elle est en bas de la liste), et ses modèles sont lus tout de suite, sans geste de plus. Une seule fois :
+  // la fiche est remontée quand la proposition change, et la proposition s'efface à l'enregistrement.
+  useEffect(() => {
+    if (!suggested) return;
+    formRef.current?.parentElement?.scrollIntoView({ block: "start", behavior: "smooth" });
+    void list();
+  }, []);
 
   // Champ vidé : la fenêtre de départ (la fiche n'a alors rien à enregistrer si c'était déjà elle).
   const wantedContext = context.trim() ? Number(context) : OLLAMA_CONTEXT.default;
@@ -151,6 +211,7 @@ function ConnectorForm({ c, ollamaUrl }: { c: AiConnectorStatus; ollamaUrl?: str
     try {
       const { voiceNote, ...next } = await api<Status & { voiceNote?: string }>("/ai/config", { method: "PUT", json: { provider: c.id, ...body } });
       qc.setQueryData(QUERY, next);
+      onSaved();
       // Le service vocal peut tenir sa clé de cette fiche : sa disponibilité est relue.
       void qc.invalidateQueries({ queryKey: ["voice-status"] });
       void qc.invalidateQueries({ queryKey: ["ai-voice"] });
@@ -242,6 +303,7 @@ function ConnectorForm({ c, ollamaUrl }: { c: AiConnectorStatus; ollamaUrl?: str
 
   return (
     <form
+      ref={formRef}
       className="space-y-3 px-4 pb-4"
       onSubmit={(e) => {
         e.preventDefault();

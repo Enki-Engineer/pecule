@@ -2,9 +2,9 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveAiConfig, type AiProvider } from "../lib/ai-providers.ts";
+import { LOCAL_SERVERS, resolveAiConfig, type AiProvider } from "../lib/ai-providers.ts";
 import { HttpError, HttpRefused, HttpTimeout, destination, request } from "./ai-http.ts";
-import { AiNotice, listModels, opaqueImages, ruleOf, wireClient, type WireTiming } from "./ai-wires.ts";
+import { AiNotice, findLocalServers, listModels, opaqueImages, ruleOf, wireClient, type WireTiming } from "./ai-wires.ts";
 import { encodePng, opaquePng } from "./png.ts";
 
 // Un nom que seule la résolution de Pécule connaît : la connexion ne peut réussir que vers l'adresse contrôlée.
@@ -256,6 +256,29 @@ describe("service compatible OpenAI (Chat Completions)", () => {
     expect(await client("openai-compatible", vllm.base).ai.messages.create(ASK).catch((x: unknown) => x)).toBeInstanceOf(AiNotice);
     expect(vllm.seen.map((x) => "max_tokens" in x.body)).toEqual([true, false]);
   });
+  it("dit de même une fenêtre trop petite que LM Studio annonce au milieu d'une réponse commencée", async () => {
+    // La réponse de LM Studio 0.4.29, relevée le 01/12/2026 sur un modèle chargé avec 8 192 jetons : un code « 200 »,
+    // puis un événement d'erreur qui cite celle de son moteur.
+    const engine = 'Engine protocol predict request returned 400: {"error":{"code":400,"message":"request (29602 tokens) exceeds the available context size (8192 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":29602,"n_ctx":8192}}';
+    const studio = await fake(() => ({ type: "text/event-stream", body: `event: error\ndata: ${JSON.stringify({ error: { message: engine }, message: engine })}\n\n` }));
+    const e = await client("openai-compatible", studio.base, "qwen3.5-4b").ai.messages.create(ASK).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(AiNotice);
+    expect((e as AiNotice).vars).toEqual({ modele: "qwen3.5-4b", n: 30_000, conseil: 40_000 });
+    // Ni reprise, ni rejeu : la demande ne tiendrait pas mieux.
+    expect(studio.seen).toHaveLength(1);
+    // Une autre erreur annoncée au milieu d'une réponse reste une panne du service, reprise une fois.
+    const broken = await fake(() => ({ type: "text/event-stream", body: `event: error\ndata: ${JSON.stringify({ error: { message: "Model unloaded." } })}\n\n` }));
+    const other = await client("openai-compatible", broken.base).ai.messages.create(ASK).catch((x: unknown) => x);
+    expect(other).toBeInstanceOf(Anthropic.APIError);
+    expect(other).not.toBeInstanceOf(AiNotice);
+    expect(broken.seen).toHaveLength(2);
+    // Un service en ligne qui l'annoncerait ainsi garde son message, comme une panne : rien n'est dit de « recharger ».
+    const online = resolveAiConfig({ connectors: { "openai-compatible": { url: "https://api.exemple.com/v1", model: "modele-essai" } } }, {}, () => null).connectors["openai-compatible"];
+    const kept = await wireClient(online, { ...QUICK, maxRetries: 0 }, { base: studio.base, rule: "locale" }).messages.create(ASK).catch((x: unknown) => x);
+    expect(kept).toBeInstanceOf(Anthropic.APIError);
+    expect(kept).toMatchObject({ status: 502 });
+    expect((kept as Error).message).toContain("exceeds the available context size");
+  });
   it("aplatit sur du blanc une image PNG à fond transparent, et elle seule", async () => {
     const f = await fake(() => sse([{ choices: [{ delta: { content: "ok" }, finish_reason: "stop" }] }]));
     // Du noir sur fond transparent ; une image opaque ; un JPEG (ses octets ne sont pas lus).
@@ -348,6 +371,91 @@ describe("service compatible OpenAI (Chat Completions)", () => {
     // vLLM dit la sienne par « max_model_len » ; un modèle encore en chargement n'a pas de « meta ».
     const vllm = await fake(() => ({ body: JSON.stringify({ object: "list", data: [{ id: "modele-servi", object: "model", owned_by: "vllm", max_model_len: 32768 }, { id: "en-chargement", meta: null }] }) }));
     expect(await listModels(at(vllm.base))).toEqual([{ id: "modele-servi", context: 32768 }, { id: "en-chargement" }]);
+  });
+  it("complète la liste d'un LM Studio par son API à lui, et n'y propose pas son modèle d'indexation", async () => {
+    // Les deux réponses de LM Studio 0.4.29, relevées le 01/12/2026 : sa liste « compatible OpenAI » ne dit que des noms.
+    const open = { object: "list", data: [{ id: "qwen3.5-4b", object: "model", owned_by: "organization_owner" }, { id: "text-embedding-nomic-embed-text-v1.5", object: "model", owned_by: "organization_owner" }] };
+    const llm = { type: "llm", publisher: "ggml-org", key: "qwen3.5-4b", display_name: "Qwen3.5 4B", architecture: "qwen35", quantization: { name: "Q4_K_M", bits_per_weight: 4 }, size_bytes: 3398986144, params_string: "4.2B", loaded_instances: [] as object[], max_context_length: 262144, format: "gguf", capabilities: { vision: true, trained_for_tool_use: true, reasoning: { allowed_options: ["off", "on"], default: "on" } }, description: null };
+    const embedding = { type: "embedding", publisher: "nomic-ai", key: "text-embedding-nomic-embed-text-v1.5", display_name: "Nomic Embed Text v1.5", quantization: { name: "Q4_K_M", bits_per_weight: 4 }, size_bytes: 84106624, params_string: null, loaded_instances: [], max_context_length: 2048, format: "gguf" };
+    let loaded: object[] = [];
+    const studio = await fake((req) => (req.url === "/api/v1/models" ? { body: JSON.stringify({ models: [{ ...llm, loaded_instances: loaded }, embedding] }) } : { body: JSON.stringify(open) }));
+    const at = (base: string, model = "qwen3.5-4b") => resolveAiConfig({ connectors: { "openai-compatible": { url: `${base}/v1`, model } } }, {}, () => null).connectors["openai-compatible"];
+    // Pas encore chargé : ce qu'il sait faire et sa taille, pas de fenêtre — celle qu'il pourrait avoir n'est pas celle qu'il aura.
+    expect(await listModels(at(studio.base))).toEqual([{ id: "qwen3.5-4b", tools: true, vision: true, size: 3398986144, note: "4.2B" }]);
+    expect(studio.seen.map((s) => s.url)).toEqual(["/v1/models", "/api/v1/models"]);
+    // Chargé : la fenêtre du chargement (8 192 jetons tant qu'on ne la règle pas).
+    loaded = [{ id: "qwen3.5-4b", config: { context_length: 8192, eval_batch_size: 512, parallel: 4 } }];
+    expect(await listModels(at(studio.base))).toEqual([{ id: "qwen3.5-4b", tools: true, vision: true, size: 3398986144, note: "4.2B", context: 8192 }]);
+    // Chargé deux fois, sous deux noms et avec deux fenêtres : chaque nom porte la sienne.
+    loaded = [{ id: "qwen3.5-4b", config: { context_length: 8192 } }, { id: "qwen-assistant", config: { context_length: 40192 } }];
+    const twice = await fake((req) => (req.url === "/api/v1/models" ? { body: JSON.stringify({ models: [{ ...llm, loaded_instances: loaded }] }) } : { body: JSON.stringify({ data: [{ id: "qwen3.5-4b" }, { id: "qwen-assistant" }] }) }));
+    expect((await listModels(at(twice.base))).map((m) => [m.id, m.context])).toEqual([["qwen3.5-4b", 8192], ["qwen-assistant", 40192]]);
+    // Chargé seulement sous un autre nom : son nom d'origine n'a pas de fenêtre, il n'est pas chargé sous celui-là.
+    loaded = [{ id: "qwen-assistant", config: { context_length: 40192 } }];
+    const renamed = await fake((req) => (req.url === "/api/v1/models" ? { body: JSON.stringify({ models: [{ ...llm, loaded_instances: loaded }] }) } : { body: JSON.stringify({ data: [{ id: "qwen3.5-4b" }, { id: "qwen-assistant" }] }) }));
+    expect((await listModels(at(renamed.base))).map((m) => [m.id, m.context])).toEqual([["qwen3.5-4b", undefined], ["qwen-assistant", 40192]]);
+    // Un modèle qui n'est pas « entraîné pour les outils » en appelle quand même, à la façon de LM Studio : rien n'est affirmé.
+    const plain = await fake((req) => (req.url === "/api/v1/models" ? { body: JSON.stringify({ models: [{ ...llm, capabilities: { vision: false, trained_for_tool_use: false } }] }) } : { body: JSON.stringify({ data: [open.data[0]] }) }));
+    expect(await listModels(at(plain.base))).toEqual([{ id: "qwen3.5-4b", vision: false, size: 3398986144, note: "4.2B" }]);
+    // Un autre serveur compatible (pas d'API de LM Studio) : la liste telle quelle, sans le modèle d'indexation reconnu à son nom.
+    const other = await fake((req) => (req.url === "/v1/models" ? { body: JSON.stringify({ data: [{ id: "modele-a" }, { id: "bge-embedding-m3" }] }) } : { status: 404, body: JSON.stringify({ error: "Unexpected endpoint" }) }));
+    expect(await listModels(at(other.base, "modele-a"))).toEqual([{ id: "modele-a" }]);
+    // Un service en ligne joint par la même fiche n'est pas interrogé sur l'API de LM Studio.
+    const online = resolveAiConfig({ connectors: { "openai-compatible": { url: "https://api.exemple.com/v1", model: "m" } } }, {}, () => null).connectors["openai-compatible"];
+    const before = other.seen.length;
+    await listModels(online, 2000, { base: `${other.base}/v1`, rule: "locale" });
+    expect(other.seen.slice(before).map((s) => s.url)).toEqual(["/v1/models"]);
+  });
+});
+
+describe("serveurs de modèles de la machine", () => {
+  const port = (base: string) => Number(new URL(base).port);
+  const [OLLAMA, STUDIO] = LOCAL_SERVERS;
+  it("repère un Ollama et un LM Studio qui répondent, avec leur adresse et leurs modèles prêts à converser", async () => {
+    // Deux modèles sur la machine ; un modèle d'indexation et un modèle qu'Ollama ne fait que relayer en ligne ne comptent pas.
+    const tags = [{ name: "qwen3.5:4b" }, { name: "gemma4:e4b" }, { name: "nomic-embed-text:latest" }, { name: "modele:cloud", remote_model: "modele", remote_host: "https://ollama.com:443" }];
+    const ollama = await fake((req) => (req.url === "/api/tags" ? { body: JSON.stringify({ models: tags }) } : { status: 404, body: "{}" }));
+    const studio = await fake((req) => (req.url === "/api/v1/models" ? { body: JSON.stringify({ models: [{ type: "llm", key: "qwen3.5-4b" }, { type: "embedding", key: "text-embedding-nomic-embed-text-v1.5" }] }) } : { status: 404, body: "{}" }));
+    const found = await findLocalServers("127.0.0.1", [{ ...OLLAMA, port: port(ollama.base) }, { ...STUDIO, port: port(studio.base) }], 800);
+    expect(found).toEqual([
+      { id: "ollama", provider: "ollama", name: "Ollama", url: ollama.base, models: 2 },
+      { id: "lmstudio", provider: "openai-compatible", name: "LM Studio", url: `${studio.base}/v1`, models: 1 },
+    ]);
+    // Une question par serveur, sans clé ni rien du foyer.
+    expect(ollama.seen.map((s) => [s.url, s.headers.authorization, Object.keys(s.body).length])).toEqual([["/api/tags", undefined, 0]]);
+    expect(studio.seen.map((s) => [s.url, s.headers.authorization, Object.keys(s.body).length])).toEqual([["/api/v1/models", undefined, 0]]);
+  });
+  it("un Ollama sans modèle est trouvé quand même ; un autre programme au même port ne passe pas pour lui", async () => {
+    const empty = await fake(() => ({ body: JSON.stringify({ models: [] }) }));
+    expect(await findLocalServers("127.0.0.1", [{ ...OLLAMA, port: port(empty.base) }], 800)).toEqual([{ id: "ollama", provider: "ollama", name: "Ollama", url: empty.base, models: 0 }]);
+    // Une page web, une autre API, une liste qui n'a pas la forme de celle de LM Studio.
+    const page = await fake(() => ({ type: "text/html", body: "<!doctype html><title>Autre chose</title>" }));
+    const api = await fake(() => ({ body: JSON.stringify({ ok: true }) }));
+    const lookalike = await fake(() => ({ body: JSON.stringify({ models: [{ name: "pas-un-modele-de-lm-studio" }] }) }));
+    for (const other of [page, api]) expect(await findLocalServers("127.0.0.1", [{ ...OLLAMA, port: port(other.base) }, { ...STUDIO, port: port(other.base) }], 800)).toEqual([]);
+    expect(await findLocalServers("127.0.0.1", [{ ...STUDIO, port: port(lookalike.base) }], 800)).toEqual([]);
+  });
+  it("ne trouve rien quand rien n'écoute, quand le serveur se tait, ou hors de la machine et du réseau local", async () => {
+    // Un port que personne n'écoute : celui d'un faux serveur déjà refermé.
+    const closed = await fake(() => ({ body: "{}" }));
+    const free = port(closed.base);
+    await new Promise((done) => servers.splice(servers.length - 1, 1)[0].close(done));
+    expect(await findLocalServers("127.0.0.1", [{ ...OLLAMA, port: free }, { ...STUDIO, port: free }], 300)).toEqual([]);
+    const mute = await fake(() => "pendu");
+    const started = Date.now();
+    expect(await findLocalServers("127.0.0.1", [{ ...OLLAMA, port: port(mute.base) }], 150)).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(1500);
+    // En clair, Pécule ne joint que la machine ou le réseau local : vers une adresse publique, aucune connexion n'est tentée.
+    const tried = vi.spyOn(http, "request");
+    try {
+      expect(await findLocalServers("192.0.2.10", LOCAL_SERVERS, 150)).toEqual([]);
+      expect(tried).not.toHaveBeenCalled();
+      // (La même recherche vers la machine, elle, tente bien ses connexions : l'essai voit la différence.)
+      await findLocalServers("127.0.0.1", [{ ...OLLAMA, port: free }], 150);
+      expect(tried).toHaveBeenCalledTimes(1);
+    } finally {
+      tried.mockRestore();
+    }
   });
 });
 
@@ -474,6 +582,20 @@ describe("Ollama", () => {
     const c2 = resolveAiConfig({ connectors: { ollama: { url: noTools.base, model: "modele:4b" } } }, {}, () => null).connectors.ollama;
     const e2 = await wireClient(c2, QUICK).messages.create(ASK).catch((x: unknown) => x);
     expect((e2 as AiNotice).vars).toEqual({ modele: "modele:4b" });
+  });
+  it("garde pour une panne une erreur annoncée au milieu de la réponse, même si elle parle de longueur", async () => {
+    // Une erreur de lecture d'Ollama, pas une fenêtre trop petite : reprise une fois, puis rendue telle quelle.
+    const broken = await fake(() => ndjson([{ error: "error reading llm response: bufio.Scanner: token too long" }]));
+    const c = resolveAiConfig({ connectors: { ollama: { url: broken.base, model: "modele:4b" } } }, {}, () => null).connectors.ollama;
+    const e = await wireClient(c, QUICK).messages.create(ASK).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(Anthropic.APIError);
+    expect(e).not.toBeInstanceOf(AiNotice);
+    expect(broken.seen).toHaveLength(2);
+  });
+  it("signale un modèle qu'Ollama ne fait que relayer en ligne", async () => {
+    const f = await fake(() => ({ body: JSON.stringify({ models: [{ name: "qwen3.5:4b", capabilities: ["completion", "tools"] }, { name: "modele:cloud", capabilities: ["completion", "tools"], remote_model: "modele", remote_host: "https://ollama.com:443" }] }) }));
+    const c = resolveAiConfig({ connectors: { ollama: { url: f.base, model: "qwen3.5:4b" } } }, {}, () => null).connectors.ollama;
+    expect(await listModels(c)).toEqual([{ id: "modele:cloud", tools: true, vision: false, remote: true }, { id: "qwen3.5:4b", tools: true, vision: false }]);
   });
   it("liste les modèles installés avec ce qu'ils savent faire, sans ceux qui ne servent qu'à indexer", async () => {
     const f = await fake(() => ({

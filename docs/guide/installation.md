@@ -408,7 +408,7 @@ la lecture d'une photo ou d'un scan qu'il lise les images : l'essai du fournisse
 ### Ollama
 
 Ollama sert des modèles ouverts sur votre machine ou votre réseau : rien ne part chez un fournisseur, et rien n'est
-facturé à l'appel. Installez-le, téléchargez un modèle (`ollama pull <modèle>`), puis donnez son adresse à Pécule.
+facturé à l'appel — sauf pour ses modèles « cloud », qu'il ne fait que relayer en ligne (la liste les marque). Installez-le, téléchargez un modèle (`ollama pull <modèle>`), puis donnez son adresse à Pécule.
 
 - **Pécule installé sans Docker, ou l'appli pour Mac** : `http://localhost:11434`.
 - **Pécule dans Docker, Ollama sur la même machine** : `http://host.docker.internal:11434` (« localhost » ne désigne
@@ -438,20 +438,42 @@ peut pas leur être lu — déposez-le en photo, avec un modèle qui lit les ima
 ### LM Studio, llama.cpp et les autres serveurs compatibles
 
 La fiche « Compatible OpenAI » joint tout serveur de modèles qui parle l'API « Chat Completions » : LM Studio
-(`http://localhost:1234/v1`), `llama-server` de llama.cpp (`http://localhost:8080/v1`), vLLM. Donnez son adresse de
-base, « /v1 » compris, puis choisissez le modèle dans sa liste. Les règles d'adresse sont celles d'Ollama : dans
-Docker, « localhost » ne désigne que le conteneur de Pécule, et le http ne vaut que vers la machine ou un réseau local.
+(`http://localhost:1234/v1`, une fois son serveur local démarré), `llama-server` de llama.cpp
+(`http://localhost:8080/v1`), vLLM. Donnez son adresse de base, « /v1 » compris, puis choisissez le modèle dans sa
+liste. Les règles d'adresse sont celles d'Ollama : dans Docker, « localhost » ne désigne que le conteneur de Pécule,
+et le http ne vaut que vers la machine ou un réseau local.
 
-Ici, la **fenêtre de contexte se règle chez le serveur**, au chargement du modèle, et ne vaut souvent que quelques
-milliers de jetons tant qu'on n'y touche pas : donnez-lui 40 000 jetons au moins pour l'assistant
-(`llama-server -c 40000` ; « Context Length » dans LM Studio). Trop petite, l'essai d'un serveur local le signale
-quand le serveur la dit (llama.cpp, vLLM), et l'assistant répond qu'elle ne suffit pas, au lieu de rendre l'erreur du
-serveur.
+Ici, la **fenêtre de contexte se règle chez le serveur**, au chargement du modèle, et ne vaut que quelques milliers
+de jetons tant qu'on n'y touche pas — 8 192 avec LM Studio : donnez-lui 40 000 jetons au moins pour l'assistant
+(`llama-server -c 40000` ; dans LM Studio, « Context Length » au chargement du modèle, ou
+`lms load <modèle> --context-length 40000`). Trop petite, l'essai d'un serveur local le signale quand le serveur la
+dit (LM Studio, llama.cpp, vLLM), et l'assistant répond qu'elle ne suffit pas, au lieu de rendre l'erreur du serveur.
+
+Avec LM Studio, la liste des modèles dit aussi lesquels lisent les images et lesquels sont entraînés à appeler des
+outils, et ne propose pas son modèle d'indexation.
+
+### Un serveur repéré sur la machine
+
+Tant qu'aucune IA n'est en service, quand Ollama ou LM Studio répond à son port habituel (11434, 1234) sur la
+machine où Pécule tourne, le bloc « Intelligence artificielle » propose sa fiche toute prête : « Préparer sa fiche »
+y pose son adresse et lit ses modèles ; il reste à le tester et à le choisir, comme tout autre fournisseur. Rien
+n'est réglé sans vous, et une fiche déjà entamée — une adresse, une clé — n'est pas touchée.
+
+Pécule cherche là où cette machine a toutes les chances d'être la vôtre : avec l'appli pour Mac, dans Docker (il
+interroge alors la machine qui porte le conteneur, par `host.docker.internal` — sous Linux, ce nom n'existe que si le
+service « pecule » le déclare, voir plus haut), ou quand il est servi à une adresse de la machine ou du réseau local.
+Installé sans Docker à une adresse publique, il ne cherche pas : chez un hébergeur mutualisé, « localhost » est une
+machine partagée avec d'autres, et ce qui y répond n'est pas à vous. Pécule sait qu'un serveur répond à ce port, pas
+à qui il appartient : sur une machine que d'autres utilisent, assurez-vous que c'est le vôtre avant de le choisir.
+Un serveur sur une autre machine, ou à un autre port, se saisit à la main.
+
+Un modèle « cloud » d'Ollama figure dans sa liste comme les autres, alors que le serveur ne fait que le relayer : la
+liste le marque « relayé en ligne », et l'essai le rappelle (d'après la documentation d'Ollama ; non essayé).
 
 ### Une IA locale : à quoi s'attendre
 
 Relevé avec Pécule 1.69.0 le 30 novembre 2026, sur un ordinateur portable de 24 Go de mémoire, avec Ollama 0.40 et
-`llama-server` :
+`llama-server`, puis le 1er décembre avec LM Studio 0.4.29 (Qwen 3.5 : assistant, lectures, photos) :
 
 | Modèle | Assistant | Factures et documents | Photos et scans |
 | --- | --- | --- | --- |
@@ -485,7 +507,7 @@ Relevé avec Pécule 1.69.0 le 30 novembre 2026, sur un ordinateur portable de 2
   puisse atteindre. Le plus simple est d'avoir Pécule et le serveur de modèles sur la même machine ou le même réseau
   — l'appli pour Mac avec Ollama, par exemple.
 
-LM Studio et vLLM n'ont pas été essayés pour de vrai : ce qui les concerne vient de leur documentation.
+vLLM n'a pas été essayé pour de vrai : ce qui le concerne vient de sa documentation.
 
 ### La voix
 

@@ -3,6 +3,51 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.71.0
+
+IA locale, suite : LM Studio essayé pour de vrai, et un serveur de modèles repéré de lui-même sur ta machine. Aucune
+migration, aucun réglage nouveau ; rien ne change pour un foyer dont l'IA est Claude, OpenAI, OpenRouter, Mistral ou
+Gemini. Pour un service en ligne joint par la fiche « Compatible OpenAI », une seule chose : sa liste ne propose plus
+les modèles d'indexation.
+
+- **Un serveur repéré sur ta machine.** Tant qu'aucune IA n'est branchée, quand Ollama ou LM Studio répond à son
+  port habituel sur la machine où Pécule tourne, le bloc « Intelligence artificielle » des réglages — et l'étape
+  « Brancher une IA » de la présentation de bienvenue, qui le montre — propose sa fiche toute prête : « Préparer sa
+  fiche » y pose son adresse et lit ses modèles ; il reste à le tester et à le choisir. Rien n'est réglé à ta place,
+  et une fiche déjà entamée — une adresse, une clé — n'est pas touchée. Pécule cherche avec l'appli pour Mac, dans
+  Docker, ou quand il est servi à une adresse de la machine ou du réseau local ; installé sans Docker à une adresse
+  publique, il ne cherche pas : chez un hébergeur mutualisé, « localhost » est une machine partagée avec d'autres. Il sait qu'un
+  serveur répond, pas à qui il est : sur une machine que d'autres utilisent, assure-toi que c'est le tien.
+- **LM Studio, essayé pour de vrai** (0.4.29, avec Qwen 3.5) : l'assistant, la lecture des factures et des documents
+  et les photos fonctionnent par la fiche « Compatible OpenAI ». Trois défauts que sa documentation ne laissait pas
+  voir sont corrigés :
+  - LM Studio charge un modèle avec 8 192 jetons de fenêtre tant qu'on ne la règle pas, et annonce le refus au milieu
+    de sa réponse : l'assistant rendait son erreur brute, en anglais. Il dit maintenant ce qui manque et où le régler
+    (« Context Length » au chargement du modèle : 40 000 jetons au moins) ;
+  - la liste des modèles proposait son modèle d'indexation, fourni d'office, comme modèle de conversation ; elle ne le
+    propose plus, pas plus que celui d'un autre serveur compatible ;
+  - elle dit maintenant, pour LM Studio, quels modèles lisent les images et sont entraînés à appeler des outils, leur
+    taille, et la fenêtre avec laquelle un modèle est chargé — « Tester » prévient quand elle est trop petite.
+- **Un modèle relayé en ligne se dit.** Un modèle « cloud » d'Ollama figure dans sa liste comme les autres, alors
+  que le serveur ne fait que le relayer vers ollama.com : la liste le marque « relayé en ligne » et « Tester » le
+  rappelle (d'après la documentation d'Ollama ; non essayé avec un vrai modèle de ce genre).
+- **Guide et manuel** : comment régler la fenêtre de LM Studio, et ce que fait le repérage.
+
+Relevé avec LM Studio sur un ordinateur portable de 24 Go de mémoire : 65 secondes avant le premier mot d'une
+première question, 6 secondes pour la suivante ; lectures de 3 à 16 secondes. Il comprend la demande d'arrêt de la
+réflexion que Pécule envoie depuis la 1.69.0 (moins d'une seconde pour une réponse courte, contre 16 à 27).
+
+Ce qui n'a pas été essayé : vLLM, un modèle plus gros que 4 milliards de paramètres, et le repérage par un Pécule
+installé dans Docker — seule a été vérifiée, depuis un conteneur, l'adresse à laquelle il joint la machine.
+
+Pour qui modifie le code : un serveur repérable est une ligne de `LOCAL_SERVERS` (`src/lib/ai-providers.ts`) et la
+question qui le reconnaît dans `findLocalServers` (`src/server/ai-wires.ts`) — une adresse écrite dans le code, une
+réponse dont la forme est contrôlée ; `seeksLocalServers` dit où Pécule cherche, `GET /api/ai/local` (administrateur,
+fermé en démo) rend ce qu'il trouve. Une erreur annoncée au milieu d'une réponse (`WireError`) par un serveur
+compatible local est maintenant lue comme un refus quand elle tient au réglage (`midStream`) ; ailleurs, elle reste
+une panne, reprise une fois. `lmStudioModels` lit l'API propre de LM Studio (« /api/v1/models ») pour
+compléter la liste d'un serveur compatible local.
+
 ## 1.70.1
 
 La présentation de bienvenue ne reste plus bloquée, et l'appli pour Mac ouverte sur un Pécule en ligne est publiée.

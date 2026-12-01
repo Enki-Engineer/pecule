@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AI_PROVIDERS, AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, aiStatusOf, cleanContext, connectorBase, foundryResource, isLocalHost, isPublicHost, normalizeAiUrl, normalizeFoundryUrl, normalizeGatewayUrl, normalizeOllamaUrl, normalizeOpenAiUrl, pingRequest, resolveAiConfig, servedLocally, crampedForAssistant } from "./ai-providers.ts";
+import { AI_PROVIDERS, AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, aiStatusOf, cleanContext, connectorBase, foundryResource, isLocalHost, isPublicHost, normalizeAiUrl, normalizeFoundryUrl, normalizeGatewayUrl, normalizeOllamaUrl, normalizeOpenAiUrl, pingRequest, resolveAiConfig, seeksLocalServers, servedLocally, crampedForAssistant, LOCAL_SERVERS } from "./ai-providers.ts";
 
 const open = (s: string) => (s.startsWith("ok:") ? s.slice(3) : null);
 
@@ -107,6 +107,33 @@ describe("modèle servi sur la machine ou le réseau local", () => {
       if (AI_PROVIDER_SPEC[provider].address === "locale") continue;
       expect(servedLocally({ provider, url: "http://localhost:8080" }), provider).toBe(false);
     }
+  });
+});
+
+describe("serveurs de modèles repérés sur la machine", () => {
+  it("ne se cherchent que là où la machine a toutes les chances d'être celle du foyer", () => {
+    // L'appli de bureau et Docker : la machine est celle du foyer, quelle que soit l'adresse où Pécule est servi.
+    for (const url of ["http://localhost:3000", "https://pecule.exemple.com"]) {
+      expect(seeksLocalServers("bureau", url), url).toBe(true);
+      expect(seeksLocalServers("docker", url), url).toBe(true);
+    }
+    // Installé avec Node : seulement à une adresse de la machine ou du réseau local.
+    for (const url of ["http://localhost:3000", "http://127.0.0.1:3322", "http://192.168.1.20:3000", "http://nas.local:3000", "http://pecule:3000"]) expect(seeksLocalServers("node", url), url).toBe(true);
+    // De même en https, sous un nom ou une adresse qui n'existent que sur le réseau local.
+    for (const url of ["https://192.168.1.20", "https://pecule.lan", "https://nas.local:8443", "https://pecule"]) expect(seeksLocalServers("node", url), url).toBe(true);
+    // À une adresse publique — le cas d'un hébergeur mutualisé, où « localhost » se partage — rien n'est cherché.
+    for (const url of ["https://pecule.exemple.com", "https://203.0.113.7", "http://pecule.exemple.com", "pas une adresse"]) expect(seeksLocalServers("node", url), url).toBe(false);
+  });
+  it("chacun mène à une fiche de serveur de modèles, à une adresse que Pécule tient pour locale", () => {
+    for (const s of LOCAL_SERVERS) {
+      expect(AI_PROVIDER_SPEC[s.provider].address, s.id).toBe("locale");
+      for (const host of ["localhost", "host.docker.internal"]) {
+        const url = `http://${host}:${s.port}${s.path}`;
+        expect(normalizeAiUrl(s.provider, url), s.id).toBe(url);
+        expect(servedLocally({ provider: s.provider, url }), s.id).toBe(true);
+      }
+    }
+    expect(new Set(LOCAL_SERVERS.map((s) => s.port)).size).toBe(LOCAL_SERVERS.length);
   });
 });
 

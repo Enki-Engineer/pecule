@@ -188,7 +188,13 @@ describe("Chat Completions", () => {
     expect(chatTooLong("This model's maximum context length is 8192 tokens. However, your request has 29589 input tokens.")).toBe(true);
     expect(chatTooLong("The number of tokens to keep from the initial prompt is greater than the context length. Try to load the model with a larger context length, or provide a shorter input")).toBe(true);
     expect(chatTooLong("context_length_exceeded")).toBe(true);
-    for (const other of ["model not found", "Invalid schema for function 'get_overview'", "No models loaded. Please load a model.", "rate limit exceeded"]) expect(chatTooLong(other), other).toBe(false);
+    expect(chatTooLong("Input exceeds the model's context window")).toBe(true);
+    // LM Studio avant sa version 0.4, et d'autres façons de le dire.
+    expect(chatTooLong("Trying to keep the first 29602 tokens when context the overflows. However, the model is loaded with context length of only 8192 tokens, which is not enough. Try to load the model with a larger context length, or provide a shorter input")).toBe(true);
+    for (const said of ["The prompt exceeded the context window.", "Context length exceeded", "The input is longer than the model's context length", "context window is full", "Requested tokens (30112) exceed context window of 8192"]) expect(chatTooLong(said), said).toBe(true);
+    // Un message qui nomme la fenêtre sans dire qu'elle est dépassée n'est pas un dépassement.
+    for (const other of ["model not found", "Invalid schema for function 'get_overview'", "No models loaded. Please load a model.", "rate limit exceeded", "Failed to load model: invalid context length setting", "context window size must be a number", "error reading llm response: bufio.Scanner: token too long"])
+      expect(chatTooLong(other), other).toBe(false);
     // Le plafond de la réponse se retire d'abord, que le refus le nomme ou non : certains serveurs le comptent dans
     // la demande, et elle peut tenir sans lui.
     const sent = chatRequest(talk, "generic");

@@ -5,12 +5,13 @@ import { ActionError } from "../actions.ts";
 import { activeConnector, loadAiConfig, previewConnector, saveConnector, setActiveProvider, type ConnectorPatch } from "../ai-config.ts";
 import { connectorError, missingFor, refusedText, testConnector } from "../ai.ts";
 import { HttpRefused, destination } from "../ai-http.ts";
-import { listModels } from "../ai-wires.ts";
+import { findLocalServers, listModels } from "../ai-wires.ts";
 import { requireAdmin } from "../auth.ts";
 import { isDemo } from "../demo-context.ts";
+import { env } from "../env.ts";
 import { installKind } from "../install.ts";
 import { logAudit } from "../journal.ts";
-import { AI_PROVIDERS, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, OLLAMA_PORT, aiStatusOf, normalizeAiUrl, type AiProvider } from "../../lib/ai-providers.ts";
+import { AI_PROVIDERS, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, OLLAMA_PORT, aiStatusOf, normalizeAiUrl, seeksLocalServers, type AiProvider } from "../../lib/ai-providers.ts";
 import { t } from "../../lib/i18n.ts";
 import { VOICE_OFF, VOICE_SERVICES, VOICE_SERVICE_INFO, voiceStatusOf, voiceToCheck, type VoiceService, type VoiceSetup } from "../../lib/voice-services.ts";
 import { testVoice } from "../voice.ts";
@@ -76,13 +77,24 @@ async function checkUrl(provider: AiProvider, url: string | undefined) {
   }
 }
 
-/** Où un Ollama installé sur la même machine se joint : dans un conteneur, « localhost » est le conteneur lui-même. */
-const ollamaUrl = () => `http://${installKind() === "docker" ? "host.docker.internal" : "localhost"}:${OLLAMA_PORT}`;
+/** Le nom de la machine où Pécule tourne, vu de lui : dans un conteneur, « localhost » est le conteneur lui-même. */
+const localHost = () => (installKind() === "docker" ? "host.docker.internal" : "localhost");
+/** Où un Ollama installé sur la même machine se joint. */
+const ollamaUrl = () => `http://${localHost()}:${OLLAMA_PORT}`;
 
 const status = async () => ({ ...aiStatusOf(await loadAiConfig()), ollamaUrl: ollamaUrl() });
 
 aiSettingsApi.get("/ai/config", member, async (_req, res) => {
   res.json(await status());
+});
+
+/**
+ * Les serveurs de modèles qui répondent sur la machine où Pécule tourne (Ollama, LM Studio), pour proposer leur fiche
+ * toute prête à l'administrateur. Rien n'est réglé ici, et rien n'est cherché par un Pécule installé sans Docker à
+ * une adresse publique (`seeksLocalServers` : chez un hébergeur mutualisé, « localhost » se partage avec d'autres).
+ */
+aiSettingsApi.get("/ai/local", member, requireAdmin, async (_req, res) => {
+  res.json({ found: seeksLocalServers(installKind(), env.APP_URL) ? await findLocalServers(localHost()) : [] });
 });
 
 /** Essaie un fournisseur avec les valeurs saisies (pas encore enregistrées), sinon tel qu'il est configuré. */

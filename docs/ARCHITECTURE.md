@@ -248,7 +248,10 @@ réseau local (`servedLocally`, d'après l'adresse seule) a ses règles : ses ap
 foyer ne lui a pas saisi de tarif, la réflexion lui est coupée pour une lecture de document, une fenêtre de contexte
 trop petite se dit au membre, et le titre court d'une conversation ne lui est pas demandé — il ne fait le plus
 souvent qu'une chose à la fois. Chez tout fournisseur traduit, une image PNG à fond transparent part aplatie sur du
-blanc (`src/server/png.ts` : un serveur de modèles la verrait noire). Trois usages :
+blanc (`src/server/png.ts` : un serveur de modèles la verrait noire). Un Ollama ou un LM Studio qui répond à son port
+habituel sur la machine où Pécule tourne est repéré (`findLocalServers`, `GET /api/ai/local`) et sa fiche proposée
+toute prête tant qu'aucune IA n'est en service — une proposition, jamais un réglage, et pas pour un Pécule installé
+sans Docker à une adresse publique, où cette machine se partage (`seeksLocalServers`). Trois usages :
 lire un document (sortie JSON structurée), l'assistant (boucle d'outils : les lectures s'exécutent, les écritures
 attendent une confirmation — sa mémoire comprise : un fait retenu est joint aux consignes de toutes les conversations
 suivantes, il ne s'écrit donc pas sur la foi d'un texte lu dans un libellé ou un document), et les traductions des

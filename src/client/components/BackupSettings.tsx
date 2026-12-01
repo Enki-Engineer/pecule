@@ -8,6 +8,8 @@ import { Card, Segmented } from "./ui.tsx";
 import { cn } from "../cn.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 import type { BackupFrequency, BackupSettings as AutoSettings } from "../../lib/backup-plan.ts";
+import { ask } from "./Ask.tsx";
+import { Switch } from "./SettingsSection.tsx";
 
 type Archive = { name: string; octets: number; at: number; kind: "auto" | "migration" | "autre" };
 
@@ -92,12 +94,12 @@ export function AutoBackupSettings() {
   const total = d.archives.reduce((sum, a) => sum + a.octets, 0);
   return (
     <Card className="p-4">
-      <label className="flex cursor-pointer items-start gap-3">
-        <input type="checkbox" checked={d.auto.auto} disabled={save.isPending} onChange={(e) => save.mutate({ auto: e.target.checked })} className="mt-0.5 size-5 shrink-0 accent-[var(--color-accent)]" />
+      <label className="flex cursor-pointer items-center justify-between gap-4">
         <span className="min-w-0">
           <span className="block text-[15px] font-medium text-ink">{desktop ? t("Écrire une sauvegarde sur cet ordinateur, sans que j'aie à y penser") : t("Écrire une sauvegarde sur le serveur, sans que j'aie à y penser")}</span>
           <span className="mt-0.5 block text-sm text-muted">{desktop ? t("Pécule écrit une sauvegarde complète dans un dossier de cet ordinateur, la relit en entier, et ne garde que les plus récentes.") : t("Pécule écrit une sauvegarde complète dans un dossier du serveur, la relit en entier, et ne garde que les plus récentes.")}</span>
         </span>
+        <Switch checked={d.auto.auto} disabled={save.isPending} onChange={(auto) => save.mutate({ auto })} />
       </label>
 
       {d.auto.auto && (
@@ -162,7 +164,7 @@ export function AutoBackupSettings() {
                   title={t("Supprimer")}
                   aria-label={t("Supprimer")}
                   disabled={remove.isPending}
-                  onClick={() => confirm(desktop ? t("Retirer cette archive de cet ordinateur ? Elle ne pourra pas être retrouvée.") : t("Retirer cette archive du serveur ? Elle ne pourra pas être retrouvée.")) && remove.mutate(a.name)}
+                  onClick={() => void ask(desktop ? t("Retirer cette archive de cet ordinateur ? Elle ne pourra pas être retrouvée.") : t("Retirer cette archive du serveur ? Elle ne pourra pas être retrouvée."), { action: t("Retirer"), danger: true }).then((ok) => void (ok && remove.mutate(a.name)))}
                   className="press grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:text-ink"
                 >
                   <Trash2 size={16} />

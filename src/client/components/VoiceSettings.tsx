@@ -9,6 +9,7 @@ import { Card } from "./ui.tsx";
 import { pickVoice, type VoiceOption } from "../../lib/voice-services.ts";
 import { chosenVoice, fetchSpeech, playCue, setChosenVoice, setVoiceSounds, voiceSounds, voiceSupported } from "../voice.ts";
 import { t } from "../../lib/i18n.ts";
+import { Section, Switch } from "./SettingsSection.tsx";
 
 /** iPhone ou iPad (qui se présente comme un Mac) : là où l'accord du micro n'est pas gardé. */
 const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -30,15 +31,14 @@ export function VoiceSettings() {
   if (!status.data.enabled) {
     if (!admin) return null;
     return (
-      <section id="voix" className="scroll-mt-20">
-        <h2 className="mb-2 px-1 text-[15px] font-semibold text-ink">{t("Mode vocal")}</h2>
+      <Section id="voix" title={t("Mode vocal")} scope="appareil">
         <Card className="px-4 py-3 text-sm text-muted">
           {status.data.off ? t("Le mode vocal est coupé : aucun service n'écoute ni ne parle.") : t("Le mode vocal n'est pas réglé : il lui faut un service qui écoute et qui parle, à côté du fournisseur d'IA.")}{" "}
           <Link to="/reglages/ia?c=voix" className="font-medium text-accent">
             {t("Régler la voix")}
           </Link>
         </Card>
-      </section>
+      </Section>
     );
   }
   const voices = status.data.voices ?? [];
@@ -81,8 +81,7 @@ export function VoiceSettings() {
   }
 
   return (
-    <section id="voix" className="scroll-mt-20">
-      <h2 className="mb-2 px-1 text-[15px] font-semibold text-ink">{t("Mode vocal")}</h2>
+    <Section id="voix" title={t("Mode vocal")} scope="appareil">
       <Card className="divide-y divide-line">
         {voices.map((v) => (
           <div key={v.id} className="flex items-center gap-3 px-4 py-2.5">
@@ -118,21 +117,16 @@ export function VoiceSettings() {
             <span className="block text-[15px] font-medium">{t("Sons de la conversation")}</span>
             <span className="block text-xs text-muted">{t("Deux notes quand l'écoute s'ouvre, deux autres quand ta question est prise, un battement discret quand la réflexion dure.")}</span>
           </span>
-          <input
-            type="checkbox"
-            checked={sounds}
-            onChange={(e) => {
-              setVoiceSounds(e.target.checked);
-              setSounds(e.target.checked);
-              if (e.target.checked) {
+          <Switch checked={sounds} onChange={(on) => {
+              setVoiceSounds(on);
+              setSounds(on);
+              if (on) {
                 // Aperçu : le son d'ouverture de l'écoute.
                 const ctx = new AudioContext();
                 void ctx.resume().then(() => playCue(ctx, "ecoute"));
                 window.setTimeout(() => void ctx.close().catch(() => undefined), 800);
               }
-            }}
-            className="size-5 shrink-0 accent-[var(--color-accent)]"
-          />
+            }} />
         </label>
       </Card>
       <p className="mt-2 px-1 text-xs text-muted">
@@ -143,6 +137,6 @@ export function VoiceSettings() {
           {t("L'iPhone te redemande le micro à chaque conversation ? Il ne garde pas cet accord pour une appli de l'écran d'accueil. Pour ne plus avoir la question : Réglages de l'iPhone → Apps → Safari → Micro → Autoriser. Ce choix vaut pour tous les sites ouverts dans Safari ; le témoin orange s'allume toujours quand le micro sert.")}
         </p>
       )}
-    </section>
+    </Section>
   );
 }

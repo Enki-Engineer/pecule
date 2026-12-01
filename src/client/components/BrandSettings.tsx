@@ -8,6 +8,7 @@ import { Card, Field } from "./ui.tsx";
 import { LogoImg, Tile } from "./Logo.tsx";
 import { brandInitials, cleanDomain, customPattern } from "../../lib/brands.ts";
 import { t, tn } from "../../lib/i18n.ts";
+import { ask } from "./Ask.tsx";
 
 /*
  * Réglages → Classement → « Mes enseignes » : les enseignes que le foyer ajoute au référentiel des marques
@@ -106,7 +107,7 @@ export function BrandSettings() {
   const brands = list.data?.brands ?? [];
 
   async function remove(b: CustomBrand) {
-    if (!confirm(t("Retirer l'enseigne « {nom} » ? Ses opérations gardent leur catégorie.", { nom: b.name }))) return;
+    if (!(await ask(t("Retirer l'enseigne « {nom} » ? Ses opérations gardent leur catégorie.", { nom: b.name }), { action: t("Retirer"), danger: true }))) return;
     try {
       await removeBrand(b.id);
       await qc.invalidateQueries({ queryKey: ["brands"] });

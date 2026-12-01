@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { api, type Me } from "../api.ts";
 import { appLang, applyLang } from "../i18n.ts";
 import { Card } from "./ui.tsx";
+import { Section, SettingRow } from "./SettingsSection.tsx";
 import { LANGS, t, type Lang } from "../../lib/i18n.ts";
 
 /**
@@ -30,21 +31,18 @@ export function LanguageSettings() {
   }
 
   return (
-    <section id="langue" className="scroll-mt-20">
-      <h2 className="mb-2 px-1 text-[15px] font-semibold text-ink">{t("Langue")}</h2>
-      <Card className="divide-y divide-line">
-        {LANGS.map((l) => (
-          <label key={l.id} className="flex cursor-pointer items-center gap-3 px-4 py-2.5">
-            <input type="radio" name="langue" checked={(busy ?? current) === l.id} disabled={busy !== null} onChange={() => void choose(l.id)} className="size-4.5 shrink-0 accent-[var(--color-accent)]" />
-            <span className="text-[15px] font-medium" lang={l.id}>
-              {l.label}
-            </span>
-          </label>
-        ))}
+    <Section id="langue" title={t("Langue")} scope="moi">
+      <Card>
+        <SettingRow label={t("Langue de Pécule")} hint={t("Les écrans, les réponses de l'assistant et le mode vocal. Ce qui n'est pas encore traduit reste en français.")}>
+          <select value={busy ?? current} disabled={busy !== null} onChange={(e) => void choose(e.target.value as Lang)} aria-label={t("Langue de Pécule")} className="rounded-md border border-line bg-card px-2 py-1.5 text-sm text-ink disabled:opacity-60">
+            {LANGS.map((l) => (
+              <option key={l.id} value={l.id} lang={l.id}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
       </Card>
-      <p className="mt-2 px-1 text-xs text-muted">
-        {t("Ta langue te suit sur tous tes appareils : les écrans, les réponses de l'assistant et le mode vocal. La traduction des écrans est en cours : ce qui n'est pas encore traduit reste en français.")}
-      </p>
-    </section>
+    </Section>
   );
 }

@@ -64,7 +64,7 @@ export function UpdateSettings() {
 
   return (
     <>
-      <Section id="version" title={t("Version en service")}>
+      <Section id="version" title={t("Version en service")} scope="admin">
         <Card className="p-4">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div>
@@ -147,7 +147,7 @@ export function UpdateSettings() {
         </Section>
       )}
 
-      <Section id="sauvegarde-avant" title={t("Sauvegarde d'avant mise à jour")}>
+      <Section id="sauvegarde-avant" title={t("Sauvegarde d'avant mise à jour")} scope="admin">
         <Card className="p-4 text-sm">
           <p>
             {!d.backupBeforeMigration

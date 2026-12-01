@@ -8,6 +8,7 @@ import { dateLong, money, moneySymbol } from "../format.ts";
 import { cn } from "../cn.ts";
 import { BALANCE_DAYS } from "../../lib/balance.ts";
 import { t } from "../../lib/i18n.ts";
+import { Switch } from "./SettingsSection.tsx";
 
 /*
  * Réglages → Notifications → Solde bas : la règle du membre (elle vaut sur tous ses appareils, et c'est
@@ -103,7 +104,7 @@ export function BalanceAlertSettings() {
             <span className="block text-[15px] font-medium">{t("Surveiller mes soldes")}</span>
             <span className="block text-[13px] text-muted">{t("Pécule te prévient quand un compte est sous son seuil, ou va y passer.")}</span>
           </span>
-          <input type="checkbox" checked={rule.enabled} onChange={(e) => change({ enabled: e.target.checked })} className="size-5 shrink-0 accent-[var(--color-accent)]" />
+          <Switch checked={rule.enabled} onChange={(on) => change({ enabled: on })} />
         </label>
         <div className={cn("flex items-center justify-between gap-3 px-4 py-3", !rule.enabled && "opacity-50")}>
           <span>

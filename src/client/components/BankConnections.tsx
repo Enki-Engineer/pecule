@@ -13,6 +13,7 @@ import { unreadableKeyText, useDesktop } from "../desktop.ts";
 import { dateFr } from "../format.ts";
 import { bankGuide } from "../../lib/onboarding.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
+import { ask } from "./Ask.tsx";
 
 type State = BankState;
 type Comparison = {
@@ -181,7 +182,7 @@ export function BankConnections({ accounts, members }: { accounts: Account[]; me
                   <button type="button" className={quietButton} disabled={busy} onClick={() => connect(x.aspsp, x.country)}>
                     {t("Renouveler")}
                   </button>
-                  <button type="button" className={dangerButton} disabled={busy} onClick={() => confirm(t("Retirer cet accord ? Les opérations déjà lues restent dans Pécule.")) && run(() => api<State>(`/bank/enable-banking/sessions/${x.id}`, { method: "DELETE" }), t("Accord retiré"))}>
+                  <button type="button" className={dangerButton} disabled={busy} onClick={() => void ask(t("Retirer cet accord ? Les opérations déjà lues restent dans Pécule."), { action: t("Retirer"), danger: true }).then((ok) => void (ok && run(() => api<State>(`/bank/enable-banking/sessions/${x.id}`, { method: "DELETE" }), t("Accord retiré"))))}>
                     {t("Retirer")}
                   </button>
                 </span>
@@ -231,7 +232,7 @@ export function BankConnections({ accounts, members }: { accounts: Account[]; me
               </div>
               <p className="mt-1 text-xs text-muted">{t("C'est le nom donné à l'application sur enablebanking.com ; sa clé est gardée chiffrée.")}</p>
               {s.admin && (
-                <button type="button" className={cn(dangerButton, "-mx-2.5 mt-1")} disabled={busy} onClick={() => confirm(t("Oublier la clé et tous les accords ? Les opérations déjà lues restent dans Pécule.")) && run(() => api<State>("/bank/enable-banking?scope=foyer", { method: "DELETE" }), t("Clé oubliée"))}>
+                <button type="button" className={cn(dangerButton, "-mx-2.5 mt-1")} disabled={busy} onClick={() => void ask(t("Oublier la clé et tous les accords ? Les opérations déjà lues restent dans Pécule."), { action: t("Retirer"), danger: true }).then((ok) => void (ok && run(() => api<State>("/bank/enable-banking?scope=foyer", { method: "DELETE" }), t("Clé oubliée"))))}>
                   {t("Oublier la clé et les accords")}
                 </button>
               )}
@@ -244,7 +245,7 @@ export function BankConnections({ accounts, members }: { accounts: Account[]; me
                     <span className="text-xs text-muted">{s.own.application?.name ?? s.own.appId}</span>
                     {s.own.application && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", s.own.application.active ? "bg-pos/10 text-pos" : "bg-line text-muted")}>{s.own.application.active ? t("Active") : t("Inactive")}</span>}
                   </div>
-                  <button type="button" className={cn(dangerButton, "-mx-2.5 mt-1")} disabled={busy} onClick={() => confirm(t("Oublier ta clé personnelle et tes accords ? Les opérations déjà lues restent dans Pécule.")) && run(() => api<State>("/bank/enable-banking?scope=moi", { method: "DELETE" }), t("Clé oubliée"))}>
+                  <button type="button" className={cn(dangerButton, "-mx-2.5 mt-1")} disabled={busy} onClick={() => void ask(t("Oublier ta clé personnelle et tes accords ? Les opérations déjà lues restent dans Pécule."), { action: t("Retirer"), danger: true }).then((ok) => void (ok && run(() => api<State>("/bank/enable-banking?scope=moi", { method: "DELETE" }), t("Clé oubliée"))))}>
                     {t("Oublier ma clé")}
                   </button>
                 </>

@@ -8,6 +8,7 @@ import { Card, Segmented } from "./ui.tsx";
 import { cn } from "../cn.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 import { RETENTION_CHOICES, type BackupSettings as AutoSettings, type DestinationInput, type PublicDestination, type Retention } from "../../lib/backup-plan.ts";
+import { ask } from "./Ask.tsx";
 
 type Failure = { at: string; raison: string };
 type Info = {
@@ -172,7 +173,7 @@ export function OffsiteBackupSettings() {
             <button
               type="button"
               disabled={key.isPending}
-              onClick={() => confirm(t("Changer de clé ? Les copies déjà déposées ne s'ouvrent qu'avec l'ancienne clé de récupération : garde-la.")) && key.mutate(undefined)}
+              onClick={() => void ask(t("Changer de clé ? Les copies déjà déposées ne s'ouvrent qu'avec l'ancienne clé de récupération : garde-la.")).then((ok) => void (ok && key.mutate(undefined)))}
               className="press text-sm font-medium text-accent disabled:opacity-60"
             >
               {t("Changer de clé")}
@@ -221,7 +222,7 @@ export function OffsiteBackupSettings() {
                   <button
                     type="button"
                     disabled={removeDestination.isPending}
-                    onClick={() => confirm(t("Retirer ce stockage ? Les copies déjà déposées y restent, mais plus aucune n'y sera envoyée.")) && removeDestination.mutate()}
+                    onClick={() => void ask(t("Retirer ce stockage ? Les copies déjà déposées y restent, mais plus aucune n'y sera envoyée."), { action: t("Retirer"), danger: true }).then((ok) => void (ok && removeDestination.mutate()))}
                     className="press text-sm text-muted underline disabled:opacity-60"
                   >
                     {t("Retirer")}

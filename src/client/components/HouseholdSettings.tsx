@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, useMe } from "../api.ts";
-import { Card, Field } from "./ui.tsx";
+import { Card } from "./ui.tsx";
+import { NameList, Section, SettingRow, Switch } from "./SettingsSection.tsx";
 import { CurrencySelect, currencyName } from "./CurrencySelect.tsx";
 import { DateBasisSwitch } from "./DateBasisSwitch.tsx";
 import { FRENCH_MODULES, MODULES, MODULE_INFO, type ModuleId } from "../../lib/modules.ts";
 import { COUNTRIES, isFrance, regionOf, type Region } from "../../lib/countries.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
+import { ask } from "./Ask.tsx";
 
 type Household = { members: { id: number; name: string }[]; people: string[]; proInstitutions: string[]; modulesOff: ModuleId[] } & Region;
 type CurrencyPreview = { from: string; to: string; transactions: number; accounts: number; since: string | null };
@@ -30,8 +32,6 @@ export const timeZones = (): string[] => {
   }
 };
 
-const split = (text: string) => [...new Set(text.split(/[,;\n]/).map((v) => v.trim()).filter(Boolean))];
-const title = "mb-2 px-1 text-[15px] font-semibold text-ink";
 
 /**
  * Réglages → Foyer : le pays, la devise et le fuseau, les écrans facultatifs que le foyer garde, et les banques dont
@@ -42,12 +42,7 @@ export function HouseholdSettings() {
   const me = useMe();
   const admin = me.data?.user?.admin === true;
   const household = useQuery({ queryKey: ["household"], queryFn: () => api<Household>("/household") });
-  const [pro, setPro] = useState("");
   const data = household.data;
-  useEffect(() => {
-    if (!data) return;
-    setPro(data.proInstitutions.join(", "));
-  }, [data]);
 
   const save = useMutation({
     mutationFn: (body: Partial<Pick<Household, "people" | "proInstitutions" | "modulesOff" | "country" | "timeZone">>) => api<Household>("/household", { method: "PUT", json: body }),
@@ -60,7 +55,7 @@ export function HouseholdSettings() {
   });
 
   const off = data?.modulesOff ?? [];
-  const select = "max-w-[60%] rounded-md border border-line bg-card px-2 py-1.5 text-sm text-ink disabled:opacity-60";
+  const select = "max-w-[11.5rem] rounded-md border border-line bg-card px-2 py-1.5 text-sm text-ink disabled:opacity-60 md:max-w-[18rem]";
   const locked = !admin || !data || save.isPending;
 
   /** Changer de pays : son fuseau habituel suit ; hors de France, les écrans qui lisent des documents français sortent du menu. */
@@ -88,7 +83,7 @@ export function HouseholdSettings() {
           )
         : t("Aucune opération n'est encore enregistrée : seul l'affichage change.");
       const question = `${t("Passer la devise du foyer de {avant} à {apres} ?", { avant: currencyName(p.from), apres: currencyName(p.to) })}\n\n${what}\n\n${t("Les montants saisis à la main (budgets, objectifs, placements, biens, crédits, bulletins) gardent leur chiffre : à revoir ensuite.")}`;
-      if (!confirm(question)) return;
+      if (!(await ask(question, { action: t("Changer de devise") }))) return;
       const r = await api<Household>("/household/currency", { method: "PUT", json: { currency } });
       qc.setQueryData(["household"], r);
       toast.success(t("Devise du foyer enregistrée"));
@@ -100,16 +95,13 @@ export function HouseholdSettings() {
     }
   }
   const toggle = (m: ModuleId, shown: boolean) => save.mutate({ modulesOff: shown ? off.filter((x) => x !== m) : [...off, m] });
-  const dirty = !!data && split(pro).join("|") !== data.proInstitutions.join("|");
 
   return (
     <>
-      <section id="pays" className="scroll-mt-20">
-        <h2 className={title}>{t("Pays et devise")}</h2>
+      <Section id="pays" title={t("Pays et devise")} scope="foyer">
         <Card className="divide-y divide-line">
-          <label className="flex items-center justify-between gap-3 px-4 py-3">
-            <span className="text-[15px] font-medium">{t("Pays")}</span>
-            <select value={data?.country ?? "FR"} disabled={locked} onChange={(e) => changeCountry(e.target.value)} className={select}>
+          <SettingRow label={t("Pays")}>
+            <select value={data?.country ?? "FR"} disabled={locked} onChange={(e) => changeCountry(e.target.value)} aria-label={t("Pays")} className={select}>
               {Object.keys(COUNTRIES)
                 .map((code) => ({ code, name: countryName(code) }))
                 .sort((a, b) => a.name.localeCompare(b.name, locale()))
@@ -119,80 +111,62 @@ export function HouseholdSettings() {
                   </option>
                 ))}
             </select>
-          </label>
-          <label className="flex items-center justify-between gap-3 px-4 py-3">
-            <span>
-              <span className="block text-[15px] font-medium">{t("Devise du foyer")}</span>
-              <span className="block text-xs text-muted">{t("Celle de tous les totaux, des budgets et du patrimoine.")}</span>
-            </span>
+          </SettingRow>
+          <SettingRow label={t("Devise du foyer")} hint={t("Celle de tous les totaux, des budgets et du patrimoine.")}>
             {admin && data ? <CurrencySelect value={data.currency} onChange={changeCurrency} className={`${select} ${changing ? "opacity-60" : ""}`} label={t("Devise du foyer")} /> : <span className="text-sm text-muted">{data ? currencyName(data.currency) : "—"}</span>}
-          </label>
-          <label className="flex items-center justify-between gap-3 px-4 py-3">
-            <span>
-              <span className="block text-[15px] font-medium">{t("Fuseau horaire")}</span>
-              <span className="block text-xs text-muted">{t("Il dit quel jour on est : échéances, notifications, résumé du lundi.")}</span>
-            </span>
-            <select value={data?.timeZone ?? "Europe/Paris"} disabled={locked} onChange={(e) => save.mutate({ timeZone: e.target.value }, { onSuccess: () => toast.success(t("Fuseau horaire enregistré")) })} className={select}>
+          </SettingRow>
+          <SettingRow label={t("Fuseau horaire")} hint={t("Il dit quel jour on est : échéances, notifications, résumé du lundi.")}>
+            <select value={data?.timeZone ?? "Europe/Paris"} disabled={locked} onChange={(e) => save.mutate({ timeZone: e.target.value }, { onSuccess: () => toast.success(t("Fuseau horaire enregistré")) })} aria-label={t("Fuseau horaire")} className={select}>
               {timeZones().map((zone) => (
                 <option key={zone} value={zone}>
                   {zone.replaceAll("_", " ")}
                 </option>
               ))}
             </select>
-          </label>
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <span className="min-w-0 flex-1 basis-64">
-              <span className="block text-[15px] font-medium">{t("Achats par carte")}</span>
-              <span className="block text-xs text-muted">
-                {t("Le jour où ils comptent, sur tous les écrans : le jour de l'achat, ou le jour où la banque les prélève (le mois suivant pour une carte à débit différé).")}
-              </span>
-            </span>
-            <DateBasisSwitch />
-          </div>
+          </SettingRow>
+          <SettingRow
+            wide
+            label={t("Achats par carte")}
+            hint={t("Le jour où ils comptent, sur tous les écrans : le jour de l'achat, ou le jour où la banque les prélève (le mois suivant pour une carte à débit différé).")}
+          >
+            <div className="flex md:justify-end">
+              <DateBasisSwitch />
+            </div>
+          </SettingRow>
         </Card>
         <p className="mt-2 px-1 text-xs text-muted">
           {t("Un compte tenu dans une autre devise garde ses montants d'origine ; ils sont convertis au cours de référence de la Banque centrale européenne du jour de chaque opération. Le calendrier fiscal et certaines fêtes ne valent qu'en France.")}
         </p>
-      </section>
+      </Section>
 
-      <section id="ecrans" className="scroll-mt-20">
-        <h2 className={title}>{t("Écrans affichés")}</h2>
+      <Section id="ecrans" title={t("Écrans affichés")} scope="foyer">
         <Card className="divide-y divide-line">
           {MODULES.map((m) => (
-            <label key={m} className="flex items-center justify-between gap-3 px-4 py-3">
-              <span>
-                <span className="block text-[15px] font-medium">{t(MODULE_INFO[m].label)}</span>
-                <span className="block text-xs text-muted">{t(MODULE_INFO[m].hint)}</span>
-              </span>
-              <input type="checkbox" checked={!off.includes(m)} disabled={!admin || !data || save.isPending} onChange={(e) => toggle(m, e.target.checked)} className="size-5 shrink-0 accent-[var(--color-accent)]" />
-            </label>
+            <SettingRow key={m} toggle label={t(MODULE_INFO[m].label)} hint={t(MODULE_INFO[m].hint)}>
+              <Switch checked={!off.includes(m)} disabled={locked} label={t(MODULE_INFO[m].label)} onChange={(shown) => toggle(m, shown)} />
+            </SettingRow>
           ))}
         </Card>
         <p className="mt-2 px-1 text-xs text-muted">
           {t("Un écran retiré sort du menu, de la recherche et des raccourcis pour tout le foyer. Ses données restent en place : le remettre les retrouve telles quelles.")}
           {!admin && ` ${t("Seul l'administrateur du foyer peut changer ces réglages.")}`}
         </p>
-      </section>
+      </Section>
 
-      <section id="banques" className="scroll-mt-20">
-        <h2 className={title}>{t("Comptes professionnels")}</h2>
-        <div className="space-y-3">
-          <div>
-            <Field text label={t("Banques des comptes professionnels")} value={pro} onChange={setPro} placeholder={t("Nom de la banque")} />
-            <p className="mt-1 text-xs text-muted">{t("Les comptes de ces banques sont rangés à part, masqués et hors statistiques dès leur arrivée.")}</p>
-          </div>
-          {admin && (
-            <button
-              type="button"
-              disabled={!dirty || save.isPending}
-              onClick={() => save.mutate({ proInstitutions: split(pro) }, { onSuccess: () => toast.success(t("Foyer enregistré")) })}
-              className="press rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-            >
-              {t("Enregistrer")}
-            </button>
-          )}
-        </div>
-      </section>
+      <Section id="banques" title={t("Comptes professionnels")} scope="foyer">
+        <Card>
+          <SettingRow stacked label={t("Banques des comptes professionnels")} hint={t("Les comptes de ces banques sont rangés à part, masqués et hors statistiques dès leur arrivée.")}>
+            <NameList
+              values={data?.proInstitutions ?? []}
+              readOnly={!admin}
+              busy={save.isPending}
+              placeholder={t("Nom de la banque")}
+              empty={t("Aucune banque pour l'instant.")}
+              onChange={(proInstitutions) => save.mutate({ proInstitutions }, { onSuccess: () => toast.success(t("Foyer enregistré")) })}
+            />
+          </SettingRow>
+        </Card>
+      </Section>
     </>
   );
 }
@@ -205,12 +179,6 @@ export function PeopleSettings() {
   const qc = useQueryClient();
   const admin = useMe().data?.user?.admin === true;
   const household = useQuery({ queryKey: ["household"], queryFn: () => api<Household>("/household") });
-  const [people, setPeople] = useState("");
-  const data = household.data;
-  useEffect(() => {
-    if (!data) return;
-    setPeople(data.people.join(", "));
-  }, [data]);
   const save = useMutation({
     mutationFn: (body: Pick<Household, "people">) => api<Household>("/household", { method: "PUT", json: body }),
     onSuccess: (r) => {
@@ -219,21 +187,13 @@ export function PeopleSettings() {
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : t("Réglage non enregistré")),
   });
-  const dirty = !!data && split(people).join("|") !== data.people.join("|");
   return (
-    <section id="personnes" className="scroll-mt-20">
-      <h2 className={title}>{t("Personnes sans connexion")}</h2>
-      <div className="space-y-3">
-        <div>
-          <Field text label={t("Prénoms")} value={people} onChange={setPeople} placeholder="Léo" />
-          <p className="mt-1 text-xs text-muted">{t("Un enfant, par exemple : ses comptes portent son prénom et lui sont attribués. Sépare les prénoms par une virgule.")}</p>
-        </div>
-        {admin && (
-          <button type="button" disabled={!dirty || save.isPending} onClick={() => save.mutate({ people: split(people) })} className="press rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-            {t("Enregistrer")}
-          </button>
-        )}
-      </div>
-    </section>
+    <Section id="personnes" title={t("Personnes sans connexion")} scope="foyer">
+      <Card>
+        <SettingRow stacked label={t("Prénoms")} hint={t("Un enfant, par exemple : ses comptes portent son prénom et lui sont attribués.")}>
+          <NameList values={household.data?.people ?? []} readOnly={!admin} busy={save.isPending} placeholder={t("Prénom")} empty={t("Personne pour l'instant.")} onChange={(people) => save.mutate({ people })} />
+        </SettingRow>
+      </Card>
+    </Section>
   );
 }

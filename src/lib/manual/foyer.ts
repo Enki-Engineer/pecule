@@ -77,7 +77,7 @@ export const foyer: ManualTheme = {
         {
           steps: [
             tk("Ouvre [[Réglages]] → [[Foyer]], section [[Écrans affichés]]."),
-            tk("Décoche un écran pour le retirer, coche-le pour le remettre."),
+            tk("Éteins l'interrupteur d'un écran pour le retirer, rallume-le pour le remettre."),
           ],
         },
         tk("Un écran retiré sort du menu, de la recherche et des raccourcis, pour tout le foyer. Ses données restent en place : le remettre les retrouve telles quelles."),
@@ -98,7 +98,7 @@ export const foyer: ManualTheme = {
             tk("[[Réglages]] → [[Foyer]], section [[Comptes professionnels]] : les comptes des banques que tu y nommes sont rangés à part, comme professionnels."),
           ],
         },
-        tk("Sépare les noms par une virgule, puis touche [[Enregistrer]]. Ces listes servent quand un nouveau compte arrive, pour lui donner son titulaire d'après son intitulé."),
+        tk("Saisis un nom et touche [[Ajouter]] ; la croix de sa pastille le retire, et chaque geste est enregistré aussitôt. Ces listes servent quand un nouveau compte arrive, pour lui donner son titulaire d'après son intitulé."),
         { note: tk("Réservé à l'administrateur.") },
       ],
       links: [

@@ -20,6 +20,7 @@ import { cn } from "../cn.ts";
 import { AI_PROVIDER_INFO, type AiProvider } from "../../lib/ai-providers.ts";
 import { dateFr } from "../format.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
+import { ask } from "./Ask.tsx";
 
 type KeyStatus = { keySet: boolean; source: "reglages" | "hebergement" | null; unreadable: boolean };
 type Connections = {
@@ -105,7 +106,7 @@ export function ConnectionsSettings({ part, slots }: { part: ConnectionPart; slo
 
   if (part === "ia")
     return (
-      <Family title={t("Fournisseur et voix")} hint={t("Facultatifs, avec ta propre clé : l'assistant et la lecture des documents, puis le mode vocal.")}>
+      <Family title={t("Fournisseur et voix")} scope="foyer" hint={t("Facultatifs, avec ta propre clé : l'assistant et la lecture des documents, puis le mode vocal.")}>
         <Connector
           {...block("ia")}
           logo={<ConnectorIcon tone="bg-accent"><Sparkles size={19} /></ConnectorIcon>}
@@ -155,7 +156,7 @@ export function ConnectionsSettings({ part, slots }: { part: ConnectionPart; slo
 
   if (part === "acces")
     return (
-      <Family title={t("Ce qui accède à Pécule en ton nom")} hint={t("Chaque accès se retire d'un geste.")}>
+      <Family title={t("Ce qui accède à Pécule en ton nom")} scope="moi" hint={t("Chaque accès se retire d'un geste.")}>
         <Connector {...block("applications")} logo={<ConnectorIcon tone="bg-[#2f6f8f]"><Blocks size={19} /></ConnectorIcon>} name={t("Applications connectées")} state={c.apps > 0 ? "ok" : "off"} stateLabel={c.apps > 0 ? tn("{n} application", "{n} applications", c.apps, { n: c.apps }) : t("Aucune")} summary={t("Ton assistant (Claude…) relié à Pécule par son serveur MCP")}>
           <Part flush>
             <Flat>{slots?.apps}</Flat>
@@ -289,7 +290,7 @@ export function ConnectionsSettings({ part, slots }: { part: ConnectionPart; slo
       </Family>
 
       {!demo && (
-        <Family title={t("Crypto")} hint={t("Facultatifs : les quantités de tes portefeuilles et les cours.")}>
+        <Family title={t("Crypto")} scope="foyer" hint={t("Facultatifs : les quantités de tes portefeuilles et les cours.")}>
           <Connector {...block("coinstats")} logo={<BrandLogo texts={["CoinStats"]} icon={Bitcoin} />} name="CoinStats" {...stateProps(keyState(c.services.coinstats))} summary={c.services.coinstats.keySet && c.crypto.lastRun?.at ? t("Portefeuilles crypto · dernière lecture le {date}", { date: dateFr(c.crypto.lastRun.at.slice(0, 10)) }) : t("Quantités de tes portefeuilles crypto, lues une fois par jour")}>
             <Part>
               <ServiceKey service="coinstats" name="CoinStats" hint={t("Quantités de tes portefeuilles, lues une fois par jour (clé d'API en lecture seule).")} status={c.services.coinstats} admin={admin} />
@@ -491,7 +492,7 @@ function AdminTokens() {
     }
   }
   async function revoke(tok: Token) {
-    if (!confirm(t("Révoquer le jeton « {nom} » ? Ce qui s'en sert perdra l'accès tout de suite.", { nom: tok.name }))) return;
+    if (!(await ask(t("Révoquer le jeton « {nom} » ? Ce qui s'en sert perdra l'accès tout de suite.", { nom: tok.name }), { action: t("Révoquer"), danger: true }))) return;
     await api(`/connections/admin-tokens/${tok.id}`, { method: "DELETE" }).catch((e) => toast.error(e instanceof Error ? e.message : t("Action impossible")));
     await qc.invalidateQueries({ queryKey: ["admin-tokens"] });
   }

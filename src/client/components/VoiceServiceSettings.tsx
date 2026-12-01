@@ -10,6 +10,7 @@ import { Section } from "./SettingsSection.tsx";
 import { AI_PROVIDER_INFO, type AiProvider } from "../../lib/ai-providers.ts";
 import { locale, t } from "../../lib/i18n.ts";
 import { VOICE_OFF, VOICE_SERVICE_INFO, VOICE_SERVICE_SPEC, type VoiceService, type VoiceSetupStatus, type VoiceStatus } from "../../lib/voice-services.ts";
+import { ask } from "./Ask.tsx";
 
 /** `provider` : le fournisseur d'IA qui répond — nommé pour dire qui réfléchit, et proposé s'il sait aussi écouter et parler. */
 type Status = VoiceStatus & { provider: AiProvider };
@@ -153,19 +154,19 @@ function ServiceForm({ s }: { s: VoiceSetupStatus }) {
     }
   }
 
-  function use() {
-    if (!confirm(t("Confier le mode vocal à « {nom} » ? Ce que tu dis au micro et le texte des réponses à lire lui seront envoyés.", { nom: info.label }))) return;
+  async function use() {
+    if (!(await ask(t("Confier le mode vocal à « {nom} » ? Ce que tu dis au micro et le texte des réponses à lire lui seront envoyés.", { nom: info.label })))) return;
     void put("use", { ...changes, choice: s.id }, t("{nom} écoute et parle maintenant", { nom: info.label }));
   }
 
   /** Couper le mode vocal : plus rien ne part, chez personne — aucun autre service ne prend la suite de lui-même. */
-  function stop() {
-    if (!confirm(t("Couper le mode vocal ? Plus rien ne sera envoyé à « {nom} », et personne n'écoutera ni ne parlera tant qu'un service n'est pas choisi.", { nom: info.label }))) return;
+  async function stop() {
+    if (!(await ask(t("Couper le mode vocal ? Plus rien ne sera envoyé à « {nom} », et personne n'écoutera ni ne parlera tant qu'un service n'est pas choisi.", { nom: info.label }), { danger: true }))) return;
     void put("stop", { choice: VOICE_OFF }, t("Le mode vocal est coupé"));
   }
 
-  function forget() {
-    if (!confirm(t("Retirer la clé enregistrée pour ce serveur de voix ?"))) return;
+  async function forget() {
+    if (!(await ask(t("Retirer la clé enregistrée pour ce serveur de voix ?"), { action: t("Retirer"), danger: true }))) return;
     void put("forget", { key: "" }, t("Clé retirée"));
   }
 

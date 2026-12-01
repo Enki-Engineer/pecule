@@ -230,6 +230,14 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   ce sont eux que le mode discret masque. Un montant qui quitte l'écran (question posée à l'assistant) prend
   `plainMoney()`. Un chiffre calculé s'explique par `info` sur `Stat` ou par `<InfoTip>`. Les marges et hauteurs
   restent en rem (classes Tailwind) : c'est ce que la densité « compacte » resserre.
+- Un réglage s'écrit avec les briques de `components/SettingsSection.tsx` : `Section` (son titre, et `scope` — la
+  pastille qui dit qui il concerne : cet appareil, moi, tout le foyer, l'administrateur), `SettingRow` (un nom, une
+  phrase, la commande à droite ; `wide` ou `stacked` pour une commande large), `Switch` pour ce qui s'allume et
+  s'éteint (la case à cocher reste pour choisir dans une liste), `NameList` pour une liste de noms, `Disclosure` pour
+  ce qui sert rarement. Chaque geste est enregistré aussitôt : pas de bouton « Enregistrer », sauf pour un texte
+  qu'on saisit (une clé, une adresse). Une question avant un geste qui coupe ou retire passe par `ask()`
+  (`components/Ask.tsx` : une feuille de Pécule, découpée par `splitQuestion`), jamais par `confirm()` — un test le
+  vérifie pour les écrans de réglages.
 - Un `useEffect(() => expr)` qui renvoie une valeur casse l'écran : toujours des accolades.
 - Une réponse gardée sur l'appareil (requêtes de `KEEP`, `src/client/offline.tsx`) peut dater de la version d'avant :
   un champ ajouté à l'une d'elles se lit avec un repli (`data.history ?? []`) et se déclare facultatif — sans quoi

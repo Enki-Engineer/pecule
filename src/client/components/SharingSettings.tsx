@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Card } from "./ui.tsx";
-import { Section } from "./SettingsSection.tsx";
+import { Section, Switch } from "./SettingsSection.tsx";
 import { api } from "../api.ts";
 import { useSharing } from "../api-situation.ts";
 import { t } from "../../lib/i18n.ts";
@@ -23,7 +23,7 @@ export function SharingSettings() {
   });
   if (!sharing.data?.several) return null;
   return (
-    <Section id="partage" title={t("Partage avec le foyer")}>
+    <Section id="partage" title={t("Partage avec le foyer")} scope="moi">
       <Card>
         <label className="flex items-center justify-between gap-3 px-4 py-3">
           <span>
@@ -34,18 +34,12 @@ export function SharingSettings() {
               )}
             </span>
           </span>
-          <input
-            type="checkbox"
-            checked={sharing.data.income}
-            disabled={save.isPending}
-            onChange={(e) =>
-              save.mutate(e.target.checked, {
+          <Switch checked={sharing.data.income} disabled={save.isPending} onChange={(on) => 
+              save.mutate(on, {
                 onSuccess: (r) => toast.success(r.income ? t("Revenus partagés avec le foyer") : t("Revenus redevenus privés")),
                 onError: (err) => toast.error(err instanceof Error ? err.message : t("Réglage non enregistré")),
               })
-            }
-            className="size-5 shrink-0 accent-[var(--color-accent)]"
-          />
+            } />
         </label>
       </Card>
     </Section>

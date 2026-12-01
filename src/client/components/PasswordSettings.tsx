@@ -5,6 +5,9 @@ import { api } from "../api.ts";
 import { blockText, pageBlock, useAccess } from "../access.ts";
 import { NewPassword } from "./AccessForms.tsx";
 import { t } from "../../lib/i18n.ts";
+import { ask } from "./Ask.tsx";
+import { Card } from "./ui.tsx";
+import { SettingRow, Switch } from "./SettingsSection.tsx";
 
 /*
  * Réglages → Mon accès : le mot de passe du membre connecté (en choisir un, le changer, le retirer), et le
@@ -25,7 +28,7 @@ export function PasswordSettings({ name }: { name: string }) {
   const unprotected = !access.passkeys && !access.hasPassword;
 
   async function remove() {
-    if (!confirm(t("Retirer ton mot de passe ? Tu te connecteras avec ta clé d'accès."))) return;
+    if (!(await ask(t("Retirer ton mot de passe ? Tu te connecteras avec ta clé d'accès."), { action: t("Retirer"), danger: true }))) return;
     try {
       await api("/auth/password", { method: "DELETE" });
       await refresh(qc);
@@ -89,7 +92,7 @@ export function AccessPolicy() {
   if (!access || access.desktop) return null;
 
   async function set(only: boolean) {
-    if (only && !confirm(t("Exiger une clé d'accès de tous les membres ? Les mots de passe déjà choisis sont effacés et les autres sessions fermées ; un membre qui n'avait que son mot de passe reviendra par un lien d'inscription."))) return;
+    if (only && !(await ask(t("Exiger une clé d'accès de tous les membres ? Les mots de passe déjà choisis sont effacés et les autres sessions fermées ; un membre qui n'avait que son mot de passe reviendra par un lien d'inscription."), { danger: true }))) return;
     setBusy(true);
     try {
       await api("/auth/policy", { method: "PUT", json: { passkeysOnly: only } });
@@ -102,12 +105,14 @@ export function AccessPolicy() {
   }
 
   return (
-    <label className="mt-3 flex items-start gap-3 px-1 text-sm">
-      <input type="checkbox" checked={access.passkeysOnly === true} disabled={busy} onChange={(e) => set(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[var(--color-accent)]" />
-      <span>
-        <span className="font-medium">{t("Exiger une clé d'accès de tous les membres")}</span>
-        <span className="mt-0.5 block text-muted">{t("Plus aucun mot de passe n'est accepté. Pour une installation servie en https ; sur le réseau de la maison en http, le mot de passe est le seul moyen d'entrer.")}</span>
-      </span>
-    </label>
+    <Card className="mt-3">
+      <SettingRow
+        toggle
+        label={t("Exiger une clé d'accès de tous les membres")}
+        hint={t("Plus aucun mot de passe n'est accepté. Pour une installation servie en https ; sur le réseau de la maison en http, le mot de passe est le seul moyen d'entrer.")}
+      >
+        <Switch checked={access.passkeysOnly === true} disabled={busy} label={t("Exiger une clé d'accès de tous les membres")} onChange={(on) => void set(on)} />
+      </SettingRow>
+    </Card>
   );
 }

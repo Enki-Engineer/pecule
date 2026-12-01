@@ -8,7 +8,7 @@ import { openThread } from "../assistantBus.ts";
 import { cn } from "../cn.ts";
 import { aiCost, monthLabel, monthShort, pct } from "../format.ts";
 import { Card, InfoTip, ProgressBar, Segmented, Spinner } from "./ui.tsx";
-import { Section } from "./SettingsSection.tsx";
+import { Section, Switch } from "./SettingsSection.tsx";
 import { BUDGET_ALERT, REFERENCE_MODEL, USAGE_GROUPS, daysInMonth, type UsageGroup, type UsageKind, type UsageReport } from "../../lib/ai-usage.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 
@@ -379,13 +379,7 @@ function Budget({ r }: { r: Report }) {
               {t("Les imports de dossier, la traduction des noms et les titres courts des conversations attendent le mois suivant, ou un plafond relevé. L'assistant et les fichiers déposés un à un répondent toujours.")}
             </span>
           </span>
-          <input
-            type="checkbox"
-            checked={b.pauseBackground}
-            disabled={!r.admin || b.monthly == null}
-            onChange={(e) => save.mutate(e.target.checked ? { pauseBackground: true } : { pauseBackground: false, pauseAll: false })}
-            className="size-5 shrink-0 accent-[var(--color-accent)]"
-          />
+          <Switch checked={b.pauseBackground} disabled={!r.admin || b.monthly == null} onChange={(on) => save.mutate(on ? { pauseBackground: true } : { pauseBackground: false, pauseAll: false })} />
         </label>
         {/* Le plafond qui arrête vraiment la dépense : il emporte les lectures de fond. */}
         <label className={cn("flex items-center justify-between gap-3 px-4 py-3", b.monthly == null && "opacity-50")}>
@@ -395,13 +389,7 @@ function Budget({ r }: { r: Report }) {
               {t("L'assistant, le mode vocal, le classement par l'IA et la lecture des fichiers déposés attendent aussi le mois suivant, ou un plafond relevé. Un fichier déposé est gardé, sans être lu. En mode démo, l'assistant s'arrête toujours au plafond.")}
             </span>
           </span>
-          <input
-            type="checkbox"
-            checked={b.pauseAll}
-            disabled={!r.admin || b.monthly == null}
-            onChange={(e) => save.mutate(e.target.checked ? { pauseBackground: true, pauseAll: true } : { pauseAll: false })}
-            className="size-5 shrink-0 accent-[var(--color-accent)]"
-          />
+          <Switch checked={b.pauseAll} disabled={!r.admin || b.monthly == null} onChange={(on) => save.mutate(on ? { pauseBackground: true, pauseAll: true } : { pauseAll: false })} />
         </label>
         {b.blocked && <p className="px-4 py-3 text-[13px] font-medium text-warn">{t("Plafond atteint : l'IA est en pause jusqu'au mois prochain. Relève le plafond pour la remettre en marche.")}</p>}
       </Card>

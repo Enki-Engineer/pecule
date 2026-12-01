@@ -35,7 +35,7 @@ import { ServerCommand } from "../components/ServerCommand.tsx";
 import { HouseholdSettings, PeopleSettings } from "../components/HouseholdSettings.tsx";
 import { CONNECTION_BLOCKS, ConnectionsSettings, type ConnectionPart } from "../components/ConnectionsSettings.tsx";
 import { AiCostScreen, AiCostSummary } from "../components/AiCost.tsx";
-import { Section } from "../components/SettingsSection.tsx";
+import { Disclosure, Section, SettingRow, Switch } from "../components/SettingsSection.tsx";
 import { region } from "../region.ts";
 import { SEASONS, SOUTHERN, seasonAt, upcomingSeasons, type Season } from "../../lib/seasons.ts";
 import { dateFr, timeAgo } from "../format.ts";
@@ -43,6 +43,7 @@ import { useMedia } from "../useMedia.ts";
 import { useCrumb } from "../shell.ts";
 import { locale, t, td, tk, tn } from "../../lib/i18n.ts";
 import { MCP_CLIENTS } from "../../lib/mcp-clients.ts";
+import { ask, ICON_BUTTON } from "../components/Ask.tsx";
 
 type Users = { users: { id: number; name: string; hasPassword?: boolean; passkeys: { id_hash: string; device_name: string | null; created_at: string; last_used_at: string | null }[] }[] };
 type Run = { id: number; started_at: string; finished_at: string | null; status: string; source: string; tx_seen: number; tx_new: number; tx_auto: number; error: string | null };
@@ -128,7 +129,7 @@ export function Settings() {
 
   /** Administrateur : coupe d'un coup tout ce qui laisse entrer un autre membre (appareil perdu, départ du foyer). */
   async function revokeAccess(u: { id: number; name: string }) {
-    if (!confirm(t("Couper tous les accès de {nom} ? Ses clés d'accès, ses sessions, ses liens et ses applications connectées cessent de fonctionner. Tu pourras lui envoyer un nouveau lien d'inscription.", { nom: u.name }))) return;
+    if (!(await ask(t("Couper tous les accès de {nom} ? Ses clés d'accès, ses sessions, ses liens et ses applications connectées cessent de fonctionner. Tu pourras lui envoyer un nouveau lien d'inscription.", { nom: u.name }), { action: t("Couper ses accès"), danger: true }))) return;
     try {
       await api(`/auth/users/${u.id}/revoke-access`, { method: "POST" });
       setLinks(({ [u.id]: _old, ...rest }) => rest);
@@ -140,7 +141,7 @@ export function Settings() {
   }
 
   async function removeKey(idHash: string) {
-    if (!confirm(t("Supprimer cette clé d'accès ?"))) return;
+    if (!(await ask(t("Supprimer cette clé d'accès ?"), { action: t("Supprimer"), danger: true }))) return;
     try {
       await api(`/auth/passkeys/${idHash}`, { method: "DELETE" });
       qc.invalidateQueries({ queryKey: ["users"] });
@@ -182,7 +183,7 @@ export function Settings() {
         {k.last_used_at && ` · ${t("utilisée {quand}", { quand: timeAgo(k.last_used_at) })}`}
       </span>
       {removable && (
-        <button type="button" onClick={() => removeKey(k.id_hash)} aria-label={t("Supprimer la clé")} className="ml-3 shrink-0 p-1">
+        <button type="button" onClick={() => removeKey(k.id_hash)} aria-label={t("Supprimer la clé")} title={t("Supprimer la clé")} className={ICON_BUTTON}>
           <Trash2 size={15} />
         </button>
       )}
@@ -210,7 +211,7 @@ export function Settings() {
     // Ce qui me laisse entrer : mes clés d'accès, mon mot de passe, mes autres appareils.
     acces: (
       <>
-        <Section id="cles" title={t("Clés d'accès et mot de passe")}>
+        <Section id="cles" title={t("Clés d'accès et mot de passe")} scope="moi">
           <Card className="px-4 py-3.5">
             <div className="flex items-center justify-between">
               <span className="font-semibold">{mine?.name ?? me.data?.user?.name}</span>
@@ -228,12 +229,12 @@ export function Settings() {
         {!demo && (
           <button
             type="button"
-            onClick={() =>
-              confirm(t("Fermer toutes tes autres sessions ? Tes autres appareils devront se reconnecter.")) &&
+            onClick={async () => {
+              if (!(await ask(t("Fermer toutes tes autres sessions ? Tes autres appareils devront se reconnecter."), { action: t("Déconnecter mes autres appareils") }))) return;
               api<{ closed: number }>("/auth/logout-others", { method: "POST" })
                 .then((r) => toast.success(tn("{n} session fermée", "{n} sessions fermées", r.closed, { n: r.closed })))
-                .catch((e) => toast.error(e instanceof Error ? e.message : t("Action impossible")))
-            }
+                .catch((e) => toast.error(e instanceof Error ? e.message : t("Action impossible")));
+            }}
             className="press card flex w-full items-center justify-center gap-2 py-3 text-sm font-medium"
           >
             <Smartphone size={16} /> {t("Déconnecter mes autres appareils")}
@@ -244,7 +245,7 @@ export function Settings() {
     // Qui fait partie du foyer : ceux qui se connectent, ceux qui ne se connectent pas, et ce que je leur partage.
     membres: (
       <>
-        <Section id="membres" title={t("Membres du foyer")}>
+        <Section id="membres" title={t("Membres du foyer")} scope="foyer">
           <Card className="divide-y divide-line">
             {users.data?.users.map((u) => (
               <div key={u.id} className="px-4 py-3.5">
@@ -261,7 +262,9 @@ export function Settings() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => (!me.data?.desktop || confirm(t("{nom} va choisir son mot de passe sur cet ordinateur : ta session se ferme, la sienne s'ouvre. Continuer ?", { nom: u.name }))) && invite.mutate(u.id)}
+                        onClick={async () => {
+                          if (!me.data?.desktop || (await ask(t("{nom} va choisir son mot de passe sur cet ordinateur : ta session se ferme, la sienne s'ouvre. Continuer ?", { nom: u.name }), { action: t("Continuer") }))) invite.mutate(u.id);
+                        }}
                         className="press text-sm font-medium text-accent"
                       >
                         {me.data?.desktop ? t("Choisir son mot de passe") : t("Lien d'inscription")}
@@ -303,13 +306,13 @@ export function Settings() {
       <DemoUnavailable what={t("Sauvegardes")} />
     ) : admin ? (
       <>
-        <Section id="sauvegarde" title={t("Sauvegarde complète")}>
+        <Section id="sauvegarde" title={t("Sauvegarde complète")} scope="admin">
           <BackupSettings />
         </Section>
-        <Section id="sauvegardes-automatiques" title={t("Sauvegardes automatiques")}>
+        <Section id="sauvegardes-automatiques" title={t("Sauvegardes automatiques")} scope="admin">
           <AutoBackupSettings />
         </Section>
-        <Section id="sauvegardes-dehors" title={me.data?.desktop ? t("Copie hors de cet ordinateur") : t("Copie hors du serveur")}>
+        <Section id="sauvegardes-dehors" title={me.data?.desktop ? t("Copie hors de cet ordinateur") : t("Copie hors du serveur")} scope="admin">
           <OffsiteBackupSettings />
         </Section>
       </>
@@ -318,17 +321,17 @@ export function Settings() {
     ),
     classement: <>
         {!demo && (
-          <Section id="libelles" title={t("Libellés de la banque")}>
+          <Section id="libelles" title={t("Libellés de la banque")} scope="foyer">
             <BankLabelsImport />
           </Section>
         )}
-        <Section id="enseignes" title={t("Mes enseignes")}>
+        <Section id="enseignes" title={t("Mes enseignes")} scope="foyer">
           <BrandSettings />
         </Section>
-        <Section id="categories" title={t("Catégories ({n})", { n: categories.data?.categories.length ?? 0 })}>
+        <Section id="categories" title={t("Catégories ({n})", { n: categories.data?.categories.length ?? 0 })} scope="foyer">
           <CategorySettings />
         </Section>
-        <Section id="regles" title={t("Règles de classement ({n})", { n: rules.data?.rules.length ?? 0 })}>
+        <Section id="regles" title={t("Règles de classement ({n})", { n: rules.data?.rules.length ?? 0 })} scope="foyer">
           <label className="card mb-2 flex items-center gap-2 px-4 py-2.5">
             <Search size={16} className="text-muted" />
             <input
@@ -359,39 +362,35 @@ export function Settings() {
           </Card>
         </Section>
     </>,
-    apparence: <>
+    apparence: (
+      <>
         <LanguageSettings />
-        <Section id="apparence" title={t("Apparence")}>
-          <div className="mb-2 px-1 text-[13px] font-medium">{t("Style")}</div>
-          <StyleChoice />
-          <p className="mb-4 mt-2 px-1 text-xs text-muted">{t("Le style donne à l'appli son allure d'ensemble, et sa place au menu de l'ordinateur : en colonne à gauche, en dock en bas ou en rubriques en haut. Choix mémorisé sur cet appareil.")}</p>
-          <ThemeChoice />
-          <p className="mt-2 px-1 text-xs text-muted">{t("« Auto » suit le réglage de l'appareil. Choix mémorisé sur cet appareil.")}</p>
-          <DensitySetting />
-          <ZoomSetting />
-          <AppearanceExtras />
-        </Section>
-    </>,
+        <LookSettings />
+        <LogoSettings />
+        <BirthdaySettings />
+        <FunSettings />
+      </>
+    ),
     notifications: demo ? (
       <>
-        <Section id="solde" title={t("Solde bas")}>
+        <Section id="solde" title={t("Solde bas")} scope="moi">
           <BalanceAlertSettings />
         </Section>
         <DemoUnavailable what={t("Notifications")} />
       </>
     ) : (
       <>
-        <Section id="solde" title={t("Solde bas")}>
+        <Section id="solde" title={t("Solde bas")} scope="moi">
           <BalanceAlertSettings />
         </Section>
-        <Section id="notifications" title={t("Notifications de cet appareil")}>
+        <Section id="notifications" title={t("Notifications de cet appareil")} scope="appareil">
           <NotificationsSettings />
         </Section>
       </>
     ),
     appareil: (
       <>
-        <Section id="hors-ligne" title={t("Ouverture instantanée")}>
+        <Section id="hors-ligne" title={t("Ouverture instantanée")} scope="appareil">
           <OfflineSetting />
         </Section>
         <ShellPlaceSetting />
@@ -436,7 +435,7 @@ export function Settings() {
     ),
     suivi: <>
         <AlertsSection />
-        <Section id="synchro" title={t("Synchronisations bancaires")}>
+        <Section id="synchro" title={t("Synchronisations bancaires")} scope="foyer">
           <Card className="divide-y divide-line">
             {runs.data?.runs.slice(0, 8).map((r) => (
               <div key={r.id} className="flex items-center justify-between px-4 py-3 text-sm">
@@ -506,7 +505,7 @@ export function Settings() {
     );
   return (
     <>
-      <PageHeader title={t("Réglages")} subtitle={me.data?.user ? t("Connecté : {nom}", { nom: me.data.user.name }) : undefined} />
+      <PageHeader title={t("Réglages")} />
       <div className="grid grid-cols-[236px_minmax(0,1fr)] gap-8">
         <nav className="sticky top-[calc(var(--shell-top)+1.75rem)] self-start" aria-label={t("Groupes de réglages")}>
           {GROUP_SECTIONS.map((sec) => (
@@ -525,6 +524,7 @@ export function Settings() {
           ))}
           {/* Ce qui n'est pas un réglage : deux gestes, au pied du menu. */}
           <div className="mt-1 border-t border-line pt-3">
+            {me.data?.user && <div className="truncate px-3 pb-1 text-[12.5px] text-muted">{t("Connecté : {nom}", { nom: me.data.user.name })}</div>}
             <Link to="/reglages/demo" className={clsx(NAV_ITEM, g.id === "demo" ? NAV_ON : NAV_OFF)}>
               <DEMO_GROUP.icon size={15} className="shrink-0" />
               <span className="flex-1 truncate">{DEMO_GROUP.label}</span>
@@ -653,7 +653,7 @@ function AlertsSection() {
   const open = list.data?.alerts.filter((a) => !a.resolvedAt) ?? [];
   const resolve = (id: number) => api(`/alerts/${id}/resolve`, { method: "POST" }).then(() => qc.invalidateQueries({ queryKey: ["alerts"] }));
   return (
-    <Section id="alertes" title={open.length ? t("Alertes ({n})", { n: open.length }) : t("Alertes")}>
+    <Section id="alertes" title={open.length ? t("Alertes ({n})", { n: open.length }) : t("Alertes")} scope="admin">
       <Card className="divide-y divide-line">
         {open.map((a) => (
           <AlertItem key={a.id} alert={a} onResolve={() => resolve(a.id)} />
@@ -684,7 +684,7 @@ function ConnectedAppsSection() {
   const desktop = useDesktop();
   const url = `${window.location.origin}/api/mcp`;
   async function revoke(g: Grant) {
-    if (!confirm(t("Retirer l'accès de « {nom} » ? Il faudra refaire la connexion depuis cette application.", { nom: g.client ?? t("Programme de cet ordinateur") }))) return;
+    if (!(await ask(t("Retirer l'accès de « {nom} » ? Il faudra refaire la connexion depuis cette application.", { nom: g.client ?? t("Programme de cet ordinateur") }), { action: t("Retirer"), danger: true }))) return;
     try {
       await api(`/oauth/grants/${g.id}`, { method: "DELETE" });
       await qc.invalidateQueries({ queryKey: ["oauth-grants"] });
@@ -720,7 +720,7 @@ function ConnectedAppsSection() {
                 {t("connecté le {date}", { date: dateFr(g.createdAt) })} · {g.lastUsedAt ? t("utilisé {quand}", { quand: timeAgo(g.lastUsedAt) }) : t("jamais utilisé")}
               </span>
             </span>
-            <button type="button" onClick={() => revoke(g)} className="text-neg" aria-label={t("Retirer l'accès de {nom}", { nom: grantName(g) })}>
+            <button type="button" onClick={() => revoke(g)} className={ICON_BUTTON} aria-label={t("Retirer l'accès de {nom}", { nom: grantName(g) })} title={t("Retirer l'accès de {nom}", { nom: grantName(g) })}>
               <Trash2 size={15} />
             </button>
           </div>
@@ -749,7 +749,7 @@ function ShortcutSection() {
     }
   }
   async function revoke(tok: DepotToken) {
-    if (!confirm(t("Révoquer « {nom} » ? Le raccourci qui l'utilise ne fonctionnera plus.", { nom: tok.name }))) return;
+    if (!(await ask(t("Révoquer « {nom} » ? Le raccourci qui l'utilise ne fonctionnera plus.", { nom: tok.name }), { action: t("Révoquer"), danger: true }))) return;
     await api(`/tokens/${tok.id}`, { method: "DELETE" });
     await qc.invalidateQueries({ queryKey: ["tokens"] });
   }
@@ -768,7 +768,7 @@ function ShortcutSection() {
                 {t("créé le {date}", { date: dateFr(tok.created_at) })} · {tok.last_used_at ? t("utilisé {quand}", { quand: timeAgo(tok.last_used_at) }) : t("jamais utilisé")}
               </span>
             </span>
-            <button type="button" onClick={() => revoke(tok)} className="text-neg" aria-label={t("Révoquer")}>
+            <button type="button" onClick={() => revoke(tok)} className={ICON_BUTTON} aria-label={t("Révoquer")} title={t("Révoquer")}>
               <Trash2 size={15} />
             </button>
           </div>
@@ -851,7 +851,7 @@ function MemorySection() {
       .then(() => toast.success(t("Fait oublié")))
       .catch((e) => toast.error(e instanceof Error ? e.message : t("Suppression impossible")));
   return (
-    <Section id="memoire" title={t("Mémoire de l'assistant ({n})", { n: list.length })}>
+    <Section id="memoire" title={t("Mémoire de l'assistant ({n})", { n: list.length })} scope="moi">
       <Card className="divide-y divide-line">
         {list.map((m) => (
           <div key={m.id} className="flex items-start justify-between gap-3 px-4 py-2.5 text-sm">
@@ -859,8 +859,8 @@ function MemorySection() {
               {m.content}
               <span className="ml-2 text-xs text-muted">{dateFr(m.created_at.slice(0, 10))}</span>
             </span>
-            <button type="button" aria-label={t("Oublier ce fait")} onClick={() => remove(m.id)} className="mt-0.5 shrink-0 text-muted hover:text-neg">
-              <Trash2 size={14} />
+            <button type="button" aria-label={t("Oublier ce fait")} title={t("Oublier ce fait")} onClick={() => remove(m.id)} className={ICON_BUTTON}>
+              <Trash2 size={15} />
             </button>
           </div>
         ))}
@@ -868,17 +868,6 @@ function MemorySection() {
       </Card>
       <p className="mt-2 px-1 text-xs text-muted">{t("Ces faits sont propres à chaque membre et joints aux consignes de l'assistant à chaque conversation.")}</p>
     </Section>
-  );
-}
-
-/** Densité de l'affichage sur ordinateur (réglage de l'appareil). */
-function DensitySetting() {
-  return (
-    <div className="mt-4 hidden md:block">
-      <div className="mb-2 px-1 text-[13px] font-medium">{t("Densité")}</div>
-      <DensityChoice />
-      <p className="mt-2 px-1 text-xs text-muted">{t("« Compacte » resserre les marges et les lignes pour montrer plus d'opérations par écran, sans réduire le texte. Sur ordinateur seulement ; choix mémorisé sur cet appareil.")}</p>
-    </div>
   );
 }
 
@@ -894,7 +883,7 @@ function ShellPlaceSetting() {
   const server = window.location.host;
   const Place = desktop ? Laptop : Server;
   return (
-    <Section id="lieu" title={t("Où sont tes données")}>
+    <Section id="lieu" title={t("Où sont tes données")} scope="appareil">
       <Card className="space-y-3 p-4">
         {/* L'appli, et là où vit le Pécule qu'elle ouvre. */}
         <div className="flex items-center gap-3" data-lieu={desktop ? "ici" : "en-ligne"}>
@@ -921,28 +910,61 @@ function ShellPlaceSetting() {
   );
 }
 
-/** Taille de l'affichage dans l'appli de bureau : c'est sa fenêtre qui agrandit ou réduit tout Pécule, et qui le retient. */
-function ZoomSetting() {
+/**
+ * L'allure de Pécule sur cet appareil, une ligne par réglage : le style, clair ou sombre, la couleur, la densité
+ * (ordinateur), la taille (appli de bureau : c'est sa fenêtre qui agrandit ou réduit tout Pécule, et qui le retient)
+ * et les thèmes de l'année. Les commandes sont celles de la présentation de bienvenue (components/LookChoice.tsx).
+ */
+function LookSettings() {
+  const { seasons } = useAppearance();
+  const desktop = useMedia("(min-width: 768px)");
   const shell = useShell();
   const zoom = useZoom();
-  if (!shell) return null;
+  const current = seasonAt(new Date(), seasons, [], region().country);
   // Une taille prise par le menu de l'appli, hors de celles proposées ici, se montre à sa place.
   const levels = [...new Set<number>([...ZOOM_LEVELS, zoom])].sort((a, b) => a - b);
   return (
-    <div className="mt-4">
-      <div className="mb-2 px-1 text-[13px] font-medium">{t("Taille de l'affichage")}</div>
-      <Segmented<string>
-        value={String(zoom)}
-        onChange={(v) => shellAction("zoom", { niveau: v })}
-        options={levels.map((level) => ({ value: String(level), label: `${level} %` }))}
-      />
-      <p className="mt-2 px-1 text-xs text-muted">{t("Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Présentation de l'appli (⌘+ et ⌘−).")}</p>
-    </div>
+    <Section id="apparence" title={t("Apparence")} scope="appareil">
+      <Card className="divide-y divide-line">
+        <SettingRow stacked label={t("Style")} hint={t("L'allure d'ensemble de l'appli, et la place de son menu sur ordinateur.")}>
+          <StyleChoice />
+        </SettingRow>
+        <SettingRow wide label={t("Clair ou sombre")} hint={t("« Auto » suit le réglage de l'appareil.")}>
+          <ThemeChoice />
+        </SettingRow>
+        <SettingRow stacked label={t("Couleur")} hint={current ? t("En ce moment, le thème {nom} remplace ta couleur.", { nom: SEASONS[current].label }) : t("Les boutons, les liens, ce qui est choisi.")}>
+          <AccentChoice />
+        </SettingRow>
+        {desktop && (
+          <SettingRow wide label={t("Densité")} hint={t("« Compacte » resserre les marges et les lignes pour montrer plus d'opérations par écran, sans réduire le texte.")}>
+            <DensityChoice />
+          </SettingRow>
+        )}
+        {shell && (
+          <SettingRow wide label={t("Taille de l'affichage")} hint={t("Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Présentation de l'appli (⌘+ et ⌘−).")}>
+            <Segmented<string> value={String(zoom)} onChange={(v) => shellAction("zoom", { niveau: v })} options={levels.map((level) => ({ value: String(level), label: `${level} %` }))} />
+          </SettingRow>
+        )}
+        <SettingRow
+          id="themes"
+          wide
+          label={t("Thèmes de l'année")}
+          hint={t("Aucun au départ. Activés, ils changent l'allure de l'appli au fil de l'année : les fêtes sont plus marquées, les saisons habillent le reste. Les couleurs des graphiques ne changent jamais.")}
+        >
+          <SeasonChoice />
+        </SettingRow>
+        <div className="px-4 py-3">
+          <Disclosure show={t("Voir les thèmes de l'année")} hide={t("Masquer les thèmes de l'année")}>
+            <ThemesList />
+          </Disclosure>
+        </div>
+      </Card>
+    </Section>
   );
 }
 
-/** Couleur d'accent, thèmes de l'année automatiques et aperçu (réglages de l'appareil). */
-function AppearanceExtras() {
+/** Les thèmes de l'année, un à un, avec leur aperçu : les fêtes à venir, puis les saisons. */
+function ThemesList() {
   const { seasons, previewing, setPreview } = useAppearance();
   const now = new Date();
   const current = seasonAt(now, seasons, [], region().country);
@@ -954,7 +976,7 @@ function AppearanceExtras() {
     setPreview(x);
   };
   const row = (x: Season, when: string) => (
-    <div key={`${x}-${when}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+    <div key={`${x}-${when}`} className="flex items-center justify-between gap-3 py-2 text-sm">
       <span>
         {SEASONS[x].emoji} {SEASONS[x].label}
         <span className="ml-2 text-xs text-muted">
@@ -962,42 +984,25 @@ function AppearanceExtras() {
           {when}
         </span>
       </span>
-      <button
-        type="button"
-        onClick={() => preview(x)}
-        className={clsx("shrink-0 rounded-full px-3 py-1 text-xs font-medium ring-1", previewing === x ? "bg-accent text-white ring-accent" : "text-accent ring-line")}
-      >
+      <button type="button" onClick={() => preview(x)} className={clsx("press shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ring-1", previewing === x ? "bg-accent text-white ring-accent" : "text-accent ring-line")}>
         {previewing === x ? t("Arrêter l'aperçu") : t("Aperçu")}
       </button>
     </div>
   );
   return (
-    <div className="mt-4 space-y-4">
-      <div>
-        <div className="mb-2 px-1 text-[13px] font-medium">{t("Couleur")}</div>
-        <AccentChoice />
-        {current && <p className="mt-2 px-1 text-xs text-muted">{t("En ce moment, le thème {nom} remplace ta couleur.", { nom: SEASONS[current].label })}</p>}
+    <div className="space-y-3">
+      <div id="fetes" className="scroll-mt-20">
+        <h3 className="text-[13px] font-semibold text-muted">{t("Prochaines fêtes")}</h3>
+        <div className="divide-y divide-line">{next.map((x) => row(x.season, t("du {debut} au {fin}", { debut: fmt(x.start), fin: fmt(x.end) })))}</div>
       </div>
-      <div>
-        <div className="mb-2 px-1 text-[13px] font-medium">{t("Thèmes de l'année")}</div>
-        <SeasonChoice />
-        <p className="mt-2 px-1 text-xs text-muted">
-          {t("Aucun thème au départ : c'est toi qui les actives. L'appli change alors d'allure d'elle-même au fil de l'année — fond, couleur, boutons, titres, motif, logo et petit décor sur le tableau de bord. Les fêtes sont plus marquées ; les saisons habillent le reste de l'année. Les couleurs des graphiques ne changent jamais.")}
-        </p>
-      </div>
-      <BirthdaySettings />
-      <FunSettings />
-      <LogoSettings />
-      <Section id="fetes" title={t("Prochaines fêtes")}>
-        <Card className="divide-y divide-line">{next.map((x) => row(x.season, t("du {debut} au {fin}", { debut: fmt(x.start), fin: fmt(x.end) })))}</Card>
-      </Section>
       {/* Hémisphère sud : les saisons y sont inversées, aucun thème de saison ne s'y applique. */}
       {!SOUTHERN.has(region().country) && (
-        <Section id="saisons" title={t("Saisons")}>
-          <Card className="divide-y divide-line">{(["hiver", "printemps", "ete", "automne"] as const).map((x) => row(x, SEASONS[x].dates))}</Card>
-        </Section>
+        <div id="saisons" className="scroll-mt-20">
+          <h3 className="text-[13px] font-semibold text-muted">{t("Saisons")}</h3>
+          <div className="divide-y divide-line">{(["hiver", "printemps", "ete", "automne"] as const).map((x) => row(x, SEASONS[x].dates))}</div>
+        </div>
       )}
-      {previewing && <p className="px-1 text-xs text-muted">{t("Aperçu de {nom} jusqu'à la fermeture de l'appli ; le décor s'affiche sur le tableau de bord.", { nom: SEASONS[previewing].label })}</p>}
+      {previewing && <p className="text-xs text-muted">{t("Aperçu de {nom} jusqu'à la fermeture de l'appli ; le décor s'affiche sur le tableau de bord.", { nom: SEASONS[previewing].label })}</p>}
     </div>
   );
 }
@@ -1006,26 +1011,23 @@ function AppearanceExtras() {
 function OfflineSetting() {
   const [on, setOn] = useState(offlineCacheEnabled);
   return (
-    <Card className="mt-4">
-      <label className="flex items-center justify-between gap-3 px-4 py-3">
-        <span>
-          <span className="block text-[15px] font-medium">{t("Ouverture instantanée")}</span>
-          <span className="block text-xs text-muted">
-            {t("Garde sur cet appareil les dernières données de synthèse (soldes, mois, patrimoine, budget, opérations récentes) 7 jours au plus : l'appli s'ouvre tout de suite, même sans réseau. Effacées à la déconnexion ; jamais les factures, documents ni conversations.")}
-          </span>
-        </span>
-        <input
-          type="checkbox"
+    <Card>
+      <SettingRow
+        toggle
+        label={t("Garder les dernières données sur cet appareil")}
+        hint={t("Les données de synthèse (soldes, mois, patrimoine, budget, opérations récentes), 7 jours au plus : l'appli s'ouvre tout de suite, même sans réseau. Effacées à la déconnexion ; jamais les factures, documents ni conversations.")}
+      >
+        <Switch
           checked={on}
-          onChange={(e) => {
-            setOfflineCache(e.target.checked);
-            setOn(e.target.checked);
-            if (!e.target.checked) toast.success(t("Données effacées de cet appareil"));
+          label={t("Ouverture instantanée")}
+          onChange={(next) => {
+            setOfflineCache(next);
+            setOn(next);
+            if (!next) toast.success(t("Données effacées de cet appareil"));
             else toast.success(t("Actif au prochain lancement de l'appli"));
           }}
-          className="size-5 shrink-0 accent-[var(--color-accent)]"
         />
-      </label>
+      </SettingRow>
     </Card>
   );
 }
@@ -1036,7 +1038,7 @@ function CalendarSection() {
   const link = useQuery({ queryKey: ["calendar-link"], queryFn: () => api<{ link: { created_at: string; last_used_at: string | null } | null }>("/calendar-link") });
   const [url, setUrl] = useState<string | null>(null);
   async function create() {
-    if (link.data?.link && !confirm(t("Un nouveau lien remplace l'ancien : les agendas abonnés à l'ancien ne se mettront plus à jour. Continuer ?"))) return;
+    if (link.data?.link && !(await ask(t("Un nouveau lien remplace l'ancien : les agendas abonnés à l'ancien ne se mettront plus à jour. Continuer ?"), { action: t("Nouveau lien") }))) return;
     try {
       const r = await api<{ url: string }>("/calendar-link", { method: "POST" });
       setUrl(r.url);
@@ -1046,7 +1048,7 @@ function CalendarSection() {
     }
   }
   async function revoke() {
-    if (!confirm(t("Couper l'abonnement ? Les agendas abonnés ne recevront plus l'échéancier."))) return;
+    if (!(await ask(t("Couper l'abonnement ? Les agendas abonnés ne recevront plus l'échéancier."), { action: t("Couper##abonnement"), danger: true }))) return;
     await api("/calendar-link", { method: "DELETE" });
     setUrl(null);
     await qc.invalidateQueries({ queryKey: ["calendar-link"] });

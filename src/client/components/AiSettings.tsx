@@ -9,6 +9,7 @@ import { Card } from "./ui.tsx";
 import { Section } from "./SettingsSection.tsx";
 import { AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, type AiConnectorStatus, type AiModelChoice, type AiProvider, type AiStatus, type LocalServer } from "../../lib/ai-providers.ts";
 import { locale, t, tk, tn } from "../../lib/i18n.ts";
+import { ask } from "./Ask.tsx";
 
 /** `ollamaUrl` : où un Ollama installé sur la même machine se joint depuis Pécule (dans un conteneur, ce n'est pas « localhost »). */
 type Status = AiStatus & { ollamaUrl?: string };
@@ -262,13 +263,13 @@ function ConnectorForm({ c, ollamaUrl, suggested, onSaved }: { c: AiConnectorSta
     }
   }
 
-  function use() {
-    if (!confirm(t("Confier l'IA de Pécule à « {nom} » ? Les questions à l'assistant, les factures, les documents et les bulletins de paie lui seront envoyés.", { nom: info.label }))) return;
+  async function use() {
+    if (!(await ask(t("Confier l'IA de Pécule à « {nom} » ? Les questions à l'assistant, les factures, les documents et les bulletins de paie lui seront envoyés.", { nom: info.label })))) return;
     void put("use", { ...changes, activate: true }, t("{nom} répond maintenant", { nom: info.label }));
   }
 
-  function forget() {
-    if (!confirm(c.id === "foundry" ? t("Retirer la clé enregistrée ici ? Celle de l'hébergement reprendra la main, s'il y en a une.") : t("Retirer la clé enregistrée pour ce fournisseur ?"))) return;
+  async function forget() {
+    if (!(await ask(c.id === "foundry" ? t("Retirer la clé enregistrée ici ? Celle de l'hébergement reprendra la main, s'il y en a une.") : t("Retirer la clé enregistrée pour ce fournisseur ?"), { action: t("Retirer"), danger: true }))) return;
     void put("forget", { key: "" }, t("Clé retirée"));
   }
 

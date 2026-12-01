@@ -5,6 +5,7 @@ import { TooltipLayer } from "./components/Tooltip.tsx";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { Toaster } from "sonner";
+import { AskHost } from "./components/Ask.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adoptRegion, region } from "./region.ts";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
@@ -172,6 +173,7 @@ createRoot(document.getElementById("root")!).render(
       </BrowserRouter>
       <OfflineBanner />
       <Toaster position="top-center" richColors />
+      <AskHost />
       <TooltipLayer />
     </OfflineProvider>
   </StrictMode>,

@@ -35,7 +35,7 @@ export const personnaliser: ManualTheme = {
         {
           steps: [
             tk("Ouvre [[Réglages]] → [[Langue et apparence]]."),
-            tk("Sous [[Langue]], touche la langue voulue."),
+            tk("Sous [[Langue]], choisis la langue voulue dans la liste."),
             tk("L'appli se recharge dans cette langue."),
           ],
         },
@@ -93,7 +93,7 @@ export const personnaliser: ManualTheme = {
         {
           list: [
             tk("[[Thèmes de l'année]] : [[Aucun##thème]] au départ ; choisis [[Fêtes seulement]] ou [[Fêtes et saisons]] pour les activer. Réglage de l'appareil."),
-            tk("[[Aperçu]], à côté de chaque fête et de chaque saison, montre un thème sans attendre sa date."),
+            tk("[[Voir les thèmes de l'année]] les déplie tous ; [[Aperçu]], à côté de chaque fête et de chaque saison, montre un thème sans attendre sa date."),
             tk("[[Anniversaires]] : ajoute un prénom et une date ; ce jour-là, l'appli prend les couleurs de l'anniversaire et le souhaite sur le tableau de bord, sur les appareils du foyer où les thèmes sont activés."),
           ],
         },
@@ -109,7 +109,7 @@ export const personnaliser: ManualTheme = {
       body: [
         tk("Les équivalences donnent une autre lecture d'un montant : toute l'année, en temps de travail d'après tes bulletins de paie ; pendant un thème, dans l'unité du moment. Elles apparaissent dans la fiche d'une opération et, sur le tableau de bord, dans le bloc [[Le chiffre du moment]]."),
         tk("Aucun montant ne change : c'est seulement une autre façon de le dire."),
-        tk("Pour les couper ou les remettre : [[Réglages]] → [[Langue et apparence]], case [[Équivalences amusantes]]. Le réglage t'est propre et vaut sur tous tes appareils, assistant compris."),
+        tk("Pour les couper ou les remettre : [[Réglages]] → [[Langue et apparence]], section [[Équivalences amusantes]]. Le réglage t'est propre et vaut sur tous tes appareils, assistant compris."),
         { note: tk("Les unités des thèmes ont un prix fixé en euros : dans une autre devise, seule l'équivalence en temps de travail s'affiche.") },
       ],
       links: [{ to: "/reglages/apparence", label: ["Réglages", "Langue et apparence"] }],
@@ -124,7 +124,7 @@ export const personnaliser: ManualTheme = {
         {
           list: [
             tk("[[Logo]] : le fond du coffre affiché dans l'appli et dans l'onglet du navigateur. Pendant un thème, il prend le décor du moment."),
-            tk("[[Icône sur l'écran d'accueil]] : l'icône de l'appli installée — comme le logo, ou celle d'un thème."),
+            tk("[[Icône sur l'écran d'accueil]] : l'icône de l'appli installée — comme le logo, ou celle d'un thème ; [[Choisir une icône]] déplie les choix."),
             tk("Dans l'appli pour Mac, ce choix s'appelle [[Icône dans le Dock]] : l'icône y change aussitôt, et y reste tant que Pécule est ouvert. Une fois l'appli quittée, le Dock montre de nouveau le coffre d'origine."),
           ],
         },
@@ -197,7 +197,7 @@ export const personnaliser: ManualTheme = {
         },
         tk("Le réglage vaut pour l'appareil : active les notifications sur chacun de ceux où tu veux les recevoir. Les dernières notifications reçues sont rappelées dans la même section."),
         { warning: tk("Sur iPhone et iPad, il faut d'abord installer Pécule sur l'écran d'accueil, puis l'ouvrir depuis son icône. Activer les notifications demande ton accord sur l'appareil : l'assistant ne peut pas le faire à ta place. Indisponible en mode démo.") },
-        { tip: tk("Une fois les notifications activées, l'assistant peut cocher ou décocher un type pour toi, sur tous tes appareils ou sur un seul : « ne m'envoie plus le résumé de la semaine sur l'iPhone ».") },
+        { tip: tk("Une fois les notifications activées, l'assistant peut activer ou couper un type pour toi, sur tous tes appareils ou sur un seul : « ne m'envoie plus le résumé de la semaine sur l'iPhone ».") },
       ],
       links: [{ to: "/reglages/notifications#notifications", label: ["Réglages", "Notifications"] }],
       words: tk("alertes push notifier prévenir activer désactiver les notifications iphone"),

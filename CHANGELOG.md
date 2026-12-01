@@ -3,6 +3,35 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.85.0
+
+Une seule façon d'écrire un réglage. Aucune migration, aucun réglage nouveau.
+
+- **Une pastille dit qui un réglage concerne.** À côté du titre de chaque section : « Cet appareil », « Moi »,
+  « Tout le foyer » ou « Administrateur ». Les petites notes qui le disaient (« Choix mémorisé sur cet appareil »)
+  s'en vont.
+- **« Langue et apparence » tient en lignes** : un nom, une phrase, la commande à droite. La langue se choisit dans
+  une liste ; le style, clair ou sombre, la couleur, la densité et les thèmes de l'année ont chacun leur ligne. Les
+  quinze thèmes et leurs aperçus se déplient par « Voir les thèmes de l'année », les dix-sept icônes par « Choisir
+  une icône ». L'écran passe de près de trois écrans de haut à moins de deux sur ordinateur.
+- **Un interrupteur pour ce qui s'allume et s'éteint** — les écrans affichés, le partage des revenus, les
+  équivalences amusantes, l'ouverture instantanée, les sons du mode vocal, les types de notifications, les
+  sauvegardes automatiques, les pauses au plafond de l'IA, « Exiger une clé d'accès ». La case à cocher reste pour
+  choisir dans une liste.
+- **Les listes de noms s'écrivent nom par nom.** Les personnes sans connexion et les banques des comptes
+  professionnels : chaque nom a sa pastille, qu'une croix retire, et un champ en ajoute un. Chaque geste est
+  enregistré aussitôt ; le bouton « Enregistrer » et les virgules disparaissent.
+- **Les questions sont posées par Pécule, plus par le navigateur.** Couper des accès, supprimer une clé d'accès,
+  révoquer un jeton, retirer une archive, confier l'IA à un fournisseur… vingt-quatre questions passent par une
+  feuille de l'appli : la question en titre, ce que le geste change dessous, un bouton qui nomme le geste. Échap, ou
+  un geste à côté, l'annule.
+- **Des cibles à la taille d'un doigt** pour les corbeilles des clés d'accès, de la mémoire de l'assistant, des
+  applications reliées et des jetons.
+- **Sur ordinateur, un titre de moins avant le premier réglage** : « Connecté : … » rejoint le pied du menu.
+
+Pour qui modifie le code : `components/SettingsSection.tsx` (`Section` et son `scope`, `SettingRow`, `Switch`,
+`NameList`, `Disclosure`), `components/Ask.tsx` (`ask()`, `AskHost`, `BUTTON`, `ICON_BUTTON`), `src/lib/question.ts`
+(`splitQuestion`). Un test refuse `confirm()` dans les écrans de réglages ; la règle est dans CLAUDE.md.
 ## 1.84.0
 
 Les assurances : une catégorie pour celles qui n'en avaient pas, et leur total d'un coup d'œil dans le budget.

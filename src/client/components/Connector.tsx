@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "../cn.ts";
+import { ScopeChip, type Scope } from "./SettingsSection.tsx";
 
 /*
  * Réglages → Comptes et banques : un bloc par connecteur (Enable Banking, Finta, CoinStats…), avec son logo, son
@@ -71,10 +72,13 @@ export function ConnectorIcon({ children, tone }: { children: ReactNode; tone: s
 }
 
 /** Titre d'une famille de connecteurs. */
-export function Family({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+export function Family({ title, hint, scope, children }: { title: string; hint?: string; scope?: Scope; children: ReactNode }) {
   return (
     <section className="scroll-mt-20">
-      <h2 className="px-1 text-[15px] font-semibold">{title}</h2>
+      <div className="flex items-center gap-2 px-1">
+        <h2 className="text-[15px] font-semibold">{title}</h2>
+        {scope && <ScopeChip scope={scope} />}
+      </div>
       {hint && <p className="px-1 text-[13px] text-muted">{hint}</p>}
       <div className="mt-2.5 space-y-2.5">{children}</div>
     </section>

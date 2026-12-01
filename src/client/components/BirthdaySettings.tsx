@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "./ui.tsx";
+import { Section } from "./SettingsSection.tsx";
 import { useBirthdays, useSaveBirthdays } from "../birthdays.ts";
 import { useAppearance } from "../theme.ts";
 import { locale, t } from "../../lib/i18n.ts";
@@ -39,8 +40,7 @@ export function BirthdaySettings() {
   }
 
   return (
-    <div>
-      <div className="mb-2 px-1 text-[13px] font-medium">{t("Anniversaires")}</div>
+    <Section id="anniversaires" title={t("Anniversaires")} scope="foyer">
       <Card className="divide-y divide-line">
         {list.map((b, i) => (
           <div key={`${b.name}-${b.month}-${b.day}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
@@ -53,7 +53,7 @@ export function BirthdaySettings() {
               onClick={() => store(list.filter((_, j) => j !== i), t("Anniversaire de {nom} retiré", { nom: b.name }))}
               disabled={save.isPending}
               aria-label={t("Retirer l'anniversaire de {nom}", { nom: b.name })}
-              className="press grid size-8 shrink-0 place-items-center rounded-lg text-muted"
+              className="press grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-bg hover:text-ink"
             >
               <Trash2 size={15} />
             </button>
@@ -102,6 +102,6 @@ export function BirthdaySettings() {
           {t("Sur cet appareil, les thèmes de l'année sont sur « {aucun} » : choisis « {fetes} » ou « {tout} » pour que l'anniversaire s'y voie.", { aucun: t("Aucun##thème"), fetes: t("Fêtes seulement"), tout: t("Fêtes et saisons") })}
         </p>
       )}
-    </div>
+    </Section>
   );
 }

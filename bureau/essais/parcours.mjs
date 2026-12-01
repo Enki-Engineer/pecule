@@ -214,8 +214,10 @@ try {
   await page.goto(`${url}/reglages/membres`);
   await page.getByText("Pas encore de mot de passe").waitFor();
   check(!(await text()).includes("Lien d'inscription") && !(await text()).includes("iPhone"), "réglages : pas de lien à envoyer sur un autre appareil, un bouton « Choisir son mot de passe »");
-  page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Choisir son mot de passe" }).click();
+  // La question est posée par une feuille de Pécule, pas par la fenêtre du navigateur.
+  await page.locator("[data-ask]").getByText("ta session se ferme").waitFor();
+  await page.locator("[data-ask-confirm]").click();
   await page.waitForURL(/\/inscription\?jeton=/);
   await page.getByPlaceholder("Nouveau mot de passe").fill(PASSWORD);
   await page.getByPlaceholder("Encore une fois").fill(PASSWORD);

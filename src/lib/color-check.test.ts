@@ -64,3 +64,43 @@ describe.each(MODES)("le vert et le rouge de l'argent, en $name", ({ t }) => {
     expect(colorBlindGap(t["pos-fill"], t["neg-fill"])).toBeGreaterThanOrEqual(8);
   });
 });
+
+/*
+ * La couleur d'origine (le pétrole) et les teintes des familles du menu : lues dans la feuille de style, la première
+ * valeur de chaque variable étant celle du clair, la seconde celle du sombre.
+ */
+const both = (name: string): [string, string] => {
+  const found = [...css.matchAll(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})\\s*;`, "gi"))].map((m) => m[1]);
+  if (found.length < 2) throw new Error(`variable introuvable en clair et en sombre : --${name}`);
+  return [found[0], found[1]];
+};
+/** Ce qui s'écrit sur un aplat de couleur : du blanc en clair, une encre foncée en sombre (`.bg-accent.text-white`, `.fam-ico`). */
+const ON_FILL = ["#ffffff", "#10140f"];
+
+describe.each(MODES.map((m, i) => ({ ...m, i })))("la couleur d'origine et les familles du menu, en $name", ({ t, i }) => {
+  it("la couleur d'origine se lit en lien, en pastille pâle et sous le texte d'un bouton", () => {
+    for (const ground of ["card", "bg", "accent-soft"]) expect(contrast(t.accent, t[ground]), `accent sur ${ground}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(ON_FILL[i], t.accent), "texte d'un bouton").toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("la couleur d'origine ne se confond pas avec le vert de l'argent : un lien n'est pas un montant", () => {
+    // Un pétrole plus vert (#0f5f72, essayé d'abord) n'était qu'à 8,9 du vert écrit.
+    expect(colorGap(t.accent, t.pos), "lien et montant écrit").toBeGreaterThanOrEqual(12);
+    expect(colorGap(t.accent, t["pos-fill"]), "courbe et aplat vert").toBeGreaterThanOrEqual(15);
+  });
+
+  it("chaque famille a une teinte qui se voit sur le papier, et sous son pictogramme quand elle est remplie", () => {
+    for (const fam of ["quotidien", "patrimoine", "situation", "documents"]) {
+      const tint = both(`fam-${fam}`)[i];
+      for (const ground of ["card", "bg"]) expect(contrast(tint, t[ground]), `${fam} sur ${ground}`).toBeGreaterThanOrEqual(3);
+      expect(contrast(ON_FILL[i], tint), `pictogramme sur ${fam}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("ni vert ni rouge parmi les familles : ces deux-là sont à l'argent", () => {
+    for (const fam of ["quotidien", "patrimoine", "situation", "documents"]) {
+      const tint = both(`fam-${fam}`)[i];
+      for (const money of ["pos-fill", "neg-fill"]) expect(colorGap(tint, t[money]), `${fam} et ${money}`).toBeGreaterThanOrEqual(15);
+    }
+  });
+});

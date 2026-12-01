@@ -56,11 +56,11 @@ function words(id: TourStepId, desktop: boolean, screens: (g: TourGroup) => stri
     case "onglet-assistant":
       return assistant;
     case "onglet-accueil":
-      return { title: t("Accueil"), text: home };
+      return { title: t("Tableau de bord"), text: home };
     case "onglet-operations":
       return { title: t("Opérations"), text: t("Toutes tes opérations, à chercher, à classer, à annoter. Tes factures sont dans le même écran.") };
     case "onglet-mois":
-      return { title: t("Mois"), text: t("Où est passé l'argent ce mois-ci : dépenses par poste, revenus, et ce qu'il reste.") };
+      return { title: t("Analyse"), text: t("Où est passé l'argent ce mois-ci : dépenses par poste, revenus, et ce qu'il reste.") };
     case "onglet-patrimoine":
       return { title: t("Patrimoine"), text: t("Ce que tu possèdes — comptes, placements, biens — et ce que tu dois encore.") };
     case "outils":

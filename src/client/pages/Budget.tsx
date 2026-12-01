@@ -51,12 +51,14 @@ const COMMITMENT_COLUMNS: Column<Commitment>[] = [
   {
     key: "seen",
     header: t("Dernier prélèvement"),
-    width: "160px",
+    width: "176px",
     hideBelow: "lg",
     sort: (c) => c.last_seen?.date ?? null,
     cell: (c) =>
       c.last_seen ? (
-        <span className="text-pos">
+        // Le vert ne dit que « retrouvé » (la coche) : la date et le montant d'un prélèvement restent à l'encre.
+        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+          <Check size={12} strokeWidth={2.6} className="shrink-0 text-pos" />
           {dateFr(c.last_seen.date)} · {money(-c.last_seen.amount)}
         </span>
       ) : (
@@ -166,8 +168,8 @@ export function Budget() {
                           <span>{COMMITMENT_TYPES[c.type] ?? c.type}</span>
                           {c.status !== "actif" && <span className={clsx(c.status.startsWith("a_") && "font-medium text-warn")}>· {COMMITMENT_STATUS[c.status] ?? c.status}</span>}
                           {c.last_seen ? (
-                            <span className="flex items-center gap-0.5 text-pos">
-                              · <Check size={11} /> {t("vu le {date} ({montant})", { date: dateFr(c.last_seen.date).slice(0, 5), montant: money(c.last_seen.amount) })}
+                            <span className="flex items-center gap-0.5">
+                              · <Check size={11} strokeWidth={2.6} className="text-pos" /> {t("vu le {date} ({montant})", { date: dateFr(c.last_seen.date).slice(0, 5), montant: money(c.last_seen.amount) })}
                             </span>
                           ) : null}
                           {c.end_date && <span>· {t("fin {date}", { date: dateFr(c.end_date) })}</span>}
@@ -210,7 +212,7 @@ export function Budget() {
               </div>
             ))}
           </Card>
-          <p className="mt-2 px-1 text-xs text-muted">{t("Moyenne des 3 derniers mois complets, même définition que l'écran Mois. « Vu le » : dernier prélèvement retrouvé grâce au motif de libellé de l'engagement.")}</p>
+          <p className="mt-2 px-1 text-xs text-muted">{t("Moyenne des 3 derniers mois complets, même définition que l'écran Analyse. « Vu le » : dernier prélèvement retrouvé grâce au motif de libellé de l'engagement.")}</p>
         </>
       )}
       {editing && <CommitmentSheet c={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}

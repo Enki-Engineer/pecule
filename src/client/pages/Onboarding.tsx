@@ -15,12 +15,12 @@ import { arrived, passage } from "../passage.ts";
 import { TOUR_LINK } from "../tour.ts";
 import { NAV } from "../nav.ts";
 import { region } from "../region.ts";
-import { useAppearance, useTheme } from "../theme.ts";
+import { useAppearance, useDensity, useTheme } from "../theme.ts";
 import { useMedia } from "../useMedia.ts";
 import { AiSettings } from "../components/AiSettings.tsx";
 import { BankGuide } from "../components/BankGuide.tsx";
 import { CurrencySelect, currencyName } from "../components/CurrencySelect.tsx";
-import { AccentChoice, SeasonChoice, ThemeChoice } from "../components/LookChoice.tsx";
+import { AccentChoice, DensityChoice, SeasonChoice, ThemeChoice } from "../components/LookChoice.tsx";
 import { countryName, timeZones } from "../components/HouseholdSettings.tsx";
 import { BankBadge, Spinner } from "../components/ui.tsx";
 import { ArtAccounts, ArtHousehold, ArtLandmarks, ArtLook, ArtPapers, ArtReady, ArtWelcome, type Spot } from "../components/WelcomeArt.tsx";
@@ -221,6 +221,10 @@ export function Onboarding() {
     go(next);
   }
 
+  /* ---------- À ton goût ---------- */
+  // La densité choisie se voit sur la maquette de l'étape : ses lignes se resserrent.
+  const [density] = useDensity();
+
   /* ---------- Repères ---------- */
   const [spotPick, setSpot] = useState<Spot>("menu");
   const spots: Spot[] = desktop ? ["menu", "recherche", "aide", "assistant"] : ["onglets", "tout", "outils", "assistant"];
@@ -277,7 +281,7 @@ export function Onboarding() {
   const art: Record<WelcomeStep, ReactNode> = {
     bienvenue: <ArtWelcome opened={(location.state as { arrivee?: boolean } | null)?.arrivee === true} />,
     foyer: draft ? <ArtHousehold modulesOff={draft.modulesOff} currency={draft.currency} /> : null,
-    allure: <ArtLook desktop={desktop} />,
+    allure: <ArtLook desktop={desktop} dense={density === "compacte"} />,
     reperes: <ArtLandmarks desktop={desktop} spot={spot} />,
     comptes: <ArtAccounts bank={myBank} keyed={keyed} linked={linked} />,
     banque: <ArtAccounts bank={myBank} keyed={keyed} linked={linked} />,
@@ -287,7 +291,7 @@ export function Onboarding() {
   const body: Record<WelcomeStep, ReactNode> = {
     bienvenue: <StepWelcome name={user.name} host={host} admin={admin} onNext={() => forward()} />,
     foyer: <StepHousehold draft={draft} onChange={setDraft} guess={guess} locked={count !== null && count > 0} busy={busy} back={back} onNext={() => void saveHousehold()} />,
-    allure: <StepLook back={back} onNext={() => forward()} />,
+    allure: <StepLook desktop={desktop} back={back} onNext={() => forward()} />,
     reperes: <StepLandmarks desktop={desktop} spot={spot} onSpot={setSpot} auto={!reduce} back={back} onNext={() => forward()} />,
     comptes: (
       <StepAccounts
@@ -584,11 +588,11 @@ function StepHousehold({ draft, onChange, guess, locked, busy, back, onNext }: {
 /* ---------- 3. À ton goût ---------- */
 
 /**
- * L'allure de Pécule sur cet appareil : clair ou sombre, la couleur, les thèmes de l'année. Ce qu'on choisit
+ * L'allure de Pécule sur cet appareil : clair ou sombre, la couleur, la densité (ordinateur), les thèmes de l'année. Ce qu'on choisit
  * s'applique aussitôt — à la présentation elle-même et à la maquette de l'appli montrée à côté — et se retrouve tel
  * quel dans Réglages → Apparence (mêmes commandes : components/LookChoice.tsx).
  */
-function StepLook({ back, onNext }: { back?: () => void; onNext: () => void }) {
+function StepLook({ desktop, back, onNext }: { desktop: boolean; back?: () => void; onNext: () => void }) {
   const { seasons } = useAppearance();
   const current = seasonAt(new Date(), seasons, [], region().country);
   return (
@@ -603,6 +607,14 @@ function StepLook({ back, onNext }: { back?: () => void; onNext: () => void }) {
         <h2 className={sectionTitle}>{t("Couleur")}</h2>
         <AccentChoice />
       </section>
+      {/* La densité ne vaut que sur ordinateur : le téléphone n'a pas ce réglage. */}
+      {desktop && (
+        <section className="mt-5">
+          <h2 className={sectionTitle}>{t("Densité")}</h2>
+          <DensityChoice />
+          <p className="mt-2 px-1 text-[13px] leading-snug text-muted">{t("« Compacte » resserre les marges et les lignes : plus d'opérations par écran, sans réduire le texte.")}</p>
+        </section>
+      )}
       <section className="mt-5">
         <h2 className={sectionTitle}>{t("Thèmes de l'année")}</h2>
         <SeasonChoice />
@@ -630,7 +642,7 @@ function StepLandmarks({ desktop, spot, onSpot, auto, back, onNext }: { desktop:
         { id: "assistant", icon: Sparkles, title: t("L'assistant"), text: t("Pose-lui une question sur tes chiffres ou sur l'appli. Il n'écrit rien sans ta confirmation.") },
       ]
     : [
-        { id: "onglets", icon: PanelBottom, title: t("Les onglets"), text: t("En bas, les écrans de tous les jours : {onglets}.", { onglets: list([t("Accueil"), t("Opérations"), t("Mois"), t("Patrimoine")]) }) },
+        { id: "onglets", icon: PanelBottom, title: t("Les onglets"), text: t("En bas, les écrans de tous les jours : {onglets}.", { onglets: list([t("Tableau de bord"), t("Opérations"), t("Analyse"), t("Patrimoine")]) }) },
         { id: "tout", icon: LayoutGrid, title: t("Tout Pécule"), text: t("Le bouton en haut à gauche ouvre tous les autres écrans.") },
         { id: "outils", icon: Search, title: t("La loupe et le « ? »"), text: t("En haut à droite : chercher partout, et ouvrir l'aide de l'écran affiché.") },
         { id: "assistant", icon: Sparkles, title: t("L'assistant"), text: t("Le bouton au centre, en bas. Il n'écrit rien sans ta confirmation.") },
@@ -803,7 +815,7 @@ function StepAccounts({
         ? t("Relevés de compte en PDF, bulletins de paie, avis d'impôt : Pécule les lit et te propose ce qu'il y trouve, des années en arrière.")
         : t("Relevés de compte en PDF, bulletins de paie, avis d'impôt : Pécule les lit avec une IA, que tu branches à l'étape suivante."),
     },
-    { id: "plus-tard", icon: Clock, title: t("Plus tard"), text: t("Fais d'abord le tour : la carte « Bien démarrer » de l'accueil t'y ramènera.") },
+    { id: "plus-tard", icon: Clock, title: t("Plus tard"), text: t("Fais d'abord le tour : la carte « Bien démarrer » du tableau de bord t'y ramènera.") },
   ];
   const options = all.filter((o) => sources.includes(o.id));
   // Un fichier ou des papiers à déposer : la présentation se termine, et sa dernière étape y mène.
@@ -997,7 +1009,7 @@ function StepReady({
               ? t("Ton Pécule est réglé. Il ne reste qu'à déposer l'export de ta banque : ses opérations arrivent aussitôt.")
               : papers
                 ? t("Ton Pécule est réglé. Il ne reste qu'à déposer tes papiers dans le coffre : Pécule les lit un à un, et te propose ce qu'il y trouve avant de rien écrire.")
-                : t("Ton Pécule est réglé. Il ne lui manque que tes comptes : la carte « Bien démarrer » de l'accueil t'y ramènera.")}
+                : t("Ton Pécule est réglé. Il ne lui manque que tes comptes : la carte « Bien démarrer » du tableau de bord t'y ramènera.")}
       </p>
       <section className="mt-6">
         <h2 className={sectionTitle}>{t("Et ensuite ?")}</h2>

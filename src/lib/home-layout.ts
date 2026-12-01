@@ -33,7 +33,7 @@ export const HOME_TEMPLATES = [
   {
     id: "essentiel",
     label: tk("Essentiel"),
-    hint: tk("Le moins possible à lire : ce qui est disponible, les comptes en bref, ce qui est dépensé et ce qui demande ton attention. C'est l'accueil de départ."),
+    hint: tk("Le moins possible à lire : ce qui est disponible, les comptes en bref, ce qui est dépensé et ce qui demande ton attention. C'est le tableau de bord de départ."),
     cards: ["disponible", "apercu", "depense", "aclasser"],
   },
   {

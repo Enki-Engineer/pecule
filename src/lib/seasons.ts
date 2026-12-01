@@ -205,10 +205,12 @@ export function decorDue(season: Season, last: { season: string; at: number } | 
 }
 
 /**
- * Couleurs proposées (mémorisées sur l'appareil). L'encre est celle d'origine depuis la direction « papier » ;
- * l'indigo des versions précédentes reste proposé (son ancien nom mémorisé, « indigo », vaut « pas de choix »).
+ * Couleurs proposées (mémorisées sur l'appareil). Le pétrole — le bleu du coffre — est celle d'origine depuis la
+ * version 1.77.0 ; l'encre, qui l'était avant, reste proposée, et qui l'avait choisie la garde. L'indigo des
+ * premières versions aussi (son ancien nom mémorisé, « indigo », vaut « pas de choix »).
  */
 export const ACCENTS = [
+  localized({ id: "petrole", label: tk("Pétrole"), light: "#125680", dark: "#74bbec" }, "label"),
   localized({ id: "encre", label: tk("Encre"), light: "#141413", dark: "#f0efe9" }, "label"),
   localized({ id: "vert", label: tk("Vert"), light: "#04761a", dark: "#3ecf5a" }, "label"),
   localized({ id: "violet", label: tk("Indigo"), light: "#5a50f0", dark: "#8f88ff" }, "label"),
@@ -217,7 +219,7 @@ export const ACCENTS = [
   localized({ id: "corail", label: tk("Corail"), light: "#b83e33", dark: "#e5675a" }, "label"),
   localized({ id: "ardoise", label: tk("Ardoise"), light: "#3d4a5c", dark: "#7a879a" }, "label"),
 ] as const;
-export const DEFAULT_ACCENT = "encre";
+export const DEFAULT_ACCENT = "petrole";
 /** Couleur mémorisée, ramenée à une couleur proposée (une valeur inconnue ou d'une ancienne version : celle d'origine). */
 export const asAccent = (v: string | null): Accent => ACCENTS.find((a) => a.id === v)?.id ?? DEFAULT_ACCENT;
 export type Accent = (typeof ACCENTS)[number]["id"];

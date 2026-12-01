@@ -27,11 +27,11 @@ import { t, tn } from "../../lib/i18n.ts";
 
 type Meta = { title: string; parent?: string };
 const ROUTES: [RegExp, Meta][] = [
-  [/^\/$/, { title: t("Accueil") }],
+  [/^\/$/, { title: t("Tableau de bord") }],
   [/^\/operations/, { title: t("Opérations") }],
   [/^\/tri/, { title: t("À classer"), parent: "/operations" }],
   [/^\/factures/, { title: t("Factures") }],
-  [/^\/mois/, { title: t("Mois") }],
+  [/^\/mois/, { title: t("Analyse") }],
   [/^\/comparer/, { title: t("Comparer"), parent: "/mois" }],
   [/^\/assistant/, { title: t("Assistant") }],
   [/^\/patrimoine\/crypto/, { title: t("Crypto"), parent: "/patrimoine" }],
@@ -259,9 +259,10 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
       </p>
     </div>
   );
-  const row = (to: string, label: string, Icon: typeof Settings, n?: number, danger?: boolean) => (
-    <Link key={to} to={to} onClick={go} className={cn("press flex h-12 items-center gap-3 px-4", pathname === to && "text-accent")}>
-      <span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-accent">
+  // Une entrée d'une famille porte sa teinte (`fam`, comme dans le menu de l'ordinateur) ; les autres, la couleur de l'appli.
+  const row = (to: string, label: string, Icon: typeof Settings, n?: number, danger?: boolean, fam = false) => (
+    <Link key={to} to={to} onClick={go} className={cn("press flex h-12 items-center gap-3 px-4", pathname === to && (fam ? "font-semibold" : "text-accent"))}>
+      <span className={fam ? "fam-ico fam-ico-lg" : "grid size-8 place-items-center rounded-lg bg-accent-soft text-accent"} data-on={fam ? pathname === to : undefined}>
         <Icon size={17} />
       </span>
       <span className="flex-1 text-[16px]">{label}</span>
@@ -275,17 +276,17 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
         {/* Foyer / Moi : seulement s'il y a un choix à faire (des comptes à soi, et d'autres). */}
         {me.data?.user?.scopeChoice !== false && scopeSwitch}
         {nav.map((g, i) => (
-          <section key={i}>
+          <section key={i} data-fam={g.id}>
             {g.title && <h3 className="mb-1.5 px-1 text-[12.5px] font-medium text-muted">{g.title}</h3>}
             <div className="card divide-y divide-line overflow-hidden">
-              {g.items.map((t) => row(t.to, t.to === "/" ? "Accueil" : t.label, t.icon, t.count ? counts.data?.[t.count] : undefined, t.count === "tasksOverdue" || t.count === "lowBalance"))}
+              {g.items.map((t) => row(t.to, t.label, t.icon, t.count ? counts.data?.[t.count] : undefined, t.count === "tasksOverdue" || t.count === "lowBalance", true))}
             </div>
           </section>
         ))}
         <button type="button" onClick={toggleDiscreet} aria-pressed={discreet} className="press card flex w-full items-center gap-3 px-4 py-3 text-left">
           {discreet ? <EyeOff size={19} className="shrink-0 text-muted" /> : <Eye size={19} className="shrink-0 text-muted" />}
           <span className="flex-1 text-[15px] font-medium">{discreet ? t("Afficher les montants") : t("Masquer les montants")}</span>
-          <span className={cn("rounded-full px-2 py-0.5 text-[12px] font-semibold", discreet ? "bg-ink text-card" : "bg-line/70 text-muted")}>{discreet ? t("Masqués") : t("Visibles")}</span>
+          <span className={cn("rounded-full px-2 py-0.5 text-[12px] font-semibold", discreet ? "bg-accent text-white" : "bg-line/70 text-muted")}>{discreet ? t("Masqués") : t("Visibles")}</span>
         </button>
         <div className="card divide-y divide-line overflow-hidden">
           {row("/assistant", t("Assistant"), Sparkles)}

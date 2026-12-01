@@ -43,7 +43,7 @@ export const premiersPas: ManualTheme = {
             tk("Une fois vue, elle ne revient plus d'elle-même, sur aucun de tes appareils. Pour la revoir : cherche [[Présentation de Pécule]] dans la recherche, ou ouvre le lien ci-dessous."),
           ],
         },
-        tk("Son étape [[À ton goût]] te fait choisir l'allure de l'appli sur l'appareil que tu utilises : [[Auto]], [[Clair]] ou [[Sombre]], la [[Couleur]] et les [[Thèmes de l'année]]. Le choix s'applique aussitôt, à la présentation elle-même, et ce sont les réglages de [[Réglages]] → [[Apparence]] : tu les y retrouves. Voir [Clair, sombre, couleur et densité](/manuel/apparence)."),
+        tk("Son étape [[À ton goût]] te fait choisir l'allure de l'appli sur l'appareil que tu utilises : [[Auto]], [[Clair]] ou [[Sombre]], la [[Couleur]], la [[Densité]] sur ordinateur et les [[Thèmes de l'année]]. Le choix s'applique aussitôt, à la présentation elle-même, et ce sont les réglages de [[Réglages]] → [[Apparence]] : tu les y retrouves. Voir [Clair, sombre, couleur et densité](/manuel/apparence)."),
         tk("Son étape [[Tes comptes]] demande d'où viendront tes opérations : le guide [Relier une banque](/manuel/relier-une-banque), un fichier de ta banque à importer, ou [[Déposer mes papiers]] — relevés de compte en PDF, bulletins de paie, avis d'impôt. Tu peux aussi y revenir plus tard."),
         tk("Les papiers se lisent avec une IA. Si le foyer n'en a pas, l'étape [[Brancher une IA]] dit d'abord ce qu'elle ouvre, ce qu'elle coûte et ce qui part chez le fournisseur, puis montre le même réglage que [[Réglages]] → [[Comptes et connexions]] ; [[Plus tard]] passe à la suite. Voir [Brancher un fournisseur d'IA](/manuel/brancher-ia)."),
         tk("Quand le foyer a une IA branchée, [[Une question ?]], en haut de chaque étape, ouvre l'assistant par-dessus la présentation : il sait de quelle étape tu parles. Referme-le, tu es toujours au même endroit."),
@@ -61,7 +61,7 @@ export const premiersPas: ManualTheme = {
         tk("La visite guidée fait le tour de Pécule sans quitter l'appli : un voile se pose sur l'écran, chaque endroit s'éclaire à son tour et une bulle dit en deux phrases à quoi il sert. Sur ordinateur, elle parcourt le menu — chaque famille ouvre son écran derrière la bulle — puis les outils de la barre du haut ; sur téléphone, les onglets, puis les boutons du haut."),
         {
           list: [
-            tk("Pour la lancer : [[Visite guidée]], en bas du menu, sous [[Assistant]] ; sur téléphone, dans [[Tout Pécule]]. La recherche la trouve aussi."),
+            tk("Pour la lancer : [[Visite guidée]], en bas du menu ; sur téléphone, dans [[Tout Pécule]]. La recherche la trouve aussi."),
             tk("[[Suivant]] et [[Précédent]] font avancer et reculer, comme les flèches → et ← du clavier ; toucher l'endroit éclairé passe aussi à la suite."),
             tk("[[Quitter la visite]], ou la touche Échap, l'arrête à tout moment : tu reviens à l'écran d'où tu es parti."),
           ],
@@ -76,8 +76,8 @@ export const premiersPas: ManualTheme = {
       title: tk("Se repérer sur ordinateur"),
       summary: tk("Le menu, la barre du haut, les fiches et le clic droit."),
       body: [
-        tk("À gauche, le menu range les écrans par groupes : [[Au quotidien]], [[Patrimoine]], [[Situation]], [[Documents]]. En bas du menu : [[Assistant]], [[Visite guidée]] (le tour de l'appli, une bulle après l'autre), [[Manuel]], [[Réglages]], puis [[Replier]], qui ne garde que les icônes."),
-        tk("Sur un écran peu haut, le bas du menu se resserre pour laisser la place aux écrans : [[Visite guidée]], [[Manuel]], [[Réglages]] et [[Replier]] deviennent une rangée d'icônes (leur nom s'affiche au survol), et les groupes d'écrans défilent au-dessus."),
+        tk("À gauche, le menu range les écrans par groupes, chacun avec sa teinte : [[Au quotidien]], [[Patrimoine]], [[Situation]], [[Documents]]. En bas du menu : [[Visite guidée]] (le tour de l'appli, une bulle après l'autre), [[Manuel]] et [[Réglages]]. L'assistant est dans la barre du haut ; tout à gauche de cette barre, un bouton replie le menu pour n'en garder que les icônes."),
+        tk("Sur un écran peu haut, le bas du menu se resserre pour laisser la place aux écrans : [[Manuel]] et [[Réglages]] gardent leur ligne, [[Visite guidée]] devient un bouton au bout de la ligne du manuel (son nom s'affiche au survol), et les groupes d'écrans défilent au-dessus."),
         tk("Un nombre à droite d'une ligne du menu compte ce qui t'attend (opérations à classer, comptes signalés, factures à rapprocher, tâches en retard). Clique sur le nombre : l'écran s'ouvre déjà filtré."),
         tk("La barre du haut porte, de gauche à droite : le chemin de l'écran ouvert, la période (sur [[Analyse]] et [[Opérations]]), le choix [[Foyer]] ou [[Moi]], la recherche, l'œil qui masque les montants, le « ? » qui ouvre la page du manuel de l'écran affiché, la synchronisation des banques et l'assistant."),
         {
@@ -98,7 +98,7 @@ export const premiersPas: ManualTheme = {
       title: tk("Se repérer sur téléphone"),
       summary: tk("Les onglets du bas, le menu « Tout Pécule » et les gestes."),
       body: [
-        tk("En bas de l'écran : [[Accueil]], [[Opérations]], le bouton de l'assistant au centre, [[Mois]] et [[Patrimoine]]. Les factures sont dans [[Opérations]] : une bascule [[Opérations]] | [[Factures]] se trouve en haut des deux écrans."),
+        tk("En bas de l'écran : [[Tableau de bord]], [[Opérations]], le bouton de l'assistant au centre, [[Analyse]] et [[Patrimoine]]. Les factures sont dans [[Opérations]] : une bascule [[Opérations]] | [[Factures]] se trouve en haut des deux écrans."),
         tk("Tous les autres écrans sont dans le menu [[Tout Pécule]], le bouton en haut à gauche des écrans principaux. On y trouve aussi le choix [[Foyer]] ou [[Moi]], [[Masquer les montants]], [[Assistant]], [[Visite guidée]], [[Manuel]] et [[Réglages]]."),
         {
           list: [
@@ -110,7 +110,7 @@ export const premiersPas: ManualTheme = {
         },
         { tip: tk("Installée sur l'écran d'accueil, Pécule s'ouvre comme une appli et peut envoyer des notifications : voir [Installer Pécule sur son téléphone](/manuel/installer-telephone).") },
       ],
-      links: [{ to: "/", label: ["Accueil"] }],
+      links: [{ to: "/", label: ["Tableau de bord"] }],
       words: tk("iphone android mobile smartphone onglets gestes balayer swipe menu navigation"),
     },
     {
@@ -161,7 +161,7 @@ export const premiersPas: ManualTheme = {
           list: [
             tk("Sur ordinateur : dans la barre du haut, les flèches passent à la période précédente ou suivante, la liste en choisit une, et [[Mois##pas]] | [[Année]] change de pas. [[Aujourd'hui]] revient à la période en cours."),
             tk("Sur [[Opérations]], la liste propose aussi [[Toutes les dates]]."),
-            tk("Sur téléphone : les flèches autour du nom de la période, en haut de l'écran [[Mois]]."),
+            tk("Sur téléphone : les flèches autour du nom de la période, en haut de l'écran [[Analyse]]."),
           ],
         },
         tk("Raccourcis : ⌥← et ⌥→. On ne peut pas choisir une période à venir."),
@@ -210,8 +210,8 @@ export const premiersPas: ManualTheme = {
         tk("Pécule relit les banques de lui-même, plusieurs fois par jour. Pour le demander tout de suite :"),
         {
           list: [
-            tk("sur ordinateur, le bouton aux deux flèches de la barre du haut, ou [[Synchroniser]] sur le tableau de bord ;"),
-            tk("sur téléphone, le bouton rond de l'accueil, ou tire l'écran vers le bas."),
+            tk("sur ordinateur, [[Synchroniser]] sur le tableau de bord, ou le bouton aux deux flèches de la barre du haut sur les autres écrans ;"),
+            tk("sur téléphone, le bouton rond du tableau de bord, ou tire l'écran vers le bas."),
           ],
         },
         tk("Un message donne le nombre de nouvelles opérations. Celles que Pécule reconnaît sont classées aussitôt ; les autres attendent dans les opérations à classer."),

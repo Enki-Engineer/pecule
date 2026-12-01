@@ -264,7 +264,7 @@ function MobileHome() {
           </div>
           {!editing && (
             <button type="button" onClick={() => setDraft(layout)} className="press mx-auto flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-medium text-muted">
-              <SlidersHorizontal size={14} /> {t("Personnaliser l'accueil")}
+              <SlidersHorizontal size={14} /> {t("Modifier le tableau de bord")}
             </button>
           )}
           {draft && drawer === "modeles" && (
@@ -280,7 +280,7 @@ function MobileHome() {
           )}
           {draft && drawer === "ajout" && (
             <AddDrawer
-              title={t("Ajouter à l'accueil")}
+              title={t("Ajouter au tableau de bord")}
               cards={draft.order.filter((id) => draft.hidden.includes(id)).map((id) => ({ id, label: labelOf(id) }))}
               onAddCard={(id) => change((l) => showCard(l, id))}
               onClose={() => setDrawer(null)}

@@ -220,10 +220,10 @@ export function Layout() {
         panelOpen && (rail ? "xl:grid-cols-[60px_minmax(0,1fr)_400px]" : "xl:grid-cols-[228px_minmax(0,1fr)_400px]"),
       )}
     >
-      <Sidebar rail={rail} onRail={() => setRail(!rail)} xl={xl} panelOpen={panelOpen} onAssistant={() => togglePanel()} />
+      <Sidebar rail={rail} />
 
       <div className="min-w-0">
-        <TopBar onAssistant={() => (xl ? togglePanel() : navigate("/assistant"))} panelOpen={panelOpen} />
+        <TopBar onAssistant={() => (xl ? togglePanel() : navigate("/assistant"))} panelOpen={panelOpen} rail={rail} onRail={() => setRail(!rail)} />
         <main
           // Même zone pour tous les écrans : le titre ne change jamais de place. Un écran qui se lit mieux
           // en colonne (conversation, réglages) limite lui-même la largeur de son contenu.
@@ -301,15 +301,20 @@ export function Layout() {
 
 const navItem = (active: boolean, rail: boolean) =>
   cn(
-    "group relative flex h-9 items-center gap-2.5 rounded-xl text-[14px] font-medium transition-colors",
-    rail ? "justify-center px-0" : "px-2.5",
-    active ? "bg-card font-semibold text-ink shadow-[0_1px_1px_rgb(20_20_19/0.04),0_6px_16px_-10px_rgb(20_20_19/0.18)] [&>svg]:text-accent" : "text-muted hover:bg-card/70 hover:text-ink",
+    "group relative flex h-9 items-center gap-2 rounded-xl text-[14px] font-medium transition-colors",
+    rail ? "justify-center px-0" : "px-1.5",
+    active ? "bg-card font-semibold text-ink shadow-[0_1px_1px_rgb(20_20_19/0.04),0_6px_16px_-10px_rgb(20_20_19/0.18)]" : "text-ink/75 hover:bg-card/70 hover:text-ink",
   );
 
-/** Lignes du pied du menu en toutes lettres : assistant, visite guidée, manuel, réglages, replier. */
-const FOOT_ROWS = 5;
+/** Lignes du pied du menu en toutes lettres : visite guidée, manuel, réglages. */
+const FOOT_ROWS = 3;
 
-function Sidebar({ rail, onRail, xl, panelOpen, onAssistant }: { rail: boolean; onRail: () => void; xl: boolean; panelOpen: boolean; onAssistant: () => void }) {
+/**
+ * Menu latéral. Chaque famille a sa teinte (`data-fam`, src/styles/index.css) : le pictogramme d'une entrée la porte,
+ * celui de l'écran où l'on est se remplit. Le pied n'a que ce qui ne s'ouvre pas ailleurs — le manuel, les réglages,
+ * la visite guidée — toujours en toutes lettres : l'assistant et « Replier » sont dans la barre du haut.
+ */
+function Sidebar({ rail }: { rail: boolean }) {
   const me = useMe();
   const nav = useNav();
   // Sortie de la présentation de bienvenue : son coffre vient se ranger ici (même nom de transition, le temps du passage).
@@ -326,10 +331,11 @@ function Sidebar({ rail, onRail, xl, panelOpen, onAssistant }: { rail: boolean; 
     };
   }, [landing]);
   const counts = useQuery({ queryKey: ["nav-counts"], queryFn: () => api<Counts>("/nav-counts"), refetchInterval: 120_000, staleTime: 60_000 });
-  // Écran court (un portable de 13 pouces) : les familles et le pied en toutes lettres ne tiennent pas ensemble. Le
-  // pied se resserre alors — l'assistant garde sa ligne, les quatre autres entrées deviennent une rangée d'icônes —
-  // avant que les familles n'aient à défiler. La mesure compare le contenu des familles à la place qu'elles auraient
-  // avec le pied en toutes lettres : elle ne dépend pas de la forme affichée, donc pas d'aller-retour entre les deux.
+  // Écran court (un portable de 13 pouces) : les familles et les trois lignes du pied ne tiennent pas ensemble. Le
+  // pied se resserre alors — le manuel et les réglages gardent leur ligne et leur nom, la visite guidée devient un
+  // bouton au bout de la ligne du manuel — avant que les familles n'aient à défiler. La mesure compare le contenu
+  // des familles à la place qu'elles auraient avec le pied entier : elle ne dépend pas de la forme affichée, donc
+  // pas d'aller-retour entre les deux.
   const asideRef = useRef<HTMLElement>(null);
   const familiesRef = useRef<HTMLDivElement>(null);
   const footRef = useRef<HTMLDivElement>(null);
@@ -390,15 +396,21 @@ function Sidebar({ rail, onRail, xl, panelOpen, onAssistant }: { rail: boolean; 
       <div ref={familiesRef} className="fade-bottom -mx-3 min-h-0 flex-1 overflow-y-auto px-3 pb-3">
        <div>
       {nav.map((g) => (
-        <div key={g.id} data-tour={g.id} className="mb-2 last:mb-0">
-          {g.title && !rail && <div className="px-2.5 pb-1 pt-3 text-[12px] font-medium text-muted">{g.title}</div>}
+        <div key={g.id} data-tour={g.id} data-fam={g.id} className="mb-1.5 last:mb-0">
+          {g.title && !rail && <div className="px-2.5 pb-1 pt-2.5 text-[12px] font-medium text-muted">{g.title}</div>}
           {g.title && rail && <div className="mx-3 my-2 border-t border-line" />}
           {g.items.map((it) => (
             <div key={it.to} className="relative">
               <NavLink to={it.to} end={it.end} viewTransition title={rail ? it.label : undefined} className={({ isActive }) => cn(navItem(isActive, rail), !rail && it.count && counts.data?.[it.count] ? "pr-10" : null)}>
-                <it.icon size={16} strokeWidth={2} className="shrink-0" />
-                {!rail && <span className="truncate">{it.label}</span>}
-                {dot(it.count)}
+                {({ isActive }) => (
+                  <>
+                    <span className="fam-ico" data-on={isActive}>
+                      <it.icon size={15} strokeWidth={2} />
+                    </span>
+                    {!rail && <span className="truncate">{it.label}</span>}
+                    {dot(it.count)}
+                  </>
+                )}
               </NavLink>
               {badge(it.count)}
             </div>
@@ -408,60 +420,41 @@ function Sidebar({ rail, onRail, xl, panelOpen, onAssistant }: { rail: boolean; 
        </div>
       </div>
       <div ref={footRef} data-tour="pied" className="flex shrink-0 flex-col gap-0.5 pt-1">
-        {xl ? (
-          <button type="button" data-pied-ligne onClick={onAssistant} title={rail ? "Assistant (⌘J)" : undefined} className={cn(navItem(panelOpen, rail), "w-full text-accent")}>
-            <Sparkles size={16} className="shrink-0" />
-            {!rail && <span className="flex-1 text-left">{t("Assistant")}</span>}
-            {!rail && <kbd className="rounded border border-line px-1 text-[10px] text-muted">⌘J</kbd>}
+        {/* Visite guidée : le tour de l'appli, bulle après bulle (components/Tour.tsx). Sur un écran court, elle
+            passe au bout de la ligne du manuel. */}
+        {!compact && (
+          <button type="button" onClick={(e) => startTour(e.currentTarget)} title={rail ? t("Visite guidée") : undefined} className={cn(navItem(false, rail), "w-full")}>
+            <span className="fam-ico">
+              <Compass size={16} />
+            </span>
+            {!rail && <span className="flex-1 text-left">{t("Visite guidée")}</span>}
           </button>
-        ) : (
-          <NavLink to="/assistant" data-pied-ligne viewTransition className={({ isActive }) => cn(navItem(isActive, rail), "text-accent")}>
-            <Sparkles size={16} className="shrink-0" /> {!rail && "Assistant"}
-          </NavLink>
         )}
-        {compact ? (
-          // Pied resserré : les mêmes entrées, en une rangée d'icônes (leur nom est dans la bulle et dans le nom accessible).
-          <div className="flex gap-0.5">
-            <button type="button" onClick={(e) => startTour(e.currentTarget)} title={t("Visite guidée")} aria-label={t("Visite guidée")} className={cn(navItem(false, true), "flex-1")}>
-              <Compass size={16} className="shrink-0" />
+        <div className="relative">
+          <NavLink to="/manuel" data-pied-ligne viewTransition title={rail ? t("Manuel") : undefined} className={({ isActive }) => cn(navItem(isActive, rail), compact && "pr-10")}>
+            <span className="fam-ico">
+              <BookOpen size={16} />
+            </span>
+            {!rail && <span>{t("Manuel")}</span>}
+          </NavLink>
+          {compact && (
+            <button type="button" onClick={(e) => startTour(e.currentTarget)} title={t("Visite guidée")} aria-label={t("Visite guidée")} className="absolute right-1 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-card hover:text-ink">
+              <Compass size={16} />
             </button>
-            <NavLink to="/manuel" viewTransition title={t("Manuel")} aria-label={t("Manuel")} className={({ isActive }) => cn(navItem(isActive, true), "flex-1")}>
-              <BookOpen size={16} className="shrink-0" />
-            </NavLink>
-            <NavLink to="/reglages" viewTransition title={t("Réglages")} aria-label={t("Réglages")} className={({ isActive }) => cn(navItem(isActive, true), "flex-1")}>
-              <Settings size={16} className="shrink-0" />
-              {dot("alerts", true)}
-            </NavLink>
-            <button type="button" onClick={onRail} title={t("Replier le menu (⌘\\)")} aria-label={t("Replier")} className={cn(navItem(false, true), "flex-1")}>
-              <PanelLeftClose size={16} />
-            </button>
-          </div>
-        ) : (
-          <>
-        {/* Visite guidée : le tour de l'appli, bulle après bulle (components/Tour.tsx). */}
-        <button type="button" onClick={(e) => startTour(e.currentTarget)} title={rail ? t("Visite guidée") : undefined} className={cn(navItem(false, rail), "w-full")}>
-          <Compass size={16} className="shrink-0" />
-          {!rail && <span className="flex-1 text-left">{t("Visite guidée")}</span>}
-        </button>
-        <NavLink to="/manuel" viewTransition title={rail ? t("Manuel") : undefined} className={({ isActive }) => navItem(isActive, rail)}>
-          <BookOpen size={16} className="shrink-0" />
-          {!rail && <span>{t("Manuel")}</span>}
-        </NavLink>
+          )}
+        </div>
         <div className="relative">
           <NavLink to="/reglages" viewTransition title={rail ? t("Réglages") : undefined} className={({ isActive }) => navItem(isActive, rail)}>
-            <Settings size={16} className="shrink-0" />
+            <span className="fam-ico">
+              <Settings size={16} />
+            </span>
             {!rail && <span>{t("Réglages")}</span>}
+            {/* Qui est connecté : au bout de la ligne, quand aucune alerte n'y prend place. */}
+            {!rail && me.data?.user && !counts.data?.alerts && <span className="ml-auto truncate pl-2 pr-1 text-[11px] font-normal text-muted">{me.data.user.name}</span>}
             {dot("alerts")}
           </NavLink>
           {badge("alerts")}
         </div>
-        <button type="button" onClick={onRail} title={rail ? t("Déplier le menu (⌘\\)") : t("Replier le menu (⌘\\)")} className={cn(navItem(false, rail), "w-full")}>
-          {rail ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-          {!rail && <span className="flex-1 text-left">{t("Replier")}</span>}
-          {!rail && me.data?.user && <span className="text-[11px] text-muted">{me.data.user.name}</span>}
-        </button>
-          </>
-        )}
       </div>
     </aside>
   );
@@ -469,7 +462,7 @@ function Sidebar({ rail, onRail, xl, panelOpen, onAssistant }: { rail: boolean; 
 
 /* ---------- Barre supérieure (ordinateur) ---------- */
 
-function TopBar({ onAssistant, panelOpen }: { onAssistant: () => void; panelOpen: boolean }) {
+function TopBar({ onAssistant, panelOpen, rail, onRail }: { onAssistant: () => void; panelOpen: boolean; rail: boolean; onRail: () => void }) {
   const { pathname } = useLocation();
   const current = useCurrentCrumb();
   const crumbs = CRUMBS.find(([re]) => re.test(pathname))?.[1] ?? [];
@@ -505,7 +498,11 @@ function TopBar({ onAssistant, panelOpen }: { onAssistant: () => void; panelOpen
   const canGoBack = ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0;
   return (
     <header className={cn("sticky top-0 z-30 hidden h-[52px] items-center bg-bg/80 backdrop-blur-md md:flex", panelOpen ? "gap-2 px-4 2xl:gap-3 2xl:px-6" : "gap-2 px-4 xl:gap-3 xl:px-6")}>
-      <button type="button" onClick={() => navigate(-1)} disabled={!canGoBack} aria-label={t("Retour")} title={t("Retour")} className="-ml-2 hidden size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-bg hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent lg:grid">
+      {/* Replier ou déplier le menu : à gauche de la barre, du côté du menu, comme dans une fenêtre de l'ordinateur. */}
+      <button type="button" onClick={onRail} aria-label={rail ? t("Déplier") : t("Replier")} aria-pressed={rail} title={rail ? t("Déplier le menu (⌘\\)") : t("Replier le menu (⌘\\)")} className="-ml-2 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-card hover:text-ink">
+        {rail ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+      </button>
+      <button type="button" onClick={() => navigate(-1)} disabled={!canGoBack} aria-label={t("Retour")} title={t("Retour")} className="hidden size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-bg hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent lg:grid">
         <ArrowLeft size={17} />
       </button>
       {/* Fil d'Ariane : il cède sa place aux réglages de période quand la barre est étroite (le menu dit déjà où l'on est). */}
@@ -588,21 +585,24 @@ function TopBar({ onAssistant, panelOpen }: { onAssistant: () => void; panelOpen
         aria-pressed={discreet}
         title={discreet ? t("Afficher les montants (M)") : t("Masquer les montants (M)")}
         aria-label={discreet ? t("Afficher les montants") : t("Masquer les montants")}
-        className={cn("grid size-8 shrink-0 place-items-center rounded-full", discreet ? "bg-ink text-card" : "text-muted hover:bg-card hover:text-ink")}
+        className={cn("grid size-8 shrink-0 place-items-center rounded-full", discreet ? "bg-accent text-white" : "text-muted hover:bg-card hover:text-ink")}
       >
         {discreet ? <EyeOff size={15} /> : <Eye size={15} />}
       </button>
       <HelpLink tour="aide" className="size-8 text-muted hover:bg-card hover:text-ink" />
-      <button type="button" onClick={refresh} disabled={sync.isPending} title={t("Synchroniser les banques")} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-bg hover:text-ink disabled:opacity-50">
-        <RefreshCw size={15} className={sync.isPending ? "animate-spin" : ""} />
-      </button>
+      {/* Synchroniser : sur le tableau de bord, la commande est déjà sur l'écran, en toutes lettres — une seule suffit. */}
+      {pathname !== "/" && (
+        <button type="button" onClick={refresh} disabled={sync.isPending} title={t("Synchroniser les banques")} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-bg hover:text-ink disabled:opacity-50">
+          <RefreshCw size={15} className={sync.isPending ? "animate-spin" : ""} />
+        </button>
+      )}
       <button
         type="button"
         onClick={onAssistant}
         data-tour="assistant"
         title={t("Assistant (⌘J)")}
         aria-label={t("Assistant")}
-        className={cn("flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold", panelOpen ? "bg-accent-soft text-ink shadow-[inset_0_0_0_1px_var(--color-line)]" : "bg-ink text-card hover:opacity-90")}
+        className={cn("flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold", panelOpen ? "bg-accent-soft text-ink shadow-[inset_0_0_0_1px_var(--color-line)]" : "bg-accent text-white hover:opacity-90")}
       >
         <Sparkles size={14} /> <span className={label}>{t("Assistant")}</span>
       </button>
@@ -668,7 +668,7 @@ function PeriodPicker({ operations, label }: { operations: boolean; label: strin
             onClick={() => setUnit(y)}
             aria-pressed={!!value && year === y}
             title={y ? t("Une année entière") : t("Un mois")}
-            className={cn("h-full rounded-full px-2.5", value && year === y ? "bg-ink text-card" : "text-muted hover:text-ink")}
+            className={cn("h-full rounded-full px-2.5", value && year === y ? "bg-accent text-white" : "text-muted hover:text-ink")}
           >
             {y ? t("Année") : t("Mois##pas")}
           </button>
@@ -723,9 +723,9 @@ function PeriodPicker({ operations, label }: { operations: boolean; label: strin
 /** `tour` : repère de l'onglet pour la visite guidée (src/lib/tour.ts). */
 type MobileTabDef = { to: string; label: string; icon: typeof House; tour: string; match: (p: string) => boolean };
 const mobileTabs: MobileTabDef[] = [
-  { to: "/", label: t("Accueil"), icon: House, tour: "onglet-accueil", match: (p) => p === "/" || p.startsWith("/reglages") || p.startsWith("/manuel") },
+  { to: "/", label: t("Tableau de bord"), icon: House, tour: "onglet-accueil", match: (p) => p === "/" || p.startsWith("/reglages") || p.startsWith("/manuel") },
   { to: "/operations", label: t("Opérations"), icon: ListOrdered, tour: "onglet-operations", match: (p) => p.startsWith("/operations") || p.startsWith("/factures") },
-  { to: "/mois", label: t("Mois"), icon: PieChart, tour: "onglet-mois", match: (p) => p.startsWith("/mois") },
+  { to: "/mois", label: t("Analyse"), icon: PieChart, tour: "onglet-mois", match: (p) => p.startsWith("/mois") },
   { to: "/patrimoine", label: t("Patrimoine"), icon: PiggyBank, tour: "onglet-patrimoine", match: (p) => p.startsWith("/patrimoine") || p.startsWith("/credits") },
 ];
 
@@ -736,7 +736,8 @@ function MobileTab({ tab, active }: { tab: MobileTabDef; active: boolean }) {
       data-tab
       data-tour={tab.tour}
       aria-current={active ? "page" : undefined}
-      className={cn("relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-1.5 text-[10.5px] font-medium transition-colors active:scale-95", active ? "text-accent" : "text-muted")}
+      // Le libellé tient sur une ligne : sur un petit téléphone, « Tableau de bord » dépasse de quelques points sur les marges de son onglet plutôt que de passer à la ligne.
+      className={cn("relative flex min-w-0 flex-1 flex-col items-center gap-0.5 whitespace-nowrap py-1.5 text-[10.5px] font-medium transition-colors active:scale-95 max-[359px]:text-[9.5px]", active ? "text-accent" : "text-muted")}
     >
       <span className={cn("absolute top-0 h-0.5 w-6 rounded-full bg-accent transition-all duration-300", active ? "opacity-100" : "w-0 opacity-0")} />
       <tab.icon size={22} strokeWidth={active ? 2.3 : 1.9} />

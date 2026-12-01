@@ -12,7 +12,7 @@ import { WeekAhead } from "../components/MonthCalendar.tsx";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Bitcoin, CalendarClock, ChevronRight, FileWarning, LayoutDashboard, RefreshCw, TrendingDown, ShieldCheck, Tags, Wallet } from "lucide-react";
+import { AlertTriangle, Bitcoin, CalendarClock, ChevronRight, FileWarning, RefreshCw, SlidersHorizontal, TrendingDown, ShieldCheck, Tags, Wallet } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { api, useAccounts, useBalanceSeries, useDemo, useMe, useMonth, useSummary, useSync, useWealth, type Transaction, type WealthCategory } from "../api.ts";
@@ -515,7 +515,7 @@ export function Dashboard() {
         </div>
         {!editing && (
           <button type="button" onClick={() => setDraft(saved)} title={t("Modifier le tableau de bord")} aria-label={t("Modifier le tableau de bord")} className="press ml-auto grid size-10 place-items-center rounded-full bg-card text-ink shadow-[0_1px_2px_rgb(20_20_19/0.1)]">
-            <LayoutDashboard size={16} />
+            <SlidersHorizontal size={16} />
           </button>
         )}
         <button type="button" onClick={refresh} disabled={sync.isPending} className={cn("press flex items-center gap-2 rounded-full bg-card px-4 py-2.5 text-sm font-semibold text-ink shadow-[0_1px_2px_rgb(20_20_19/0.1)]", editing && "ml-auto")}>
@@ -585,7 +585,7 @@ export function Dashboard() {
           <div className="mt-1 text-sm text-muted">{editing ? t("Ajoute une carte, ou pars d'un modèle.") : t("Ajoute des cartes ou pars d'un modèle pour le remplir.")}</div>
           {!editing && (
             <button type="button" onClick={() => setDraft(saved)} className="press mt-4 inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-card">
-              <LayoutDashboard size={16} /> {t("Modifier le tableau de bord")}
+              <SlidersHorizontal size={16} /> {t("Modifier le tableau de bord")}
             </button>
           )}
         </Card>
@@ -653,7 +653,7 @@ function Kpi({ label, value, delta, deltaLabel, invert, source, note, spark, gau
       {!isDiscreet() && gauge && (
         <div data-chart className="mt-auto pt-3" title={gauge.label}>
           <div className="h-1.5 overflow-hidden rounded-full bg-bg" role="img" aria-label={gauge.label}>
-            <div className={cn("h-full rounded-full", gauge.part > 1 ? "bg-neg" : "bg-ink")} style={{ width: `${Math.min(1, Math.max(0, gauge.part)) * 100}%` }} />
+            <div className={cn("h-full rounded-full", gauge.part > 1 ? "bg-neg" : "bg-accent")} style={{ width: `${Math.min(1, Math.max(0, gauge.part)) * 100}%` }} />
           </div>
           <div className="mt-1 truncate text-[12px] text-muted">{gauge.label}</div>
         </div>

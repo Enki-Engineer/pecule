@@ -17,7 +17,7 @@ export function FunSettings() {
         <span>
           <span className="block text-[15px] font-medium">{t("Équivalences amusantes")}</span>
           <span className="block text-xs text-muted">
-            {t("Pendant un thème, les dépenses se lisent aussi dans l'unité du moment (litres de bière à la Saint-Patrick, kilos de bonbons à Halloween…) et, toute l'année, en temps de travail d'après tes bulletins de paie. Avec, sur l'accueil, « Le chiffre du moment » et ce que coûte la fête en cours. Aucun montant ne change. Valable sur tous tes appareils, assistant compris.")}
+            {t("Pendant un thème, les dépenses se lisent aussi dans l'unité du moment (litres de bière à la Saint-Patrick, kilos de bonbons à Halloween…) et, toute l'année, en temps de travail d'après tes bulletins de paie. Avec, sur le tableau de bord, « Le chiffre du moment » et ce que coûte la fête en cours. Aucun montant ne change. Valable sur tous tes appareils, assistant compris.")}
             {!fun.priced && <> {t("Les unités des thèmes ont un prix fixé en euros : dans une autre devise, seule l'équivalence en temps de travail s'affiche.")}</>}
             {fun.enabled && fun.priced && unit && fun.season && (
               <>

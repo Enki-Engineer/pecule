@@ -68,7 +68,7 @@ export function WidthPicker({ id, value, onChange }: { id: DashCardId; value: Da
       {widthsOf(id).map((w) => (
         <button key={w} type="button" onClick={() => onChange(w)} aria-pressed={w === value} aria-label={t(WIDTH_LABELS[w])} title={t(WIDTH_LABELS[w])} className={cn("grid h-7 w-7 place-items-center rounded-md hover:bg-bg", w === value && "bg-bg")}>
           <span className={cn("block h-2.5 w-[18px] overflow-hidden rounded-[3px] ring-1", w === value ? "ring-ink" : "ring-muted/60")}>
-            <span className={cn("block h-full", w === value ? "bg-ink" : "bg-muted/60")} style={{ width: `${(w / 12) * 100}%` }} />
+            <span className={cn("block h-full", w === value ? "bg-accent" : "bg-muted/60")} style={{ width: `${(w / 12) * 100}%` }} />
           </span>
         </button>
       ))}
@@ -197,7 +197,7 @@ export function AddDrawer<K extends string, C extends string>({ title, kpis = []
               </button>
             ))}
           </Card>
-          <p className="mt-3 text-[13px] text-muted">{onDragCard ? t("Un clic pose la carte à la fin du tableau de bord ; tu peux aussi la tirer hors du tiroir jusqu'à sa place.") : t("Le bloc se pose à la fin de l'accueil : déplace-le ensuite où tu veux.")}</p>
+          <p className="mt-3 text-[13px] text-muted">{onDragCard ? t("Un clic pose la carte à la fin du tableau de bord ; tu peux aussi la tirer hors du tiroir jusqu'à sa place.") : t("Le bloc se pose à la fin du tableau de bord : déplace-le ensuite où tu veux.")}</p>
         </section>
       )}
     </Sheet>

@@ -1,13 +1,13 @@
 import { Segmented } from "./ui.tsx";
 import { cn } from "../cn.ts";
-import { useAppearance, useTheme } from "../theme.ts";
+import { useAppearance, useDensity, useTheme, type Density } from "../theme.ts";
 import { ACCENTS, type SeasonMode } from "../../lib/seasons.ts";
 import { t } from "../../lib/i18n.ts";
 
 /*
- * L'allure de Pécule sur cet appareil, en trois choix : clair ou sombre, la couleur, les thèmes de l'année. Les mêmes
- * commandes servent à Réglages → Apparence et à l'étape « À ton goût » de la présentation de bienvenue : ce qu'on
- * choisit à l'une se retrouve à l'autre, et s'applique aussitôt à l'écran qu'on a sous les yeux.
+ * L'allure de Pécule sur cet appareil : clair ou sombre, la couleur, la densité (ordinateur), les thèmes de l'année.
+ * Les mêmes commandes servent à Réglages → Apparence et à l'étape « À ton goût » de la présentation de bienvenue :
+ * ce qu'on choisit à l'une se retrouve à l'autre, et s'applique aussitôt à l'écran qu'on a sous les yeux.
  */
 
 /** Clair, sombre, ou comme l'appareil. */
@@ -58,6 +58,21 @@ export function SeasonChoice() {
         { value: "tout", label: t("Fêtes et saisons") },
         { value: "fetes", label: t("Fêtes seulement") },
         { value: "aucun", label: t("Aucun##thème") },
+      ]}
+    />
+  );
+}
+
+/** Densité de l'affichage, sur ordinateur : aérée, ou compacte (marges et lignes resserrées, texte inchangé). */
+export function DensityChoice() {
+  const [density, setDensity] = useDensity();
+  return (
+    <Segmented<Density>
+      value={density}
+      onChange={setDensity}
+      options={[
+        { value: "aeree", label: t("Aérée") },
+        { value: "compacte", label: t("Compacte") },
       ]}
     />
   );

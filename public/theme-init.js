@@ -7,8 +7,10 @@
     var dark = pref === "sombre" || (pref === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     root.dataset.theme = dark ? "dark" : "light";
     var accent = localStorage.getItem("pecule.accent");
-    // « encre » est la couleur d'origine ; « indigo » est l'ancien nom de « pas de choix ».
-    if (accent && accent !== "encre" && accent !== "indigo") root.dataset.accent = accent;
+    // « petrole » est la couleur d'origine : elle ne pose rien. Une valeur inconnue (dont « indigo », l'ancien nom de
+    // « pas de choix ») vaut la couleur d'origine — même lecture que asAccent (src/lib/seasons.ts).
+    var ACCENTS = ["encre", "vert", "violet", "ocean", "sauge", "corail", "ardoise"];
+    if (ACCENTS.indexOf(accent) >= 0) root.dataset.accent = accent;
     // Densité « compacte » (ordinateur) : marges et lignes resserrées, voir src/styles/index.css.
     if (localStorage.getItem("pecule.densite") === "compacte") root.dataset.density = "compact";
     // Aucun thème tant que le membre n'en a pas activé (même lecture que asSeasonMode, src/lib/seasons.ts).

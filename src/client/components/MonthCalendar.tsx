@@ -231,7 +231,7 @@ export function CalendarTab({ period }: { period: string }) {
           const body = (
             <>
               <div className="flex items-center justify-between px-1">
-                <span className={cn("tnum text-[17px]", day === today ? "-ml-1.5 grid size-7 place-items-center rounded-full bg-ink text-[15px] font-semibold text-card" : future ? "text-muted" : "text-ink")}>{day}</span>
+                <span className={cn("tnum text-[17px]", day === today ? "-ml-1.5 grid size-7 place-items-center rounded-full bg-accent text-[15px] font-semibold text-white" : future ? "text-muted" : "text-ink")}>{day}</span>
                 {cell && cell.small !== 0 && (
                   <span className="tnum text-[13px] text-muted" data-tip={t("Petits achats du jour : {montant}", { montant: money(cell.small) })}>
                     {signed(cell.small)}
@@ -353,7 +353,7 @@ export function MobileCalendar({ month, onStep }: { month: string; /** Mois pré
               aria-label={longDay(`${month}-${pad(d)}`)}
               className={cn("flex h-[52px] flex-col items-center rounded-xl pt-1 transition-colors", d === day && "bg-bg")}
             >
-              <span className={cn("tnum grid size-7 place-items-center rounded-full text-[15px]", d === today ? "bg-ink font-semibold text-card" : today != null && d > today ? "text-muted" : "text-ink")}>{d}</span>
+              <span className={cn("tnum grid size-7 place-items-center rounded-full text-[15px]", d === today ? "bg-accent font-semibold text-white" : today != null && d > today ? "text-muted" : "text-ink")}>{d}</span>
               <span className="mt-1 flex h-1.5 items-center gap-0.5">
                 {marks.map((m) => (
                   <span key={m.key} className={cn("h-1.5 w-2.5 rounded-full", MARK[m.tone])} />
@@ -455,7 +455,7 @@ export function WeekAhead({ compact = false, className }: { compact?: boolean; c
       <div className={cn("grid grid-cols-7", !compact && "border-t border-line")}>
         {cells.map(({ date, cell }, i) => {
           const day = Number(date.slice(8, 10));
-          const number = <span className={cn("tnum grid size-7 place-items-center rounded-full text-[15px]", i === 0 ? "bg-ink font-semibold text-card" : "text-ink")}>{day}</span>;
+          const number = <span className={cn("tnum grid size-7 place-items-center rounded-full text-[15px]", i === 0 ? "bg-accent font-semibold text-white" : "text-ink")}>{day}</span>;
           if (compact)
             return (
               <div key={date} className="flex flex-col items-center">

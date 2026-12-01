@@ -96,7 +96,7 @@ export const assistant: ManualTheme = {
       title: tk("Faire le point pour bien démarrer"),
       summary: tk("Tes comptes viennent d'arriver : l'assistant regarde ce qu'ils disent et te propose par où commencer."),
       body: [
-        tk("Une fois tes premiers comptes arrivés, et si le foyer a une IA branchée, l'accueil et le tableau de bord affichent la carte [[Faire le point avec l'assistant]]. [[Faire le point]] ouvre l'assistant, la demande déjà écrite dans son champ : envoie-la telle quelle, ou complète-la."),
+        tk("Une fois tes premiers comptes arrivés, et si le foyer a une IA branchée, le tableau de bord affiche la carte [[Faire le point avec l'assistant]]. [[Faire le point]] ouvre l'assistant, la demande déjà écrite dans son champ : envoie-la telle quelle, ou complète-la."),
         {
           list: [
             tk("Il lit tes comptes et la période qu'ils couvrent, tes revenus réguliers, ce qui revient chaque mois — prélèvements, abonnements, loyer — avec son total, et ce qui reste à classer."),

@@ -698,7 +698,7 @@ function AgendaCalendar({
             const list = byDay.get(date) ?? [];
             return (
               <div key={date} className="min-h-24 border-t border-line p-1.5">
-                <div className={clsx("tnum mb-1 text-[15px]", date === today ? "grid size-7 place-items-center rounded-full bg-ink text-[13.5px] font-semibold text-card" : "px-1 text-ink")}>{i + 1}</div>
+                <div className={clsx("tnum mb-1 text-[15px]", date === today ? "grid size-7 place-items-center rounded-full bg-accent text-[13.5px] font-semibold text-white" : "px-1 text-ink")}>{i + 1}</div>
                 <div className="space-y-0.5">
                   {list.slice(0, 3).map((e) => {
                     const task = e.kind === "tache" && e.id != null;

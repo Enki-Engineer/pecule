@@ -91,7 +91,7 @@ export function BirthdaySettings() {
         </form>
       </Card>
       <p className="mt-2 px-1 text-xs text-muted">
-        {t("Le jour J, Pécule prend les couleurs de l'anniversaire et le souhaite sur l'accueil, sur les appareils de la famille où les thèmes de l'année sont activés. La liste est partagée par le foyer ; l'année est facultative.")}{" "}
+        {t("Le jour J, Pécule prend les couleurs de l'anniversaire et le souhaite sur le tableau de bord, sur les appareils de la famille où les thèmes de l'année sont activés. La liste est partagée par le foyer ; l'année est facultative.")}{" "}
         <button type="button" onClick={() => setPreview(previewing === "anniversaire" ? null : "anniversaire")} className="font-medium text-accent">
           {previewing === "anniversaire" ? t("Arrêter l'aperçu") : t("Voir le thème")}
         </button>

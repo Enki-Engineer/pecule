@@ -92,7 +92,7 @@ export function Month({ bare = false }: { bare?: boolean }) {
   return (
     <>
       {/* Téléphone : le choix de la période reste sous la barre au défilement, pour comparer deux mois depuis le bas de l'écran. */}
-      {bare ? <div className="mb-4 md:hidden">{switcher}</div> : <PageHeader title={t("Mois")} sticky={switcher} />}
+      {bare ? <div className="mb-4 md:hidden">{switcher}</div> : <PageHeader title={t("Analyse")} sticky={switcher} />}
 
       {error && <ErrorBox error={error} />}
       {isLoading || !data || !tot || !tp ? (

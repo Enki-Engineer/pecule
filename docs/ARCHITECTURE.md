@@ -65,7 +65,7 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   `solde:regle:<membre>` d'`app_kv`, `src/lib/balance.ts`). La prévision d'un compte (`src/server/balance.ts`) part de
   son solde et y ajoute ce qui est attendu sur ce compte-là : ses récurrences des cinq derniers mois, mouvements entre
   comptes compris, et le relevé d'une carte à débit différé lu à la banque. Elle nourrit la notification « Solde bas »,
-  l'écran « Soldes à venir » (`pages/Balances.tsx`), le bandeau du calendrier du mois et de l'accueil, Réglages →
+  l'écran « Soldes à venir » (`pages/Balances.tsx`), le bandeau du calendrier du mois et du tableau de bord du téléphone, Réglages →
   Notifications, et deux outils de
   l'assistant (`get_balance_alert`, `set_balance_alert`).
 - **Marques et logos** — `src/lib/brands.ts` reconnaît une marque dans un libellé : les enseignes que le foyer a
@@ -182,7 +182,7 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   la présentation avant tout autre écran, jusqu'à ce qu'il l'ait finie ou passée — sur n'importe lequel de ses
   appareils. Quelques étapes, dont l'ordre et les réglages proposés sont des règles pures (`src/lib/onboarding.ts`) :
   l'accueil, le pays, la devise et les écrans du foyer (administrateur), l'allure de l'appli sur l'appareil — clair
-  ou sombre, couleur, thèmes de l'année : les commandes de Réglages → Apparence (`src/client/components/LookChoice.tsx`),
+  ou sombre, couleur, densité (ordinateur), thèmes de l'année : les commandes de Réglages → Apparence (`src/client/components/LookChoice.tsx`),
   dont le choix s'applique aussitôt à la présentation elle-même —, les repères de l'appli, puis les comptes,
   dont l'étape mène au guide « Relier ta banque » (`src/client/components/BankGuide.tsx`), le même que dans
   Réglages → Comptes et connexions : il suit ce que le serveur sait lire d'Enable Banking (clé reconnue, application

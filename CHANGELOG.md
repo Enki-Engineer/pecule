@@ -3,6 +3,42 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.77.0
+
+L'allure d'origine prend de la couleur, et le menu se lit par familles. Aucune migration, aucun réglage nouveau.
+
+- **Une couleur d'origine : le pétrole.** Jusqu'ici tout ce qui comptait était à l'encre — boutons, onglet choisi,
+  jauges, courbes —, si bien que l'œil ne distinguait pas ce qui s'actionne de ce qui se lit. Un bleu pétrole porte
+  désormais ce qui s'actionne et ce qui est choisi ; l'encre reste au texte. « Encre » demeure parmi les couleurs
+  de Réglages → Apparence, et qui l'avait choisie la garde ; qui n'avait rien choisi passe au pétrole. La teinte a
+  été mesurée : un premier pétrole, plus vert, se distinguait mal du vert des montants ; celui qui est retenu s'en
+  tient à distance.
+- **Le menu par familles.** Chaque famille a sa teinte — Au quotidien en indigo, Patrimoine en or, Situation en
+  bleu, Documents en prune — portée par le pictogramme de ses écrans, sur ordinateur comme dans « Tout Pécule » sur
+  téléphone ; celui de l'écran où tu es se remplit. Ni vert ni rouge : ces deux-là restent à l'argent.
+- **Le bas du menu en toutes lettres.** « Manuel » et « Réglages » gardent toujours leur nom ; « Visite guidée » a sa
+  ligne quand l'écran est assez haut, et se range sinon au bout de celle du manuel. L'assistant n'y est plus en
+  double : il est dans la barre du haut, où se trouve aussi, tout à gauche, le bouton qui replie le menu.
+- **Les mêmes noms sur l'ordinateur et sur le téléphone.** « Analyse » partout (l'onglet du téléphone disait
+  « Mois », et la recherche aussi) ; « Tableau de bord » partout (le téléphone disait « Accueil », et son menu
+  l'écrivait en français dans toutes les langues). Le bouton qui réarrange le tableau de bord s'appelle
+  « Modifier le tableau de bord » sur les deux appareils, avec le même pictogramme ; la maison désigne le tableau
+  de bord partout.
+- **Une seule commande « Synchroniser » par écran** : sur le tableau de bord, celle de l'écran, en toutes lettres ;
+  ailleurs, le bouton de la barre du haut.
+- **La densité se choisit dès la présentation de bienvenue**, sur ordinateur : « Aérée » ou « Compacte », à l'étape
+  « À ton goût » ; la maquette montrée à côté se resserre sous tes yeux.
+- **Graphiques** : la première série (immobilier, salaires nets, impôt sur le revenu, achats par carte…) passe du
+  bleu d'une bibliothèque à un bleu de la famille du pétrole. Dans le budget, la date et le montant du dernier
+  prélèvement retrouvé ne sont plus écrits en vert — seule sa coche l'est.
+
+Pour qui modifie le code : `DEFAULT_ACCENT = "petrole"`, bloc `[data-accent="encre"]` ; `--fam-<famille>`,
+`[data-fam]` et `.fam-ico` (`src/styles/index.css`) ; `src/lib/color-check.test.ts` mesure la couleur d'origine et
+les familles (lisibilité, écart au vert et au rouge) ; `public/theme-init.js` lit la couleur comme `asAccent` (un
+essai compare) ; le pied du menu et le bouton « Replier » de la barre du haut sont dans
+`src/client/components/Layout.tsx` ; `DensityChoice` rejoint `components/LookChoice.tsx`. Quarante textes qui
+nommaient « l'accueil » sont repris, dans les cinq langues.
+
 ## 1.76.1
 
 Appli pour Mac ouverte sur un Pécule en ligne : la page d'accord du navigateur dit seulement ce qu'elle demande.

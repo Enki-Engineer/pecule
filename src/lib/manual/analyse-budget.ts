@@ -8,7 +8,7 @@ export const analyseBudget: ManualTheme = {
   articles: [
     {
       id: "tableau-de-bord",
-      title: tk("L'accueil et le tableau de bord"),
+      title: tk("Le tableau de bord"),
       summary: tk("L'essentiel d'un coup d'œil : ce que tu as, ce que tu as dépensé, ce qui t'attend."),
       body: [
         tk("Sur ordinateur, le tableau de bord commence par des chiffres clés — au départ [[Disponible]], [[Dépensé ce mois]], [[Solde du mois]] et [[Patrimoine net]] ; [[Cartes à débit différé]], [[Dettes restantes]], [[Revenus du mois]] et [[Mis de côté ce mois]] s'y ajoutent si tu le veux. Chacun mène à son écran. Sous le chiffre, un dessin plutôt qu'une phrase : une petite courbe de ses dernières semaines, ou une jauge — ce que les dépenses ont pris des revenus, la part du capital déjà remboursée. Sa pastille « i » dit comment il est calculé et d'où il vient."),
@@ -21,8 +21,8 @@ export const analyseBudget: ManualTheme = {
             tk("Les autres cartes : évolution du patrimoine, où part l'argent, enveloppes, objectifs, dernières opérations, prochaines échéances, résumé de la semaine. Toutes ne sont pas à l'écran d'emblée : voir [[Ajouter]], en mode construction."),
           ],
         },
-        tk("Sur téléphone, l'accueil tient au départ en quatre blocs : [[Disponible sur les comptes]], [[Comptes en bref]], [[Dépensé ce mois-ci]] et les opérations à classer. Les autres — [[Les sept prochains jours]], les enveloppes, les objectifs, les échéances, la liste des comptes — s'ajoutent en personnalisant l'accueil. Le bloc des comptes est rangé comme sur l'ordinateur : comptes courants, épargne, placements et crédits, chaque groupe avec son total, et sous chaque compte ses cartes à débit différé, ce qu'il restera une fois prélevées et son alerte de solde bas."),
-        { tip: tk("Le tableau de bord s'arrange à ta main — cartes à déplacer, à élargir, à retirer, modèles « Quotidien », « Budget » et « Patrimoine » : voir [Personnaliser l'accueil et le tableau de bord](/manuel/personnaliser-accueil).") },
+        tk("Sur téléphone, le tableau de bord tient au départ en quatre blocs : [[Disponible sur les comptes]], [[Comptes en bref]], [[Dépensé ce mois-ci]] et les opérations à classer. Les autres — [[Les sept prochains jours]], les enveloppes, les objectifs, les échéances, la liste des comptes — s'ajoutent en le personnalisant. Le bloc des comptes est rangé comme sur l'ordinateur : comptes courants, épargne, placements et crédits, chaque groupe avec son total, et sous chaque compte ses cartes à débit différé, ce qu'il restera une fois prélevées et son alerte de solde bas."),
+        { tip: tk("Le tableau de bord s'arrange à ta main — cartes à déplacer, à élargir, à retirer, modèles « Quotidien », « Budget » et « Patrimoine » : voir [Personnaliser le tableau de bord](/manuel/personnaliser-accueil).") },
       ],
       links: [{ to: "/", label: ["Tableau de bord"] }],
       words: tk("accueil dashboard synthèse résumé chiffres clés à traiter vue d'ensemble comptes soldes banque"),
@@ -88,7 +88,7 @@ export const analyseBudget: ManualTheme = {
       title: tk("Analyser un mois ou une année"),
       summary: tk("Où part l'argent : par poste, par nature, par marchand, mois après mois."),
       body: [
-        tk("L'écran [[Analyse]] ([[Mois]] sur téléphone) porte sur la période choisie en haut : un mois ou une année entière."),
+        tk("L'écran [[Analyse]] porte sur la période choisie en haut : un mois ou une année entière."),
         {
           list: [
             tk("[[Vue d'ensemble]] : les revenus en vert et les dépenses en rouge sur douze mois, avec trois mois de prévision en pointillé, les chiffres de la période et la liste des postes."),
@@ -149,7 +149,7 @@ export const analyseBudget: ManualTheme = {
       title: tk("Comparer deux périodes"),
       summary: tk("Un mois face au précédent, à l'an dernier, à une moyenne ou à des dates libres."),
       body: [
-        tk("Ouvre [[Analyse]] → [[Comparer]] ; sur téléphone, le bouton [[Comparer avec une autre période]] de l'écran [[Mois]]."),
+        tk("Ouvre [[Analyse]] → [[Comparer]] ; sur téléphone, le bouton [[Comparer avec une autre période]] de l'écran [[Analyse]]."),
         {
           steps: [
             tk("Choisis la période : un mois, une année, ou [[Dates libres]] pour deux dates quelconques."),
@@ -226,7 +226,7 @@ export const analyseBudget: ManualTheme = {
         {
           list: [
             tk("Touche une jauge pour voir ses opérations du mois ou supprimer l'enveloppe."),
-            tk("Les enveloppes les plus entamées sont aussi sur l'accueil et le tableau de bord."),
+            tk("Les enveloppes les plus entamées sont aussi sur le tableau de bord."),
             tk("Une notification prévient quand une enveloppe atteint son seuil ou est dépassée, si ce type est activé sur l'appareil."),
           ],
         },
@@ -249,7 +249,7 @@ export const analyseBudget: ManualTheme = {
           ],
         },
         tk("Chaque objectif montre son avancement, ce qu'il reste à réunir et, quand une date est fixée, le versement mensuel pour la tenir. Touche-le pour le modifier ou le supprimer."),
-        { note: tk("Les trois premiers objectifs sont rappelés sur l'accueil et le tableau de bord ; le calendrier du mois suit le premier.") },
+        { note: tk("Les trois premiers objectifs sont rappelés sur le tableau de bord ; le calendrier du mois suit le premier.") },
       ],
       links: [{ to: "/objectifs", label: ["Objectifs"] }],
       words: tk("épargner projet voyage travaux apport mettre de côté économies objectif versement mensuel"),
@@ -287,7 +287,7 @@ export const analyseBudget: ManualTheme = {
             tk("Compte par compte : décoche un compte pour l'écarter, ou donne-lui un seuil à lui."),
           ],
         },
-        tk("Un compte signalé apparaît en bandeau sur l'accueil et le calendrier du mois, dans [[À traiter]] sur le tableau de bord, et dans le menu à côté de [[Soldes à venir]]. Le bandeau ouvre la prévision du compte ; son bouton [[Régler]] mène ici."),
+        tk("Un compte signalé apparaît en bandeau sur le tableau de bord du téléphone et le calendrier du mois, dans [[À traiter]] sur celui de l'ordinateur, et dans le menu à côté de [[Soldes à venir]]. Le bandeau ouvre la prévision du compte ; son bouton [[Régler]] mène ici."),
         { tip: tk("Pour le recevoir en notification, active le type « Solde bas » sur l'appareil. Tu peux aussi demander à l'assistant : « préviens-moi quand le compte commun passe sous 500 ».") },
       ],
       links: [
@@ -301,7 +301,7 @@ export const analyseBudget: ManualTheme = {
       title: tk("Le résumé de la semaine"),
       summary: tk("Chaque lundi matin, l'assistant fait le point : dépenses, faits marquants, ce qui t'attend."),
       body: [
-        tk("Chaque lundi matin, l'assistant prépare pour chaque membre un résumé de sa semaine : dépenses, faits marquants, ce qui arrive. Il s'affiche sur l'accueil et le tableau de bord, bloc [[Résumé de la semaine]], et une notification le signale si ce type est activé sur l'appareil."),
+        tk("Chaque lundi matin, l'assistant prépare pour chaque membre un résumé de sa semaine : dépenses, faits marquants, ce qui arrive. Il s'affiche sur le tableau de bord, bloc [[Résumé de la semaine]], et une notification le signale si ce type est activé sur l'appareil."),
         {
           list: [
             tk("[[Lire la suite]] déplie le texte."),

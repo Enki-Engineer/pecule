@@ -1,9 +1,11 @@
 @import "tailwindcss";
 @import "@fontsource-variable/figtree/index.css";
 
-/* Palette « papier » : fond chaud, cartes blanches sans filet, encre presque noire. La couleur d'origine est
-   l'encre elle-même (boutons, liens, courbes) : le vert et le rouge sont réservés à l'argent — ce qui entre, ce
-   qui sort, ce qu'on met de côté. Commune à l'ordinateur et à l'iPhone.
+/* Palette « papier » : fond chaud, cartes blanches sans filet, encre presque noire pour ce qui se lit. La couleur
+   d'origine est un bleu pétrole : elle porte ce qui s'actionne et ce qui est choisi (boutons, liens, onglet,
+   jauges, courbes) — l'encre reste proposée parmi les couleurs des réglages. Elle est tenue à distance du vert de
+   l'argent, dont un pétrole trop vert se distinguait mal (un essai mesure l'écart). Le vert et le rouge
+   sont réservés à l'argent — ce qui entre, ce qui sort, ce qu'on met de côté. Commune à l'ordinateur et à l'iPhone.
    Le vert et le rouge vont par paire, de la même teinte pour un montant écrit et pour son aplat : un vert émeraude
    et un rouge vermillon, qu'un daltonien distingue encore côte à côte (écart mesuré de 10,5 en clair et de 9,9 en
    sombre, pour un seuil de 8 ; l'ancien couple vert franc / rouge carmin tombait à 3,6). `--color-pos` et
@@ -15,8 +17,8 @@
   --color-ink: #141413;
   --color-muted: #66655f;
   --color-line: #e7e5df;
-  --color-accent: #141413;
-  --color-accent-soft: #eceae4;
+  --color-accent: #125680;
+  --color-accent-soft: #e2ecf4;
   --color-pos: #0b7357;
   --color-pos-soft: #e0f3ea;
   --color-pos-ink: #0a5a44;
@@ -41,8 +43,8 @@
   --color-ink: #f0efe9;
   --color-muted: #a3a299;
   --color-line: #2f2e2a;
-  --color-accent: #f0efe9;
-  --color-accent-soft: #2b2a27;
+  --color-accent: #74bbec;
+  --color-accent-soft: #152a3d;
   --color-pos: #4cc79a;
   --color-pos-soft: #14302a;
   --color-pos-ink: #9be6c8;
@@ -53,10 +55,73 @@
   --color-neg-fill: #f05a45;
   --color-warn: #f0a04b;
 }
-/* Couleur d'origine (l'encre) : un lien ou un bouton de texte n'a pas de couleur pour se distinguer du texte
-   qui l'entoure, il est donc un peu plus gras. */
-:root:not([data-accent], [data-season]) :is(a, button).text-accent {
+/* Couleur « Encre » : un lien ou un bouton de texte n'a pas de couleur pour se distinguer du texte qui l'entoure,
+   il est donc un peu plus gras. */
+:root[data-accent="encre"]:not([data-season]) :is(a, button).text-accent {
   font-weight: 600;
+}
+
+/* Familles du menu : une teinte par famille, la même sur l'ordinateur (menu latéral), sur le téléphone (« Tout
+   Pécule ») et dans la présentation de bienvenue. Elles ne changent ni avec la couleur choisie ni avec un thème :
+   elles disent où l'on est, pas ce qui s'actionne. Ni vert ni rouge, réservés à l'argent : indigo, or, bleu,
+   prune — chacune à distance mesurée des deux couleurs de l'argent (src/lib/color-check.test.ts). */
+:root {
+  --fam-quotidien: #5a46d6;
+  --fam-patrimoine: #96700a;
+  --fam-situation: #1672ad;
+  --fam-documents: #a2428f;
+}
+:root[data-theme="dark"] {
+  --fam-quotidien: #a78bfa;
+  --fam-patrimoine: #e0a548;
+  --fam-situation: #6ab8ea;
+  --fam-documents: #e08fc0;
+}
+[data-fam="accueil"] {
+  --fam: var(--color-accent);
+}
+[data-fam="quotidien"] {
+  --fam: var(--fam-quotidien);
+}
+[data-fam="patrimoine"] {
+  --fam: var(--fam-patrimoine);
+}
+[data-fam="situation"] {
+  --fam: var(--fam-situation);
+}
+[data-fam="documents"] {
+  --fam: var(--fam-documents);
+}
+/* Pictogramme d'une entrée du menu, dans une pastille à la teinte de sa famille ; celle de l'écran où l'on est se
+   remplit (`data-on`). Sans famille (pied du menu), la pastille est vide : elle ne garde que l'alignement. */
+.fam-ico {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 0.5rem;
+  color: var(--fam, currentColor);
+  background: color-mix(in srgb, var(--fam, transparent) 11%, transparent);
+}
+/* Sur téléphone (« Tout Pécule »), la pastille est plus grande : on la touche. */
+.fam-ico-lg {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+}
+/* Dans une maquette de la présentation de bienvenue, elle suit l'échelle de la maquette. */
+.bv-fam-ico {
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 0.45em;
+}
+.fam-ico[data-on="true"] {
+  color: #fff;
+  background: var(--fam, var(--color-accent));
+}
+:root[data-theme="dark"] .fam-ico[data-on="true"] {
+  color: #10140f;
 }
 /* Sur un aplat d'accent clair (sombre), le texte posé dessus est foncé. */
 :root[data-theme="dark"] .bg-accent.text-white {
@@ -352,9 +417,10 @@ input:is([type="date"], [type="month"], [type="time"]) {
   }
 }
 
-/* Couleurs catégorielles des graphiques (ordre fixe, validé daltonisme : outil dataviz). */
+/* Couleurs catégorielles des graphiques (ordre fixe, validé daltonisme : outil dataviz). La première est un bleu
+   pétrole, de la famille de la couleur d'origine : la série qui domine un graphique porte la teinte de l'appli. */
 :root {
-  --series-1: #2a78d6;
+  --series-1: #217fb3;
   --series-2: #eb6834;
   --series-3: #1baf7a;
   --series-4: #eda100;
@@ -364,7 +430,7 @@ input:is([type="date"], [type="month"], [type="time"]) {
   --series-8: #e34948;
 }
 :root[data-theme="dark"] {
-  --series-1: #3987e5;
+  --series-1: #3a92c8;
   --series-2: #d95926;
   --series-3: #199e70;
   --series-4: #c98500;
@@ -472,6 +538,14 @@ input:is([type="date"], [type="month"], [type="time"]) {
 
 /* ---------- Couleur d'accent (Réglages → Apparence, mémorisée sur l'appareil) ---------- */
 /* Les couleurs des graphiques (--series-*) ne changent jamais : elles identifient les données. */
+:root[data-accent="encre"] {
+  --color-accent: #141413;
+  --color-accent-soft: #eceae4;
+}
+:root[data-theme="dark"][data-accent="encre"] {
+  --color-accent: #f0efe9;
+  --color-accent-soft: #2b2a27;
+}
 :root[data-accent="vert"] {
   --color-accent: #04761a;
   --color-accent-soft: #e2f4e3;

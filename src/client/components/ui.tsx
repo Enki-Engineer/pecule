@@ -286,7 +286,7 @@ export function Tabs<T extends string>({ value, options, onChange }: { value: T;
           onClick={() => onChange(o.value)}
           className={clsx(
             "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[14px] font-medium transition-colors",
-            value === o.value ? "bg-ink text-card" : "text-muted hover:bg-line/60 hover:text-ink",
+            value === o.value ? "bg-accent text-white" : "text-muted hover:bg-line/60 hover:text-ink",
           )}
         >
           {o.label}

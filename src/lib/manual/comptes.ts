@@ -126,13 +126,13 @@ export const comptes: ManualTheme = {
     {
       id: "regler-un-compte",
       title: tk("Renommer, masquer ou sortir un compte des statistiques"),
-      summary: tk("Les réglages d'un compte : son nom, sa place sur ton accueil, sa part dans tes totaux."),
+      summary: tk("Les réglages d'un compte : son nom, sa place sur ton tableau de bord, sa part dans tes totaux."),
       body: [
         tk("Ouvre [[Réglages]] → [[Comptes et connexions]] et touche un compte pour le déplier."),
         {
           list: [
             tk("[[Nom affiché]] : le nom du compte dans toute l'appli, pour tout le foyer. Laisse vide pour reprendre le nom donné par la banque."),
-            tk("[[Masqué##compte]] : le compte est retiré de ton accueil ; ses opérations restent comptées."),
+            tk("[[Masqué##compte]] : le compte est retiré de ton tableau de bord ; ses opérations restent comptées."),
             tk("[[Hors statistiques]] : le compte est exclu de tes totaux et de tes opérations à classer. Un virement entre ce compte et un compte que tu comptes apparaît alors comme un apport ou un versement : voir [Apports et versements entre comptes](/manuel/apports-versements)."),
           ],
         },
@@ -150,7 +150,7 @@ export const comptes: ManualTheme = {
         tk("Avec une carte à débit différé, la banque prélève en une fois, le mois suivant, les achats du mois. Quand la banque le transmet, Pécule montre cet encours : le total des achats en attente et la date du prélèvement."),
         {
           list: [
-            tk("Sur le tableau de bord, le chiffre [[Cartes à débit différé]], et dans la carte [[Comptes]] chaque carte sous le compte qui sera prélevé ; sur l'accueil du téléphone, le total sous [[Disponible sur les comptes]] et chaque carte sous son compte."),
+            tk("Sur le tableau de bord, le chiffre [[Cartes à débit différé]], et dans la carte [[Comptes]] chaque carte sous le compte qui sera prélevé ; sur téléphone, le total sous [[Disponible sur les comptes]] et chaque carte sous son compte."),
             tk("Le chiffre [[Disponible]] n'en est pas diminué : ces achats ne sont pas encore sortis du compte."),
             tk("[[Soldes à venir]] compte le prochain relevé de la carte dans le solde prévu du compte."),
           ],

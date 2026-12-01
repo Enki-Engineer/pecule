@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BadgeEuro, Bitcoin, BookOpen, Building2, CalendarClock, Compass, Landmark, Sunset, TrendingUp, CreditCard, FileText, FolderOpen, LayoutDashboard, ListOrdered, PieChart, PiggyBank, Receipt, Route, Search, Settings, Sparkles, Wallet } from "lucide-react";
+import { ArrowRight, BadgeEuro, Bitcoin, BookOpen, Building2, CalendarClock, Compass, Landmark, Sunset, TrendingUp, CreditCard, FileText, FolderOpen, House, ListOrdered, PieChart, PiggyBank, Receipt, Route, Search, Settings, Sparkles, Wallet } from "lucide-react";
 import { api, useDemo } from "../api.ts";
 import { cn } from "../cn.ts";
 import { dateFr, money, moneyIn } from "../format.ts";
@@ -27,10 +27,10 @@ type Results = {
 type Entry = { key: string; group: string; icon: typeof Search; label: string; hint?: string; run: () => void };
 
 const PAGES: { label: string; to: string; icon: typeof Search; words: string }[] = [
-  { label: t("Tableau de bord"), to: "/", icon: LayoutDashboard, words: t("accueil tableau bord") },
+  { label: t("Tableau de bord"), to: "/", icon: House, words: t("accueil tableau bord") },
   { label: t("Opérations"), to: "/operations", icon: ListOrdered, words: t("operations transactions depenses") },
   { label: t("Opérations à classer"), to: "/operations?a_classer=1", icon: ListOrdered, words: t("a classer categoriser") },
-  { label: t("Mois"), to: "/mois", icon: PieChart, words: t("mois budget depenses revenus solde") },
+  { label: t("Analyse"), to: "/mois", icon: PieChart, words: t("mois budget depenses revenus solde") },
   { label: t("Factures"), to: "/factures", icon: Receipt, words: t("factures garanties tickets") },
   { label: t("Patrimoine"), to: "/patrimoine", icon: PiggyBank, words: t("patrimoine net immobilier placements credits") },
   { label: t("Crypto"), to: "/patrimoine/crypto", icon: Bitcoin, words: t("crypto bitcoin ethereum coinstats") },

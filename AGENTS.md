@@ -136,8 +136,8 @@ Donne-lui le **lien** rendu par `lien` (pas une variante de l'adresse) et dis-lu
 
 1. elle ouvre le lien : l'écran « Bienvenue dans Pécule » ne demande que son prénom, et elle est aussitôt connectée ;
 2. elle protège son accès : une clé d'accès ou, là où elle ne peut pas servir, un mot de passe — le seul geste que tu ne peux pas faire à sa place ; elle peut le remettre à plus tard, rien ne lui barre l'entrée ;
-3. Pécule l'accueille par une présentation : le pays, la devise et les écrans du foyer, les repères de l'appli, puis
-   un guide pas à pas pour relier sa banque. Elle peut la suivre, la passer, ou la reprendre plus tard.
+3. Pécule l'accueille par une présentation : le pays, la devise et les écrans du foyer, l'allure de l'appli, ses
+   repères, puis un guide pas à pas pour relier sa banque. Elle peut la suivre, la passer, ou la reprendre plus tard.
 
 Le lien a déjà servi, ou sa session s'est perdue sans clé d'accès ni mot de passe ? Relance `lien` : il donne ce qu'il faut ouvrir. Mot de passe oublié ou appareil perdu : `lien --membre <prénom>` donne à ce membre un lien d'inscription.
 

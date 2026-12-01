@@ -10,8 +10,8 @@ import { enterDemo, leaveDemo } from "../demo.ts";
 import { deviceName, pageBlock, useAccess, withPasskey } from "../access.ts";
 import { AccessPolicy, PasswordSettings } from "../components/PasswordSettings.tsx";
 import { Card, PageHeader, Segmented } from "../components/ui.tsx";
-import { AccentChoice, SeasonChoice, ThemeChoice } from "../components/LookChoice.tsx";
-import { useAppearance, useDensity, type Density } from "../theme.ts";
+import { AccentChoice, DensityChoice, SeasonChoice, ThemeChoice } from "../components/LookChoice.tsx";
+import { useAppearance } from "../theme.ts";
 import { shellAction, useDesktop, useShell, useZoom } from "../desktop.ts";
 import { ZOOM_LEVELS } from "../../lib/desktop.ts";
 import { SHELL_TEXTS } from "../../lib/desktop-texts.ts";
@@ -740,18 +740,10 @@ function MemorySection() {
 
 /** Densité de l'affichage sur ordinateur (réglage de l'appareil). */
 function DensitySetting() {
-  const [density, setDensity] = useDensity();
   return (
     <div className="mt-4 hidden md:block">
       <div className="mb-2 px-1 text-[13px] font-medium">{t("Densité")}</div>
-      <Segmented<Density>
-        value={density}
-        onChange={setDensity}
-        options={[
-          { value: "aeree", label: t("Aérée") },
-          { value: "compacte", label: t("Compacte") },
-        ]}
-      />
+      <DensityChoice />
       <p className="mt-2 px-1 text-xs text-muted">{t("« Compacte » resserre les marges et les lignes pour montrer plus d'opérations par écran, sans réduire le texte. Sur ordinateur seulement ; choix mémorisé sur cet appareil.")}</p>
     </div>
   );
@@ -857,7 +849,7 @@ function AppearanceExtras() {
         <div className="mb-2 px-1 text-[13px] font-medium">{t("Thèmes de l'année")}</div>
         <SeasonChoice />
         <p className="mt-2 px-1 text-xs text-muted">
-          {t("Aucun thème au départ : c'est toi qui les actives. L'appli change alors d'allure d'elle-même au fil de l'année — fond, couleur, boutons, titres, motif, logo et petit décor sur l'accueil. Les fêtes sont plus marquées ; les saisons habillent le reste de l'année. Les couleurs des graphiques ne changent jamais.")}
+          {t("Aucun thème au départ : c'est toi qui les actives. L'appli change alors d'allure d'elle-même au fil de l'année — fond, couleur, boutons, titres, motif, logo et petit décor sur le tableau de bord. Les fêtes sont plus marquées ; les saisons habillent le reste de l'année. Les couleurs des graphiques ne changent jamais.")}
         </p>
       </div>
       <BirthdaySettings />
@@ -872,7 +864,7 @@ function AppearanceExtras() {
           <Card className="divide-y divide-line">{(["hiver", "printemps", "ete", "automne"] as const).map((x) => row(x, SEASONS[x].dates))}</Card>
         </Section>
       )}
-      {previewing && <p className="px-1 text-xs text-muted">{t("Aperçu de {nom} jusqu'à la fermeture de l'appli ; le décor s'affiche sur l'accueil.", { nom: SEASONS[previewing].label })}</p>}
+      {previewing && <p className="px-1 text-xs text-muted">{t("Aperçu de {nom} jusqu'à la fermeture de l'appli ; le décor s'affiche sur le tableau de bord.", { nom: SEASONS[previewing].label })}</p>}
     </div>
   );
 }

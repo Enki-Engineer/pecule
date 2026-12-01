@@ -202,7 +202,7 @@ function Ring({ kind, side, month, selected, active, onActive, onSelect, onPick 
   return (
     <div className={cn("mx-auto w-full max-w-[230px] transition-opacity duration-200", !selected && "opacity-65 hover:opacity-100")}>
       <button type="button" onClick={onSelect} aria-pressed={selected} className="mx-auto mb-4 block">
-        <span className={cn("rounded-full px-3.5 py-1.5 text-[14px] font-semibold transition-colors", selected ? "bg-ink text-card" : "bg-line/60 text-muted")}>{noun}</span>
+        <span className={cn("rounded-full px-3.5 py-1.5 text-[14px] font-semibold transition-colors", selected ? "bg-accent text-white" : "bg-line/60 text-muted")}>{noun}</span>
       </button>
       <Donut
         arcs={side.arcs.map((a) => ({ key: a.key, label: td(a.label), value: a.value, color: colorOf(a.slot), hatched: a.unclassified, icon: a.key === "autres" ? undefined : iconFor(kind, a) }))}

@@ -75,10 +75,12 @@ export function ArtHousehold({ modulesOff, currency }: { modulesOff: readonly Mo
               </div>
             )}
             {g.items.map((it) => (
-              <div key={it.to} className="bv-menu-row" data-off={off(it.to)}>
+              <div key={it.to} className="bv-menu-row" data-off={off(it.to)} data-fam={g.id}>
                 <div>
-                  <div className={cn("flex h-[1.95em] items-center gap-[0.65em] rounded-[0.7em] px-[0.6em] font-medium", i === 0 ? "bg-bg font-semibold text-ink" : "text-muted")}>
-                    <it.icon className={cn("size-[1.15em] shrink-0", i === 0 && "text-accent")} strokeWidth={2} />
+                  <div className={cn("flex h-[1.95em] items-center gap-[0.55em] rounded-[0.7em] px-[0.35em] font-medium", i === 0 ? "bg-bg font-semibold text-ink" : "text-ink/75")}>
+                    <span className="fam-ico bv-fam-ico" data-on={i === 0}>
+                      <it.icon className="size-[1.05em]" strokeWidth={2} />
+                    </span>
                     <span className="truncate">{it.label}</span>
                   </div>
                 </div>
@@ -114,8 +116,10 @@ function offsetIn(target: HTMLElement, root: HTMLElement) {
   return { x, y, w: target.offsetWidth, h: target.offsetHeight };
 }
 
-function DeskMock() {
+/** `dense` : densité « compacte » — les lignes du menu et des listes se resserrent, il en tient davantage. */
+function DeskMock({ dense = false }: { dense?: boolean }) {
   const groups = NAV.filter((g) => g.title);
+  const row = dense ? "h-[1.5em]" : "h-[1.75em]";
   const icon = "size-[1.25em] shrink-0";
   return (
     <div className="bv-mock-frame">
@@ -125,16 +129,20 @@ function DeskMock() {
           <span className="text-[1.35em] font-semibold tracking-tight">Pécule</span>
         </div>
         <div data-zone="menu" data-halo="menu" className="rounded-[0.8em]">
-          <div className="flex h-[2.1em] items-center gap-[0.6em] rounded-[0.7em] bg-card px-[0.6em] shadow-[0_1px_2px_rgb(20_20_19/0.1)]">
-            <House className={cn(icon, "text-accent")} strokeWidth={2.2} />
+          <div data-fam="accueil" className="flex h-[2.1em] items-center gap-[0.5em] rounded-[0.7em] bg-card px-[0.35em] shadow-[0_1px_2px_rgb(20_20_19/0.1)]">
+            <span className="fam-ico bv-fam-ico" data-on>
+              <House className="size-[1.05em]" strokeWidth={2.2} />
+            </span>
             {bar("5.6em", true)}
           </div>
           {groups.map((g) => (
             <Fragment key={g.title}>
               <div className="truncate px-[0.6em] pb-[0.25em] pt-[0.85em] text-[0.95em] font-medium text-muted">{g.title}</div>
               {g.items.slice(0, 2).map((it, k) => (
-                <div key={it.to} className="flex h-[1.75em] items-center gap-[0.6em] px-[0.6em] text-muted">
-                  <it.icon className={icon} strokeWidth={2} />
+                <div key={it.to} data-fam={g.id} className={cn("flex items-center gap-[0.5em] px-[0.35em] transition-[height] duration-300", row)}>
+                  <span className="fam-ico bv-fam-ico">
+                    <it.icon className="size-[1.05em]" strokeWidth={2} />
+                  </span>
                   {bar(k ? "4.4em" : "5.8em")}
                 </div>
               ))}
@@ -175,7 +183,7 @@ function DeskMock() {
           <span data-zone="reste" className="text-muted">
             <RefreshCw className={icon} strokeWidth={2} />
           </span>
-          <span data-zone="assistant" data-halo="assistant" className="flex h-[2.15em] items-center gap-[0.45em] rounded-full bg-ink px-[0.9em] text-[0.98em] font-semibold text-card">
+          <span data-zone="assistant" data-halo="assistant" className="flex h-[2.15em] items-center gap-[0.45em] rounded-full bg-accent px-[0.9em] text-[0.98em] font-semibold text-white">
             <Sparkles className="size-[1.05em]" strokeWidth={2.2} /> {t("Assistant")}
           </span>
         </div>
@@ -196,11 +204,11 @@ function DeskMock() {
                 <path d="M0 36 C14 30 20 34 32 26 S52 28 62 18 82 22 94 10 110 12 120 4" fill="none" stroke="var(--color-accent)" strokeWidth="2.2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
               </svg>
             </div>
-            <div className="space-y-[0.8em] rounded-[1em] bg-bg p-[0.9em]">
-              {bar("60%")}
-              {bar("85%")}
-              {bar("72%")}
-              {bar("80%")}
+            {/* La liste : quatre lignes aérées, sept compactes — « plus d'opérations par écran ». */}
+            <div className={cn("overflow-hidden rounded-[1em] bg-bg p-[0.9em]", dense ? "space-y-[0.42em]" : "space-y-[0.8em]")}>
+              {(dense ? ["60%", "85%", "72%", "80%", "66%", "88%", "74%"] : ["60%", "85%", "72%", "80%"]).map((w, k) => (
+                <Fragment key={k}>{bar(w)}</Fragment>
+              ))}
             </div>
           </div>
         </div>
@@ -211,9 +219,9 @@ function DeskMock() {
 
 function PhoneMock() {
   const tabs: [LucideIcon, string][] = [
-    [House, t("Accueil")],
+    [House, t("Tableau de bord")],
     [ListOrdered, t("Opérations")],
-    [PieChart, t("Mois")],
+    [PieChart, t("Analyse")],
     [PiggyBank, t("Patrimoine")],
   ];
   const tab = ([Icon, label]: [LucideIcon, string], active: boolean) => (
@@ -303,9 +311,9 @@ export function ArtLandmarks({ desktop, spot }: { desktop: boolean; spot: Spot }
 
 /* ---------- À ton goût ---------- */
 
-/** La maquette de l'appli, entière et sans halo : elle prend sous les yeux le clair ou le sombre, la couleur et le thème choisis. */
-export function ArtLook({ desktop }: { desktop: boolean }) {
-  return <div className={cn("bv-mock", desktop ? "bv-mock-desk" : "bv-mock-phone")}>{desktop ? <DeskMock /> : <PhoneMock />}</div>;
+/** La maquette de l'appli, entière et sans halo : elle prend sous les yeux le clair ou le sombre, la couleur, le thème et la densité choisis. */
+export function ArtLook({ desktop, dense = false }: { desktop: boolean; dense?: boolean }) {
+  return <div className={cn("bv-mock", desktop ? "bv-mock-desk" : "bv-mock-phone")}>{desktop ? <DeskMock dense={dense} /> : <PhoneMock />}</div>;
 }
 
 /* ---------- Tes comptes ---------- */

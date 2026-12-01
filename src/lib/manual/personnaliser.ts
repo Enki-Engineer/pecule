@@ -4,7 +4,7 @@ import type { ManualTheme } from "../manual.ts";
 export const personnaliser: ManualTheme = {
   id: "personnaliser",
   title: tk("Personnaliser"),
-  hint: tk("Langue, apparence, accueil, notifications"),
+  hint: tk("Langue, apparence, tableau de bord, notifications"),
   articles: [
     {
       id: "langue",
@@ -33,12 +33,12 @@ export const personnaliser: ManualTheme = {
         {
           list: [
             tk("[[Auto]], [[Clair]] ou [[Sombre]] : « Auto » suit le réglage de l'appareil."),
-            tk("[[Couleur]] : la couleur des boutons et des repères de l'appli, parmi sept."),
+            tk("[[Couleur]] : la couleur des boutons et des repères de l'appli, parmi huit ; le pétrole est celle d'origine."),
             tk("[[Densité]], sur ordinateur : [[Compacte]] resserre les marges et les lignes pour montrer plus d'opérations par écran, sans réduire le texte."),
           ],
         },
         tk("Le vert et le rouge restent réservés à l'argent : ce qui entre, ce qui sort. Ils vont par paire, un vert émeraude et un rouge vermillon, choisis pour rester distincts même pour qui confond le vert et le rouge. Les couleurs des graphiques ne changent pas."),
-        tk("La présentation de bienvenue propose ces choix dès la première connexion, à son étape [[À ton goût]] : clair ou sombre, couleur, thèmes de l'année."),
+        tk("La présentation de bienvenue propose ces choix dès la première connexion, à son étape [[À ton goût]] : clair ou sombre, couleur, densité sur ordinateur, thèmes de l'année."),
         { tip: tk("L'assistant peut le faire pour toi : « passe en sombre », « mets la couleur océan », « affichage compact ».") },
       ],
       links: [{ to: "/reglages/apparence#apparence", label: ["Réglages", "Apparence"] }],
@@ -49,12 +49,12 @@ export const personnaliser: ManualTheme = {
       title: tk("Thèmes de l'année et anniversaires"),
       summary: tk("Si tu l'actives, l'appli change d'allure aux fêtes, aux saisons et le jour d'un anniversaire."),
       body: [
-        tk("Pécule peut s'habiller de lui-même au fil de l'année : fond, couleur, motif, logo et petit décor sur l'accueil. Les fêtes sont plus marquées ; les saisons habillent le reste de l'année. Aucun thème n'est activé au départ : c'est à toi de le choisir, appareil par appareil."),
+        tk("Pécule peut s'habiller de lui-même au fil de l'année : fond, couleur, motif, logo et petit décor sur le tableau de bord. Les fêtes sont plus marquées ; les saisons habillent le reste de l'année. Aucun thème n'est activé au départ : c'est à toi de le choisir, appareil par appareil."),
         {
           list: [
             tk("[[Thèmes de l'année]] : [[Aucun##thème]] au départ ; choisis [[Fêtes seulement]] ou [[Fêtes et saisons]] pour les activer. Réglage de l'appareil."),
             tk("[[Aperçu]], à côté de chaque fête et de chaque saison, montre un thème sans attendre sa date."),
-            tk("[[Anniversaires]] : ajoute un prénom et une date ; ce jour-là, l'appli prend les couleurs de l'anniversaire et le souhaite sur l'accueil, sur les appareils du foyer où les thèmes sont activés."),
+            tk("[[Anniversaires]] : ajoute un prénom et une date ; ce jour-là, l'appli prend les couleurs de l'anniversaire et le souhaite sur le tableau de bord, sur les appareils du foyer où les thèmes sont activés."),
           ],
         },
         tk("Pendant un thème, il remplace la couleur que tu as choisie."),
@@ -67,7 +67,7 @@ export const personnaliser: ManualTheme = {
       title: tk("Équivalences amusantes"),
       summary: tk("Lire une dépense en temps de travail, ou dans l'unité de la fête du moment."),
       body: [
-        tk("Les équivalences donnent une autre lecture d'un montant : toute l'année, en temps de travail d'après tes bulletins de paie ; pendant un thème, dans l'unité du moment. Elles apparaissent dans la fiche d'une opération et, sur l'accueil, dans le bloc [[Le chiffre du moment]]."),
+        tk("Les équivalences donnent une autre lecture d'un montant : toute l'année, en temps de travail d'après tes bulletins de paie ; pendant un thème, dans l'unité du moment. Elles apparaissent dans la fiche d'une opération et, sur le tableau de bord, dans le bloc [[Le chiffre du moment]]."),
         tk("Aucun montant ne change : c'est seulement une autre façon de le dire."),
         tk("Pour les couper ou les remettre : [[Réglages]] → [[Apparence]], case [[Équivalences amusantes]]. Le réglage t'est propre et vaut sur tous tes appareils, assistant compris."),
         { note: tk("Les unités des thèmes ont un prix fixé en euros : dans une autre devise, seule l'équivalence en temps de travail s'affiche.") },
@@ -96,7 +96,7 @@ export const personnaliser: ManualTheme = {
     },
     {
       id: "personnaliser-accueil",
-      title: tk("Personnaliser l'accueil et le tableau de bord"),
+      title: tk("Personnaliser le tableau de bord"),
       summary: tk("Déplacer les cartes, régler leur largeur, en ajouter, en retirer, ou repartir d'un modèle."),
       body: [
         tk("Sur ordinateur, le tableau de bord s'arrange directement à l'écran. Le bouton rond à côté de [[Synchroniser]], [[Modifier le tableau de bord]], ouvre le [[Mode construction]] : chaque carte et chaque chiffre clé prend un cadre en pointillés et une petite barrette."),
@@ -123,9 +123,9 @@ export const personnaliser: ManualTheme = {
         },
         { tip: tk("Tu peux aussi le demander à l'assistant : « mets-moi le tableau de bord Quotidien ». Il applique le modèle après ta confirmation.") },
         tk("L'agencement du tableau de bord est gardé par Pécule, pour toi seul : tu le retrouves sur tous tes ordinateurs, et chaque membre du foyer a le sien."),
-        tk("Sur téléphone, [[Personnaliser l'accueil]], tout en bas de l'accueil, ouvre le même mode : un appui long sur un bloc le saisit, et tu le glisses plus haut ou plus bas. Sa barrette porte une poignée, les flèches [[Monter]] et [[Descendre]] et une croix pour le retirer ; [[Ajouter]] remet un bloc retiré, dont [[Patrimoine net]], qui n'est pas sur l'accueil d'origine. [[Terminé]] enregistre."),
-        tk("[[Partir d'un modèle]] propose les mêmes modèles, en une colonne. [[Essentiel]], l'accueil de départ, tient en quatre blocs, dont [[Comptes en bref]] — un total par groupe et une barre ; [[Quotidien]] ouvre sur le bloc [[Comptes]] — les comptes comme sur l'appli d'une banque, chacun avec ses cartes à débit différé —, puis ce qui est disponible, dépensé et attendu ; [[Vue d'ensemble]] aligne dix blocs, comme l'accueil d'avant les modèles."),
-        tk("L'agencement de l'accueil est mémorisé sur l'appareil : il ne suit pas celui du tableau de bord, et un modèle choisi sur l'ordinateur se choisit aussi sur le téléphone."),
+        tk("Sur téléphone, [[Modifier le tableau de bord]], tout en bas de l'écran, ouvre le même mode : un appui long sur un bloc le saisit, et tu le glisses plus haut ou plus bas. Sa barrette porte une poignée, les flèches [[Monter]] et [[Descendre]] et une croix pour le retirer ; [[Ajouter]] remet un bloc retiré, dont [[Patrimoine net]], qui n'est pas sur le tableau de bord d'origine. [[Terminé]] enregistre."),
+        tk("[[Partir d'un modèle]] propose les mêmes modèles, en une colonne. [[Essentiel]], le modèle de départ, tient en quatre blocs, dont [[Comptes en bref]] — un total par groupe et une barre ; [[Quotidien]] ouvre sur le bloc [[Comptes]] — les comptes comme sur l'appli d'une banque, chacun avec ses cartes à débit différé —, puis ce qui est disponible, dépensé et attendu ; [[Vue d'ensemble]] aligne dix blocs, comme le tableau de bord du téléphone avant les modèles."),
+        tk("Sur téléphone, l'agencement est mémorisé sur l'appareil : il ne suit pas celui de l'ordinateur, et un modèle choisi sur l'ordinateur se choisit aussi sur le téléphone."),
       ],
       links: [{ to: "/", label: ["Tableau de bord"] }],
       words: tk("blocs cartes widgets réorganiser déplacer glisser appui long masquer retirer ajouter ordre disposition agencement largeur modèle template mode construction modifier page d'accueil"),

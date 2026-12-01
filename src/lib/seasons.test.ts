@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { asSeasonMode, birthdaysAt, decorDue, DEFAULT_SEASON_MODE, easterSunday, feteAt, parseBirthdays, saisonAt, seasonAt, seasonWindow, SEASONS, upcomingSeasons } from "./seasons.ts";
+import { ACCENTS, asAccent, asSeasonMode, birthdaysAt, decorDue, DEFAULT_ACCENT, DEFAULT_SEASON_MODE, easterSunday, feteAt, parseBirthdays, saisonAt, seasonAt, seasonWindow, SEASONS, upcomingSeasons } from "./seasons.ts";
 import { DEFAULT_FOND } from "./logo.ts";
 
 const d = (s: string) => new Date(`${s}T12:00:00`);
@@ -256,6 +256,23 @@ describe("public/theme-init.js", () => {
         if (asSeasonMode(stored) === "aucun") expect(root.dataset.logo, `${iso} ${stored}`).toBe(DEFAULT_FOND);
       }
     }
+  });
+  it("pose la couleur choisie comme asAccent : rien pour la couleur d'origine ni pour une valeur inconnue", () => {
+    const code = readFileSync("public/theme-init.js", "utf8");
+    for (const stored of [null, "", "petrole", "encre", "indigo", "inconnu", ...ACCENTS.map((a) => a.id)]) {
+      const root = { dataset: {} as Record<string, string> };
+      vm.runInNewContext(code, {
+        document: { documentElement: root, querySelector: () => null },
+        localStorage: { getItem: (k: string) => (k === "pecule.accent" ? stored : null) },
+        window: { matchMedia: () => ({ matches: false }) },
+        Date,
+      });
+      const accent = asAccent(stored);
+      expect(root.dataset.accent ?? null, String(stored)).toBe(accent === DEFAULT_ACCENT ? null : accent);
+    }
+    // Qui avait choisi l'encre, couleur d'origine jusqu'à la 1.76, la garde.
+    expect(asAccent("encre")).toBe("encre");
+    expect(asAccent(null)).toBe("petrole");
   });
   it("connaît tous les thèmes", () => {
     const code = readFileSync("public/theme-init.js", "utf8");

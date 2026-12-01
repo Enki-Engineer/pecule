@@ -4,8 +4,8 @@ import {
   Building2,
   CalendarClock,
   FolderOpen,
+  House,
   Landmark,
-  LayoutDashboard,
   ListOrdered,
   PieChart,
   PiggyBank,
@@ -34,7 +34,7 @@ export type NavItem = { to: string; label: string; icon: LucideIcon; end?: boole
 /** Familles du menu. Leur identifiant sert de repère à la visite guidée (`data-tour`, src/lib/tour.ts). */
 export type NavGroupId = "accueil" | "quotidien" | "patrimoine" | "situation" | "documents";
 export const NAV: { id: NavGroupId; title?: string; items: NavItem[] }[] = [
-  { id: "accueil", items: [{ to: "/", label: t("Tableau de bord"), icon: LayoutDashboard, end: true }] },
+  { id: "accueil", items: [{ to: "/", label: t("Tableau de bord"), icon: House, end: true }] },
   {
     id: "quotidien",
     title: t("Au quotidien"),

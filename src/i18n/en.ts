@@ -4298,4 +4298,8 @@ export const en: Dict = {
   "Le journal du foyer": "The household journal",
   "En haut, tous les écrans, rangés par familles : {familles}.": "At the top, all the screens, arranged in families: {familles}.",
   "Le style donne à l'appli son allure d'ensemble, et sa place au menu de l'ordinateur : en colonne à gauche, en dock en bas ou en rubriques en haut. Choix mémorisé sur cet appareil.": "The style gives the app its overall look, and decides where the menu goes on a computer: in a column on the left, in a dock at the bottom or in sections at the top. This choice is stored on this device.",
+  "Par groupe": "By group",
+  "Range les engagements par le groupe que tu leur as donné : Logement, Télécom…": "Sorts commitments by the group you gave them: Housing, Telecoms…",
+  "Par type": "By type",
+  "Range les engagements par type — crédit, assurance, contrat… — avec le total de chacun.": "Sorts commitments by type — loan, insurance, contract… — with the total for each.",
 };

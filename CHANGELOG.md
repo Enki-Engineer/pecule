@@ -3,6 +3,34 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.84.0
+
+Les assurances : une catégorie pour celles qui n'en avaient pas, et leur total d'un coup d'œil dans le budget.
+Aucune migration, aucun réglage de serveur nouveau.
+
+- **Une catégorie « Autres assurances »** (poste « Divers & Imprévus ») pour les assurances qui ne tiennent ni au
+  logement, ni à la voiture, ni à la santé : celle de la carte bancaire et des moyens de paiement, du téléphone et
+  des appareils, l'assurance scolaire, l'assurance voyage, la protection juridique. « Assurance habitation »,
+  « Assurance auto » et « Mutuelle / Prévoyance » restent où elles sont : ce que coûtent ton logement, ta voiture et
+  ta santé ne change pas. Une installation neuve la reçoit ; un foyer déjà installé aussi, de lui-même, au démarrage
+  qui suit la mise à jour, avec ses règles — un prélèvement resté sans catégorie que le relevé nomme « assurance
+  mobile », « assurance moyens de paiement », « assurance scolaire », « protection juridique »… y est classé, jamais
+  une opération que tu as classée toi-même. Réglages → Classement dit ce qui est arrivé. Si tu as déjà une
+  catégorie de ce nom, rien ne t'est ajouté.
+- **Budget : les engagements se rangent « Par groupe » ou « Par type ».** Par type — crédit, assurance, contrat et
+  abonnement, taxe, garde, budget courant —, toutes tes assurances sont réunies, quel que soit le groupe que tu leur
+  as donné : c'est là que se lit ce qu'elles te coûtent ensemble. Le rangement choisi est gardé par l'appareil.
+- **Chaque section dit ce qu'elle pèse** : le nombre d'engagements en cours, leur total par mois et le même sur un
+  an. Sur téléphone, sous le nom de la section ; sur ordinateur, dans un bandeau du tableau, qui n'avait jusqu'ici
+  qu'un total en pied — il reste tant que le tableau est trié par sa colonne « Groupe » ou « Type ».
+- **L'assistant donne le même chiffre** : « combien me coûtent mes assurances ? » lit le total par type du budget.
+- **La démo** a son assurance de téléphone, dans la nouvelle catégorie.
+
+Pour qui modifie le code : ce qui compte dans les charges fixes, ce qu'un engagement vaut par mois et les sections
+par groupe ou par type sont dans `src/lib/commitments.ts` (`COUNTED_STATUS`, `monthlyOf`, `commitmentSections`),
+lus par l'écran, par `budget()` (`src/server/situation.ts`, qui rend `fixedByType`) et par `get_budget` — les trois
+copies de la liste des statuts comptés n'en font plus qu'une.
+
 ## 1.83.0
 
 Un troisième style : « Carnet », une page de journal. Aucune migration, aucun réglage de serveur nouveau.

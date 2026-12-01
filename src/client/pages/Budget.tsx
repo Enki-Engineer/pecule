@@ -12,20 +12,35 @@ import { DataTable, type Column } from "../components/DataTable.tsx";
 import { useMedia } from "../useMedia.ts";
 import { BrandLogo, commitmentIcon } from "../components/Logo.tsx";
 import { EnvelopesSection } from "../components/Planning.tsx";
-import { t, td, tk, tn } from "../../lib/i18n.ts";
+import { t, td, tn } from "../../lib/i18n.ts";
 import { askAssistant } from "../assistantBus.ts";
 import { COMPARABLE_COMMITMENTS } from "../../lib/contracts.ts";
+import { COUNTED_STATUS, NO_GROUP, asCommitmentAxis, commitmentSections, sectionKey, type CommitmentAxis, type CommitmentSection } from "../../lib/commitments.ts";
 
 /*
  * Budget du foyer : engagements récurrents (frais fixes, contrats, abonnements, taxes, garde,
- * budgets courants) et revenus ; reste à vivre recalculé, comparé aux dépenses réelles.
+ * budgets courants) et revenus ; reste à vivre recalculé, comparé aux dépenses réelles. Les engagements se rangent
+ * par groupe ou par type, chaque section avec son total par mois et par an (src/lib/commitments.ts).
  */
 
-const COUNTED = new Set(["actif", "a_verifier", "a_completer"]);
+const COUNTED = COUNTED_STATUS;
 /** Engagements qu'une offre peut remplacer : l'assistant les compare au devis joint. */
 const COMPARABLE = new Set<string>(COMPARABLE_COMMITMENTS);
 
-const COMMITMENT_COLUMNS: Column<Commitment>[] = [
+/** Rangement choisi pour les engagements : gardé par l'appareil. */
+const AXIS_KEY = "pecule.budget.rangement";
+const readAxis = (): CommitmentAxis => asCommitmentAxis(localStorage.getItem(AXIS_KEY));
+
+/** Nom d'une section : le type en toutes lettres, ou le groupe que le foyer a donné. */
+const sectionName = (key: string, axis: CommitmentAxis) => (axis === "type" ? (COMMITMENT_TYPES[key] ?? key) : key === NO_GROUP ? t(NO_GROUP) : key);
+/** Du plus lourd au plus léger, à l'intérieur d'une section du tableau. */
+const heaviest = (c: Commitment) => String(1e6 - c.monthly_equiv).padStart(10, "0");
+
+/**
+ * Colonnes du tableau. Celle du rangement choisi reste toujours visible : c'est elle qui trie le tableau en
+ * sections, et l'autre laisse la place sur un écran étroit.
+ */
+const commitmentColumns = (axis: CommitmentAxis): Column<Commitment>[] => [
   {
     key: "label",
     header: t("Engagement"),
@@ -38,8 +53,23 @@ const COMMITMENT_COLUMNS: Column<Commitment>[] = [
       </span>
     ),
   },
-  { key: "group", header: t("Groupe"), width: "180px", sort: (c) => `${c.group_name ?? "~"}|${String(1e6 - c.monthly_equiv).padStart(10, "0")}`, cell: (c) => <span className="block max-w-[170px] truncate whitespace-nowrap text-muted" title={c.group_name ?? undefined}>{c.group_name ?? "—"}</span> },
-  { key: "type", header: t("Type"), width: "150px", hideBelow: "xl", sort: (c) => COMMITMENT_TYPES[c.type] ?? c.type, cell: (c) => <span className="whitespace-nowrap text-muted">{COMMITMENT_TYPES[c.type] ?? c.type}</span> },
+  {
+    key: "group",
+    header: t("Groupe"),
+    width: "180px",
+    hideBelow: axis === "type" ? "xl" : undefined,
+    // Les engagements sans groupe à la fin.
+    sort: (c) => `${sectionKey(c, "groupe") === NO_GROUP ? "~" : sectionKey(c, "groupe")}|${heaviest(c)}`,
+    cell: (c) => <span className="block max-w-[170px] truncate whitespace-nowrap text-muted" title={c.group_name ?? undefined}>{c.group_name ?? "—"}</span>,
+  },
+  {
+    key: "type",
+    header: t("Type"),
+    width: "150px",
+    hideBelow: axis === "type" ? undefined : "xl",
+    sort: (c) => `${COMMITMENT_TYPES[c.type] ?? c.type}|${heaviest(c)}`,
+    cell: (c) => <span className="whitespace-nowrap text-muted">{COMMITMENT_TYPES[c.type] ?? c.type}</span>,
+  },
   {
     key: "status",
     header: t("Statut"),
@@ -78,15 +108,17 @@ export function Budget() {
   const desktop = useMedia("(min-width: 1024px)");
   const b = useBudget();
   const [show, setShow] = useState<"actifs" | "tous">("actifs");
+  const [axis, setAxis] = useState<CommitmentAxis>(readAxis);
   const [editing, setEditing] = useState<Commitment | "new" | null>(null);
   const d = b.data;
+  const pickAxis = (a: CommitmentAxis) => {
+    localStorage.setItem(AXIS_KEY, a);
+    setAxis(a);
+  };
 
-  const groups = useMemo(() => {
-    const list = (d?.commitments ?? []).filter((c) => show === "tous" || COUNTED.has(c.status));
-    const map = new Map<string, Commitment[]>();
-    for (const c of list) map.set(c.group_name ?? tk("Autres"), [...(map.get(c.group_name ?? tk("Autres")) ?? []), c]);
-    return [...map.entries()].map(([name, items]) => ({ name, items, total: items.filter((c) => COUNTED.has(c.status)).reduce((s, c) => s + c.monthly_equiv, 0) })).sort((a, b) => b.total - a.total);
-  }, [d, show]);
+  // Les engagements montrés, rangés par groupe ou par type, chaque section avec ses totaux.
+  const sections = useMemo(() => commitmentSections((d?.commitments ?? []).filter((c) => show === "tous" || COUNTED.has(c.status)), axis), [d, show, axis]);
+  const columns = useMemo(() => commitmentColumns(axis), [axis]);
 
   return (
     <>
@@ -119,44 +151,71 @@ export function Budget() {
 
           <EnvelopesSection />
 
-          <div className="mb-2 flex items-center justify-between">
+          {/* Sur téléphone, le rangement a sa ligne sous le titre ; sur ordinateur, les deux choix tiennent à droite du titre. */}
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <SectionTitle>{t("Engagements")}</SectionTitle>
-            <div className="w-48">
-              <Segmented
-                value={show}
-                options={[
-                  { value: "actifs", label: t("En cours") },
-                  { value: "tous", label: t("Tous##engagements") },
-                ]}
-                onChange={setShow}
-              />
+            <div className="contents lg:flex lg:items-center lg:gap-2">
+              <div className="order-last w-full lg:order-none lg:w-56">
+                <Segmented
+                  value={axis}
+                  options={[
+                    { value: "groupe", label: t("Par groupe"), title: t("Range les engagements par le groupe que tu leur as donné : Logement, Télécom…") },
+                    { value: "type", label: t("Par type"), title: t("Range les engagements par type — crédit, assurance, contrat… — avec le total de chacun.") },
+                  ]}
+                  onChange={pickAxis}
+                />
+              </div>
+              {/* Sur un petit téléphone, ce choix se resserre pour rester à droite du titre. */}
+              <div className="max-w-48 grow basis-40 lg:w-48 lg:grow-0 lg:basis-auto">
+                <Segmented
+                  value={show}
+                  options={[
+                    { value: "actifs", label: t("En cours") },
+                    { value: "tous", label: t("Tous##engagements") },
+                  ]}
+                  onChange={setShow}
+                />
+              </div>
             </div>
           </div>
-          {!groups.length && <Empty>{t("Aucun engagement.")}</Empty>}
+          {!sections.length && <Empty>{t("Aucun engagement.")}</Empty>}
           {desktop ? (
             <DataTable
-              rows={groups.flatMap((g) => g.items)}
-              columns={COMMITMENT_COLUMNS}
+              // Changer de rangement retrie le tableau par sa colonne.
+              key={axis}
+              rows={sections.flatMap((g) => g.items)}
+              columns={columns}
               rowKey={(c) => String(c.id)}
               onRowClick={(c) => setEditing(c)}
-              initialSort={{ key: "group", dir: "asc" }}
+              initialSort={{ key: axis === "type" ? "type" : "group", dir: "asc" }}
+              group={{
+                when: axis === "type" ? "type" : "group",
+                by: (c) => sectionKey(c, axis),
+                band: (key) => <SectionBand name={sectionName(key, axis)} section={sections.find((g) => g.key === key)} />,
+              }}
               footer={
                 <>
                   <td className="px-3 py-2 text-[12px] text-muted" colSpan={4}>
-                    {tn("{n} engagement", "{n} engagements", groups.reduce((n, g) => n + g.items.length, 0))}
+                    {tn("{n} engagement", "{n} engagements", sections.reduce((n, g) => n + g.items.length, 0))}
                   </td>
-                  <td className="tnum px-3 py-2 text-right text-[13px]">{money(groups.reduce((s, g) => s + g.total, 0))}</td>
+                  <td className="tnum px-3 py-2 text-right text-[13px]">{money(sections.reduce((s, g) => s + g.monthly, 0))}</td>
                   <td colSpan={3} />
                 </>
               }
             />
           ) : (
           <div className="space-y-4">
-            {groups.map((g) => (
-              <section key={g.name}>
-                <div className="mb-1 flex justify-between px-1 text-sm">
-                  <span className="font-semibold text-muted">{g.name === tk("Autres") ? t("Autres") : g.name}</span>
-                  <span className="tnum text-muted">{t("{montant}/mois", { montant: money(g.total) })}</span>
+            {sections.map((g) => (
+              <section key={g.key} data-section={g.key}>
+                <div className="mb-1 px-1">
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="min-w-0 truncate font-semibold text-muted">{sectionName(g.key, axis)}</span>
+                    <span className="tnum shrink-0 font-semibold">{t("{montant}/mois", { montant: money(g.monthly) })}</span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 text-xs text-muted">
+                    <span>{tn("{n} engagement", "{n} engagements", g.count)}</span>
+                    <span className="tnum shrink-0">{t("{montant}/an", { montant: money(g.annual, true) })}</span>
+                  </div>
                 </div>
                 <Card className="divide-y divide-line">
                   {g.items.map((c) => (
@@ -217,6 +276,25 @@ export function Budget() {
       )}
       {editing && <CommitmentSheet c={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </>
+  );
+}
+
+/** Bandeau d'une section du tableau : son nom, ce qu'elle compte, son total par mois et par an. */
+function SectionBand({ name, section }: { name: string; section: CommitmentSection<Commitment> | undefined }) {
+  return (
+    <div className="flex min-h-8 items-center gap-3" data-section={section?.key}>
+      <span className="text-[14.5px] font-semibold">{name}</span>
+      {section && (
+        <>
+          <span className="whitespace-nowrap text-[12.5px] text-muted">{tn("{n} engagement", "{n} engagements", section.count)}</span>
+          <span className="tnum ml-auto whitespace-nowrap text-[12.5px] text-muted">
+            <span className="text-[13px] font-semibold text-ink">{t("{montant}/mois", { montant: money(section.monthly) })}</span>
+            {" · "}
+            {t("{montant}/an", { montant: money(section.annual, true) })}
+          </span>
+        </>
+      )}
+    </div>
   );
 }
 

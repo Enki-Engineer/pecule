@@ -105,6 +105,11 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   ou une vente reconnu dans les soldes y trouve sa date, son cours et ses frais exacts (`src/lib/crypto-ledger.ts`).
 - **Situation** — `properties`, `commitments` (engagements récurrents), `payslips`, `tax_returns`, `property_taxes`,
   `retirement_simulations`, `career_periods`, `projections`. Les indicateurs sont recalculés, jamais stockés.
+- **Engagements du budget** — ce qui compte dans les charges fixes (`COUNTED_STATUS`), ce qu'un engagement vaut par
+  mois (`monthlyOf`) et les sections par groupe ou par type, chacune avec son total par mois et par an
+  (`commitmentSections`), sont des règles pures (`src/lib/commitments.ts`) : l'écran Budget, `budget()`
+  (`fixedByType`) et l'assistant donnent le même total — celui de toutes les assurances, par exemple, où qu'elles
+  soient rangées.
 - **Revenus et impôts du foyer** — Foyer / Moi (`scopeKind`, `src/lib/scope.ts`) vaut aussi pour Revenus et Impôts,
   où il compte les membres. Une déclaration (`tax_returns`) est commune (`owner_user_id` = 0) ou celle d'un membre,
   plusieurs par année de revenus ; les totaux par année viennent de `taxYears` (`src/lib/taxes.ts`), ceux des

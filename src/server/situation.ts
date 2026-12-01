@@ -10,6 +10,7 @@ import { nameDebits } from "./debits.ts";
 import { tk, t as tr } from "../lib/i18n.ts";
 import { JOINT, salaryReturn, type ReturnFigures } from "../lib/taxes.ts";
 import { audience, type Scope } from "./sharing.ts";
+import { COUNTED_STATUS, commitmentSections, monthlyOf } from "../lib/commitments.ts";
 
 /*
  * Situation du foyer : biens immobiliers, budget (engagements + revenus), impôts, retraite,
@@ -184,8 +185,8 @@ export type CommitmentRow = {
 };
 
 /** Montant mensuel d'un engagement : le mensuel saisi, sinon l'annuel / 12. */
-export const monthlyOf = (c: { monthly: number | null; annual: number | null }) => (c.monthly != null ? Number(c.monthly) : c.annual != null ? Number(c.annual) / 12 : 0);
-const COUNTED = new Set(["actif", "a_verifier", "a_completer"]);
+export { monthlyOf };
+const COUNTED = COUNTED_STATUS;
 
 /**
  * Budget du foyer : engagements récurrents (frais fixes, contrats, abonnements) et revenus,
@@ -230,6 +231,8 @@ export async function budget(userId: number) {
     commitments: commitments.map((c) => ({ ...c, monthly_equiv: r2(monthlyOf(c)), last_seen: seen.get(c.id) ?? null })),
     income,
     actualByPoste: actual.map((a) => ({ poste: a.peer ? transferName("verse", a.peer, tr) : (a.poste ?? tk("À classer")), monthly: Number(a.total) })),
+    // Charges fixes par type d'engagement (crédit, assurance, contrat…) : le total de toutes les assurances, où qu'elles soient rangées.
+    fixedByType: commitmentSections(commitments, "type").map((x) => ({ type: x.key, count: x.count, monthly: x.monthly, annual: x.annual })),
     totals: {
       fixedMonthly,
       incomeMonthly,

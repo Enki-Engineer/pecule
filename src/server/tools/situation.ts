@@ -23,6 +23,7 @@ import { userAccountsSql } from "../actions.ts";
 import { recurringNow } from "../flows.ts";
 import { matchBudget, type BudgetLine, type RecurringSeries } from "../../lib/recurring.ts";
 import { inFrench } from "../../lib/transfers.ts";
+import { isCounted } from "../../lib/commitments.ts";
 
 /* Situation du foyer : immobilier, budget, impôts, retraite, projections. */
 
@@ -44,13 +45,12 @@ const getBudget = readTool({
   name: "get_budget",
   progress: tk("Calcul du budget…"),
   description:
-    "Budget du foyer : engagements récurrents (frais fixes, crédits, assurances, abonnements, taxes, garde, budgets courants) avec statut, montant mensuel et dernier prélèvement retrouvé ; revenus du foyer ; totaux recalculés (charges fixes, revenus, reste à vivre) et dépenses réelles moyennes des 3 derniers mois par poste.",
+    "Budget du foyer : engagements récurrents (frais fixes, crédits, assurances, abonnements, taxes, garde, budgets courants) avec statut, montant mensuel et dernier prélèvement retrouvé ; revenus du foyer ; totaux recalculés (charges fixes, revenus, reste à vivre) et dépenses réelles moyennes des 3 derniers mois par poste. " +
+    "fixedByType donne les charges fixes par type d'engagement (credit, assurance, abonnement, taxe, garde, budget) : nombre d'engagements en cours, total par mois et par an — pour « combien me coûtent toutes mes assurances », quels que soient leurs groupes ; c'est le total de la vue « Par type » de l'écran Budget.",
   input: z.object({}),
   run: ({ userId }) => budget(userId),
 });
 
-/** Engagements comptés au budget : ceux qu'une série peut déjà porter (un engagement résilié ne la couvre plus). */
-const COUNTED_STATUS = new Set(["actif", "a_verifier", "a_completer"]);
 
 const getRecurring = readTool({
   name: "get_recurring",
@@ -65,7 +65,7 @@ const getRecurring = readTool({
     const [{ from, current, series }, b, categories] = await Promise.all([recurringNow(userAccountsSql(userId), inFrench), budget(userId), q<{ id: string; name: string }>("SELECT id, name FROM categories")]);
     const categoryName = new Map(categories.map((c) => [c.id, c.name]));
     const lines: BudgetLine[] = [
-      ...b.commitments.filter((c) => COUNTED_STATUS.has(c.status)).map((c) => ({ id: c.id, label: c.label, kind: "depense" as const, monthly: c.monthly_equiv, category: c.category_id ? (categoryName.get(c.category_id) ?? null) : null })),
+      ...b.commitments.filter(isCounted).map((c) => ({ id: c.id, label: c.label, kind: "depense" as const, monthly: c.monthly_equiv, category: c.category_id ? (categoryName.get(c.category_id) ?? null) : null })),
       ...b.income.filter((i) => i.monthly != null).map((i) => ({ id: i.id, label: i.label, kind: "revenu" as const, monthly: Number(i.monthly), category: null })),
     ];
     const matched = matchBudget(series, lines);

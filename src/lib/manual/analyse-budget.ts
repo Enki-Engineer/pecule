@@ -198,6 +198,8 @@ export const analyseBudget: ManualTheme = {
         },
         {
           list: [
+            tk("[[Par groupe]] ou [[Par type]] range la liste par le groupe que tu as donné à chaque engagement, ou par son type : crédit, assurance, contrat ou abonnement… Chaque section donne le nombre d'engagements en cours, leur total par mois et le même sur un an."),
+            tk("[[Par type]] répond à « combien me coûtent toutes mes assurances ? » : habitation, voiture, mutuelle, téléphone y sont réunies, quel que soit leur groupe. Le rangement choisi est gardé par l'appareil."),
             tk("Touche un engagement pour le modifier ou le supprimer. Un engagement au statut [[Résilié]] ou [[Non compté]] reste dans la liste, barré, sans compter dans les charges fixes."),
             tk("Quand Pécule reconnaît le prélèvement dans tes opérations, l'engagement affiche la date et le montant du dernier."),
             tk("Un renouvellement et son préavis apparaissent dans l'échéancier."),
@@ -207,7 +209,7 @@ export const analyseBudget: ManualTheme = {
         { tip: tk("Depuis la fiche d'un prélèvement, [[Nommer ce prélèvement]] crée l'engagement en un geste.") },
       ],
       links: [{ to: "/budget", label: ["Budget"] }],
-      words: tk("abonnement contrat assurance crédit charge fixe récurrent mensualité résilier préavis renouvellement"),
+      words: tk("abonnement contrat assurance crédit charge fixe récurrent mensualité résilier préavis renouvellement par type par groupe sous-total total des assurances combien coûtent mes assurances par an"),
     },
     {
       id: "enveloppes",

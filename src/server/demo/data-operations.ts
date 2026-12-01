@@ -73,6 +73,7 @@ export function generateOperations(ops: Ops, s: Scenario, model: IncomeModel, mo
     ops.prlv("joint", workdayAfter(at(18)), "Free Telecom Freebox", 35.99, "B1-05", "Freebox");
     ops.prlv("a", workdayAfter(at(18)), "Free Mobile Forfait", 15.99, "B1-05", "Free Mobile");
     ops.prlv("c", workdayAfter(at(22)), "Orange Sa Forfait Mobile", 19.99, "B1-05", "Orange");
+    ops.prlv("a", workdayAfter(at(12)), "Brumaire Assurance Mobile", 8.99, "B12-05");
 
     // Transports, santé, sport, banque.
     ops.prlv("joint", workdayAfter(at(8)), "Orvane Assurance Auto", 47.8, "B2-02", "Orvane");

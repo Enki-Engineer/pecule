@@ -78,6 +78,8 @@ export type Budget = {
   commitments: Commitment[];
   income: { id: number; person: string; label: string; kind: string; monthly: number | null; annual_gross: number | null; notes: string | null }[];
   actualByPoste: { poste: string; monthly: number }[];
+  /** Charges fixes par type d'engagement, lues par l'assistant ; absentes d'une réponse gardée par l'appareil avant que le serveur ne les rende (l'écran calcule ses sections lui-même, par la même règle). */
+  fixedByType?: { type: string; count: number; monthly: number; annual: number }[];
   totals: { fixedMonthly: number; incomeMonthly: number; remainingAfterFixed: number; actualMonthly: number; remainingAfterActual: number };
 };
 

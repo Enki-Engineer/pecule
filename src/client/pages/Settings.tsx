@@ -364,7 +364,7 @@ export function Settings() {
         <Section id="apparence" title={t("Apparence")}>
           <div className="mb-2 px-1 text-[13px] font-medium">{t("Style")}</div>
           <StyleChoice />
-          <p className="mb-4 mt-2 px-1 text-xs text-muted">{t("Le style donne à l'appli son allure d'ensemble, et sa place au menu de l'ordinateur : en colonne à gauche, ou en dock en bas. Choix mémorisé sur cet appareil.")}</p>
+          <p className="mb-4 mt-2 px-1 text-xs text-muted">{t("Le style donne à l'appli son allure d'ensemble, et sa place au menu de l'ordinateur : en colonne à gauche, en dock en bas ou en rubriques en haut. Choix mémorisé sur cet appareil.")}</p>
           <ThemeChoice />
           <p className="mt-2 px-1 text-xs text-muted">{t("« Auto » suit le réglage de l'appareil. Choix mémorisé sur cet appareil.")}</p>
           <DensitySetting />
@@ -508,7 +508,7 @@ export function Settings() {
     <>
       <PageHeader title={t("Réglages")} subtitle={me.data?.user ? t("Connecté : {nom}", { nom: me.data.user.name }) : undefined} />
       <div className="grid grid-cols-[236px_minmax(0,1fr)] gap-8">
-        <nav className="sticky top-20 self-start" aria-label={t("Groupes de réglages")}>
+        <nav className="sticky top-[calc(var(--shell-top)+1.75rem)] self-start" aria-label={t("Groupes de réglages")}>
           {GROUP_SECTIONS.map((sec) => (
             <div key={sec.title} className="mb-3">
               <div className="px-3 pb-1 text-[12.5px] font-medium text-muted">{sec.title}</div>

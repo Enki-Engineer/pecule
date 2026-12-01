@@ -3,6 +3,41 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.83.0
+
+Un troisième style : « Carnet », une page de journal. Aucune migration, aucun réglage de serveur nouveau.
+
+- **« Carnet »** (Réglages → Langue et apparence, à « Style », et l'étape « À ton goût » de la présentation de
+  bienvenue) : un papier crème et une encre chaude, les titres et les grands chiffres dans un caractère à
+  empattements, des filets à la place des cartes, des coins presque droits. Rien ne change tant que tu ne le
+  choisis pas ; le choix vaut pour l'appareil.
+- **Le menu en rubriques.** Sur ordinateur, le menu quitte la colonne de gauche pour un en-tête, comme celui d'un
+  journal : le titre et la date du jour, puis les familles sur une ligne — « Tableau de bord », « Au quotidien »,
+  « Patrimoine », « Situation », « Documents », et au bout le manuel, les réglages et la visite guidée —, et les
+  écrans de la famille où tu es sur la suivante. Le titre part avec la page ; les deux lignes restent sous la
+  barre du haut quand elle défile, et ce qu'un écran y colle (l'en-tête d'un tableau, un sommaire) se place dessous.
+  Le contenu prend toute la largeur.
+- **Clair ou sombre, à ton choix** : en sombre, « Carnet » devient un journal du soir, fond brun presque noir et
+  encre couleur de papier. La couleur que tu as choisie vaut aussi ; sans choix, « Carnet » prend un bleu d'encre.
+  Les thèmes de l'année ne s'y appliquent pas — la commande le dit, et ton réglage reprend avec « Papier ».
+- **Sur téléphone**, les mêmes papiers, les mêmes titres et les mêmes filets ; les onglets se posent sous un filet
+  double.
+- **La visite guidée et la présentation suivent** : les bulles du menu se posent sous l'en-tête, et la maquette de
+  la présentation montre le menu là où il sera.
+- **L'assistant sait le régler** : « mets le style carnet ».
+- **Sur téléphone, les grands chiffres** du tableau de bord, du patrimoine, de la crypto et des crédits prennent la
+  graisse de ceux de l'ordinateur, un peu moins appuyée.
+- **Le panneau d'une opération**, à droite de la liste sur un grand écran, ne glisse plus sous la barre du haut
+  quand la liste défile.
+
+Pour qui modifie le code : `NavShape` gagne « entete » (`src/lib/styles.ts`), rendu par
+`src/client/components/Masthead.tsx` ; `src/styles/carnet.css` (deux palettes, mesurées par
+`src/lib/color-check.test.ts`) ; la police Fraunces (`@fontsource-variable/fraunces`, en `devDependencies`, chargée
+seulement quand le style s'en sert). La hauteur de ce qui est collé en haut de la fenêtre est `--shell-top`
+(`src/styles/index.css`) : ce qu'un écran colle sous la barre du haut la lit, et un essai refuse 52 px écrits sur
+place (`src/lib/styles.test.ts`). `tourSteps({ nav })` remplace `tourSteps({ dock })` ; `isOn` est dans
+`src/client/nav.ts`.
+
 ## 1.82.0
 
 Le choix de la période ne fait plus bouger la barre du haut, et il a son menu à lui. Aucune migration, aucun réglage

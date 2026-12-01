@@ -25,7 +25,7 @@ import "../../styles/visite.css";
 type Words = { title: string; text: string };
 
 /** Titre et texte d'une étape. `screens` : les écrans d'une famille du menu, tels que le foyer les a gardés. */
-function words(id: TourStepId, desktop: boolean, screens: (g: TourGroup) => string, dock = false): Words {
+function words(id: TourStepId, desktop: boolean, screens: (g: TourGroup) => string, column = true): Words {
   const home = t("Ton point de départ : les soldes, les dépenses du mois et ce qui demande ton attention. Tu le composes à ta main.");
   const assistant = { title: t("L'assistant"), text: t("Pose-lui une question sur tes chiffres ou sur l'appli. Il n'écrit rien sans ta confirmation.") };
   switch (id) {
@@ -69,7 +69,7 @@ function words(id: TourStepId, desktop: boolean, screens: (g: TourGroup) => stri
       return { title: t("La loupe et le « ? »"), text: t("En haut à droite : chercher partout, et ouvrir l'aide de l'écran affiché.") };
     case "fin":
       return desktop
-        ? { title: t("À toi de jouer"), text: dock ? t("Au bout du menu : le manuel, qui explique chaque écran, tes réglages — et cette visite, à rejouer quand tu veux.") : t("En bas du menu : le manuel, qui explique chaque écran, tes réglages — et cette visite, à rejouer quand tu veux.") }
+        ? { title: t("À toi de jouer"), text: column ? t("En bas du menu : le manuel, qui explique chaque écran, tes réglages — et cette visite, à rejouer quand tu veux.") : t("Au bout du menu : le manuel, qui explique chaque écran, tes réglages — et cette visite, à rejouer quand tu veux.") }
         : { title: t("Tout Pécule"), text: t("Tous les autres écrans sont ici, avec le manuel et les réglages — et cette visite, à rejouer quand tu veux.") };
   }
 }
@@ -116,9 +116,10 @@ export function Tour() {
   const reduce = useMedia("(prefers-reduced-motion: reduce)");
   const nav = useNav();
   const scopeChoice = useMe().data?.user?.scopeChoice !== false;
-  // Le style choisi dit où est le menu : la visite pose ses bulles en conséquence, et dit « au bout du menu ».
+  // Le style choisi dit où est le menu : la visite pose ses bulles en conséquence, et dit « au bout du menu » quand
+  // il n'est pas en colonne (dock, en-tête de rubriques).
   const [style] = useStyle();
-  const dock = styleOf(style).nav === "dock";
+  const shape = styleOf(style).nav;
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const titleId = useId();
@@ -126,8 +127,8 @@ export function Tour() {
 
   const steps = useMemo(() => {
     const groups = Object.fromEntries(nav.flatMap((g) => (TOUR_GROUPS.includes(g.id as TourGroup) && g.items.length ? [[g.id, g.items[0].to]] : []))) as Partial<Record<TourGroup, string>>;
-    return tourSteps({ desktop, groups, scopeChoice, dock });
-  }, [desktop, nav, scopeChoice, dock]);
+    return tourSteps({ desktop, groups, scopeChoice, nav: shape });
+  }, [desktop, nav, scopeChoice, shape]);
   const screens = (g: TourGroup) => new Intl.ListFormat(locale(), { type: "conjunction" }).format(nav.find((x) => x.id === g)?.items.map((i) => i.label) ?? []);
 
   /** Marge de la zone éclairée autour du repère : plus serrée sur téléphone, où les onglets se touchent. */
@@ -368,7 +369,7 @@ export function Tour() {
   if (found) zone.current = found.box ? { box: spotlight(found.box, view, pad), empty: false } : { box: { x: Math.round(view.width / 2), y: Math.round(view.height / 2), width: 0, height: 0 }, empty: true };
   const lit = zone.current;
 
-  const w = words(step.id, desktop, screens, dock);
+  const w = words(step.id, desktop, screens, shape === "colonne");
   // L'accueil de la visite ne compte pas parmi les étapes.
   const total = steps.length - 1;
 

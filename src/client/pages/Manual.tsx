@@ -240,7 +240,7 @@ function ManualDesktop({ query, setQuery, hits, entry, theme }: View) {
     <>
       <PageHeader title={t("Manuel")} subtitle={SUBTITLE} />
       <div className="grid grid-cols-[264px_minmax(0,1fr)] gap-8">
-        <nav className="sticky top-20 max-h-[calc(100vh-6rem)] self-start overflow-y-auto pb-4 pr-1" aria-label={t("Sommaire du manuel")}>
+        <nav className="sticky top-[calc(var(--shell-top)+1.75rem)] max-h-[calc(100vh-var(--shell-top)-2.75rem)] self-start overflow-y-auto pb-4 pr-1" aria-label={t("Sommaire du manuel")}>
           <SearchField query={query} setQuery={setQuery} />
           <div className="mt-3">
             {hits ? (

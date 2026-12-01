@@ -148,7 +148,7 @@ export function Month({ bare = false }: { bare?: boolean }) {
 
           {/* Grand écran : le cumul de la période à gauche, les postes à droite. */}
           <div className="space-y-4 xl:grid xl:grid-cols-12 xl:items-start xl:gap-4 xl:space-y-0">
-          <Card className="p-4 xl:sticky xl:top-[68px] xl:col-span-7">
+          <Card className="p-4 xl:sticky xl:top-[calc(var(--shell-top)+1rem)] xl:col-span-7">
             <div className="mb-2 flex items-center justify-between text-sm">
               <span className="font-semibold">{t("Dépenses cumulées")}</span>
               <span className="flex items-center gap-3 text-xs text-muted">

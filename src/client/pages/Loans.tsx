@@ -50,7 +50,7 @@ export function LoanDetail() {
         <div className="space-y-4">
           <Card className="p-5">
             <div className="text-sm text-muted">{t("Capital restant dû")}</div>
-            <div className="tnum mt-1 text-[30px] font-bold tracking-tight">{money(l.summary.remaining)}</div>
+            <div className="figure mt-1 text-[30px]">{money(l.summary.remaining)}</div>
             <div className="mt-0.5 text-sm text-muted">
               {t("sur {montant} empruntés · fin le {date}", { montant: money(l.principal, true), date: dateFr(l.end_date) })}
             </div>
@@ -264,7 +264,7 @@ function LoanDesktop({ l, chart, yearTicks, today }: { l: Loan; chart: { date: s
           </p>
         </Card>
 
-        <div className="col-span-12 space-y-4 xl:sticky xl:top-[68px] xl:order-last xl:col-span-4 xl:self-start 2xl:col-span-3">
+        <div className="col-span-12 space-y-4 xl:sticky xl:top-[calc(var(--shell-top)+1rem)] xl:order-last xl:col-span-4 xl:self-start 2xl:col-span-3">
           {next && (
             <Card>
               <div className="px-4 pb-1 pt-3 text-[13px] font-semibold">{t("Prochaine échéance · {date}", { date: dateFr(next.date) })}</div>

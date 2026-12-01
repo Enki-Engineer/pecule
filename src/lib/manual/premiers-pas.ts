@@ -61,7 +61,7 @@ export const premiersPas: ManualTheme = {
         tk("La visite guidée fait le tour de Pécule sans quitter l'appli : un voile se pose sur l'écran, chaque endroit s'éclaire à son tour et une bulle dit en deux phrases à quoi il sert. Sur ordinateur, elle parcourt le menu — chaque famille ouvre son écran derrière la bulle — puis les outils de la barre du haut ; sur téléphone, les onglets, puis les boutons du haut."),
         {
           list: [
-            tk("Pour la lancer : [[Visite guidée]], en bas du menu ; sur téléphone, dans [[Tout Pécule]]. La recherche la trouve aussi."),
+            tk("Pour la lancer : [[Visite guidée]], au bout du menu ; sur téléphone, dans [[Tout Pécule]]. La recherche la trouve aussi."),
             tk("[[Suivant]] et [[Précédent]] font avancer et reculer, comme les flèches → et ← du clavier ; toucher l'endroit éclairé passe aussi à la suite."),
             tk("[[Quitter la visite]], ou la touche Échap, l'arrête à tout moment : tu reviens à l'écran d'où tu es parti."),
           ],
@@ -79,6 +79,7 @@ export const premiersPas: ManualTheme = {
         tk("À gauche, le menu range les écrans par groupes, chacun avec sa teinte : [[Au quotidien]], [[Patrimoine]], [[Situation]], [[Documents]]. En bas du menu : [[Visite guidée]] (le tour de l'appli, une bulle après l'autre), [[Manuel]] et [[Réglages]]. L'assistant est dans la barre du haut ; tout à gauche de cette barre, un bouton replie le menu pour n'en garder que les icônes."),
         tk("Sur un écran peu haut, le bas du menu se resserre pour laisser la place aux écrans : [[Manuel]] et [[Réglages]] gardent leur ligne, [[Visite guidée]] devient un bouton au bout de la ligne du manuel (son nom s'affiche au survol), et les groupes d'écrans défilent au-dessus."),
         tk("Un nombre à droite d'une ligne du menu compte ce qui t'attend (opérations à classer, comptes signalés, factures à rapprocher, tâches en retard). Clique sur le nombre : l'écran s'ouvre déjà filtré."),
+        { note: tk("Avec un autre style, le menu change de place : un dock en bas de la fenêtre avec [[Néon]], des rubriques en haut de la page avec [[Carnet]] — voir [Le style : Papier, Néon ou Carnet](/manuel/styles).") },
         tk("La barre du haut porte, de gauche à droite : le chemin de l'écran ouvert, la période (sur [[Analyse]] et [[Opérations]]), le choix [[Foyer]] ou [[Moi]], la recherche, l'œil qui masque les montants, le « ? » qui ouvre la page du manuel de l'écran affiché, la synchronisation des banques et l'assistant."),
         {
           list: [

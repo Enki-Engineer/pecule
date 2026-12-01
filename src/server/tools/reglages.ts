@@ -416,7 +416,7 @@ const setDeviceSettings = writeTool({
   description:
     "Change un réglage gardé par l'appareil que l'utilisateur a sous les yeux (il ne vaut que sur cet appareil) : `style` (l'allure d'ensemble de l'appli et la forme de son menu : " +
     STYLES.map((s) => `${s.id} = ${tk(s.label)}, ${tk(s.hint).toLowerCase()}`).join(" ; ") +
-    " — « neon » est toujours sombre et les thèmes de l'année ne s'y appliquent pas : dis-le en le posant), `theme` (auto : comme l'appareil ; clair ; sombre), `accent` (couleur de l'appli : " +
+    " — « neon » est toujours sombre ; les thèmes de l'année ne s'appliquent ni à « neon » ni à « carnet » : dis-le en le posant), `theme` (auto : comme l'appareil ; clair ; sombre), `accent` (couleur de l'appli : " +
     ACCENTS.map((a) => `${a.id} = ${tk(a.label)}`).join(", ") +
     "), `seasons` (thèmes de l'année — tout : fêtes et saisons ; fetes : fêtes seulement ; aucun), `density` (ordinateur — aeree ou compacte : marges et lignes resserrées), `discreet` (true : tous les montants sont remplacés par « ••• » ; false : ils sont affichés), `instant_open` (ouverture instantanée : les dernières données de synthèse sont gardées sur l'appareil ; false les efface). " +
     "Tu ne peux pas lire la valeur actuelle de ces réglages. Les thèmes de l'année sont sur « aucun » tant que l'utilisateur ne les a pas activés ; une fois activés, le thème du moment (une fête, une saison) remplace la couleur choisie jusqu'à sa fin — dis-le quand tu actives les thèmes, ou si l'utilisateur ne voit pas la couleur qu'il a demandée. Ne donner que ce qui change.",

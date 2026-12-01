@@ -20,7 +20,7 @@ import { t } from "../../lib/i18n.ts";
 export function StyleChoice() {
   const [style, setStyle] = useStyle();
   return (
-    <div role="radiogroup" aria-label={t("Style")} className="grid max-w-md grid-cols-2 gap-2.5">
+    <div role="radiogroup" aria-label={t("Style")} className="grid max-w-xl grid-cols-2 gap-2.5 min-[460px]:grid-cols-3">
       {STYLES.map((s) => (
         <button key={s.id} type="button" role="radio" aria-checked={style === s.id} onClick={() => setStyle(s.id)} className={cn("press rounded-2xl bg-card p-2 text-left ring-1", style === s.id ? "ring-2 ring-accent" : "ring-line")}>
           <span className="style-thumb" data-thumb={s.id} data-nav={s.nav} aria-hidden>

@@ -32,6 +32,7 @@ import { SeasonDecor } from "./SeasonDecor.tsx";
 import { FetchingBar } from "./FetchingBar.tsx";
 import { applyAppearance } from "../theme.ts";
 import { AppLogo } from "./AppLogo.tsx";
+import { Masthead } from "./Masthead.tsx";
 import { useBirthdays } from "../birthdays.ts";
 import { arrived } from "../passage.ts";
 import { startTour, startTourSoon, stopTour, TOUR_PARAM, tourShell, useTourActive } from "../tour.ts";
@@ -106,9 +107,12 @@ export function Layout() {
     return () => clearInterval(t);
   }, []);
   const modulesOff = useModulesOff();
-  // Le style choisi dit où va le menu de l'ordinateur : en colonne à gauche, ou en dock en bas (src/lib/styles.ts).
+  // Le style choisi dit où va le menu de l'ordinateur : en colonne à gauche, en dock en bas, ou en en-tête de
+  // rubriques en haut de la page (src/lib/styles.ts).
   const [style] = useStyle();
-  const dock = styleOf(style).nav === "dock";
+  const shape = styleOf(style).nav;
+  const column = shape === "colonne";
+  const dock = shape === "dock";
   const xl = useWideScreen();
   const mobile = !useMedia("(min-width: 768px)");
   const top = isTopLevel(pathname);
@@ -188,7 +192,7 @@ export function Layout() {
         else togglePanel();
       }
       // Replier le menu n'a de sens que pour un menu en colonne.
-      if ((e.metaKey || e.ctrlKey) && e.key === "\\" && !dock) {
+      if ((e.metaKey || e.ctrlKey) && e.key === "\\" && column) {
         e.preventDefault();
         setRail(!rail);
       }
@@ -219,21 +223,24 @@ export function Layout() {
 
   return (
     <div
+      // La forme du menu, pour ce qui en dépend dans la feuille de style (`--shell-top`).
+      data-menu={shape}
       className={cn(
         "md:grid",
-        dock ? "md:grid-cols-[minmax(0,1fr)]" : rail ? "md:grid-cols-[60px_minmax(0,1fr)]" : "md:grid-cols-[228px_minmax(0,1fr)]",
-        panelOpen && (dock ? "xl:grid-cols-[minmax(0,1fr)_400px]" : rail ? "xl:grid-cols-[60px_minmax(0,1fr)_400px]" : "xl:grid-cols-[228px_minmax(0,1fr)_400px]"),
+        !column ? "md:grid-cols-[minmax(0,1fr)]" : rail ? "md:grid-cols-[60px_minmax(0,1fr)]" : "md:grid-cols-[228px_minmax(0,1fr)]",
+        panelOpen && (!column ? "xl:grid-cols-[minmax(0,1fr)_400px]" : rail ? "xl:grid-cols-[60px_minmax(0,1fr)_400px]" : "xl:grid-cols-[228px_minmax(0,1fr)_400px]"),
       )}
     >
-      {!dock && <Sidebar rail={rail} />}
+      {column && <Sidebar rail={rail} />}
 
       <div className="min-w-0">
-        <TopBar onAssistant={() => (xl ? togglePanel() : navigate("/assistant"))} panelOpen={panelOpen} rail={rail} onRail={dock ? undefined : () => setRail(!rail)} />
+        <TopBar onAssistant={() => (xl ? togglePanel() : navigate("/assistant"))} panelOpen={panelOpen} rail={rail} onRail={column ? () => setRail(!rail) : undefined} brand={dock} />
+        {shape === "entete" && <Masthead />}
         <main
           // Même zone pour tous les écrans : le titre ne change jamais de place. Un écran qui se lit mieux
           // en colonne (conversation, réglages) limite lui-même la largeur de son contenu.
           // Avec un dock, le bas de l'écran lui est laissé.
-          className={cn("main-content mx-auto w-full min-w-0 max-w-[1600px] px-4 pb-28 md:px-8 md:pt-6", dock ? "md:pb-32" : "md:pb-12")}
+          className={cn("main-content mx-auto w-full min-w-0 max-w-[var(--page-max)] px-4 pb-28 md:px-8 md:pt-6", dock ? "md:pb-32" : "md:pb-12")}
         >
           <div key={screenKey(pathname)} ref={pageRef} className="page-enter">
             <Suspense fallback={<Spinner />}>
@@ -469,8 +476,11 @@ function Sidebar({ rail }: { rail: boolean }) {
 
 /* ---------- Barre supérieure (ordinateur) ---------- */
 
-/** `onRail` : le bouton qui replie le menu en colonne ; absent quand le menu est un dock — la barre porte alors le logo, que la colonne n'est plus là pour montrer. */
-function TopBar({ onAssistant, panelOpen, rail, onRail }: { onAssistant: () => void; panelOpen: boolean; rail: boolean; onRail?: () => void }) {
+/**
+ * Barre du haut. À gauche : le bouton qui replie le menu en colonne (`onRail`) ; le logo, quand le menu est un dock,
+ * que la colonne n'est plus là pour montrer (`brand`) ; rien sous un en-tête de rubriques, qui porte le titre.
+ */
+function TopBar({ onAssistant, panelOpen, rail, onRail, brand }: { onAssistant: () => void; panelOpen: boolean; rail: boolean; onRail?: () => void; brand: boolean }) {
   const { pathname } = useLocation();
   const current = useCurrentCrumb();
   const crumbs = CRUMBS.find(([re]) => re.test(pathname))?.[1] ?? [];
@@ -511,12 +521,12 @@ function TopBar({ onAssistant, panelOpen, rail, onRail }: { onAssistant: () => v
         <button type="button" onClick={onRail} aria-label={rail ? t("Déplier") : t("Replier")} aria-pressed={rail} title={rail ? t("Déplier le menu (⌘\\)") : t("Replier le menu (⌘\\)")} className="-ml-2 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-card hover:text-ink">
           {rail ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
         </button>
-      ) : (
+      ) : brand ? (
         <Link to="/" viewTransition className="mr-1 flex h-8 shrink-0 items-center gap-2">
           <AppLogo small className="size-[1.875rem]" />
           <span className="hidden text-[17px] font-bold tracking-tight lg:inline">Pécule</span>
         </Link>
-      )}
+      ) : null}
       <button type="button" onClick={() => navigate(-1)} disabled={!canGoBack} aria-label={t("Retour")} title={t("Retour")} className="hidden size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-bg hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent lg:grid">
         <ArrowLeft size={17} />
       </button>

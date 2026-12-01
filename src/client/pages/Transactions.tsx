@@ -942,7 +942,7 @@ function DesktopOperations({ rows, list, search, setSearch, params, setParam, fi
         {(rows.length > 0 || groups.length > 0) && <ListTotals totals={overall && filtered && (monthly!.length > 1 || !grouped) ? overall : null} onCollapseAll={groups.some((g) => g.open) ? collapseAll : undefined} />}
 
         {checked.size > 0 && (
-          <div className="card sticky top-[60px] z-20 mb-3 flex h-12 items-center gap-3 border border-accent/30 px-4">
+          <div className="card sticky top-[calc(var(--shell-top)+0.5rem)] z-20 mb-3 flex h-12 items-center gap-3 border border-accent/30 px-4">
             <span className="text-sm font-medium">{tn("{n} sélectionnée", "{n} sélectionnées", checked.size)}</span>
             <select value={bulkCategory} onChange={(e) => setBulkCategory(e.target.value)} aria-label={tr("Classer la sélection dans")} className="rounded-lg border border-line bg-card px-2 py-1.5 text-sm">
               <option value="">{tr("Classer dans…")}</option>
@@ -964,7 +964,7 @@ function DesktopOperations({ rows, list, search, setSearch, params, setParam, fi
 
         {list.error ? <ErrorBox error={list.error} /> : null}
         {/* En-tête des colonnes, collé sous la barre du haut ; le bandeau du mois en cours de lecture se colle dessous. */}
-        <div className="sticky top-[52px] z-10 bg-bg pb-2">
+        <div className="sticky top-[var(--shell-top)] z-10 bg-bg pb-2">
           <div className={cn("card grid h-9 items-center gap-3 px-4 text-[12.5px] font-medium text-muted", cols)}>
             <input
               type="checkbox"
@@ -1003,7 +1003,7 @@ function DesktopOperations({ rows, list, search, setSearch, params, setParam, fi
                   open={g.open}
                   onToggle={() => toggleMonth(g.month)}
                   full={wideTable}
-                  stuck={checked.size > 0 ? "top-[calc(60px+3.25rem)]" : "top-[calc(52px+2.75rem)]"}
+                  stuck={checked.size > 0 ? "top-[calc(var(--shell-top)+3.75rem)]" : "top-[calc(var(--shell-top)+2.75rem)]"}
                   onUncategorized={onlyUncategorized && (() => onlyUncategorized(g.month))}
                 />
                 {g.open && g.rows.length > 0 && <div className="divide-y divide-line">{g.days.flatMap((d) => d.items.map((t, i) => row(t, i === 0)))}</div>}
@@ -1026,7 +1026,7 @@ function DesktopOperations({ rows, list, search, setSearch, params, setParam, fi
       <ContextMenu menu={ctx.menu} onClose={ctx.close} />
       {selected &&
         (sidePanel ? (
-          <aside className="sticky top-4 max-h-[calc(100vh-2rem)] self-start overflow-y-auto">
+          <aside className="sticky top-[calc(var(--shell-top)+0.5rem)] max-h-[calc(100vh-var(--shell-top)-1.5rem)] self-start overflow-y-auto">
             <TransactionSheet t={selected} categories={categories} onClose={() => setSelected(null)} panel />
           </aside>
         ) : (

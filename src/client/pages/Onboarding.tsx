@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, ChevronRight, CircleHelp, Clock, Coins, Compass, Eye, FileUp, FolderUp, Globe, Landmark, LayoutGrid, PanelBottom, PanelLeft, Presentation, ScanText, Search, Send, Server, Shapes, Smartphone, Sparkles, Tags, TriangleAlert, UserPlus, Users, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, CircleHelp, Clock, Coins, Compass, Eye, FileUp, FolderUp, Globe, Landmark, LayoutGrid, PanelBottom, PanelLeft, PanelTop, Presentation, ScanText, Search, Send, Server, Shapes, Smartphone, Sparkles, Tags, TriangleAlert, UserPlus, Users, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api, closeReview, closeWelcome, useAccounts, useAiReady, useMe, type Me } from "../api.ts";
 import { askAssistant, reviewQuestion } from "../assistantBus.ts";
@@ -28,7 +28,7 @@ import { cn } from "../cn.ts";
 import { COUNTRIES, guessRegion, regionOf, type Region } from "../../lib/countries.ts";
 import { MODULES, MODULE_INFO, type ModuleId } from "../../lib/modules.ts";
 import { SEASONS, seasonAt } from "../../lib/seasons.ts";
-import { styleHasSeasons, styleOf } from "../../lib/styles.ts";
+import { styleHasSeasons, styleOf, type NavShape } from "../../lib/styles.ts";
 import { asWelcomeStep, draftWithCountry, householdChanges, nextWelcomeStep, previousWelcomeStep, proposedHousehold, sourceRoute, welcomeFlow, welcomeProgress, welcomeSources, type HouseholdDraft, type WelcomeSource, type WelcomeStep } from "../../lib/onboarding.ts";
 import { stepRefId } from "../../lib/step-context.ts";
 import { LANGS, locale, t, tn, type Lang } from "../../lib/i18n.ts";
@@ -227,7 +227,7 @@ export function Onboarding() {
   // va le menu, dans cette maquette comme dans celle des repères.
   const [density] = useDensity();
   const [style] = useStyle();
-  const dock = styleOf(style).nav === "dock";
+  const shape = styleOf(style).nav;
 
   /* ---------- Repères ---------- */
   const [spotPick, setSpot] = useState<Spot>("menu");
@@ -285,8 +285,8 @@ export function Onboarding() {
   const art: Record<WelcomeStep, ReactNode> = {
     bienvenue: <ArtWelcome opened={(location.state as { arrivee?: boolean } | null)?.arrivee === true} />,
     foyer: draft ? <ArtHousehold modulesOff={draft.modulesOff} currency={draft.currency} /> : null,
-    allure: <ArtLook desktop={desktop} dense={density === "compacte"} dock={dock} />,
-    reperes: <ArtLandmarks desktop={desktop} spot={spot} dock={dock} />,
+    allure: <ArtLook desktop={desktop} dense={density === "compacte"} nav={shape} />,
+    reperes: <ArtLandmarks desktop={desktop} spot={spot} nav={shape} />,
     comptes: <ArtAccounts bank={myBank} keyed={keyed} linked={linked} />,
     banque: <ArtAccounts bank={myBank} keyed={keyed} linked={linked} />,
     ia: <ArtPapers ready={ai === true} />,
@@ -296,7 +296,7 @@ export function Onboarding() {
     bienvenue: <StepWelcome name={user.name} host={host} admin={admin} onNext={() => forward()} />,
     foyer: <StepHousehold draft={draft} onChange={setDraft} guess={guess} locked={count !== null && count > 0} busy={busy} back={back} onNext={() => void saveHousehold()} />,
     allure: <StepLook desktop={desktop} back={back} onNext={() => forward()} />,
-    reperes: <StepLandmarks desktop={desktop} dock={dock} spot={spot} onSpot={setSpot} auto={!reduce} back={back} onNext={() => forward()} />,
+    reperes: <StepLandmarks desktop={desktop} nav={shape} spot={spot} onSpot={setSpot} auto={!reduce} back={back} onNext={() => forward()} />,
     comptes: (
       <StepAccounts
         admin={admin}
@@ -645,16 +645,18 @@ function StepLook({ desktop, back, onNext }: { desktop: boolean; back?: () => vo
 
 /* ---------- 4. Pour t'y retrouver ---------- */
 
-function StepLandmarks({ desktop, dock, spot, onSpot, auto, back, onNext }: { desktop: boolean; dock: boolean; spot: Spot; onSpot: (s: Spot) => void; auto: boolean; back?: () => void; onNext: () => void }) {
+function StepLandmarks({ desktop, nav: shape, spot, onSpot, auto, back, onNext }: { desktop: boolean; nav: NavShape; spot: Spot; onSpot: (s: Spot) => void; auto: boolean; back?: () => void; onNext: () => void }) {
   const nav = useNav();
   const list = (items: string[]) => new Intl.ListFormat(locale(), { type: "conjunction" }).format(items);
   const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
   const rows: { id: Spot; icon: LucideIcon; title: string; text: string }[] = desktop
     ? [
-        // Le menu est où le style choisi l'a mis : en colonne à gauche, ou en dock en bas.
-        dock
+        // Le menu est où le style choisi l'a mis : en colonne à gauche, en dock en bas, ou en en-tête en haut.
+        shape === "dock"
           ? { id: "menu", icon: PanelBottom, title: t("Le menu"), text: t("En bas, tous les écrans, rangés par familles : {familles}.", { familles: list(nav.flatMap((g) => (g.title ? [g.title] : []))) }) }
-          : { id: "menu", icon: PanelLeft, title: t("Le menu"), text: t("À gauche, tous les écrans, rangés par familles : {familles}.", { familles: list(nav.flatMap((g) => (g.title ? [g.title] : []))) }) },
+          : shape === "entete"
+            ? { id: "menu", icon: PanelTop, title: t("Le menu"), text: t("En haut, tous les écrans, rangés par familles : {familles}.", { familles: list(nav.flatMap((g) => (g.title ? [g.title] : []))) }) }
+            : { id: "menu", icon: PanelLeft, title: t("Le menu"), text: t("À gauche, tous les écrans, rangés par familles : {familles}.", { familles: list(nav.flatMap((g) => (g.title ? [g.title] : []))) }) },
         { id: "recherche", icon: Search, title: t("La recherche"), text: t("{touche} trouve tout : un écran, une opération, une facture, un article du manuel.", { touche: mac ? "⌘K" : "Ctrl+K" }) },
         { id: "aide", icon: CircleHelp, title: t("Le « ? »"), text: t("En haut de chaque écran, il ouvre la page du manuel qui l'explique.") },
         { id: "assistant", icon: Sparkles, title: t("L'assistant"), text: t("Pose-lui une question sur tes chiffres ou sur l'appli. Il n'écrit rien sans ta confirmation.") },

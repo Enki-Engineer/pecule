@@ -4,7 +4,7 @@ import { BookOpen, Compass, Settings } from "lucide-react";
 import { api } from "../api.ts";
 import { cn } from "../cn.ts";
 import { useNav } from "../modules.ts";
-import { type Counts, type NavItem } from "../nav.ts";
+import { isOn, type Counts, type NavItem } from "../nav.ts";
 import { startTour } from "../tour.ts";
 import { t } from "../../lib/i18n.ts";
 
@@ -18,9 +18,6 @@ import { t } from "../../lib/i18n.ts";
  */
 
 const itemClass = "dock-it group relative flex shrink-0 flex-col items-center gap-1 rounded-[0.9rem] px-2 py-1.5 text-[12px] font-medium text-ink/75 transition-colors hover:bg-ink/5 hover:text-ink";
-
-/** L'adresse affichée est-elle celle de cette entrée ? Même règle que le menu latéral (`end` : l'adresse exacte). */
-const isOn = (it: NavItem, pathname: string) => (it.end ? pathname === it.to : pathname === it.to || pathname.startsWith(`${it.to}/`));
 
 export function Dock() {
   const nav = useNav();

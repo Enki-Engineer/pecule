@@ -145,3 +145,62 @@ describe("la palette du style « Néon »", () => {
     expect(colorGap(t.accent, t["pos-fill"])).toBeGreaterThanOrEqual(15);
   });
 });
+
+/*
+ * Le style « Carnet » (src/styles/carnet.css) : un papier crème et, en sombre, un fond brun presque noir. Ses deux
+ * palettes passent les mêmes mesures que celle d'origine ; les teintes des familles, qu'il ne change pas, se voient
+ * encore sur ses fonds.
+ */
+describe.each([
+  { name: "clair", base: ':root[data-style="carnet"] {', accent: ':root[data-style="carnet"]:not([data-accent]) {', i: 0 },
+  { name: "sombre", base: ':root[data-style="carnet"][data-theme="dark"] {', accent: ':root[data-style="carnet"][data-theme="dark"]:not([data-accent]) {', i: 1 },
+])("la palette du style « Carnet », en $name", ({ base, accent, i }) => {
+  const carnet = readFileSync(new URL("../styles/carnet.css", import.meta.url), "utf8");
+  const read = (opening: string): Record<string, string> => {
+    const start = carnet.indexOf(opening);
+    if (start < 0) throw new Error(`bloc introuvable : ${opening}`);
+    return Object.fromEntries([...carnet.slice(start, carnet.indexOf("}", start)).matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})\s*;/gi)].map((m) => [m[1].replace(/^color-/, ""), m[2]]));
+  };
+  const t = { ...read(base), ...read(accent) };
+  /** Les fonds sur lesquels on lit : la page, ce qui est posé dessus, ce qui est creusé dans une section. */
+  const GROUNDS = ["bg", "card", "carnet-inset"];
+
+  it("lit toutes ses couleurs dans sa feuille de style", () => {
+    for (const name of ["bg", "card", "ink", "muted", "line", "accent", "accent-soft", "pos", "pos-soft", "pos-ink", "pos-fill", "neg", "neg-soft", "neg-ink", "neg-fill", "warn", "carnet-page", "carnet-lift", "carnet-inset"]) expect(t[name], name).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  it("ses trois tons de papier sont ceux de la page, de ce qui est posé dessus et de ce qui y est creusé", () => {
+    expect(t["carnet-page"]).toBe(t.bg);
+    expect(t["carnet-lift"]).toBe(t.card);
+    expect(t["carnet-inset"]).not.toBe(t.bg);
+  });
+
+  it("le texte se lit sur ses trois tons de papier", () => {
+    for (const tone of ["ink", "muted", "accent", "pos", "neg", "warn"]) for (const ground of GROUNDS) expect(contrast(t[tone], t[ground]), `${tone} sur ${ground}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t.accent, t["accent-soft"]), "accent sur son fond pâle").toBeGreaterThanOrEqual(4.5);
+    expect(contrast(ON_FILL[i], t.accent), "texte d'un bouton").toBeGreaterThanOrEqual(4.5);
+    for (const tone of ["pos", "neg"]) {
+      expect(contrast(t[tone], t[`${tone}-soft`]), `${tone} sur son fond pâle`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t[`${tone}-ink`], t[`${tone}-soft`]), `${tone}-ink sur son fond`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("le vert et le rouge se voient en aplat et restent distincts, pour un daltonien aussi", () => {
+    for (const tone of ["pos-fill", "neg-fill"]) for (const ground of GROUNDS) expect(contrast(t[tone], t[ground]), `${tone} sur ${ground}`).toBeGreaterThanOrEqual(3);
+    expect(colorGap(t["pos-fill"], t["neg-fill"])).toBeGreaterThanOrEqual(15);
+    expect(colorBlindGap(t["pos-fill"], t["neg-fill"])).toBeGreaterThanOrEqual(8);
+  });
+
+  it("le bleu d'encre ne se confond pas avec le vert de l'argent", () => {
+    expect(colorGap(t.accent, t.pos)).toBeGreaterThanOrEqual(12);
+    expect(colorGap(t.accent, t["pos-fill"])).toBeGreaterThanOrEqual(15);
+  });
+
+  it("les teintes des familles se voient sur le papier du style, à distance du vert et du rouge", () => {
+    for (const fam of ["quotidien", "patrimoine", "situation", "documents"]) {
+      const tint = both(`fam-${fam}`)[i];
+      for (const ground of ["bg", "card"]) expect(contrast(tint, t[ground]), `${fam} sur ${ground}`).toBeGreaterThanOrEqual(3);
+      for (const money of ["pos-fill", "neg-fill"]) expect(colorGap(tint, t[money]), `${fam} et ${money}`).toBeGreaterThanOrEqual(15);
+    }
+  });
+});

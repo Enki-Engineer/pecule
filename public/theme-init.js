@@ -5,7 +5,7 @@
   try {
     // Style de l'appli (même lecture que src/lib/styles.ts) : « papier », celui d'origine, ne pose rien. Un style
     // peut imposer le sombre, et laisser de côté les thèmes de l'année.
-    var STYLES = { neon: { sombre: true, saisons: false } };
+    var STYLES = { neon: { sombre: true, saisons: false }, carnet: { sombre: false, saisons: false } };
     var style = STYLES[localStorage.getItem("pecule.style")] ? localStorage.getItem("pecule.style") : null;
     if (style) root.dataset.style = style;
     var pref = localStorage.getItem("pecule.theme") || "auto";

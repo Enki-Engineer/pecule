@@ -1,5 +1,6 @@
 import "../styles/index.css";
 import "../styles/neon.css";
+import "../styles/carnet.css";
 import { initLang } from "./i18n.ts";
 import { watchErrors } from "./report.ts";
 

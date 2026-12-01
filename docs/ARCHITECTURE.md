@@ -179,11 +179,13 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   professionnel ou à une personne sans connexion ; chaque membre règle ce qu'il masque.
 - **Apparence** : quatre réglages gardés par l'appareil et posés sur la racine de la page avant le premier rendu
   (`public/theme-init.js`, puis `src/client/theme.ts`) — le style (`data-style`, `src/lib/styles.ts` : « Papier »,
-  celui d'origine, ou « Néon »), clair ou sombre (`data-theme`), la couleur (`data-accent`), la densité
+  celui d'origine, « Néon » ou « Carnet »), clair ou sombre (`data-theme`), la couleur (`data-accent`), la densité
   (`data-density`) — et le thème de l'année (`data-season`), qui n'habille que le style d'origine. Un style a sa
-  feuille (`src/styles/neon.css`) et dit la forme du menu de l'ordinateur : la coquille (`components/Layout.tsx`)
-  rend le même menu en colonne (`Sidebar`) ou en dock (`components/Dock.tsx`), avec les mêmes familles, les mêmes
-  teintes et les mêmes repères de visite guidée. Les palettes se contrôlent par le calcul
+  feuille (`src/styles/neon.css`, `src/styles/carnet.css`) et dit la forme du menu de l'ordinateur : la coquille
+  (`components/Layout.tsx`) rend le même menu en colonne (`Sidebar`), en dock (`components/Dock.tsx`) ou en en-tête
+  de rubriques (`components/Masthead.tsx`), avec les mêmes familles, les mêmes teintes et les mêmes repères de visite
+  guidée. Ce qui est collé en haut de la fenêtre a une hauteur qui dépend de cette forme : `--shell-top`
+  (`src/styles/index.css`), que lit tout écran qui colle quelque chose sous la barre du haut. Les palettes se contrôlent par le calcul
   (`src/lib/color-check.ts`) : lisibilité, vert et rouge distincts pour un daltonien.
 - **Mode démo** : une seconde base, remplie d'une famille fictive, vers laquelle sont aiguillées toutes les requêtes
   d'une session de démo. Les services extérieurs et les accès y sont fermés.

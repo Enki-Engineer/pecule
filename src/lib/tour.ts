@@ -10,6 +10,8 @@
  * Tour.tsx.
  */
 
+import type { NavShape } from "./styles.ts";
+
 /** Étapes de la visite : celles de l'ordinateur (menu latéral, barre du haut), celles du téléphone (onglets, boutons du haut). */
 export type TourStepId =
   | "depart"
@@ -55,8 +57,11 @@ export type TourContext = {
   groups: Partial<Record<TourGroup, string>>;
   /** La bascule Foyer / Moi est proposée à ce membre (il a des comptes à lui, et d'autres). */
   scopeChoice: boolean;
-  /** Le style choisi met le menu de l'ordinateur en dock, en bas de la fenêtre (src/lib/styles.ts) : les bulles du menu se posent au-dessus. */
-  dock?: boolean;
+  /**
+   * Forme du menu de l'ordinateur, selon le style choisi (src/lib/styles.ts) : à côté d'une colonne, les bulles du
+   * menu se posent à sa droite ; au-dessus d'un dock ; sous un en-tête de rubriques.
+   */
+  nav?: NavShape;
 };
 
 const BESIDE: readonly TourSide[] = ["droite", "bas", "haut", "gauche"];
@@ -82,8 +87,8 @@ export function tourSteps(ctx: TourContext): TourStep[] {
       // Pour finir : « Tout Pécule », où sont les autres écrans — et l'entrée qui relance la visite.
       { id: "fin", target: "tout", sides: BELOW },
     ];
-  // Le menu : à côté d'une colonne, au-dessus d'un dock.
-  const menu = ctx.dock ? ABOVE : BESIDE;
+  // Le menu : à côté d'une colonne, au-dessus d'un dock, sous un en-tête.
+  const menu = ctx.nav === "dock" ? ABOVE : ctx.nav === "entete" ? BELOW : BESIDE;
   const groups: TourStep[] = TOUR_GROUPS.flatMap((g) => (ctx.groups[g] ? [{ id: g, target: g, to: ctx.groups[g], sides: menu }] : []));
   return [
     { id: "depart", to: "/", sides: [] },

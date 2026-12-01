@@ -108,7 +108,7 @@ export function EditBar({ compact = false, hint = "", onTemplates, onAdd, addCou
     <div
       className={cn(
         "sticky z-20 flex flex-wrap items-center gap-2 rounded-2xl bg-card/95 shadow-[0_1px_2px_rgb(20_20_19/0.1),0_14px_30px_-18px_rgb(20_20_19/0.35)] ring-1 ring-line backdrop-blur-md",
-        compact ? "top-[calc(env(safe-area-inset-top)+0.5rem)] px-2.5 py-2" : "top-[58px] px-4 py-2.5",
+        compact ? "top-[calc(env(safe-area-inset-top)+0.5rem)] px-2.5 py-2" : "top-[calc(var(--shell-top)+6px)] px-4 py-2.5",
       )}
     >
       {!compact && (

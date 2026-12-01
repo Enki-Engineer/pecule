@@ -117,7 +117,7 @@ function MobileHome() {
     disponible: (
       <Card className="p-5">
         <div className="text-sm text-muted">{t("Disponible sur les comptes")}</div>
-        <div className="tnum mt-1 text-[34px] font-bold tracking-tight">{money(cash)}</div>
+        <div className="figure mt-1 text-[34px]">{money(cash)}</div>
         {outstanding ? (
           // Encours lu chez la banque : ce qui sortira au prochain relevé, quand, et ce qu'il restera.
           <div className="mt-1 text-sm text-muted">

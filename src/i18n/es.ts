@@ -4229,7 +4229,6 @@ export const es: Dict = {
   "Les thèmes de l'année ne s'appliquent pas au style {nom}.": "Los temas del año no se aplican al estilo {nom}.",
   "Au bout du menu : le manuel, qui explique chaque écran, tes réglages — et cette visite, à rejouer quand tu veux.": "Al final del menú: el manual, que explica cada pantalla, tus ajustes — y este recorrido, para repetirlo cuando quieras.",
   "En bas, tous les écrans, rangés par familles : {familles}.": "Abajo, todas las pantallas, ordenadas por familias: {familles}.",
-  "Le style donne à l'appli son allure d'ensemble, et sa place au menu de l'ordinateur : en colonne à gauche, ou en dock en bas. Choix mémorisé sur cet appareil.": "El estilo da a la app su aspecto de conjunto y decide el sitio del menú en el ordenador: en columna a la izquierda, o en un dock abajo. Elección guardada en este dispositivo.",
   "Deux minutes suffisent, avec les suggestions.": "Bastan dos minutos, con las sugerencias.",
   "Comptes et banques": "Cuentas y bancos",
   "Mon accès": "Mi acceso",
@@ -4294,4 +4293,9 @@ export const es: Dict = {
   "Année précédente (⌥←)": "Año anterior (⌥←)",
   "Année suivante (⌥→)": "Año siguiente (⌥→)",
   "Choisir la période : {periode}": "Elegir el periodo: {periode}",
+  "Carnet": "Diario",
+  "Une page de journal, le menu en rubriques.": "Una página de periódico, el menú en secciones.",
+  "Le journal du foyer": "El diario del hogar",
+  "En haut, tous les écrans, rangés par familles : {familles}.": "Arriba, todas las pantallas, ordenadas por familias: {familles}.",
+  "Le style donne à l'appli son allure d'ensemble, et sa place au menu de l'ordinateur : en colonne à gauche, en dock en bas ou en rubriques en haut. Choix mémorisé sur cet appareil.": "El estilo da a la app su aspecto de conjunto y decide el sitio del menú en el ordenador: en columna a la izquierda, en un dock abajo o en secciones arriba. Elección guardada en este dispositivo.",
 };

@@ -52,6 +52,10 @@ describe("étapes de la visite guidée", () => {
     const dock = readFileSync("src/client/components/Dock.tsx", "utf8");
     expect(dock).toContain("data-tour={g.id}");
     expect(dock).toContain('data-tour="pied"');
+    // L'en-tête de rubriques aussi.
+    const masthead = readFileSync("src/client/components/Masthead.tsx", "utf8");
+    expect(masthead).toContain("data-tour={g.id}");
+    expect(masthead).toContain('data-tour="pied"');
     const marks = new Set([...shell.matchAll(/(?:data-tour|tour)=["{]"?([\w-]+)/g)].map((m) => m[1]));
     // Les familles du menu portent leur identifiant (nav.ts) ; les onglets du téléphone, le leur.
     for (const m of shell.matchAll(/\b(?:id|tour): "([\w-]+)"/g)) marks.add(m[1]);
@@ -64,7 +68,7 @@ describe("étapes de la visite guidée", () => {
 describe("menu en dock", () => {
   it("garde les mêmes étapes, les bulles du menu posées au-dessus", () => {
     const column = tourSteps({ ...all, desktop: true });
-    const dock = tourSteps({ ...all, desktop: true, dock: true });
+    const dock = tourSteps({ ...all, desktop: true, nav: "dock" });
     expect(dock.map((s) => s.id)).toEqual(column.map((s) => s.id));
     expect(dock.map((s) => s.target)).toEqual(column.map((s) => s.target));
     for (const id of ["tableau", "quotidien", "documents", "fin"]) {
@@ -73,6 +77,17 @@ describe("menu en dock", () => {
     }
     // La barre du haut ne bouge pas.
     expect(dock.find((s) => s.id === "recherche")?.sides).toEqual(column.find((s) => s.id === "recherche")?.sides);
+  });
+});
+
+describe("menu en en-tête de rubriques", () => {
+  it("garde les mêmes étapes, les bulles du menu posées dessous", () => {
+    const column = tourSteps({ ...all, desktop: true });
+    const head = tourSteps({ ...all, desktop: true, nav: "entete" });
+    expect(head.map((s) => s.id)).toEqual(column.map((s) => s.id));
+    expect(head.map((s) => s.target)).toEqual(column.map((s) => s.target));
+    for (const id of ["tableau", "quotidien", "documents", "fin"]) expect(head.find((s) => s.id === id)?.sides[0], id).toBe("bas");
+    expect(head.find((s) => s.id === "recherche")?.sides).toEqual(column.find((s) => s.id === "recherche")?.sides);
   });
 });
 

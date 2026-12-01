@@ -155,9 +155,172 @@
     display: block;
   }
 }
+/* Ce qui est collé en haut de la fenêtre, sur ordinateur : la barre du haut (52 px) — et, sous un en-tête de
+   rubriques, ses deux lignes. Ce qu'un écran colle sous la barre se place par rapport à cette hauteur
+   (`top-[var(--shell-top)]`), jamais par 52 px écrits sur place ; une ancre de page s'y arrête de même.
+   `--page-max` : la largeur que le contenu ne dépasse pas ; l'en-tête et la barre du haut s'y alignent. */
+:root {
+  --shell-top: 52px;
+  --mast-nav: 4.5rem;
+  --page-max: 1600px;
+}
+@media (min-width: 768px) {
+  [data-menu="entete"] {
+    --shell-top: calc(52px + var(--mast-nav));
+  }
+  [data-menu="entete"] [class*="scroll-mt-"] {
+    scroll-margin-top: calc(var(--shell-top) + 1.75rem);
+  }
+  [data-menu="entete"] header.sticky {
+    padding-inline: max(2rem, calc((100% - var(--page-max)) / 2 + 2rem));
+  }
+}
+/* En-tête de rubriques (components/Masthead.tsx) : le menu en haut de la page, pour un style qui le veut ainsi.
+   Le titre part avec la page ; les rubriques et les écrans de celle où l'on est restent collés sous la barre du
+   haut. Une rubrique ouverte est soulignée à la teinte de sa famille. Sur téléphone, les onglets font le menu. */
+.mast-title,
+.mast-nav {
+  display: none;
+}
+@media (min-width: 768px) {
+  .mast-title,
+  .mast-nav {
+    padding-inline: max(2rem, calc((100% - var(--page-max)) / 2 + 2rem));
+  }
+  .mast-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: end;
+    gap: 1.5rem;
+    padding-top: 0.125rem;
+    padding-bottom: 0.75rem;
+    color: var(--color-muted);
+    font-size: 12.5px;
+  }
+  .mast-ear {
+    overflow: hidden;
+    padding-bottom: 0.3rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mast-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--color-ink);
+    font-family: var(--font-display, inherit);
+    font-size: 2.75rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+  .mast-nav {
+    position: sticky;
+    top: 52px;
+    z-index: 25;
+    display: block;
+    height: var(--mast-nav);
+    background: color-mix(in srgb, var(--color-bg) 92%, transparent);
+    backdrop-filter: blur(12px);
+  }
+  .mast-rub,
+  .mast-sub {
+    display: flex;
+    overflow-x: auto;
+    align-items: center;
+    scrollbar-width: none;
+  }
+  .mast-rub {
+    justify-content: safe center;
+    height: 2.5rem;
+    border-top: 3px double var(--color-ink);
+    border-bottom: 1px solid var(--color-ink);
+  }
+  .mast-it {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.375rem;
+    height: 100%;
+    padding-inline: 0.875rem;
+    color: color-mix(in srgb, var(--color-ink) 78%, transparent);
+    font-size: 13.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .mast-it:hover {
+    color: var(--color-ink);
+  }
+  .mast-it[aria-current] {
+    color: var(--color-ink);
+  }
+  .mast-it[aria-current]::after {
+    position: absolute;
+    right: 0.875rem;
+    bottom: 0.3rem;
+    left: 0.875rem;
+    height: 2px;
+    background: var(--fam, var(--color-ink));
+    content: "";
+  }
+  .mast-it-foot {
+    padding-inline: 0.625rem;
+    color: var(--color-muted);
+    font-weight: 500;
+  }
+  .mast-sep {
+    flex: none;
+    width: 1px;
+    height: 1rem;
+    margin-inline: 0.5rem;
+    background: var(--color-line);
+  }
+  .mast-foot {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    height: 100%;
+  }
+  .mast-dot {
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 999px;
+    background: var(--color-accent);
+  }
+  .mast-sub {
+    justify-content: safe center;
+    gap: 1.625rem;
+    height: 2rem;
+    color: var(--color-muted);
+    font-size: 13px;
+  }
+  .mast-screen {
+    display: inline-flex;
+    flex: none;
+    align-items: baseline;
+    gap: 0.3rem;
+    white-space: nowrap;
+  }
+  .mast-screen:hover {
+    color: var(--color-ink);
+  }
+  .mast-screen-on {
+    color: var(--color-ink);
+    font-weight: 650;
+  }
+  .mast-count {
+    color: var(--color-accent);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+}
 /* Vignette d'un style (components/LookChoice.tsx) : l'appli en tout petit, à ses couleurs à lui — quelles que
-   soient celles de l'écran — avec son menu à sa place (`data-nav` : en colonne à gauche, ou en dock en bas). Les
-   couleurs d'un style autre que « Papier » sont dans sa feuille de style. */
+   soient celles de l'écran — avec son menu à sa place (`data-nav` : en colonne à gauche, en dock en bas, en en-tête
+   en haut). Les couleurs d'un style autre que « Papier » sont dans sa feuille de style. */
 .style-thumb {
   --t-bg: #f3f2ee;
   --t-card: #ffffff;
@@ -205,6 +368,14 @@
   justify-self: center;
   width: 62%;
   border-radius: 999px;
+}
+.style-thumb[data-nav="entete"] {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 13% 1fr;
+}
+.style-thumb[data-nav="entete"] .st-menu {
+  grid-column: 1 / -1;
+  border-radius: 0;
 }
 /* Sur un aplat d'accent clair (sombre), le texte posé dessus est foncé. */
 :root[data-theme="dark"] .bg-accent.text-white {

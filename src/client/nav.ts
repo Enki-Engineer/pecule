@@ -31,6 +31,8 @@ export const COUNT_LINKS: Record<keyof Counts, { to: string; label: (n: number) 
   alerts: { to: "/reglages/suivi", label: (n) => tn("Voir l'alerte à traiter", "Voir les {n} alertes à traiter", n) },
 };
 export type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; count?: keyof Counts };
+/** L'adresse affichée est-elle celle de cette entrée ? Même règle que les liens du menu (`end` : l'adresse exacte). */
+export const isOn = (it: Pick<NavItem, "to" | "end">, pathname: string) => (it.end ? pathname === it.to : pathname === it.to || pathname.startsWith(`${it.to}/`));
 /** Familles du menu. Leur identifiant sert de repère à la visite guidée (`data-tour`, src/lib/tour.ts). */
 export type NavGroupId = "accueil" | "quotidien" | "patrimoine" | "situation" | "documents";
 export const NAV: { id: NavGroupId; title?: string; items: NavItem[] }[] = [

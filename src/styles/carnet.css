@@ -1,0 +1,169 @@
+@import "@fontsource-variable/fraunces/opsz.css";
+@import "@fontsource-variable/fraunces/opsz-italic.css";
+
+/*
+ * Style « Carnet » (src/lib/styles.ts) : une page de journal — un papier crème, une encre chaude, les titres et les
+ * grands chiffres dans un caractère à empattements (Fraunces, chargé seulement quand le style s'en sert), des filets
+ * à la place des cartes, des coins presque droits — et le menu en en-tête de rubriques (components/Masthead.tsx).
+ * Posé par `data-style="carnet"` (public/theme-init.js avant le premier rendu, src/client/theme.ts ensuite). Le
+ * clair et le sombre restent au choix du membre ; les thèmes de l'année ne s'y appliquent pas.
+ *
+ * Chargé après index.css. La couleur choisie dans les réglages l'emporte sur le bleu d'encre : celui-ci n'est posé
+ * que sans choix (`:not([data-accent])`). Les couleurs des graphiques (--series-*) et les teintes des familles ne
+ * changent pas. Le vert et le rouge de l'argent, et le bleu d'encre, passent les mêmes mesures que ceux du style
+ * d'origine, sur le papier crème comme sur le fond du soir (src/lib/color-check.test.ts).
+ *
+ * Trois tons de papier : la page (`--color-bg`), ce qui est posé dessus — champ, fenêtre, menu déroulant —
+ * (`--color-card`, plus clair), et ce qui est creusé dans une section (`--carnet-inset`, plus soutenu). Une section
+ * (`.card`) n'est plus une carte : elle a la couleur de la page et un filet en tête. À l'intérieur, « la carte »
+ * vaut donc la page, et « le fond » le ton creusé — les écrans, qui lisent leurs couleurs dans les variables,
+ * gardent ainsi leurs reliefs sans rien savoir du style.
+ */
+:root[data-style="carnet"] {
+  --color-bg: #f6f0e4;
+  --color-card: #fcf9f2;
+  --color-ink: #1d1b17;
+  --color-muted: #6a6457;
+  --color-line: #d8cdb8;
+  --color-pos: #0b7357;
+  --color-pos-soft: #deeedd;
+  --color-pos-ink: #0a5a44;
+  --color-pos-fill: #1a9070;
+  --color-neg: #b5301e;
+  --color-neg-soft: #f8e0d4;
+  --color-neg-ink: #8f2415;
+  --color-neg-fill: #dd4a36;
+  --color-warn: #855000;
+  --carnet-page: #f6f0e4;
+  --carnet-lift: #fcf9f2;
+  --carnet-inset: #ede5d5;
+  --font-display: "Fraunces Variable", ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --radius-card: 0px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+  --radius-2xl: 5px;
+  --radius-3xl: 6px;
+  --page-max: 80rem;
+}
+:root[data-style="carnet"]:not([data-accent]) {
+  --color-accent: #1f3a5f;
+  --color-accent-soft: #e2e4e3;
+}
+/* Le journal du soir : un fond brun presque noir, l'encre couleur de papier. */
+:root[data-style="carnet"][data-theme="dark"] {
+  --color-bg: #181512;
+  --color-card: #221e19;
+  --color-ink: #efe6d6;
+  --color-muted: #a89f8e;
+  --color-line: #3b342a;
+  --color-pos: #4cc79a;
+  --color-pos-soft: #17302a;
+  --color-pos-ink: #9be6c8;
+  --color-pos-fill: #3aa583;
+  --color-neg: #ff7a66;
+  --color-neg-soft: #3d1f19;
+  --color-neg-ink: #ffb5a8;
+  --color-neg-fill: #f05a45;
+  --color-warn: #f0a04b;
+  --carnet-page: #181512;
+  --carnet-lift: #221e19;
+  --carnet-inset: #100e0c;
+}
+:root[data-style="carnet"][data-theme="dark"]:not([data-accent]) {
+  --color-accent: #a9c3ea;
+  --color-accent-soft: #1e2836;
+}
+
+/* Une section : la couleur de la page, un filet à l'encre en tête. */
+:root[data-style="carnet"] .card {
+  --color-card: var(--carnet-page);
+  --color-bg: var(--carnet-inset);
+  border-top: 1.5px solid var(--color-ink);
+  border-radius: 0;
+  background: var(--carnet-page);
+  box-shadow: none;
+}
+
+/* Un champ en forme de carte reste un champ : posé sur la page, cerné d'un filet fin. Un bouton ou un lien en forme
+   de carte garde le filet de tête d'une section, et se ferme d'un filet fin : on voit qu'il se touche. */
+:root[data-style="carnet"] :is(label, select, input, textarea).card {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--carnet-lift);
+}
+:root[data-style="carnet"] :is(button, a).card {
+  border: 1px solid var(--color-line);
+  border-top: 1.5px solid var(--color-ink);
+}
+
+/* Ce qui flotte au-dessus de la page (le champ de l'assistant, sur téléphone) redevient une feuille posée. */
+:root[data-style="carnet"] form.sticky > .card {
+  --color-card: var(--carnet-lift);
+  border: 1px solid var(--color-line);
+  background: var(--carnet-lift);
+  box-shadow: 0 10px 24px -14px rgb(20 20 19 / 0.4);
+}
+
+/* Les titres et les grands chiffres dans le caractère du journal. */
+:root[data-style="carnet"] :is(h1.page-title, main h1, .card h2, .figure, .mast-screen-on) {
+  font-family: var(--font-display);
+}
+:root[data-style="carnet"] :is(h1.page-title, main h1) {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+:root[data-style="carnet"] .card h2.font-semibold:not([class*="text-"]) {
+  font-size: 1.1875rem;
+  letter-spacing: -0.012em;
+}
+:root[data-style="carnet"] .figure {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+:root[data-style="carnet"] .mast-screen-on {
+  font-size: 14.5px;
+  font-style: italic;
+}
+
+/* Les formes : des étiquettes et des graphiques au trait fin. */
+:root[data-style="carnet"] .chip {
+  border-radius: 2px;
+}
+:root[data-style="carnet"] .recharts-cartesian-grid line {
+  stroke-dasharray: 2 4;
+}
+
+/* La vignette du style, à ses couleurs (elle se montre aussi quand un autre style est choisi). */
+.style-thumb[data-thumb="carnet"] {
+  --t-bg: #f6f0e4;
+  --t-line: #d8cdb8;
+  --t-accent: #1f3a5f;
+  border-radius: 0.3rem;
+}
+.style-thumb[data-thumb="carnet"] .st-menu {
+  border-top: 3px double #1d1b17;
+  border-bottom: 1px solid #1d1b17;
+  background: none;
+}
+.style-thumb[data-thumb="carnet"] .st-card {
+  border-top: 1.5px solid #1d1b17;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.style-thumb[data-thumb="carnet"] .st-line {
+  border-radius: 1px;
+}
+
+/* Téléphone : les onglets posés sur la page, sous le filet double du journal. */
+@media (max-width: 767px) {
+  :root[data-style="carnet"] nav.tabbar {
+    border-top: 3px double var(--color-ink);
+    background: var(--color-bg);
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+}

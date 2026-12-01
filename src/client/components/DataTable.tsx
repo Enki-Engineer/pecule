@@ -89,7 +89,7 @@ export function DataTable<T>({
   return (
     <div className="card overflow-clip">
       <table className="w-full border-collapse text-[13px]" tabIndex={onRowClick ? 0 : undefined} onKeyDown={onKey}>
-        <thead className="sticky top-[52px] z-10 bg-card">
+        <thead className="sticky top-[var(--shell-top)] z-10 bg-card">
           <tr className="border-b border-line">
             {columns.map((c) => (
               <th

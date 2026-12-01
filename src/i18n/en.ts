@@ -4229,7 +4229,6 @@ export const en: Dict = {
   "Les thèmes de l'année ne s'appliquent pas au style {nom}.": "Themes of the year don't apply to the {nom} style.",
   "Au bout du menu : le manuel, qui explique chaque écran, tes réglages — et cette visite, à rejouer quand tu veux.": "At the end of the menu: the manual, which explains every screen, your settings — and this tour, to replay whenever you like.",
   "En bas, tous les écrans, rangés par familles : {familles}.": "At the bottom, all the screens, arranged in families: {familles}.",
-  "Le style donne à l'appli son allure d'ensemble, et sa place au menu de l'ordinateur : en colonne à gauche, ou en dock en bas. Choix mémorisé sur cet appareil.": "The style gives the app its overall look, and decides where the menu goes on a computer: in a column on the left, or in a dock at the bottom. This choice is stored on this device.",
   "Deux minutes suffisent, avec les suggestions.": "Two minutes is all it takes, with the suggestions.",
   "Comptes et banques": "Accounts and banks",
   "Mon accès": "My access",
@@ -4294,4 +4293,9 @@ export const en: Dict = {
   "Année précédente (⌥←)": "Previous year (⌥←)",
   "Année suivante (⌥→)": "Next year (⌥→)",
   "Choisir la période : {periode}": "Choose the period: {periode}",
+  "Carnet": "Journal",
+  "Une page de journal, le menu en rubriques.": "A newspaper page, the menu in sections.",
+  "Le journal du foyer": "The household journal",
+  "En haut, tous les écrans, rangés par familles : {familles}.": "At the top, all the screens, arranged in families: {familles}.",
+  "Le style donne à l'appli son allure d'ensemble, et sa place au menu de l'ordinateur : en colonne à gauche, en dock en bas ou en rubriques en haut. Choix mémorisé sur cet appareil.": "The style gives the app its overall look, and decides where the menu goes on a computer: in a column on the left, in a dock at the bottom or in sections at the top. This choice is stored on this device.",
 };

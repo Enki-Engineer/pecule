@@ -140,7 +140,7 @@ function MobileWealthTop({ w }: { w: WealthData }) {
     <>
       <Card className="p-5">
         <div className="text-sm text-muted">{t("Patrimoine net")}</div>
-        <div className="tnum mt-1 text-[34px] font-bold tracking-tight">{money(w.net, true)}</div>
+        <div className="figure mt-1 text-[34px]">{money(w.net, true)}</div>
         <div className="mt-0.5 text-sm text-muted">
           {t("Brut")} <span className="tnum text-ink">{money(w.gross, true)}</span> · {t("dettes")} <span className="tnum text-ink">{money(w.debts, true)}</span>
         </div>

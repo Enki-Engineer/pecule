@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BookOpen, Check, CircleHelp, Eye, FileText, FolderOpen, House, KeyRound, Landmark, LayoutGrid, ListOrdered, PieChart, PiggyBank, Plug, Receipt, RefreshCw, Search, Settings, Sparkles, type LucideIcon } from "lucide-react";
 import { AppLogo } from "./AppLogo.tsx";
+import type { NavShape } from "../../lib/styles.ts";
 import { ChestLogo } from "./ChestLogo.tsx";
 import { BrandLogo } from "./Logo.tsx";
 import { BankBadge } from "./ui.tsx";
@@ -118,16 +119,19 @@ function offsetIn(target: HTMLElement, root: HTMLElement) {
 
 /**
  * `dense` : densité « compacte » — les lignes du menu et des listes se resserrent, il en tient davantage.
- * `dock` : le style choisi met le menu en dock — la colonne s'en va, le logo passe dans la barre du haut, et le menu
- * se pose en bas, une pastille par famille.
+ * `nav` : la forme du menu que veut le style choisi (src/lib/styles.ts). En dock, la colonne s'en va, le logo passe
+ * dans la barre du haut, et le menu se pose en bas, une pastille par famille. En en-tête, le titre et une ligne de
+ * rubriques se placent sous la barre du haut.
  */
-function DeskMock({ dense = false, dock = false }: { dense?: boolean; dock?: boolean }) {
+function DeskMock({ dense = false, nav = "colonne" }: { dense?: boolean; nav?: NavShape }) {
+  const dock = nav === "dock";
+  const head = nav === "entete";
   const groups = NAV.filter((g) => g.title);
   const row = dense ? "h-[1.5em]" : "h-[1.75em]";
   const icon = "size-[1.25em] shrink-0";
   return (
-    <div className={cn("bv-mock-frame", dock && "bv-mock-frame-dock")}>
-      {!dock && (
+    <div className={cn("bv-mock-frame", nav !== "colonne" && "bv-mock-frame-dock")}>
+      {nav === "colonne" && (
       <div className="flex min-h-0 flex-col bg-bg px-[0.9em] pb-[0.9em] pt-[1.1em]">
         <div data-zone="reste" className="mb-[0.8em] flex items-center gap-[0.55em] px-[0.3em]">
           <AppLogo small className="size-[1.9em]" />
@@ -195,6 +199,21 @@ function DeskMock({ dense = false, dock = false }: { dense?: boolean; dock?: boo
             <Sparkles className="size-[1.05em]" strokeWidth={2.2} /> {t("Assistant")}
           </span>
         </div>
+        {/* L'en-tête de rubriques : le titre, puis les familles sur une ligne, entre deux filets. */}
+        {head && (
+          <div className="shrink-0 px-[1.3em] pb-[0.5em]">
+            <div data-zone="reste" className="flex items-center justify-center gap-[0.5em] pb-[0.6em]">
+              <AppLogo small className="size-[1.9em]" />
+              <span className="text-[1.75em] font-bold leading-none tracking-tight [font-family:var(--font-display,inherit)]">Pécule</span>
+            </div>
+            <div data-zone="menu" data-halo="menu" className="flex h-[2.3em] items-center justify-center gap-[1.5em]" style={{ borderTop: "0.24em double var(--color-ink)", borderBottom: "0.08em solid var(--color-ink)" }}>
+              {bar("5.4em", true)}
+              {groups.map((g, k) => (
+                <Fragment key={g.id}>{bar(k % 2 ? "4.2em" : "5em")}</Fragment>
+              ))}
+            </div>
+          </div>
+        )}
         <div data-zone="reste" className="flex min-h-0 flex-1 flex-col gap-[0.9em] px-[1.3em] pb-[1.3em] pt-[0.4em]">
           {bar("11em", true)}
           <div className="grid grid-cols-3 gap-[0.9em]">
@@ -309,7 +328,7 @@ function PhoneMock() {
  * La maquette de l'appli — celle de l'ordinateur ou celle du téléphone, selon l'appareil — où un halo désigne la zone
  * dont parle la ligne choisie (`spot`) ; le reste s'estompe.
  */
-export function ArtLandmarks({ desktop, spot, dock = false }: { desktop: boolean; spot: Spot; dock?: boolean }) {
+export function ArtLandmarks({ desktop, spot, nav = "colonne" }: { desktop: boolean; spot: Spot; nav?: NavShape }) {
   const root = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   useLayoutEffect(() => {
@@ -331,10 +350,10 @@ export function ArtLandmarks({ desktop, spot, dock = false }: { desktop: boolean
     return () => {
       ro.disconnect();
     };
-  }, [spot, desktop, dock]);
+  }, [spot, desktop, nav]);
   return (
     <div ref={root} className={cn("bv-mock", desktop ? "bv-mock-desk" : "bv-mock-phone")} data-spot={spot}>
-      {desktop ? <DeskMock dock={dock} /> : <PhoneMock />}
+      {desktop ? <DeskMock nav={nav} /> : <PhoneMock />}
       <span className="bv-halo" data-ready={box !== null} style={box ? vars({ "--x": `${box.x}px`, "--y": `${box.y}px`, "--w": `${box.w}px`, "--h": `${box.h}px` }) : undefined} />
     </div>
   );
@@ -343,8 +362,8 @@ export function ArtLandmarks({ desktop, spot, dock = false }: { desktop: boolean
 /* ---------- À ton goût ---------- */
 
 /** La maquette de l'appli, entière et sans halo : elle prend sous les yeux le style (son menu change de place), le clair ou le sombre, la couleur, le thème et la densité choisis. */
-export function ArtLook({ desktop, dense = false, dock = false }: { desktop: boolean; dense?: boolean; dock?: boolean }) {
-  return <div className={cn("bv-mock", desktop ? "bv-mock-desk" : "bv-mock-phone")}>{desktop ? <DeskMock dense={dense} dock={dock} /> : <PhoneMock />}</div>;
+export function ArtLook({ desktop, dense = false, nav = "colonne" }: { desktop: boolean; dense?: boolean; nav?: NavShape }) {
+  return <div className={cn("bv-mock", desktop ? "bv-mock-desk" : "bv-mock-phone")}>{desktop ? <DeskMock dense={dense} nav={nav} /> : <PhoneMock />}</div>;
 }
 
 /* ---------- Tes comptes ---------- */

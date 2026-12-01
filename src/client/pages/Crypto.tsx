@@ -155,7 +155,7 @@ export function Crypto() {
         <div className="space-y-4">
           <Card className="p-5">
             <div className="text-sm text-muted">{t("Valeur totale")}</div>
-            <div className="tnum mt-1 text-[34px] font-bold tracking-tight">{money(data.total, true)}</div>
+            <div className="figure mt-1 text-[34px]">{money(data.total, true)}</div>
             <div className="mt-0.5 text-sm text-muted">
               {data.change24h != null && (
                 <span className={clsx("tnum font-medium", data.change24h >= 0 ? "text-pos" : "text-neg")}>

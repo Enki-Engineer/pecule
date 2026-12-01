@@ -11,7 +11,7 @@ import { cleanVersion, DOCKER_IMAGE, updateState, type UpdateState } from "../li
 
 /*
  * Mises à jour : une fois par jour, le serveur demande à GitHub quelle est la dernière version publiée de Pécule et
- * la garde (`app_kv`, clé « maj:etat »). Réglages → Suivi technique l'annonce à l'administrateur, qui reçoit aussi une
+ * la garde (`app_kv`, clé « maj:etat »). Réglages → Mises à jour l'annonce à l'administrateur, qui reçoit aussi une
  * notification s'il les a activées. Rien n'est installé d'ici : la mise à jour se lance sur le serveur, par la
  * commande que l'appli affiche — celle de son installation (`src/lib/install.ts`, docs/guide/mise-a-jour.md).
  *

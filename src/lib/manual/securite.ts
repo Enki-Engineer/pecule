@@ -159,17 +159,17 @@ export const securite: ManualTheme = {
         tk("Pécule ne se met pas à jour tout seul : il prévient l'administrateur, qui lance la mise à jour sur le serveur où Pécule est installé."),
         {
           steps: [
-            tk("Ouvre [[Réglages]] → [[Suivi technique]], section [[Version et mises à jour]] : tu y lis la version en service et, s'il y en a une plus récente, ce qu'elle apporte."),
+            tk("Ouvre [[Réglages]] → [[Mises à jour]] : tu y lis la version en service et, s'il y en a une plus récente, ce qu'elle apporte. Le menu des réglages signale qu'une version attend."),
             tk("Sur le serveur, dans le dossier de Pécule, lance la commande affichée : elle dépend de la façon dont Pécule est installé (`docker compose pull && docker compose up -d` avec Docker, `node scripts/maj.mjs` sinon)."),
             tk("Elle installe la version et relance Pécule ; une sauvegarde complète est prise avant que la base ne soit modifiée. Pendant le redémarrage, l'appli affiche « Pécule démarre… »."),
           ],
         },
         tk("Une fois par jour, Pécule demande à GitHub si une version plus récente est publiée ; [[Vérifier maintenant]] pose la question tout de suite. L'administrateur peut aussi en être prévenu par une notification, type [[Nouvelle version de Pécule publiée]]."),
-        tk("Avant une mise à jour qui change la base, le serveur en garde lui-même une sauvegarde complète : la section dit où se trouve la dernière. Elle sert à revenir en arrière si la mise à jour se passe mal."),
+        tk("Avant une mise à jour qui change la base, le serveur en garde lui-même une sauvegarde complète : [[Sauvegarde d'avant mise à jour]] dit où se trouve la dernière. Elle sert à revenir en arrière si la mise à jour se passe mal."),
         { note: tk("Si ta version est très ancienne, Pécule peut demander de passer d'abord par une version intermédiaire : la commande à lancer est alors indiquée à la place.") },
-        { note: tk("Réservé à l'administrateur. Rien ne s'installe depuis l'appli ni par l'assistant, et la section n'apparaît pas en mode démo.") },
+        { note: tk("Réservé à l'administrateur : [[Mises à jour]] n'est au menu des réglages que pour lui, et jamais en mode démo. Rien ne s'installe depuis l'appli ni par l'assistant.") },
       ],
-      links: [{ to: "/reglages/suivi#version", label: ["Réglages", "Suivi technique"] }],
+      links: [{ to: "/reglages/mises-a-jour", label: ["Réglages", "Mises à jour"] }],
       words: tk("update upgrade nouvelle version release nouveautés numéro de version installer la dernière version changelog"),
     },
     {
@@ -180,7 +180,6 @@ export const securite: ManualTheme = {
         tk("[[Réglages]] → [[Suivi technique]] rassemble :"),
         {
           list: [
-            tk("[[Version et mises à jour]] : la version de Pécule en service et celle qui est publiée, pour l'administrateur (voir [Mettre Pécule à jour](/manuel/mise-a-jour))."),
             tk("[[Alertes]] : les erreurs du serveur, d'une synchronisation ou d'un service de cours, regroupées quand elles se répètent. [[Marquer comme lue]] en retire une. Le menu en porte le nombre."),
             tk("Un écran qui n'a pas pu s'afficher sur l'appareil d'un membre y laisse aussi une alerte, avec l'écran concerné : [[Voir le détail]] donne de quoi chercher (l'erreur, et si l'appareil tournait sur la version en service). L'erreur ne va qu'au serveur de ton installation."),
             tk("[[Synchronisations bancaires]] : les dernières lectures, avec le nombre d'opérations nouvelles et de classements automatiques."),
@@ -188,6 +187,7 @@ export const securite: ManualTheme = {
           ],
         },
         { note: tk("Les alertes sont réservées à l'administrateur ; dans le journal, un membre voit ses propres modifications.") },
+        { note: tk("La version de Pécule en service et celle qui est publiée ont leur propre écran, [[Réglages]] → [[Mises à jour]] : voir [Mettre Pécule à jour](/manuel/mise-a-jour).") },
       ],
       links: [{ to: "/reglages/suivi", label: ["Réglages", "Suivi technique"] }],
       words: tk("erreur panne bug synchronisation échouée audit historique des modifications logs"),

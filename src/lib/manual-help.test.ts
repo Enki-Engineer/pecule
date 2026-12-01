@@ -35,6 +35,8 @@ describe("aide de l'écran ouvert", () => {
     expect(helpFor("/reglages/connexions")).toBe("comptes");
     expect(helpFor("/reglages/comptes?c=ia")).toBe("brancher-ia");
     expect(helpFor("/reglages/appareil")).toBe("ouverture-instantanee");
+    expect(helpFor("/reglages/mises-a-jour")).toBe("mise-a-jour");
+    expect(helpFor("/reglages/suivi")).toBe("suivi-technique");
     expect(helpFor("/reglages/notifications#solde")).toBe("notifications");
   });
 

@@ -147,7 +147,7 @@ C'est aussi le chemin pour passer d'un serveur à l'appli, ou l'inverse.
 
 ## Mettre à jour
 
-Réglages → Suivi technique dit quand une version plus récente est publiée, avec ce qui change : « Mettre à jour »
+Réglages → Mises à jour dit quand une version plus récente est publiée, avec ce qui change : « Mettre à jour »
 l'installe. Le menu Pécule → « Rechercher une mise à jour… » fait de même. L'appli télécharge la version, vérifie sa
 signature, se remplace et se rouvre ; avant de modifier la base, Pécule en garde lui-même une sauvegarde complète.
 

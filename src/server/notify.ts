@@ -385,8 +385,8 @@ async function checksFor(userId: number) {
     if (update.kind !== "a-jour")
       await notify(userId, "maj", `maj:${update.version}`, {
         title: t("Pécule {version} est disponible", { version: update.version }),
-        body: t("Tu utilises la version {version}. La marche à suivre est dans Réglages → Suivi technique.", { version: VERSION }),
-        url: "/reglages/suivi#version",
+        body: t("Tu utilises la version {version}. La marche à suivre est dans Réglages → Mises à jour.", { version: VERSION }),
+        url: "/reglages/mises-a-jour",
         tag: "maj",
       });
   }

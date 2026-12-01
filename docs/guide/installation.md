@@ -328,7 +328,7 @@ Pour tout retirer après un `down -v` : `docker rmi ghcr.io/enki-engineer/pecule
   applications connectées compris — celui qui a fabriqué l'archive garde donc ses accès à l'installation restaurée. En ligne de
   commande, depuis les sources et dans une base sans aucune table :
   `pnpm restaurer <archive.zip> --base "mysql://…"`.
-- **Mise à jour** : l'appli prévient l'administrateur quand une version est publiée (Réglages → Suivi technique) et
+- **Mise à jour** : l'appli prévient l'administrateur quand une version est publiée (Réglages → Mises à jour) et
   affiche la commande de son installation — `docker compose pull && docker compose up -d` avec Docker,
   `node scripts/maj.mjs` sinon. Tout le détail est dans [`mise-a-jour.md`](mise-a-jour.md).
 

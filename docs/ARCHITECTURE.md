@@ -524,7 +524,7 @@ membre n'a ni clé d'accès ni mot de passe et a perdu sa session, `lien` redonn
   (elles ne reculent jamais) ; l'archive et l'image reçoivent une attestation de provenance dès que le dépôt est
   public — `SHA256SUMS`, téléchargé au même endroit que l'archive, ne dit que si elle est arrivée entière.
 - **Annonce** : une fois par jour, `src/server/updates.ts` demande à GitHub la dernière version publiée et la garde
-  (`app_kv`, « maj:etat »). `GET /api/updates` (administrateur, fermé en démo) la donne à Réglages → Suivi technique
+  (`app_kv`, « maj:etat »). `GET /api/updates` (administrateur, fermé en démo) la donne à Réglages → Mises à jour
   (`components/UpdateSettings.tsx`), à `doctor` et à `maj` ; l'administrateur reçoit une notification (type `maj`)
   et l'assistant lit la version par `get_settings`. Les notes de version, écrites hors de l'installation, ne sont
   jamais données à lire à l'IA.

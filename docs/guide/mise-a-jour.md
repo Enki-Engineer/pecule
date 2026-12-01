@@ -15,8 +15,8 @@ Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/) e
 
 ## Savoir qu'une version est publiée
 
-- **Dans l'appli** : Réglages → Suivi technique → « Version et mises à jour » montre la version en service et, s'il y
-  en a une plus récente, ses notes et la commande à lancer. Réservé à l'administrateur, qui peut aussi recevoir une
+- **Dans l'appli** : Réglages → Mises à jour montre la version en service et, s'il y en a une plus récente, ses
+  notes et la commande à lancer. Réservé à l'administrateur, qui peut aussi recevoir une
   notification (Réglages → Notifications, « Nouvelle version de Pécule publiée »).
 - **En ligne de commande** : `doctor` (`docker compose exec pecule node scripts/doctor.mjs`, ou
   `node scripts/doctor.mjs`), ou `node scripts/maj.mjs --verifier`.
@@ -121,7 +121,7 @@ jour :
 
 - celle que **le serveur écrit lui-même** juste avant d'appliquer une migration à une base déjà en service
   (`pecule-avant-migration-….zip`). Elle protège toute mise à jour, quelle que soit la commande. Les trois dernières
-  sont gardées ; Réglages → Suivi technique dit où est la dernière.
+  sont gardées ; Réglages → Mises à jour dit où est la dernière.
   - Docker : dans le volume `pecule-sauvegardes` — pour en sortir une,
     `docker compose cp pecule:/app/data/sauvegardes ./sauvegardes-du-serveur`.
   - Node : dans `~/pecule-sauvegardes/<adresse de l'appli>`, hors de l'installation, pour survivre à la mise en

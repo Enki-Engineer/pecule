@@ -36,7 +36,7 @@ se crée qu'en **https sur un nom de domaine** ou sur `http://localhost` ; aille
   fichier, puis un redémarrage.
 - L'appli parle la langue de la personne, choisie sur le premier écran ; les écrans sont nommés ici en français. En
   anglais : « Bienvenue dans Pécule » = *Welcome to Pécule*, Réglages = *Settings*, Compte et sécurité = *Account and
-  security*, Comptes et connexions = *Accounts and connections*, Suivi technique = *Technical monitoring*.
+  security*, Comptes et connexions = *Accounts and connections*, Mises à jour = *Updates*, Suivi technique = *Technical monitoring*.
 
 ## 1. Choisir le chemin
 
@@ -165,7 +165,7 @@ Tout le reste se règle à l'écran, par la personne ou avec elle. Rien n'est ob
 
 ## 6. Mettre à jour
 
-Pécule prévient son administrateur (Réglages → Suivi technique) et affiche la commande de son installation.
+Pécule prévient son administrateur (Réglages → Mises à jour) et affiche la commande de son installation.
 Mettre à jour redémarre Pécule : c'est avec l'accord de la personne.
 
 | Installation | Où en est-on | Mettre à jour |

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownToLine, ExternalLink, RefreshCw } from "lucide-react";
+import { Link } from "react-router";
+import { ArrowDownToLine, ChevronRight, ExternalLink, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../api.ts";
 import { shellAction, useShell } from "../desktop.ts";
@@ -36,9 +37,9 @@ const hour = (at: number) => new Date(at).toLocaleTimeString(locale(), { hour: "
 const mo = (octets: number) => t("{n} Mo", { n: Math.max(1, Math.round(octets / 1_048_576)).toLocaleString(locale()) });
 
 /**
- * Réglages → Suivi technique (administrateur seulement) : la version de Pécule en service, celle qui est publiée si
- * elle est plus récente, et la commande qui l'installe. Rien ne s'installe depuis l'appli : la mise à jour se lance
- * sur le serveur, qui sauvegarde d'abord.
+ * Réglages → Mises à jour (administrateur seulement) : la version de Pécule en service, celle qui est publiée si
+ * elle est plus récente, avec ce qu'elle apporte et la commande qui l'installe, et la sauvegarde que le serveur garde
+ * avant de modifier la base. Rien ne s'installe depuis l'appli : la mise à jour se lance sur le serveur.
  */
 export function UpdateSettings() {
   const qc = useQueryClient();
@@ -62,45 +63,46 @@ export function UpdateSettings() {
   const last = d.backups[0];
 
   return (
-    <Section id="version" title={t("Version et mises à jour")}>
-      <Card className="p-4">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div>
-            <div className="figure text-xl font-semibold text-ink">{`Pécule ${d.version}`}</div>
-            <p className="mt-0.5 text-sm text-muted">
-              {!d.enabled
-                ? t("La recherche de nouvelles versions est coupée sur ce serveur.")
-                : newer
-                  ? t("Une version plus récente est publiée.")
-                  : d.error
-                    ? t("La dernière vérification n'a pas abouti : GitHub n'a pas répondu.")
-                    : d.checkedAt
-                      ? t("À jour. Dernière vérification {quand}.", { quand: timeAgo(d.checkedAt) })
-                      : t("Pas encore vérifié : Pécule regarde une fois par jour si une version plus récente est publiée.")}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {d.enabled && (
-              <button type="button" onClick={() => check.mutate()} disabled={check.isPending} className={cn("press inline-flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm font-medium text-ink", check.isPending && "opacity-60")}>
-                <RefreshCw size={15} className={cn(check.isPending && "animate-spin")} />
-                {check.isPending ? t("Vérification…") : t("Vérifier maintenant")}
-              </button>
-            )}
-            {installable && (
-              <button type="button" onClick={() => shellAction("maj")} className="press inline-flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm font-semibold text-white">
-                <ArrowDownToLine size={15} />
-                {t("Mettre à jour")}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {newer && (
-          <div className="mt-4 border-t border-line pt-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <h3 className="text-[15px] font-semibold text-ink">{t("Pécule {version} est disponible", { version: newer.version })}</h3>
-              {d.latest?.publishedAt && <span className="text-xs text-muted">{t("publiée le {date}", { date: day(d.latest.publishedAt) })}</span>}
+    <>
+      <Section id="version" title={t("Version en service")}>
+        <Card className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div>
+              <div className="figure text-xl font-semibold text-ink">{`Pécule ${d.version}`}</div>
+              <p className="mt-0.5 text-sm text-muted">
+                {!d.enabled
+                  ? t("La recherche de nouvelles versions est coupée sur ce serveur.")
+                  : newer
+                    ? t("Une version plus récente est publiée.")
+                    : d.error
+                      ? t("La dernière vérification n'a pas abouti : GitHub n'a pas répondu.")
+                      : d.checkedAt
+                        ? t("À jour. Dernière vérification {quand}.", { quand: timeAgo(d.checkedAt) })
+                        : t("Pas encore vérifié : Pécule regarde une fois par jour si une version plus récente est publiée.")}
+              </p>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {d.enabled && (
+                <button type="button" onClick={() => check.mutate()} disabled={check.isPending} className={cn("press inline-flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm font-medium text-ink", check.isPending && "opacity-60")}>
+                  <RefreshCw size={15} className={cn(check.isPending && "animate-spin")} />
+                  {check.isPending ? t("Vérification…") : t("Vérifier maintenant")}
+                </button>
+              )}
+              {installable && (
+                <button type="button" onClick={() => shellAction("maj")} className="press inline-flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm font-semibold text-white">
+                  <ArrowDownToLine size={15} />
+                  {t("Mettre à jour")}
+                </button>
+              )}
+            </div>
+          </div>
+        </Card>
+      </Section>
+
+      {newer && (
+        <Section id="nouvelle-version" title={t("Pécule {version} est disponible", { version: newer.version })}>
+          <Card className="p-4">
+            {d.latest?.publishedAt && <p className="text-xs text-muted">{t("publiée le {date}", { date: day(d.latest.publishedAt) })}</p>}
             {d.latest?.notes && (
               <div className="mt-2 max-h-72 overflow-y-auto rounded-xl border border-line px-3 py-2 text-sm">
                 <Markdown text={d.latest.notes} />
@@ -132,8 +134,8 @@ export function UpdateSettings() {
               {d.install === "bureau"
                 ? t("L'appli télécharge la version, vérifie sa signature, puis redémarre ; avant de modifier la base, Pécule en garde lui-même une sauvegarde complète.")
                 : d.docker
-                ? t("Elle récupère la nouvelle version et relance Pécule ; avant de modifier la base, le serveur en garde lui-même une sauvegarde complète. Rien ne s'installe depuis l'appli.")
-                : t("Elle télécharge une sauvegarde complète, installe la version, attend que Pécule ait redémarré et contrôle le résultat. Rien ne s'installe depuis l'appli.")}{" "}
+                  ? t("Elle récupère la nouvelle version et relance Pécule ; avant de modifier la base, le serveur en garde lui-même une sauvegarde complète. Rien ne s'installe depuis l'appli.")
+                  : t("Elle télécharge une sauvegarde complète, installe la version, attend que Pécule ait redémarré et contrôle le résultat. Rien ne s'installe depuis l'appli.")}{" "}
               {d.latest && (
                 <a href={d.latest.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-accent">
                   {t("Voir cette version sur GitHub")}
@@ -141,21 +143,29 @@ export function UpdateSettings() {
                 </a>
               )}
             </p>
-          </div>
-        )}
+          </Card>
+        </Section>
+      )}
 
-        <p className="mt-4 border-t border-line pt-3 text-xs text-muted">
-          {!d.backupBeforeMigration
-            ? t("La sauvegarde automatique d'avant mise à jour est coupée sur ce serveur : fais-en une toi-même avant chaque mise à jour.")
-            : last
-              ? d.install === "bureau"
-                ? t("Avant une mise à jour qui change la base, Pécule en garde une sauvegarde complète. La dernière : le {date} à {heure} ({taille}), dans {dossier}.", { date: day(last.at), heure: hour(last.at), taille: mo(last.octets), dossier: d.backupDir })
-                : t("Avant une mise à jour qui change la base, le serveur en garde une sauvegarde complète. La dernière : le {date} à {heure} ({taille}), dans {dossier}.", { date: day(last.at), heure: hour(last.at), taille: mo(last.octets), dossier: d.backupDir })
-              : d.install === "bureau"
-                ? t("Avant une mise à jour qui change la base, Pécule en garde une sauvegarde complète, dans {dossier}. Aucune pour l'instant.", { dossier: d.backupDir })
-                : t("Avant une mise à jour qui change la base, le serveur en garde une sauvegarde complète, dans {dossier}. Aucune pour l'instant.", { dossier: d.backupDir })}
-        </p>
-      </Card>
-    </Section>
+      <Section id="sauvegarde-avant" title={t("Sauvegarde d'avant mise à jour")}>
+        <Card className="p-4 text-sm">
+          <p>
+            {!d.backupBeforeMigration
+              ? t("La sauvegarde automatique d'avant mise à jour est coupée sur ce serveur : fais-en une toi-même avant chaque mise à jour.")
+              : last
+                ? d.install === "bureau"
+                  ? t("Avant une mise à jour qui change la base, Pécule en garde une sauvegarde complète. La dernière : le {date} à {heure} ({taille}), dans {dossier}.", { date: day(last.at), heure: hour(last.at), taille: mo(last.octets), dossier: d.backupDir })
+                  : t("Avant une mise à jour qui change la base, le serveur en garde une sauvegarde complète. La dernière : le {date} à {heure} ({taille}), dans {dossier}.", { date: day(last.at), heure: hour(last.at), taille: mo(last.octets), dossier: d.backupDir })
+                : d.install === "bureau"
+                  ? t("Avant une mise à jour qui change la base, Pécule en garde une sauvegarde complète, dans {dossier}. Aucune pour l'instant.", { dossier: d.backupDir })
+                  : t("Avant une mise à jour qui change la base, le serveur en garde une sauvegarde complète, dans {dossier}. Aucune pour l'instant.", { dossier: d.backupDir })}
+          </p>
+          <Link to="/reglages/compte#sauvegardes-automatiques" className="press mt-3 inline-flex items-center gap-1 font-medium text-accent">
+            {t("Voir les sauvegardes")}
+            <ChevronRight size={15} />
+          </Link>
+        </Card>
+      </Section>
+    </>
   );
 }

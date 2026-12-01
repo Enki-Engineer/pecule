@@ -218,7 +218,7 @@ export const personnaliser: ManualTheme = {
             tk("Ton accès se protège par un mot de passe, à choisir dans [[Réglages]] → [[Compte et sécurité]] ; sans lui, Pécule s'ouvre sur cet ordinateur sans rien demander."),
             tk("Mot de passe oublié : ouvre le menu Aide de l'appli, puis « [[Mot de passe oublié…]] »."),
             tk("Fermer la fenêtre ne quitte pas l'appli ; « [[Quitter Pécule]] » arrête tout. Pécule ne synchronise que lorsqu'il est ouvert."),
-            tk("Une mise à jour s'installe par [[Mettre à jour]], dans [[Réglages]] → [[Suivi technique]], ou par le menu Pécule, « [[Rechercher une mise à jour…]] » : l'appli la télécharge, vérifie sa signature et se rouvre."),
+            tk("Une mise à jour s'installe par [[Mettre à jour]], dans [[Réglages]] → [[Mises à jour]], ou par le menu Pécule, « [[Rechercher une mise à jour…]] » : l'appli la télécharge, vérifie sa signature et se rouvre."),
             tk("Quand tu relies ta banque, l'accord se donne dans une fenêtre à part, qui se referme d'elle-même."),
             tk("Pour voir tout Pécule en plus petit ou en plus grand : [[Réglages]] → [[Apparence]], [[Taille de l'affichage]], ou le menu Présentation de l'appli (⌘+ et ⌘−). L'appli retient ton choix d'une ouverture à l'autre."),
           ],

@@ -5,7 +5,7 @@ import { checkUpdates, updateStatus } from "../updates.ts";
 import { t } from "../../lib/i18n.ts";
 
 /*
- * Version en service et mises à jour (Réglages → Suivi technique, `node scripts/doctor.mjs`, `node scripts/maj.mjs`) :
+ * Version en service et mises à jour (Réglages → Mises à jour, `node scripts/doctor.mjs`, `node scripts/maj.mjs`) :
  * réservé à l'administrateur — la version d'une installation n'a pas à être lue par n'importe qui — et interdit en
  * démo (BLOCKED, `src/server/demo.ts`). Rien n'est installé depuis l'appli.
  */

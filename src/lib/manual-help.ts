@@ -55,6 +55,7 @@ export const HELP_RULES: readonly HelpRule[] = [
   { path: "/reglages/appareil", to: "ouverture-instantanee" },
   { path: "/reglages/assistant", to: "assistant" },
   { path: "/reglages/cout-ia", to: "assistant-cout" },
+  { path: "/reglages/mises-a-jour", to: "mise-a-jour" },
   { path: "/reglages/suivi", to: "suivi-technique" },
   { path: "/reglages", to: "personnaliser" },
   { path: "/", to: "tableau-de-bord" },

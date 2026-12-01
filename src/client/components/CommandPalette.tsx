@@ -57,7 +57,8 @@ const PAGES: { label: string; to: string; icon: typeof Search; words: string }[]
   { label: `${t("Réglages")} · ${t("Cet appareil")}`, to: "/reglages/appareil", icon: Settings, words: t("appareil ordinateur hors ligne ouverture instantanee donnees gardees changer de pecule") },
   { label: `${t("Réglages")} · ${t("Assistant")}`, to: "/reglages/assistant", icon: Settings, words: t("memoire assistant voix cout ia") },
   { label: `${t("Réglages")} · ${t("Coût de l'IA")}`, to: "/reglages/cout-ia", icon: Settings, words: t("cout ia depense consommation jetons tokens plafond budget tarif modele facture fournisseur") },
-  { label: `${t("Réglages")} · ${t("Suivi technique")}`, to: "/reglages/suivi", icon: Settings, words: t("version mise à jour alertes techniques journal audit synchronisation banque") },
+  { label: `${t("Réglages")} · ${t("Mises à jour")}`, to: "/reglages/mises-a-jour", icon: Settings, words: t("version mise à jour nouvelle version nouveautes installer") },
+  { label: `${t("Réglages")} · ${t("Suivi technique")}`, to: "/reglages/suivi", icon: Settings, words: t("alertes techniques journal audit synchronisation banque") },
 ];
 
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

@@ -3,6 +3,28 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.78.0
+
+Les mises à jour ont leur écran dans les réglages. Aucune migration, aucun réglage nouveau.
+
+- **Réglages → Mises à jour.** La version de Pécule en service et celle qui est publiée étaient rangées en tête de
+  « Suivi technique », entre les alertes et le journal. Elles ont maintenant leur écran, en trois blocs : la version
+  en service et le bouton « Vérifier maintenant » ; la version disponible, quand il y en a une, avec ce qu'elle
+  apporte et la façon de l'installer ; la sauvegarde que Pécule garde avant une mise à jour qui change la base, avec
+  un lien vers les sauvegardes. Cet écran n'est au menu que de l'administrateur, hors mode démo ; un autre membre
+  qui y arrive par un lien lit pourquoi il n'y voit rien.
+- **Le menu des réglages dit où la version attend.** Le témoin d'une version publiée est posé sur « Mises à jour »
+  (« Disponible » sur téléphone, un point sur ordinateur), plus sur « Suivi technique », qui ne garde que son nombre
+  d'alertes. Le menu sépare aussi ce qui était réuni sous « Assistant et suivi » : « Intelligence artificielle »
+  (Assistant, Coût de l'IA) et « Pécule » (Mises à jour, Suivi technique).
+- **Les anciens chemins mènent au nouvel écran** : l'adresse `/reglages/suivi#version` (une notification déjà reçue,
+  un lien gardé) y renvoie. La notification « Pécule x.y.z est disponible », le « ? » de la barre du haut, la
+  recherche (⌘K), l'assistant et le manuel désignent « Réglages → Mises à jour ».
+
+Pour qui modifie le code : groupe `mises-a-jour` (`pages/Settings.tsx`, `MOVED_SECTIONS`), `UpdateSettings` en trois
+sections (`#version`, `#nouvelle-version`, `#sauvegarde-avant`) ; l'essai de la fenêtre de l'appli pour Mac ouvre
+la nouvelle adresse (`bureau/essais/fenetre.mjs`).
+
 ## 1.77.0
 
 L'allure d'origine prend de la couleur, et le menu se lit par familles. Aucune migration, aucun réglage nouveau.

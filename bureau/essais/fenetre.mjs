@@ -457,7 +457,7 @@ try {
     // Le serveur ne connaît pas de version plus récente que celle qu'on essaie : la page reçoit, pour cet essai, une
     // réponse qui en annonce une. La fenêtre, elle, cherchera pour de vrai — et dira ce qu'elle trouve.
     await js(`(() => { const real = window.fetch; window.fetch = async (input, init) => { const r = await real(input, init); if (!String(typeof input === "string" ? input : input.url).endsWith("/api/updates")) return r; const d = await r.clone().json(); return new Response(JSON.stringify({ ...d, enabled: true, install: "bureau", state: { kind: "disponible", version: "99.0.0" }, latest: { version: "99.0.0", url: "https://exemple.invalid/", notes: "", publishedAt: null } }), { status: 200, headers: { "Content-Type": "application/json" } }); }; return 1; })()`);
-    await js(`(history.pushState({}, "", "/reglages/suivi"), dispatchEvent(new PopStateEvent("popstate")), 1)`);
+    await js(`(history.pushState({}, "", "/reglages/mises-a-jour"), dispatchEvent(new PopStateEvent("popstate")), 1)`);
     await waitText("Pécule 99.0.0 est disponible");
     const shown = await text();
     check(shown.includes("Mettre à jour") && shown.includes("Vérifier maintenant"), "une version plus récente : « Mettre à jour » s'affiche à côté de « Vérifier maintenant »", shown.replace(/\n+/g, " | ").slice(0, 300));
@@ -466,7 +466,7 @@ try {
     check(await click("Mettre à jour"), "le bouton se touche");
     const said = await until(async () => (await journal("maj")).slice(before).find((x) => ["a-jour", "injoignable", "disponible", "palier"].includes(x.maj)), 60_000, "la fenêtre ne cherche pas la mise à jour");
     check(true, `la fenêtre cherche la mise à jour sur la page des versions (« ${said.maj} ») : c'est elle qui installe, pas la page`);
-    check((await mainPath()) === "/reglages/suivi", "la page n'a pas bougé");
+    check((await mainPath()) === "/reglages/mises-a-jour", "la page n'a pas bougé");
     // La page retrouve ses vraies réponses pour la suite.
     await js(`(location.assign(${JSON.stringify(`${origin}/`)}), 1)`);
     await waitApp();

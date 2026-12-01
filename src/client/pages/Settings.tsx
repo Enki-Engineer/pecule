@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { startRegistration } from "@simplewebauthn/browser";
-import { Activity, AppWindowMac, ArrowLeftRight, Bell, ChevronRight, Coins, Copy, House, KeyRound, Laptop, MonitorSmartphone, Plug, LogOut, Palette, Presentation, ScanFace, Search, Server, Smartphone, Sparkles, Tags, Trash2 } from "lucide-react";
+import { Activity, AppWindowMac, ArrowLeftRight, Bell, ChevronRight, CircleArrowUp, Coins, Copy, House, KeyRound, Laptop, MonitorSmartphone, Plug, LogOut, Palette, Presentation, ScanFace, Search, Server, Smartphone, Sparkles, Tags, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import clsx from "clsx";
 import { api, useCategories, useMe } from "../api.ts";
@@ -160,6 +160,9 @@ export function Settings() {
   }
 
   const demo = me.data?.user?.demo === true;
+  // « Mises à jour » n'est au menu que de l'administrateur, hors démo.
+  const updates = !demo && me.data?.user?.admin === true;
+  const shown = (g: { id: GroupId }) => g.id !== "mises-a-jour" || updates;
   const content: Record<GroupId, ReactNode> = {
     demo: <DemoSection />,
     foyer: <HouseholdSettings />,
@@ -358,9 +361,16 @@ export function Settings() {
       </>
     ),
     "cout-ia": <AiCostScreen />,
+    // Version en service et version publiée : c'est l'administrateur qui met Pécule à jour, et lui seul voit ce groupe
+    // dans le menu. Un autre membre n'y arrive que par un lien (une fiche, l'assistant) : l'écran lui dit pourquoi.
+    "mises-a-jour": demo ? (
+      <DemoUnavailable what={t("Mises à jour")} />
+    ) : updates ? (
+      <UpdateSettings />
+    ) : (
+      <Card className="p-4 text-sm text-muted">{t("C'est l'administrateur du foyer qui met Pécule à jour : lui seul voit la version en service et celle qui est publiée.")}</Card>
+    ),
     suivi: <>
-        {/* Version en service et mise à jour disponible : c'est l'administrateur qui met Pécule à jour. */}
-        {!demo && me.data?.user?.admin && <UpdateSettings />}
         <AlertsSection />
         <Section id="synchro" title={t("Synchronisations bancaires")}>
           <Card className="divide-y divide-line">
@@ -390,7 +400,7 @@ export function Settings() {
           {demo && <DemoBanner />}
           {GROUP_SECTIONS.map((sec) => (
             <Card key={sec.title} className="divide-y divide-line overflow-hidden">
-              {GROUPS.filter((g) => sec.ids.includes(g.id)).map((g) => (
+              {GROUPS.filter((g) => sec.ids.includes(g.id) && shown(g)).map((g) => (
                 <Link key={g.id} to={`/reglages/${g.id}`} className="press flex items-center gap-3 px-4 py-3">
                   <span className={clsx("grid size-8 shrink-0 place-items-center rounded-lg text-white", g.tone)}>
                     <g.icon size={17} />
@@ -399,7 +409,7 @@ export function Settings() {
                     <span className="block text-[16px]">{g.label}</span>
                     <span className="block truncate text-[12px] text-muted">{g.hint}</span>
                   </span>
-                  {g.id === "suivi" && counts.data?.update && <span className="rounded-full bg-accent/10 px-2 text-[12px] font-semibold text-accent">{t("Mise à jour")}</span>}
+                  {g.id === "mises-a-jour" && counts.data?.update && <span className="rounded-full bg-accent/10 px-2 text-[12px] font-semibold text-accent">{t("Disponible")}</span>}
                   {g.id === "suivi" && !!counts.data?.alerts && <span className="rounded-full bg-neg/10 px-2 text-[12px] font-semibold text-neg">{counts.data.alerts}</span>}
                   <ChevronRight size={17} className="text-muted" />
                 </Link>
@@ -428,7 +438,7 @@ export function Settings() {
           {GROUP_SECTIONS.map((sec) => (
             <div key={sec.title} className="mb-3">
               <div className="px-3 pb-1 text-[12.5px] font-medium text-muted">{sec.title}</div>
-              {GROUPS.filter((x) => sec.ids.includes(x.id)).map((x) => (
+              {GROUPS.filter((x) => sec.ids.includes(x.id) && shown(x)).map((x) => (
                 <Link
                   key={x.id}
                   to={`/reglages/${x.id}`}
@@ -437,7 +447,7 @@ export function Settings() {
                   <x.icon size={15} className="shrink-0" />
                   <span className="flex-1 truncate">{x.label}</span>
                   {/* Menu étroit : un point suffit, la section dit le reste. */}
-                  {x.id === "suivi" && counts.data?.update && <span title={t("Mise à jour")} aria-label={t("Mise à jour")} className="size-2 shrink-0 rounded-full bg-accent" />}
+                  {x.id === "mises-a-jour" && counts.data?.update && <span title={t("Une version plus récente est publiée.")} aria-label={t("Une version plus récente est publiée.")} className="size-2 shrink-0 rounded-full bg-accent" />}
                   {x.id === "suivi" && !!counts.data?.alerts && <span className="rounded bg-neg/10 px-1.5 text-[11px] font-semibold text-neg">{counts.data.alerts}</span>}
                 </Link>
               ))}
@@ -456,11 +466,11 @@ export function Settings() {
   );
 }
 
-type GroupId = "compte" | "foyer" | "connexions" | "demo" | "classement" | "apparence" | "notifications" | "appareil" | "assistant" | "cout-ia" | "suivi";
+type GroupId = "compte" | "foyer" | "connexions" | "demo" | "classement" | "apparence" | "notifications" | "appareil" | "assistant" | "cout-ia" | "mises-a-jour" | "suivi";
 /** Anciennes adresses de groupes, gardées valides (liens déjà enregistrés, notifications). */
 const GROUP_ALIASES: Record<string, GroupId> = { comptes: "connexions" };
 /** Sections passées d'un groupe à un autre : leur ancienne adresse (« groupe#section ») y mène encore. */
-const MOVED_SECTIONS: Record<string, GroupId> = { "notifications#hors-ligne": "appareil", "notifications#lieu": "appareil" };
+const MOVED_SECTIONS: Record<string, GroupId> = { "notifications#hors-ligne": "appareil", "notifications#lieu": "appareil", "suivi#version": "mises-a-jour" };
 const GROUPS: { id: GroupId; label: string; hint: string; icon: typeof Bell; tone: string }[] = [
   { id: "compte", label: t("Compte et sécurité"), hint: t("Membres, clés d'accès, partage avec le foyer, déconnexion"), icon: KeyRound, tone: "bg-[#5e6a7c]" },
   { id: "foyer", label: t("Foyer"), hint: t("Pays et devise, écrans affichés, personnes sans connexion, banques professionnelles"), icon: House, tone: "bg-[#7a5c1f]" },
@@ -473,13 +483,16 @@ const GROUPS: { id: GroupId; label: string; hint: string; icon: typeof Bell; ton
   { id: "appareil", label: t("Cet appareil"), hint: t("Ouverture instantanée, ce que Pécule garde ici"), icon: MonitorSmartphone, tone: "bg-[#0e7490]" },
   { id: "assistant", label: t("Assistant"), hint: t("Mode vocal, mémoire, coût de l'IA"), icon: Sparkles, tone: "bg-accent" },
   { id: "cout-ia", label: t("Coût de l'IA"), hint: t("Dépense du mois, par usage, par membre et par modèle, plafond, tarifs"), icon: Coins, tone: "bg-[#6b4fa3]" },
-  { id: "suivi", label: t("Suivi technique"), hint: t("Version, alertes, synchronisations, journal des modifications"), icon: Activity, tone: "bg-[#5e6a7c]" },
+  // Pécule lui-même : la version en service et la suivante (administrateur), puis ce qui dit si tout tourne.
+  { id: "mises-a-jour", label: t("Mises à jour"), hint: t("Version en service, ce qu'apporte la suivante, comment l'installer"), icon: CircleArrowUp, tone: "bg-[#2f6f8f]" },
+  { id: "suivi", label: t("Suivi technique"), hint: t("Alertes, synchronisations, journal des modifications"), icon: Activity, tone: "bg-[#5e6a7c]" },
 ];
 const GROUP_SECTIONS: { title: string; ids: GroupId[] }[] = [
   { title: t("Compte"), ids: ["compte", "foyer", "demo"] },
   { title: t("Données"), ids: ["connexions", "classement", "appareil"] },
   { title: t("Affichage et alertes"), ids: ["apparence", "notifications"] },
-  { title: t("Assistant et suivi"), ids: ["assistant", "cout-ia", "suivi"] },
+  { title: t("Intelligence artificielle"), ids: ["assistant", "cout-ia"] },
+  { title: "Pécule", ids: ["mises-a-jour", "suivi"] },
 ];
 
 type AlertRow = { id: number; at: string; lastAt: string; level: string; source: string; message: string; details?: string | null; occurrences: number; resolvedAt: string | null };

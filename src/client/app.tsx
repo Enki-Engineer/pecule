@@ -17,6 +17,7 @@ import { OpsSection } from "./components/OpsSection.tsx";
 import { Spinner } from "./components/ui.tsx";
 import { Enroll, Login } from "./pages/Auth.tsx";
 import { Authorize } from "./pages/Authorize.tsx";
+import { OpenApp } from "./pages/OpenApp.tsx";
 import { Privacy, Terms } from "./pages/Legal.tsx";
 import { Home } from "./pages/Home.tsx";
 import {
@@ -104,6 +105,8 @@ function App() {
       <Route path="/connexion" element={<Login />} />
       <Route path="/inscription" element={<Enroll />} />
       <Route path="/autoriser" element={<Authorize />} />
+      {/* L'accord qui fait entrer la fenêtre de l'appli de bureau, donné dans le navigateur (`WINDOW_LOGIN_PATH`). */}
+      <Route path="/ouvrir-appli" element={<OpenApp />} />
       {/* Pages publiques : lisibles sans connexion. */}
       <Route path="/confidentialite" element={<Privacy />} />
       <Route path="/conditions" element={<Terms />} />

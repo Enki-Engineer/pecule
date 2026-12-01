@@ -129,6 +129,13 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         return json!({ "ok": true });
     }
 
+    // { "ouvrir": "pecule://connexion?…" } : une adresse au schéma de l'appli, comme le navigateur la lui rend.
+    if let Some(adresse) = demande["ouvrir"].as_str() {
+        let Ok(adresse) = tauri::Url::parse(adresse) else { return json!({ "erreur": "adresse illisible" }) };
+        crate::retour_du_navigateur(app, &adresse);
+        return json!({ "ok": true });
+    }
+
     // { "relever": true } : la relève des notifications, sans attendre la minute.
     if demande["relever"] == json!(true) {
         crate::notifications::relever(app);

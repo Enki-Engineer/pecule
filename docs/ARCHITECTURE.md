@@ -447,9 +447,29 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   des pages) : seulement depuis l'écran de démarrage, après une question de la coque qui dit ce qui part, et jamais
   tant qu'un Pécule tourne sur le dossier (`en_marche`). Le serveur en ligne ne peut pas
   savoir qu'il est dans l'appli : la fenêtre s'annonce (`PeculeBureau/x.y.z` dans son « User-Agent », `isShellAgent`),
-  ce qui ne donne aucun droit — seulement `shell` dans `/auth/me` et `/auth/access` (réglages de la fenêtre, mot de
-  passe plutôt que clé d'accès : `PasskeyBlock` « fenetre ») et le lien de la banque emballé (`bankAuthLink`). Essai :
+  ce qui ne donne aucun droit — seulement `shell` dans `/auth/me` et `/auth/access` (réglages de la fenêtre,
+  `PasskeyBlock` « fenetre ») et le lien de la banque emballé (`bankAuthLink`). Essai :
   `bureau/essais/enligne.mjs`, contre un Pécule ordinaire lancé sur la machine.
+- **Entrer par le navigateur** (`src/lib/window-login.ts`, `bureau/src-tauri/src/connexion.rs`). La fenêtre embarquée
+  ne présente une clé d'accès que pour un domaine déclaré par l'appli ; le navigateur, lui, sait. En ligne, l'écran
+  de connexion passe donc par lui, comme toute appli native (RFC 8252, avec PKCE). La page de la fenêtre tire une
+  preuve qu'elle garde en mémoire, et n'en donne que l'empreinte — le défi — avec le numéro de sa demande ; la coque
+  ouvre le navigateur sur la page d'accord du serveur reconnu (`/ouvrir-appli`), à une adresse qu'elle fabrique
+  elle-même. Le membre s'y connecte comme d'habitude ; la page d'accord (`pages/OpenApp.tsx`) dit qui est connecté
+  et montre le code court de la demande, que la fenêtre montre aussi. « Ouvrir l'appli » fait créer au serveur un
+  code à usage unique (`POST /api/auth/window/code` : session de navigateur seulement, jamais en démo ; deux minutes,
+  lié au membre, au défi et à la session qui le demande), que le navigateur rend à l'appli par son schéma d'adresse
+  (`pecule://connexion?…`, déclaré dans `Info.plist`). La coque ne rend à la page que le retour de la demande partie
+  d'elle, sur ce même serveur, il y a moins de dix minutes — par un événement, sans rien écrire sur la page ; la page échange le code et la preuve contre une session ordinaire
+  (`POST /api/auth/window/session`, compté comme les essais de mot de passe ; un code présenté une fois est perdu).
+  Le code seul ne vaut rien, et un lien piégé ne fait entrer personne nulle part. Ce que le passage ne tient pas,
+  comme pour toute appli qui entre par le navigateur : un programme déjà lancé sur l'ordinateur sous le compte de la
+  personne, qui peut demander cet accord pour lui-même — le code court n'est pas un secret, et la page d'accord dit
+  de n'accepter que ce qu'on vient de demander soi-même. Ni le code ni la preuve ne s'écrivent au journal des
+  modifications. L'écran ne propose ce chemin qu'à
+  une fenêtre qui le connaît (`shellAtLeast`, `WINDOW_LOGIN_SINCE`). Les empreintes se calculent sans le navigateur
+  (`src/lib/sha256.ts`) : `crypto.subtle` manque hors d'un contexte sûr. Le Pécule « sur cet ordinateur » n'a pas ces
+  routes.
 - **Le serveur** sait qu'il tourne là (`PECULE_BUREAU`, `installKind() === "bureau"`) : aucune commande à montrer,
   des mots à lui (`desktop`, dans `/auth/me` et `/auth/access`), la règle « clé d'accès exigée » ignorée, les
   lectures de `/api/auth` hors du compteur d'essais (tout arrive de la même adresse).

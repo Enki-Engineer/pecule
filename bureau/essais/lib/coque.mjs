@@ -1,7 +1,21 @@
 // Parler à la coque de l'appli de bureau lancée en recette (« --recette <socket> ») : une demande par ligne JSON.
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import net from "node:net";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Le registre des applis de macOS : c'est lui qui dit à quelle appli va une adresse « pecule://… ». */
+const LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+
+/**
+ * Retire une appli du registre de macOS. Une appli lancée — même par son binaire — s'y inscrit, avec le schéma
+ * d'adresse qu'elle déclare : celle d'un essai ou d'une fabrication ne doit pas rester, pour le système, l'appli à
+ * qui remettre le retour d'une connexion à la place de l'appli installée. Sans effet ailleurs que sur un Mac.
+ */
+export function forgetApp(app) {
+  if (app.endsWith(".app") && existsSync(LSREGISTER)) spawnSync(LSREGISTER, ["-u", app], { stdio: "ignore" });
+}
 
 export async function until(test, ms, what) {
   const deadline = Date.now() + ms;

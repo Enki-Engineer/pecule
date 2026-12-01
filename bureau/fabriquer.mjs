@@ -222,6 +222,8 @@ function build() {
   return app;
 }
 
+/** Le registre des applis de macOS. */
+const LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 const ZIP = "Pecule-mac.zip";
 const UPDATE = "Pecule-mac.app.tar.gz";
 const MANIFEST = "pecule-mac.json";
@@ -237,6 +239,10 @@ async function publish(app) {
   const sums = [];
   for (const f of [ZIP, UPDATE, "pecule-mac.sh"]) sums.push(`${await sha256(path.join(out, f))}  ${f}`);
   writeFileSync(path.join(out, "SHA256SUMS-mac"), `${sums.join("\n")}\n`);
+  // Le paquet fabriqué n'est pas une appli installée. macOS, qui l'a vu naître, l'a pourtant inscrit à son registre,
+  // avec le schéma d'adresse qu'il déclare (« pecule:// ») : il lui remettrait le retour d'une connexion à la place de
+  // l'appli installée. Il en est retiré.
+  if (existsSync(LSREGISTER)) spawnSync(LSREGISTER, ["-u", app], { stdio: "ignore" });
   say(`✓ Pécule ${versionOf(app)} pour Mac — dans ${path.relative(root, out) || out}`);
   for (const f of [ZIP, UPDATE]) say(`  ${f.padEnd(24)} ${mo(statSync(path.join(out, f)).size)}`);
 }

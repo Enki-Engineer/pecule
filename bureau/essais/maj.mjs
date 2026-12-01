@@ -16,7 +16,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { recette, sleep, until } from "./lib/coque.mjs";
+import { forgetApp, recette, sleep, until } from "./lib/coque.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -135,6 +135,8 @@ try {
   await r.ask({ quitter: true }).catch(() => undefined);
   await sleep(4000);
   spawnSync("pkill", ["-f", `${app}/Contents/MacOS/pecule`]);
+  // L'appli de l'essai ne reste pas, pour le système, celle qui répond au schéma d'adresse de Pécule.
+  forgetApp(app);
   releases.closeAllConnections();
   releases.close();
   if (argv.includes("--garder")) console.log(`Dossier gardé : ${work}`);

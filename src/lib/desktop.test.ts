@@ -19,6 +19,8 @@ import {
   hasArgument,
   inheritedEnv,
   isShellAgent,
+  shellAtLeast,
+  shellVersion,
   keptPort,
   mayRestart,
   mysqlArgs,
@@ -382,6 +384,20 @@ describe("fenêtre de l'appli ouverte sur un Pécule en ligne", () => {
   it("se reconnaît à ce qu'elle annonce, et à rien d'autre", () => {
     expect(isShellAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) PeculeBureau/1.69.0")).toBe(true);
     for (const other of [undefined, null, "", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", "NonPeculeBureau/1.0", "PeculeBureau"]) expect(isShellAgent(other)).toBe(false);
+  });
+
+  it("lit la version de la fenêtre qui s'annonce, pour ne lui demander que ce qu'elle sait faire", () => {
+    const agent = (version: string) => `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) PeculeBureau/${version}`;
+    expect(shellVersion(agent("1.73.0"))).toBe("1.73.0");
+    for (const other of [undefined, null, "", "Mozilla/5.0 Safari/605.1.15", "PeculeBureau/1.73", "PeculeBureau/1.73.0beta", "NonPeculeBureau/1.73.0"]) expect(shellVersion(other)).toBeNull();
+    expect(shellAtLeast(agent("1.73.0"), "1.73.0")).toBe(true);
+    expect(shellAtLeast(agent("1.100.2"), "1.73.0")).toBe(true);
+    expect(shellAtLeast(agent("2.0.0"), "1.73.0")).toBe(true);
+    expect(shellAtLeast(agent("1.72.9"), "1.73.0")).toBe(false);
+    expect(shellAtLeast(agent("1.9.0"), "1.73.0")).toBe(false);
+    // Un navigateur, ou une version mal écrite : rien n'est demandé à une fenêtre qu'on ne connaît pas.
+    expect(shellAtLeast("Mozilla/5.0 Safari/605.1.15", "1.73.0")).toBe(false);
+    expect(shellAtLeast(agent("1.73.0"), "1.73")).toBe(false);
   });
   it("fait emballer le lien de la banque, comme dans l'appli de bureau elle-même", () => {
     const bank = "https://banque.exemple.invalid/accord?x=1";

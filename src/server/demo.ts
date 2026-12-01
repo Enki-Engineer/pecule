@@ -39,6 +39,8 @@ const BLOCKED: [method: string, path: RegExp][] = [
   ["*", /^\/auth\/passkeys\//],
   // Choisir un mot de passe, ou exiger la clé d'accès, touche aux vrais accès du membre.
   ["*", /^\/auth\/(password|policy)$/],
+  // L'accord qui fait entrer la fenêtre de l'appli de bureau ouvre une vraie session du membre.
+  ["*", /^\/auth\/window\/code$/],
   ["*", /^\/admin\//],
   ["*", /^\/mcp/],
   ["*", /^\/oauth\//],
@@ -55,7 +57,7 @@ const BLOCKED: [method: string, path: RegExp][] = [
 
 /** Routes d'identification : toujours sur la vraie base (sessions, défis, clés d'accès, mots de passe). */
 // Ancrées : « logout-others » fermerait les vraies sessions du membre depuis une session de démo.
-const REAL_AUTH = /^\/auth\/(me|access|login\/.*|password\/login|logout|token-login|demo)$/;
+const REAL_AUTH = /^\/auth\/(me|access|login\/.*|password\/login|window\/session|logout|token-login|demo)$/;
 
 let migrated: Promise<void> | null = null;
 

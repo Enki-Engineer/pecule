@@ -61,9 +61,14 @@ Reliée à un serveur :
 
 - l'adresse est en **https** ; le http n'est admis que pour un serveur de la maison (`http://192.168.1.20:3000`,
   un nom en `.local`) ;
-- on se connecte par son **mot de passe** : la fenêtre d'une appli ne sait pas présenter une clé d'accès. Si vous
-  n'avez qu'une clé d'accès, choisissez d'abord un mot de passe depuis un navigateur, dans Réglages → Compte et
-  sécurité ; un Pécule réglé pour n'accepter que les clés d'accès ne s'ouvre pas dans l'appli ;
+- on se connecte **avec sa clé d'accès, en passant par le navigateur** : la fenêtre d'une appli ne sait pas
+  présenter une clé d'accès — macOS ne le permet que pour un domaine que l'appli a déclaré, ce que votre serveur
+  n'est pas —, le navigateur si. Sur l'écran de connexion, « Se connecter avec le navigateur » l'ouvre sur votre
+  Pécule ; vous vous y connectez comme d'habitude, la page montre le même code court que l'appli, et « Ouvrir
+  l'appli » vous y ramène, connecté. Un Pécule réglé pour n'accepter que les clés d'accès s'ouvre donc aussi dans
+  l'appli. Le mot de passe, si vous en avez choisi un, reste proposé. Il faut une appli et un serveur en 1.73.0 au
+  moins. N'acceptez sur la page d'accord que la connexion que vous venez de lancer vous-même depuis l'appli, avec
+  le même code : c'est ce qui écarte une demande venue d'ailleurs ;
 - la taille de l'affichage, l'icône du Dock et les notifications de l'ordinateur marchent comme sur le Mac seul ;
   la mise à jour de l'appli (menu Pécule) ne touche pas au serveur, qui se met à jour de son côté.
 

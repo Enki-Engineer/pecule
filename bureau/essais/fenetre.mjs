@@ -17,6 +17,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { forgetApp } from "./lib/coque.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -637,6 +638,8 @@ try {
 } finally {
   if (shell && shell.exitCode === null) await quit();
   if (shell && shell.exitCode === null) shell.kill("SIGKILL");
+  // L'appli de l'essai ne reste pas, pour le système, celle qui répond au schéma d'adresse de Pécule.
+  forgetApp(path.resolve(asked));
   bank.close();
   if (argv.includes("--garder")) console.log(`\nDossier gardé : ${work}`);
   else rmSync(work, { recursive: true, force: true });

@@ -227,6 +227,24 @@ export const SHELL_BANK_SCHEME = "pecule-banque";
 export const SHELL_AGENT = "PeculeBureau";
 export const isShellAgent = (userAgent: string | undefined | null): boolean => typeof userAgent === "string" && new RegExp(`(?:^|\\s)${SHELL_AGENT}/\\d`).test(userAgent);
 
+/** La version de l'appli de bureau qui s'annonce (« 1.73.0 ») ; rien si ce n'est pas elle. */
+export function shellVersion(userAgent: string | undefined | null): string | null {
+  const found = typeof userAgent === "string" ? new RegExp(`(?:^|\\s)${SHELL_AGENT}/(\\d+\\.\\d+\\.\\d+)(?:\\s|$)`).exec(userAgent) : null;
+  return found ? found[1]! : null;
+}
+
+/**
+ * La fenêtre qui s'annonce est-elle au moins de cette version ? Ce que l'écran demande à la fenêtre (`shellAction`)
+ * n'existe que depuis une version donnée de l'appli, qui se met à jour à son rythme, pas à celui du serveur.
+ */
+export function shellAtLeast(userAgent: string | undefined | null, version: string): boolean {
+  const shown = shellVersion(userAgent)?.split(".").map(Number);
+  const wanted = version.split(".").map(Number);
+  if (!shown || wanted.length !== 3 || wanted.some(Number.isNaN)) return false;
+  for (let i = 0; i < 3; i++) if (shown[i]! !== wanted[i]!) return shown[i]! > wanted[i]!;
+  return true;
+}
+
 /**
  * L'adresse où l'écran part donner l'accord chez la banque. Partout, celle de la banque. Dans la fenêtre de l'appli
  * de bureau, la même, emballée : la coque ne laisse jamais la fenêtre de Pécule quitter Pécule — tout autre lien

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams, type NavigateFunction } from "react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
-import { ScanFace, KeyRound } from "lucide-react";
+import { Globe, ScanFace, KeyRound } from "lucide-react";
 import { api, freshMe, useMe } from "../api.ts";
 import { blockText, deviceName, pageBlock, useAccess, withPasskey } from "../access.ts";
 import { AddressNotice, NewPassword, PasswordLogin } from "../components/AccessForms.tsx";
@@ -14,7 +14,9 @@ import { forgetSetupCode, linkedSetupCode } from "../setup-code.ts";
 import { appLang, applyLang } from "../i18n.ts";
 import { clearOfflineCache } from "../offline.tsx";
 import { passage } from "../passage.ts";
+import { awaitReturn, canWindowLogin, openBrowser, startWindowLogin, type WindowLogin } from "../window-login.ts";
 import { LANGS, t } from "../../lib/i18n.ts";
+import { WINDOW_LOGIN_WAIT_MS } from "../../lib/window-login.ts";
 
 /** Le coffre est fermé ; il s'ouvre (`open`) quand la clé d'accès vient d'être reconnue. */
 function Shell({ children, open }: { children: React.ReactNode; open: boolean }) {
@@ -152,6 +154,45 @@ export function Login() {
     await enter(qc, navigate, next);
   }
 
+  // Dans la fenêtre de l'appli de bureau ouverte sur un Pécule en ligne, la clé d'accès ne se présente pas — mais le
+  // navigateur sait le faire : la connexion y passe (`src/lib/window-login.ts`), et la session s'ouvre ici.
+  const viaBrowser = block === "fenetre" && canWindowLogin();
+  const [pending, setPending] = useState<WindowLogin | null>(null);
+
+  function loginInBrowser() {
+    setError(null);
+    setPending(startWindowLogin());
+  }
+
+  // Le navigateur a rendu la main à l'appli : le code reçu et la preuve gardée ici ouvrent la session de la fenêtre.
+  // Une demande n'attend pas sans fin : passé le délai, la fenêtre ne rendrait plus son retour — l'écran le dit.
+  useEffect(() => {
+    if (!pending) return;
+    const expired = window.setTimeout(() => {
+      setPending(null);
+      setError(t("La connexion par le navigateur a attendu trop longtemps : relance-la."));
+    }, WINDOW_LOGIN_WAIT_MS);
+    const stop = awaitReturn(pending, async (code) => {
+      window.clearTimeout(expired);
+      setBusy(true);
+      setError(null);
+      try {
+        await api("/auth/window/session", { method: "POST", json: { code, verifier: pending.verifier } });
+        setPending(null);
+        await entered();
+      } catch (e) {
+        setPending(null);
+        setError(errorText(e));
+      } finally {
+        setBusy(false);
+      }
+    });
+    return () => {
+      window.clearTimeout(expired);
+      stop();
+    };
+  }, [pending]);
+
   async function login() {
     setBusy(true);
     setError(null);
@@ -177,7 +218,8 @@ export function Login() {
   if (setup) return <Setup command={me?.setupCommand} />;
   // Un membre au moins a un mot de passe : il est proposé, et d'office là où une clé d'accès ne peut pas servir.
   const password = access?.passwordLogin === true;
-  const form = password && (block !== null || byPassword);
+  // Dans la fenêtre de l'appli, le navigateur d'abord, comme ailleurs la clé d'accès ; le mot de passe au choix.
+  const form = password && (viaBrowser ? byPassword : block !== null || byPassword);
   return (
     <Shell open={open}>
       {block === null && !form && (
@@ -189,21 +231,61 @@ export function Login() {
           <p className="mt-4 max-w-xs text-sm text-muted">{t("Face ID, Touch ID ou le code de l'appareil, avec la clé d'accès créée à l'inscription.")}</p>
         </>
       )}
+      {viaBrowser && !form && !pending && (
+        <>
+          <button type="button" onClick={loginInBrowser} disabled={busy} className={mainButton}>
+            <Globe size={22} />
+            {busy ? t("Connexion…") : t("Se connecter avec le navigateur")}
+          </button>
+          <p className="mt-4 max-w-xs text-sm text-muted">{t("La fenêtre de l'appli ne sait pas présenter une clé d'accès, ton navigateur si : il s'ouvre sur ce Pécule, tu t'y connectes comme d'habitude, et l'appli s'ouvre.")}</p>
+        </>
+      )}
+      {viaBrowser && !form && pending && (
+        <div className="max-w-xs space-y-4" data-connexion="navigateur">
+          <p className="text-sm">{t("Ton navigateur s'est ouvert sur {serveur}. Connecte-toi, puis choisis « {bouton} ».", { serveur: window.location.host, bouton: t("Ouvrir l'appli") })}</p>
+          <div>
+            <div className="text-sm text-muted">{t("Le navigateur doit afficher ce code")}</div>
+            <div className="figure mt-1 text-3xl tracking-widest" data-code-court>
+              {pending.shown}
+            </div>
+          </div>
+          {/* Le code est arrivé et s'échange : il n'est plus temps d'annuler. */}
+          {busy ? (
+            <p className="text-sm text-muted">{t("Connexion…")}</p>
+          ) : (
+            <div className="flex justify-center gap-5">
+              <button type="button" onClick={() => openBrowser(pending)} className="press text-sm text-muted underline">
+                {t("Rouvrir le navigateur")}
+              </button>
+              <button type="button" onClick={() => setPending(null)} className="press text-sm text-muted underline">
+                {t("Annuler")}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {form && <PasswordLogin onDone={entered} />}
       {/* Pourquoi la clé d'accès manque ici : dit seulement quand il n'y a pas de mot de passe à proposer à la place. */}
-      {block !== null && access && !password && <p className="max-w-xs text-sm text-muted">{blockText(block, access.address)}</p>}
-      {block !== null && access && !password && (
+      {/* (Dans une fenêtre trop ancienne pour passer par le navigateur, la ligne suivante dit seule quoi faire.) */}
+      {block !== null && block !== "fenetre" && access && !password && <p className="max-w-xs text-sm text-muted">{blockText(block, access.address)}</p>}
+      {block !== null && !viaBrowser && access && !password && (
         <p className="mt-3 max-w-xs text-sm">
           {access.desktop
             ? t("Aucun membre n'a encore de mot de passe : pour entrer, ouvre le menu Aide de l'appli, puis « {menu} ».", { menu: t("Mot de passe oublié…") })
             : block === "fenetre"
-              ? t("Personne n'a encore de mot de passe sur ce Pécule, ou il n'accepte que les clés d'accès : connecte-toi d'abord dans ton navigateur.")
+              ? // L'appli est trop ancienne pour passer par le navigateur.
+                t("Mets l'appli à jour pour entrer avec ta clé d'accès : menu Pécule, « {menu} ».", { menu: t("Rechercher une mise à jour…") })
               : t("Aucun membre n'a encore de mot de passe : demande un lien d'inscription à l'administrateur du foyer. Si c'est toi, la commande « lien » de l'installation en donne un.")}
         </p>
       )}
       {block === null && password && (
         <button type="button" onClick={() => (setByPassword((v) => !v), setError(null))} className={linkButton}>
           {byPassword ? t("Se connecter avec ma clé d'accès") : t("Se connecter avec un mot de passe")}
+        </button>
+      )}
+      {viaBrowser && password && !pending && (
+        <button type="button" onClick={() => (setByPassword((v) => !v), setError(null))} className={linkButton}>
+          {byPassword ? t("Se connecter avec le navigateur") : t("Se connecter avec un mot de passe")}
         </button>
       )}
       {error && <p role="alert" className="mt-4 max-w-xs text-sm text-neg">{error}</p>}

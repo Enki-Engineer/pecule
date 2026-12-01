@@ -3,6 +3,41 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.73.0
+
+Appli pour Mac ouverte sur un Pécule en ligne : on y entre avec sa clé d'accès, en passant par le navigateur.
+Aucune migration, aucun réglage nouveau. Il faut le serveur et l'appli en 1.73.0 : l'écran de connexion le propose
+dès que l'appli est à jour.
+
+- **« Se connecter avec le navigateur ».** La fenêtre d'une appli ne sait pas présenter une clé d'accès : macOS ne
+  le permet que pour un domaine que l'appli a déclaré, ce que le serveur de chacun n'est pas. Le navigateur, lui,
+  sait. Sur l'écran de connexion de l'appli, le bouton ouvre ton navigateur sur ton Pécule ; tu t'y connectes comme
+  d'habitude — clé d'accès, Touch ID —, la page te dit qui est connecté et montre le même code court que l'appli,
+  et « Ouvrir l'appli » te ramène dans l'appli, connecté. Un Pécule réglé pour n'accepter que les clés d'accès
+  s'ouvre donc aussi dans l'appli ; plus besoin de choisir un mot de passe pour elle. Le mot de passe, si tu en as
+  un, reste proposé.
+- **Ce qui protège ce passage.** Le navigateur ne rend à l'appli qu'un code à usage unique, valable deux minutes,
+  et ce code ne vaut rien sans une preuve que la fenêtre n'a jamais donnée à personne : une autre appli de
+  l'ordinateur qui le recevrait n'en ferait rien. Un lien reçu d'ailleurs mène à la page d'accord, pas dans
+  l'appli — et le code qu'il ferait créer partirait vers ton appli à toi, qui ne l'a pas demandé. Le code n'est
+  créé que pour un membre connecté dans son navigateur, jamais en mode démo. Comme pour toute appli qui entre par
+  le navigateur, la règle reste : n'accepte que la connexion que tu viens de lancer toi-même, avec le même code.
+
+Pour qui modifie le code : règles pures dans `src/lib/window-login.ts` (défi, numéro de demande, code court) et
+`src/lib/sha256.ts` (les empreintes se calculent sans `crypto.subtle`, absent hors d'un contexte sûr), avec leurs
+essais ; `POST /api/auth/window/code` et `POST /api/auth/window/session` (`src/server/auth.ts`, codes gardés parmi
+les défis, `auth_challenges`) ; page d'accord `pages/OpenApp.tsx` (`/ouvrir-appli`) ; dans la coque,
+`connexion.rs` (schéma `pecule://` déclaré dans `Info.plist`, `entrer_par_le_navigateur`, `retour_du_navigateur`) ;
+`shellAtLeast` (`src/lib/desktop.ts`) pour ne demander à la fenêtre que ce que sa version connaît. Essai
+`bureau/essais/enligne.mjs` : 42 contrôles, dont les refus du serveur ; `--par-le-systeme` rejoue le retour par le
+vrai schéma d'adresse, sur un Mac, et l'appli ouverte à froid par une telle adresse. Une relecture de sécurité
+indépendante a fait corriger : l'appli qui tombait si une adresse à son schéma l'ouvrait avant que sa coque soit en
+place, le retour qui n'était pas lié au serveur de la demande, la preuve qui s'écrivait au journal des
+modifications, une attente sans fin côté écran. Limite connue, dite dans le code et l'architecture : un programme
+déjà lancé sur l'ordinateur peut demander cet accord pour lui-même. La fabrication et les essais retirent leur appli
+du registre de macOS (`forgetApp`) : sans cela, un paquet de travail répondait au schéma `pecule://` à la place de
+l'appli installée.
+
 ## 1.72.0
 
 Appli pour Mac : les notifications s'activent même si la question du Mac t'a échappé, « Changer de Pécule… » se

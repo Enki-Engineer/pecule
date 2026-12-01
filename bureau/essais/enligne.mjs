@@ -7,14 +7,22 @@
 // sa base est celle d'un superviseur à part, son serveur est `dist/server.mjs` tel qu'un hébergeur le lance.
 //
 //   node bureau/essais/enligne.mjs --appli <binaire de la coque ou Pécule.app> --mysql <dossier de MySQL> [--captures <dossier>]
+//
+// --par-le-systeme (avec un « Pécule.app ») : l'appli est ouverte par macOS (`open`), et le retour du navigateur lui
+// arrive par son vrai schéma d'adresse (« pecule://… »), que le système lui remet — le seul maillon que la recette
+// ne joue pas d'elle-même. À la main, sur un Mac où aucune autre appli Pécule ne déclare ce schéma (une appli
+// installée en 1.73.0 ou plus le prendrait pour elle). Dans tous les cas, l'essai retire son appli du registre du
+// système en partant.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { recette, sleep, until } from "./lib/coque.mjs";
+import { forgetApp, recette, sleep, until } from "./lib/coque.mjs";
+import { createHash, randomBytes } from "node:crypto";
 import { desktopDatabaseUrls } from "../../src/lib/desktop.ts";
+import { base64Url, returnLink, shownCode, shownCodeInput } from "../../src/lib/window-login.ts";
 import { parseSettings } from "../../src/lib/settings-file.ts";
 
 const argv = process.argv.slice(2);
@@ -26,6 +34,11 @@ if (argv.includes("--help") || !value("appli") || !(value("mysql") ?? process.en
 const asked = value("appli");
 const binary = asked.endsWith(".app") ? path.join(asked, "Contents", "MacOS", "pecule") : path.resolve(asked);
 const bundled = asked.endsWith(".app");
+const bySystem = argv.includes("--par-le-systeme");
+if (bySystem && !bundled) {
+  console.error("✗ --par-le-systeme demande une appli fabriquée (Pécule.app).");
+  process.exit(1);
+}
 const mysql = path.resolve(value("mysql") ?? process.env.PECULE_MYSQL);
 const shots = value("captures");
 if (shots) mkdirSync(shots, { recursive: true });
@@ -41,6 +54,9 @@ const remote = `http://127.0.0.1:${PORT}`;
 
 // Le magasin de données de la recette repart de zéro (voir fenetre.mjs).
 for (const owner of ["pecule", "org.pecule.bureau"]) rmSync(path.join(os.homedir(), "Library", "WebKit", owner, "WebsiteDataStore", "70656375-6c65-2d72-6563-657474652d31"), { recursive: true, force: true });
+
+/** Une valeur tirée au hasard, écrite pour une adresse : comme la preuve, le numéro de demande ou le code. */
+const random = () => base64Url(new Uint8Array(randomBytes(32)));
 
 let failures = 0;
 const check = (ok, what, detail = "") => {
@@ -76,7 +92,10 @@ async function launch() {
   rmSync(socket, { force: true });
   const dev = bundled ? {} : { PECULE_COQUE_NODE: process.execPath, PECULE_COQUE_MYSQL: mysql, PECULE_COQUE_PECULE: root };
   // Les mots de la coque suivent la langue du système : l'essai les lit en français, où qu'il soit joué.
-  shell = spawn(binary, ["--recette", socket, "--donnees", data], { env: { ...process.env, PECULE_COQUE_LANGUE: "fr", ...dev }, stdio: "ignore" });
+  shell = bySystem
+    ? // Ouverte par le système, comme depuis le Dock : c'est à cette appli-là qu'il remettra les adresses à son schéma.
+      spawn("/usr/bin/open", ["-n", "-W", "-a", path.resolve(asked), "--env", "PECULE_COQUE_LANGUE=fr", "--args", "--recette", socket, "--donnees", data], { stdio: "ignore" })
+    : spawn(binary, ["--recette", socket, "--donnees", data], { env: { ...process.env, PECULE_COQUE_LANGUE: "fr", ...dev }, stdio: "ignore" });
   shell.exited = new Promise((resolve) => shell.once("exit", (code) => resolve(code)));
   await until(() => existsSync(socket), 20_000, "la coque n'a pas ouvert son socket de recette");
 }
@@ -161,6 +180,20 @@ try {
   other = http.createServer((_req, res) => res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><title>Autre site</title><p>Un site qui n'est pas un Pécule.</p>"));
   await new Promise((resolve) => other.listen(0, "127.0.0.1", resolve));
 
+  // ---------- 0. « --par-le-systeme » : l'appli ouverte par une adresse à son schéma ----------
+  if (bySystem) {
+    console.log("\n— ouverte par une adresse « pecule:// »");
+    // N'importe quel site peut proposer une telle adresse, appli fermée : elle arrive alors avant que la coque soit
+    // en place. L'appli démarre comme d'habitude, et n'en fait rien.
+    rmSync(socket, { force: true });
+    shell = spawn("/usr/bin/open", ["-n", "-W", "-a", path.resolve(asked), returnLink(random(), random()), "--env", "PECULE_COQUE_LANGUE=fr", "--args", "--recette", socket, "--donnees", data], { stdio: "ignore" });
+    shell.exited = new Promise((resolve) => shell.once("exit", (code) => resolve(code)));
+    await until(() => existsSync(socket), 30_000, "ouverte par une adresse à son schéma, l'appli ne démarre pas");
+    await question();
+    check((await r.journal("retour")).length <= 1 && (await r.journal("retour-rendu")).length === 0, "ouverte par une adresse à son schéma, l'appli démarre comme d'habitude et n'en fait rien");
+    await quit();
+  }
+
   // ---------- 1. Premier lancement : « Mon Pécule en ligne » ----------
   console.log("\n— premier lancement, en ligne");
   await launch();
@@ -218,7 +251,91 @@ try {
   check(got.notification.titre === "Pécule", "les notifications du serveur arrivent à l'appli", JSON.stringify(got));
   await capture("reglages");
 
-  // ---------- 4. À la réouverture : le même Pécule, sans rien redemander ----------
+  // ---------- 4. Se connecter avec le navigateur : la clé d'accès ne se présente pas dans la fenêtre ----------
+  console.log("\n— connexion par le navigateur");
+  // Le navigateur de l'essai : des demandes faites au serveur avec sa propre session, comme le ferait Safari.
+  const browser = { cookie: "" };
+  const post = async (pathname, json, cookie = browser.cookie) => {
+    const reply = await fetch(`${remote}/api${pathname}`, { method: "POST", headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(json) });
+    return { status: reply.status, body: await reply.json().catch(() => ({})), cookie: (reply.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith("pecule_session=")) ?? "" };
+  };
+  const sha256 = (text) => new Uint8Array(createHash("sha256").update(text).digest());
+  /** Une demande dont l'essai tient la preuve : pour éprouver le serveur sans passer par la fenêtre. */
+  const ownRequest = () => {
+    const verifier = random();
+    return { verifier, challenge: base64Url(sha256(verifier)) };
+  };
+  await r.jsAsync(`return (await fetch("/api/auth/logout", { method: "POST" })).status`);
+  await go("/connexion", "Se connecter avec le navigateur");
+  const offered = await r.text();
+  check(offered.includes("ton navigateur si") && offered.includes("Se connecter avec un mot de passe"), "l'écran de connexion de la fenêtre propose le navigateur d'abord, le mot de passe au choix", offered.replace(/\n+/g, " | ").slice(0, 300));
+  await capture("connexion");
+  /** Touche « Se connecter avec le navigateur » et rend la demande que la fenêtre fait ouvrir dans le navigateur. */
+  const askBrowser = async () => {
+    const before = (await r.journal("dehors")).length;
+    await press("Se connecter avec le navigateur", async () => (await r.journal("dehors")).length > before, "la fenêtre n'ouvre pas le navigateur");
+    const opened = new URL((await r.journal("dehors")).at(-1).dehors);
+    await r.waitText("Le navigateur doit afficher ce code");
+    return { opened, challenge: opened.searchParams.get("defi") ?? "", state: opened.searchParams.get("etat") ?? "", shown: await r.js(`document.querySelector("[data-code-court]")?.textContent ?? ""`) };
+  };
+  const first = await askBrowser();
+  check(first.opened.origin === remote && first.opened.pathname === "/ouvrir-appli" && /^[A-Za-z0-9_-]{43}$/.test(first.challenge) && /^[A-Za-z0-9_-]{43}$/.test(first.state), "la fenêtre ouvre le navigateur sur la page d'accord du serveur reconnu, avec le défi et le numéro de sa demande — pas la preuve", first.opened.href);
+  check(first.shown === shownCode(sha256(shownCodeInput(first.challenge))) && /^[A-Z2-9]{3}-[A-Z2-9]{3}$/.test(first.shown), "la fenêtre montre le code court de sa demande, que la page d'accord montrera aussi", first.shown);
+  await capture("connexion-attente");
+  // Le serveur ne crée un code que pour un membre connecté dans son navigateur.
+  const anonymous = await post("/auth/window/code", { challenge: first.challenge }, "");
+  check(anonymous.status === 401, "sans session dans le navigateur, le serveur ne crée aucun code", JSON.stringify(anonymous));
+  const signedIn = await post("/auth/password/login", { name: "Alex", password: PASSWORD }, "");
+  browser.cookie = signedIn.cookie;
+  check(signedIn.status === 200 && !!browser.cookie, "le navigateur de l'essai se connecte au serveur", JSON.stringify(signedIn.body));
+  check((await post("/auth/window/code", { challenge: "pas un défi" })).status === 400, "un défi qui n'en est pas un est refusé");
+  // Ce qui arrive par le schéma de l'appli sans être le retour de sa demande ne touche pas la page.
+  const strangers = (await r.journal("retour-rendu")).length;
+  await r.ask({ ouvrir: returnLink(random(), random()) });
+  await r.ask({ ouvrir: `pecule://connexion?code=${random()}%27%3Balert(1)&etat=${first.state}` });
+  await r.ask({ ouvrir: `https://exemple.invalid/connexion?code=${random()}&etat=${first.state}` });
+  await sleep(600);
+  check((await r.journal("retour-rendu")).length === strangers && (await r.text()).includes("Le navigateur doit afficher ce code"), "une adresse au schéma de l'appli qui n'est pas le retour de sa demande ne touche pas la page");
+  // Le bon numéro de demande, mais un code que le serveur n'a jamais donné : la page l'essaie, le serveur le refuse.
+  await r.ask({ ouvrir: returnLink(random(), first.state) });
+  await r.waitText("Cette connexion n'est plus valable");
+  check((await r.jsAsync(`return (await fetch("/api/auth/me")).json()`)).user === null, "un code inconnu du serveur n'ouvre rien, et l'écran le dit");
+  // Le parcours entier : la fenêtre demande, le membre accepte dans son navigateur, l'appli reçoit le code.
+  const second = await askBrowser();
+  check(second.challenge !== first.challenge && second.state !== first.state && second.shown !== first.shown, "chaque demande tire sa preuve, son numéro et son code court");
+  const granted = await post("/auth/window/code", { challenge: second.challenge });
+  check(granted.status === 200 && /^[A-Za-z0-9_-]{43}$/.test(granted.body.code ?? ""), "le membre connecté dans son navigateur fait créer un code pour la demande de sa fenêtre", JSON.stringify(granted).slice(0, 160));
+  // Le code seul ne vaut rien : sans la preuve que garde la page, un autre programme n'en fait rien — et il est perdu.
+  const stolen = await post("/auth/window/code", { challenge: second.challenge });
+  check((await post("/auth/window/session", { code: stolen.body.code, verifier: random() }, "")).status === 401, "un code présenté sans la preuve de la fenêtre est refusé");
+  // Le retour : par la recette, ou — « --par-le-systeme » — par macOS, qui remet l'adresse à l'appli qui a déclaré le schéma.
+  if (bySystem) check(spawnSync("/usr/bin/open", [returnLink(granted.body.code, second.state)]).status === 0, "macOS connaît une appli pour le schéma « pecule:// »");
+  else await r.ask({ ouvrir: returnLink(granted.body.code, second.state) });
+  const entered = await until(async () => {
+    const me = await r.jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000);
+    return me.user?.name === "Alex" ? me : null;
+  }, 40_000, "le retour du navigateur n'ouvre pas la session de la fenêtre");
+  check(entered.shell === true && (await r.journal("retour-rendu")).length === strangers + 2, "le retour du navigateur ouvre la session de la fenêtre, pour le membre qui a donné son accord", JSON.stringify(entered).slice(0, 160));
+  await until(async () => !((await r.mainPath()) ?? "").startsWith("/connexion"), 30_000, "la fenêtre reste sur l'écran de connexion");
+  check((await post("/auth/window/session", { code: granted.body.code, verifier: random() }, "")).status === 401, "un code ne sert qu'une fois");
+  // Ce que le serveur refuse, éprouvé avec une demande dont l'essai tient la preuve.
+  const own = ownRequest();
+  const good = await post("/auth/window/code", { challenge: own.challenge });
+  const exchanged = await post("/auth/window/session", { code: good.body.code, verifier: own.verifier }, "");
+  check(exchanged.status === 200 && !!exchanged.cookie && exchanged.cookie !== browser.cookie, "avec la preuve, le code s'échange contre une session à part de celle du navigateur", JSON.stringify(exchanged).slice(0, 120));
+  check((await post("/auth/window/session", { code: good.body.code, verifier: own.verifier }, "")).status === 401, "… et pas une seconde fois, même avec la preuve");
+  const burned = ownRequest();
+  const toBurn = await post("/auth/window/code", { challenge: burned.challenge });
+  await post("/auth/window/session", { code: toBurn.body.code, verifier: random() }, "");
+  check((await post("/auth/window/session", { code: toBurn.body.code, verifier: burned.verifier }, "")).status === 401, "un code essayé avec une mauvaise preuve est perdu : la bonne ne le rattrape pas");
+  const closed = ownRequest();
+  const orphan = await post("/auth/window/code", { challenge: closed.challenge });
+  await post("/auth/logout", {});
+  check((await post("/auth/window/session", { code: orphan.body.code, verifier: closed.verifier }, "")).status === 401, "la session du navigateur fermée, le code qu'elle avait fait créer ne vaut plus rien");
+  const elsewhere = await fetch(`${remote}/api/auth/window/session`, { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://exemple.invalid" }, body: JSON.stringify({ code: random(), verifier: random() }) });
+  check(elsewhere.status === 403, "une page d'un autre site ne peut pas demander l'échange");
+
+  // ---------- 5. À la réouverture : le même Pécule, sans rien redemander ----------
   console.log("\n— réouverture");
   await quit();
   await launch();
@@ -226,7 +343,7 @@ try {
   const again = await until(() => r.jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 40_000, "la page ne répond pas");
   check(again.user?.name === "Alex" && (await windowTitle()) === `Pécule — 127.0.0.1:${PORT}` && (await r.state()).zoom === 0.75, "à la réouverture : le même serveur, la session, la taille choisie — sans rien redemander", JSON.stringify(again).slice(0, 120));
 
-  // ---------- 5. « Changer de Pécule… » : la question revient, rien n'est effacé ----------
+  // ---------- 6. « Changer de Pécule… » : la question revient, rien n'est effacé ----------
   console.log("\n— changer de Pécule");
   await r.ask({ dialogues: true });
   await r.ask({ menu: "changer" });
@@ -244,6 +361,8 @@ try {
   check((await windowTitle()) === "Pécule — sur cet ordinateur" && kept().lieu === "local" && existsSync(path.join(data, "reglages", "pecule.env")), "un Pécule se crée sur cet ordinateur, dans le dossier où la fenêtre gardait son choix", await windowTitle());
   const local = await r.jsAsync(`return (await fetch("/api/auth/access")).json()`);
   check(local.desktop === true, "… et c'est bien l'appli de bureau qui répond", JSON.stringify(local));
+  const noKey = await r.jsAsync(`return (await fetch("/api/auth/window/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: "${"a".repeat(43)}", verifier: "${"b".repeat(43)}" }) })).status`);
+  check(noKey === 401, "le Pécule de cet ordinateur n'a pas de connexion par le navigateur");
   // Retour en ligne : le Pécule de cet ordinateur s'arrête, ses données restent.
   await r.ask({ menu: "changer" });
   await question();
@@ -266,6 +385,8 @@ try {
 } finally {
   if (shell && shell.exitCode === null) await quit();
   if (shell && shell.exitCode === null) shell.kill("SIGKILL");
+  // L'appli de l'essai ne reste pas, pour le système, celle qui répond au schéma « pecule:// ».
+  forgetApp(path.resolve(asked));
   server?.kill("SIGTERM");
   other?.close();
   sup.stdin.end();

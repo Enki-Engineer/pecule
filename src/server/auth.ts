@@ -7,6 +7,8 @@ import type { NextFunction, Request, Response } from "express";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { ACCESS_PREFIX, verifyAccessToken } from "./oauth.ts";
+import { pkceMatches } from "./oauth-rules.ts";
+import { isLoginChallenge, isLoginToken, WINDOW_CODE_SECONDS } from "../lib/window-login.ts";
 import { z } from "zod";
 import {
   generateAuthenticationOptions,
@@ -470,6 +472,62 @@ authRouter.post("/password/login", passwordLimiter, async (req, res) => {
   const previous = req.cookies?.[SESSION_COOKIE];
   if (typeof previous === "string") await exec("DELETE FROM sessions WHERE token_hash = ?", [sha256(previous)]);
   await createSession(res, found.userId, req.get("user-agent"));
+  res.json({ ok: true });
+});
+
+/** Les codes rendus à la fenêtre de l'appli de bureau, parmi les défis en cours (`auth_challenges`). */
+const WINDOW_PURPOSE = "fenetre";
+
+/**
+ * La fenêtre de l'appli de bureau, ouverte sur ce Pécule, entre par le navigateur (`src/lib/window-login.ts`) : elle
+ * ne sait pas présenter une clé d'accès, lui si. Ici, l'accord : le membre connecté dans son navigateur — par sa clé
+ * d'accès, ou comme ce Pécule le permet — fait créer un code à usage unique, valable deux minutes, lié à lui, au défi
+ * de la fenêtre et à la session qui le demande (fermée entre-temps, elle emporte le code). Le code repart vers
+ * l'appli par son schéma d'adresse ; seul, il ne vaut rien — l'échange demande la preuve du défi, que seule la
+ * fenêtre détient. Jamais depuis une session de démo, ni dans l'appli « sur cet ordinateur », qui n'a pas de clé
+ * d'accès à faire valoir.
+ */
+authRouter.post("/window/code", requireAuth, async (req, res) => {
+  const { challenge } = z.object({ challenge: z.string().max(200) }).parse(req.body);
+  if (!fromApp(req)) return res.status(403).json({ error: tr("Ouvre Pécule à son adresse : {adresse}", { adresse: origin }) });
+  const session = req.cookies?.[SESSION_COOKIE];
+  if (installKind() === "bureau" || req.user!.via !== "session" || req.user!.demo || typeof session !== "string") return res.status(403).json({ error: tr("Réservé à une session ouverte dans le navigateur") });
+  if (!isLoginChallenge(challenge)) return res.status(400).json({ error: tr("Demande incomplète : relance la connexion depuis l'appli.") });
+  const code = token();
+  await exec("DELETE FROM auth_challenges WHERE expires_at < UTC_TIMESTAMP()");
+  await exec("INSERT INTO auth_challenges (id, challenge, purpose, user_id, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? SECOND))", [
+    sha256(code),
+    `${challenge}.${sha256(session)}`,
+    WINDOW_PURPOSE,
+    req.user!.id,
+    WINDOW_CODE_SECONDS,
+  ]);
+  res.json({ code });
+});
+
+/**
+ * L'échange, demandé par la page de la fenêtre : le code reçu du navigateur et la preuve du défi, contre une session
+ * ordinaire du membre. Le code ne sert qu'une fois — présenté avec une mauvaise preuve, il est perdu quand même —,
+ * et les essais sont comptés comme ceux d'un mot de passe. Un refus ne dit pas pourquoi.
+ */
+authRouter.post("/window/session", passwordLimiter, async (req, res) => {
+  const body = z.object({ code: z.string().max(200), verifier: z.string().max(200) }).parse(req.body);
+  if (!fromApp(req)) return res.status(403).json({ error: tr("Ouvre Pécule à son adresse : {adresse}", { adresse: origin }) });
+  const refused = () => res.status(401).json({ error: tr("Cette connexion n'est plus valable : relance-la depuis l'appli.") });
+  if (installKind() === "bureau" || !isLoginToken(body.code)) return refused();
+  const id = sha256(body.code);
+  const row = await one<{ challenge: string; user_id: number | null }>("SELECT challenge, user_id FROM auth_challenges WHERE id = ? AND purpose = ? AND expires_at > UTC_TIMESTAMP()", [id, WINDOW_PURPOSE]);
+  // Usage unique : de deux échanges du même code, un seul le retire.
+  const taken = await exec("DELETE FROM auth_challenges WHERE id = ? AND purpose = ?", [id, WINDOW_PURPOSE]);
+  const [challenge, issuer] = row?.challenge.split(".") ?? [];
+  if (!row?.user_id || taken.affectedRows !== 1 || !challenge || !issuer || !pkceMatches(body.verifier, challenge)) return refused();
+  // La session du navigateur qui a donné l'accord vit-elle encore, pour ce membre ? Fermée (déconnexion, mot de
+  // passe changé, accès coupés), elle ne laisse pas derrière elle un code encore bon.
+  if (!(await one("SELECT 1 AS x FROM sessions WHERE token_hash = ? AND user_id = ? AND demo = 0 AND expires_at > UTC_TIMESTAMP()", [issuer, row.user_id]))) return refused();
+  // L'ancienne session de la fenêtre (ex. une session de démo dont on sort) est fermée.
+  const previous = req.cookies?.[SESSION_COOKIE];
+  if (typeof previous === "string") await exec("DELETE FROM sessions WHERE token_hash = ?", [sha256(previous)]);
+  await createSession(res, row.user_id, req.get("user-agent"));
   res.json({ ok: true });
 });
 

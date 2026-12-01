@@ -224,14 +224,14 @@ export const personnaliser: ManualTheme = {
         },
         { warning: tk("Tes données ne sont que sur ce Mac : active les sauvegardes dans [[Réglages]] → [[Compte et sécurité]], et la copie hors de l'ordinateur si tu le peux — c'est la seule qui protège de la perte du Mac.") },
         tk("Les notifications s'activent dans [[Réglages]] → [[Notifications et appareil]], [[Activer sur cet ordinateur]] : le Mac demande une fois son accord, puis les alertes arrivent par son centre de notifications, avec les mêmes choix que sur un téléphone. Elles arrivent tant que Pécule est ouvert, fenêtre fermée comprise ; une fois l'appli quittée, plus rien n'arrive. La question du Mac ne reste que quelques secondes, en haut à droite de l'écran, et vaut un refus si elle reste sans réponse : les notifications se rétablissent alors dans les réglages du Mac, à la rubrique Notifications, et l'écran de Pécule termine l'activation de lui-même."),
-        { note: tk("Sur un Pécule en ligne, la fenêtre de l'appli ne sait pas présenter une clé d'accès : on y entre par son mot de passe, à choisir d'abord depuis un navigateur, dans [[Réglages]] → [[Compte et sécurité]].") },
+        { note: tk("Sur un Pécule en ligne, la fenêtre de l'appli ne sait pas présenter une clé d'accès, mais ton navigateur si. Sur l'écran de connexion, [[Se connecter avec le navigateur]] l'ouvre sur ton Pécule : tu t'y connectes comme d'habitude, tu vérifies que le code affiché est celui que montre l'appli, puis [[Ouvrir l'appli]] te ramène dans l'appli, connecté. Un mot de passe, si tu en as choisi un, marche aussi.") },
         { note: tk("L'appli pour Mac ne s'ouvre pas depuis un téléphone : pour cela, il faut un Pécule installé sur un serveur. Une sauvegarde complète se restaure de l'un à l'autre.") },
       ],
       links: [
         { to: "/reglages/compte", label: ["Réglages", "Compte et sécurité"] },
         { to: "/reglages/notifications#lieu", label: ["Réglages", "Notifications et appareil"] },
       ],
-      words: tk("mac macos bureau desktop ordinateur appli de bureau application dock quitter fenêtre mise à jour de l'appli zoom zoomer dézoomer taille de l'affichage plus petit plus grand notifications alertes centre de notifications changer de pécule réinitialiser remise à zéro effacer supprimer corbeille passer en ligne"),
+      words: tk("mac macos bureau desktop ordinateur appli de bureau application dock quitter fenêtre mise à jour de l'appli zoom zoomer dézoomer taille de l'affichage plus petit plus grand notifications alertes centre de notifications changer de pécule réinitialiser remise à zéro effacer supprimer corbeille passer en ligne clé d'accès passkey se connecter avec le navigateur"),
     },
   ],
 };

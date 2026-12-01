@@ -26,7 +26,7 @@ export const pageBlock = (access?: Access | null): PasskeyBlock | null =>
 export function blockText(block: PasskeyBlock, address?: string): string {
   if (block === "adresse") return t("Cette page est ouverte à {ici}, mais cette installation de Pécule est servie à {adresse} : c'est à cette adresse qu'on se connecte.", { ici: window.location.origin, adresse: address ?? "" });
   if (block === "bureau") return t("Dans l'appli de bureau, ton accès se protège par un mot de passe.");
-  if (block === "fenetre") return t("La fenêtre de l'appli ne sait pas présenter une clé d'accès : ici, on entre par son mot de passe. Pas encore de mot de passe ? Ouvre Pécule dans ton navigateur et choisis-en un dans Réglages → Compte et sécurité.");
+  if (block === "fenetre") return t("La fenêtre de l'appli ne sait pas présenter une clé d'accès. Pour entrer avec la tienne, l'écran de connexion passe par ton navigateur ; un mot de passe marche aussi. Une clé d'accès se crée depuis ton navigateur, à l'adresse de ce Pécule.");
   if (block === "ip") return t("Une clé d'accès ne peut pas servir sur une adresse IP : il lui faut un nom (un nom de domaine en https, ou http://localhost sur la machine elle-même).");
   if (block === "http") return t("Une clé d'accès demande une adresse en https (ou http://localhost sur la machine elle-même) : en http, le navigateur la refuse.");
   return t("Ce navigateur ne sait pas se servir d'une clé d'accès.");

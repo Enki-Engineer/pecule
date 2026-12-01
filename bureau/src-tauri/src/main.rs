@@ -9,6 +9,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod apparence;
+mod connexion;
 mod dialogues;
 mod lieu;
 mod notifications;
@@ -84,6 +85,9 @@ pub struct Coque {
     lieu: Mutex<Option<lieu::Lieu>>,
     /// En ligne : le serveur a répondu comme un Pécule. Avant cela, la page n'obtient rien de la coque.
     reconnu: AtomicBool,
+    /// « Se connecter avec le navigateur » : le numéro de la demande partie de cette fenêtre, le serveur où elle a
+    /// été faite, et depuis quand elle attend son retour (`connexion.rs`).
+    entree: Mutex<Option<(String, Url, Instant)>>,
     /// Numéro de la tentative de connexion en cours : le délai d'une tentative passée ne dit plus rien.
     tentative: AtomicU64,
     /// Le logo posé dans le Dock (identifiant de Pécule), pour ne le redessiner que s'il change.
@@ -209,6 +213,8 @@ fn proposer_le_choix_avec(app: &AppHandle, erreur: Option<String>, info: Option<
     let coque = app.state::<Coque>();
     *coque.origine.lock().unwrap() = None;
     *coque.lieu.lock().unwrap() = None;
+    // Une connexion demandée au Pécule qu'on quitte n'attend plus son retour.
+    *coque.entree.lock().unwrap() = None;
     coque.reconnu.store(false, Ordering::SeqCst);
     coque.tentative.fetch_add(1, Ordering::SeqCst);
     let deja_ici = dossier_des_donnees(app).as_deref().is_some_and(lieu::installation_locale);
@@ -309,6 +315,46 @@ fn en_attente_de_reconnaissance(app: &AppHandle) -> bool {
     let coque = app.state::<Coque>();
     let en_ligne = matches!(&*coque.lieu.lock().unwrap(), Some(lieu::Lieu::EnLigne(_)));
     en_ligne && !coque.reconnu.load(Ordering::SeqCst)
+}
+
+/// « Se connecter avec le navigateur », demandé par l'écran de connexion d'un Pécule en ligne : la coque ouvre le
+/// navigateur sur la page d'accord de ce serveur — l'adresse est la sienne, la page n'en donne que le défi et le
+/// numéro de sa demande — et retient ce numéro : c'est le seul retour qu'elle rendra à la page.
+fn entrer_par_le_navigateur(app: &AppHandle, defi: &str, etat: &str) {
+    let coque = app.state::<Coque>();
+    // Le Pécule de l'ordinateur n'a pas de clé d'accès à faire valoir, et un serveur pas encore reconnu n'obtient rien.
+    let en_ligne = matches!(&*coque.lieu.lock().unwrap(), Some(lieu::Lieu::EnLigne(_))) && coque.reconnu.load(Ordering::SeqCst);
+    let Some(origine) = coque.origine().filter(|_| en_ligne) else { return };
+    let Some(adresse) = connexion::page_d_accord(&origine, defi, etat) else { return };
+    *coque.entree.lock().unwrap() = Some((etat.to_string(), origine, Instant::now()));
+    ouvrir_dehors(app, &adresse);
+}
+
+/// Le navigateur rend la main à l'appli par son schéma d'adresse (« pecule://connexion?code=…&etat=… »). N'importe
+/// quel site ou programme peut en fabriquer une : la coque ne rend à la page que le retour de la demande partie
+/// d'elle, il y a peu — et la page, elle, ne peut rien du code sans la preuve qu'elle a gardée.
+pub(crate) fn retour_du_navigateur(app: &AppHandle, adresse: &Url) {
+    // Une adresse peut ouvrir l'appli elle-même, et arriver avant que la coque soit en place : il n'y a alors aucune
+    // demande en cours, donc rien à rendre.
+    let Some(coque) = app.try_state::<Coque>() else { return };
+    // Jamais le code au journal de la recette : seulement qu'une adresse est arrivée.
+    coque.noter(json!({ "retour": adresse.host_str().unwrap_or_default() }));
+    let Some((code, etat)) = connexion::retour(adresse) else { return };
+    let Some(principale) = fenetre_sur_pecule(app) else { return };
+    let Some(ici) = principale.url().ok() else { return };
+    {
+        let mut attendue = coque.entree.lock().unwrap();
+        if !attendue.as_ref().is_some_and(|demande| connexion::attendu(demande, &etat, &ici)) {
+            return;
+        }
+        // Un retour ne sert qu'une fois.
+        *attendue = None;
+    }
+    let _ = principale.show();
+    let _ = principale.unminimize();
+    let _ = principale.set_focus();
+    let _ = principale.eval(connexion::dire(&code, &etat));
+    coque.noter(json!({ "retour-rendu": true }));
 }
 
 /// La fenêtre principale, si elle montre un Pécule reconnu : c'est à cette page-là, et à elle seule, que la coque écrit.
@@ -662,6 +708,7 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                 let logo = demande("id").and_then(|i| apparence::identifiant_de_logo(&i));
                 let geste = demande("geste").unwrap_or_default();
                 let donnees = demande("d").unwrap_or_default();
+                let (defi, etat) = (demande("defi").unwrap_or_default(), demande("etat").unwrap_or_default());
                 plus_tard(move || match (quoi.as_str(), niveau, logo) {
                     // « Activer sur cet ordinateur » : la question du système, puis la page apprend la réponse.
                     ("notifications", _, _) if geste == "demander" => {
@@ -692,6 +739,8 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                     }
                     // « Changer de Pécule… », dans les réglages : le même geste que dans le menu, avec sa question.
                     ("changer", _, _) => changer_de_pecule(&app),
+                    // « Se connecter avec le navigateur », sur l'écran de connexion d'un Pécule en ligne.
+                    ("connexion", _, _) => entrer_par_le_navigateur(&app, &defi, &etat),
                     ("zoom", Some(n), _) => regler_zoom(&app, n / 100.0),
                     ("icone", _, Some(l)) => apparence::poser_icone(&app, l),
                     // « Mettre à jour », dans les réglages : l'écran a montré la version et ses notes, le geste vaut accord.
@@ -1304,6 +1353,7 @@ fn main() {
                 zoom: Mutex::new(1.0),
                 lieu: Mutex::new(None),
                 reconnu: AtomicBool::new(false),
+                entree: Mutex::new(None),
                 tentative: AtomicU64::new(0),
                 icone: Mutex::new(String::new()),
                 quitte: AtomicBool::new(false),
@@ -1332,6 +1382,13 @@ fn main() {
             if let Some(principale) = fenetre(app, PRINCIPALE) {
                 let _ = principale.show();
                 let _ = principale.set_focus();
+            }
+        }
+        // Une adresse au schéma de l'appli (« pecule://… »), ouverte par le navigateur : le retour d'une connexion.
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => {
+            for adresse in urls {
+                retour_du_navigateur(app, &adresse);
             }
         }
         // Tous les chemins de sortie passent ici (menu, Dock, extinction du Mac) : rien ne reste derrière l'appli.

@@ -1,16 +1,17 @@
 import { toggleDiscreet, useDiscreet } from "../discret.ts";
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AssistantChat, Tour } from "../screens.tsx";
 import { ErrorBoundary } from "./ErrorBoundary.tsx";
 import { HelpLink } from "./HelpLink.tsx";
 import { DemoBadge } from "./DemoBadge.tsx";
-import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
+import { PeriodPicker, PeriodToday } from "./PeriodPicker.tsx";
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, BookOpen, CalendarCheck, ChevronLeft, ChevronRight, Compass, Eye, EyeOff, House, ListOrdered, PanelLeftClose, PanelLeftOpen, PieChart, PiggyBank, RefreshCw, Search, Settings, Sparkles } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronRight, Compass, Eye, EyeOff, House, ListOrdered, PanelLeftClose, PanelLeftOpen, PieChart, PiggyBank, RefreshCw, Search, Settings, Sparkles } from "lucide-react";
 import { Spinner } from "./ui.tsx";
 import { cn } from "../cn.ts";
-import { api, useMe, useMonth, useSync } from "../api.ts";
+import { api, useMe, useSync } from "../api.ts";
 import { useStyle, useTheme } from "../theme.ts";
 import { styleOf } from "../../lib/styles.ts";
 import { Dock } from "./Dock.tsx";
@@ -19,8 +20,7 @@ import { PANEL_MEDIA } from "../assistantBus.ts";
 import { DrillDrawer } from "./DrillDrawer.tsx";
 import { InvoiceViewer } from "./InvoiceViewer.tsx";
 import { Shortcuts } from "./Shortcuts.tsx";
-import { currentPeriodMonth, monthOfPeriod, shiftMonth, useCurrentCrumb, usePeriod, useRail, useScope } from "../shell.ts";
-import { isYearPeriod, PERIOD_RE, shiftPeriod } from "../../lib/periods.ts";
+import { useCurrentCrumb, useRail, useScope } from "../shell.ts";
 import { COUNT_LINKS, type Counts } from "../nav.ts";
 import { useModulesOff, useNav } from "../modules.ts";
 import { pathEnabled } from "../../lib/modules.ts";
@@ -33,7 +33,6 @@ import { FetchingBar } from "./FetchingBar.tsx";
 import { applyAppearance } from "../theme.ts";
 import { AppLogo } from "./AppLogo.tsx";
 import { useBirthdays } from "../birthdays.ts";
-import { periodLabel } from "../format.ts";
 import { arrived } from "../passage.ts";
 import { startTour, startTourSoon, stopTour, TOUR_PARAM, tourShell, useTourActive } from "../tour.ts";
 import { t, tn } from "../../lib/i18n.ts";
@@ -506,7 +505,7 @@ function TopBar({ onAssistant, panelOpen, rail, onRail }: { onAssistant: () => v
   const navigate = useNavigate();
   const canGoBack = ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0;
   return (
-    <header className={cn("sticky top-0 z-30 hidden h-[52px] items-center bg-bg/80 backdrop-blur-md md:flex", panelOpen ? "gap-2 px-4 2xl:gap-3 2xl:px-6" : "gap-2 px-4 xl:gap-3 xl:px-6")}>
+    <header className={cn("@container/bar sticky top-0 z-30 hidden h-[52px] items-center bg-bg/80 backdrop-blur-md md:flex", panelOpen ? "gap-2 px-4 2xl:gap-3 2xl:px-6" : "gap-2 px-4 xl:gap-3 xl:px-6")}>
       {/* Replier ou déplier le menu : à gauche de la barre, du côté du menu, comme dans une fenêtre de l'ordinateur. */}
       {onRail ? (
         <button type="button" onClick={onRail} aria-label={rail ? t("Déplier") : t("Replier")} aria-pressed={rail} title={rail ? t("Déplier le menu (⌘\\)") : t("Replier le menu (⌘\\)")} className="-ml-2 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-card hover:text-ink">
@@ -521,33 +520,39 @@ function TopBar({ onAssistant, panelOpen, rail, onRail }: { onAssistant: () => v
       <button type="button" onClick={() => navigate(-1)} disabled={!canGoBack} aria-label={t("Retour")} title={t("Retour")} className="hidden size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-bg hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent lg:grid">
         <ArrowLeft size={17} />
       </button>
-      {/* Fil d'Ariane : il cède sa place aux réglages de période quand la barre est étroite (le menu dit déjà où l'on est). */}
-      {showPeriod && <div className={cn("min-w-0 flex-1", panelOpen ? "2xl:hidden" : "lg:hidden")} />}
-      <nav aria-label={t("Fil d'Ariane")} className={cn("min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-[13px]", showPeriod ? (panelOpen ? "hidden 2xl:flex" : "hidden lg:flex") : "flex")}>
-        {crumbs.map((c, i) => {
-          const last = i === crumbs.length - 1 && !current;
-          return (
-            <span key={i} className="flex min-w-0 items-center gap-1.5">
-              {i > 0 && <ChevronRight size={13} className="shrink-0 text-muted/60" />}
-              {c.to && !last ? (
-                <Link to={c.to} viewTransition className="truncate text-muted hover:text-ink">
-                  {c.label}
-                </Link>
-              ) : (
-                <span className={cn("truncate", last ? "font-semibold text-ink" : "text-muted")}>{c.label}</span>
-              )}
+      {/* Zone souple de la barre : tout ce qui la suit est calé à droite. Elle est le conteneur de ce qu'elle porte, et sa
+          largeur seule en décide — jamais ce qui s'y montre par moments : « Aujourd'hui » (écrans à période) y apparaît
+          et s'en retire sans rien pousser ni rien rogner. */}
+      <div className="@container flex min-w-0 flex-1 items-center gap-2">
+        {/* Fil d'Ariane. Sur un écran à période, il laisse à « Aujourd'hui » la place qu'il lui faut : entier si la zone
+            est large, réduit au nom de l'écran sinon, absent quand la barre est étroite (le menu dit déjà où l'on est). */}
+        <nav aria-label={t("Fil d'Ariane")} className={cn("min-w-0 items-center gap-1.5 overflow-hidden text-[13px]", showPeriod ? (panelOpen ? "hidden @min-[8rem]:2xl:flex" : "hidden @min-[8rem]:lg:flex") : "flex")}>
+          {crumbs.map((c, i) => {
+            const last = i === crumbs.length - 1 && !current;
+            return (
+              <span key={i} className={cn("flex min-w-0 items-center gap-1.5", showPeriod && !last && "hidden @min-[20rem]:flex")}>
+                {i > 0 && <ChevronRight size={13} className={cn("shrink-0 text-muted/60", showPeriod && "hidden @min-[20rem]:block")} />}
+                {c.to && !last ? (
+                  <Link to={c.to} viewTransition className="truncate text-muted hover:text-ink">
+                    {c.label}
+                  </Link>
+                ) : (
+                  <span className={cn("truncate", last ? "font-semibold text-ink" : "text-muted")}>{c.label}</span>
+                )}
+              </span>
+            );
+          })}
+          {current && (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <ChevronRight size={13} className={cn("shrink-0 text-muted/60", showPeriod && "hidden @min-[20rem]:block")} />
+              <span className="truncate font-semibold text-ink">{current}</span>
             </span>
-          );
-        })}
-        {current && (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <ChevronRight size={13} className="shrink-0 text-muted/60" />
-            <span className="truncate font-semibold text-ink">{current}</span>
-          </span>
-        )}
-      </nav>
+          )}
+        </nav>
+        {showPeriod && <PeriodToday operations={pathname.startsWith("/operations")} />}
+      </div>
       <DemoBadge className="py-1 text-[12px]" />
-      {showPeriod && <PeriodPicker operations={pathname.startsWith("/operations")} label={label} />}
+      {showPeriod && <PeriodPicker operations={pathname.startsWith("/operations")} />}
       {/* Foyer / Moi : grisé sur les écrans qui n'en dépendent pas (le choix n'y changerait rien) ; absent quand « Moi » et
           « Foyer » diraient la même chose (tous les comptes sont ceux du membre, ou le foyer n'a qu'un membre). */}
       {scopeChoice && (
@@ -623,116 +628,6 @@ function TopBar({ onAssistant, panelOpen, rail, onRail }: { onAssistant: () => v
         <Sparkles size={14} /> <span className={label}>{t("Assistant")}</span>
       </button>
     </header>
-  );
-}
-
-/**
- * Période. Sur Analyse : la période globale (partagée entre les écrans), un mois ou une année entière. Sur
- * Opérations : le filtre « mois » de l'adresse (un mois, une année, ou « Toutes les dates »). Le sélecteur « Mois |
- * Année » choisit le pas ; les flèches et ⌥← / ⌥→ avancent d'un pas ; « Aujourd'hui » ramène à la période en cours
- * et n'apparaît que si l'on s'en est écarté.
- */
-function PeriodPicker({ operations, label }: { operations: boolean; label: string }) {
-  const [global, setGlobal] = usePeriod();
-  const [params, setParams] = useSearchParams();
-  const raw = operations ? params.get("mois") : global;
-  const value = raw && PERIOD_RE.test(raw) ? raw : null;
-  const now = currentPeriodMonth();
-  const year = value ? isYearPeriod(value) : false;
-  const current = year ? now.slice(0, 4) : now;
-  // Mois qui portent des opérations (les plus récents d'abord) : ce sont eux, et leurs années, que l'on propose.
-  const known = useMonth(now).data?.months;
-  const months = useMemo(() => {
-    const recent = Array.from({ length: 36 }, (_, i) => shiftMonth(now, -i));
-    return [...new Set([...recent, ...(known ?? [])])].filter((m) => m <= now).sort((a, b) => b.localeCompare(a));
-  }, [known, now]);
-  const years = useMemo(() => [...new Set(months.map((m) => m.slice(0, 4)))], [months]);
-  const set = (p: string | null) => {
-    if (!operations) return p && setGlobal(p);
-    const next = new URLSearchParams(params);
-    if (p) next.set("mois", p);
-    else next.delete("mois");
-    setParams(next, { replace: true });
-  };
-  const setUnit = (toYear: boolean) => {
-    if (value && toYear === year) return;
-    set(toYear ? (value ?? now).slice(0, 4) : value ? monthOfPeriod(value) : now);
-  };
-  const step = (delta: number) => {
-    const next = shiftPeriod(value ?? current, delta);
-    if (next <= current) set(next);
-  };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-      e.preventDefault();
-      step(e.key === "ArrowLeft" ? -1 : 1);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-    };
-  });
-  const frame = "flex h-8 items-center rounded-full bg-card text-[13px] shadow-[0_1px_2px_rgb(20_20_19/0.08)]";
-  return (
-    <div className="flex shrink-0 items-center gap-1.5">
-      <div className={cn(frame, "hidden p-0.5 text-[12.5px] font-medium lg:flex")} role="group" aria-label={t("Pas de la période")}>
-        {([false, true] as const).map((y) => (
-          <button
-            key={String(y)}
-            type="button"
-            onClick={() => setUnit(y)}
-            aria-pressed={!!value && year === y}
-            title={y ? t("Une année entière") : t("Un mois")}
-            className={cn("h-full rounded-full px-2.5", value && year === y ? "bg-accent text-white" : "text-muted hover:text-ink")}
-          >
-            {y ? t("Année") : t("Mois##pas")}
-          </button>
-        ))}
-      </div>
-      <div className={cn(frame, "focus-frame")} title={t("Période (⌥← / ⌥→)")}>
-        <button type="button" onClick={() => step(-1)} className="grid h-full w-7 place-items-center text-muted hover:text-ink" aria-label={year ? t("Année précédente") : t("Mois précédent")}>
-          <ChevronLeft size={14} />
-        </button>
-        <select value={value ?? ""} onChange={(e) => set(e.target.value || null)} className="h-full bg-transparent px-1 font-medium outline-none" aria-label={t("Période")}>
-          {operations && <option value="">{t("Toutes les dates")}</option>}
-          {/* Les années entières d'abord, puis les mois : le sélecteur suffit quand « Mois | Année » manque de place. */}
-          <optgroup label={t("Années entières")}>
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </optgroup>
-          {!year &&
-            years.map((y) => (
-              <optgroup key={y} label={y}>
-                {months
-                  .filter((m) => m.startsWith(y))
-                  .map((m) => (
-                    <option key={m} value={m}>
-                      {periodLabel(m)}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-        </select>
-        <button type="button" onClick={() => step(1)} disabled={!value || value >= current} className="grid h-full w-7 place-items-center text-muted hover:text-ink disabled:opacity-30" aria-label={year ? t("Année suivante") : t("Mois suivant")}>
-          <ChevronRight size={14} />
-        </button>
-      </div>
-      {value && value !== current && (
-        <button
-          type="button"
-          onClick={() => set(current)}
-          title={year ? t("Revenir à l'année en cours") : t("Revenir au mois en cours")}
-          aria-label={t("Aujourd'hui")}
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12.5px] font-medium text-accent hover:bg-accent-soft"
-        >
-          <CalendarCheck size={15} /> <span className={label}>{t("Aujourd'hui")}</span>
-        </button>
-      )}
-    </div>
   );
 }
 

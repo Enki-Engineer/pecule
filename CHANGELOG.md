@@ -3,6 +3,38 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.82.0
+
+Le choix de la période ne fait plus bouger la barre du haut, et il a son menu à lui. Aucune migration, aucun réglage
+nouveau.
+
+- **Plus rien ne bouge sous le curseur.** Sur « Analyse » et « Opérations », le bouton « Aujourd'hui » n'apparaît
+  que si l'on s'est écarté de la période en cours ; posé au bout du groupe, il poussait à chaque fois « Mois |
+  Année » et le nom de la période (de 107 points sur un écran de 1440, de 175 en passant de « Mois » à « Année »,
+  la liste rétrécissant en plus). Il se montre maintenant dans la place libre de la barre, au bout du fil d'Ariane,
+  et le nom de la période garde la même largeur d'un mois à l'autre, pour une année entière comme pour « Toutes les
+  dates ». Sur ces deux écrans, le fil d'Ariane lui garde sa place : dans une fenêtre de largeur moyenne, il se
+  réduit au nom de l'écran (« Analyse », sans « Au quotidien »). Quand la barre est pleine — fenêtre étroite,
+  panneau de l'assistant ouvert —, « Aujourd'hui » se réduit à son pictogramme, puis s'efface plutôt que de pousser
+  le bouton « Assistant » hors de l'écran ; « Mois | Année » suit la largeur réelle de la barre, et non plus celle
+  de la fenêtre.
+- **Une grille pour choisir.** Le nom de la période ouvrait la liste du navigateur : trois ans de mois à faire
+  défiler, dans un menu qui n'était pas celui de Pécule. Il ouvre une grille : une année qu'on feuillette, « Toute
+  l'année », ses douze mois — le mois d'aujourd'hui cerclé, un mois à venir fermé, un mois sans opération estompé —
+  et, sur « Opérations », « Toutes les dates ». Elle se ferme au clic ailleurs ou à Échap, et se parcourt aux
+  flèches du clavier. Depuis une année entière, on revient à un mois par la grille : dans une fenêtre étroite, où
+  « Mois | Année » n'a pas la place, c'était impossible.
+- **Des flèches qui se lisent.** Chacune est un bouton à part, avec sa bulle (« Mois précédent », « Mois suivant »,
+  et leur raccourci ⌥← / ⌥→), de part et d'autre d'un nom que son pictogramme de calendrier désigne comme ce qui
+  s'ouvre. Sur « Opérations », depuis « Toutes les dates », la flèche d'avant commence par le mois en cours (elle
+  le sautait).
+- **Sur téléphone aussi.** En haut de l'écran « Analyse », toucher le nom de la période ouvre la même grille : un
+  mois précis sans passer par tous les autres, et l'année entière, qui ne s'atteignait pas sur téléphone.
+
+Pour qui modifie le code : `components/PeriodPicker.tsx` (le sélecteur et `PeriodToday`), `components/PeriodGrid.tsx`
+(la grille, partagée), règles pures et leurs essais dans `src/lib/period-picker.ts`. La barre du haut est un
+conteneur (`@container/bar`), sa zone souple aussi : ce qui s'y montre par moments se décide par leur largeur.
+
 ## 1.81.0
 
 Les réglages se rangent d'après qui ils concernent. Aucune migration, aucun réglage nouveau.

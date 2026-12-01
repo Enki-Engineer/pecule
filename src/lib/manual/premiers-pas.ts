@@ -159,9 +159,10 @@ export const premiersPas: ManualTheme = {
         tk("La période est un mois ou une année entière. Elle vaut pour [[Analyse]] et [[Opérations]], et elle est gardée tant que l'appli reste ouverte."),
         {
           list: [
-            tk("Sur ordinateur : dans la barre du haut, les flèches passent à la période précédente ou suivante, la liste en choisit une, et [[Mois##pas]] | [[Année]] change de pas. [[Aujourd'hui]] revient à la période en cours."),
-            tk("Sur [[Opérations]], la liste propose aussi [[Toutes les dates]]."),
-            tk("Sur téléphone : les flèches autour du nom de la période, en haut de l'écran [[Analyse]]."),
+            tk("Sur ordinateur : dans la barre du haut, les flèches passent à la période précédente ou suivante, et le nom de la période ouvre une grille où en choisir une autre : on y feuillette les années, on y prend un mois ou l'année entière. Le mois d'aujourd'hui y est cerclé, un mois sans opération estompé."),
+            tk("[[Mois##pas]] | [[Année]] change de pas, et [[Aujourd'hui]] revient à la période en cours — il n'apparaît que si tu t'en es écarté. Dans une fenêtre étroite, ces deux commandes laissent leur place : la grille fait la même chose."),
+            tk("Sur [[Opérations]], la grille propose aussi [[Toutes les dates]]."),
+            tk("Sur téléphone : les flèches autour du nom de la période, en haut de l'écran [[Analyse]] ; toucher ce nom ouvre la même grille."),
           ],
         },
         tk("Raccourcis : ⌥← et ⌥→. On ne peut pas choisir une période à venir."),

@@ -42,7 +42,9 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   montants d'origine (`src/server/currency-change.ts`) ; les montants saisis à la main gardent leur chiffre.
 - **Statistiques** — `src/server/stats.ts` définit une fois ce qu'est une dépense, un revenu, un mouvement interne ;
   la vue `tx_lines` éclate les opérations ventilées. Tout écran et tout outil de l'IA passent par là. Une période
-  d'analyse est un mois (`2026-11`) ou une année entière (`2026`) : `src/lib/periods.ts`.
+  d'analyse est un mois (`2026-11`) ou une année entière (`2026`) : `src/lib/periods.ts`. Elle se choisit dans la
+  barre du haut sur ordinateur (`components/PeriodPicker.tsx`) et par le nom de la période sur l'écran Analyse du
+  téléphone, sur la même grille (`components/PeriodGrid.tsx` ; règles pures dans `src/lib/period-picker.ts`).
 - **Virements entre comptes** — un mouvement interne est neutre tant que ses deux comptes sont comptés dans la vue du
   membre ; si le compte d'en face ne l'est pas (sorti de ses statistiques, ou compte commun dans le périmètre
   « Moi »), la ligne compte en revenu (« Apports de … ») ou en dépense (« Versements à … »). `src/lib/transfers.ts`

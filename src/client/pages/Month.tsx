@@ -9,7 +9,8 @@ import { useMedia } from "../useMedia.ts";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from "recharts";
 import { monthQuery, useMonth, useTrend, type MonthStats } from "../api.ts";
 import { useForecast, type ForecastMonth } from "../api-analysis.ts";
-import { Card, ErrorBox, PageHeader, Spinner, InfoTip } from "../components/ui.tsx";
+import { Card, ErrorBox, PageHeader, Sheet, Spinner, InfoTip } from "../components/ui.tsx";
+import { PeriodGrid } from "../components/PeriodGrid.tsx";
 import { currentMonth, money, monthLabel, monthShort, periodLabel, kAxis } from "../format.ts";
 import { cumulative, monthTotals } from "../../lib/month.ts";
 import { isYearPeriod, periodHasMonth, shiftPeriod, trendEnd, trendMonths } from "../../lib/periods.ts";
@@ -40,6 +41,7 @@ export function Month({ bare = false }: { bare?: boolean }) {
   }, [p, year, now, qc]);
   useAssistantEntity(year ? { type: "annee", id: p, label: t("Année {annee}", { annee: p }) } : { type: "mois", id: p, label: t("Mois de {mois}", { mois: monthLabel(p) }) });
   const [open, setOpen] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
 
   const tot = data ? monthTotals(data.categories) : null;
   const tp = data ? monthTotals(data.previous) : null;
@@ -82,7 +84,11 @@ export function Month({ bare = false }: { bare?: boolean }) {
       <button type="button" onClick={() => setP(shiftPeriod(p, -1))} className="press card grid size-10 place-items-center" aria-label={year ? t("Année précédente") : t("Mois précédent")}>
         <ChevronLeft size={20} />
       </button>
-      <div className="text-lg font-semibold">{periodLabel(p)}</div>
+      {/* Le nom de la période ouvre la grille : un autre mois, une autre année, ou l'année entière. */}
+      <button type="button" onClick={() => setPicking(true)} aria-haspopup="dialog" aria-label={t("Choisir la période : {periode}", { periode: periodLabel(p) })} className="press flex min-w-0 items-center gap-1 rounded-full px-3 py-1.5 text-lg font-semibold">
+        <span className="truncate">{periodLabel(p)}</span>
+        <ChevronDown size={16} className="shrink-0 text-muted" aria-hidden />
+      </button>
       <button type="button" onClick={() => setP(shiftPeriod(p, 1))} disabled={isCurrent} className="press card grid size-10 place-items-center disabled:opacity-30" aria-label={year ? t("Année suivante") : t("Mois suivant")}>
         <ChevronRight size={20} />
       </button>
@@ -93,6 +99,18 @@ export function Month({ bare = false }: { bare?: boolean }) {
     <>
       {/* Téléphone : le choix de la période reste sous la barre au défilement, pour comparer deux mois depuis le bas de l'écran. */}
       {bare ? <div className="mb-4 md:hidden">{switcher}</div> : <PageHeader title={t("Analyse")} sticky={switcher} />}
+      <Sheet open={picking} onClose={() => setPicking(false)} title={t("Choisir la période")}>
+        <PeriodGrid
+          touch
+          value={p}
+          now={now}
+          known={data?.months}
+          onPick={(next) => {
+            if (next) setP(next);
+            setPicking(false);
+          }}
+        />
+      </Sheet>
 
       {error && <ErrorBox error={error} />}
       {isLoading || !data || !tot || !tp ? (

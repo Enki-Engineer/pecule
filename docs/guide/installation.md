@@ -166,7 +166,9 @@ même archive se prend à la main :
 gardées en base) et affiche le lien du premier démarrage ; `node scripts/lien.mjs` le redonne. Si la base ne répond
 pas, il le dit et donne la raison : corrigez l'adresse (`--base`, avec `--force`) avant de démarrer. Sur une
 machine partagée, donnez-la par la variable `PECULE_BASE` plutôt qu'en argument (les arguments d'une commande, mot
-de passe compris, se lisent depuis un autre compte par `ps`). Sans `--url`,
+de passe compris, se lisent depuis un autre compte par `ps`). Une base sur une autre machine se joint en TLS :
+ajoutez `?ssl={"rejectUnauthorized":true}` à la fin de son adresse — sans lui, le mot de passe et les données
+passent en clair sur le réseau. Sans `--url`,
 l'adresse est `http://localhost:<port>` (essai sur sa propre machine) ; `--port 3322` choisit le port, 3000 sinon.
 Pour un essai, `nohup node dist/server.mjs > pecule.log 2>&1 &` laisse le serveur tourner en tâche de fond jusqu'à
 l'arrêt de la machine. La même archive existe en

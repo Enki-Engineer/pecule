@@ -5,6 +5,7 @@
  * Usage : pnpm restaurer <archive.zip> --base "mysql://utilisateur:motdepasse@hote:3306/base"
  */
 import mysql from "mysql2/promise";
+import { DB_CONNECTION } from "../src/lib/db-connection.ts";
 import { restoreBackup } from "../src/server/backup.ts";
 import { fileSource } from "../src/server/zip.ts";
 
@@ -17,7 +18,7 @@ const where = new URL(target);
 console.log(`Restauration de ${file} dans la base « ${decodeURIComponent(where.pathname.slice(1))} » de ${where.hostname}:${where.port || 3306}`);
 const started = Date.now();
 const src = await fileSource(file);
-const conn = await mysql.createConnection({ uri: target, charset: "utf8mb4", timezone: "Z", dateStrings: true });
+const conn = await mysql.createConnection({ ...DB_CONNECTION, uri: target, charset: "utf8mb4", timezone: "Z", dateStrings: true });
 try {
   const { manifest, problems } = await restoreBackup(src, conn, (line) => console.log(`  ${line}`));
   if (problems.length) {

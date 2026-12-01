@@ -3,7 +3,32 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
-## 1.74.0
+## 1.74.1
+
+Entretien de sécurité : le pilote de la base (`mysql2`) passe en 3.26.0, pour deux avis signalés par l'hébergeur le
+jour de leur publication. Aucune migration, aucun réglage nouveau, rien à faire.
+
+- **Ce que disent les avis** (GHSA-cc6q-ch5m-cffx, GHSA-mccj-fxgw-vqw2, gravité modérée). Sans TLS, quelqu'un placé
+  entre Pécule et sa base pouvait se faire passer pour elle et obtenir son mot de passe. Il faut être sur le chemin
+  entre les deux : avec une base sur la même machine que Pécule — hébergement mutualisé, archive, Docker, appli pour
+  Mac —, personne n'y est.
+- **Ce que change le pilote, et ce que Pécule en fait.** Avec MySQL 8, la première connexion après un redémarrage de
+  la base demande au serveur sa clé publique ; le pilote ne la demande plus sans TLS, à moins d'un accord. Sans cet
+  accord, un Pécule installé sur MySQL 8 aurait cessé de démarrer au premier redémarrage de sa base — et seulement ce
+  jour-là. Pécule le donne donc, comme le pilote le faisait de lui-même : rien ne change pour une installation en
+  service. MariaDB, la base de l'installation Docker, n'est pas concerné ; l'appli pour Mac joint la sienne par un
+  socket, sans rien demander.
+- **Une base sur une autre machine se joint en TLS** : `…/pecule?ssl={"rejectUnauthorized":true}` à la fin de
+  `DATABASE_URL`. C'est TLS qui protège ce trajet ; `.env.example` et le guide le disent désormais.
+
+Pour qui modifie le code : `DB_CONNECTION` (`src/lib/db-connection.ts`, où le choix est expliqué) est repris par le
+serveur (`src/server/db.ts`) et par les scripts (`CONNEXION`, `scripts/lib/base.mjs`) ; un test compare les deux et
+refuse une connexion ouverte par une adresse sans ce réglage. Paquet relu avant d'entrer (aucun script
+d'installation, mêmes dépendances, rien de nouveau vers le réseau, les fichiers ou les processus). Essayé devant un
+MySQL 8.4 et un MariaDB 11.8 jetables : le pilote seul refuse l'authentification complète sans l'accord
+(`PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`) et l'accepte avec ; le serveur construit démarre sur une base vide des deux
+moteurs et la sonde des lectures y passe (318 appels de routes, 33 outils) ; TLS demandé par l'adresse fonctionne.
+
 
 Réglages : « Notifications » et « Cet appareil » sont deux menus, et « Changer de Pécule… » dit clairement ce qu'il
 garde, ce qu'il supprime et ce qu'il change. Aucune migration, aucun réglage nouveau.

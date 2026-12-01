@@ -16,6 +16,12 @@ export function supported(version) {
  *   { reachable: true, version, tables }   elle répond ; `tables` : nombre de tables qu'elle porte déjà
  *   { reachable: false, error }            elle ne répond pas ; `error` ne porte jamais le mot de passe
  */
+/**
+ * Ce que Pécule dit au pilote de la base à chaque connexion ouverte par une adresse : le même réglage que le serveur
+ * (`DB_CONNECTION`, src/lib/db-connection.ts, où il est expliqué ; un test compare).
+ */
+export const CONNEXION = { allowPublicKeyRetrieval: true };
+
 export async function probeDatabase(url) {
   let mysql;
   try {
@@ -25,7 +31,7 @@ export async function probeDatabase(url) {
   }
   let connection;
   try {
-    connection = await mysql.createConnection({ uri: url, connectTimeout: 6000 });
+    connection = await mysql.createConnection({ ...CONNEXION, uri: url, connectTimeout: 6000 });
     const [[v]] = await connection.query("SELECT VERSION() AS version");
     const [[t]] = await connection.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE()");
     return { reachable: true, version: String(v.version), tables: Number(t.n) };

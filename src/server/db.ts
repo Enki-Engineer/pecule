@@ -10,8 +10,10 @@ import { env } from "./env.ts";
 import { isDemo } from "./demo-context.ts";
 import { schemaStatements } from "./backup-format.ts";
 import { DEPUIS, VERSION } from "./version.ts";
+import { DB_CONNECTION } from "../lib/db-connection.ts";
 
 const options: PoolOptions = {
+  ...DB_CONNECTION,
   connectionLimit: 5,
   // Les DECIMAL reviennent en chaînes : on les convertit à la lecture.
   decimalNumbers: true,

@@ -10,6 +10,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import mysql from "mysql2/promise";
+import { DB_CONNECTION } from "../src/lib/db-connection.ts";
 
 const ROOT = process.env.SCHEMA_DB_ROOT ?? "mysql://root:pecule-local@127.0.0.1:3316";
 const A = "pecule_schema_migrations";
@@ -19,7 +20,7 @@ process.env.APP_URL ??= "http://localhost:3000";
 process.env.API_TOKEN ??= "schema-initial-jeton-administration-0123456789";
 process.env.SYNC_TOKEN ??= "schema-initial-jeton-synchronisation-0123456789";
 
-const root = await mysql.createConnection({ uri: ROOT, multipleStatements: true });
+const root = await mysql.createConnection({ ...DB_CONNECTION, uri: ROOT, multipleStatements: true });
 await root.query(`DROP DATABASE IF EXISTS ${A}; DROP DATABASE IF EXISTS ${B}; CREATE DATABASE ${A}; CREATE DATABASE ${B}`);
 
 const { migrate, migrationFiles, foldedMigrations, initialSchema, endPools } = await import("../src/server/db.ts");
@@ -54,7 +55,7 @@ writeFileSync("drizzle/initial/schema.sql", text);
 console.log(`écrit : drizzle/initial/schema.sql (${creates.filter((c) => c.label.startsWith("table")).length} tables, ${creates.filter((c) => c.label.startsWith("vue")).length} vue(s))`);
 
 // Base B : le schéma écrit, rejoué tel quel ; elle doit être identique à A.
-const b = await mysql.createConnection({ uri: `${ROOT}/${B}` });
+const b = await mysql.createConnection({ ...DB_CONNECTION, uri: `${ROOT}/${B}` });
 for (const sql of schemaStatements(text)) await b.query(sql);
 await b.end();
 const again = await structure(B);

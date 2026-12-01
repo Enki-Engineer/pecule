@@ -17,6 +17,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import mysql from "mysql2/promise";
+import { DB_CONNECTION } from "../src/lib/db-connection.ts";
 
 const ROOT = "mysql://root:pecule-local@127.0.0.1:3316";
 const ENV_FILE = ".env.dev.local";
@@ -24,7 +25,7 @@ const PORT = 3210;
 const [cmd, arg] = process.argv.slice(2);
 
 const compose = (...args: string[]) => execFileSync("docker", ["compose", "-f", "compose.dev.yaml", ...args], { stdio: "inherit" });
-const root = () => mysql.createConnection({ uri: ROOT, multipleStatements: true });
+const root = () => mysql.createConnection({ ...DB_CONNECTION, uri: ROOT, multipleStatements: true });
 
 /** Projet Compose et conteneur de la base locale (compose.dev.yaml). */
 const PROJECT = "pecule-local";
@@ -91,7 +92,7 @@ async function copie() {
   await reset();
   console.log(`Restauration de ${file}…`);
   const src = await fileSource(file);
-  const conn = await mysql.createConnection({ uri: `${ROOT}/pecule`, charset: "utf8mb4", timezone: "Z", dateStrings: true, multipleStatements: true });
+  const conn = await mysql.createConnection({ ...DB_CONNECTION, uri: `${ROOT}/pecule`, charset: "utf8mb4", timezone: "Z", dateStrings: true, multipleStatements: true });
   try {
     const { manifest, problems } = await restoreBackup(src, conn, () => {});
     if (problems.length) throw new Error(`${problems.length} écart(s) à la restauration : ${problems.slice(0, 5).join(" ; ")}`);

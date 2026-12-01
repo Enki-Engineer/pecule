@@ -3,6 +3,30 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.87.0
+
+La barre du haut ne déborde plus, et le mois ne se choisit plus qu'à un endroit. Aucune migration, aucun réglage
+nouveau.
+
+- **La barre du haut tient dans sa fenêtre.** Sur « Analyse » et « Opérations », où elle porte la période, elle
+  sortait de l'écran dès qu'elle manquait de place — fenêtre étroite, panneau de l'assistant ouvert, et plus
+  souvent en démo, où la pastille « Démo » s'y ajoute : le bouton « Assistant » partait hors de vue. Elle mesure
+  maintenant ce qu'elle porte et s'en déleste pas à pas, juste ce qu'il faut : d'abord des mots (« Assistant », le
+  champ de recherche, « Démo » : il reste leurs pictogrammes), puis « Mois | Année » (la grille de la période fait
+  la même chose) et le calendrier du nom de la période, puis, dans une fenêtre vraiment étroite, ce qui se retrouve
+  ailleurs — l'aide de l'écran (le manuel est au menu), la synchronisation (sur le tableau de bord), l'œil (touche
+  M), la recherche (⌘K). La période, « Foyer | Moi » et l'assistant restent toujours. Tout revient dès que la place
+  revient : fenêtre élargie, menu replié, panneau refermé, autre écran. Et rien ne bouge pour un geste fait dans la
+  barre.
+- **Le champ « mois » de l'écran « Opérations » s'en va** (ordinateur). Il réglait le même filtre que la période de
+  la barre du haut, par le calendrier du navigateur — et, dans Safari, par un simple champ de texte où écrire
+  « AAAA-MM ». Le mois, l'année ou « Toutes les dates » se choisissent dans la barre, par le nom de la période ; le
+  clic droit sur une ligne filtre toujours sur son mois.
+
+Pour qui modifie le code : `useBarShed` (`components/Layout.tsx`) mesure la barre avant que l'écran ne soit peint
+et avance d'un pas dans `BAR_SHEDS` (`src/lib/top-bar.ts`) tant qu'elle dépasse ; elle repart de zéro quand sa
+largeur change ou ce qu'elle porte. « Mois | Année » n'a plus de seuil de largeur : il se montre s'il tient.
+
 ## 1.86.1
 
 Rien ne change dans Pécule depuis la 1.86.0 : cette version publie ce que les 1.85.0 et 1.86.0 apportaient. Aucune

@@ -929,7 +929,6 @@ function DesktopOperations({ rows, list, search, setSearch, params, setParam, fi
               </option>
             ))}
           </select>
-          <input type="month" value={params.month ?? ""} onChange={(e) => setParam("mois", e.target.value || null)} placeholder={tr("Mois (AAAA-MM)")} className="card px-2.5 py-1.5 text-[13px] placeholder:text-muted" aria-label={tr("Mois")} />
           <button
             type="button"
             onClick={() => setParam("a_classer", params.uncategorized ? null : "1")}

@@ -2672,7 +2672,6 @@ export const en: Dict = {
   "Solde après": "Balance after",
   "en retard, attendu d'un jour à l'autre": "late, expected any day now",
   "Rien d'attendu sur ce compte d'ici là.": "Nothing expected on this account until then.",
-  "Mois (AAAA-MM)": "Month (YYYY-MM)",
   "Voir le compte signalé": ["See the flagged account", "See the {n} flagged accounts"],
   "Ce qui est attendu sur tes comptes, {n} jour à l'avance": ["What is expected on your accounts, {n} day ahead", "What is expected on your accounts, {n} days ahead"],
   "{n} compte est sous son seuil, ou y passerait dans les {jours} jours.": ["{n} account is below its threshold, or would be within {jours} days.", "{n} accounts are below their threshold, or would be within {jours} days."],

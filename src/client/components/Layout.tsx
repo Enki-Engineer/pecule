@@ -1,5 +1,5 @@
 import { toggleDiscreet, useDiscreet } from "../discret.ts";
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { AssistantChat, Tour } from "../screens.tsx";
 import { ErrorBoundary } from "./ErrorBoundary.tsx";
 import { HelpLink } from "./HelpLink.tsx";
@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { ArrowLeft, BookOpen, ChevronRight, Compass, Eye, EyeOff, House, ListOrdered, PanelLeftClose, PanelLeftOpen, PieChart, PiggyBank, RefreshCw, Search, Settings, Sparkles } from "lucide-react";
 import { Spinner } from "./ui.tsx";
 import { cn } from "../cn.ts";
-import { api, useMe, useSync } from "../api.ts";
+import { api, useDemo, useMe, useSync } from "../api.ts";
 import { useStyle, useTheme } from "../theme.ts";
 import { styleOf } from "../../lib/styles.ts";
 import { Dock } from "./Dock.tsx";
@@ -25,6 +25,7 @@ import { COUNT_LINKS, type Counts, type NavCounts } from "../nav.ts";
 import { useModulesOff, useNav } from "../modules.ts";
 import { pathEnabled } from "../../lib/modules.ts";
 import { scopeKind } from "../../lib/scope.ts";
+import { BAR_SHEDS, barShed } from "../../lib/top-bar.ts";
 import { screenKey } from "../../lib/ops-tabs.ts";
 import { NavTracker, PullToRefresh, isTopLevel, useBack, useEdgeSwipeBack } from "./MobileShell.tsx";
 import { useMedia } from "../useMedia.ts";
@@ -478,6 +479,49 @@ function Sidebar({ rail }: { rail: boolean }) {
 
 /* ---------- Barre supérieure (ordinateur) ---------- */
 
+
+/**
+ * La barre du haut ne déborde pas : quand ce qu'elle porte dépasse son bord, elle retire un pas de plus
+ * (`BAR_SHEDS`, src/lib/top-bar.ts), avant que l'écran ne soit peint, jusqu'à tenir. Elle repart de la barre entière
+ * quand sa largeur change ou que change ce qu'elle porte (`content` : l'écran, le périmètre, la démo…) — jamais pour
+ * un geste fait dans la barre, qui ne déplace donc rien. Rend le pas en cours.
+ */
+function useBarShed(bar: RefObject<HTMLElement | null>, content: string): number {
+  const [state, setState] = useState({ level: 0, content, tick: 0 });
+  if (state.content !== content) setState({ level: 0, content, tick: state.tick });
+  useLayoutEffect(() => {
+    const el = bar.current;
+    const last = el?.lastElementChild;
+    // Barre masquée (téléphone) : rien à mesurer.
+    if (!el || !last || el.offsetParent === null || state.level >= BAR_SHEDS.length) return;
+    const edge = el.getBoundingClientRect().right - (parseFloat(getComputedStyle(el).paddingRight) || 0);
+    if (last.getBoundingClientRect().right > edge + 0.5) setState((s) => ({ ...s, level: s.level + 1 }));
+  });
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const again = () => setState((s) => ({ ...s, level: 0, tick: s.tick + 1 }));
+    let width = el.clientWidth;
+    let frame = 0;
+    // À l'image suivante, hors de la remise des mesures : changer la barre pendant qu'elle a lieu ferait signaler une
+    // boucle par le navigateur (« ResizeObserver loop »).
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(again);
+    });
+    observer.observe(el);
+    // La police arrive après le premier rendu : les largeurs mesurées avec celle de repli ne valent plus.
+    void document.fonts?.ready.then(again);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [bar]);
+  return state.level;
+}
+
 /**
  * Barre du haut. À gauche : le bouton qui replie le menu en colonne (`onRail`) ; le logo, quand le menu est un dock,
  * que la colonne n'est plus là pour montrer (`brand`) ; rien sous un en-tête de rubriques, qui porte le titre.
@@ -503,8 +547,15 @@ function TopBar({ onAssistant, panelOpen, rail, onRail, brand }: { onAssistant: 
   useEffect(() => {
     if (!scopeChoice && scope === "moi") setScope("foyer");
   }, [scopeChoice, scope, setScope]);
+  // Ce dont la barre se déleste quand elle manque de place (useBarShed) : des mots d'abord, des boutons ensuite.
+  const bar = useRef<HTMLElement>(null);
+  const demo = useDemo();
+  const level = useBarShed(bar, [pathname === "/" ? "tableau" : showPeriod ? "periode" : "autre", scopeChoice, demo, panelOpen, rail, brand].join("|"));
+  const shed = barShed(level);
   // Libellés des boutons : seulement quand la barre a la place (elle perd 400 px quand le panneau de l'assistant est ouvert).
-  const label = panelOpen ? "hidden 2xl:inline" : "hidden xl:inline";
+  const label = shed.has("labels") ? "hidden" : panelOpen ? "hidden 2xl:inline" : "hidden xl:inline";
+  // Le champ de recherche s'ouvre à cette largeur de fenêtre ; avant, ou sans la place, la loupe seule.
+  const field = shed.has("labels") || (showPeriod && panelOpen) ? null : showPeriod || panelOpen ? "2xl" : "lg";
   async function refresh() {
     try {
       const r = await sync.mutateAsync();
@@ -517,7 +568,7 @@ function TopBar({ onAssistant, panelOpen, rail, onRail, brand }: { onAssistant: 
   const navigate = useNavigate();
   const canGoBack = ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0;
   return (
-    <header className={cn("@container/bar sticky top-0 z-30 hidden h-[52px] items-center bg-bg/80 backdrop-blur-md md:flex", panelOpen ? "gap-2 px-4 2xl:gap-3 2xl:px-6" : "gap-2 px-4 xl:gap-3 xl:px-6")}>
+    <header ref={bar} data-shed={level} className={cn("sticky top-0 z-30 hidden h-[52px] items-center bg-bg/80 backdrop-blur-md md:flex", panelOpen ? "gap-2 px-4 2xl:gap-3 2xl:px-6" : "gap-2 px-4 xl:gap-3 xl:px-6")}>
       {/* Replier ou déplier le menu : à gauche de la barre, du côté du menu, comme dans une fenêtre de l'ordinateur. */}
       {onRail ? (
         <button type="button" onClick={onRail} aria-label={rail ? t("Déplier") : t("Replier")} aria-pressed={rail} title={rail ? t("Déplier le menu (⌘\\)") : t("Replier le menu (⌘\\)")} className="-ml-2 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-card hover:text-ink">
@@ -563,8 +614,8 @@ function TopBar({ onAssistant, panelOpen, rail, onRail, brand }: { onAssistant: 
         </nav>
         {showPeriod && <PeriodToday operations={pathname.startsWith("/operations")} />}
       </div>
-      <DemoBadge className="py-1 text-[12px]" />
-      {showPeriod && <PeriodPicker operations={pathname.startsWith("/operations")} />}
+      <DemoBadge className="py-1 text-[12px]" compact={shed.has("demo")} />
+      {showPeriod && <PeriodPicker operations={pathname.startsWith("/operations")} unit={!shed.has("unit")} icon={!shed.has("icon")} />}
       {/* Foyer / Moi : grisé sur les écrans qui n'en dépendent pas (le choix n'y changerait rien) ; absent quand « Moi » et
           « Foyer » diraient la même chose (tous les comptes sont ceux du membre, ou le foyer n'a qu'un membre). */}
       {scopeChoice && (
@@ -594,37 +645,41 @@ function TopBar({ onAssistant, panelOpen, rail, onRail, brand }: { onAssistant: 
       </div>
       )}
       {/* Recherche : le champ entier s'il y a la place, sinon la loupe seule (période affichée ou panneau de l'assistant ouvert). */}
-      <button
-        type="button"
-        onClick={openPalette}
-        data-tour="recherche"
-        title={t("Rechercher (⌘K)")}
-        // Le nom reprend tout ce que le bouton affiche, raccourci compris.
-        aria-label={`${t("Rechercher…")} ⌘K`}
-        className={cn(
-          "flex h-8 shrink-0 items-center gap-2 rounded-full bg-card text-[13px] text-muted shadow-[0_1px_2px_rgb(20_20_19/0.08)] hover:text-ink",
-          showPeriod || panelOpen ? "w-8 justify-center 2xl:w-48 2xl:justify-start 2xl:px-2.5" : "w-8 justify-center lg:w-56 lg:justify-start lg:px-2.5",
-          showPeriod && panelOpen && "2xl:w-8 2xl:justify-center 2xl:px-0",
-        )}
-      >
-        <Search size={14} className="shrink-0" />
-        <span className={cn("hidden flex-1 text-left", showPeriod || panelOpen ? (showPeriod && panelOpen ? "" : "2xl:block") : "lg:block")}>{t("Rechercher…")}</span>{" "}
-        <kbd className={cn("hidden text-[11px]", showPeriod || panelOpen ? (showPeriod && panelOpen ? "" : "2xl:block") : "lg:block")}>⌘K</kbd>
-      </button>
-      <button
-        type="button"
-        onClick={toggleDiscreet}
-        data-tour="discret"
-        aria-pressed={discreet}
-        title={discreet ? t("Afficher les montants (M)") : t("Masquer les montants (M)")}
-        aria-label={discreet ? t("Afficher les montants") : t("Masquer les montants")}
-        className={cn("grid size-8 shrink-0 place-items-center rounded-full", discreet ? "bg-accent text-white" : "text-muted hover:bg-card hover:text-ink")}
-      >
-        {discreet ? <EyeOff size={15} /> : <Eye size={15} />}
-      </button>
-      <HelpLink tour="aide" className="size-8 text-muted hover:bg-card hover:text-ink" />
+      {!shed.has("search") && (
+        <button
+          type="button"
+          onClick={openPalette}
+          data-tour="recherche"
+          title={t("Rechercher (⌘K)")}
+          // Le nom reprend tout ce que le bouton affiche, raccourci compris.
+          aria-label={`${t("Rechercher…")} ⌘K`}
+          className={cn(
+            "flex h-8 w-8 shrink-0 items-center justify-center gap-2 rounded-full bg-card text-[13px] text-muted shadow-[0_1px_2px_rgb(20_20_19/0.08)] hover:text-ink",
+            field === "2xl" && "2xl:w-48 2xl:justify-start 2xl:px-2.5",
+            field === "lg" && "lg:w-56 lg:justify-start lg:px-2.5",
+          )}
+        >
+          <Search size={14} className="shrink-0" />
+          <span className={cn("hidden flex-1 text-left", field === "2xl" && "2xl:block", field === "lg" && "lg:block")}>{t("Rechercher…")}</span>{" "}
+          <kbd className={cn("hidden text-[11px]", field === "2xl" && "2xl:block", field === "lg" && "lg:block")}>⌘K</kbd>
+        </button>
+      )}
+      {!shed.has("eye") && (
+        <button
+          type="button"
+          onClick={toggleDiscreet}
+          data-tour="discret"
+          aria-pressed={discreet}
+          title={discreet ? t("Afficher les montants (M)") : t("Masquer les montants (M)")}
+          aria-label={discreet ? t("Afficher les montants") : t("Masquer les montants")}
+          className={cn("grid size-8 shrink-0 place-items-center rounded-full", discreet ? "bg-accent text-white" : "text-muted hover:bg-card hover:text-ink")}
+        >
+          {discreet ? <EyeOff size={15} /> : <Eye size={15} />}
+        </button>
+      )}
+      {!shed.has("help") && <HelpLink tour="aide" className="size-8 text-muted hover:bg-card hover:text-ink" />}
       {/* Synchroniser : sur le tableau de bord, la commande est déjà sur l'écran, en toutes lettres — une seule suffit. */}
-      {pathname !== "/" && (
+      {pathname !== "/" && !shed.has("sync") && (
         <button type="button" onClick={refresh} disabled={sync.isPending} title={t("Synchroniser les banques")} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-bg hover:text-ink disabled:opacity-50">
           <RefreshCw size={15} className={sync.isPending ? "animate-spin" : ""} />
         </button>

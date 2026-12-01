@@ -52,13 +52,14 @@ export function PeriodToday({ operations }: { operations: boolean }) {
 /**
  * Période (barre du haut, ordinateur). Sur Analyse : la période globale (partagée entre les écrans), un mois ou une
  * année entière. Sur Opérations : le filtre « mois » de l'adresse (un mois, une année, ou « Toutes les dates »).
- * « Mois | Année » choisit le pas (quand la barre a la place : la grille le fait aussi) ; les flèches et ⌥← / ⌥→
- * avancent d'un pas ; le nom de la période ouvre la grille (`PeriodGrid`) où en choisir une autre.
+ * « Mois | Année » choisit le pas ; les flèches et ⌥← / ⌥→ avancent d'un pas ; le nom de la période ouvre la grille
+ * (`PeriodGrid`) où en choisir une autre. Quand la barre manque de place, elle retire `unit` (« Mois | Année » : la
+ * grille le fait aussi) puis `icon` (le calendrier du nom) — `src/lib/top-bar.ts`.
  *
  * Rien ne bouge sous le curseur : le nom de la période garde la largeur du plus long qu'il puisse porter, d'un mois
  * à l'autre comme d'un mois à une année, et « Aujourd'hui » (`PeriodToday`) se pose hors de ce groupe.
  */
-export function PeriodPicker({ operations }: { operations: boolean }) {
+export function PeriodPicker({ operations, unit = true, icon = true }: { operations: boolean; unit?: boolean; icon?: boolean }) {
   const { value, now, year, set } = usePeriodValue(operations);
   // Mois qui portent des opérations : la grille estompe les autres, et remonte jusqu'à la plus ancienne année.
   const known = useMonth(now).data?.months;
@@ -119,20 +120,22 @@ export function PeriodPicker({ operations }: { operations: boolean }) {
   const frame = "flex h-8 items-center rounded-full bg-card p-0.5 text-[13px] shadow-[0_1px_2px_rgb(20_20_19/0.08)]";
   return (
     <div className="flex shrink-0 items-center gap-1.5">
-      <div className={cn(frame, "hidden text-[12.5px] font-medium @min-[46rem]/bar:flex")} role="group" aria-label={t("Pas de la période")}>
-        {([false, true] as const).map((y) => (
-          <button
-            key={String(y)}
-            type="button"
-            onClick={() => setUnit(y)}
-            aria-pressed={!!value && year === y}
-            title={y ? t("Une année entière") : t("Un mois")}
-            className={cn("h-full rounded-full px-2.5", value && year === y ? "bg-accent text-white" : "text-muted hover:text-ink")}
-          >
-            {y ? t("Année") : t("Mois##pas")}
-          </button>
-        ))}
-      </div>
+      {unit && (
+        <div className={cn(frame, "text-[12.5px] font-medium")} role="group" aria-label={t("Pas de la période")}>
+          {([false, true] as const).map((y) => (
+            <button
+              key={String(y)}
+              type="button"
+              onClick={() => setUnit(y)}
+              aria-pressed={!!value && year === y}
+              title={y ? t("Une année entière") : t("Un mois")}
+              className={cn("h-full rounded-full px-2.5", value && year === y ? "bg-accent text-white" : "text-muted hover:text-ink")}
+            >
+              {y ? t("Année") : t("Mois##pas")}
+            </button>
+          ))}
+        </div>
+      )}
       <div
         ref={wrap}
         className={cn(frame, "relative")}
@@ -154,7 +157,7 @@ export function PeriodPicker({ operations }: { operations: boolean }) {
           title={open ? undefined : t("Choisir la période")}
           className={cn("flex h-full items-center gap-1.5 rounded-full px-2 font-medium hover:bg-bg", open && "bg-bg")}
         >
-          <CalendarDays size={14} className="shrink-0 text-muted" aria-hidden />
+          {icon && <CalendarDays size={14} className="shrink-0 text-muted" aria-hidden />}
           <span className="tnum grid justify-items-center whitespace-nowrap">
             {sizers.map((s) => (
               <span key={s} aria-hidden className="invisible col-start-1 row-start-1">

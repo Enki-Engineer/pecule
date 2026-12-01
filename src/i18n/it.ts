@@ -2672,7 +2672,6 @@ export const it: Dict = {
   "Solde après": "Saldo dopo",
   "en retard, attendu d'un jour à l'autre": "in ritardo, atteso da un giorno all'altro",
   "Rien d'attendu sur ce compte d'ici là.": "Niente di atteso su questo conto fino ad allora.",
-  "Mois (AAAA-MM)": "Mese (AAAA-MM)",
   "Voir le compte signalé": ["Vedi il conto segnalato", "Vedi i {n} conti segnalati"],
   "Ce qui est attendu sur tes comptes, {n} jour à l'avance": ["Ciò che è atteso sui tuoi conti, {n} giorno in anticipo", "Ciò che è atteso sui tuoi conti, {n} giorni in anticipo"],
   "{n} compte est sous son seuil, ou y passerait dans les {jours} jours.": ["{n} conto è sotto la sua soglia, o ci scenderebbe entro {jours} giorni.", "{n} conti sono sotto la loro soglia, o ci scenderebbero entro {jours} giorni."],

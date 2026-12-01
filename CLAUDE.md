@@ -196,6 +196,8 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
 - Rien ne bouge sous le curseur dans la barre du haut : ce qui s'y montre par moments vit dans sa zone souple, au
   bout du fil d'Ariane, et ne s'affiche que si elle a la place (requête de conteneur : « Aujourd'hui », `PeriodToday`,
   `components/PeriodPicker.tsx`) ; un bouton dont le texte change garde la largeur du plus long (libellés empilés).
+  Et elle ne déborde pas : elle mesure ce qu'elle porte et s'en déleste pas à pas (`useBarShed`, `Layout.tsx`), dans
+  l'ordre de `BAR_SHEDS` (`src/lib/top-bar.ts`) — ce qu'on ajoute à la barre y prend son rang, ou reste toujours.
 - Opérations et Factures forment une section (`components/OpsSection.tsx`) : les deux écrans restent montés, celui
   qu'on quitte est masqué. Ils lisent leur adresse par `useTabParams()` et `useTabState()`, jamais par
   `useSearchParams()` ni `useLocation()` (un écran masqué y lirait l'adresse de l'autre, et tous deux seraient rendus

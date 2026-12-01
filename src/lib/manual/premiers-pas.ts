@@ -81,6 +81,7 @@ export const premiersPas: ManualTheme = {
         tk("Un nombre à droite d'une ligne du menu compte ce qui t'attend (opérations à classer, comptes signalés, factures à rapprocher, tâches en retard). Clique sur le nombre : l'écran s'ouvre déjà filtré."),
         { note: tk("Avec un autre style, le menu change de place : un dock en bas de la fenêtre avec [[Néon]], des rubriques en haut de la page avec [[Carnet]] — voir [Le style : Papier, Néon ou Carnet](/manuel/styles).") },
         tk("La barre du haut porte, de gauche à droite : le chemin de l'écran ouvert, la période (sur [[Analyse]] et [[Opérations]]), le choix [[Foyer]] ou [[Moi]], la recherche, l'œil qui masque les montants, le « ? » qui ouvre la page du manuel de l'écran affiché, la synchronisation des banques et l'assistant."),
+        tk("Dans une fenêtre étroite, la barre ne déborde pas : elle retire d'abord des mots, puis ce qui se retrouve ailleurs — l'aide de l'écran (le manuel est au menu), la synchronisation (sur le tableau de bord), l'œil (touche M), la recherche (⌘K). La période, [[Foyer]] ou [[Moi]] et l'assistant restent toujours."),
         {
           list: [
             tk("Une ligne cliquée ouvre sa fiche dans un tiroir à droite : clique à côté ou appuie sur Échap pour la fermer."),

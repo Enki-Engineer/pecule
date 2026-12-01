@@ -2672,7 +2672,6 @@ export const de: Dict = {
   "Solde après": "Stand danach",
   "en retard, attendu d'un jour à l'autre": "überfällig, jeden Tag erwartet",
   "Rien d'attendu sur ce compte d'ici là.": "Bis dahin wird auf diesem Konto nichts erwartet.",
-  "Mois (AAAA-MM)": "Monat (JJJJ-MM)",
   "Voir le compte signalé": ["Gemeldetes Konto ansehen", "Die {n} gemeldeten Konten ansehen"],
   "Ce qui est attendu sur tes comptes, {n} jour à l'avance": ["Was auf deinen Konten erwartet wird, {n} Tag im Voraus", "Was auf deinen Konten erwartet wird, {n} Tage im Voraus"],
   "{n} compte est sous son seuil, ou y passerait dans les {jours} jours.": ["{n} Konto liegt unter seiner Schwelle oder würde in {jours} Tagen darunter fallen.", "{n} Konten liegen unter ihrer Schwelle oder würden in {jours} Tagen darunter fallen."],

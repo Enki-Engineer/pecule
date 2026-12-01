@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { startRegistration } from "@simplewebauthn/browser";
-import { Activity, ArrowLeftRight, Bell, ChevronRight, Coins, Copy, House, KeyRound, MonitorSmartphone, Plug, LogOut, Palette, Presentation, ScanFace, Search, Smartphone, Sparkles, Tags, Trash2 } from "lucide-react";
+import { Activity, AppWindowMac, ArrowLeftRight, Bell, ChevronRight, Coins, Copy, House, KeyRound, Laptop, MonitorSmartphone, Plug, LogOut, Palette, Presentation, ScanFace, Search, Server, Smartphone, Sparkles, Tags, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import clsx from "clsx";
 import { api, useCategories, useMe } from "../api.ts";
@@ -767,31 +767,38 @@ function DensitySetting() {
 
 /**
  * Où vivent les données, dans la fenêtre de l'appli de bureau : sur cet ordinateur, ou sur un serveur dont elle n'est
- * que la fenêtre. « Changer de Pécule… » est aussi dans le menu de l'appli ; l'écran dit avant le geste ce qui est
- * gardé, ce qui est supprimé et ce que cela change — les mots mêmes de la question que pose ensuite la fenêtre.
+ * que la fenêtre. « Changer de Pécule… » (aussi dans le menu de l'appli) ouvre l'écran de la fenêtre qui montre, par
+ * un schéma, où l'appli est reliée et où elle le serait ; rien ne s'arrête tant qu'un autre Pécule n'y est pas choisi.
  */
 function ShellPlaceSetting() {
   const shell = useShell();
   const desktop = useDesktop();
   if (!shell) return null;
   const server = window.location.host;
+  const Place = desktop ? Laptop : Server;
   return (
     <Section id="lieu" title={t("Où sont tes données")}>
       <Card className="space-y-3 p-4">
+        {/* L'appli, et là où vit le Pécule qu'elle ouvre. */}
+        <div className="flex items-center gap-3" data-lieu={desktop ? "ici" : "en-ligne"}>
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent" aria-hidden>
+            <AppWindowMac size={20} />
+          </span>
+          <span className="w-8 shrink-0 border-t-2 border-dotted border-muted/60" aria-hidden />
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent" aria-hidden>
+            <Place size={20} />
+          </span>
+          <span className="min-w-0 truncate text-[15px] font-medium">{desktop ? t(SHELL_TEXTS.schemaHere) : server}</span>
+        </div>
         <p className="text-sm">
           {desktop
             ? t("Ce Pécule et sa base vivent sur cet ordinateur. Rien n'en sort.")
             : t("Ce Pécule vit sur {serveur} : l'appli n'en est que la fenêtre, rien n'est copié ni gardé sur cet ordinateur.", { serveur: server })}
         </p>
+        <p className="text-sm text-muted">{t("Tu peux ouvrir l'appli sur un autre Pécule. Elle te montre d'abord ce que cela change, et rien ne bouge tant que tu n'as pas choisi.")}</p>
         <button type="button" onClick={() => shellAction("changer")} className="press flex items-center gap-2 rounded-lg bg-card px-4 py-2.5 text-[14px] font-semibold ring-1 ring-line">
           <ArrowLeftRight size={16} /> {t("Changer de Pécule…")}
         </button>
-        <div className="space-y-1 text-[13px] text-muted" data-lieu="changer">
-          <p>{desktop ? t(SHELL_TEXTS.switchHereIntro) : t(SHELL_TEXTS.switchOnlineIntro, { serveur: server })}</p>
-          <p>{t(desktop ? SHELL_TEXTS.switchHereKept : SHELL_TEXTS.switchOnlineKept)}</p>
-          <p>{t(SHELL_TEXTS.switchNothingErased)}</p>
-          <p>{t(desktop ? SHELL_TEXTS.switchHereImpact : SHELL_TEXTS.switchOnlineImpact)}</p>
-        </div>
       </Card>
     </Section>
   );

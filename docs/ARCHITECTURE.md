@@ -441,7 +441,11 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   toutes les règles de navigation ; sinon — pas de réponse, un autre site, un renvoi vers un autre nom — la question
   revient avec la raison. Avant d'être reconnue, la page n'obtient rien de la coque. Il n'y a ni copie ni
   synchronisation : « Changer de Pécule… » — dans le menu, ou dans les réglages, qui le demandent à la fenêtre
-  (`pecule-action://changer`) — repose la question sans rien effacer. Sur cette question, « Effacer ce Pécule… » met
+  (`pecule-action://changer`) — ouvre l'écran du lieu (`montrer_le_choix`) sans rien arrêter : un schéma animé
+  (`demarrage/`) montre où l'appli est reliée et où elle le serait, « Y rester » ramène à l'écran d'où l'on venait
+  (`revenir_au_pecule`), et le Pécule ouvert ne s'arrête que lorsqu'un autre est choisi (`choisir_ici`,
+  `choisir_en_ligne`). L'arrêt voulu d'un superviseur est propre à chacun (`voulu`) : changer de Pécule ne fait pas
+  croire à la coque qu'elle quitte. Sur cette question, « Effacer ce Pécule… » met
   le Pécule de l'ordinateur à la corbeille du Mac (`mettre_de_cote`, `jeter` : base, réglages, sauvegardes et journaux
   réunis dans un dossier à son nom ; la fenêtre garde `fenetre.json` et son journal, et oublie ce qu'elle retenait
   des pages) : seulement depuis l'écran de démarrage, après une question de la coque qui dit ce qui part, et jamais

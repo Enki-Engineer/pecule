@@ -53,6 +53,10 @@ const DELAI_EN_LIGNE: u64 = 20;
 struct Superviseur {
     enfant: Child,
     entree: ChildStdin,
+    /// Son numéro : le fil qui l'écoute ne touche qu'à lui, jamais au superviseur lancé après.
+    numero: u64,
+    /// Arrêté par la coque elle-même (on quitte, on met à jour, on change de Pécule) : sa fin n'est pas une panne.
+    voulu: std::sync::Arc<AtomicBool>,
 }
 
 /// Ce que la coque sait, partagé entre ses fils d'exécution.
@@ -88,6 +92,8 @@ pub struct Coque {
     /// « Se connecter avec le navigateur » : le numéro de la demande partie de cette fenêtre, le serveur où elle a
     /// été faite, et depuis quand elle attend son retour (`connexion.rs`).
     entree: Mutex<Option<(String, Url, Instant)>>,
+    /// « Changer de Pécule… » : l'écran d'où l'on vient — « Y rester » y ramène.
+    retour: Mutex<Option<Url>>,
     /// Numéro de la tentative de connexion en cours : le délai d'une tentative passée ne dit plus rien.
     tentative: AtomicU64,
     /// Le logo posé dans le Dock (identifiant de Pécule), pour ne le redessiner que s'il change.
@@ -202,8 +208,8 @@ fn demarrer(app: &AppHandle) {
     }
 }
 
-/// La question du premier lancement, sur l'écran de démarrage : où vivront les données. `erreur` : pourquoi le
-/// serveur donné n'a pas été retenu.
+/// La question du lieu quand aucun Pécule n'est ouvert : au premier lancement, après un serveur refusé (`erreur` dit
+/// pourquoi), après un Pécule effacé. La fenêtre n'est plus reliée à rien.
 fn proposer_le_choix(app: &AppHandle, erreur: Option<String>) {
     proposer_le_choix_avec(app, erreur, None);
 }
@@ -213,27 +219,127 @@ fn proposer_le_choix_avec(app: &AppHandle, erreur: Option<String>, info: Option<
     let coque = app.state::<Coque>();
     *coque.origine.lock().unwrap() = None;
     *coque.lieu.lock().unwrap() = None;
-    // Une connexion demandée au Pécule qu'on quitte n'attend plus son retour.
+    // Une connexion demandée au Pécule qu'on quitte n'attend plus son retour, et il n'y a plus d'écran où revenir.
     *coque.entree.lock().unwrap() = None;
+    *coque.retour.lock().unwrap() = None;
     coque.reconnu.store(false, Ordering::SeqCst);
     coque.tentative.fetch_add(1, Ordering::SeqCst);
+    if let Some(principale) = fenetre(app, PRINCIPALE) {
+        let _ = principale.set_title("Pécule");
+    }
+    montrer_le_choix(app, erreur, info);
+}
+
+/// Un Pécule est-il ouvert dans la fenêtre — celui de l'ordinateur, qui tourne, ou un serveur reconnu ?
+fn pecule_ouvert(app: &AppHandle) -> bool {
+    let coque = app.state::<Coque>();
+    let lieu = coque.lieu.lock().unwrap().clone();
+    match lieu {
+        Some(lieu::Lieu::Local) => coque.origine().is_some() && (coque.superviseur.lock().unwrap().is_some() || coque.adopte.load(Ordering::SeqCst)),
+        Some(lieu::Lieu::EnLigne(_)) => coque.reconnu.load(Ordering::SeqCst),
+        None => false,
+    }
+}
+
+/// L'écran du lieu, sur l'écran de démarrage de la coque : deux endroits où Pécule peut vivre, et un schéma qui montre
+/// où l'appli est reliée — et où elle le serait. Quand un Pécule est ouvert (« Changer de Pécule… »), il le reste :
+/// rien ne s'arrête tant qu'un autre lieu n'est pas choisi, et « Y rester » ramène où l'on était.
+fn montrer_le_choix(app: &AppHandle, erreur: Option<String>, info: Option<String>) {
+    let coque = app.state::<Coque>();
+    let courant = if pecule_ouvert(app) { coque.lieu.lock().unwrap().clone() } else { None };
     let deja_ici = dossier_des_donnees(app).as_deref().is_some_and(lieu::installation_locale);
-    coque.noter(json!({ "choix": erreur.clone().unwrap_or_default() }));
+    let serveur = match &courant {
+        Some(lieu::Lieu::EnLigne(adresse)) => Some(lieu::nom_du_serveur(adresse)),
+        _ => None,
+    };
+    let chez = |id: &str| coque.texte(id).replace("{serveur}", serveur.as_deref().unwrap_or_default());
+    // Ce que dit le schéma : au repos, puis quand on désigne l'un ou l'autre lieu.
+    let (repos, vers_ici, vers_ligne) = match &courant {
+        Some(lieu::Lieu::Local) => (chez("nowHere"), chez("nowHere"), chez("ifOnline")),
+        Some(lieu::Lieu::EnLigne(_)) => (chez("nowOnline"), chez(if deja_ici { "ifHere" } else { "ifHereNew" }), chez("nowOnline")),
+        None => (chez("whereBoth"), chez("firstHere"), chez("firstOnline")),
+    };
+    let mot = match &courant {
+        Some(lieu::Lieu::Local) => Some("ici"),
+        Some(lieu::Lieu::EnLigne(_)) => Some("en-ligne"),
+        None => None,
+    };
+    coque.noter(json!({ "choix": erreur.clone().unwrap_or_default(), "courant": mot }));
     *coque.statut.lock().unwrap() = json!({
-        "titre": coque.texte("whereTitle"), "detail": null, "erreur": false, "langue": coque.langue,
+        "titre": coque.texte(if courant.is_some() { "switchWhere" } else { "whereTitle" }), "detail": null, "erreur": false, "langue": coque.langue,
         "reessayer": coque.texte("retry"), "journaux": coque.texte("logs"),
         "choix": {
+            "courant": mot,
+            "maintenant": coque.texte("nowBadge"),
+            "rester": coque.texte("stay"),
+            "schema": {
+                "appli": coque.texte("schemaApp"), "ici": coque.texte("schemaHere"), "enLigne": serveur.clone().unwrap_or_else(|| coque.texte("schemaServer")),
+                "repos": repos, "versIci": vers_ici, "versLigne": vers_ligne,
+            },
             // Un Pécule vit déjà ici : on le reprend, ou on l'efface (`effacer_le_pecule`).
             "ici": { "titre": coque.texte("hereTitle"), "texte": coque.texte("hereText"), "bouton": coque.texte(if deja_ici { "hereResume" } else { "hereStart" }), "effacer": deja_ici.then(|| coque.texte("hereErase")) },
-            "enLigne": { "titre": coque.texte("onlineTitle"), "texte": coque.texte("onlineText"), "champ": coque.texte("onlineField"), "bouton": coque.texte("onlineConnect") },
+            // Déjà relié à un serveur : le champ sert à en ouvrir un autre, et le dit.
+            "enLigne": { "titre": coque.texte("onlineTitle"), "texte": coque.texte("onlineText"), "champ": coque.texte(if serveur.is_some() { "onlineOther" } else { "onlineField" }), "bouton": coque.texte("onlineConnect") },
             "erreur": erreur,
             "info": info,
         },
     });
-    if let Some(principale) = fenetre(app, PRINCIPALE) {
-        let _ = principale.set_title("Pécule");
-    }
     montrer_demarrage(app);
+}
+
+/// La question du lieu redite avec une raison : sans rien quitter si un Pécule est ouvert.
+fn redire_le_choix(app: &AppHandle, erreur: Option<String>, info: Option<String>) {
+    if pecule_ouvert(app) {
+        montrer_le_choix(app, erreur, info);
+    } else {
+        proposer_le_choix_avec(app, erreur, info);
+    }
+}
+
+/// « Y rester » : la fenêtre retourne au Pécule ouvert, sur l'écran d'où l'on venait.
+fn revenir_au_pecule(app: &AppHandle) {
+    let coque = app.state::<Coque>();
+    let Some(origine) = coque.origine().filter(|_| pecule_ouvert(app)) else { return proposer_le_choix(app, None) };
+    let vers = coque.retour.lock().unwrap().take().filter(|u| u.origin() == origine.origin()).unwrap_or(origine);
+    coque.noter(json!({ "revenir": vers.path() }));
+    if let Some(principale) = fenetre(app, PRINCIPALE) {
+        let _ = principale.navigate(vers);
+    }
+}
+
+/// « Sur cet ordinateur », choisi sur l'écran du lieu : on y est déjà, ou la fenêtre quitte son serveur pour lui.
+fn choisir_ici(app: &AppHandle) {
+    let coque = app.state::<Coque>();
+    let ici = matches!(&*coque.lieu.lock().unwrap(), Some(lieu::Lieu::Local));
+    if ici && pecule_ouvert(app) {
+        return revenir_au_pecule(app);
+    }
+    *coque.origine.lock().unwrap() = None;
+    *coque.entree.lock().unwrap() = None;
+    *coque.retour.lock().unwrap() = None;
+    coque.reconnu.store(false, Ordering::SeqCst);
+    coque.tentative.fetch_add(1, Ordering::SeqCst);
+    ouvrir_ici(app);
+}
+
+/// « Mon Pécule en ligne », choisi sur l'écran du lieu : on y est déjà, ou la fenêtre y va. Le Pécule de l'ordinateur,
+/// s'il tournait, se met en pause : sa base s'arrête proprement, rien n'est supprimé.
+fn choisir_en_ligne(app: &AppHandle, serveur: Url) {
+    let coque = app.state::<Coque>();
+    let courant = coque.lieu.lock().unwrap().clone();
+    if let Some(lieu::Lieu::EnLigne(adresse)) = &courant {
+        // La même adresse, au port près : c'est le Pécule déjà ouvert.
+        if adresse.origin() == serveur.origin() && pecule_ouvert(app) {
+            return revenir_au_pecule(app);
+        }
+    }
+    if matches!(courant, Some(lieu::Lieu::Local)) {
+        dire(app, &coque.texte("onlineConnecting").replace("{serveur}", &lieu::nom_du_serveur(&serveur)), None, false);
+        montrer_demarrage(app);
+        arreter_superviseur(app);
+    }
+    *coque.retour.lock().unwrap() = None;
+    ouvrir_en_ligne(app, serveur);
 }
 
 /// « Sur cet ordinateur » : la coque lance la base et le serveur de Pécule, et le choix est gardé.
@@ -364,33 +470,19 @@ pub(crate) fn fenetre_sur_pecule(app: &AppHandle) -> Option<WebviewWindow> {
     (meme_origine(app, &ici) && !en_attente_de_reconnaissance(app)).then_some(principale)
 }
 
-/// « Changer de Pécule… » : la question du premier lancement revient. Rien n'est effacé : le Pécule de cet ordinateur
-/// reste dans son dossier, celui du serveur reste sur son serveur.
+/// « Changer de Pécule… » (menu, réglages) : l'écran du lieu s'ouvre. Rien n'est arrêté ni effacé ici — le Pécule
+/// ouvert le reste tant qu'un autre n'est pas choisi, et l'écran montre par un schéma où l'appli est reliée et où
+/// elle le serait.
 fn changer_de_pecule(app: &AppHandle) {
     let coque = app.state::<Coque>();
-    // La question dit ce qui se passe, ce qui est gardé, ce qui est supprimé et ce que cela change — et cela dépend
-    // d'où l'on part : du Pécule de cet ordinateur, qui s'arrête, ou d'un serveur, que la fenêtre quitte.
-    let depuis = coque.lieu.lock().unwrap().clone();
-    let lignes = match &depuis {
-        Some(lieu::Lieu::Local) => [coque.texte("switchHereIntro"), coque.texte("switchHereKept"), coque.texte("switchNothingErased"), coque.texte("switchHereImpact")],
-        Some(lieu::Lieu::EnLigne(adresse)) => [
-            coque.texte("switchOnlineIntro").replace("{serveur}", &lieu::nom_du_serveur(adresse)),
-            coque.texte("switchOnlineKept"),
-            coque.texte("switchNothingErased"),
-            coque.texte("switchOnlineImpact"),
-        ],
-        // La question du lieu est déjà à l'écran : il n'y a rien à quitter.
-        None => return,
-    };
-    let message = format!("{}\n\n{}\n{}\n{}", lignes[0], lignes[1], lignes[2], lignes[3]);
-    if !dialogues::demander_depuis(app, coque.texte("switchTitle"), message, coque.texte("switchConfirm"), Some(coque.texte("cancel"))) {
+    // L'écran du lieu est déjà là (premier lancement, serveur refusé) : il n'y a rien à quitter.
+    if !pecule_ouvert(app) {
         return;
     }
-    arreter_superviseur(app);
-    if let Some(d) = dossier_des_donnees(app) {
-        lieu::garder_lieu(&d, None);
+    if let Some(ici) = fenetre_sur_pecule(app).and_then(|f| f.url().ok()) {
+        *coque.retour.lock().unwrap() = Some(ici);
     }
-    proposer_le_choix(app, None);
+    montrer_le_choix(app, None, None);
 }
 
 /// « Effacer ce Pécule… », sur la question du lieu : le Pécule de cet ordinateur — base, réglages, sauvegardes gardées
@@ -400,14 +492,20 @@ fn changer_de_pecule(app: &AppHandle) {
 fn effacer_le_pecule(app: &AppHandle) {
     let coque = app.state::<Coque>();
     let Some(dossier) = dossier_des_donnees(app).filter(|d| lieu::installation_locale(d)) else { return };
-    // La même forme que pour changer de Pécule : ce qui part, ce qui reste, ce que cela change.
-    let message = format!("{}\n\n{}\n{}\n{}", coque.texte("eraseIntro"), coque.texte("eraseGone"), coque.texte("eraseNothingKept"), coque.texte("eraseImpact"));
-    if !dialogues::demander_depuis(app, coque.texte("eraseTitle"), message, coque.texte("eraseConfirm"), Some(coque.texte("cancel"))) {
+    if !dialogues::demander_depuis(app, coque.texte("eraseTitle"), coque.texte("eraseAsk"), coque.texte("eraseConfirm"), Some(coque.texte("cancel"))) {
         return;
     }
+    // C'est peut-être le Pécule ouvert qu'on efface : la fenêtre n'y est alors plus reliée, et ne le rouvrira pas.
+    let ouvert_ici = matches!(&*coque.lieu.lock().unwrap(), Some(lieu::Lieu::Local));
     let redire = |erreur: Option<String>, info: Option<String>| {
         let pour_fil = app.clone();
-        let _ = app.run_on_main_thread(move || proposer_le_choix_avec(&pour_fil, erreur, info));
+        let _ = app.run_on_main_thread(move || {
+            if ouvert_ici {
+                proposer_le_choix_avec(&pour_fil, erreur, info);
+            } else {
+                redire_le_choix(&pour_fil, erreur, info);
+            }
+        });
     };
     // Une base en marche ne se déplace pas : le superviseur de cette fenêtre est arrêté, et aucun autre ne doit vivre.
     arreter_superviseur(app);
@@ -434,6 +532,9 @@ fn effacer_le_pecule(app: &AppHandle) {
         }
         _ => lieu::jeter(&cote),
     };
+    if ouvert_ici {
+        lieu::garder_lieu(&dossier, None);
+    }
     coque.noter(json!({ "efface": cote.to_string_lossy(), "corbeille": jete }));
     notifications::consigner_sous("effacer", if jete { "le Pécule de cet ordinateur est parti à la corbeille" } else { "le Pécule de cet ordinateur est mis de côté, la corbeille l'a refusé" });
     // Ce que la fenêtre avait retenu des pages de ce Pécule part avec lui.
@@ -480,7 +581,9 @@ fn lancer_superviseur(app: &AppHandle) {
         }
     };
     let (Some(entree), Some(sortie)) = (enfant.stdin.take(), enfant.stdout.take()) else { return };
-    *coque.superviseur.lock().unwrap() = Some(Superviseur { enfant, entree });
+    let numero = coque.numero.fetch_add(1, Ordering::SeqCst) + 1;
+    let voulu = std::sync::Arc::new(AtomicBool::new(false));
+    *coque.superviseur.lock().unwrap() = Some(Superviseur { enfant, entree, numero, voulu: voulu.clone() });
 
     let app = app.clone();
     std::thread::spawn(move || {
@@ -489,12 +592,17 @@ fn lancer_superviseur(app: &AppHandle) {
                 evenement_superviseur(&app, evenement);
             }
         }
-        // Le superviseur a rendu la main : voulu (on quitte), ou non (il le dit alors sur l'écran de démarrage).
+        // Le superviseur a rendu la main : voulu (on quitte, on change de Pécule), ou non (il le dit alors sur l'écran
+        // de démarrage). Ce fil ne reprend que le sien : un autre a pu être lancé depuis.
         let coque = app.state::<Coque>();
-        if let Some(mut s) = coque.superviseur.lock().unwrap().take() {
+        let le_sien = {
+            let mut en_place = coque.superviseur.lock().unwrap();
+            if en_place.as_ref().is_some_and(|s| s.numero == numero) { en_place.take() } else { None }
+        };
+        if let Some(mut s) = le_sien {
             let _ = s.enfant.wait();
         }
-        if coque.quitte.load(Ordering::SeqCst) || coque.adopte.load(Ordering::SeqCst) {
+        if voulu.load(Ordering::SeqCst) || coque.quitte.load(Ordering::SeqCst) || coque.adopte.load(Ordering::SeqCst) {
             return;
         }
         *coque.origine.lock().unwrap() = None;
@@ -582,8 +690,8 @@ fn demander(app: &AppHandle, mut commande: Value) -> Option<Value> {
 /// Demande au superviseur de tout arrêter, et attend qu'il l'ait fait : la base écrit ce qu'elle a en mémoire.
 fn arreter_superviseur(app: &AppHandle) {
     let coque = app.state::<Coque>();
-    coque.quitte.store(true, Ordering::SeqCst);
     let Some(mut s) = coque.superviseur.lock().unwrap().take() else { return };
+    s.voulu.store(true, Ordering::SeqCst);
     let _ = writeln!(s.entree, "{}", json!({ "commande": "arreter" }));
     // L'entrée fermée dit la même chose : le superviseur s'arrête même s'il n'a pas lu la ligne.
     drop(s.entree);
@@ -686,17 +794,19 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                     ("journaux", _) => ouvrir_dossier(&app, Some("journaux")),
                     // « Effacer ce Pécule… », sous « Reprendre le Pécule de cet ordinateur ».
                     ("effacer", _) => effacer_le_pecule(&app),
-                    // La réponse à la question du premier lancement.
-                    ("choisir", "ici") => ouvrir_ici(&app),
+                    // La réponse à la question du lieu.
+                    ("choisir", "ici") => choisir_ici(&app),
                     ("choisir", "en-ligne") => match lieu::adresse_admise(&adresse) {
-                        Ok(serveur) => ouvrir_en_ligne(&app, serveur),
+                        Ok(serveur) => choisir_en_ligne(&app, serveur),
                         Err(refus) => {
                             let coque = app.state::<Coque>();
                             let raison = coque.texte(if refus == lieu::Refus::EnClair { "onlineInsecure" } else { "onlineUnreadable" });
                             let pour_fil = app.clone();
-                            let _ = app.run_on_main_thread(move || proposer_le_choix(&pour_fil, Some(raison)));
+                            let _ = app.run_on_main_thread(move || redire_le_choix(&pour_fil, Some(raison), None));
                         }
                     },
+                    // « Y rester » : rien ne change, la fenêtre retourne où elle était.
+                    ("revenir", _) => revenir_au_pecule(&app),
                     _ => {}
                 });
             } else if sur_pecule && en_attente_de_reconnaissance(&app) {
@@ -1247,7 +1357,6 @@ fn mise_a_jour(app: &AppHandle, accord_donne: bool) {
             Err(e) => {
                 coque.noter(json!({ "maj": "echec", "detail": e.to_string() }));
                 // L'appli en place n'a pas été touchée : elle reprend.
-                coque.quitte.store(false, Ordering::SeqCst);
                 lancer_superviseur(&app);
                 annoncer(&app, "echec", coque.texte("updateFailed"));
             }
@@ -1260,6 +1369,8 @@ pub fn quitter(app: &AppHandle) {
     for w in app.webview_windows().into_values() {
         let _ = w.hide();
     }
+    // L'appli s'en va : plus rien n'est relevé ni relancé d'ici là.
+    app.state::<Coque>().quitte.store(true, Ordering::SeqCst);
     let app = app.clone();
     plus_tard(move || {
         arreter_superviseur(&app);
@@ -1371,6 +1482,7 @@ fn main() {
                 lieu: Mutex::new(None),
                 reconnu: AtomicBool::new(false),
                 entree: Mutex::new(None),
+                retour: Mutex::new(None),
                 tentative: AtomicU64::new(0),
                 icone: Mutex::new(String::new()),
                 quitte: AtomicBool::new(false),

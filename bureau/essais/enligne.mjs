@@ -350,16 +350,31 @@ try {
 
   // ---------- 6. « Changer de Pécule… » : la question revient, rien n'est effacé ----------
   console.log("\n— changer de Pécule");
-  await r.ask({ dialogues: true });
+  // « Changer de Pécule… » ouvre l'écran du lieu, sans fenêtre de question : la fenêtre reste reliée au serveur
+  // tant qu'un autre Pécule n'est pas choisi, et le schéma dit où elle est reliée.
+  const drawn = () => r.js(`({ ici: document.getElementById("lieu-ici").dataset.etat, ligne: document.getElementById("lieu-ligne").dataset.etat, legende: document.getElementById("legende").textContent, serveur: document.getElementById("schema-ligne").textContent })`);
+  const asking = (await r.journal("dialogue")).length;
+  await r.ask({ menu: "changer" });
+  const online = await question();
+  await r.waitText("Y rester");
+  check(online.courant === "en-ligne" && kept().lieu === "en-ligne" && kept().zoom === 0.75 && (await r.journal("dialogue")).length === asking, "« Changer de Pécule… » ouvre l'écran du lieu sans rien quitter : le serveur reste retenu", JSON.stringify({ courant: online.courant, garde: kept().lieu }));
+  const linked = await drawn();
+  check(linked.ligne === "actuel" && linked.ici === "repos" && linked.serveur === `127.0.0.1:${PORT}` && linked.legende.includes(`l'appli est la fenêtre de 127.0.0.1:${PORT}`), "en ligne, le schéma montre l'appli reliée à ce serveur, nommé", JSON.stringify(linked));
+  await r.js(`(document.getElementById("carte-ici").dispatchEvent(new Event("mouseenter")), 1)`);
+  const preview = await drawn();
+  check(preview.ici === "projet" && preview.ligne === "pause" && preview.legende.includes("crée un Pécule neuf") && preview.legende.includes("ne change pas"), "désigner cet ordinateur montre ce que ce serait, et dit que le serveur ne change pas", JSON.stringify(preview));
+  await capture("changer-en-ligne");
+  await r.js(`(document.getElementById("carte-ici").dispatchEvent(new Event("mouseleave")), 1)`);
+  // « Y rester » : retour au serveur, toujours connecté.
+  await press("Y rester", async () => ((await r.state()).fenetres.find((f) => f.label === "main")?.url ?? "").startsWith(remote), "« Y rester » ne ramène pas au serveur");
+  const stayed = await until(() => r.jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 40_000, "la page ne répond pas");
+  check(stayed.user?.name === "Alex" && (await windowTitle()) === `Pécule — 127.0.0.1:${PORT}`, "« Y rester » ramène au serveur, la session est toujours là", JSON.stringify(stayed).slice(0, 120));
   await r.ask({ menu: "changer" });
   await question();
-  check(kept().lieu === undefined && kept().zoom === 0.75, "« Changer de Pécule… » repose la question, et ne garde plus de serveur");
-  const leaving = (await r.journal("dialogue")).filter((x) => x.titre === "Changer de Pécule").at(-1)?.dialogue ?? "";
-  check(leaving.includes(`L'appli quitte 127.0.0.1:${PORT}`) && leaving.includes("Gardé : tout") && leaving.includes("reste sur son serveur") && leaving.includes("Supprimé : rien."), "en ligne, la question dit que l'appli quitte ce serveur, et que rien n'y est supprimé", leaving.replace(/\n+/g, " | "));
   // Un serveur qui ne répond pas : la question revient avec la raison, au bout du délai.
   await choose("http://127.0.0.1:9");
   const down = await until(async () => (await question()).erreur, 60_000, "un serveur injoignable n'est pas dit");
-  check(down.includes("ne répond pas"), "un serveur qui ne répond pas est dit, et la question revient", down);
+  check(down.includes("ne répond pas") && (await question()).courant === null, "un serveur qui ne répond pas est dit, et la question revient — la fenêtre n'est plus reliée à rien", down);
   // « Sur cet ordinateur », après avoir été en ligne : un Pécule se crée ici, dans le même dossier.
   await press("Créer mon Pécule ici", async () => !(await r.state()).statut.choix, "« Créer mon Pécule ici » ne se touche pas");
   check(true, "« Créer mon Pécule ici » se touche");
@@ -372,13 +387,14 @@ try {
   check(noKey === 401, "le Pécule de cet ordinateur n'a pas de connexion par le navigateur");
   // Retour en ligne : le Pécule de cet ordinateur s'arrête, ses données restent.
   await r.ask({ menu: "changer" });
-  await question();
-  check((await question()).ici.bouton === "Reprendre le Pécule de cet ordinateur", "la question propose de reprendre le Pécule de cet ordinateur : rien n'a été effacé");
-  await until(() => !existsSync(path.join(data, "bureau.json")), 60_000, "le Pécule de cet ordinateur ne s'arrête pas");
-  check(existsSync(path.join(data, "reglages", "pecule.env")) && existsSync(path.join(data, "base")), "le Pécule de cet ordinateur est arrêté, ses données sont toujours là");
+  const here = await question();
+  await r.waitText("Y rester");
+  check(here.courant === "ici" && existsSync(path.join(data, "bureau.json")) && (await drawn()).ici === "actuel", "depuis le Pécule de cet ordinateur, l'écran du lieu le dit ouvert — et il tourne toujours");
   const known = (await r.journal("reconnu")).length;
   await choose(remote);
-  await until(async () => (await r.journal("reconnu")).length > known, 40_000, "le retour sur le serveur n'aboutit pas");
+  await until(async () => (await r.journal("reconnu")).length > known, 60_000, "le retour sur le serveur n'aboutit pas");
+  // Le Pécule de cet ordinateur s'est mis en pause : arrêté proprement, ses données toujours là.
+  check(!existsSync(path.join(data, "bureau.json")) && existsSync(path.join(data, "reglages", "pecule.env")) && existsSync(path.join(data, "base")) && kept().lieu === "en-ligne", "en passant en ligne, le Pécule de cet ordinateur s'arrête et garde tout");
   const back = await until(() => r.jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 40_000, "la page ne répond pas");
   check(back.user?.name === "Alex" && back.desktop !== true, "de retour en ligne, la session du serveur est toujours là", JSON.stringify(back).slice(0, 120));
   await quit();

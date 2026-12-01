@@ -45,10 +45,13 @@ Au premier lancement, l'appli demande **où vivront vos données** :
 Il n'y a **ni copie ni synchronisation** entre les deux : une appli montre soit le Pécule de l'ordinateur, soit
 celui du serveur. Le titre de la fenêtre dit toujours lequel (« Pécule — sur cet ordinateur », ou « Pécule —
 pecule.exemple.fr »). « Changer de Pécule… » — dans le menu Pécule, ou dans Réglages → Cet appareil → « Où sont
-tes données » — repose la question, après avoir dit ce qui est gardé (tout), ce qui est supprimé (rien) et ce que
-cela change : le Pécule de l'ordinateur s'arrête — il ne lit plus les banques et n'envoie plus d'alertes — et se
-retrouve tel quel quand on y revient ; celui du serveur reste sur son serveur. Pour porter vos données de l'un à
-l'autre : une sauvegarde complète, puis sa restauration.
+tes données » — ouvre l'écran du lieu : un schéma y montre l'appli, et le coffre de Pécule là où il vit — sur cet
+ordinateur, ou sur un serveur. Le lien d'aujourd'hui est à l'encre ; en désignant l'autre lieu, on voit en or ce
+que ce serait, et une phrase dit ce que devient le Pécule qu'on quitte. Rien ne s'arrête tant qu'un autre Pécule
+n'est pas choisi : « Y rester » ramène où l'on était. En passant en ligne, le Pécule de l'ordinateur se met en
+pause — il ne lit plus les banques et n'envoie plus d'alertes — et se retrouve tel quel quand on y revient ; celui
+du serveur reste sur son serveur. Pour porter vos données de l'un à l'autre : une sauvegarde complète, puis sa
+restauration.
 
 **Effacer le Pécule de l'ordinateur** se fait sur cette même question : sous « Reprendre le Pécule de cet
 ordinateur », « Effacer ce Pécule… ». Après une question qui dit ce qui part, la base, les réglages, les

@@ -3,7 +3,29 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
-## 1.74.2
+## 1.75.0
+
+Appli pour Mac : « Changer de Pécule… » se montre au lieu de s'expliquer. Aucune migration, aucun réglage nouveau.
+
+- **Un schéma à la place d'une fenêtre de question.** « Changer de Pécule… » n'ouvre plus de fenêtre du système :
+  l'appli ouvre son écran du lieu, où un schéma montre l'appli et le coffre de Pécule là où il vit — sur cet
+  ordinateur, ou sur un serveur. Des points courent sur le lien d'aujourd'hui ; quand tu désignes l'autre lieu, ils
+  courent en or vers lui, et une phrase dit ce que ce serait : « Si tu passes en ligne, l'appli devient la fenêtre
+  de ton serveur. Le Pécule de cet ordinateur se met en pause […] et t'attend ici, intact. »
+- **Rien ne bouge tant que tu n'as pas choisi.** Le Pécule ouvert le reste pendant que tu regardes : « Y rester »
+  te ramène à l'écran où tu étais. Il ne s'arrête que si tu en choisis vraiment un autre — et si le serveur donné
+  ne répond pas, l'appli s'en souvient quand même au prochain lancement.
+- **La carte des réglages s'allège** (Réglages → Cet appareil → « Où sont tes données ») : deux pictogrammes, une
+  phrase, le bouton. La question de « Effacer ce Pécule… » retrouve des phrases simples.
+- **Corrigé au passage** : un cadre vide restait sous « Créer mon Pécule ici » au premier lancement ; et, après un
+  changement de Pécule, l'appli ne relevait plus ses notifications jusqu'à sa réouverture.
+
+Pour qui modifie le code : `montrer_le_choix`, `pecule_ouvert`, `revenir_au_pecule`, `choisir_ici`,
+`choisir_en_ligne` (`bureau/src-tauri/src/main.rs`) ; le schéma est dans `demarrage/` (SVG, états `actuel`,
+`projet`, `pause`, `repos` posés par `demarrage.js`, mouvement coupé si l'appareil réduit les animations) ; ses
+légendes sont des textes de la coque (`nowHere`, `ifOnline`…). `Superviseur.voulu` remplace le témoin commun
+`quitte` pour un arrêt demandé par la coque. Essais : fenêtre 101 contrôles, en ligne 45.
+
 
 La présentation de bienvenue se ferme toujours. Aucune migration, aucun réglage nouveau.
 

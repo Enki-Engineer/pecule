@@ -588,34 +588,46 @@ try {
       if (attempt >= 4) throw there;
     }
     const place = await text();
-    check(place.includes("vivent sur cet ordinateur"), "les réglages disent où sont les données, dans « Cet appareil »");
-    // Avant le geste, l'écran dit ce qui est gardé, ce qui est supprimé et ce que cela change.
-    check(place.includes("Gardé : tout") && place.includes("Supprimé : rien.") && place.includes("ne lit plus tes banques"), "les réglages disent ce que « Changer de Pécule… » garde, supprime et change", place.replace(/\n+/g, " | ").slice(-500));
+    check(place.includes("vivent sur cet ordinateur") && (await js(`!!document.querySelector('[data-lieu="ici"]')`)), "les réglages disent où sont les données, dans « Cet appareil »");
+    check(place.includes("rien ne bouge tant que tu n'as pas choisi"), "les réglages disent que « Changer de Pécule… » montre d'abord ce que cela change", place.replace(/\n+/g, " | ").slice(-400));
     // L'ancienne adresse de la section y mène encore.
     await js(`(location.assign(${JSON.stringify(`${origin}/reglages/notifications#lieu`)}), 1)`);
     await waitPath((p) => p === "/reglages/appareil", "l'ancienne adresse de « Où sont tes données » n'y mène plus");
     await until(async () => (await text()).includes("Où sont tes données"), 20_000, "la section déplacée ne s'affiche pas");
     check(true, "l'ancienne adresse de la section mène au nouveau groupe");
     await capture("lieu");
-    // La fenêtre pose sa question : refusée, rien ne bouge.
-    await ask({ dialogues: false });
-    await press("Changer de Pécule…", async () => (await journal("dialogue")).some((x) => x.titre === "Changer de Pécule" && x.reponse === false), "la fenêtre ne pose pas sa question");
-    const switching = (await journal("dialogue")).find((x) => x.titre === "Changer de Pécule").dialogue;
-    check(switching.includes("s'arrête") && switching.includes("Gardé : tout") && switching.includes("Supprimé : rien.") && switching.includes("Pendant ce temps") && !switching.includes("effacé"), "la question de la fenêtre dit ce qui se passe, ce qui est gardé, ce qui est supprimé et ce que cela change", switching.replace(/\n+/g, " | "));
-    await sleep(500);
-    check((await mainPath()) === "/reglages/appareil" && alive(lockOf().mysql), "question refusée : on reste sur ce Pécule, qui tourne toujours");
-    // Acceptée : le Pécule s'arrête, la question du premier lancement revient — avec de quoi effacer celui d'ici.
-    await ask({ dialogues: true });
-    // Le Pécule s'arrête d'abord — base comprise —, puis la question revient.
-    await press("Changer de Pécule…", async () => (await text()).includes("Où vivront tes données ?"), "la question du lieu ne revient pas", 120_000);
-    const asked = await text();
-    check(asked.includes("Reprendre le Pécule de cet ordinateur") && asked.includes("Effacer ce Pécule…") && !existsSync(path.join(data, "bureau.json")), "la question revient, le Pécule est arrêté, et celui de l'ordinateur peut être repris ou effacé", asked.replace(/\n+/g, " | ").slice(0, 300));
+    // « Changer de Pécule… » : l'écran du lieu s'ouvre, sans fenêtre de question — et rien ne s'arrête.
+    const place_ = async () => (await state()).statut.choix ?? null;
+    const drawn = () => js(`({ ici: document.getElementById("lieu-ici").dataset.etat, ligne: document.getElementById("lieu-ligne").dataset.etat, legende: document.getElementById("legende").textContent })`);
+    const point = (id, type) => js(`(document.getElementById(${JSON.stringify("__ID__")}).dispatchEvent(new Event(${JSON.stringify("__TYPE__")})), 1)`.replace("__ID__", id).replace("__TYPE__", type));
+    const asking = (await journal("dialogue")).length;
+    await press("Changer de Pécule…", async () => (await place_())?.courant === "ici" && (await text()).includes("Y rester"), "l'écran du lieu ne s'ouvre pas");
+    const where = await text();
+    check(where.includes("Où veux-tu ouvrir Pécule ?") && where.includes("En ce moment") && where.includes("Effacer ce Pécule…") && (await journal("dialogue")).length === asking, "« Changer de Pécule… » ouvre l'écran du lieu, qui dit lequel est ouvert en ce moment — sans fenêtre de question", where.replace(/\n+/g, " | ").slice(0, 300));
+    check(alive(lockOf().mysql) && JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8")).lieu === "local", "rien ne s'arrête ni ne s'oublie tant qu'un autre Pécule n'est pas choisi");
+    const now = await drawn();
+    check(now.ici === "actuel" && now.ligne === "repos" && now.legende.includes("l'appli ouvre le Pécule de cet ordinateur"), "le schéma montre où l'appli est reliée en ce moment", JSON.stringify(now));
+    // On désigne l'autre lieu : le schéma montre ce que ce serait, et dit ce que devient le Pécule d'ici.
+    await point("carte-ligne", "mouseenter");
+    const then = await drawn();
+    check(then.ici === "pause" && then.ligne === "projet" && then.legende.includes("se met en pause") && then.legende.includes("intact"), "désigner « en ligne » montre ce que ce serait : l'appli reliée au serveur, le Pécule d'ici en pause, intact", JSON.stringify(then));
+    await capture("changer-vers-en-ligne");
+    await point("carte-ligne", "mouseleave");
+    check((await drawn()).ici === "actuel", "le schéma revient à l'état du moment");
     await capture("changer");
+    // « Y rester » : la fenêtre retourne où elle était, le Pécule n'a pas bougé.
+    await press("Y rester", async () => (await mainPath()) === "/reglages/appareil", "« Y rester » ne ramène pas à l'écran d'où l'on venait");
+    await waitApp();
+    const still = await until(() => jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 30_000, "la page ne répond pas");
+    check(still.user?.name === "Alex" && alive(lockOf().mysql), "« Y rester » ramène à l'écran d'où l'on venait : même Pécule, même session", JSON.stringify(still).slice(0, 120));
+    // De nouveau sur l'écran du lieu, pour effacer le Pécule de l'ordinateur.
+    await until(async () => (await text()).includes("Changer de Pécule…"), 20_000, "les réglages ne reviennent pas");
+    await press("Changer de Pécule…", async () => (await place_())?.courant === "ici" && (await text()).includes("Effacer ce Pécule…"), "l'écran du lieu ne se rouvre pas");
     // « Effacer ce Pécule… » : rien ne part sans la question, qui dit ce qui part.
     await ask({ dialogues: false });
     await press("Effacer ce Pécule…", async () => (await journal("dialogue")).some((x) => x.titre === "Effacer le Pécule de cet ordinateur"), "l'effacement ne pose pas sa question");
     const said = (await journal("dialogue")).find((x) => x.titre === "Effacer le Pécule de cet ordinateur");
-    check(said.dialogue.includes("Mis à la corbeille : tout") && said.dialogue.includes("sauvegardes") && said.dialogue.includes("Gardé : rien") && said.dialogue.includes("une fois vidée, il est perdu") && existsSync(path.join(data, "reglages", "pecule.env")), "la question dit ce qui part, ce qui reste et ce que cela change, et un refus ne touche à rien", said.dialogue.replace(/\n+/g, " | ").slice(0, 300));
+    check(said.dialogue.includes("part à la corbeille du Mac") && said.dialogue.includes("sauvegardes") && said.dialogue.includes("tu peux encore le reprendre") && existsSync(path.join(data, "reglages", "pecule.env")) && alive(lockOf().mysql), "la question dit ce qui part et jusqu'à quand il peut être repris, et un refus ne touche à rien", said.dialogue.slice(0, 300));
     await ask({ dialogues: true });
     await press("Effacer ce Pécule…", async () => (await text()).includes("est dans la corbeille"), "le Pécule de l'ordinateur ne part pas à la corbeille");
     const left = readdirSync(data).filter((n) => n !== ".DS_Store").sort();

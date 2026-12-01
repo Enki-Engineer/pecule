@@ -6,6 +6,8 @@
   --doux: #6f6c66;
   --carte: #ffffff;
   --trait: #e2ded5;
+  /* L'or du coffre : ce que ce serait, sur le schéma du lieu. */
+  --or: #a8691f;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -14,6 +16,7 @@
     --doux: #a39f97;
     --carte: #23211e;
     --trait: #35322d;
+    --or: #e0a45a;
   }
 }
 html,
@@ -23,7 +26,9 @@ body {
 }
 body {
   display: grid;
-  place-items: center;
+  /* « safe » : un écran plus haut que la fenêtre se lit depuis son début, au lieu d'être rogné en haut. */
+  place-items: safe center;
+  overflow: auto;
   background: var(--fond);
   color: var(--encre);
   font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -90,8 +95,9 @@ a.principal {
   background: var(--encre);
   color: var(--fond);
 }
+/* Plus fort que toute règle d'affichage : un bouton masqué ne laisse pas son cadre vide à l'écran. */
 [hidden] {
-  display: none;
+  display: none !important;
 }
 
 /* La question du premier lancement : où vivront les données. Deux cartes, côte à côte quand la fenêtre le permet. */
@@ -110,16 +116,7 @@ body.choisir main {
   margin: 0 0 1rem;
   color: var(--doux);
 }
-/* « Effacer ce Pécule… » : sous le bouton, sans cadre — ce n'est pas le geste attendu. */
-a.discret {
-  margin-top: 0.6rem;
-  padding: 0.2rem 0;
-  border: 0;
-  color: var(--doux);
-  font-weight: 400;
-  text-align: center;
-  text-decoration: underline;
-}
+
 .lieux {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
@@ -176,4 +173,163 @@ a.discret {
   border-color: var(--encre);
   background: var(--encre);
   color: var(--fond);
+}
+
+/* ---------- L'écran du lieu : le schéma, puis les deux cartes ---------- */
+body.choisir img {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+}
+body.choisir h1 {
+  margin: 0.6rem 0 0.5rem;
+  font-size: 1.5rem;
+}
+#schema {
+  margin: 0 auto 1.1rem;
+  max-width: 33rem;
+}
+#schema svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+#schema .trait,
+#schema .encre {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+#schema .trait {
+  stroke: var(--trait);
+}
+#schema .encre {
+  stroke: var(--encre);
+}
+#schema .carte {
+  fill: var(--carte);
+}
+#schema .plein {
+  fill: var(--encre);
+}
+#schema .plein.doux {
+  fill: var(--trait);
+}
+#schema .leger {
+  fill: none;
+  stroke: var(--trait);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+#schema .nom {
+  fill: var(--doux);
+  font: 500 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+/* Le lien : des points. Immobiles et pâles au repos ; ils coulent à l'encre quand l'appli est reliée là, en or
+   quand on désigne ce lieu. */
+#schema .lien {
+  fill: none;
+  stroke: var(--trait);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 9;
+  transition: stroke 0.3s;
+}
+#schema .anneau {
+  fill: none;
+  stroke: var(--trait);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+  transition: stroke 0.3s;
+}
+#schema .coffre {
+  opacity: 0.22;
+  filter: grayscale(1);
+  transition:
+    opacity 0.35s,
+    filter 0.35s;
+}
+#schema [data-etat="actuel"] .lien {
+  stroke: var(--encre);
+  animation: couler 0.9s linear infinite;
+}
+#schema [data-etat="actuel"] .anneau {
+  stroke: var(--encre);
+  stroke-dasharray: none;
+}
+#schema [data-etat="actuel"] .coffre {
+  opacity: 1;
+  filter: none;
+}
+#schema [data-etat="projet"] .lien {
+  stroke: var(--or);
+  animation: couler 0.9s linear infinite;
+}
+#schema [data-etat="projet"] .anneau {
+  stroke: var(--or);
+}
+#schema [data-etat="projet"] .coffre {
+  opacity: 1;
+  filter: none;
+}
+/* Le Pécule relié aujourd'hui, pendant qu'on en désigne un autre : il attend. */
+#schema [data-etat="pause"] .anneau {
+  stroke: var(--doux);
+  stroke-dasharray: none;
+}
+#schema [data-etat="pause"] .coffre {
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+@keyframes couler {
+  to {
+    stroke-dashoffset: -18.2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #schema [data-etat] .lien {
+    animation: none;
+  }
+}
+#legende {
+  /* Trois lignes, toujours : passer d'une légende à l'autre ne fait pas bouger les cartes. */
+  min-height: 4.35em;
+  margin: 0.7rem auto 0;
+  max-width: 31rem;
+  color: var(--encre);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+.lieux article.courant {
+  border-color: var(--encre);
+}
+.lieux h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pastille {
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: var(--encre);
+  color: var(--fond);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.lieux a.principal + form {
+  margin-top: 0.6rem;
+}
+/* « Effacer ce Pécule… » : sous le bouton, sans cadre — ce n'est pas le geste attendu. */
+.lieux a.discret {
+  margin-top: 0.7rem;
+  padding: 0.1rem 0;
+  border: 0;
+  background: none;
+  color: var(--doux);
+  font-weight: 400;
+  font-size: 0.9rem;
+  text-decoration: underline;
 }

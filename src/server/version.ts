@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cleanVersion } from "../lib/version.ts";
+import { changelogSection, cleanVersion, unwrapMarkdown } from "../lib/version.ts";
 
 /*
  * La version de Pécule en service. Le build l'inscrit dans `dist/server.mjs` (`scripts/build-server.mjs`) : le
@@ -11,6 +11,7 @@ import { cleanVersion } from "../lib/version.ts";
 
 declare const __PECULE_VERSION__: string | undefined;
 declare const __PECULE_DEPUIS__: string | undefined;
+declare const __PECULE_NOTES__: string | undefined;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -39,3 +40,16 @@ export const VERSION: string = cleanVersion(built ? __PECULE_VERSION__ : pkg.ver
  * migrations antérieures sont repliées dans le schéma de départ, une base restée en deçà doit d'abord passer par elle.
  */
 export const DEPUIS: string = cleanVersion(typeof __PECULE_DEPUIS__ === "string" ? __PECULE_DEPUIS__ : pkg.pecule?.depuis) ?? VERSION;
+
+/** Ce que la version en service dit d'elle dans le journal des versions : inscrit par le build, lu dans CHANGELOG.md en développement. */
+function readNotes(): string {
+  try {
+    const section = changelogSection(readFileSync(path.join(appRoot(), "CHANGELOG.md"), "utf8"), VERSION);
+    return section ? unwrapMarkdown(section) : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Les notes de la version en service (la section de CHANGELOG.md, en Markdown) ; vide si elle n'en a pas. */
+export const NOTES: string = typeof __PECULE_NOTES__ === "string" ? __PECULE_NOTES__ : readNotes();

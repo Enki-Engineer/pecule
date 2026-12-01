@@ -169,6 +169,8 @@ export const securite: ManualTheme = {
         },
         tk("Une fois par jour, Pécule demande à GitHub si une version plus récente est publiée ; [[Vérifier maintenant]] pose la question tout de suite. L'administrateur peut aussi en être prévenu par une notification, type [[Nouvelle version de Pécule publiée]]."),
         tk("Avant une mise à jour qui change la base, le serveur en garde lui-même une sauvegarde complète : [[Sauvegarde d'avant mise à jour]] dit où se trouve la dernière. Elle sert à revenir en arrière si la mise à jour se passe mal."),
+        tk("Après une mise à jour, [[Voir ce que cette version a apporté]], sous la version en service, rappelle ce qu'elle a changé pour le foyer."),
+        tk("Quand une version attend, un point le signale à l'administrateur sur [[Réglages]], dans le menu de l'appli, puis sur [[Mises à jour]]."),
         { note: tk("Si ta version est très ancienne, Pécule peut demander de passer d'abord par une version intermédiaire : la commande à lancer est alors indiquée à la place.") },
         { note: tk("Réservé à l'administrateur : [[Mises à jour]] n'est au menu des réglages que pour lui, et jamais en mode démo. Rien ne s'installe depuis l'appli ni par l'assistant.") },
       ],

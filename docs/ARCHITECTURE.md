@@ -552,7 +552,9 @@ membre n'a ni clé d'accès ni mot de passe et a perdu sa session, `lien` redonn
   (`app_kv`, « maj:etat »). `GET /api/updates` (administrateur, fermé en démo) la donne à Réglages → Mises à jour
   (`components/UpdateSettings.tsx`), à `doctor` et à `maj` ; l'administrateur reçoit une notification (type `maj`)
   et l'assistant lit la version par `get_settings`. Les notes de version, écrites hors de l'installation, ne sont
-  jamais données à lire à l'IA.
+  jamais données à lire à l'IA. Celles de la version en service sont inscrites dans le serveur à sa construction
+  (`__PECULE_NOTES__`, `scripts/build-server.mjs` : sa section de CHANGELOG.md) : l'écran les rappelle sans rien
+  demander à l'extérieur, sans le paragraphe écrit pour qui modifie le code (`householdChanges`).
 - **Installation d'une version** : sur le serveur, par la commande de l'installation, que l'appli affiche. Docker :
   `docker compose pull && docker compose up -d`. Sinon `scripts/maj.mjs` — sauvegarde complète téléchargée, puis
   l'archive de la version (empreinte contrôlée, ancienne version gardée dans `.avant-maj`) ou `git pull` et build,

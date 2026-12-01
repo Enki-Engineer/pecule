@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, BadgeEuro, Bitcoin, BookOpen, Building2, CalendarClock, Compass, Landmark, Sunset, TrendingUp, CreditCard, FileText, FolderOpen, House, ListOrdered, PieChart, PiggyBank, Receipt, Route, Search, Settings, Sparkles, Wallet } from "lucide-react";
-import { api, useDemo } from "../api.ts";
+import { api, useDemo, useMe } from "../api.ts";
 import { cn } from "../cn.ts";
 import { dateFr, money, moneyIn } from "../format.ts";
 import { txTitle } from "../../lib/labels.ts";
@@ -65,10 +65,62 @@ const PAGES: { label: string; to: string; icon: typeof Search; words: string }[]
   { label: t("Mode démo"), to: "/reglages/demo", icon: Settings, words: t("demo demonstration montrer presenter donnees fictives discretion") },
 ];
 
+/**
+ * Chaque réglage par son nom, tel que son écran l'écrit : la recherche y mène tout droit — la section, ou le bloc
+ * déplié. Ils ne se montrent qu'à la demande (au moins deux lettres), pour ne pas noyer la liste des écrans.
+ * `admin` : un écran que seul l'administrateur a au menu.
+ */
+const SETTINGS: { label: string; to: string; admin?: boolean }[] = [
+  { label: t("Clés d'accès et mot de passe"), to: "/reglages/acces#cles" },
+  { label: t("Langue"), to: "/reglages/apparence#langue" },
+  { label: t("Style"), to: "/reglages/apparence#apparence" },
+  { label: t("Clair ou sombre"), to: "/reglages/apparence#apparence" },
+  { label: t("Couleur"), to: "/reglages/apparence#apparence" },
+  { label: t("Densité"), to: "/reglages/apparence#apparence" },
+  { label: t("Thèmes de l'année"), to: "/reglages/apparence#themes" },
+  { label: t("Logo et icône"), to: "/reglages/apparence#logo" },
+  { label: t("Anniversaires"), to: "/reglages/apparence#anniversaires" },
+  { label: t("Équivalences amusantes"), to: "/reglages/apparence#equivalences" },
+  { label: t("Solde bas"), to: "/reglages/notifications#solde" },
+  { label: t("Notifications de cet appareil"), to: "/reglages/notifications#notifications" },
+  { label: t("Mode vocal"), to: "/reglages/assistant#voix" },
+  { label: t("Ouverture instantanée"), to: "/reglages/appareil#hors-ligne" },
+  { label: t("Membres du foyer"), to: "/reglages/membres#membres" },
+  { label: t("Personnes sans connexion"), to: "/reglages/membres#personnes" },
+  { label: t("Partage avec le foyer"), to: "/reglages/membres#partage" },
+  { label: t("Pays et devise"), to: "/reglages/foyer#pays" },
+  { label: t("Fuseau horaire"), to: "/reglages/foyer#pays" },
+  { label: t("Achats par carte"), to: "/reglages/foyer#pays" },
+  { label: t("Écrans affichés"), to: "/reglages/foyer#ecrans" },
+  { label: t("Comptes professionnels"), to: "/reglages/foyer#banques" },
+  { label: t("Mes enseignes"), to: "/reglages/classement#enseignes" },
+  { label: t("Libellés de la banque"), to: "/reglages/classement#libelles" },
+  { label: "Enable Banking", to: "/reglages/connexions?c=banque" },
+  { label: t("Fichiers de la banque"), to: "/reglages/connexions?c=fichiers" },
+  { label: t("Comptes tenus à la main"), to: "/reglages/connexions?c=manuel" },
+  { label: "CoinStats", to: "/reglages/connexions?c=coinstats" },
+  { label: "CoinGecko", to: "/reglages/connexions?c=coingecko" },
+  { label: t("Fournisseur d'IA"), to: "/reglages/ia?c=ia" },
+  { label: t("Voix"), to: "/reglages/ia?c=voix" },
+  { label: t("Applications connectées"), to: "/reglages/acces-exterieurs?c=applications" },
+  { label: t("Raccourci « Envoyer à Pécule »"), to: "/reglages/acces-exterieurs?c=raccourci" },
+  { label: t("Échéancier dans Calendrier"), to: "/reglages/acces-exterieurs?c=calendrier" },
+  { label: t("Jetons d'administration"), to: "/reglages/acces-exterieurs?c=jetons", admin: true },
+  { label: t("Version en service"), to: "/reglages/mises-a-jour#version", admin: true },
+  { label: t("Sauvegarde complète"), to: "/reglages/sauvegardes#sauvegarde", admin: true },
+  { label: t("Sauvegardes automatiques"), to: "/reglages/sauvegardes#sauvegardes-automatiques", admin: true },
+  { label: t("Copie hors du serveur"), to: "/reglages/sauvegardes#sauvegardes-dehors", admin: true },
+  { label: t("Alertes"), to: "/reglages/suivi#alertes" },
+  { label: t("Synchronisations bancaires"), to: "/reglages/suivi#synchro" },
+  { label: t("Journal des modifications"), to: "/reglages/suivi#journal" },
+];
+
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export function CommandPalette() {
   const demo = useDemo();
+  // Les écrans que seul l'administrateur a au menu des réglages ne se proposent qu'à lui, hors démo.
+  const admin = useMe().data?.user?.admin === true && !demo;
   const enabled = useEnabled(PAGES);
   // La présentation de bienvenue règle de vraies choses : elle n'existe pas en démo.
   const pages = useMemo(() => (demo ? enabled.filter((p) => p.to !== "/bienvenue") : enabled), [enabled, demo]);
@@ -142,6 +194,10 @@ export function CommandPalette() {
           }
         : go(p.to),
     }));
+    // Un réglage par son nom : sa section ou son bloc, sur son écran.
+    if (q.length >= 2)
+      for (const x of SETTINGS)
+        if ((!x.admin || admin) && norm(x.label).includes(q)) out.push({ key: `r:${x.to}:${x.label}`, group: t("Réglages"), icon: Settings, label: x.label, run: go(x.to) });
     const r = debounced.length >= 2 ? search.data : undefined;
     if (r) {
       for (const tx of r.transactions)
@@ -199,7 +255,7 @@ export function CommandPalette() {
         },
       });
     return out;
-  }, [text, debounced, search.data, navigate, pages, manual]);
+  }, [text, debounced, search.data, navigate, pages, manual, admin]);
 
   useEffect(() => {
     setActive(0);

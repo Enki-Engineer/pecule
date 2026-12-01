@@ -21,7 +21,7 @@ export const personnaliser: ManualTheme = {
           ],
         },
         tk("[[Mode démo]] et [[Se déconnecter]] ne sont pas des réglages : ils sont au pied du menu."),
-        { tip: tk("La recherche (⌘K sur ordinateur, la loupe sur téléphone) mène à chaque écran de réglages par ses mots : « mot de passe », « devise », « sauvegarde ».") },
+        { tip: tk("La recherche (⌘K sur ordinateur, la loupe sur téléphone) mène à chaque écran de réglages par ses mots, et à chaque réglage par son nom : « fuseau horaire », « densité », « sauvegardes automatiques ».") },
         { note: tk("Une ancienne adresse — un lien gardé, une notification déjà reçue — mène toujours au bon écran.") },
       ],
       links: [{ to: "/reglages", label: ["Réglages"] }],

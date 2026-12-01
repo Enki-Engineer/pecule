@@ -244,7 +244,7 @@ export const operations: ManualTheme = {
             tk("Un remboursement classé dans une catégorie de dépense vient en déduction de cette dépense."),
           ],
         },
-        tk("Toutes les catégories du foyer se lisent dans [[Réglages]] → [[Classement]], poste par poste."),
+        tk("Toutes les catégories du foyer se lisent dans [[Réglages]] → [[Classement]] : [[Voir les catégories de chaque poste]] les déplie, poste par poste."),
         tk("Quand une mise à jour de Pécule ajoute des catégories courantes — carburant, tabac, crédit auto… — ou rend un nom plus clair, ton référentiel les reçoit de lui-même, au démarrage qui suit : tu n'as rien à faire."),
         {
           list: [

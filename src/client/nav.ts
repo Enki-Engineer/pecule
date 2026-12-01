@@ -22,6 +22,8 @@ import { t, tn } from "../lib/i18n.ts";
 /* Plan de l'appli : menu latéral (ordinateur) et menu « Tout Pécule » (iPhone). */
 
 export type Counts = { uncategorized: number; invoicesToMatch: number; tasksOverdue: number; alerts: number; lowBalance: number };
+/** Ce que rend `/nav-counts` : les compteurs, et — pour l'administrateur seulement — une version plus récente publiée. */
+export type NavCounts = Counts & { update?: boolean };
 /** Où mène un clic sur un compteur du menu : l'écran déjà filtré sur ce qu'il compte, et le libellé du lien. */
 export const COUNT_LINKS: Record<keyof Counts, { to: string; label: (n: number) => string }> = {
   uncategorized: { to: "/operations?a_classer=1", label: (n) => tn("Voir l'opération à classer", "Voir les {n} opérations à classer", n) },

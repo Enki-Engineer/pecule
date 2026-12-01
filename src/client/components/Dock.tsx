@@ -4,7 +4,7 @@ import { BookOpen, Compass, Settings } from "lucide-react";
 import { api } from "../api.ts";
 import { cn } from "../cn.ts";
 import { useNav } from "../modules.ts";
-import { isOn, type Counts, type NavItem } from "../nav.ts";
+import { isOn, type NavCounts, type NavItem } from "../nav.ts";
 import { startTour } from "../tour.ts";
 import { t } from "../../lib/i18n.ts";
 
@@ -22,7 +22,7 @@ const itemClass = "dock-it group relative flex shrink-0 flex-col items-center ga
 export function Dock() {
   const nav = useNav();
   const { pathname } = useLocation();
-  const counts = useQuery({ queryKey: ["nav-counts"], queryFn: () => api<Counts>("/nav-counts"), refetchInterval: 120_000, staleTime: 60_000 });
+  const counts = useQuery({ queryKey: ["nav-counts"], queryFn: () => api<NavCounts>("/nav-counts"), refetchInterval: 120_000, staleTime: 60_000 });
   const count = (it: NavItem) => (it.count ? (counts.data?.[it.count] ?? 0) : 0);
   const dot = (n: number) => (n > 0 ? <span className="absolute right-1.5 top-1 size-2 rounded-full bg-accent" aria-hidden /> : null);
   const entry = (it: NavItem) => (
@@ -86,7 +86,7 @@ export function Dock() {
                   <Settings size={17} />
                 </span>
                 <span className="dock-label">{t("Réglages")}</span>
-                {dot(counts.data?.alerts ?? 0)}
+                {dot((counts.data?.alerts ?? 0) + (counts.data?.update ? 1 : 0))}
               </>
             )}
           </NavLink>

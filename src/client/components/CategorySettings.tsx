@@ -4,6 +4,7 @@ import { api, useCategories } from "../api.ts";
 import { askAssistant } from "../assistantBus.ts";
 import { dateFr } from "../format.ts";
 import { Card } from "./ui.tsx";
+import { Disclosure } from "./SettingsSection.tsx";
 import { groupByPoste } from "../../lib/category-groups.ts";
 import { t, td, tn } from "../../lib/i18n.ts";
 
@@ -38,13 +39,20 @@ export function CategorySettings() {
 
   return (
     <div className="space-y-2">
-      <Card className="max-h-[24rem] divide-y divide-line overflow-y-auto">
-        {groups.map((g) => (
-          <div key={g.poste} className="px-4 py-2.5 text-sm">
-            <p className="font-medium">{td(g.poste)}</p>
-            <p className="text-muted">{g.list.map((c) => td(c.name)).join(" · ")}</p>
-          </div>
-        ))}
+      <Card className="px-4 py-3">
+        <p className="text-sm">{tn("{n} poste : {noms}", "{n} postes : {noms}", groups.length, { n: groups.length, noms: groups.map((g) => td(g.poste)).join(", ") })}</p>
+        <div className="mt-2">
+          <Disclosure show={t("Voir les catégories de chaque poste")} hide={t("Masquer les catégories")}>
+            <div className="divide-y divide-line">
+              {groups.map((g) => (
+                <div key={g.poste} className="py-2.5 text-sm">
+                  <p className="font-medium">{td(g.poste)}</p>
+                  <p className="text-muted">{g.list.map((c) => td(c.name)).join(" · ")}</p>
+                </div>
+              ))}
+            </div>
+          </Disclosure>
+        </div>
       </Card>
       {update && (added.length > 0 || renamed.length > 0) && (
         <Card className="p-4 text-sm">

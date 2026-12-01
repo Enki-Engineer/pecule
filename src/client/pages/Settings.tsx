@@ -2,16 +2,16 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { startRegistration } from "@simplewebauthn/browser";
-import { Activity, AppWindowMac, BrainCircuit, ArrowLeftRight, Bell, ChevronLeft, ChevronRight, CircleArrowUp, Coins, Copy, HardDriveDownload, House, KeyRound, Landmark, Laptop, MonitorSmartphone, Blocks, LogOut, Palette, Presentation, ScanFace, Search, Server, Smartphone, Sparkles, Tags, Trash2, Users as UsersIcon } from "lucide-react";
+import { Activity, AppWindowMac, BrainCircuit, ArrowLeftRight, Bell, ChevronLeft, ChevronRight, CircleArrowUp, Coins, Copy, HardDriveDownload, House, KeyRound, Landmark, Laptop, MonitorSmartphone, Blocks, LogOut, Palette, Presentation, ScanFace, Server, Smartphone, Sparkles, Tags, Trash2, Users as UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import clsx from "clsx";
-import { api, useCategories, useMe } from "../api.ts";
+import { api, useAccounts, useCategories, useMe } from "../api.ts";
 import { enterDemo, leaveDemo } from "../demo.ts";
 import { deviceName, pageBlock, useAccess, withPasskey } from "../access.ts";
 import { AccessPolicy, PasswordSettings } from "../components/PasswordSettings.tsx";
 import { Card, PageHeader, Segmented } from "../components/ui.tsx";
 import { AccentChoice, DensityChoice, SeasonChoice, StyleChoice, ThemeChoice } from "../components/LookChoice.tsx";
-import { useAppearance } from "../theme.ts";
+import { useAppearance, useTheme } from "../theme.ts";
 import { shellAction, useDesktop, useShell, useZoom } from "../desktop.ts";
 import { ZOOM_LEVELS } from "../../lib/desktop.ts";
 import { SHELL_TEXTS } from "../../lib/desktop-texts.ts";
@@ -21,6 +21,7 @@ import { BalanceAlertSettings } from "../components/BalanceAlertSettings.tsx";
 import { BankLabelsImport } from "../components/BankLabelsImport.tsx";
 import { BrandSettings } from "../components/BrandSettings.tsx";
 import { CategorySettings } from "../components/CategorySettings.tsx";
+import { RulesSettings } from "../components/RulesSettings.tsx";
 import { AddMember } from "../components/AddMember.tsx";
 import { LogoSettings } from "../components/LogoSettings.tsx";
 import { FunSettings } from "../components/FunSettings.tsx";
@@ -32,16 +33,19 @@ import { AutoBackupSettings, BackupSettings } from "../components/BackupSettings
 import { OffsiteBackupSettings } from "../components/BackupOffsite.tsx";
 import { UpdateSettings } from "../components/UpdateSettings.tsx";
 import { ServerCommand } from "../components/ServerCommand.tsx";
-import { HouseholdSettings, PeopleSettings } from "../components/HouseholdSettings.tsx";
-import { CONNECTION_BLOCKS, ConnectionsSettings, type ConnectionPart } from "../components/ConnectionsSettings.tsx";
+import { HouseholdSettings, PeopleSettings, countryName } from "../components/HouseholdSettings.tsx";
+import { currencyName } from "../components/CurrencySelect.tsx";
+import { appLang } from "../i18n.ts";
+import { AI_PROVIDER_INFO, type AiProvider } from "../../lib/ai-providers.ts";
+import { CONNECTION_BLOCKS, ConnectionsSettings, type ConnectionPart, type Connections } from "../components/ConnectionsSettings.tsx";
 import { AiCostScreen, AiCostSummary } from "../components/AiCost.tsx";
 import { Disclosure, Section, SettingRow, Switch } from "../components/SettingsSection.tsx";
 import { region } from "../region.ts";
-import { SEASONS, SOUTHERN, seasonAt, upcomingSeasons, type Season } from "../../lib/seasons.ts";
+import { ACCENTS, SEASONS, SOUTHERN, seasonAt, upcomingSeasons, type Season } from "../../lib/seasons.ts";
 import { dateFr, timeAgo } from "../format.ts";
 import { useMedia } from "../useMedia.ts";
 import { useCrumb } from "../shell.ts";
-import { locale, t, td, tk, tn } from "../../lib/i18n.ts";
+import { LANGS, locale, t, tk, tn } from "../../lib/i18n.ts";
 import { MCP_CLIENTS } from "../../lib/mcp-clients.ts";
 import { ask, ICON_BUTTON } from "../components/Ask.tsx";
 
@@ -61,9 +65,20 @@ export function Settings() {
   const access = useAccess();
   const runs = useQuery({ queryKey: ["runs"], queryFn: () => api<{ runs: Run[] }>("/sync/runs") });
   const categories = useCategories();
-  const rules = useQuery({ queryKey: ["rules"], queryFn: () => api<{ rules: { id: number; pattern: string; category_name: string }[] }>("/rules") });
+  // Le menu du téléphone dit l'état de chaque écran plutôt que son inventaire : ce qu'il lui faut n'est demandé que
+  // lorsqu'il est à l'écran (les réponses sont celles que les écrans eux-mêmes gardent).
+  const listing = !desktop && !current;
+  const manager = me.data?.user?.admin === true && me.data?.user?.demo !== true;
+  const [theme] = useTheme();
+  const look = useAppearance();
+  const accounts = useAccounts();
+  const household = useQuery({ queryKey: ["household"], queryFn: () => api<{ country: string; currency: string }>("/household"), enabled: listing, staleTime: 60_000 });
+  const connections = useQuery({ queryKey: ["connections"], queryFn: () => api<Connections>("/connections"), enabled: listing });
+  const ruleCount = useQuery({ queryKey: ["rules"], queryFn: () => api<{ rules: unknown[] }>("/rules"), enabled: listing });
+  const memories = useQuery({ queryKey: ["assistant-memories"], queryFn: () => api<{ memories: unknown[] }>("/assistant/memories"), enabled: listing });
+  const release = useQuery({ queryKey: ["updates"], queryFn: () => api<{ version: string; state: { kind: string } }>("/updates"), enabled: listing && manager, staleTime: 60_000 });
+  const backups = useQuery({ queryKey: ["backup-info"], queryFn: () => api<{ last: { at: number } | null; state: { ok: { at: string } | null } }>("/backup/info"), enabled: listing && manager });
   const [links, setLinks] = useState<Record<number, string>>({});
-  const [ruleFilter, setRuleFilter] = useState("");
   // Lien vers une section précise (« /reglages/notifications#solde », depuis le manuel, l'assistant ou une fiche) : on
   // y défile. Ce qui est au-dessus arrive par morceaux, et un défilement en cours s'arrête quand la page bouge : on y
   // revient tant que la section n'est pas à sa place, jusqu'au premier geste de la personne.
@@ -175,6 +190,28 @@ export function Settings() {
   const shown = (g: { id: GroupId }) => (g.id !== "mises-a-jour" && g.id !== "sauvegardes") || updates;
   const mine = users.data?.users.find((u) => u.id === me.data?.user?.id);
   const slots = { apps: <ConnectedAppsSection />, shortcut: <ShortcutSection />, calendar: <CalendarSection /> };
+  /** Ce que chaque écran dit de lui dans le menu du téléphone ; sans réponse encore, son inventaire reste. */
+  const states: Partial<Record<GroupId, string>> = {};
+  if (listing) {
+    const c = connections.data;
+    const keys = mine?.passkeys.length ?? access.data?.passkeys ?? 0;
+    if (access.data) states.acces = keys ? [tn("{n} clé d'accès", "{n} clés d'accès", keys, { n: keys }), access.data.hasPassword ? t("mot de passe") : null].filter(Boolean).join(" · ") : access.data.hasPassword ? t("Mot de passe choisi") : t("Accès non protégé");
+    states.apparence = [LANGS.find((l) => l.id === appLang())?.label, { auto: t("Auto"), clair: t("Clair"), sombre: t("Sombre") }[theme], ACCENTS.find((a) => a.id === look.accent)?.label].filter(Boolean).join(" · ");
+    if (memories.data) states.assistant = memories.data.memories.length ? tn("{n} fait retenu", "{n} faits retenus", memories.data.memories.length, { n: memories.data.memories.length }) : undefined;
+    states.appareil = offlineCacheEnabled() ? t("Ouverture instantanée : active") : t("Ouverture instantanée : coupée");
+    if (users.data) states.membres = users.data.users.map((u) => u.name).join(", ");
+    if (household.data) states.foyer = `${countryName(household.data.country)} · ${currencyName(household.data.currency)}`;
+    if (categories.data && ruleCount.data) states.classement = `${tn("{n} catégorie", "{n} catégories", categories.data.categories.length, { n: categories.data.categories.length })} · ${tn("{n} règle", "{n} règles", ruleCount.data.rules.length, { n: ruleCount.data.rules.length })}`;
+    if (accounts.data) states.connexions = [tn("{n} compte", "{n} comptes", accounts.data.accounts.length, { n: accounts.data.accounts.length }), c?.banks.lastSync?.status === "error" ? t("dernière lecture en erreur") : null].filter(Boolean).join(" · ");
+    if (c) states.ia = c.ai.enabled ? [c.ai.provider ? (AI_PROVIDER_INFO[c.ai.provider as AiProvider]?.label ?? c.ai.provider) : null, c.ai.model].filter(Boolean).join(" · ") : t("Non branché");
+    if (c) states["acces-exterieurs"] = [c.apps ? tn("{n} application", "{n} applications", c.apps, { n: c.apps }) : null, c.shortcuts ? tn("{n} jeton", "{n} jetons", c.shortcuts, { n: c.shortcuts }) : null, c.calendar ? t("Calendrier abonné") : null].filter(Boolean).join(" · ") || t("Aucun accès donné");
+    if (release.data) states["mises-a-jour"] = release.data.state.kind === "a-jour" ? `Pécule ${release.data.version} · ${t("à jour")}` : `Pécule ${release.data.version}`;
+    if (backups.data) {
+      const last = Math.max(backups.data.last?.at ?? 0, backups.data.state.ok ? Date.parse(backups.data.state.ok.at) : 0);
+      states.sauvegardes = last ? t("Dernière : {quand}", { quand: timeAgo(new Date(last).toISOString()) }) : t("Aucune sauvegarde pour l'instant");
+    }
+    if (counts.data) states.suivi = counts.data.alerts ? tn("{n} alerte technique", "{n} alertes techniques", counts.data.alerts, { n: counts.data.alerts }) : t("Aucune alerte en cours.");
+  }
   /** Une clé d'accès : son appareil, sa date, et le bouton qui la retire pour qui en a le droit. */
   const keyRow = (k: Users["users"][number]["passkeys"][number], removable: boolean) => (
     <div key={k.id_hash} className="mt-1.5 flex items-center justify-between text-sm text-muted">
@@ -319,49 +356,22 @@ export function Settings() {
     ) : (
       <Card className="p-4 text-sm text-muted">{t("C'est l'administrateur du foyer qui prend les sauvegardes de Pécule : lui seul les voit, parce qu'elles contiennent les données de tous les membres.")}</Card>
     ),
-    classement: <>
+    classement: (
+      <>
+        <Section id="categories" title={t("Catégories ({n})", { n: categories.data?.categories.length ?? 0 })} scope="foyer">
+          <CategorySettings />
+        </Section>
+        <RulesSettings />
+        <Section id="enseignes" title={t("Mes enseignes")} scope="foyer">
+          <BrandSettings />
+        </Section>
         {!demo && (
           <Section id="libelles" title={t("Libellés de la banque")} scope="foyer">
             <BankLabelsImport />
           </Section>
         )}
-        <Section id="enseignes" title={t("Mes enseignes")} scope="foyer">
-          <BrandSettings />
-        </Section>
-        <Section id="categories" title={t("Catégories ({n})", { n: categories.data?.categories.length ?? 0 })} scope="foyer">
-          <CategorySettings />
-        </Section>
-        <Section id="regles" title={t("Règles de classement ({n})", { n: rules.data?.rules.length ?? 0 })} scope="foyer">
-          <label className="card mb-2 flex items-center gap-2 px-4 py-2.5">
-            <Search size={16} className="text-muted" />
-            <input
-              value={ruleFilter}
-              onChange={(e) => setRuleFilter(e.target.value)}
-              placeholder={t("Chercher un libellé ou une catégorie…")}
-              className="w-full bg-transparent text-[16px] outline-none placeholder:text-muted"
-            />
-          </label>
-          <Card className="max-h-[28rem] divide-y divide-line overflow-y-auto">
-            {rules.data?.rules
-              .filter((r) => !ruleFilter.trim() || `${r.pattern} ${r.category_name} ${td(r.category_name)}`.toLowerCase().includes(ruleFilter.trim().toLowerCase()))
-              .map((r) => (
-              <div key={r.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-                <span className="truncate">{t("« {texte} »", { texte: r.pattern })}</span>
-                <span className="flex shrink-0 items-center gap-2 text-muted">
-                  {td(r.category_name)}
-                  <button
-                    type="button"
-                    aria-label={t("Supprimer la règle")}
-                    onClick={() => api(`/rules/${r.id}`, { method: "DELETE" }).then(() => qc.invalidateQueries({ queryKey: ["rules"] }))}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </span>
-              </div>
-            ))}
-          </Card>
-        </Section>
-    </>,
+      </>
+    ),
     apparence: (
       <>
         <LanguageSettings />
@@ -472,7 +482,7 @@ export function Settings() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[16px]">{g.label}</span>
-                    <span className="block truncate text-[12px] text-muted">{g.hint}</span>
+                    <span className="block truncate text-[12px] text-muted">{states[g.id] ?? g.hint}</span>
                   </span>
                   {g.id === "mises-a-jour" && counts.data?.update && <span className="rounded-full bg-accent/10 px-2 text-[12px] font-semibold text-accent">{t("Disponible")}</span>}
                   {g.id === "suivi" && !!counts.data?.alerts && <span className="rounded-full bg-neg/10 px-2 text-[12px] font-semibold text-neg">{counts.data.alerts}</span>}
@@ -584,7 +594,7 @@ const GROUPS: { id: GroupId; label: string; hint: string; icon: typeof Bell; ton
   // Le foyer : ce qui vaut pour tout le monde ; l'administrateur règle.
   { id: "membres", label: t("Membres"), hint: t("Qui fait partie du foyer, ce que je lui partage"), icon: UsersIcon, tone: "bg-[#0f766e]" },
   { id: "foyer", label: t("Foyer"), hint: t("Pays et devise, écrans affichés, comptes professionnels"), icon: House, tone: "bg-[#7a5c1f]" },
-  { id: "classement", label: t("Classement"), hint: t("Libellés de la banque, mes enseignes, catégories, règles de classement"), icon: Tags, tone: "bg-[#1f7a5c]" },
+  { id: "classement", label: t("Classement"), hint: t("Catégories, règles de classement, mes enseignes, libellés de la banque"), icon: Tags, tone: "bg-[#1f7a5c]" },
   // Connexions : ce qui relie Pécule au reste.
   { id: "connexions", label: t("Comptes et banques"), hint: t("Tes comptes et ce qui les alimente, crypto"), icon: Landmark, tone: "bg-[#1863c2]" },
   { id: "ia", label: t("Intelligence artificielle"), hint: t("Fournisseur, service vocal, dépense"), icon: BrainCircuit, tone: "bg-[#6b4fa3]" },

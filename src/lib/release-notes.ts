@@ -67,3 +67,16 @@ export function releaseChanges(notes: string): string {
   }
   return out.trim();
 }
+
+/** Le paragraphe qui clôt les notes d'une version, pour qui modifie le code : il n'apprend rien au foyer. */
+const FOR_CODE = /^Pour qui modifie le code\b/;
+
+/**
+ * Ce qu'une version a changé pour le foyer : ses notes sans le paragraphe final « Pour qui modifie le code ». C'est ce
+ * que l'appli rappelle à l'administrateur de la version en service (Réglages → Mises à jour).
+ */
+export function householdChanges(notes: string): string {
+  const lines = notes.split(/\r?\n/);
+  const at = lines.findIndex((l) => FOR_CODE.test(l.trim()));
+  return (at < 0 ? lines : lines.slice(0, at)).join("\n").trim();
+}

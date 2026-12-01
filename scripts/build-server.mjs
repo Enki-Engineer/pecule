@@ -5,16 +5,21 @@ import path from "node:path";
 import { cpSync, existsSync, readFileSync } from "node:fs";
 import { build } from "vite";
 import { fileURLToPath, URL } from "node:url";
+import { changelogSection, unwrapMarkdown } from "../src/lib/version.ts";
 
 // Les dépendances node_modules et les builtins node:* restent résolus au runtime.
 const isExternal = (id) => !id.startsWith(".") && !id.startsWith("@/") && !path.isAbsolute(id);
 
 // La version en service est inscrite dans le serveur : il la connaît sans `package.json` à côté de lui (src/server/version.ts).
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+// Avec ce qu'elle a changé (sa section du journal des versions) : l'appli le rappelle à l'administrateur sans rien
+// demander à l'extérieur, et sans CHANGELOG.md à côté du serveur.
+const changelog = new URL("../CHANGELOG.md", import.meta.url);
+const notes = existsSync(changelog) ? changelogSection(readFileSync(changelog, "utf8"), pkg.version) : null;
 
 const result = await build({
   configFile: false,
-  define: { __PECULE_VERSION__: JSON.stringify(pkg.version), __PECULE_DEPUIS__: JSON.stringify(pkg.pecule?.depuis ?? pkg.version) },
+  define: { __PECULE_VERSION__: JSON.stringify(pkg.version), __PECULE_DEPUIS__: JSON.stringify(pkg.pecule?.depuis ?? pkg.version), __PECULE_NOTES__: JSON.stringify(notes ? unwrapMarkdown(notes) : "") },
   publicDir: false, // public/ est déjà copié dans dist/client par le build du front
   resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } },
   build: {

@@ -7,7 +7,7 @@ import { shellAction, useShell } from "../desktop.ts";
 import { Card } from "./ui.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { ServerCommand } from "./ServerCommand.tsx";
-import { Section } from "./SettingsSection.tsx";
+import { Disclosure, Section } from "./SettingsSection.tsx";
 import { cn } from "../cn.ts";
 import { timeAgo } from "../format.ts";
 import { locale, t } from "../../lib/i18n.ts";
@@ -15,6 +15,8 @@ import type { UpdateState } from "../../lib/version.ts";
 
 type Status = {
   version: string;
+  /** Ce que la version en service a changé (Markdown). Facultatif : un serveur d'avant ne le dit pas. */
+  notes?: string;
   enabled: boolean;
   repo: string;
   checkedAt: string | null;
@@ -96,6 +98,16 @@ export function UpdateSettings() {
               )}
             </div>
           </div>
+          {/* Ce que la version en service a apporté : on ne le lisait qu'avant de l'installer. */}
+          {d.notes && (
+            <div className="mt-3 border-t border-line pt-3">
+              <Disclosure show={t("Voir ce que cette version a apporté")} hide={t("Masquer ce que cette version a apporté")}>
+                <div className="rounded-xl border border-line px-3 py-2 text-sm">
+                  <Markdown text={d.notes} />
+                </div>
+              </Disclosure>
+            </div>
+          )}
         </Card>
       </Section>
 

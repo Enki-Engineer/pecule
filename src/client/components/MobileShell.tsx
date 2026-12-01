@@ -7,7 +7,7 @@ import { BookOpen, ChevronLeft, ChevronRight, Compass, Eye, EyeOff, LayoutGrid, 
 import { toggleDiscreet, useDiscreet } from "../discret.ts";
 import { toast } from "sonner";
 import { api, useMe, useSync } from "../api.ts";
-import type { Counts } from "../nav.ts";
+import type { NavCounts } from "../nav.ts";
 import { useNav } from "../modules.ts";
 import { openPalette } from "./CommandPalette.tsx";
 import { Sheet } from "./ui.tsx";
@@ -238,7 +238,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const nav = useNav();
   const { pathname } = useLocation();
   const [scope, setScope] = useScope();
-  const counts = useQuery({ queryKey: ["nav-counts"], queryFn: () => api<Counts>("/nav-counts"), staleTime: 60_000, enabled: open });
+  const counts = useQuery({ queryKey: ["nav-counts"], queryFn: () => api<NavCounts>("/nav-counts"), staleTime: 60_000, enabled: open });
   const discreet = useDiscreet();
   if (!open) return null;
   const go = () => onClose();
@@ -263,13 +263,15 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
     </div>
   );
   // Une entrée d'une famille porte sa teinte (`fam`, comme dans le menu de l'ordinateur) ; les autres, la couleur de l'appli.
-  const row = (to: string, label: string, Icon: typeof Settings, n?: number, danger?: boolean, fam = false) => (
+  // `note` : un mot au bout de la ligne quand rien n'y est compté (une version qui attend l'administrateur).
+  const row = (to: string, label: string, Icon: typeof Settings, n?: number, danger?: boolean, fam = false, note?: string) => (
     <Link key={to} to={to} onClick={go} className={cn("press flex h-12 items-center gap-3 px-4", pathname === to && (fam ? "font-semibold" : "text-accent"))}>
       <span className={fam ? "fam-ico fam-ico-lg" : "grid size-8 place-items-center rounded-lg bg-accent-soft text-accent"} data-on={fam ? pathname === to : undefined}>
         <Icon size={17} />
       </span>
       <span className="flex-1 text-[16px]">{label}</span>
       {!!n && <span className={cn("rounded-full px-2 text-[12px] font-semibold tabular-nums", danger ? "bg-neg/10 text-neg" : "bg-accent-soft text-accent")}>{n}</span>}
+      {!n && note && <span className="rounded-full bg-accent-soft px-2 text-[12px] font-semibold text-accent">{note}</span>}
       <ChevronRight size={17} className="text-muted" />
     </Link>
   );
@@ -309,7 +311,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
             <ChevronRight size={17} className="text-muted" />
           </button>
           {row("/manuel", t("Manuel"), BookOpen)}
-          {row("/reglages", t("Réglages"), Settings, counts.data?.alerts, true)}
+          {row("/reglages", t("Réglages"), Settings, counts.data?.alerts, true, false, counts.data?.update ? t("Mise à jour") : undefined)}
         </div>
         {me.data?.user && <p className="text-center text-[12px] text-muted">Connecté : {me.data.user.name}</p>}
       </div>

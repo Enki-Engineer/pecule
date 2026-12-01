@@ -21,7 +21,7 @@ import { DrillDrawer } from "./DrillDrawer.tsx";
 import { InvoiceViewer } from "./InvoiceViewer.tsx";
 import { Shortcuts } from "./Shortcuts.tsx";
 import { useCurrentCrumb, useRail, useScope } from "../shell.ts";
-import { COUNT_LINKS, type Counts } from "../nav.ts";
+import { COUNT_LINKS, type Counts, type NavCounts } from "../nav.ts";
 import { useModulesOff, useNav } from "../modules.ts";
 import { pathEnabled } from "../../lib/modules.ts";
 import { scopeKind } from "../../lib/scope.ts";
@@ -344,7 +344,7 @@ function Sidebar({ rail }: { rail: boolean }) {
       clearTimeout(timer);
     };
   }, [landing]);
-  const counts = useQuery({ queryKey: ["nav-counts"], queryFn: () => api<Counts>("/nav-counts"), refetchInterval: 120_000, staleTime: 60_000 });
+  const counts = useQuery({ queryKey: ["nav-counts"], queryFn: () => api<NavCounts>("/nav-counts"), refetchInterval: 120_000, staleTime: 60_000 });
   // Écran court (un portable de 13 pouces) : les familles et les trois lignes du pied ne tiennent pas ensemble. Le
   // pied se resserre alors — le manuel et les réglages gardent leur ligne et leur nom, la visite guidée devient un
   // bouton au bout de la ligne du manuel — avant que les familles n'aient à défiler. La mesure compare le contenu
@@ -465,6 +465,8 @@ function Sidebar({ rail }: { rail: boolean }) {
             {!rail && <span>{t("Réglages")}</span>}
             {/* Qui est connecté : au bout de la ligne, quand aucune alerte n'y prend place. */}
             {!rail && me.data?.user && !counts.data?.alerts && <span className="ml-auto truncate pl-2 pr-1 text-[11px] font-normal text-muted">{me.data.user.name}</span>}
+            {/* Une version plus récente est publiée (dit à l'administrateur seulement) : un point, quand aucune alerte n'occupe la place. */}
+            {counts.data?.update && !counts.data?.alerts && <span title={t("Une version plus récente est publiée.")} aria-label={t("Une version plus récente est publiée.")} className={rail ? "absolute right-1.5 top-1 size-2 rounded-full bg-accent" : "size-2 shrink-0 rounded-full bg-accent"} />}
             {dot("alerts")}
           </NavLink>
           {badge("alerts")}

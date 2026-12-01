@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { INSTALL_END, INSTALL_START, installBlock, MAC_FILES, RELEASE_FILES, releaseChanges, releaseNotes } from "./release-notes.ts";
+import { householdChanges, INSTALL_END, INSTALL_START, installBlock, MAC_FILES, RELEASE_FILES, releaseChanges, releaseNotes } from "./release-notes.ts";
+import { changelogSection } from "./version.ts";
 
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
 
@@ -70,5 +71,26 @@ describe("notes d'une version", () => {
     const broken = `${INSTALL_START}\ntableau\n\n${changes}`;
     expect(releaseChanges(broken)).toContain("Deuxième point.");
     expect(releaseChanges(broken)).not.toContain(INSTALL_START);
+  });
+});
+
+describe("ce qu'une version a changé pour le foyer", () => {
+  it("laisse de côté le paragraphe écrit pour qui modifie le code", () => {
+    const notes = "Les mises à jour ont leur écran.\n\n- **Réglages → Mises à jour.** Trois blocs.\n\nPour qui modifie le code : groupe `mises-a-jour`\n(`pages/Settings.tsx`).";
+    expect(householdChanges(notes)).toBe("Les mises à jour ont leur écran.\n\n- **Réglages → Mises à jour.** Trois blocs.");
+  });
+
+  it("rend les notes entières quand elles n'ont pas ce paragraphe", () => {
+    expect(householdChanges("Une seule ligne.\n")).toBe("Une seule ligne.");
+    expect(householdChanges("")).toBe("");
+  });
+
+  it("vaut pour la version en cours du journal des versions", () => {
+    const version = JSON.parse(read("package.json")).version as string;
+    const section = changelogSection(read("CHANGELOG.md"), version);
+    expect(section).toBeTruthy();
+    const kept = householdChanges(section!);
+    expect(kept.length).toBeGreaterThan(40);
+    expect(kept).not.toMatch(/Pour qui modifie le code/);
   });
 });

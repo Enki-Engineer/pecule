@@ -3,6 +3,30 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.86.0
+
+Les réglages se trouvent, et disent où ils en sont. Aucune migration, aucun réglage nouveau.
+
+- **Le menu des réglages dit l'état, sur téléphone.** Sous le nom de chaque écran, ce qu'il en est plutôt que ce
+  qu'il contient : tes clés d'accès, ta langue et ton allure, les membres du foyer, le pays et la devise, le nombre
+  de catégories et de règles, tes comptes, le fournisseur d'IA, les accès donnés, la version en service, la dernière
+  sauvegarde, les alertes en cours.
+- **La recherche connaît chaque réglage.** « fuseau », « densité », « mot de passe », « sauvegardes
+  automatiques » : elle mène droit à la section, ou au bloc déplié, sur son écran.
+- **« Classement » sans cadre qui défile dans la page.** Les règles se cherchent et se montrent par vingt, puis
+  toutes à la demande ; la corbeille d'une règle a la taille d'un doigt et pose sa question avant de la retirer. Les
+  catégories de chaque poste se déplient. L'écran commence par les catégories et les règles ; l'import des libellés
+  de la banque passe en dernier.
+- **Une version qui attend se voit dès le menu de l'appli** : un point sur « Réglages », pour l'administrateur — en
+  colonne, en dock, en en-tête, et dans « Tout Pécule » sur téléphone.
+- **« Voir ce que cette version a apporté »**, dans Réglages → Mises à jour, rappelle ce que la version en service
+  a changé pour le foyer. Jusqu'ici, on ne le lisait qu'avant de l'installer.
+
+Pour qui modifie le code : `components/RulesSettings.tsx` ; `states` dans `pages/Settings.tsx` ; `SETTINGS` dans
+`components/CommandPalette.tsx` ; `NavCounts` (`src/client/nav.ts`) ; les notes de la version en service sont
+inscrites dans le serveur à sa construction (`__PECULE_NOTES__`, `scripts/build-server.mjs`, `NOTES` dans
+`src/server/version.ts`) et rendues par `GET /api/updates` (`notes`, sans ce paragraphe : `householdChanges`).
+
 ## 1.85.0
 
 Une seule façon d'écrire un réglage. Aucune migration, aucun réglage nouveau.

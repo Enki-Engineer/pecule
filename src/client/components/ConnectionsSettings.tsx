@@ -23,7 +23,7 @@ import { locale, t, tn } from "../../lib/i18n.ts";
 import { ask } from "./Ask.tsx";
 
 type KeyStatus = { keySet: boolean; source: "reglages" | "hebergement" | null; unreadable: boolean };
-type Connections = {
+export type Connections = {
   banks: {
     enableBanking: { consents: number; mine: number; nextExpiry: string | null };
     finta: { enabled: boolean };

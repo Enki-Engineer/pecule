@@ -4,9 +4,9 @@ import { exec, one } from "./db.ts";
 import { runReal } from "./demo-context.ts";
 import { backupDir, listServerBackups, type ServerBackup } from "./pre-migration.ts";
 import { installKind } from "./install.ts";
-import { VERSION } from "./version.ts";
+import { NOTES, VERSION } from "./version.ts";
 import { updateCommand, versionCommand, type InstallKind } from "../lib/install.ts";
-import { releaseChanges } from "../lib/release-notes.ts";
+import { householdChanges, releaseChanges } from "../lib/release-notes.ts";
 import { cleanVersion, DOCKER_IMAGE, updateState, type UpdateState } from "../lib/version.ts";
 
 /*
@@ -143,6 +143,8 @@ export function checkUpdates({ force = false } = {}): Promise<Stored> {
 export type UpdateStatus = {
   /** Version en service. */
   version: string;
+  /** Ce qu'elle a changé pour le foyer (Markdown), inscrit dans le serveur à sa construction ; vide si elle ne le dit pas. */
+  notes: string;
   /** La question est posée à GitHub chaque jour (UPDATE_CHECK). */
   enabled: boolean;
   repo: string;
@@ -179,6 +181,7 @@ export async function updateStatus(): Promise<UpdateStatus> {
   const kind = installKind();
   return {
     version: VERSION,
+    notes: householdChanges(NOTES).slice(0, NOTES_MAX),
     enabled: env.UPDATE_CHECK,
     repo: env.UPDATE_REPO,
     checkedAt: env.UPDATE_CHECK ? s.checkedAt : null,

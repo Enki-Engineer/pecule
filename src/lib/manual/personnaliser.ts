@@ -38,11 +38,29 @@ export const personnaliser: ManualTheme = {
           ],
         },
         tk("Le vert et le rouge restent réservés à l'argent : ce qui entre, ce qui sort. Ils vont par paire, un vert émeraude et un rouge vermillon, choisis pour rester distincts même pour qui confond le vert et le rouge. Les couleurs des graphiques ne changent pas."),
-        tk("La présentation de bienvenue propose ces choix dès la première connexion, à son étape [[À ton goût]] : clair ou sombre, couleur, densité sur ordinateur, thèmes de l'année."),
+        tk("La présentation de bienvenue propose ces choix dès la première connexion, à son étape [[À ton goût]] : style, clair ou sombre, couleur, densité sur ordinateur, thèmes de l'année."),
         { tip: tk("L'assistant peut le faire pour toi : « passe en sombre », « mets la couleur océan », « affichage compact ».") },
       ],
       links: [{ to: "/reglages/apparence#apparence", label: ["Réglages", "Apparence"] }],
       words: tk("thème sombre mode nuit dark mode clair couleur accent compact dense taille affichage design"),
+    },
+    {
+      id: "styles",
+      title: tk("Le style : Papier ou Néon"),
+      summary: tk("L'allure d'ensemble de l'appli, et la place de son menu."),
+      body: [
+        tk("Le style donne à Pécule son allure d'ensemble — son fond, ses formes, ses chiffres — et décide de la place du menu sur ordinateur. Il se choisit dans [[Réglages]] → [[Apparence]], à [[Style]], et vaut pour l'appareil que tu utilises."),
+        {
+          list: [
+            tk("[[Papier]], le style d'origine : clair ou sombre à ton choix, le menu en colonne à gauche."),
+            tk("[[Néon]] : sombre et lumineux, des cartes de verre, les grands chiffres en chasse fixe. Le menu devient un dock, en bas de la fenêtre : la famille où tu es s'y ouvre sur ses écrans, les autres tiennent en une entrée. Sur téléphone, les onglets deviennent une capsule flottante."),
+          ],
+        },
+        tk("Avec [[Néon]], l'appli est toujours sombre et les thèmes de l'année ne s'appliquent pas ; tes réglages sont gardés et reprennent quand tu reviens à [[Papier]]. La couleur que tu as choisie, elle, vaut dans les deux styles."),
+        { tip: tk("L'assistant peut le faire pour toi : « passe en style néon ».") },
+      ],
+      links: [{ to: "/reglages/apparence#apparence", label: ["Réglages", "Apparence"] }],
+      words: tk("style allure thème futuriste neon néon dock menu en bas disposition papier look design"),
     },
     {
       id: "themes-annee",

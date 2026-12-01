@@ -3,8 +3,13 @@
 (function () {
   var root = document.documentElement;
   try {
+    // Style de l'appli (même lecture que src/lib/styles.ts) : « papier », celui d'origine, ne pose rien. Un style
+    // peut imposer le sombre, et laisser de côté les thèmes de l'année.
+    var STYLES = { neon: { sombre: true, saisons: false } };
+    var style = STYLES[localStorage.getItem("pecule.style")] ? localStorage.getItem("pecule.style") : null;
+    if (style) root.dataset.style = style;
     var pref = localStorage.getItem("pecule.theme") || "auto";
-    var dark = pref === "sombre" || (pref === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    var dark = (style && STYLES[style].sombre) || pref === "sombre" || (pref === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     root.dataset.theme = dark ? "dark" : "light";
     var accent = localStorage.getItem("pecule.accent");
     // « petrole » est la couleur d'origine : elle ne pose rien. Une valeur inconnue (dont « indigo », l'ancien nom de
@@ -19,7 +24,7 @@
     // Pays du foyer (recopié sur l'appareil par l'appli) : hors de France, pas de fête propre à la France ;
     // dans l'hémisphère sud, pas de thème de saison.
     var country = localStorage.getItem("pecule.pays") || "FR";
-    var s = seasonAt(new Date(), mode, country);
+    var s = style && !STYLES[style].saisons ? null : seasonAt(new Date(), mode, country);
     if (s) root.dataset.season = s;
     // Logo (même calcul que src/lib/logo.ts) : le coffre prend le thème du moment, sinon le fond choisi.
     // L'icône de l'écran d'accueil est celle choisie dans Réglages : l'iPhone la fige à l'installation.

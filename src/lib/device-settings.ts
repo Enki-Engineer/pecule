@@ -1,4 +1,5 @@
 import { ACCENTS, type SeasonMode } from "./seasons.ts";
+import { STYLE_IDS, type StyleId } from "./styles.ts";
 import { tk } from "./i18n.ts";
 
 /*
@@ -13,8 +14,11 @@ export const DENSITIES = ["aeree", "compacte"] as const;
 export type Density = (typeof DENSITIES)[number];
 export const SEASON_MODES = ["tout", "fetes", "aucun"] as const satisfies readonly SeasonMode[];
 export const ACCENT_IDS = ACCENTS.map((a) => a.id) as [string, ...string[]];
+export { STYLE_IDS };
 
 export type DeviceSettings = {
+  /** Style de l'appli (`STYLES`) : son allure d'ensemble et la forme de son menu. */
+  style?: StyleId;
   /** Clair, sombre, ou comme l'appareil. */
   theme?: ThemePref;
   /** Couleur de l'appli (`ACCENTS`). */

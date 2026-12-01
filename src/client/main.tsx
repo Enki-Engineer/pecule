@@ -1,4 +1,5 @@
 import "../styles/index.css";
+import "../styles/neon.css";
 import { initLang } from "./i18n.ts";
 import { watchErrors } from "./report.ts";
 

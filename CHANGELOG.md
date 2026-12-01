@@ -3,6 +3,32 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.79.0
+
+Un nouveau réglage, le style — et un premier style qui change tout : « Néon ». Aucune migration, aucun réglage
+de serveur nouveau.
+
+- **Le style** (Réglages → Apparence, et l'étape « À ton goût » de la présentation de bienvenue) donne à Pécule son
+  allure d'ensemble et décide de la place du menu sur ordinateur. « Papier » est celui que tu connais : rien ne
+  change tant que tu n'en choisis pas un autre. Chaque style se montre par une vignette ; le choix vaut pour
+  l'appareil.
+- **« Néon »** : sombre et lumineux — un fond presque noir, des cartes de verre, un cyan qui luit, les grands
+  chiffres en chasse fixe. Le menu quitte la colonne de gauche pour un **dock** en bas de la fenêtre : la famille
+  où tu es s'y ouvre sur ses écrans, les autres tiennent en une entrée, et les noms s'affichent quand la place le
+  permet. Le contenu prend toute la largeur. Sur téléphone, les onglets deviennent une capsule flottante.
+- **Ce que « Néon » impose** : il est toujours sombre, et les thèmes de l'année ne s'y appliquent pas — les deux
+  commandes le disent, et tes réglages reprennent quand tu reviens à « Papier ». La couleur que tu as choisie vaut
+  dans les deux styles ; sans choix, « Néon » prend son cyan.
+- **La visite guidée et la présentation suivent** : avec un dock, les bulles du menu se posent au-dessus de lui, et
+  la maquette de la présentation montre le menu là où il sera.
+- **L'assistant sait le régler** : « passe en style néon ».
+
+Pour qui modifie le code : `src/lib/styles.ts` (`STYLES`, `asStyle`, `darkFor`, `styleHasSeasons`), `data-style`
+posé par `public/theme-init.js` et `src/client/theme.ts` (`useStyle`, `setStylePref`), `src/styles/neon.css`,
+`src/client/components/Dock.tsx`, `StyleChoice` (`components/LookChoice.tsx`), `tourSteps({ dock })`,
+`set_device_settings({ style })`. La palette de « Néon » passe les mesures de `src/lib/color-check.test.ts`. Ajouter
+un style : la ligne « Un style » de `CLAUDE.md`.
+
 ## 1.78.0
 
 Les mises à jour ont leur écran dans les réglages. Aucune migration, aucun réglage nouveau.

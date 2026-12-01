@@ -55,6 +55,8 @@ export type TourContext = {
   groups: Partial<Record<TourGroup, string>>;
   /** La bascule Foyer / Moi est proposée à ce membre (il a des comptes à lui, et d'autres). */
   scopeChoice: boolean;
+  /** Le style choisi met le menu de l'ordinateur en dock, en bas de la fenêtre (src/lib/styles.ts) : les bulles du menu se posent au-dessus. */
+  dock?: boolean;
 };
 
 const BESIDE: readonly TourSide[] = ["droite", "bas", "haut", "gauche"];
@@ -80,10 +82,12 @@ export function tourSteps(ctx: TourContext): TourStep[] {
       // Pour finir : « Tout Pécule », où sont les autres écrans — et l'entrée qui relance la visite.
       { id: "fin", target: "tout", sides: BELOW },
     ];
-  const groups: TourStep[] = TOUR_GROUPS.flatMap((g) => (ctx.groups[g] ? [{ id: g, target: g, to: ctx.groups[g], sides: BESIDE }] : []));
+  // Le menu : à côté d'une colonne, au-dessus d'un dock.
+  const menu = ctx.dock ? ABOVE : BESIDE;
+  const groups: TourStep[] = TOUR_GROUPS.flatMap((g) => (ctx.groups[g] ? [{ id: g, target: g, to: ctx.groups[g], sides: menu }] : []));
   return [
     { id: "depart", to: "/", sides: [] },
-    { id: "tableau", target: "accueil", to: "/", sides: BESIDE },
+    { id: "tableau", target: "accueil", to: "/", sides: menu },
     ...groups,
     // La barre du haut se lit sur le tableau de bord : Foyer / Moi y agit.
     { id: "recherche", target: "recherche", to: "/", sides: BELOW },
@@ -92,7 +96,7 @@ export function tourSteps(ctx: TourContext): TourStep[] {
     { id: "aide", target: "aide", sides: BELOW },
     { id: "assistant", target: "assistant", sides: BELOW },
     // Pour finir : le bas du menu, où sont le manuel, les réglages — et l'entrée qui relance la visite.
-    { id: "fin", target: "pied", sides: BESIDE },
+    { id: "fin", target: "pied", sides: menu },
   ];
 }
 

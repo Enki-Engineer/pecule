@@ -15,12 +15,12 @@ import { arrived, passage } from "../passage.ts";
 import { TOUR_LINK } from "../tour.ts";
 import { NAV } from "../nav.ts";
 import { region } from "../region.ts";
-import { useAppearance, useDensity, useTheme } from "../theme.ts";
+import { useAppearance, useDensity, useStyle, useTheme } from "../theme.ts";
 import { useMedia } from "../useMedia.ts";
 import { AiSettings } from "../components/AiSettings.tsx";
 import { BankGuide } from "../components/BankGuide.tsx";
 import { CurrencySelect, currencyName } from "../components/CurrencySelect.tsx";
-import { AccentChoice, DensityChoice, SeasonChoice, ThemeChoice } from "../components/LookChoice.tsx";
+import { AccentChoice, DensityChoice, SeasonChoice, StyleChoice, ThemeChoice } from "../components/LookChoice.tsx";
 import { countryName, timeZones } from "../components/HouseholdSettings.tsx";
 import { BankBadge, Spinner } from "../components/ui.tsx";
 import { ArtAccounts, ArtHousehold, ArtLandmarks, ArtLook, ArtPapers, ArtReady, ArtWelcome, type Spot } from "../components/WelcomeArt.tsx";
@@ -28,6 +28,7 @@ import { cn } from "../cn.ts";
 import { COUNTRIES, guessRegion, regionOf, type Region } from "../../lib/countries.ts";
 import { MODULES, MODULE_INFO, type ModuleId } from "../../lib/modules.ts";
 import { SEASONS, seasonAt } from "../../lib/seasons.ts";
+import { styleHasSeasons, styleOf } from "../../lib/styles.ts";
 import { asWelcomeStep, draftWithCountry, householdChanges, nextWelcomeStep, previousWelcomeStep, proposedHousehold, sourceRoute, welcomeFlow, welcomeProgress, welcomeSources, type HouseholdDraft, type WelcomeSource, type WelcomeStep } from "../../lib/onboarding.ts";
 import { stepRefId } from "../../lib/step-context.ts";
 import { LANGS, locale, t, tn, type Lang } from "../../lib/i18n.ts";
@@ -222,8 +223,11 @@ export function Onboarding() {
   }
 
   /* ---------- À ton goût ---------- */
-  // La densité choisie se voit sur la maquette de l'étape : ses lignes se resserrent.
+  // La densité choisie se voit sur la maquette de l'étape : ses lignes se resserrent. Le style aussi : il dit où
+  // va le menu, dans cette maquette comme dans celle des repères.
   const [density] = useDensity();
+  const [style] = useStyle();
+  const dock = styleOf(style).nav === "dock";
 
   /* ---------- Repères ---------- */
   const [spotPick, setSpot] = useState<Spot>("menu");
@@ -281,8 +285,8 @@ export function Onboarding() {
   const art: Record<WelcomeStep, ReactNode> = {
     bienvenue: <ArtWelcome opened={(location.state as { arrivee?: boolean } | null)?.arrivee === true} />,
     foyer: draft ? <ArtHousehold modulesOff={draft.modulesOff} currency={draft.currency} /> : null,
-    allure: <ArtLook desktop={desktop} dense={density === "compacte"} />,
-    reperes: <ArtLandmarks desktop={desktop} spot={spot} />,
+    allure: <ArtLook desktop={desktop} dense={density === "compacte"} dock={dock} />,
+    reperes: <ArtLandmarks desktop={desktop} spot={spot} dock={dock} />,
     comptes: <ArtAccounts bank={myBank} keyed={keyed} linked={linked} />,
     banque: <ArtAccounts bank={myBank} keyed={keyed} linked={linked} />,
     ia: <ArtPapers ready={ai === true} />,
@@ -292,7 +296,7 @@ export function Onboarding() {
     bienvenue: <StepWelcome name={user.name} host={host} admin={admin} onNext={() => forward()} />,
     foyer: <StepHousehold draft={draft} onChange={setDraft} guess={guess} locked={count !== null && count > 0} busy={busy} back={back} onNext={() => void saveHousehold()} />,
     allure: <StepLook desktop={desktop} back={back} onNext={() => forward()} />,
-    reperes: <StepLandmarks desktop={desktop} spot={spot} onSpot={setSpot} auto={!reduce} back={back} onNext={() => forward()} />,
+    reperes: <StepLandmarks desktop={desktop} dock={dock} spot={spot} onSpot={setSpot} auto={!reduce} back={back} onNext={() => forward()} />,
     comptes: (
       <StepAccounts
         admin={admin}
@@ -594,12 +598,19 @@ function StepHousehold({ draft, onChange, guess, locked, busy, back, onNext }: {
  */
 function StepLook({ desktop, back, onNext }: { desktop: boolean; back?: () => void; onNext: () => void }) {
   const { seasons } = useAppearance();
-  const current = seasonAt(new Date(), seasons, [], region().country);
+  const [style] = useStyle();
+  // Un style qui a sa propre allure laisse les thèmes de l'année de côté : rien ne remplace alors la couleur.
+  const themed = styleHasSeasons(style);
+  const current = themed ? seasonAt(new Date(), seasons, [], region().country) : null;
   return (
     <>
       <Heading>{t("Pécule, à ton goût.")}</Heading>
       <p className={lead}>{t("Choisis son allure : elle change sous tes yeux. Tu pourras y revenir quand tu veux, dans Réglages, à « Apparence ».")}</p>
       <section className="mt-5 lg:mt-6">
+        <h2 className={sectionTitle}>{t("Style")}</h2>
+        <StyleChoice />
+      </section>
+      <section className="mt-5">
         <h2 className={sectionTitle}>{t("Apparence")}</h2>
         <ThemeChoice />
       </section>
@@ -619,7 +630,11 @@ function StepLook({ desktop, back, onNext }: { desktop: boolean; back?: () => vo
         <h2 className={sectionTitle}>{t("Thèmes de l'année")}</h2>
         <SeasonChoice />
         <p className="mt-2 px-1 text-[13px] leading-snug text-muted">
-          {current ? t("En ce moment, le thème {nom} remplace ta couleur.", { nom: SEASONS[current].label }) : t("Avec eux, Pécule change d'allure de lui-même, aux fêtes et au fil des saisons.")}
+          {!themed
+            ? t("Les thèmes de l'année ne s'appliquent pas au style {nom}.", { nom: styleOf(style).label })
+            : current
+              ? t("En ce moment, le thème {nom} remplace ta couleur.", { nom: SEASONS[current].label })
+              : t("Avec eux, Pécule change d'allure de lui-même, aux fêtes et au fil des saisons.")}
         </p>
       </section>
       <p className="mt-5 px-1 text-xs text-muted">{t("Ces choix sont gardés par cet appareil : chacun de tes appareils a les siens.")}</p>
@@ -630,13 +645,16 @@ function StepLook({ desktop, back, onNext }: { desktop: boolean; back?: () => vo
 
 /* ---------- 4. Pour t'y retrouver ---------- */
 
-function StepLandmarks({ desktop, spot, onSpot, auto, back, onNext }: { desktop: boolean; spot: Spot; onSpot: (s: Spot) => void; auto: boolean; back?: () => void; onNext: () => void }) {
+function StepLandmarks({ desktop, dock, spot, onSpot, auto, back, onNext }: { desktop: boolean; dock: boolean; spot: Spot; onSpot: (s: Spot) => void; auto: boolean; back?: () => void; onNext: () => void }) {
   const nav = useNav();
   const list = (items: string[]) => new Intl.ListFormat(locale(), { type: "conjunction" }).format(items);
   const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
   const rows: { id: Spot; icon: LucideIcon; title: string; text: string }[] = desktop
     ? [
-        { id: "menu", icon: PanelLeft, title: t("Le menu"), text: t("À gauche, tous les écrans, rangés par familles : {familles}.", { familles: list(nav.flatMap((g) => (g.title ? [g.title] : []))) }) },
+        // Le menu est où le style choisi l'a mis : en colonne à gauche, ou en dock en bas.
+        dock
+          ? { id: "menu", icon: PanelBottom, title: t("Le menu"), text: t("En bas, tous les écrans, rangés par familles : {familles}.", { familles: list(nav.flatMap((g) => (g.title ? [g.title] : []))) }) }
+          : { id: "menu", icon: PanelLeft, title: t("Le menu"), text: t("À gauche, tous les écrans, rangés par familles : {familles}.", { familles: list(nav.flatMap((g) => (g.title ? [g.title] : []))) }) },
         { id: "recherche", icon: Search, title: t("La recherche"), text: t("{touche} trouve tout : un écran, une opération, une facture, un article du manuel.", { touche: mac ? "⌘K" : "Ctrl+K" }) },
         { id: "aide", icon: CircleHelp, title: t("Le « ? »"), text: t("En haut de chaque écran, il ouvre la page du manuel qui l'explique.") },
         { id: "assistant", icon: Sparkles, title: t("L'assistant"), text: t("Pose-lui une question sur tes chiffres ou sur l'appli. Il n'écrit rien sans ta confirmation.") },

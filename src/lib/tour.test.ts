@@ -48,12 +48,31 @@ describe("étapes de la visite guidée", () => {
 
   it("ne montre que des repères que la coquille porte", () => {
     const shell = ["src/client/components/Layout.tsx", "src/client/components/MobileShell.tsx", "src/client/components/HelpLink.tsx", "src/client/nav.ts"].map((f) => readFileSync(f, "utf8")).join("\n");
+    // Le dock porte les repères du menu latéral : les familles par leur identifiant, et le pied.
+    const dock = readFileSync("src/client/components/Dock.tsx", "utf8");
+    expect(dock).toContain("data-tour={g.id}");
+    expect(dock).toContain('data-tour="pied"');
     const marks = new Set([...shell.matchAll(/(?:data-tour|tour)=["{]"?([\w-]+)/g)].map((m) => m[1]));
     // Les familles du menu portent leur identifiant (nav.ts) ; les onglets du téléphone, le leur.
     for (const m of shell.matchAll(/\b(?:id|tour): "([\w-]+)"/g)) marks.add(m[1]);
     const targets = [true, false].flatMap((desktop) => tourSteps({ ...all, desktop }).flatMap((s) => (s.target ? [s.target] : [])));
     expect(targets.filter((t) => !marks.has(t))).toEqual([]);
     expect(TOUR_GROUPS.filter((g) => !marks.has(g))).toEqual([]);
+  });
+});
+
+describe("menu en dock", () => {
+  it("garde les mêmes étapes, les bulles du menu posées au-dessus", () => {
+    const column = tourSteps({ ...all, desktop: true });
+    const dock = tourSteps({ ...all, desktop: true, dock: true });
+    expect(dock.map((s) => s.id)).toEqual(column.map((s) => s.id));
+    expect(dock.map((s) => s.target)).toEqual(column.map((s) => s.target));
+    for (const id of ["tableau", "quotidien", "documents", "fin"]) {
+      expect(dock.find((s) => s.id === id)?.sides[0], id).toBe("haut");
+      expect(column.find((s) => s.id === id)?.sides[0], id).toBe("droite");
+    }
+    // La barre du haut ne bouge pas.
+    expect(dock.find((s) => s.id === "recherche")?.sides).toEqual(column.find((s) => s.id === "recherche")?.sides);
   });
 });
 

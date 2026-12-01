@@ -4,12 +4,18 @@ import { asAccent, asSeasonMode, birthdaysAt, DEFAULT_ACCENT, parseBirthdays, se
 import { locale } from "../lib/i18n.ts";
 import { asFond, asHomeTheme, HOME_ICON_COOKIE, homeIconId, logoId, manifestSrc, tabIconSrc, touchIconSrc, type LogoFond, type LogoId } from "../lib/logo.ts";
 import type { Density, ThemePref } from "../lib/device-settings.ts";
+import { asStyle, darkFor, DEFAULT_STYLE, styleHasSeasons, type StyleId } from "../lib/styles.ts";
 
 export type { Density, ThemePref };
 const KEY = "pecule.theme";
+const STYLE_KEY = "pecule.style";
+
+/** Style choisi sur cet appareil (src/lib/styles.ts) : « Papier » tant que le membre n'en a pas pris un autre. */
+export const stylePref = (): StyleId => asStyle(localStorage.getItem(STYLE_KEY));
 
 function apply(pref: ThemePref) {
-  const dark = pref === "sombre" || (pref === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  // Un style peut imposer le sombre : le réglage du membre est gardé, et reprend avec un autre style.
+  const dark = darkFor(stylePref(), pref, window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
 }
 
@@ -42,6 +48,32 @@ export function setThemePref(p: ThemePref) {
   localStorage.setItem(KEY, p);
   apply(p);
   window.dispatchEvent(new Event("pecule-theme"));
+}
+
+/* ---------- Style ---------- */
+
+/** Change le style de l'appli, d'un écran ou d'ailleurs (réglage demandé à l'assistant) : palette, formes et menu suivent aussitôt. */
+export function setStylePref(s: StyleId) {
+  if (s === DEFAULT_STYLE) localStorage.removeItem(STYLE_KEY);
+  else localStorage.setItem(STYLE_KEY, s);
+  apply((localStorage.getItem(KEY) as ThemePref) || "auto");
+  applyAppearance();
+  window.dispatchEvent(new Event("pecule-style"));
+  // Le clair ou le sombre a pu changer avec lui : ceux qui l'affichent se remettent à jour.
+  window.dispatchEvent(new Event("pecule-theme"));
+}
+
+/** Style de l'appli sur cet appareil, suivi en direct (la coquille s'y règle : menu en colonne ou en dock). */
+export function useStyle(): [StyleId, (s: StyleId) => void] {
+  const [style, setStyle] = useState<StyleId>(stylePref);
+  useEffect(() => {
+    const sync = () => setStyle(stylePref());
+    window.addEventListener("pecule-style", sync);
+    return () => {
+      window.removeEventListener("pecule-style", sync);
+    };
+  }, []);
+  return [style, setStylePref];
 }
 
 /* ---------- Couleur d'accent et thèmes de saison ---------- */
@@ -80,7 +112,11 @@ export function applyAppearance() {
   const accent = asAccent(localStorage.getItem(ACCENT_KEY));
   if (accent !== DEFAULT_ACCENT) root.dataset.accent = accent;
   else delete root.dataset.accent;
-  const season = preview ?? seasonAt(new Date(), seasonMode(), storedBirthdays(), region().country);
+  const style = stylePref();
+  if (style !== DEFAULT_STYLE) root.dataset.style = style;
+  else delete root.dataset.style;
+  // Les thèmes de l'année habillent le style d'origine ; un autre style garde son allure toute l'année.
+  const season = styleHasSeasons(style) ? (preview ?? seasonAt(new Date(), seasonMode(), storedBirthdays(), region().country)) : null;
   if (season) root.dataset.season = season;
   else delete root.dataset.season;
   applyLogo(season);

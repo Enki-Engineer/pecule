@@ -390,6 +390,10 @@
   grid-template-columns: 12.4em minmax(0, 1fr);
   border-radius: 1.4em;
 }
+/* Un style qui met le menu en dock : plus de colonne, le contenu prend toute la largeur. */
+.bv-mock-desk .bv-mock-frame-dock {
+  grid-template-columns: minmax(0, 1fr);
+}
 .bv-mock-phone .bv-mock-frame {
   display: flex;
   width: 18em;

@@ -14,7 +14,8 @@ import { dashLayout, saveDashLayout } from "../dashboard.ts";
 import { DASH_CARDS, DASH_KPIS, DASH_TEMPLATES, DASH_TEMPLATE_IDS, defaultLayout, templateLayout, templateOf } from "../../lib/dashboard.ts";
 import { kick as kickImports } from "../imports/batches.ts";
 import { ACCENTS } from "../../lib/seasons.ts";
-import { ACCENT_IDS, DENSITIES, DENSITY_LABELS, SEASON_MODES, SEASON_MODE_LABELS, THEME_LABELS, THEME_PREFS } from "../../lib/device-settings.ts";
+import { STYLES } from "../../lib/styles.ts";
+import { ACCENT_IDS, DENSITIES, DENSITY_LABELS, SEASON_MODES, SEASON_MODE_LABELS, STYLE_IDS, THEME_LABELS, THEME_PREFS } from "../../lib/device-settings.ts";
 import { LANGS, LANG_IDS, currentLang, langInfo, locale, t as tr, tk } from "../../lib/i18n.ts";
 import { MANUAL, articleMarkdown, findArticle, manualOutline, manualText, searchManual } from "../../lib/manual.ts";
 import { fold } from "../../lib/markdown.ts";
@@ -407,16 +408,20 @@ const setNotificationTypes = writeTool({
 });
 
 const accentName = (id: string) => ACCENTS.find((a) => a.id === id)?.label ?? id;
+const styleName = (id: string) => STYLES.find((s) => s.id === id)?.label ?? id;
 
 const setDeviceSettings = writeTool({
   name: "set_device_settings",
   screenOnly: true,
   description:
-    "Change un réglage gardé par l'appareil que l'utilisateur a sous les yeux (il ne vaut que sur cet appareil) : `theme` (auto : comme l'appareil ; clair ; sombre), `accent` (couleur de l'appli : " +
+    "Change un réglage gardé par l'appareil que l'utilisateur a sous les yeux (il ne vaut que sur cet appareil) : `style` (l'allure d'ensemble de l'appli et la forme de son menu : " +
+    STYLES.map((s) => `${s.id} = ${tk(s.label)}, ${tk(s.hint).toLowerCase()}`).join(" ; ") +
+    " — « neon » est toujours sombre et les thèmes de l'année ne s'y appliquent pas : dis-le en le posant), `theme` (auto : comme l'appareil ; clair ; sombre), `accent` (couleur de l'appli : " +
     ACCENTS.map((a) => `${a.id} = ${tk(a.label)}`).join(", ") +
     "), `seasons` (thèmes de l'année — tout : fêtes et saisons ; fetes : fêtes seulement ; aucun), `density` (ordinateur — aeree ou compacte : marges et lignes resserrées), `discreet` (true : tous les montants sont remplacés par « ••• » ; false : ils sont affichés), `instant_open` (ouverture instantanée : les dernières données de synthèse sont gardées sur l'appareil ; false les efface). " +
     "Tu ne peux pas lire la valeur actuelle de ces réglages. Les thèmes de l'année sont sur « aucun » tant que l'utilisateur ne les a pas activés ; une fois activés, le thème du moment (une fête, une saison) remplace la couleur choisie jusqu'à sa fin — dis-le quand tu actives les thèmes, ou si l'utilisateur ne voit pas la couleur qu'il a demandée. Ne donner que ce qui change.",
   input: z.object({
+    style: z.enum(STYLE_IDS).optional(),
     theme: z.enum(THEME_PREFS).optional(),
     accent: z.enum(ACCENT_IDS).optional(),
     seasons: z.enum(SEASON_MODES).optional(),
@@ -426,6 +431,7 @@ const setDeviceSettings = writeTool({
   }),
   async describe(_ctx, i) {
     const details = [
+      i.style ? field(tr("Style"), styleName(i.style)) : null,
       i.theme ? field(tr("Apparence"), tr(THEME_LABELS[i.theme])) : null,
       i.accent ? field(tr("Couleur"), accentName(i.accent)) : null,
       i.seasons ? field(tr("Thèmes de l'année"), tr(SEASON_MODE_LABELS[i.seasons])) : null,
@@ -433,14 +439,14 @@ const setDeviceSettings = writeTool({
       i.discreet !== undefined ? (i.discreet ? tr("Masquer les montants") : tr("Afficher les montants")) : null,
       i.instant_open !== undefined ? field(tr("Ouverture instantanée"), i.instant_open ? tr("activée") : tr("désactivée")) : null,
     ].filter((x): x is string => !!x);
-    if (!details.length) throw new ToolError("Rien à changer : donner theme, accent, seasons, density, discreet ou instant_open");
+    if (!details.length) throw new ToolError("Rien à changer : donner style, theme, accent, seasons, density, discreet ou instant_open");
     return { label: tr("Régler cet appareil"), details };
   },
   // Rien n'est gardé par le serveur : l'écran applique le réglage (`effect`).
   async run() {
     return "Fait : réglage appliqué sur l'appareil de l'utilisateur.";
   },
-  effect: (i) => ({ device: { theme: i.theme, accent: i.accent, seasons: i.seasons, density: i.density, discreet: i.discreet, instantOpen: i.instant_open } }),
+  effect: (i) => ({ device: { style: i.style, theme: i.theme, accent: i.accent, seasons: i.seasons, density: i.density, discreet: i.discreet, instantOpen: i.instant_open } }),
 });
 
 export const reglagesTools: Tool[] = [readManual, getSettings, getAiUsage, updateSettings, updateAccount, setNotificationTypes, setDeviceSettings];

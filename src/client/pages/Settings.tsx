@@ -10,7 +10,7 @@ import { enterDemo, leaveDemo } from "../demo.ts";
 import { deviceName, pageBlock, useAccess, withPasskey } from "../access.ts";
 import { AccessPolicy, PasswordSettings } from "../components/PasswordSettings.tsx";
 import { Card, PageHeader, Segmented } from "../components/ui.tsx";
-import { AccentChoice, DensityChoice, SeasonChoice, ThemeChoice } from "../components/LookChoice.tsx";
+import { AccentChoice, DensityChoice, SeasonChoice, StyleChoice, ThemeChoice } from "../components/LookChoice.tsx";
 import { useAppearance } from "../theme.ts";
 import { shellAction, useDesktop, useShell, useZoom } from "../desktop.ts";
 import { ZOOM_LEVELS } from "../../lib/desktop.ts";
@@ -314,6 +314,9 @@ export function Settings() {
     apparence: <>
         <LanguageSettings />
         <Section id="apparence" title={t("Apparence")}>
+          <div className="mb-2 px-1 text-[13px] font-medium">{t("Style")}</div>
+          <StyleChoice />
+          <p className="mb-4 mt-2 px-1 text-xs text-muted">{t("Le style donne à l'appli son allure d'ensemble, et sa place au menu de l'ordinateur : en colonne à gauche, ou en dock en bas. Choix mémorisé sur cet appareil.")}</p>
           <ThemeChoice />
           <p className="mt-2 px-1 text-xs text-muted">{t("« Auto » suit le réglage de l'appareil. Choix mémorisé sur cet appareil.")}</p>
           <DensitySetting />

@@ -123,6 +123,74 @@
 :root[data-theme="dark"] .fam-ico[data-on="true"] {
   color: #10140f;
 }
+/* Dock (components/Dock.tsx) : le menu en bas de la fenêtre, pour un style qui le veut ainsi. Le nom d'une entrée
+   s'affiche quand la zone de contenu est assez large ; sinon son pictogramme seul, le nom au survol. */
+.dock-wrap {
+  container-type: inline-size;
+}
+.dock-label {
+  display: none;
+  white-space: nowrap;
+}
+@container (min-width: 1160px) {
+  .dock-it {
+    min-width: 4.5rem;
+  }
+  .dock-label {
+    display: block;
+  }
+}
+/* Vignette d'un style (components/LookChoice.tsx) : l'appli en tout petit, à ses couleurs à lui — quelles que
+   soient celles de l'écran — avec son menu à sa place (`data-nav` : en colonne à gauche, ou en dock en bas). Les
+   couleurs d'un style autre que « Papier » sont dans sa feuille de style. */
+.style-thumb {
+  --t-bg: #f3f2ee;
+  --t-card: #ffffff;
+  --t-menu: #e4e2db;
+  --t-line: #dcd9d0;
+  --t-accent: #125680;
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  grid-template-columns: 24% 1fr 1fr;
+  grid-template-rows: 1fr;
+  gap: 6%;
+  padding: 7%;
+  border-radius: 0.7rem;
+  background: var(--t-bg);
+  box-shadow: inset 0 0 0 1px var(--t-line);
+}
+.style-thumb .st-menu {
+  border-radius: 0.3rem;
+  background: var(--t-menu);
+}
+.style-thumb .st-card {
+  position: relative;
+  border-radius: 0.35rem;
+  background: var(--t-card);
+  box-shadow: 0 0 0 1px var(--t-line);
+}
+.style-thumb .st-line {
+  position: absolute;
+  right: 14%;
+  bottom: 22%;
+  left: 14%;
+  height: 12%;
+  border-radius: 999px;
+  background: var(--t-accent);
+}
+.style-thumb[data-nav="dock"] {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 16%;
+}
+.style-thumb[data-nav="dock"] .st-menu {
+  order: 3;
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 62%;
+  border-radius: 999px;
+}
 /* Sur un aplat d'accent clair (sombre), le texte posé dessus est foncé. */
 :root[data-theme="dark"] .bg-accent.text-white {
   color: #10140f;

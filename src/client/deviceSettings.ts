@@ -3,7 +3,8 @@ import type { ClientEffect, DeviceSettings } from "../lib/device-settings.ts";
 import { asAccent } from "../lib/seasons.ts";
 import { setDiscreet } from "./discret.ts";
 import { setOfflineCache } from "./offline.tsx";
-import { setAccentPref, setDensityPref, setSeasonModePref, setThemePref } from "./theme.ts";
+import { asStyle } from "../lib/styles.ts";
+import { setAccentPref, setDensityPref, setSeasonModePref, setStylePref, setThemePref } from "./theme.ts";
 
 /*
  * Réglages de l'appareil changés par l'assistant : le serveur ne garde ni l'apparence ni le mode discret, il
@@ -12,6 +13,7 @@ import { setAccentPref, setDensityPref, setSeasonModePref, setThemePref } from "
  */
 
 export function applyDeviceSettings(d: DeviceSettings) {
+  if (d.style) setStylePref(asStyle(d.style));
   if (d.theme) setThemePref(d.theme);
   if (d.accent) setAccentPref(asAccent(d.accent));
   if (d.seasons) setSeasonModePref(d.seasons);

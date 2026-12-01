@@ -11,7 +11,9 @@ import { ArrowLeft, BookOpen, CalendarCheck, ChevronLeft, ChevronRight, Compass,
 import { Spinner } from "./ui.tsx";
 import { cn } from "../cn.ts";
 import { api, useMe, useMonth, useSync } from "../api.ts";
-import { useTheme } from "../theme.ts";
+import { useStyle, useTheme } from "../theme.ts";
+import { styleOf } from "../../lib/styles.ts";
+import { Dock } from "./Dock.tsx";
 import { CommandPalette, openPalette } from "./CommandPalette.tsx";
 import { PANEL_MEDIA } from "../assistantBus.ts";
 import { DrillDrawer } from "./DrillDrawer.tsx";
@@ -105,6 +107,9 @@ export function Layout() {
     return () => clearInterval(t);
   }, []);
   const modulesOff = useModulesOff();
+  // Le style choisi dit où va le menu de l'ordinateur : en colonne à gauche, ou en dock en bas (src/lib/styles.ts).
+  const [style] = useStyle();
+  const dock = styleOf(style).nav === "dock";
   const xl = useWideScreen();
   const mobile = !useMedia("(min-width: 768px)");
   const top = isTopLevel(pathname);
@@ -183,7 +188,8 @@ export function Layout() {
         else if (e.shiftKey || !xl) enterFull();
         else togglePanel();
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+      // Replier le menu n'a de sens que pour un menu en colonne.
+      if ((e.metaKey || e.ctrlKey) && e.key === "\\" && !dock) {
         e.preventDefault();
         setRail(!rail);
       }
@@ -216,18 +222,19 @@ export function Layout() {
     <div
       className={cn(
         "md:grid",
-        rail ? "md:grid-cols-[60px_minmax(0,1fr)]" : "md:grid-cols-[228px_minmax(0,1fr)]",
-        panelOpen && (rail ? "xl:grid-cols-[60px_minmax(0,1fr)_400px]" : "xl:grid-cols-[228px_minmax(0,1fr)_400px]"),
+        dock ? "md:grid-cols-[minmax(0,1fr)]" : rail ? "md:grid-cols-[60px_minmax(0,1fr)]" : "md:grid-cols-[228px_minmax(0,1fr)]",
+        panelOpen && (dock ? "xl:grid-cols-[minmax(0,1fr)_400px]" : rail ? "xl:grid-cols-[60px_minmax(0,1fr)_400px]" : "xl:grid-cols-[228px_minmax(0,1fr)_400px]"),
       )}
     >
-      <Sidebar rail={rail} />
+      {!dock && <Sidebar rail={rail} />}
 
       <div className="min-w-0">
-        <TopBar onAssistant={() => (xl ? togglePanel() : navigate("/assistant"))} panelOpen={panelOpen} rail={rail} onRail={() => setRail(!rail)} />
+        <TopBar onAssistant={() => (xl ? togglePanel() : navigate("/assistant"))} panelOpen={panelOpen} rail={rail} onRail={dock ? undefined : () => setRail(!rail)} />
         <main
           // Même zone pour tous les écrans : le titre ne change jamais de place. Un écran qui se lit mieux
           // en colonne (conversation, réglages) limite lui-même la largeur de son contenu.
-          className="main-content mx-auto w-full min-w-0 max-w-[1600px] px-4 pb-28 md:px-8 md:pb-12 md:pt-6"
+          // Avec un dock, le bas de l'écran lui est laissé.
+          className={cn("main-content mx-auto w-full min-w-0 max-w-[1600px] px-4 pb-28 md:px-8 md:pt-6", dock ? "md:pb-32" : "md:pb-12")}
         >
           <div key={screenKey(pathname)} ref={pageRef} className="page-enter">
             <Suspense fallback={<Spinner />}>
@@ -252,6 +259,7 @@ export function Layout() {
         </aside>
       )}
 
+      {dock && <Dock />}
       <NavTracker />
       <FetchingBar />
       <SeasonDecor />
@@ -271,7 +279,7 @@ export function Layout() {
       )}
 
       {/* Barre d'onglets (mobile) : 4 onglets et l'assistant au centre ; Factures est dans Opérations, Réglages dans l'accueil. */}
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 bg-card/90 shadow-[0_-1px_0_var(--color-line)] backdrop-blur-xl md:hidden">
+      <nav className="tabbar safe-bottom fixed inset-x-0 bottom-0 z-40 bg-card/90 shadow-[0_-1px_0_var(--color-line)] backdrop-blur-xl md:hidden">
         <div className="mx-auto flex max-w-lg items-center justify-around pt-1">
           {mobileTabs.slice(0, 2).map((t) => (
             <MobileTab key={t.to} tab={t} active={t.match(pathname)} />
@@ -462,7 +470,8 @@ function Sidebar({ rail }: { rail: boolean }) {
 
 /* ---------- Barre supérieure (ordinateur) ---------- */
 
-function TopBar({ onAssistant, panelOpen, rail, onRail }: { onAssistant: () => void; panelOpen: boolean; rail: boolean; onRail: () => void }) {
+/** `onRail` : le bouton qui replie le menu en colonne ; absent quand le menu est un dock — la barre porte alors le logo, que la colonne n'est plus là pour montrer. */
+function TopBar({ onAssistant, panelOpen, rail, onRail }: { onAssistant: () => void; panelOpen: boolean; rail: boolean; onRail?: () => void }) {
   const { pathname } = useLocation();
   const current = useCurrentCrumb();
   const crumbs = CRUMBS.find(([re]) => re.test(pathname))?.[1] ?? [];
@@ -499,9 +508,16 @@ function TopBar({ onAssistant, panelOpen, rail, onRail }: { onAssistant: () => v
   return (
     <header className={cn("sticky top-0 z-30 hidden h-[52px] items-center bg-bg/80 backdrop-blur-md md:flex", panelOpen ? "gap-2 px-4 2xl:gap-3 2xl:px-6" : "gap-2 px-4 xl:gap-3 xl:px-6")}>
       {/* Replier ou déplier le menu : à gauche de la barre, du côté du menu, comme dans une fenêtre de l'ordinateur. */}
-      <button type="button" onClick={onRail} aria-label={rail ? t("Déplier") : t("Replier")} aria-pressed={rail} title={rail ? t("Déplier le menu (⌘\\)") : t("Replier le menu (⌘\\)")} className="-ml-2 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-card hover:text-ink">
-        {rail ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-      </button>
+      {onRail ? (
+        <button type="button" onClick={onRail} aria-label={rail ? t("Déplier") : t("Replier")} aria-pressed={rail} title={rail ? t("Déplier le menu (⌘\\)") : t("Replier le menu (⌘\\)")} className="-ml-2 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-card hover:text-ink">
+          {rail ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+        </button>
+      ) : (
+        <Link to="/" viewTransition className="mr-1 flex h-8 shrink-0 items-center gap-2">
+          <AppLogo className="size-7 rounded-md" />
+          <span className="hidden text-[17px] font-semibold tracking-tight lg:inline">Pécule</span>
+        </Link>
+      )}
       <button type="button" onClick={() => navigate(-1)} disabled={!canGoBack} aria-label={t("Retour")} title={t("Retour")} className="hidden size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-bg hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent lg:grid">
         <ArrowLeft size={17} />
       </button>

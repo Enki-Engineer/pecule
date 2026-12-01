@@ -1,0 +1,158 @@
+/*
+ * Style « Néon » (src/lib/styles.ts) : sombre et lumineux — un fond presque noir, des cartes de verre, un cyan qui
+ * luit, les grands chiffres en chasse fixe — et le menu en dock, en bas de la fenêtre. Posé par `data-style="neon"`
+ * (public/theme-init.js avant le premier rendu, src/client/theme.ts ensuite) ; le style impose le sombre, et les
+ * thèmes de l'année ne s'y appliquent pas.
+ *
+ * Chargé après index.css : à poids égal, ses règles l'emportent sur celles du thème sombre. La couleur choisie
+ * dans les réglages l'emporte sur le cyan (son bloc pèse plus lourd) : « Néon » garde alors ses formes et prend
+ * cette couleur. Les couleurs des graphiques (--series-*) ne changent pas : elles identifient les données.
+ * Le vert et le rouge de l'argent, et le cyan, passent les mêmes mesures que ceux du style d'origine
+ * (src/lib/color-check.test.ts).
+ */
+:root[data-style="neon"] {
+  color-scheme: dark;
+  --color-bg: #070a13;
+  --color-card: #0d1322;
+  --color-ink: #eaf2ff;
+  --color-muted: #8b98b3;
+  --color-line: #1b2740;
+  --color-accent: #45d0ff;
+  --color-accent-soft: #0a2536;
+  --color-pos: #45e3a5;
+  --color-pos-soft: #0b2c24;
+  --color-pos-ink: #9df3cf;
+  --color-pos-fill: #2fd39a;
+  --color-neg: #ff7088;
+  --color-neg-soft: #36131f;
+  --color-neg-ink: #ffb3c0;
+  --color-neg-fill: #ff5a52;
+  --color-warn: #ffc24a;
+  --radius-card: 0.9rem;
+  /* Seconde teinte des aplats lumineux (boutons, onglet choisi) : le cyan y glisse vers l'indigo. */
+  --neon-2: #7c8cff;
+  --neon-glow: color-mix(in srgb, var(--color-accent) 60%, transparent);
+  --neon-edge: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+
+:root[data-style="neon"] body {
+  background:
+    radial-gradient(1100px 560px at 85% -12%, color-mix(in srgb, var(--color-accent) 13%, transparent), transparent 62%),
+    radial-gradient(900px 520px at -8% 108%, color-mix(in srgb, var(--neon-2) 14%, transparent), transparent 60%),
+    var(--color-bg);
+  background-attachment: fixed;
+}
+
+/* Cartes de verre : un voile clair, un filet lumineux, une lueur sous la carte. */
+:root[data-style="neon"] .card {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.015));
+  box-shadow:
+    inset 0 0 0 1px var(--neon-edge),
+    0 18px 40px -28px var(--neon-glow);
+  backdrop-filter: blur(10px);
+}
+
+/* Les grands chiffres en chasse fixe ; les titres d'écran passent de l'encre à la couleur. */
+:root[data-style="neon"] .figure {
+  font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  letter-spacing: -0.045em;
+}
+:root[data-style="neon"] :is(h1.page-title, main h1) {
+  width: fit-content;
+  background: linear-gradient(90deg, var(--color-ink) 30%, var(--color-accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Ce qui s'actionne et ce qui est choisi : un aplat lumineux, le texte foncé dessus. */
+:root[data-style="neon"] .bg-accent.text-white {
+  background-image: linear-gradient(135deg, var(--color-accent), var(--neon-2));
+  color: #041019;
+  box-shadow: 0 0 20px -5px var(--neon-glow);
+}
+:root[data-style="neon"] .fam-ico[data-on="true"] {
+  box-shadow: 0 0 16px -4px var(--fam, var(--color-accent));
+}
+
+/* Graphiques : les courbes luisent, le quadrillage s'efface. */
+:root[data-style="neon"] :is(.recharts-area-curve, .recharts-line-curve) {
+  filter: drop-shadow(0 0 5px rgb(170 220 255 / 0.45));
+}
+:root[data-style="neon"] .recharts-cartesian-grid line {
+  stroke: color-mix(in srgb, var(--color-accent) 10%, transparent);
+}
+
+/* La barre du haut flotte sur le fond. */
+:root[data-style="neon"] header.sticky {
+  background: color-mix(in srgb, var(--color-bg) 72%, transparent);
+}
+
+/* Le dock (components/Dock.tsx) : du verre, un filet et une lueur. */
+:root[data-style="neon"] .dock {
+  background: color-mix(in srgb, var(--color-card) 74%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--neon-edge),
+    0 24px 60px -20px rgb(0 0 0 / 0.8),
+    0 0 46px -16px var(--neon-glow);
+  backdrop-filter: blur(22px) saturate(1.4);
+}
+:root[data-style="neon"] .dock-open {
+  background: color-mix(in srgb, var(--fam, var(--color-accent)) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fam, var(--color-accent)) 24%, transparent);
+}
+
+/* La vignette du style, à ses couleurs (elle se montre aussi quand un autre style est choisi). */
+.style-thumb[data-thumb="neon"] {
+  --t-bg: #070a13;
+  --t-card: #111a2c;
+  --t-menu: #16223a;
+  --t-line: #1f3550;
+  --t-accent: #45d0ff;
+  background:
+    radial-gradient(70% 90% at 90% 0%, rgb(69 208 255 / 0.22), transparent 70%),
+    var(--t-bg);
+}
+.style-thumb[data-thumb="neon"] .st-menu {
+  box-shadow:
+    inset 0 0 0 1px rgb(69 208 255 / 0.4),
+    0 0 10px -2px rgb(69 208 255 / 0.7);
+}
+.style-thumb[data-thumb="neon"] .st-line {
+  background: linear-gradient(90deg, #45d0ff, #7c8cff);
+  box-shadow: 0 0 8px -1px rgb(69 208 255 / 0.8);
+}
+
+/* Téléphone : la barre d'onglets devient une capsule flottante. */
+@media (max-width: 767px) {
+  :root[data-style="neon"] nav.tabbar {
+    right: 0.75rem;
+    bottom: max(env(safe-area-inset-bottom), 0.75rem);
+    left: 0.75rem;
+    padding: 0.125rem 0.375rem 0.25rem;
+    border-radius: 1.6rem;
+    background: color-mix(in srgb, var(--color-card) 80%, transparent);
+    box-shadow:
+      inset 0 0 0 1px var(--neon-edge),
+      0 0 40px -14px var(--neon-glow);
+  }
+  /* Sous la capsule, l'écran s'estompe : ce qui défile ne se lit pas entre elle et le bord. */
+  :root[data-style="neon"] nav.tabbar::before {
+    position: absolute;
+    z-index: -1;
+    inset: -1.75rem -0.75rem calc(-1 * max(env(safe-area-inset-bottom), 0.75rem));
+    background: linear-gradient(to bottom, transparent, var(--color-bg) 60%);
+    content: "";
+    pointer-events: none;
+  }
+  :root[data-style="neon"] nav.tabbar a[aria-current="page"] {
+    filter: drop-shadow(0 0 6px var(--neon-glow));
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-style="neon"] :is(.card, .dock, nav.tabbar) {
+    background: var(--color-card);
+    backdrop-filter: none;
+  }
+}

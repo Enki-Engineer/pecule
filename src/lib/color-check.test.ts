@@ -104,3 +104,44 @@ describe.each(MODES.map((m, i) => ({ ...m, i })))("la couleur d'origine et les f
     }
   });
 });
+
+/*
+ * Le style « Néon » (src/styles/neon.css) a sa propre palette : elle passe les mêmes mesures que celle d'origine.
+ */
+describe("la palette du style « Néon »", () => {
+  const neon = readFileSync(new URL("../styles/neon.css", import.meta.url), "utf8");
+  const start = neon.indexOf(':root[data-style="neon"] {');
+  const block = neon.slice(start, neon.indexOf("}", start));
+  const t = Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})\s*;/gi)].map((m) => [m[1].replace(/^color-/, ""), m[2]])) as Record<string, string>;
+  /** Le texte posé sur un aplat lumineux (`.bg-accent.text-white` dans neon.css). */
+  const onGlow = /\.bg-accent\.text-white \{[^}]*?color:\s*(#[0-9a-f]{6})/i.exec(neon)?.[1] ?? "";
+
+  it("lit toutes ses couleurs dans sa feuille de style", () => {
+    for (const name of ["bg", "card", "ink", "muted", "accent", "accent-soft", "pos", "pos-soft", "pos-ink", "pos-fill", "neg", "neg-soft", "neg-ink", "neg-fill", "warn", "neon-2"]) expect(t[name], name).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(onGlow).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  it("le texte se lit sur le fond et sur une carte", () => {
+    for (const tone of ["ink", "muted", "accent", "pos", "neg", "warn"]) for (const ground of ["bg", "card"]) expect(contrast(t[tone], t[ground]), `${tone} sur ${ground}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t.accent, t["accent-soft"]), "accent sur son fond pâle").toBeGreaterThanOrEqual(4.5);
+    for (const tone of ["pos", "neg"]) {
+      expect(contrast(t[tone], t[`${tone}-soft`]), `${tone} sur son fond pâle`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t[`${tone}-ink`], t[`${tone}-soft`]), `${tone}-ink sur son fond`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("le texte d'un bouton se lit d'un bout à l'autre de son aplat lumineux", () => {
+    for (const end of ["accent", "neon-2"]) expect(contrast(onGlow, t[end]), `sur ${end}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("le vert et le rouge se voient en aplat et restent distincts, pour un daltonien aussi", () => {
+    for (const tone of ["pos-fill", "neg-fill"]) for (const ground of ["bg", "card"]) expect(contrast(t[tone], t[ground]), `${tone} sur ${ground}`).toBeGreaterThanOrEqual(3);
+    expect(colorGap(t["pos-fill"], t["neg-fill"])).toBeGreaterThanOrEqual(15);
+    expect(colorBlindGap(t["pos-fill"], t["neg-fill"])).toBeGreaterThanOrEqual(8);
+  });
+
+  it("le cyan ne se confond pas avec le vert de l'argent", () => {
+    expect(colorGap(t.accent, t.pos)).toBeGreaterThanOrEqual(12);
+    expect(colorGap(t.accent, t["pos-fill"])).toBeGreaterThanOrEqual(15);
+  });
+});

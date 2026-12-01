@@ -46,7 +46,7 @@ async function enter(qc: QueryClient, navigate: NavigateFunction, next: string) 
   const [me] = await Promise.all([freshMe(qc), chestOpens()]);
   if (!me?.user?.welcome || next !== "/") return navigate(next, { replace: true });
   await Onboarding.preload().catch(() => undefined);
-  passage(() => navigate("/bienvenue", { replace: true, state: { arrivee: true } }));
+  passage(() => navigate("/bienvenue", { replace: true, state: { arrivee: true } }), "/bienvenue");
 }
 
 /** Le refus d'une clé d'accès arrive déjà expliqué (`withPasskey`) ; celui du serveur se montre tel quel. */

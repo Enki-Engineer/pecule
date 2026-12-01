@@ -49,6 +49,8 @@ type Household = { members: { id: number; name: string; role: string }[]; module
 
 /** Étape où le membre s'est arrêté, gardée par l'appareil (avec son identifiant : jamais l'étape d'un autre). */
 const STEP_KEY = "pecule.bienvenue.etape";
+/** Ce qu'on laisse au changement d'écran de la sortie avant d'y aller par un chargement de page. */
+const STUCK_MS = 3000;
 const savedStep = (userId: number | undefined, flow: readonly WelcomeStep[]): WelcomeStep | null => {
   try {
     const [id, step] = (localStorage.getItem(STEP_KEY) ?? "").split(":");
@@ -108,9 +110,12 @@ export function Onboarding() {
   /** Étapes par où le membre est passé : « Retour » les remonte. */
   const trail = useRef<WelcomeStep[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Le filet de la sortie (`finish`) : désarmé quand l'écran s'en va, comme il se doit. */
+  const stuck = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(
     () => () => {
       clearTimeout(timer.current);
+      clearTimeout(stuck.current);
     },
     [],
   );
@@ -169,7 +174,10 @@ export function Onboarding() {
     if (user.welcome) closeWelcome(qc, user.id);
     // Sorti par « Faire le point avec l'assistant » : sa carte n'a plus à le proposer sur l'accueil.
     if (to.startsWith("/assistant?")) closeReview(qc, user.id);
-    passage(() => navigate(to, { replace: true, state: { depuisBienvenue: true } }));
+    passage(() => navigate(to, { replace: true, state: { depuisBienvenue: true } }), to);
+    // Filet : cet écran ne reste jamais devant quelqu'un, bouton grisé. S'il est encore là au bout de quelques
+    // secondes — le changement d'écran n'a pas abouti, quelle qu'en soit la raison —, on y va par un chargement de page.
+    stuck.current = setTimeout(() => window.location.replace(to), STUCK_MS);
   }
   const skip = () => {
     if (user?.welcome) toast.message(t("Présentation passée. Tu la retrouves dans le manuel, à « Premiers pas »."));

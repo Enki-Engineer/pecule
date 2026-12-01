@@ -13,13 +13,23 @@ export const PASSAGE_GUARD_MS = 400;
  * Prépare un changement d'écran qui ne dépend pas du fondu. `later(fn, ms)` arme un délai et rend de quoi le
  * désarmer. `run` est à appeler par le fondu quand il démarre : le changement a lieu là, ou — s'il a déjà eu lieu
  * faute de fondu — n'a pas lieu une seconde fois.
+ *
+ * Le changement lui-même peut être refusé : un navigateur limite le nombre de changements d'adresse qu'une page fait
+ * sans la recharger (cent en dix secondes dans la fenêtre de l'appli de bureau), et lève alors une erreur — relevé
+ * dans cette fenêtre : la présentation de bienvenue restait à l'écran, bouton grisé. Ce refus ne se perd plus dans
+ * le fondu : `recover` le reçoit, et l'appelant y va par un chargement de page, que cette limite ne concerne pas.
  */
-export function guardedChange(change: () => void, later: (fn: () => void, ms: number) => () => void): { run: () => void } {
+export function guardedChange(change: () => void, later: (fn: () => void, ms: number) => () => void, recover?: (error: unknown) => void): { run: () => void } {
   let changed = false;
   const once = () => {
     if (changed) return;
     changed = true;
-    change();
+    try {
+      change();
+    } catch (error) {
+      if (!recover) throw error;
+      recover(error);
+    }
   };
   const disarm = later(once, PASSAGE_GUARD_MS);
   return {

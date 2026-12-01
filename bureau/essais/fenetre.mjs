@@ -17,7 +17,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { forgetApp } from "./lib/coque.mjs";
+import { forgetApp, SPY, SPY_READ } from "./lib/coque.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -262,13 +262,26 @@ try {
     const body = await text();
     check(body.includes("Dans l'appli de bureau, ton accès se protège par un mot de passe.") && !/adresse IP|clé d'accès/.test(body), "« Protège ton accès » parle de l'appli de bureau", body.replace(/\n+/g, " | ").slice(0, 240));
     await capture("proteger");
+    // Ce que la page fait de son adresse jusqu'à la sortie de la présentation est relevé (voir enligne.mjs).
+    await js(SPY);
     await click("Plus tard");
     await waitPath((p) => p.startsWith("/bienvenue"), "la présentation de bienvenue ne s'ouvre pas");
     await waitText("Tes données vivent sur cet ordinateur");
     await capture("presentation");
-    await click("Passer");
-    await waitPath((p) => !p.startsWith("/bienvenue"), "la présentation ne se ferme pas");
+    await press("Passer", async () => !((await mainPath()) ?? "").startsWith("/bienvenue"), "la présentation ne se ferme pas");
+    const spied = await js(SPY_READ).catch(() => null);
+    console.log(`  (changements d'adresse de la page jusqu'à la sortie de la présentation : ${spied?.faits ?? "?"}${spied?.refus?.length ? ` — ⚠ refusés par le navigateur : ${JSON.stringify(spied.refus)}` : ""})`);
     await capture("accueil");
+    // Un navigateur limite le nombre de changements d'adresse qu'une page fait sans se recharger, puis les refuse :
+    // la présentation restait alors à l'écran, bouton grisé. Elle se ferme quand même — par un chargement de page.
+    await js(`(location.assign(${JSON.stringify("__ORIGINE__/bienvenue")}.replace("__ORIGINE__", location.origin)), 1)`);
+    await waitPath((p) => p.startsWith("/bienvenue"), "la présentation ne se rouvre pas");
+    await waitText("Tes données vivent sur cet ordinateur");
+    const refused = await js(`(() => { let faits = 0, refus = null; for (let i = 0; i < 400 && !refus; i++) { try { history.replaceState(history.state, "", location.href); faits++; } catch (e) { refus = String(e); } } return { faits, refus }; })()`);
+    check(/SecurityError/.test(refused.refus ?? ""), "le navigateur de la fenêtre refuse un changement d'adresse de trop", JSON.stringify(refused));
+    await press("Fermer", async () => !((await mainPath()) ?? "").startsWith("/bienvenue"), "la présentation ne se ferme pas quand le navigateur refuse de changer d'adresse", 30_000);
+    await waitApp();
+    check((await js("location.pathname")) === "/", "la présentation se ferme même quand le navigateur refuse de changer d'adresse");
     const me = await jsAsync(`return (await fetch("/api/auth/me")).json()`);
     check(me.user?.name === "Alex" && me.desktop === true, "session ouverte dans la fenêtre", JSON.stringify(me).slice(0, 160));
     const eb = await jsAsync(`const r = await fetch("/api/bank/enable-banking"); return r.ok ? (await r.json()).redirectUrl : r.status`);

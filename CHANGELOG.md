@@ -3,6 +3,28 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.74.2
+
+La présentation de bienvenue se ferme toujours. Aucune migration, aucun réglage nouveau.
+
+- **« Passer » ne laisse plus personne devant un bouton grisé.** Vu deux fois sur une machine de contrôle, dans la
+  fenêtre de l'appli pour Mac ouverte sur un Pécule en ligne — ces deux fois, la publication de la version s'est
+  arrêtée là : après « Passer », la présentation restait à l'écran, bouton grisé. Le symptôme a été reproduit à
+  l'identique dans la vraie fenêtre : un navigateur limite le nombre de changements d'adresse qu'une page fait sans
+  se recharger (cent en dix secondes dans cette fenêtre), puis les refuse, et ce refus se perdait dans le fondu qui
+  accompagne la sortie. Il ne s'y perd plus : la sortie se fait alors par un chargement de page, que cette limite ne
+  concerne pas. Et, quelle que soit la raison, si la présentation est encore là trois secondes après « Passer »,
+  elle s'en va de la même façon.
+- **Ce qui n'est pas établi** : pourquoi le navigateur a refusé ces deux fois-là. Une sortie normale ne change
+  d'adresse que trois fois ; aucune boucle n'a été trouvée dans le code. Les essais relèvent désormais ce que la
+  page fait de son adresse jusqu'à la sortie, et le disent dans leur journal.
+
+Pour qui modifie le code : `guardedChange` (`src/lib/passage.ts`) rend à l'appelant un changement d'écran qui lève
+une erreur ; `passage(change, to)` (`src/client/passage.ts`) y va alors par `location.replace(to)` ; filet de trois
+secondes dans `finish` (`pages/Onboarding.tsx`). Essais : `SPY` et `SPY_READ` (`bureau/essais/lib/coque.mjs`), et
+dans `fenetre.mjs` un contrôle permanent — cent changements d'adresse d'affilée, le navigateur refuse le suivant, la
+présentation se ferme quand même (98 contrôles).
+
 ## 1.74.1
 
 Entretien de sécurité : le pilote de la base (`mysql2`) passe en 3.26.0, pour deux avis signalés par l'hébergeur le

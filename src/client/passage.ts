@@ -11,15 +11,30 @@ import { guardedChange } from "../lib/passage.ts";
 
 let arrive: (() => void) | null = null;
 
-/** Change d'écran (`change` appelle `navigate`) en laissant le navigateur fondre l'ancien dans le nouveau. */
-export function passage(change: () => void) {
-  if (!("startViewTransition" in document) || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+/**
+ * Change d'écran (`change` appelle `navigate`) en laissant le navigateur fondre l'ancien dans le nouveau. `to` :
+ * l'adresse où l'on va — si le navigateur refuse le changement d'adresse (il en limite le nombre sans rechargement),
+ * on y va par un chargement de page plutôt que de rester sur l'écran qu'on quitte.
+ */
+export function passage(change: () => void, to: string) {
+  const reload = () => window.location.replace(to);
+  if (!("startViewTransition" in document) || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    try {
+      return change();
+    } catch {
+      return reload();
+    }
+  }
   // Le changement d'écran ne dépend pas du fondu : si le navigateur tarde à le lancer, il se fait sans lui
   // (`guardedChange`, src/lib/passage.ts).
-  const guarded = guardedChange(change, (fn, ms) => {
-    const timer = setTimeout(fn, ms);
-    return () => clearTimeout(timer);
-  });
+  const guarded = guardedChange(
+    change,
+    (fn, ms) => {
+      const timer = setTimeout(fn, ms);
+      return () => clearTimeout(timer);
+    },
+    reload,
+  );
   const transition = document.startViewTransition(
     () =>
       new Promise<void>((resolve) => {

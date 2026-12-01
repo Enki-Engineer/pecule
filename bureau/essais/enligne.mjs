@@ -19,7 +19,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { forgetApp, recette, sleep, until } from "./lib/coque.mjs";
+import { forgetApp, recette, sleep, SPY, SPY_READ, until } from "./lib/coque.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { desktopDatabaseUrls } from "../../src/lib/desktop.ts";
 import { base64Url, returnLink, shownCode, shownCodeInput } from "../../src/lib/window-login.ts";
@@ -224,9 +224,14 @@ try {
   await capture("proteger");
   await r.fill("Nouveau mot de passe", PASSWORD);
   await r.fill("Encore une fois", PASSWORD);
+  // La présentation qui ne se ferme pas a arrêté deux publications, toujours ici : on relève ce que la page fait de
+  // son adresse jusqu'à la sortie, pour le dire si cela se reproduit.
+  await r.js(SPY);
   await press("Enregistrer mon mot de passe", pathIs((p) => p.startsWith("/bienvenue")), "la présentation de bienvenue ne s'ouvre pas");
   await r.waitText("Bienvenue, Alex.");
   await press(["Passer", "Fermer"], pathIs((p) => !p.startsWith("/bienvenue")), "la présentation ne se ferme pas");
+  const spied = await r.js(SPY_READ).catch(() => null);
+  console.log(`  (changements d'adresse de la page jusqu'à la sortie de la présentation : ${spied?.faits ?? "?"}${spied?.refus?.length ? ` — ⚠ refusés par le navigateur : ${JSON.stringify(spied.refus)}` : ""})`);
   // L'appli finit de s'ouvrir sur l'accueil avant qu'on l'emmène ailleurs.
   await until(async () => (await r.js("document.readyState")) === "complete", 30_000, "l'accueil ne finit pas de se charger");
   await sleep(800);

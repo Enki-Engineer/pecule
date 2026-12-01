@@ -17,6 +17,15 @@ export function forgetApp(app) {
   if (app.endsWith(".app") && existsSync(LSREGISTER)) spawnSync(LSREGISTER, ["-u", app], { stdio: "ignore" });
 }
 
+/**
+ * À exécuter dans une page : relève chaque changement d'adresse sans rechargement (`history.pushState`,
+ * `replaceState`) et ceux que le navigateur refuse — il en limite le nombre, et un refus laissait la présentation de
+ * bienvenue à l'écran. Le relevé est gardé dans `sessionStorage` : il survit au chargement de page par lequel
+ * l'écran s'en sort. `SPY_READ` le rend, et l'oublie.
+ */
+export const SPY = `(() => { if (window.__espion) return 1; window.__espion = true; const note = (refus) => { try { const tout = JSON.parse(sessionStorage.getItem("pecule.espion") || '{"faits":0,"refus":[]}'); if (refus) tout.refus.push(refus); else tout.faits++; sessionStorage.setItem("pecule.espion", JSON.stringify(tout)); } catch {} }; for (const nom of ["pushState", "replaceState"]) { const origine = history[nom].bind(history); history[nom] = (...a) => { try { const rendu = origine(...a); note(null); return rendu; } catch (e) { note([nom, String(e).slice(0, 160), Math.round(performance.now())]); throw e; } }; } return 1; })()`;
+export const SPY_READ = `(() => { const lu = JSON.parse(sessionStorage.getItem("pecule.espion") || "null"); sessionStorage.removeItem("pecule.espion"); return lu; })()`;
+
 export async function until(test, ms, what) {
   const deadline = Date.now() + ms;
   let last;

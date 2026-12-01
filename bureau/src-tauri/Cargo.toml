@@ -28,6 +28,6 @@ codegen-units = 1
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSAlert", "NSApplication", "NSBezierPath", "NSGraphics", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSResponder"] }
-objc2-foundation = { version = "0.3", features = ["NSBundle", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSString", "NSURL"] }
+objc2-foundation = { version = "0.3", features = ["NSBundle", "NSData", "NSDictionary", "NSError", "NSFileManager", "NSGeometry", "NSString", "NSURL"] }
 objc2-user-notifications = { version = "0.3", features = ["UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter", "block2"] }
 objc2-web-kit = { version = "0.3", features = ["WKWebView", "WKWebViewConfiguration", "WKPreferences", "WKSnapshotConfiguration", "WKUIDelegate", "block2", "objc2-app-kit"] }

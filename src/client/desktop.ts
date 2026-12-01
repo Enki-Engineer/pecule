@@ -16,11 +16,12 @@ export const useShell = (): boolean => useMe().data?.shell === true;
 
 /**
  * Demande quelque chose à la fenêtre de l'appli de bureau : la taille de l'affichage, l'icône du Dock, sa mise à jour,
- * les notifications de cet ordinateur (la question du système, une relève, ses réglages). La page n'a
+ * les notifications de cet ordinateur (la question du système, une relève, ses réglages), « Changer de Pécule… »
+ * (la fenêtre pose alors sa propre question avant de quitter ce Pécule). La page n'a
  * aucune API de la fenêtre ; elle part vers une adresse à elle (« pecule-action://… »), que la fenêtre reconnaît et
  * n'ouvre pas — rien ne bouge à l'écran. À n'appeler que si `useShell()` : un navigateur n'en ferait rien.
  */
-export function shellAction(action: "zoom" | "icone" | "maj" | "notifications", params: Record<string, string | number> = {}): void {
+export function shellAction(action: "zoom" | "icone" | "maj" | "notifications" | "changer", params: Record<string, string | number> = {}): void {
   const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
   window.location.assign(`pecule-action://${action}?${query}`);
 }

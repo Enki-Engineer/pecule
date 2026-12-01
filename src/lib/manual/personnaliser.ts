@@ -209,7 +209,8 @@ export const personnaliser: ManualTheme = {
       summary: tk("Pécule sur ton Mac, avec sa propre base : ce qui change par rapport à un Pécule installé sur un serveur."),
       body: [
         tk("Au premier lancement, l'appli demande où vivront tes données. [[Sur cet ordinateur]] : Pécule et sa base tournent sur ton Mac, et rien n'en sort. [[Mon Pécule en ligne]] : tu donnes l'adresse d'un Pécule déjà installé sur un serveur, et l'appli en devient la fenêtre — tes données restent sur ce serveur, rien n'est copié ni gardé sur l'ordinateur, et il n'y a aucune synchronisation entre les deux."),
-        tk("Le titre de la fenêtre dit toujours où sont les données : « sur cet ordinateur », ou le nom du serveur. Le menu Pécule, « [[Changer de Pécule…]] », repose la question sans rien effacer ; pour porter tes données de l'un à l'autre, fais une sauvegarde complète puis restaure-la."),
+        tk("Le titre de la fenêtre dit toujours où sont les données : « sur cet ordinateur », ou le nom du serveur. « [[Changer de Pécule…]] », dans le menu Pécule ou dans [[Réglages]] → [[Notifications et appareil]], [[Où sont tes données]], repose la question sans rien effacer ; pour porter tes données de l'un à l'autre, fais une sauvegarde complète puis restaure-la."),
+        tk("Sur cette question, sous [[Reprendre le Pécule de cet ordinateur]], « [[Effacer ce Pécule…]] » met à la corbeille du Mac tout ce que ce Pécule garde sur l'ordinateur : comptes, opérations, documents, réglages, et les sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, il peut encore être repris ; ensuite, il est perdu. Un Pécule en ligne n'est pas touché."),
         tk("Dans l'appli pour Mac, Pécule et sa base tournent sur ton ordinateur : rien ne sort de la machine, et il n'y a ni serveur à tenir ni commande à lancer."),
         {
           list: [
@@ -222,12 +223,15 @@ export const personnaliser: ManualTheme = {
           ],
         },
         { warning: tk("Tes données ne sont que sur ce Mac : active les sauvegardes dans [[Réglages]] → [[Compte et sécurité]], et la copie hors de l'ordinateur si tu le peux — c'est la seule qui protège de la perte du Mac.") },
-        tk("Les notifications s'activent dans [[Réglages]] → [[Notifications et appareil]], [[Activer sur cet ordinateur]] : le Mac demande une fois son accord, puis les alertes arrivent par son centre de notifications, avec les mêmes choix que sur un téléphone. Elles arrivent tant que Pécule est ouvert, fenêtre fermée comprise ; une fois l'appli quittée, plus rien n'arrive. Si elles ont été refusées, elles se rétablissent dans les réglages du Mac, à la rubrique Notifications."),
+        tk("Les notifications s'activent dans [[Réglages]] → [[Notifications et appareil]], [[Activer sur cet ordinateur]] : le Mac demande une fois son accord, puis les alertes arrivent par son centre de notifications, avec les mêmes choix que sur un téléphone. Elles arrivent tant que Pécule est ouvert, fenêtre fermée comprise ; une fois l'appli quittée, plus rien n'arrive. La question du Mac ne reste que quelques secondes, en haut à droite de l'écran, et vaut un refus si elle reste sans réponse : les notifications se rétablissent alors dans les réglages du Mac, à la rubrique Notifications, et l'écran de Pécule termine l'activation de lui-même."),
         { note: tk("Sur un Pécule en ligne, la fenêtre de l'appli ne sait pas présenter une clé d'accès : on y entre par son mot de passe, à choisir d'abord depuis un navigateur, dans [[Réglages]] → [[Compte et sécurité]].") },
         { note: tk("L'appli pour Mac ne s'ouvre pas depuis un téléphone : pour cela, il faut un Pécule installé sur un serveur. Une sauvegarde complète se restaure de l'un à l'autre.") },
       ],
-      links: [{ to: "/reglages/compte", label: ["Réglages", "Compte et sécurité"] }],
-      words: tk("mac macos bureau desktop ordinateur appli de bureau application dock quitter fenêtre mise à jour de l'appli zoom zoomer dézoomer taille de l'affichage plus petit plus grand notifications alertes centre de notifications"),
+      links: [
+        { to: "/reglages/compte", label: ["Réglages", "Compte et sécurité"] },
+        { to: "/reglages/notifications#lieu", label: ["Réglages", "Notifications et appareil"] },
+      ],
+      words: tk("mac macos bureau desktop ordinateur appli de bureau application dock quitter fenêtre mise à jour de l'appli zoom zoomer dézoomer taille de l'affichage plus petit plus grand notifications alertes centre de notifications changer de pécule réinitialiser remise à zéro effacer supprimer corbeille passer en ligne"),
     },
   ],
 };

@@ -429,7 +429,10 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   donc avec la session du membre connecté), qui lui rend la réponse ; elle n'en retient que des textes et un chemin
   de Pécule, ne montre chaque notification qu'une fois (numéro gardé dans `fenetre.json`) et l'affiche par le centre
   de notifications du système (`bureau/src-tauri/src/notifications.rs`). L'autorisation se demande à l'écran, et la
-  coque écrit sur la page où elle en est (`data-pecule-notifications`).
+  coque écrit sur la page où elle en est (`data-pecule-notifications`). La question du système ne reste que quelques
+  secondes à l'écran et vaut alors un refus, alors que l'accord peut encore être donné après coup : après une
+  demande, la coque regarde donc un moment ce que répond le Mac (`veiller`) et le redit à la page, comme chaque fois
+  que la fenêtre revient au premier plan — l'écran termine alors l'activation de lui-même.
 - **Sur cet ordinateur, ou en ligne** (`bureau/src-tauri/src/lieu.rs`). Au premier lancement, l'écran de démarrage
   demande où vivront les données ; rien n'est lancé avant la réponse. « Sur cet ordinateur » : la coque lance le
   superviseur, comme décrit ci-dessus. « Mon Pécule en ligne » : elle n'en lance aucun et ouvre sa fenêtre sur
@@ -437,7 +440,12 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   si c'est un Pécule, le choix est gardé (`fenetre.json`) et l'adresse devient l'origine à laquelle s'appliquent
   toutes les règles de navigation ; sinon — pas de réponse, un autre site, un renvoi vers un autre nom — la question
   revient avec la raison. Avant d'être reconnue, la page n'obtient rien de la coque. Il n'y a ni copie ni
-  synchronisation : « Changer de Pécule… » repose la question sans rien effacer. Le serveur en ligne ne peut pas
+  synchronisation : « Changer de Pécule… » — dans le menu, ou dans les réglages, qui le demandent à la fenêtre
+  (`pecule-action://changer`) — repose la question sans rien effacer. Sur cette question, « Effacer ce Pécule… » met
+  le Pécule de l'ordinateur à la corbeille du Mac (`mettre_de_cote`, `jeter` : base, réglages, sauvegardes et journaux
+  réunis dans un dossier à son nom ; la fenêtre garde `fenetre.json` et son journal, et oublie ce qu'elle retenait
+  des pages) : seulement depuis l'écran de démarrage, après une question de la coque qui dit ce qui part, et jamais
+  tant qu'un Pécule tourne sur le dossier (`en_marche`). Le serveur en ligne ne peut pas
   savoir qu'il est dans l'appli : la fenêtre s'annonce (`PeculeBureau/x.y.z` dans son « User-Agent », `isShellAgent`),
   ce qui ne donne aucun droit — seulement `shell` dans `/auth/me` et `/auth/access` (réglages de la fenêtre, mot de
   passe plutôt que clé d'accès : `PasskeyBlock` « fenetre ») et le lien de la banque emballé (`bankAuthLink`). Essai :

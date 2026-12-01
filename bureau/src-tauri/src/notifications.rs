@@ -9,8 +9,9 @@
 //
 // En recette, personne n'est là pour répondre à la question du système, et aucune vraie notification ne doit sortir :
 // l'autorisation est celle que la recette a réglée, et chaque notification est notée au journal.
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
@@ -131,6 +132,11 @@ fn heure(depuis_1970: u64) -> String {
 /// le centre de notifications : c'est le seul endroit où lire pourquoi une notification n'apparaît pas. Jamais le
 /// texte d'une notification : il parle des comptes.
 pub fn consigner(texte: &str) {
+    consigner_sous("notifications", texte);
+}
+
+/// La même note, pour un autre sujet que les notifications (le Pécule de l'ordinateur effacé).
+pub fn consigner_sous(sujet: &str, texte: &str) {
     let Some(app) = APPLI.get() else { return };
     let Some(dossier) = app.state::<Coque>().dossier.lock().unwrap().clone() else { return };
     let maintenant = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -138,7 +144,7 @@ pub fn consigner(texte: &str) {
     // Reliée à un Pécule en ligne, la coque n'a pas de superviseur pour créer ce dossier.
     crate::lieu::dossier_prive(&dossier.join("journaux"));
     if let Ok(mut fichier) = std::fs::OpenOptions::new().create(true).append(true).open(dossier.join("journaux").join("coque.log")) {
-        let _ = writeln!(fichier, "{} [notifications] {texte}", heure(maintenant));
+        let _ = writeln!(fichier, "{} [{sujet}] {texte}", heure(maintenant));
     }
 }
 
@@ -185,6 +191,45 @@ pub fn demander(app: &AppHandle, rendre: impl FnOnce(Etat) + Send + 'static) {
     } else {
         rendre(Etat::Indisponibles);
     }
+}
+
+/// Le pas et la durée de la veille qui suit une question (`veiller`).
+const VEILLE_PAS: Duration = Duration::from_secs(2);
+const VEILLE_DUREE: Duration = Duration::from_secs(300);
+/// La veille en cours : la dernière lancée seule continue.
+static VEILLE: AtomicU64 = AtomicU64::new(0);
+
+/// La question du Mac ne reste que quelques secondes à l'écran, et vaut alors un refus — mais la personne peut
+/// encore donner son accord après coup (centre de notifications, réglages du Mac), sans que rien ne le dise à
+/// l'appli. Après une question restée sans accord, la coque regarde donc un moment ce que répond le Mac, et le redit
+/// à la page dès que cela change : l'écran suit, sans qu'il faille le recharger. `connu` : ce que la page sait.
+pub fn veiller(app: &AppHandle, connu: Etat) {
+    let tour = VEILLE.fetch_add(1, Ordering::SeqCst) + 1;
+    if matches!(connu, Etat::Accordees | Etat::Indisponibles) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let fin = Instant::now() + VEILLE_DUREE;
+        while Instant::now() < fin {
+            std::thread::sleep(VEILLE_PAS);
+            if VEILLE.load(Ordering::SeqCst) != tour {
+                return;
+            }
+            let (envoi, reception) = std::sync::mpsc::channel();
+            etat(&app, move |e| {
+                let _ = envoi.send(e);
+            });
+            let Ok(maintenant) = reception.recv_timeout(Duration::from_secs(10)) else { continue };
+            if maintenant != connu {
+                consigner(&format!("réponse du système changée après coup : {}", maintenant.mot()));
+                if let Some(fenetre) = crate::fenetre_sur_pecule(&app) {
+                    dire_a(&app, &fenetre);
+                }
+                return;
+            }
+        }
+    });
 }
 
 /// Ouvre les réglages du Mac, à la page des notifications : c'est là qu'un refus se lève.

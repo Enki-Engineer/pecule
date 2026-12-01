@@ -3,6 +3,37 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.72.0
+
+Appli pour Mac : les notifications s'activent même si la question du Mac t'a échappé, « Changer de Pécule… » se
+trouve aussi dans les réglages, et le Pécule de l'ordinateur peut être effacé. Aucune migration, aucun réglage
+nouveau.
+
+- **Notifications : l'écran suit ton Mac.** La question de macOS ne reste que quelques secondes en haut à droite
+  de l'écran, et vaut un refus si elle reste sans réponse. L'accord donné juste après — dans le centre de
+  notifications ou dans les réglages du Mac — n'était pas vu : l'écran restait sur « coupées », sans « Essai », tant
+  que l'appli n'était pas rouverte. La fenêtre regarde désormais un moment ce que répond le Mac après la question,
+  et chaque fois qu'elle revient au premier plan : dès que l'accord est là, l'activation se termine d'elle-même.
+  Pendant la question, l'écran dit où regarder.
+- **« Changer de Pécule… » dans les réglages.** Le geste n'était que dans le menu Pécule, en haut de l'écran.
+  Il est aussi dans Réglages → Notifications et appareil → « Où sont tes données », qui dit où vit ce Pécule : sur
+  cet ordinateur, ou sur quel serveur. Comme avant, il repose la question du premier lancement sans rien effacer.
+- **Effacer le Pécule de l'ordinateur.** Sur cette question, sous « Reprendre le Pécule de cet ordinateur »,
+  « Effacer ce Pécule… » met à la corbeille du Mac tout ce que ce Pécule garde sur l'ordinateur — base, réglages,
+  sauvegardes gardées ici, journaux —, après une question qui dit ce qui part. Tant que la corbeille n'est pas
+  vidée, il peut être repris ; un Pécule en ligne n'est jamais touché. C'est le geste à faire après être passé en
+  ligne pour de bon, ou pour repartir de zéro.
+
+Pour qui modifie le code : `veiller` (`bureau/src-tauri/src/notifications.rs`) et le retour de la fenêtre au
+premier plan redisent à la page l'état des notifications ; `effacer_le_pecule` (`main.rs`), `mettre_de_cote`,
+`en_marche` et `jeter` (`lieu.rs`, avec leurs essais — celui de la vraie corbeille ne se joue qu'à la main) ;
+la page demande « Changer de Pécule… » par `shellAction("changer")`, et rien d'autre : l'effacement ne se demande
+que sur l'écran de démarrage. En recette, la corbeille est un dossier de la recette. Essai `bureau/essais/fenetre.mjs` :
+94 contrôles ; chaque geste y est refait jusqu'à ce que son effet se voie (`press`), une machine lente montrant un
+bouton avant qu'il soit prêt. Sur une branche de contrôle « bureau/… », un essai qui échoue ne fait plus échouer le
+flux « Appli de bureau » : les essais suivants sont joués, et le bilan se lit à sa dernière étape — plus de mail
+d'échec pendant la mise au point d'un essai ; la publication d'une version, elle, s'arrête toujours au premier échec.
+
 ## 1.71.0
 
 IA locale, suite : LM Studio essayé pour de vrai, et un serveur de modèles repéré de lui-même sur ta machine. Aucune

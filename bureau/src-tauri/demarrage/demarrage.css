@@ -106,6 +106,20 @@ body.choisir main {
   margin: 0 0 1rem;
   font-weight: 600;
 }
+#choix-info {
+  margin: 0 0 1rem;
+  color: var(--doux);
+}
+/* « Effacer ce Pécule… » : sous le bouton, sans cadre — ce n'est pas le geste attendu. */
+a.discret {
+  margin-top: 0.6rem;
+  padding: 0.2rem 0;
+  border: 0;
+  color: var(--doux);
+  font-weight: 400;
+  text-align: center;
+  text-decoration: underline;
+}
 .lieux {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));

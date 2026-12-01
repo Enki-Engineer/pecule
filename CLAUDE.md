@@ -171,7 +171,10 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   rejouable (`bureau/essais/`). La même appli s'ouvre aussi sur un Pécule en ligne (`bureau/src-tauri/src/lieu.rs`) :
   elle n'en est alors que la fenêtre — ni base ni serveur lancés, ni copie ni synchronisation, et le titre de la
   fenêtre dit toujours où sont les données. Un serveur ne sait qu'il est dans cette fenêtre que parce qu'elle
-  s'annonce (`isShellAgent`) : cela ne donne aucun droit. Un texte de la coque se déclare dans
+  s'annonce (`isShellAgent`) : cela ne donne aucun droit. Changer de Pécule n'efface rien ; le Pécule de
+  l'ordinateur ne s'efface que par « Effacer ce Pécule… », sur l'écran de démarrage — une question de la coque qui
+  dit ce qui part, jamais le geste d'une page —, et il part à la corbeille, pas au néant. Un texte de la coque se
+  déclare dans
   `src/lib/desktop-texts.ts` et se traduit comme les autres (`pnpm exec tsx scripts/bureau-textes.ts` refait son
   fichier ; un test compare).
 

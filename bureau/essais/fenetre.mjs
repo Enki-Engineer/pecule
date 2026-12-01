@@ -11,7 +11,7 @@
 // Options : --captures <dossier> (une image de la fenêtre à chaque étape), --garder (laisse le dossier de données),
 // --seulement <nom> (un seul scénario).
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import os from "node:os";
@@ -147,6 +147,25 @@ const waitPath = (test, what) => until(async () => test((await mainPath()) ?? ""
 const waitApp = () =>
   until(async () => (await windowOf("main"))?.url.startsWith(origin) && (await js("document.readyState === 'complete' && location.origin")) === origin, 120_000, "la fenêtre ne revient pas sur Pécule");
 const journal = async (kind) => (await state()).journal.filter((j) => kind in j);
+/**
+ * Touche un bouton jusqu'à ce que son effet se voie. Sur une machine lente, un bouton peut être à l'écran avant
+ * d'être prêt (encore grisé, page qui finit de se charger) : le geste est refait, mais jamais tant que le précédent
+ * peut encore aboutir.
+ */
+async function press(label, done, what, ms = 90_000) {
+  const deadline = Date.now() + ms;
+  const seen = () => Promise.resolve(done()).catch(() => false);
+  while (Date.now() < deadline) {
+    if (await seen()) return;
+    const hit = await click(label).catch(() => false);
+    const wait = Date.now() + (hit ? 15_000 : 600);
+    while (Date.now() < wait) {
+      if (await seen()) return;
+      await sleep(250);
+    }
+  }
+  throw new Error(`délai dépassé : ${what}`);
+}
 const lockOf = () => JSON.parse(readFileSync(path.join(data, "bureau.json"), "utf8"));
 const alive = (pid) => {
   try {
@@ -497,12 +516,28 @@ try {
     await ask({ relever: true });
     await until(async () => (await journal("notification")).length === silent + 1, 20_000, "ce qui attendait n'arrive pas une fois l'autorisation rétablie");
     check(true, "l'autorisation rétablie, ce qui attendait arrive");
-    await js(`(location.reload(), 1)`);
-    await waitText("Désactiver sur cet ordinateur");
+    // La fenêtre regarde un moment ce que répond le Mac après l'ouverture de ses réglages : l'écran suit, sans recharger.
+    await until(async () => (await js("document.documentElement.dataset.peculeNotifications")) === "accordees" && (await text()).includes("Désactiver sur cet ordinateur"), 60_000, "l'écran ne suit pas l'autorisation rétablie");
+    check(true, "l'écran suit l'autorisation rétablie dans les réglages du Mac, sans recharger");
     await click("Désactiver sur cet ordinateur");
     await waitText("Activer sur cet ordinateur");
     const gone = await jsAsync(`return (await fetch("/api/push/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: "pecule-bureau://" + document.documentElement.dataset.peculeAppareil }) })).json()`);
     check(gone.subscription === null, "« Désactiver sur cet ordinateur » retire l'appareil");
+    // La question du Mac ne reste que quelques secondes, et vaut alors un refus : l'accord donné après coup — sans
+    // rien recharger — est vu par la fenêtre, et l'écran termine l'activation de lui-même.
+    await ask({ notifications: "a-demander" });
+    // Le texte attendu est déjà à l'écran avant de recharger : on attend la page neuve, pas l'ancienne.
+    await js(`(window.__avantRechargement = true, location.reload(), 1)`);
+    await until(async () => (await js("!window.__avantRechargement && document.documentElement.dataset.peculeNotifications")) === "a-demander" && (await text()).includes("Activer sur cet ordinateur"), 20_000, "la page rechargée ne propose pas d'activer");
+    await ask({ dialogues: false });
+    await press("Activer sur cet ordinateur", async () => (await text()).includes("Ouvrir les réglages de l'ordinateur"), "une question laissée sans accord n'est pas dite refusée");
+    check((await js("document.documentElement.dataset.peculeNotifications")) === "refusees", "une question restée sans accord est dite refusée à la page");
+    await ask({ notifications: "accordees" });
+    await until(async () => (await text()).includes("Désactiver sur cet ordinateur"), 60_000, "l'accord donné après coup n'est pas vu par l'écran");
+    const late = await jsAsync(`return (await fetch("/api/push/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: "pecule-bureau://" + document.documentElement.dataset.peculeAppareil }) })).json()`);
+    check(late.subscription?.device === "Cet ordinateur (appli Pécule)" && (await text()).includes("Essai"), "l'accord donné après coup termine l'activation, sans recharger : « Essai » est là", JSON.stringify(late).slice(0, 160));
+    await ask({ dialogues: true });
+    await press("Désactiver sur cet ordinateur", async () => (await text()).includes("Activer sur cet ordinateur"), "l'appareil ne se retire pas");
   });
 
   // ---------- 10. Fermer la fenêtre ne quitte pas ; quitter arrête tout ; la session revient ----------
@@ -525,7 +560,64 @@ try {
     await quit();
   });
 
-  // ---------- 11. Un démarrage qui échoue se dit à l'écran ----------
+  // ---------- 11. « Changer de Pécule… » depuis les réglages, puis effacer le Pécule de cet ordinateur ----------
+  await scenario("changer et effacer", async () => {
+    await launch();
+    await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
+    await waitApp();
+    // Sur une machine lente, l'appli qui finit de s'ouvrir sur l'accueil reprend la main sur un écran demandé trop
+    // tôt : on le redemande, jamais tant que la demande d'avant peut encore aboutir.
+    for (let attempt = 1; ; attempt++) {
+      await js(`(location.assign(${JSON.stringify(`${origin}/reglages/notifications`)}), 1)`);
+      const there = await until(async () => (await mainPath()) === "/reglages/notifications" && (await text()).includes("Où sont tes données"), 20_000, "les réglages ne montrent pas où sont les données").catch((e) => e);
+      if (there === true) break;
+      if (attempt >= 4) throw there;
+    }
+    check((await text()).includes("vivent sur cet ordinateur"), "les réglages disent où sont les données");
+    await capture("lieu");
+    // La fenêtre pose sa question : refusée, rien ne bouge.
+    await ask({ dialogues: false });
+    await press("Changer de Pécule…", async () => (await journal("dialogue")).some((x) => x.titre === "Changer de Pécule" && x.reponse === false), "la fenêtre ne pose pas sa question");
+    check(true, "« Changer de Pécule… » se touche dans les réglages, et la fenêtre pose sa question");
+    await sleep(500);
+    check((await mainPath()) === "/reglages/notifications" && alive(lockOf().mysql), "question refusée : on reste sur ce Pécule, qui tourne toujours");
+    // Acceptée : le Pécule s'arrête, la question du premier lancement revient — avec de quoi effacer celui d'ici.
+    await ask({ dialogues: true });
+    // Le Pécule s'arrête d'abord — base comprise —, puis la question revient.
+    await press("Changer de Pécule…", async () => (await text()).includes("Où vivront tes données ?"), "la question du lieu ne revient pas", 120_000);
+    const asked = await text();
+    check(asked.includes("Reprendre le Pécule de cet ordinateur") && asked.includes("Effacer ce Pécule…") && !existsSync(path.join(data, "bureau.json")), "la question revient, le Pécule est arrêté, et celui de l'ordinateur peut être repris ou effacé", asked.replace(/\n+/g, " | ").slice(0, 300));
+    await capture("changer");
+    // « Effacer ce Pécule… » : rien ne part sans la question, qui dit ce qui part.
+    await ask({ dialogues: false });
+    await press("Effacer ce Pécule…", async () => (await journal("dialogue")).some((x) => x.titre === "Effacer le Pécule de cet ordinateur"), "l'effacement ne pose pas sa question");
+    const said = (await journal("dialogue")).find((x) => x.titre === "Effacer le Pécule de cet ordinateur");
+    check(said.dialogue.includes("corbeille") && said.dialogue.includes("sauvegardes") && existsSync(path.join(data, "reglages", "pecule.env")), "la question dit ce qui part, et un refus ne touche à rien", said.dialogue.slice(0, 160));
+    await ask({ dialogues: true });
+    await press("Effacer ce Pécule…", async () => (await text()).includes("est dans la corbeille"), "le Pécule de l'ordinateur ne part pas à la corbeille");
+    const left = readdirSync(data).filter((n) => n !== ".DS_Store").sort();
+    const bin = path.join(work, "corbeille");
+    const thrown = existsSync(bin) ? readdirSync(bin) : [];
+    const erased = thrown.length === 1 ? path.join(bin, thrown[0]) : "";
+    check(JSON.stringify(left) === JSON.stringify(["fenetre.json", "journaux"]) && JSON.stringify(readdirSync(path.join(data, "journaux"))) === JSON.stringify(["coque.log"]), "le dossier des données ne garde que ce qui est à la fenêtre", JSON.stringify(left));
+    check(/^Pécule effacé le \d{4}-\d{2}-\d{2} \d{2}h\d{2}$/.test(thrown[0] ?? "") && existsSync(path.join(erased, "reglages", "pecule.env")) && existsSync(path.join(erased, "base")) && existsSync(path.join(erased, "journaux", "serveur.log")), "le Pécule de l'ordinateur part entier, dans un dossier à son nom", JSON.stringify(thrown));
+    const kept = JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8"));
+    check(kept.zoom === 0.75 && /^[0-9a-f]{32}$/.test(kept.appareil ?? "") && !("lieu" in kept), "la fenêtre garde sa taille d'affichage et son identifiant, pas le lieu", JSON.stringify(kept));
+    const after = await text();
+    check(after.includes("Créer mon Pécule ici") && !after.includes("Effacer ce Pécule…"), "l'écran dit ce qui s'est passé, et propose de créer un Pécule ici", after.replace(/\n+/g, " | ").slice(0, 300));
+    await capture("efface");
+    // Un Pécule neuf se crée dans le même dossier, et la fenêtre a oublié la session de l'ancien.
+    // Le geste est refait tant que la question est encore à l'écran : un bouton peut être là avant d'être prêt.
+    await until(async () => !(await state()).statut.choix || ((await click("Créer mon Pécule ici")), false), 60_000, "« Créer mon Pécule ici » ne se touche pas");
+    // Ses réglages sont neufs : son port peut l'être aussi.
+    origin = new URL(await until(async () => (await state()).origine, 180_000, "un Pécule neuf ne se crée pas après l'effacement")).origin;
+    await waitApp();
+    const fresh = await until(() => jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 60_000, "la page ne répond pas");
+    check(!fresh.user && existsSync(path.join(data, "reglages", "pecule.env")), "un Pécule neuf démarre, sans membre ni session de l'ancien", JSON.stringify(fresh).slice(0, 160));
+    await quit();
+  });
+
+  // ---------- 12. Un démarrage qui échoue se dit à l'écran ----------
   await scenario("échec au démarrage", async () => {
     if (bundled) return void console.log("  (sauté : l'appli livrée porte son MySQL)");
     await launch({ PECULE_COQUE_MYSQL: path.join(work, "pas-de-mysql") });

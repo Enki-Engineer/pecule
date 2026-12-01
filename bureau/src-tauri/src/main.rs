@@ -201,6 +201,11 @@ fn demarrer(app: &AppHandle) {
 /// La question du premier lancement, sur l'écran de démarrage : où vivront les données. `erreur` : pourquoi le
 /// serveur donné n'a pas été retenu.
 fn proposer_le_choix(app: &AppHandle, erreur: Option<String>) {
+    proposer_le_choix_avec(app, erreur, None);
+}
+
+/// La même question, avec ce qui vient de se passer (`info` : le Pécule de l'ordinateur est parti à la corbeille).
+fn proposer_le_choix_avec(app: &AppHandle, erreur: Option<String>, info: Option<String>) {
     let coque = app.state::<Coque>();
     *coque.origine.lock().unwrap() = None;
     *coque.lieu.lock().unwrap() = None;
@@ -212,9 +217,11 @@ fn proposer_le_choix(app: &AppHandle, erreur: Option<String>) {
         "titre": coque.texte("whereTitle"), "detail": null, "erreur": false, "langue": coque.langue,
         "reessayer": coque.texte("retry"), "journaux": coque.texte("logs"),
         "choix": {
-            "ici": { "titre": coque.texte("hereTitle"), "texte": coque.texte("hereText"), "bouton": coque.texte(if deja_ici { "hereResume" } else { "hereStart" }) },
+            // Un Pécule vit déjà ici : on le reprend, ou on l'efface (`effacer_le_pecule`).
+            "ici": { "titre": coque.texte("hereTitle"), "texte": coque.texte("hereText"), "bouton": coque.texte(if deja_ici { "hereResume" } else { "hereStart" }), "effacer": deja_ici.then(|| coque.texte("hereErase")) },
             "enLigne": { "titre": coque.texte("onlineTitle"), "texte": coque.texte("onlineText"), "champ": coque.texte("onlineField"), "bouton": coque.texte("onlineConnect") },
             "erreur": erreur,
+            "info": info,
         },
     });
     if let Some(principale) = fenetre(app, PRINCIPALE) {
@@ -304,6 +311,13 @@ fn en_attente_de_reconnaissance(app: &AppHandle) -> bool {
     en_ligne && !coque.reconnu.load(Ordering::SeqCst)
 }
 
+/// La fenêtre principale, si elle montre un Pécule reconnu : c'est à cette page-là, et à elle seule, que la coque écrit.
+pub(crate) fn fenetre_sur_pecule(app: &AppHandle) -> Option<WebviewWindow> {
+    let principale = fenetre(app, PRINCIPALE)?;
+    let ici = principale.url().ok()?;
+    (meme_origine(app, &ici) && !en_attente_de_reconnaissance(app)).then_some(principale)
+}
+
 /// « Changer de Pécule… » : la question du premier lancement revient. Rien n'est effacé : le Pécule de cet ordinateur
 /// reste dans son dossier, celui du serveur reste sur son serveur.
 fn changer_de_pecule(app: &AppHandle) {
@@ -316,6 +330,58 @@ fn changer_de_pecule(app: &AppHandle) {
         lieu::garder_lieu(&d, None);
     }
     proposer_le_choix(app, None);
+}
+
+/// « Effacer ce Pécule… », sur la question du lieu : le Pécule de cet ordinateur — base, réglages, sauvegardes gardées
+/// ici, journaux — part à la corbeille du Mac, d'où il peut encore être repris tant qu'elle n'est pas vidée. La
+/// fenêtre garde ce qui est à elle (taille de l'affichage, identifiant de l'ordinateur), et oublie ce qu'elle avait
+/// retenu des pages (session, réponses gardées pour s'ouvrir vite). Rien ne part sans la question, qui dit ce qui part.
+fn effacer_le_pecule(app: &AppHandle) {
+    let coque = app.state::<Coque>();
+    let Some(dossier) = dossier_des_donnees(app).filter(|d| lieu::installation_locale(d)) else { return };
+    if !dialogues::demander_depuis(app, coque.texte("eraseTitle"), coque.texte("eraseAsk"), coque.texte("eraseConfirm"), Some(coque.texte("cancel"))) {
+        return;
+    }
+    let redire = |erreur: Option<String>, info: Option<String>| {
+        let pour_fil = app.clone();
+        let _ = app.run_on_main_thread(move || proposer_le_choix_avec(&pour_fil, erreur, info));
+    };
+    // Une base en marche ne se déplace pas : le superviseur de cette fenêtre est arrêté, et aucun autre ne doit vivre.
+    arreter_superviseur(app);
+    if lieu::en_marche(&dossier) {
+        return redire(Some(coque.texte("eraseRunning")), None);
+    }
+    // L'heure de l'ordinateur, pour le nom du dossier dans la corbeille ; à défaut, le nom seul.
+    let quand = Command::new("/bin/date").arg("+%Y-%m-%d %Hh%M").output().ok().filter(|s| s.status.success()).map(|s| String::from_utf8_lossy(&s.stdout).trim().to_string()).unwrap_or_default();
+    let nom = coque.texte("erasedFolder").replace("{date}", &quand).trim().to_string();
+    let cote = match lieu::mettre_de_cote(&dossier, &nom) {
+        Ok(Some(cote)) => cote,
+        Ok(None) => return redire(None, None),
+        Err(erreur) => {
+            notifications::consigner_sous("effacer", &format!("le Pécule de cet ordinateur n'a pas pu être mis de côté : {erreur}"));
+            return redire(Some(coque.texte("eraseFailed")), None);
+        }
+    };
+    // En recette, rien ne part dans la vraie corbeille : le dossier va dans celle de la recette.
+    let jete = match &coque.dossier_recette {
+        Some(recette) if coque.recette => {
+            let corbeille = recette.join("corbeille");
+            let _ = std::fs::create_dir_all(&corbeille);
+            std::fs::rename(&cote, corbeille.join(cote.file_name().unwrap_or_default())).is_ok()
+        }
+        _ => lieu::jeter(&cote),
+    };
+    coque.noter(json!({ "efface": cote.to_string_lossy(), "corbeille": jete }));
+    notifications::consigner_sous("effacer", if jete { "le Pécule de cet ordinateur est parti à la corbeille" } else { "le Pécule de cet ordinateur est mis de côté, la corbeille l'a refusé" });
+    // Ce que la fenêtre avait retenu des pages de ce Pécule part avec lui.
+    if let Some(principale) = fenetre(app, PRINCIPALE) {
+        let _ = principale.clear_all_browsing_data();
+    }
+    if jete {
+        redire(None, Some(coque.texte("erased")))
+    } else {
+        redire(Some(coque.texte("eraseKept").replace("{dossier}", &cote.to_string_lossy())), None)
+    }
 }
 
 // ---------- Superviseur ----------
@@ -555,6 +621,8 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                 plus_tard(move || match (quoi.as_str(), lieu_voulu.as_str()) {
                     ("reessayer", _) => demarrer(&app),
                     ("journaux", _) => ouvrir_dossier(&app, Some("journaux")),
+                    // « Effacer ce Pécule… », sous « Reprendre le Pécule de cet ordinateur ».
+                    ("effacer", _) => effacer_le_pecule(&app),
                     // La réponse à la question du premier lancement.
                     ("choisir", "ici") => ouvrir_ici(&app),
                     ("choisir", "en-ligne") => match lieu::adresse_admise(&adresse) {
@@ -598,10 +666,12 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                     // « Activer sur cet ordinateur » : la question du système, puis la page apprend la réponse.
                     ("notifications", _, _) if geste == "demander" => {
                         let pour_page = app.clone();
-                        notifications::demander(&app, move |_| {
-                            if let Some(fenetre) = pour_page.get_webview_window(PRINCIPALE) {
+                        notifications::demander(&app, move |etat| {
+                            if let Some(fenetre) = fenetre_sur_pecule(&pour_page) {
                                 notifications::dire_a(&pour_page, &fenetre);
                             }
+                            // La question n'est restée que quelques secondes : l'accord peut encore venir après coup.
+                            notifications::veiller(&pour_page, etat);
                         });
                     }
                     // La page rend ce que le serveur gardait pour cet ordinateur.
@@ -616,7 +686,12 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                         notifications::relever(&app);
                     }
                     // Notifications refusées : c'est dans les réglages du Mac qu'elles se rétablissent.
-                    ("notifications", _, _) if geste == "reglages" => notifications::ouvrir_reglages(&app),
+                    ("notifications", _, _) if geste == "reglages" => {
+                        notifications::ouvrir_reglages(&app);
+                        notifications::veiller(&app, notifications::Etat::Refusees);
+                    }
+                    // « Changer de Pécule… », dans les réglages : le même geste que dans le menu, avec sa question.
+                    ("changer", _, _) => changer_de_pecule(&app),
                     ("zoom", Some(n), _) => regler_zoom(&app, n / 100.0),
                     ("icone", _, Some(l)) => apparence::poser_icone(&app, l),
                     // « Mettre à jour », dans les réglages : l'écran a montré la version et ses notes, le geste vaut accord.
@@ -1190,6 +1265,14 @@ fn main() {
             if let (PRINCIPALE, WindowEvent::CloseRequested { api, .. }) = (window.label(), evenement) {
                 api.prevent_close();
                 let _ = window.hide();
+            }
+            // La fenêtre revient au premier plan — peut-être des réglages du Mac : la page réapprend où en sont les
+            // notifications de cet ordinateur.
+            if let (PRINCIPALE, WindowEvent::Focused(true)) = (window.label(), evenement) {
+                let app = window.app_handle();
+                if let Some(principale) = fenetre_sur_pecule(app) {
+                    notifications::dire_a(app, &principale);
+                }
             }
         })
         .setup(move |app| {

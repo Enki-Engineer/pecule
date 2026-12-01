@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, BellOff, Send } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../api.ts";
-import { SHELL_NOTIFICATIONS_EVENT, shellAction, shellNotificationsNow, useDesktop, useShell, useShellNotifications } from "../desktop.ts";
+import { shellAction, useDesktop, useShell, useShellNotifications } from "../desktop.ts";
 import { desktopEndpoint } from "../../lib/desktop-push.ts";
 import { Card } from "./ui.tsx";
 import { dateFr } from "../format.ts";
@@ -50,28 +50,19 @@ export function NotificationsSettings() {
       .catch(() => {});
   }, [shell, mac.device]);
 
-  /** Attend ce que l'ordinateur répond à la question posée par la fenêtre. */
-  const answered = () =>
-    new Promise<void>((resolve) => {
-      const done = () => {
-        window.removeEventListener(SHELL_NOTIFICATIONS_EVENT, done);
-        resolve();
-      };
-      window.addEventListener(SHELL_NOTIFICATIONS_EVENT, done);
-      // La question peut rester sans réponse : l'écran ne reste pas en attente.
-      window.setTimeout(done, 120_000);
-    });
+  // « Activer sur cet ordinateur » a été demandé pendant cette visite. La question de l'ordinateur ne reste que
+  // quelques secondes à l'écran et vaut alors un refus, mais l'accord peut encore être donné après coup (centre de
+  // notifications, réglages de l'ordinateur) : la fenêtre le redit à la page, et l'écran termine l'activation de
+  // lui-même, sans qu'il faille le recharger.
+  const wanted = useRef(false);
+  const [asking, setAsking] = useState(false);
 
-  async function enableOnComputer() {
+  /** L'ordinateur est d'accord : l'appli devient un appareil du membre. */
+  async function subscribeComputer() {
     if (!mac.device) return;
+    wanted.current = false;
     setBusy(true);
     try {
-      if (mac.state !== "accordees") {
-        const reply = answered();
-        shellAction("notifications", { geste: "demander" });
-        await reply;
-      }
-      if (shellNotificationsNow().state !== "accordees") return;
       const r = await api<{ subscription: { prefs: Prefs } }>("/push/desktop/subscribe", { method: "POST", json: { appareil: mac.device } });
       setEndpoint(desktopEndpoint(mac.device));
       setPrefs(r.subscription.prefs);
@@ -84,6 +75,28 @@ export function NotificationsSettings() {
       setBusy(false);
     }
   }
+
+  function enableOnComputer() {
+    if (!mac.device) return;
+    if (mac.state === "accordees") return void subscribeComputer();
+    wanted.current = true;
+    setAsking(true);
+    shellAction("notifications", { geste: "demander" });
+  }
+
+  // Ce que la fenêtre vient de dire de l'ordinateur : sa réponse à la question, ou un accord donné après coup.
+  useEffect(() => {
+    if (!shell || mac.state === "a-demander") return;
+    setAsking(false);
+    if (mac.state === "accordees" && wanted.current && !endpoint) void subscribeComputer();
+  }, [mac]);
+
+  // Une question restée sans aucune réponse de l'ordinateur ne laisse pas l'écran en attente.
+  useEffect(() => {
+    if (!asking) return;
+    const timer = window.setTimeout(() => setAsking(false), 120_000);
+    return () => window.clearTimeout(timer);
+  }, [asking]);
 
   async function disableOnComputer() {
     if (!endpoint) return;
@@ -164,7 +177,15 @@ export function NotificationsSettings() {
           <p className="text-sm text-muted">
             {t("Les notifications de Pécule sont coupées dans les réglages de cet ordinateur — une question du système restée sans réponse y vaut un refus. Rétablis-les dans Réglages Système → Notifications → Pécule, puis reviens ici.")}
           </p>
-          <button type="button" onClick={() => shellAction("notifications", { geste: "reglages" })} className="press flex items-center gap-2 rounded-lg bg-card px-4 py-2.5 text-[14px] font-semibold ring-1 ring-line">
+          <button
+            type="button"
+            onClick={() => {
+              // Rétablies là-bas, elles s'activent ici sans autre geste : c'est ce que la personne est partie faire.
+              wanted.current = !endpoint;
+              shellAction("notifications", { geste: "reglages" });
+            }}
+            className="press flex items-center gap-2 rounded-lg bg-card px-4 py-2.5 text-[14px] font-semibold ring-1 ring-line"
+          >
             <Bell size={16} /> {t("Ouvrir les réglages de l'ordinateur")}
           </button>
         </div>
@@ -177,12 +198,13 @@ export function NotificationsSettings() {
           </p>
           <button
             type="button"
-            disabled={busy || !key.data}
+            disabled={busy || asking || !key.data}
             onClick={shell ? enableOnComputer : enable}
             className="press flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-[14px] font-semibold text-white disabled:opacity-50"
           >
             <Bell size={16} /> {shell ? t("Activer sur cet ordinateur") : t("Activer sur cet appareil")}
           </button>
+          {asking && <p className="text-[13px] text-muted">{t("Ton ordinateur te pose la question en haut à droite de l'écran : choisis « Autoriser ».")}</p>}
         </div>
       ) : (
         <>

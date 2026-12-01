@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { startRegistration } from "@simplewebauthn/browser";
-import { Activity, Bell, ChevronRight, Coins, Copy, House, KeyRound, Plug, LogOut, Palette, Presentation, ScanFace, Search, Smartphone, Sparkles, Tags, Trash2 } from "lucide-react";
+import { Activity, ArrowLeftRight, Bell, ChevronRight, Coins, Copy, House, KeyRound, Plug, LogOut, Palette, Presentation, ScanFace, Search, Smartphone, Sparkles, Tags, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import clsx from "clsx";
 import { api, useCategories, useMe } from "../api.ts";
@@ -329,6 +329,7 @@ export function Settings() {
         <Section id="hors-ligne" title={t("Ouverture instantanée")}>
           <OfflineSetting />
         </Section>
+        <ShellPlaceSetting />
       </>
     ) : (
       <>
@@ -341,6 +342,7 @@ export function Settings() {
         <Section id="hors-ligne" title={t("Ouverture instantanée")}>
           <OfflineSetting />
         </Section>
+        <ShellPlaceSetting />
       </>
     ),
     assistant: (
@@ -750,6 +752,34 @@ function DensitySetting() {
       />
       <p className="mt-2 px-1 text-xs text-muted">{t("« Compacte » resserre les marges et les lignes pour montrer plus d'opérations par écran, sans réduire le texte. Sur ordinateur seulement ; choix mémorisé sur cet appareil.")}</p>
     </div>
+  );
+}
+
+/**
+ * Où vivent les données, dans la fenêtre de l'appli de bureau : sur cet ordinateur, ou sur un serveur dont elle n'est
+ * que la fenêtre. « Changer de Pécule… » est aussi dans le menu de l'appli ; c'est la fenêtre qui pose la question,
+ * et rien n'est effacé sans une seconde question, qui dit ce qui part.
+ */
+function ShellPlaceSetting() {
+  const shell = useShell();
+  const desktop = useDesktop();
+  if (!shell) return null;
+  return (
+    <Section id="lieu" title={t("Où sont tes données")}>
+      <Card className="space-y-3 p-4">
+        <p className="text-sm">
+          {desktop
+            ? t("Ce Pécule et sa base vivent sur cet ordinateur. Rien n'en sort.")
+            : t("Ce Pécule vit sur {serveur} : l'appli n'en est que la fenêtre, rien n'est copié ni gardé sur cet ordinateur.", { serveur: window.location.host })}
+        </p>
+        <p className="text-sm text-muted">
+          {t("Pour ouvrir l'appli sur un autre Pécule — en ligne, ou sur cet ordinateur —, l'appli repose la question du premier lancement. Rien n'est effacé ; c'est là aussi que le Pécule de cet ordinateur peut être mis à la corbeille, si tu le demandes.")}
+        </p>
+        <button type="button" onClick={() => shellAction("changer")} className="press flex items-center gap-2 rounded-lg bg-card px-4 py-2.5 text-[14px] font-semibold ring-1 ring-line">
+          <ArrowLeftRight size={16} /> {t("Changer de Pécule…")}
+        </button>
+      </Card>
+    </Section>
   );
 }
 

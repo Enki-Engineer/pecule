@@ -44,9 +44,18 @@ Au premier lancement, l'appli demande **où vivront vos données** :
 
 Il n'y a **ni copie ni synchronisation** entre les deux : une appli montre soit le Pécule de l'ordinateur, soit
 celui du serveur. Le titre de la fenêtre dit toujours lequel (« Pécule — sur cet ordinateur », ou « Pécule —
-pecule.exemple.fr »). Le menu Pécule → « Changer de Pécule… » repose la question sans rien effacer : le Pécule de
-l'ordinateur reste dans son dossier, celui du serveur sur son serveur. Pour porter vos données de l'un à l'autre :
-une sauvegarde complète, puis sa restauration.
+pecule.exemple.fr »). « Changer de Pécule… » — dans le menu Pécule, ou dans Réglages → Notifications et appareil →
+« Où sont tes données » — repose la question sans rien effacer : le Pécule de l'ordinateur reste dans son dossier,
+celui du serveur sur son serveur. Pour porter vos données de l'un à l'autre : une sauvegarde complète, puis sa
+restauration.
+
+**Effacer le Pécule de l'ordinateur** se fait sur cette même question : sous « Reprendre le Pécule de cet
+ordinateur », « Effacer ce Pécule… ». Après une question qui dit ce qui part, la base, les réglages, les
+sauvegardes gardées sur le Mac et les journaux sont réunis dans un dossier « Pécule effacé le … » et mis à la
+**corbeille** ; la fenêtre oublie aussi sa session et ce qu'elle gardait pour s'ouvrir vite. Tant que la corbeille
+n'est pas vidée, ce Pécule peut être repris : quittez l'appli, puis remettez le contenu de ce dossier dans
+`~/Library/Application Support/Pecule`. Un Pécule en ligne n'est jamais touché. C'est le geste à faire après être
+passé en ligne pour de bon, si l'on ne veut plus garder sur le Mac l'ancien Pécule de l'ordinateur.
 
 Reliée à un serveur :
 
@@ -87,8 +96,12 @@ concerné. Les types d'alerte se choisissent au même endroit, comme sur un tél
 
 Elles arrivent **tant que l'appli tourne**, fenêtre fermée comprise (elle reste dans le Dock). Une fois l'appli
 quittée, plus rien n'arrive : réveiller une appli fermée passe par le service de notifications d'Apple, réservé aux
-applis de son programme payant. Une demande restée sans réponse vaut un refus pour macOS : les notifications se
-rétablissent dans Réglages Système → Notifications → Pécule.
+applis de son programme payant.
+
+La question de macOS ne reste que **quelques secondes** en haut à droite de l'écran, et une question restée sans
+réponse vaut un refus. L'accord peut encore être donné après coup — dans le centre de notifications, ou dans
+Réglages Système → Notifications → Pécule, que le bouton « Ouvrir les réglages de l'ordinateur » ouvre : l'écran
+de Pécule le voit dans les secondes qui suivent, ou au retour sur sa fenêtre, et termine l'activation de lui-même.
 
 ## Relier sa banque
 
@@ -169,7 +182,8 @@ du Mac.
 
 Mettre l'appli à la corbeille. Vos données restent dans `~/Library/Application Support/Pecule` : les supprimer
 efface le foyer, ses documents et ses sauvegardes locales — téléchargez d'abord une sauvegarde complète si vous
-pourriez y revenir.
+pourriez y revenir. Avant de retirer l'appli, « Changer de Pécule… » puis « Effacer ce Pécule… » fait la même
+chose depuis l'appli, en passant par la corbeille.
 
 ## Pour qui tient l'appli à la main
 

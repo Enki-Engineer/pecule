@@ -20,9 +20,17 @@ window.afficher = function (etat) {
   var erreur = document.getElementById("choix-erreur");
   erreur.textContent = choix.erreur || "";
   erreur.hidden = !choix.erreur;
+  // Ce qui vient de se passer (le Pécule de l'ordinateur est parti à la corbeille).
+  var info = document.getElementById("choix-info");
+  info.textContent = choix.info || "";
+  info.hidden = !choix.info;
   document.getElementById("ici-titre").textContent = choix.ici.titre;
   document.getElementById("ici-texte").textContent = choix.ici.texte;
   document.getElementById("ici-bouton").textContent = choix.ici.bouton;
+  // Un Pécule vit déjà sur cet ordinateur : il peut aussi être effacé — la coque pose alors sa question.
+  var effacer = document.getElementById("ici-effacer");
+  effacer.textContent = choix.ici.effacer || "";
+  effacer.hidden = !choix.ici.effacer;
   document.getElementById("en-ligne-titre").textContent = choix.enLigne.titre;
   document.getElementById("en-ligne-texte").textContent = choix.enLigne.texte;
   document.getElementById("en-ligne-adresse").placeholder = choix.enLigne.champ;

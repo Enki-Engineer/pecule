@@ -84,8 +84,18 @@ export const SHELL_TEXTS = {
   onlineInsecure: tk("Cette adresse est en http : hors du réseau de la maison, un Pécule ne se joint qu'en https."),
   onlineUnreadable: tk("Cette adresse n'est pas lisible : donne celle de ton Pécule, comme pecule.exemple.fr."),
   switchTitle: tk("Changer de Pécule"),
-  switchAsk: tk("L'appli reposera la question du premier lancement : sur cet ordinateur, ou en ligne. Rien n'est effacé : le Pécule de cet ordinateur reste dans son dossier, celui d'un serveur reste sur son serveur."),
+  switchAsk: tk("L'appli reposera la question du premier lancement : sur cet ordinateur, ou en ligne. Rien n'est effacé : le Pécule de cet ordinateur reste dans son dossier, celui d'un serveur reste sur son serveur. C'est aussi là que le Pécule de cet ordinateur peut être effacé, si tu le demandes."),
   switchConfirm: tk("Changer"),
+  // « Effacer ce Pécule… », sur la question du lieu
+  hereErase: tk("Effacer ce Pécule…"),
+  eraseTitle: tk("Effacer le Pécule de cet ordinateur"),
+  eraseAsk: tk("Tout ce que ce Pécule garde sur cet ordinateur part à la corbeille : comptes, opérations, documents, réglages, et les sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, il peut encore être repris ; ensuite, il est perdu. Un Pécule en ligne n'est pas touché."),
+  eraseConfirm: tk("Mettre à la corbeille"),
+  erased: tk("Le Pécule de cet ordinateur est dans la corbeille."),
+  erasedFolder: tk("Pécule effacé le {date}"),
+  eraseRunning: tk("Pécule tourne encore sur cet ordinateur : quitte l'appli, rouvre-la, puis réessaie."),
+  eraseFailed: tk("Le Pécule de cet ordinateur n'a pas pu être effacé : rien n'a été touché."),
+  eraseKept: tk("Le Pécule de cet ordinateur n'a pas pu aller à la corbeille : il est dans le dossier {dossier}."),
   forgotOnline: tk("Ce Pécule vit sur un serveur : c'est son administrateur qui te redonne un accès, depuis Réglages → Compte et sécurité."),
 } as const;
 

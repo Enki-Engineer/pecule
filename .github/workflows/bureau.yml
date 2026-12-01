@@ -45,12 +45,29 @@ jobs:
           rustc --version && cargo --version && pnpm exec tauri --version
       - name: Fabrication (pièces, Pécule, coque)
         run: node bureau/fabriquer.mjs --sortie dist/bureau
+      # Sur une branche de contrôle « bureau/… », un essai qui échoue n'arrête pas le flux et ne le fait pas échouer :
+      # les suivants sont joués quand même, et le bilan se lit à l'étape qui suit — c'est là qu'on met un essai au
+      # point, sans qu'un mail d'échec parte à chaque tentative. Partout ailleurs (publication d'une version,
+      # lancement à la main), un essai qui échoue arrête tout.
       - name: Superviseur — cycle de vie complet, sans fenêtre
+        id: cycle
+        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
         run: node bureau/essais/cycle.mjs --mysql bureau/src-tauri/ressources/mysql
       - name: Appli fabriquée — recette dans sa fenêtre
+        id: fenetre
+        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
         run: node bureau/essais/fenetre.mjs --appli "bureau/src-tauri/target/release/bundle/macos/Pécule.app" --captures "$RUNNER_TEMP/captures"
       - name: Appli fabriquée — ouverte sur un Pécule en ligne
+        id: enligne
+        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
         run: node bureau/essais/enligne.mjs --appli "bureau/src-tauri/target/release/bundle/macos/Pécule.app" --mysql bureau/src-tauri/ressources/mysql --captures "$RUNNER_TEMP/captures/en-ligne"
+      - name: Bilan des essais (branche de contrôle)
+        if: ${{ always() && startsWith(github.ref, 'refs/heads/bureau/') }}
+        env:
+          BILAN: "superviseur : ${{ steps.cycle.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · en ligne : ${{ steps.enligne.outcome }}"
+        run: |
+          echo "$BILAN" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$BILAN" in *failure*|*cancelled*|*skipped*) echo "::warning::Un essai de l'appli n'est pas passé sur cette branche de contrôle — $BILAN" ;; esac
       - name: Captures de la recette
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

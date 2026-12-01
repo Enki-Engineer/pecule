@@ -145,6 +145,81 @@ pub fn installation_locale(dossier: &Path) -> bool {
     dossier.join("reglages").join("pecule.env").is_file()
 }
 
+/// Un Pécule tourne-t-il sur ce dossier ? Le superviseur y écrit qui il est (`bureau.json`) tant qu'il vit : lui, sa
+/// base et son serveur. Un fichier resté d'un arrêt brutal ne compte pas : ses processus ne répondent plus.
+pub fn en_marche(dossier: &Path) -> bool {
+    let Some(verrou) = std::fs::read_to_string(dossier.join("bureau.json")).ok().and_then(|texte| serde_json::from_str::<Value>(&texte).ok()) else { return false };
+    ["pid", "mysql", "server"].iter().filter_map(|nom| verrou.get(*nom).and_then(Value::as_u64)).any(|pid| {
+        // Le signal 0 ne fait rien : il dit seulement si le processus existe et s'il est à nous.
+        std::process::Command::new("/bin/kill").args(["-0", &pid.to_string()]).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
+    })
+}
+
+/// Le dossier des journaux, où la fenêtre tient le sien (`coque.log`) à côté de ceux du Pécule de l'ordinateur.
+const JOURNAUX: &str = "journaux";
+const JOURNAL_DE_LA_FENETRE: &str = "coque.log";
+
+/// Met de côté le Pécule de cet ordinateur : tout ce que le dossier des données porte, hors ce que la fenêtre y garde
+/// pour elle (`fenetre.json`, son journal), part dans un dossier `nom` posé à côté de lui — même disque, rien n'est
+/// copié. Rend ce dossier, que l'appelant met à la corbeille ; rien s'il n'y avait rien à mettre de côté. Un
+/// déplacement qui échoue en route est défait : le Pécule reste entier, d'un côté ou de l'autre.
+pub fn mettre_de_cote(dossier: &Path, nom: &str) -> std::io::Result<Option<PathBuf>> {
+    let parent = dossier.parent().ok_or_else(|| std::io::Error::other("le dossier des données n'a pas de parent"))?;
+    // Un nom libre : deux effacements dans la même minute ne se recouvrent pas.
+    let cote = (1..100)
+        .map(|n| parent.join(if n == 1 { nom.to_string() } else { format!("{nom} ({n})") }))
+        .find(|c| !c.exists())
+        .ok_or_else(|| std::io::Error::other("aucun nom libre pour le dossier mis de côté"))?;
+    let mut a_partir: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for entree in std::fs::read_dir(dossier)? {
+        let entree = entree?;
+        let nom_entree = entree.file_name();
+        if nom_entree == FICHIER {
+            continue;
+        }
+        if nom_entree == JOURNAUX && entree.path().is_dir() {
+            for journal in std::fs::read_dir(entree.path())? {
+                let journal = journal?;
+                if journal.file_name() != JOURNAL_DE_LA_FENETRE {
+                    a_partir.push((journal.path(), cote.join(JOURNAUX).join(journal.file_name())));
+                }
+            }
+            continue;
+        }
+        a_partir.push((entree.path(), cote.join(nom_entree)));
+    }
+    if a_partir.is_empty() {
+        return Ok(None);
+    }
+    dossier_prive(&cote);
+    dossier_prive(&cote.join(JOURNAUX));
+    for (rang, (de, vers)) in a_partir.iter().enumerate() {
+        if let Err(erreur) = std::fs::rename(de, vers) {
+            for (de, vers) in a_partir[..rang].iter().rev() {
+                let _ = std::fs::rename(vers, de);
+            }
+            let _ = std::fs::remove_dir(cote.join(JOURNAUX));
+            let _ = std::fs::remove_dir(&cote);
+            return Err(erreur);
+        }
+    }
+    // Aucun journal du Pécule à emporter : le dossier créé pour eux ne part pas vide.
+    let _ = std::fs::remove_dir(cote.join(JOURNAUX));
+    Ok(Some(cote))
+}
+
+/// Met un dossier à la corbeille du Mac : il peut en être repris tant qu'elle n'est pas vidée.
+#[cfg(target_os = "macos")]
+pub fn jeter(chemin: &Path) -> bool {
+    use objc2_foundation::{NSFileManager, NSString, NSURL};
+    let adresse = NSURL::fileURLWithPath(&NSString::from_str(&chemin.to_string_lossy()));
+    NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&adresse, None).is_ok()
+}
+#[cfg(not(target_os = "macos"))]
+pub fn jeter(_: &Path) -> bool {
+    false
+}
+
 /// Le dossier des données de l'appli quand on ne lui en donne pas : celui que choisit aussi le superviseur
 /// (`defaultDataDir`, src/lib/desktop.ts).
 pub fn dossier_par_defaut() -> Option<PathBuf> {
@@ -161,6 +236,73 @@ pub fn dossier_par_defaut() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un dossier d'essai neuf, dans le dossier temporaire.
+    fn dossier_d_essai(nom: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("pecule-lieu-{nom}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn met_de_cote_le_pecule_de_l_ordinateur_sans_ce_que_la_fenetre_garde() {
+        let racine = dossier_d_essai("effacer");
+        let donnees = racine.join("donnees");
+        for dossier in ["reglages", "base", "sauvegardes", "journaux"] {
+            std::fs::create_dir_all(donnees.join(dossier)).unwrap();
+        }
+        for fichier in ["fenetre.json", "bureau.json", "reglages/pecule.env", "base/ibdata1", "journaux/coque.log", "journaux/serveur.log"] {
+            std::fs::write(donnees.join(fichier), fichier).unwrap();
+        }
+        assert!(installation_locale(&donnees));
+        let cote = mettre_de_cote(&donnees, "Pécule effacé").unwrap().expect("un dossier mis de côté");
+        assert_eq!(cote, racine.join("Pécule effacé"));
+        // Le Pécule est parti entier, journaux compris…
+        for parti in ["bureau.json", "reglages/pecule.env", "base/ibdata1", "sauvegardes", "journaux/serveur.log"] {
+            assert!(cote.join(parti).exists(), "{parti} devait partir");
+            assert!(!donnees.join(parti).exists(), "{parti} devait quitter le dossier des données");
+        }
+        // … et la fenêtre garde ce qui est à elle : ses réglages et son journal.
+        let mut reste: Vec<String> = std::fs::read_dir(&donnees).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+        reste.sort();
+        assert_eq!(reste, ["fenetre.json", "journaux"]);
+        assert!(donnees.join("journaux").join("coque.log").is_file() && !cote.join("journaux").join("coque.log").exists());
+        assert!(!installation_locale(&donnees));
+        // Plus rien à effacer : rien n'est créé. Un second effacement prend un autre nom.
+        assert_eq!(mettre_de_cote(&donnees, "Pécule effacé").unwrap(), None);
+        std::fs::create_dir_all(donnees.join("reglages")).unwrap();
+        assert_eq!(mettre_de_cote(&donnees, "Pécule effacé").unwrap(), Some(racine.join("Pécule effacé (2)")));
+        let _ = std::fs::remove_dir_all(&racine);
+    }
+
+    /// À la main seulement (`cargo test -- --ignored`) : il laisse un petit dossier dans la vraie corbeille du Mac.
+    #[test]
+    #[ignore]
+    fn met_un_dossier_a_la_corbeille_du_mac() {
+        let racine = dossier_d_essai("corbeille");
+        let jetable = racine.join("Essai de corbeille de Pécule");
+        std::fs::create_dir_all(&jetable).unwrap();
+        std::fs::write(jetable.join("vide.txt"), "essai").unwrap();
+        assert!(jeter(&jetable));
+        assert!(!jetable.exists());
+        assert!(!jeter(&jetable), "un dossier qui n'existe plus ne part pas");
+        let _ = std::fs::remove_dir_all(&racine);
+    }
+
+    #[test]
+    fn ne_voit_un_pecule_en_marche_que_si_ses_processus_vivent() {
+        let donnees = dossier_d_essai("en-marche");
+        assert!(!en_marche(&donnees));
+        // Un fichier resté d'un arrêt brutal : ses processus n'existent plus.
+        std::fs::write(donnees.join("bureau.json"), r#"{"pid": 4000000, "mysql": 4000001}"#).unwrap();
+        assert!(!en_marche(&donnees));
+        std::fs::write(donnees.join("bureau.json"), format!(r#"{{"pid": 4000000, "mysql": {}}}"#, std::process::id())).unwrap();
+        assert!(en_marche(&donnees));
+        std::fs::write(donnees.join("bureau.json"), "pas du JSON").unwrap();
+        assert!(!en_marche(&donnees));
+        let _ = std::fs::remove_dir_all(&donnees);
+    }
 
     #[test]
     fn garde_l_origine_seule_d_une_adresse_en_https() {

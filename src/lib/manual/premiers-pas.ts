@@ -147,7 +147,7 @@ export const premiersPas: ManualTheme = {
           ],
         },
         tk("« G » puis une lettre ouvre un écran : D tableau de bord, O opérations, A analyse, B budget, F factures, P patrimoine, I immobilier, C crypto, R revenus, T impôts, K coffre, E échéancier, M manuel, S réglages."),
-        tk("Dans le tableau des opérations : ↑ ↓ (ou J et K) changent de ligne, X coche l'opération, Maj + clic coche une plage. Dans le tri des opérations à classer : 1, 2 ou 3 choisit une suggestion, → ou S passe à la suivante, / ouvre les autres catégories."),
+        tk("Dans le tableau des opérations : ↑ ↓ (ou J et K) changent de ligne, X coche l'opération, Maj + clic coche une plage. Sur l'écran [[À classer]] : 1, 2 ou 3 choisit une suggestion, → ou S passe à la suivante, / ouvre les autres catégories."),
       ],
       words: tk("clavier touches raccourci commandes rapide cmd ctrl"),
     },

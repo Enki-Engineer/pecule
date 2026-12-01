@@ -213,6 +213,8 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   sort prend cette paire ; celui qui ne montre que des dépenses reste à l'encre (un écran tout rouge se lit comme
   une alerte). La couleur choisie dans Réglages peut elle-même être verte : une série posée à côté d'un vert prend
   `--color-ink`, pas l'accent.
+- Le logo est `<AppLogo>` ; sous 40 points (menu, barre du haut, maquette), `<AppLogo small>` : le coffre fermé de
+  l'onglet, net en petit, qui porte son arrondi, son filet et son ombre (`.app-mark`) — ne lui donner que sa taille.
 - Un chiffre mis en avant porte `.figure` ; un montant étiqueté porte `.chip` et son ton (`.chip-pos`, `.chip-neg`,
   `.chip-solid` pour l'épargne, `.chip-dashed` pour ce qui est attendu). Pas de titre en capitales.
 - Infobulle : un `title` (ou `data-tip`) suffit, la bulle de l'appli le remplace partout (`components/Tooltip.tsx`) ;

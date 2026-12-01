@@ -62,8 +62,8 @@ export function ArtHousehold({ modulesOff, currency }: { modulesOff: readonly Mo
     <div className="relative w-[min(17.5rem,84cqw)] text-[min(12.5px,calc(100cqh/47))]">
       <div className="card px-[0.9em] pb-[0.9em] pt-[1em]">
         <div className="mb-[0.5em] flex items-center gap-[0.6em] px-[0.4em]">
-          <AppLogo className="size-[1.9em] rounded-[0.5em]" />
-          <span className="text-[1.25em] font-semibold tracking-tight">Pécule</span>
+          <AppLogo small className="size-[1.9em]" />
+          <span className="text-[1.25em] font-bold tracking-tight">Pécule</span>
         </div>
         {NAV.map((g, i) => (
           <Fragment key={i}>
@@ -130,8 +130,8 @@ function DeskMock({ dense = false, dock = false }: { dense?: boolean; dock?: boo
       {!dock && (
       <div className="flex min-h-0 flex-col bg-bg px-[0.9em] pb-[0.9em] pt-[1.1em]">
         <div data-zone="reste" className="mb-[0.8em] flex items-center gap-[0.55em] px-[0.3em]">
-          <AppLogo className="size-[1.9em] rounded-[0.5em]" />
-          <span className="text-[1.35em] font-semibold tracking-tight">Pécule</span>
+          <AppLogo small className="size-[1.9em]" />
+          <span className="text-[1.35em] font-bold tracking-tight">Pécule</span>
         </div>
         <div data-zone="menu" data-halo="menu" className="rounded-[0.8em]">
           <div data-fam="accueil" className="flex h-[2.1em] items-center gap-[0.5em] rounded-[0.7em] bg-card px-[0.35em] shadow-[0_1px_2px_rgb(20_20_19/0.1)]">
@@ -171,7 +171,7 @@ function DeskMock({ dense = false, dock = false }: { dense?: boolean; dock?: boo
         <div className="flex h-[3.7em] shrink-0 items-center gap-[0.75em] px-[1.3em]">
           {dock && (
             <span data-zone="reste" className="shrink-0">
-              <AppLogo className="size-[1.9em] rounded-[0.5em]" />
+              <AppLogo small className="size-[1.9em]" />
             </span>
           )}
           <span data-zone="reste" className="min-w-0 flex-1">

@@ -1114,14 +1114,14 @@ function ListTotals({ totals, onCollapseAll }: { totals: MonthTotals | null; onC
   );
 }
 
-/** Accès au mode tri (opérations à classer une à une), avec leur nombre. */
+/** Accès à l'écran « À classer » (les opérations sans catégorie, une à une), avec leur nombre. */
 function TriageButton() {
   const counts = useQuery({ queryKey: ["nav-counts"], queryFn: () => api<{ uncategorized: number }>("/nav-counts"), staleTime: 60_000 });
   const n = counts.data?.uncategorized ?? 0;
   if (!n) return null;
   return (
     <Link to="/tri" className="press flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-[14px] font-semibold text-white md:h-auto md:rounded-md md:py-1.5 md:text-[13px] md:font-medium">
-      <Tags size={15} /> {tr("Trier##à classer")} <span className="badge-on-accent rounded bg-white px-1.5 text-[12px] font-semibold tabular-nums">{n}</span>
+      <Tags size={15} /> {tr("Classer")} <span className="badge-on-accent rounded bg-white px-1.5 text-[12px] font-semibold tabular-nums">{n}</span>
     </Link>
   );
 }

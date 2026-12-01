@@ -396,9 +396,9 @@ function Sidebar({ rail }: { rail: boolean }) {
   };
   return (
     <aside ref={asideRef} className="sticky top-0 hidden h-screen flex-col bg-bg px-3 pb-3 pt-4 md:flex">
-      <Link to="/" viewTransition className={cn("mb-3 flex h-8 shrink-0 items-center gap-2", rail ? "justify-center" : "px-1.5")}>
-        <AppLogo className={cn("size-7 rounded-md", landing && "[view-transition-name:pecule-coffre]")} />
-        {!rail && <span className="text-[18px] font-semibold tracking-tight">Pécule</span>}
+      <Link to="/" viewTransition className={cn("mb-3 flex h-8 shrink-0 items-center gap-2.5", rail ? "justify-center" : "px-1.5")}>
+        <AppLogo small className={cn("size-[1.875rem]", landing && "[view-transition-name:pecule-coffre]")} />
+        {!rail && <span className="text-[18px] font-bold tracking-tight">Pécule</span>}
       </Link>
       {/* Les familles défilent seules : sur un écran court, le pied du menu (assistant, visite, manuel, réglages) reste sous les yeux. */}
       <div ref={familiesRef} className="fade-bottom -mx-3 min-h-0 flex-1 overflow-y-auto px-3 pb-3">
@@ -514,8 +514,8 @@ function TopBar({ onAssistant, panelOpen, rail, onRail }: { onAssistant: () => v
         </button>
       ) : (
         <Link to="/" viewTransition className="mr-1 flex h-8 shrink-0 items-center gap-2">
-          <AppLogo className="size-7 rounded-md" />
-          <span className="hidden text-[17px] font-semibold tracking-tight lg:inline">Pécule</span>
+          <AppLogo small className="size-[1.875rem]" />
+          <span className="hidden text-[17px] font-bold tracking-tight lg:inline">Pécule</span>
         </Link>
       )}
       <button type="button" onClick={() => navigate(-1)} disabled={!canGoBack} aria-label={t("Retour")} title={t("Retour")} className="hidden size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-bg hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent lg:grid">

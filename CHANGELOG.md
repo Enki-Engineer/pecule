@@ -3,6 +3,24 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.80.0
+
+Un logo qui se voit, et un seul mot pour classer. Aucune migration, aucun réglage nouveau.
+
+- **Le logo du menu est net.** En haut du menu (et dans la barre du haut en style « Néon »), le coffre ouvert et
+  son trésor, faits pour une icône d'appli, se brouillaient en petit, et son fond sable se fondait dans le papier.
+  La coquille montre maintenant le coffre fermé — celui de l'onglet du navigateur, dessiné pour être lu en petit —,
+  un peu plus grand, cerné d'un filet et posé sur une ombre courte ; le nom « Pécule » est écrit plus gras. Le fond
+  choisi dans Réglages et le thème de l'année s'y voient toujours ; les grands logos (connexion, accord, pages
+  légales) et l'icône de l'appli ne changent pas.
+- **« Classer », partout.** Le bouton de l'écran « Opérations » qui mène aux opérations sans catégorie s'appelait
+  « Trier » — un mot qui, ailleurs dans l'appli, veut dire ranger une liste par date ou par montant (en anglais, il
+  était traduit « Sort »). Il s'appelle « Classer », comme le geste qu'on y fait. La ligne du tableau de bord et la
+  notification ne parlent plus de « mode tri », et le manuel nomme l'écran par son titre, « À classer ».
+
+Pour qui modifie le code : `<AppLogo small>` (`components/AppLogo.tsx`) rend `tabIconSrc(id)` avec la classe
+`.app-mark` (`src/styles/index.css`) ; c'est la forme à prendre sous 40 points.
+
 ## 1.79.0
 
 Un nouveau réglage, le style — et un premier style qui change tout : « Néon ». Aucune migration, aucun réglage

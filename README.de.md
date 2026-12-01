@@ -91,10 +91,10 @@ dir, ob sich der Wechsel lohnt und bis wann du kündigen kannst.
 
 ### Auf deinem Handy
 
-Leg Pécule auf deinen Startbildschirm: Es verhält sich wie eine App, mit einem Sortiermodus, um die Buchungen des
-Tages mit ein paar Wischgesten einzuordnen.
+Leg Pécule auf deinen Startbildschirm: Es verhält sich wie eine App, mit einem Bildschirm, um die Buchungen des
+Tages eine nach der anderen mit ein paar Wischgesten zu kategorisieren.
 
-<img src="docs/images/de/telephone.webp" width="100%" alt="Drei Handybildschirme, jeder in einem anderen Look: der Start im Weihnachts-Thema, der Sortiermodus im Frühlings-Thema, das Nettovermögen im dunklen Modus">
+<img src="docs/images/de/telephone.webp" width="100%" alt="Drei Handybildschirme, jeder in einem anderen Look: der Start im Weihnachts-Thema, die zu kategorisierenden Buchungen im Frühlings-Thema, das Nettovermögen im dunklen Modus">
 
 ## Ganz nach dir
 

@@ -89,10 +89,10 @@ conviene cambiare, e fino a quando puoi disdire.
 
 ### Sul tuo telefono
 
-Aggiungi Pécule alla schermata Home: si comporta come un'app, con una modalità di smistamento per classificare i
-movimenti del giorno in pochi gesti.
+Aggiungi Pécule alla schermata Home: si comporta come un'app, con una schermata per classificare i
+movimenti del giorno uno alla volta, in pochi gesti.
 
-<img src="docs/images/it/telephone.webp" width="100%" alt="Tre schermate di telefono, ognuna con un aspetto diverso: la home nel tema di Natale, lo smistamento nel tema della primavera, il patrimonio netto in modalità scura">
+<img src="docs/images/it/telephone.webp" width="100%" alt="Tre schermate di telefono, ognuna con un aspetto diverso: la home nel tema di Natale, i movimenti da classificare nel tema della primavera, il patrimonio netto in modalità scura">
 
 ## Con i tuoi colori
 

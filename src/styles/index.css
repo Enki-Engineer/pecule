@@ -92,6 +92,21 @@
 [data-fam="documents"] {
   --fam: var(--fam-documents);
 }
+/* La marque de la coquille (AppLogo `small` : menu, barre du haut) : le coffre fermé, dont l'image porte l'arrondi
+   (114 sur 512). Un filet à l'encre et une ombre courte le détachent du fond, quel que soit le fond du coffre —
+   le sable d'origine se fondait dans le papier. */
+.app-mark {
+  flex: none;
+  border-radius: 22.3%;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-ink) 16%, transparent),
+    0 1px 2px color-mix(in srgb, var(--color-ink) 22%, transparent);
+}
+[data-theme="dark"] .app-mark {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-ink) 22%, transparent),
+    0 1px 3px rgb(0 0 0 / 0.5);
+}
 /* Pictogramme d'une entrée du menu, dans une pastille à la teinte de sa famille ; celle de l'écran où l'on est se
    remplit (`data-on`). Sans famille (pied du menu), la pastille est vide : elle ne garde que l'alignement. */
 .fam-ico {

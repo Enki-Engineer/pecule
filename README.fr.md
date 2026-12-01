@@ -89,10 +89,10 @@ changer, et jusqu'à quand tu peux résilier.
 
 ### Sur ton téléphone
 
-Ajoute Pécule à ton écran d'accueil : il se comporte comme une appli, avec un mode tri pour classer les opérations
-du jour en quelques gestes.
+Ajoute Pécule à ton écran d'accueil : il se comporte comme une appli, avec un écran pour classer les opérations
+du jour une par une, en quelques gestes.
 
-<img src="docs/images/fr/telephone.webp" width="100%" alt="Trois écrans de téléphone aux allures différentes : l'accueil dans le thème de Noël, le mode tri dans celui du printemps, le patrimoine net en sombre">
+<img src="docs/images/fr/telephone.webp" width="100%" alt="Trois écrans de téléphone aux allures différentes : l'accueil dans le thème de Noël, les opérations à classer dans celui du printemps, le patrimoine net en sombre">
 
 ## À tes couleurs
 

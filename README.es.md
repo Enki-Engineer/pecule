@@ -88,10 +88,10 @@ hasta cuándo puedes darte de baja.
 
 ### En tu teléfono
 
-Añade Pécule a tu pantalla de inicio: se comporta como una aplicación, con un modo de clasificación para ordenar
-los movimientos del día con unos pocos gestos.
+Añade Pécule a tu pantalla de inicio: se comporta como una aplicación, con una pantalla para clasificar
+los movimientos del día uno a uno, con unos pocos gestos.
 
-<img src="docs/images/es/telephone.webp" width="100%" alt="Tres pantallas de teléfono, cada una con un aspecto distinto: el inicio con el tema de Navidad, el modo de clasificación con el tema de la primavera, el patrimonio neto en modo oscuro">
+<img src="docs/images/es/telephone.webp" width="100%" alt="Tres pantallas de teléfono, cada una con un aspecto distinto: el inicio con el tema de Navidad, los movimientos por clasificar con el tema de la primavera, el patrimonio neto en modo oscuro">
 
 ## Con tus colores
 

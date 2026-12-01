@@ -275,7 +275,7 @@ async function checksFor(userId: number) {
       `SELECT COUNT(*) AS n FROM tx_lines t JOIN ${A} a ON a.id = t.account_id WHERE ${STAT_SCOPE} AND t.category_id IS NULL AND t.date >= DATE_SUB(CURDATE(), INTERVAL 90 DAY)`,
     );
     if ((n?.n ?? 0) > 0)
-      await notify(userId, "aclasser", `aclasser:${now.date}`, { title: tn("{n} opération à classer", "{n} opérations à classer", n!.n), body: t("Deux minutes en mode tri, avec les suggestions."), url: "/tri", tag: "aclasser" });
+      await notify(userId, "aclasser", `aclasser:${now.date}`, { title: tn("{n} opération à classer", "{n} opérations à classer", n!.n), body: t("Deux minutes suffisent, avec les suggestions."), url: "/tri", tag: "aclasser" });
   }
 
   // 2. Prélèvements nouveaux ou inhabituels (3 derniers jours).

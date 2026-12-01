@@ -87,10 +87,10 @@ switching, and until when you can cancel.
 
 ### On your phone
 
-Add Pécule to your home screen: it behaves like an app, with a sort mode to categorise the day's transactions in a
-few swipes.
+Add Pécule to your home screen: it behaves like an app, with a screen to categorise the day's transactions one
+by one, in a few swipes.
 
-<img src="docs/images/en/telephone.webp" width="100%" alt="Three phone screens, each with its own look: home in the Christmas theme, sort mode in the spring theme, net wealth in dark mode">
+<img src="docs/images/en/telephone.webp" width="100%" alt="Three phone screens, each with its own look: home in the Christmas theme, transactions to categorise in the spring theme, net wealth in dark mode">
 
 ## Make it yours
 

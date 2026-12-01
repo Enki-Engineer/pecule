@@ -31,7 +31,7 @@ const LANE_MIN = 46;
 const LANE_MAX = 128;
 
 const laneLabel = (l: Lane) => (l === "entrees" ? NATURE_LABELS.entree : l === "epargne" ? t("Épargne") : NATURE_LABELS[l]);
-const laneColor = (l: Lane) => (l === "entrees" ? "var(--color-pos)" : l === "epargne" ? "var(--series-6)" : natureColor(l));
+const laneColor = (l: Lane) => (l === "entrees" ? "var(--color-pos-fill)" : l === "epargne" ? "var(--series-6)" : natureColor(l));
 const k = (n: number) => (Math.abs(n) >= 10_000 ? kMoney(n, 0) : Math.abs(n) >= 1000 ? kMoney(n, 1) : money(n, true));
 const signed = (n: number) => `${n > 0 ? "+" : ""}${money(n)}`;
 const pad = (n: number) => String(n).padStart(2, "0");

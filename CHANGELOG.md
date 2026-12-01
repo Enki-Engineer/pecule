@@ -3,6 +3,33 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.76.0
+
+Le vert et le rouge de l'argent sont accordés, et l'allure de Pécule se choisit dès la présentation de bienvenue.
+Aucune migration, aucun réglage nouveau.
+
+- **« Douze mois glissants » : les revenus en vert, les dépenses en rouge** (Analyse → Vue d'ensemble, et l'écran
+  Mois du téléphone). Les dépenses y étaient à l'encre — noires en clair, blanches en sombre — quelle que soit la
+  couleur choisie. Les barres, la légende, l'info-bulle et les trois mois de prévision en pointillé prennent la
+  paire.
+- **Un vert et un rouge qui vont ensemble.** Mesuré avant de peindre : le vert franc et le rouge carmin d'origine,
+  posés côte à côte, étaient presque la même couleur pour un daltonien (écart de 3,6, quand il en faut 8). Le vert
+  devient émeraude, le rouge vermillon : écart de 10,5 en clair, de 9,9 en sombre. Les montants, les pastilles et
+  les alertes de toute l'appli prennent cette teinte ; les aplats d'un graphique (barres, frise, flux) en prennent
+  une version plus claire, moins lourde à l'œil. Un graphique qui ne montre que des dépenses reste à l'encre : un
+  écran tout rouge se lirait comme une alerte.
+- **L'allure se choisit au démarrage.** Nouvelle étape « À ton goût » de la présentation de bienvenue, pour chaque
+  membre : clair, sombre ou comme l'appareil, la couleur, les thèmes de l'année. Le choix s'applique aussitôt — à
+  la présentation elle-même et à la maquette de l'appli montrée à côté — et ce sont les réglages de Réglages →
+  Apparence, où il se retrouve. Jusqu'ici l'apparence n'était proposée que par une tuile de la dernière étape, que
+  la liste, coupée à trois, ne montrait presque jamais : elle est retirée.
+
+Pour qui modifie le code : `--color-pos-fill` et `--color-neg-fill` (`src/styles/index.css`) pour un aplat,
+`--color-pos` et `--color-neg` restant faits pour être lus ; `src/lib/color-check.ts` (contraste, écart perçu par
+un daltonien) et son essai, qui lit la paire dans la feuille de style, en clair et en sombre ; étape `allure`
+(`WELCOME_STEPS`, `StepLook`, `ArtLook`), dont les commandes sont celles des réglages
+(`src/client/components/LookChoice.tsx`). Règle des couleurs revue dans `CLAUDE.md`.
+
 ## 1.75.0
 
 Appli pour Mac : « Changer de Pécule… » se montre au lieu de s'expliquer. Aucune migration, aucun réglage nouveau.

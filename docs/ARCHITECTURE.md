@@ -181,7 +181,9 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   premier démarrage, ou qui choisit son premier moyen d'entrer (clé d'accès, mot de passe), est « à accueillir » (`src/server/welcome.ts`, un état par membre dans `app_kv`) ; l'appli ouvre alors
   la présentation avant tout autre écran, jusqu'à ce qu'il l'ait finie ou passée — sur n'importe lequel de ses
   appareils. Quelques étapes, dont l'ordre et les réglages proposés sont des règles pures (`src/lib/onboarding.ts`) :
-  l'accueil, le pays, la devise et les écrans du foyer (administrateur), les repères de l'appli, puis les comptes,
+  l'accueil, le pays, la devise et les écrans du foyer (administrateur), l'allure de l'appli sur l'appareil — clair
+  ou sombre, couleur, thèmes de l'année : les commandes de Réglages → Apparence (`src/client/components/LookChoice.tsx`),
+  dont le choix s'applique aussitôt à la présentation elle-même —, les repères de l'appli, puis les comptes,
   dont l'étape mène au guide « Relier ta banque » (`src/client/components/BankGuide.tsx`), le même que dans
   Réglages → Comptes et connexions : il suit ce que le serveur sait lire d'Enable Banking (clé reconnue, application
   active, accord donné), et la banque ramène le membre là d'où il est parti. L'étape des comptes propose aussi de

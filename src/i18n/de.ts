@@ -3427,8 +3427,6 @@ export const de: Dict = {
   "À chacun sa clé d'accès et sa vue du foyer.": "Jeder mit eigenem Passkey und eigener Sicht auf den Haushalt.",
   "Installer Pécule sur ton téléphone": "Pécule auf deinem Telefon installieren",
   "Sur l'écran d'accueil, il s'ouvre comme une appli et peut te prévenir.": "Auf dem Home-Bildschirm öffnet es sich wie eine App und kann dich benachrichtigen.",
-  "Mettre Pécule à ton goût": "Pécule nach deinem Geschmack gestalten",
-  "Clair ou sombre, couleur, thèmes de l'année.": "Hell oder dunkel, Farbe, Themen des Jahres.",
   "Tout est prêt, {nom}.": "Alles bereit, {nom}.",
   "Tes comptes sont là. Pécule classe ce qu'il reconnaît ; le reste t'attend dans « À classer ».": "Deine Konten sind da. Pécule kategorisiert, was es erkennt; der Rest wartet unter „Zu kategorisieren“ auf dich.",
   "Ta banque est reliée : la première lecture prend quelques minutes, tes comptes arrivent.": "Deine Bank ist verbunden: Der erste Abruf dauert ein paar Minuten, deine Konten sind unterwegs.",
@@ -4251,4 +4249,9 @@ export const de: Dict = {
   "En ligne, l'appli devient la fenêtre d'un Pécule déjà installé sur un serveur. Rien n'est copié ni gardé ici.": "Online wird die App zum Fenster eines Pécule, das bereits auf einem Server installiert ist. Nichts wird hierher kopiert oder hier aufbewahrt.",
   "Le Pécule de cet ordinateur part à la corbeille du Mac, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché.": "Das Pécule dieses Computers wandert in den Papierkorb des Macs, mit allem, was es enthält: Konten, Buchungen, Dokumente, Einstellungen und die hier aufbewahrten Sicherungen. Solange der Papierkorb nicht geleert ist, kannst du es noch zurückholen. Ein Pécule online bleibt unberührt.",
   "Adresse d'un autre Pécule : pecule.exemple.fr": "Adresse eines anderen Pécule: pecule.exemple.fr",
+  "À ton goût": "Nach deinem Geschmack",
+  "Pécule, à ton goût.": "Pécule, ganz nach deinem Geschmack.",
+  "Choisis son allure : elle change sous tes yeux. Tu pourras y revenir quand tu veux, dans Réglages, à « Apparence ».": "Wähle sein Aussehen: Es ändert sich vor deinen Augen. Du kannst jederzeit darauf zurückkommen, in den Einstellungen unter „Darstellung“.",
+  "Avec eux, Pécule change d'allure de lui-même, aux fêtes et au fil des saisons.": "Mit ihnen ändert Pécule sein Aussehen von selbst, zu den Festen und im Lauf der Jahreszeiten.",
+  "Ces choix sont gardés par cet appareil : chacun de tes appareils a les siens.": "Diese Auswahl wird auf diesem Gerät gespeichert: Jedes deiner Geräte hat seine eigene.",
 };

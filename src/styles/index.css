@@ -3,7 +3,12 @@
 
 /* Palette « papier » : fond chaud, cartes blanches sans filet, encre presque noire. La couleur d'origine est
    l'encre elle-même (boutons, liens, courbes) : le vert et le rouge sont réservés à l'argent — ce qui entre, ce
-   qui sort, ce qu'on met de côté. Commune à l'ordinateur et à l'iPhone. */
+   qui sort, ce qu'on met de côté. Commune à l'ordinateur et à l'iPhone.
+   Le vert et le rouge vont par paire, de la même teinte pour un montant écrit et pour son aplat : un vert émeraude
+   et un rouge vermillon, qu'un daltonien distingue encore côte à côte (écart mesuré de 10,5 en clair et de 9,9 en
+   sombre, pour un seuil de 8 ; l'ancien couple vert franc / rouge carmin tombait à 3,6). `--color-pos` et
+   `--color-neg` sont faits pour être lus (contraste de 4,5 sur la carte, le papier et leur fond pâle) ;
+   `--color-pos-fill` et `--color-neg-fill`, plus clairs, pour les aplats d'un graphique (contraste de 3). */
 @theme {
   --color-bg: #f3f2ee;
   --color-card: #ffffff;
@@ -12,12 +17,14 @@
   --color-line: #e7e5df;
   --color-accent: #141413;
   --color-accent-soft: #eceae4;
-  --color-pos: #04761a;
-  --color-pos-soft: #e2f4e3;
-  --color-pos-ink: #0c5a16;
-  --color-neg: #bf0f2b;
-  --color-neg-soft: #fde5e4;
-  --color-neg-ink: #8f1320;
+  --color-pos: #0b7357;
+  --color-pos-soft: #e0f3ea;
+  --color-pos-ink: #0a5a44;
+  --color-pos-fill: #1a9070;
+  --color-neg: #bb3320;
+  --color-neg-soft: #fde6e1;
+  --color-neg-ink: #8f2415;
+  --color-neg-fill: #dd4a36;
   --color-warn: #8a5200;
   --font-sans: "Figtree Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --radius-card: 1.5rem;
@@ -36,12 +43,14 @@
   --color-line: #2f2e2a;
   --color-accent: #f0efe9;
   --color-accent-soft: #2b2a27;
-  --color-pos: #3ecf5a;
-  --color-pos-soft: #17301b;
-  --color-pos-ink: #9be8aa;
-  --color-neg: #ff6b6b;
-  --color-neg-soft: #3a1c1c;
-  --color-neg-ink: #ffb3b3;
+  --color-pos: #4cc79a;
+  --color-pos-soft: #14302a;
+  --color-pos-ink: #9be6c8;
+  --color-pos-fill: #3aa583;
+  --color-neg: #ff7a66;
+  --color-neg-soft: #3a1d18;
+  --color-neg-ink: #ffb5a8;
+  --color-neg-fill: #f05a45;
   --color-warn: #f0a04b;
 }
 /* Couleur d'origine (l'encre) : un lien ou un bouton de texte n'a pas de couleur pour se distinguer du texte

@@ -3427,8 +3427,6 @@ export const es: Dict = {
   "À chacun sa clé d'accès et sa vue du foyer.": "Cada uno con su llave de acceso y su vista del hogar.",
   "Installer Pécule sur ton téléphone": "Instalar Pécule en tu teléfono",
   "Sur l'écran d'accueil, il s'ouvre comme une appli et peut te prévenir.": "En la pantalla de inicio se abre como una app y puede avisarte.",
-  "Mettre Pécule à ton goût": "Poner Pécule a tu gusto",
-  "Clair ou sombre, couleur, thèmes de l'année.": "Claro u oscuro, color, temas del año.",
   "Tout est prêt, {nom}.": "Todo listo, {nom}.",
   "Tes comptes sont là. Pécule classe ce qu'il reconnaît ; le reste t'attend dans « À classer ».": "Tus cuentas ya están aquí. Pécule clasifica lo que reconoce; el resto te espera en «Por clasificar».",
   "Ta banque est reliée : la première lecture prend quelques minutes, tes comptes arrivent.": "Tu banco está vinculado: la primera lectura tarda unos minutos, tus cuentas están en camino.",
@@ -4251,4 +4249,9 @@ export const es: Dict = {
   "En ligne, l'appli devient la fenêtre d'un Pécule déjà installé sur un serveur. Rien n'est copié ni gardé ici.": "En línea, la app se convierte en la ventana de un Pécule ya instalado en un servidor. Nada se copia ni se guarda aquí.",
   "Le Pécule de cet ordinateur part à la corbeille du Mac, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché.": "El Pécule de este ordenador va a la Papelera del Mac, con todo lo que contiene: cuentas, operaciones, documentos, ajustes y las copias de seguridad guardadas aquí. Mientras no se vacíe la Papelera, aún puedes recuperarlo. Un Pécule en línea no se toca.",
   "Adresse d'un autre Pécule : pecule.exemple.fr": "Dirección de otro Pécule: pecule.exemple.fr",
+  "À ton goût": "A tu gusto",
+  "Pécule, à ton goût.": "Pécule, a tu gusto.",
+  "Choisis son allure : elle change sous tes yeux. Tu pourras y revenir quand tu veux, dans Réglages, à « Apparence ».": "Elige su aspecto: cambia ante tus ojos. Podrás volver a ello cuando quieras, en Ajustes, en «Apariencia».",
+  "Avec eux, Pécule change d'allure de lui-même, aux fêtes et au fil des saisons.": "Con ellos, Pécule cambia de aspecto por sí solo, en las fiestas y con el paso de las estaciones.",
+  "Ces choix sont gardés par cet appareil : chacun de tes appareils a les siens.": "Estas elecciones se guardan en este dispositivo: cada uno de tus dispositivos tiene las suyas.",
 };

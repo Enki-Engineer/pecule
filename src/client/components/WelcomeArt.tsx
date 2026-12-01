@@ -301,6 +301,13 @@ export function ArtLandmarks({ desktop, spot }: { desktop: boolean; spot: Spot }
   );
 }
 
+/* ---------- À ton goût ---------- */
+
+/** La maquette de l'appli, entière et sans halo : elle prend sous les yeux le clair ou le sombre, la couleur et le thème choisis. */
+export function ArtLook({ desktop }: { desktop: boolean }) {
+  return <div className={cn("bv-mock", desktop ? "bv-mock-desk" : "bv-mock-phone")}>{desktop ? <DeskMock /> : <PhoneMock />}</div>;
+}
+
 /* ---------- Tes comptes ---------- */
 
 function Node({ label, done, children }: { label: string; done: boolean; children: ReactNode }) {

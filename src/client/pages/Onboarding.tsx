@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, ChevronRight, CircleHelp, Clock, Coins, Compass, Eye, FileUp, FolderUp, Globe, Landmark, LayoutGrid, Palette, PanelBottom, PanelLeft, Presentation, ScanText, Search, Send, Server, Shapes, Smartphone, Sparkles, Tags, TriangleAlert, UserPlus, Users, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, CircleHelp, Clock, Coins, Compass, Eye, FileUp, FolderUp, Globe, Landmark, LayoutGrid, PanelBottom, PanelLeft, Presentation, ScanText, Search, Send, Server, Shapes, Smartphone, Sparkles, Tags, TriangleAlert, UserPlus, Users, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api, closeReview, closeWelcome, useAccounts, useAiReady, useMe, type Me } from "../api.ts";
 import { askAssistant, reviewQuestion } from "../assistantBus.ts";
@@ -14,17 +14,20 @@ import { useNav } from "../modules.ts";
 import { arrived, passage } from "../passage.ts";
 import { TOUR_LINK } from "../tour.ts";
 import { NAV } from "../nav.ts";
-import { useTheme } from "../theme.ts";
+import { region } from "../region.ts";
+import { useAppearance, useTheme } from "../theme.ts";
 import { useMedia } from "../useMedia.ts";
 import { AiSettings } from "../components/AiSettings.tsx";
 import { BankGuide } from "../components/BankGuide.tsx";
 import { CurrencySelect, currencyName } from "../components/CurrencySelect.tsx";
+import { AccentChoice, SeasonChoice, ThemeChoice } from "../components/LookChoice.tsx";
 import { countryName, timeZones } from "../components/HouseholdSettings.tsx";
 import { BankBadge, Spinner } from "../components/ui.tsx";
-import { ArtAccounts, ArtHousehold, ArtLandmarks, ArtPapers, ArtReady, ArtWelcome, type Spot } from "../components/WelcomeArt.tsx";
+import { ArtAccounts, ArtHousehold, ArtLandmarks, ArtLook, ArtPapers, ArtReady, ArtWelcome, type Spot } from "../components/WelcomeArt.tsx";
 import { cn } from "../cn.ts";
 import { COUNTRIES, guessRegion, regionOf, type Region } from "../../lib/countries.ts";
 import { MODULES, MODULE_INFO, type ModuleId } from "../../lib/modules.ts";
+import { SEASONS, seasonAt } from "../../lib/seasons.ts";
 import { asWelcomeStep, draftWithCountry, householdChanges, nextWelcomeStep, previousWelcomeStep, proposedHousehold, sourceRoute, welcomeFlow, welcomeProgress, welcomeSources, type HouseholdDraft, type WelcomeSource, type WelcomeStep } from "../../lib/onboarding.ts";
 import { stepRefId } from "../../lib/step-context.ts";
 import { LANGS, locale, t, tn, type Lang } from "../../lib/i18n.ts";
@@ -32,7 +35,8 @@ import "../../styles/bienvenue.css";
 
 /*
  * Bienvenue : la présentation qu'un membre voit à sa première connexion, plein écran, hors de la coquille de l'appli.
- * Quelques étapes courtes — l'accueil, les réglages du foyer (administrateur), les repères pour ne pas se perdre,
+ * Quelques étapes courtes — l'accueil, les réglages du foyer (administrateur), l'allure de l'appli (clair ou sombre,
+ * couleur, thèmes de l'année : le choix s'applique à la présentation elle-même), les repères pour ne pas se perdre,
  * puis les comptes, avec le guide pas à pas d'Enable Banking ou, pour qui dépose ses papiers, le branchement d'une
  * IA — et une fin qui dit quoi faire ensuite.
  *
@@ -69,11 +73,11 @@ const keepStep = (userId: number, step: WelcomeStep | null) => {
 };
 
 /** Place de l'illustration sur téléphone : plus grande pour la maquette de l'appli, réduite à un bandeau au-dessus des choix, absente des étapes à formulaire. */
-const ART_PHONE: Partial<Record<WelcomeStep, "grand" | "petit" | "aucun">> = { foyer: "aucun", reperes: "grand", comptes: "petit", banque: "aucun", ia: "aucun" };
+const ART_PHONE: Partial<Record<WelcomeStep, "grand" | "petit" | "aucun">> = { foyer: "aucun", allure: "grand", reperes: "grand", comptes: "petit", banque: "aucun", ia: "aucun" };
 
 /** Nom d'une étape, tel que l'assistant l'affiche en pastille quand une question lui est posée depuis elle. */
 const stepName = (step: WelcomeStep): string =>
-  ({ bienvenue: t("Bienvenue"), foyer: t("Ton foyer"), reperes: t("Pour t'y retrouver"), comptes: t("Tes comptes"), banque: t("Relier ta banque"), ia: t("Brancher une IA"), pret: t("Et ensuite ?") })[step];
+  ({ bienvenue: t("Bienvenue"), foyer: t("Ton foyer"), allure: t("À ton goût"), reperes: t("Pour t'y retrouver"), comptes: t("Tes comptes"), banque: t("Relier ta banque"), ia: t("Brancher une IA"), pret: t("Et ensuite ?") })[step];
 
 /** Icône d'un écran facultatif : celle de son entrée dans le menu. */
 const MODULE_ICON = Object.fromEntries(MODULES.map((m) => [m, NAV.flatMap((g) => g.items).find((it) => MODULE_INFO[m].paths.includes(it.to))?.icon ?? Shapes])) as Record<ModuleId, LucideIcon>;
@@ -273,6 +277,7 @@ export function Onboarding() {
   const art: Record<WelcomeStep, ReactNode> = {
     bienvenue: <ArtWelcome opened={(location.state as { arrivee?: boolean } | null)?.arrivee === true} />,
     foyer: draft ? <ArtHousehold modulesOff={draft.modulesOff} currency={draft.currency} /> : null,
+    allure: <ArtLook desktop={desktop} />,
     reperes: <ArtLandmarks desktop={desktop} spot={spot} />,
     comptes: <ArtAccounts bank={myBank} keyed={keyed} linked={linked} />,
     banque: <ArtAccounts bank={myBank} keyed={keyed} linked={linked} />,
@@ -282,6 +287,7 @@ export function Onboarding() {
   const body: Record<WelcomeStep, ReactNode> = {
     bienvenue: <StepWelcome name={user.name} host={host} admin={admin} onNext={() => forward()} />,
     foyer: <StepHousehold draft={draft} onChange={setDraft} guess={guess} locked={count !== null && count > 0} busy={busy} back={back} onNext={() => void saveHousehold()} />,
+    allure: <StepLook back={back} onNext={() => forward()} />,
     reperes: <StepLandmarks desktop={desktop} spot={spot} onSpot={setSpot} auto={!reduce} back={back} onNext={() => forward()} />,
     comptes: (
       <StepAccounts
@@ -575,7 +581,42 @@ function StepHousehold({ draft, onChange, guess, locked, busy, back, onNext }: {
   );
 }
 
-/* ---------- 3. Pour t'y retrouver ---------- */
+/* ---------- 3. À ton goût ---------- */
+
+/**
+ * L'allure de Pécule sur cet appareil : clair ou sombre, la couleur, les thèmes de l'année. Ce qu'on choisit
+ * s'applique aussitôt — à la présentation elle-même et à la maquette de l'appli montrée à côté — et se retrouve tel
+ * quel dans Réglages → Apparence (mêmes commandes : components/LookChoice.tsx).
+ */
+function StepLook({ back, onNext }: { back?: () => void; onNext: () => void }) {
+  const { seasons } = useAppearance();
+  const current = seasonAt(new Date(), seasons, [], region().country);
+  return (
+    <>
+      <Heading>{t("Pécule, à ton goût.")}</Heading>
+      <p className={lead}>{t("Choisis son allure : elle change sous tes yeux. Tu pourras y revenir quand tu veux, dans Réglages, à « Apparence ».")}</p>
+      <section className="mt-5 lg:mt-6">
+        <h2 className={sectionTitle}>{t("Apparence")}</h2>
+        <ThemeChoice />
+      </section>
+      <section className="mt-5">
+        <h2 className={sectionTitle}>{t("Couleur")}</h2>
+        <AccentChoice />
+      </section>
+      <section className="mt-5">
+        <h2 className={sectionTitle}>{t("Thèmes de l'année")}</h2>
+        <SeasonChoice />
+        <p className="mt-2 px-1 text-[13px] leading-snug text-muted">
+          {current ? t("En ce moment, le thème {nom} remplace ta couleur.", { nom: SEASONS[current].label }) : t("Avec eux, Pécule change d'allure de lui-même, aux fêtes et au fil des saisons.")}
+        </p>
+      </section>
+      <p className="mt-5 px-1 text-xs text-muted">{t("Ces choix sont gardés par cet appareil : chacun de tes appareils a les siens.")}</p>
+      <Actions back={back} primary={{ label: t("Continuer"), onClick: onNext }} />
+    </>
+  );
+}
+
+/* ---------- 4. Pour t'y retrouver ---------- */
 
 function StepLandmarks({ desktop, spot, onSpot, auto, back, onNext }: { desktop: boolean; spot: Spot; onSpot: (s: Spot) => void; auto: boolean; back?: () => void; onNext: () => void }) {
   const nav = useNav();
@@ -643,7 +684,7 @@ function StepLandmarks({ desktop, spot, onSpot, auto, back, onNext }: { desktop:
   );
 }
 
-/* ---------- 4. Tes comptes ---------- */
+/* ---------- 5. Tes comptes ---------- */
 
 function StepAccounts({
   admin,
@@ -819,7 +860,7 @@ function StepAccounts({
   );
 }
 
-/* ---------- 4 bis. Relier ta banque (guide Enable Banking) ---------- */
+/* ---------- 5 bis. Relier ta banque (guide Enable Banking) ---------- */
 
 function StepBank({ scope, linked, back, onNext }: { scope: BankScope; linked: boolean; back?: () => void; onNext: () => void }) {
   // Retour de la banque : le serveur a laissé le résultat dans un témoin.
@@ -850,7 +891,7 @@ function StepBank({ scope, linked, back, onNext }: { scope: BankScope; linked: b
   );
 }
 
-/* ---------- 4 ter. Brancher une IA (pour déposer ses papiers) ---------- */
+/* ---------- 5 ter. Brancher une IA (pour déposer ses papiers) ---------- */
 
 /**
  * Les papiers se lisent avec une IA, que le foyer n'a pas encore : avant de demander une clé, l'étape dit ce que
@@ -900,7 +941,7 @@ function StepAi({ ready, back, onNext }: { ready: boolean; back?: () => void; on
   );
 }
 
-/* ---------- 5. C'est parti ---------- */
+/* ---------- 6. C'est parti ---------- */
 
 function StepReady({
   name,
@@ -942,7 +983,6 @@ function StepReady({
     admin && !ai && { icon: Sparkles, title: t("Brancher l'assistant"), text: t("Facultatif : avec ta propre clé d'IA, Pécule lit tes factures et répond à tes questions."), to: "/reglages/connexions?c=ia" },
     admin && alone && { icon: UserPlus, title: t("Inviter un autre adulte"), text: desktop ? t("À chacun son mot de passe et sa vue du foyer.") : t("À chacun sa clé d'accès et sa vue du foyer."), to: "/reglages/compte" },
     !installed && { icon: Smartphone, title: t("Installer Pécule sur ton téléphone"), text: t("Sur l'écran d'accueil, il s'ouvre comme une appli et peut te prévenir."), to: "/manuel/installer-telephone" },
-    { icon: Palette, title: t("Mettre Pécule à ton goût"), text: t("Clair ou sombre, couleur, thèmes de l'année."), to: "/reglages/apparence" },
   ];
   const tiles = all.filter((x) => x !== false).slice(0, 3);
   return (

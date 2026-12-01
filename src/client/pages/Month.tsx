@@ -278,8 +278,8 @@ function MonthTrend({ period, onSelect }: { period: string; onSelect: (m: string
           )}
         </span>
         <span className="flex flex-wrap items-center gap-3 text-xs text-muted">
-          <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-pos" /> {t("revenus")}</span>
-          <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-ink" /> {t("dépenses")}</span>
+          <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-pos-fill" /> {t("revenus")}</span>
+          <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-neg-fill" /> {t("dépenses")}</span>
           {planned && (
             <span className="flex items-center gap-1">
               <svg width="12" height="10" aria-hidden>
@@ -309,10 +309,11 @@ function MonthTrend({ period, onSelect }: { period: string; onSelect: (m: string
             {/* Les mois à venir sur un fond à part : ce sont des prévisions. */}
             {forecast.length > 0 && <ReferenceArea x1={forecast[0]} x2={forecast[forecast.length - 1]} fill="var(--color-bg)" fillOpacity={0.9} stroke="none" ifOverflow="visible" />}
             {selected && <ReferenceArea x1={selected} x2={selected} {...SELECTED_BAND} />}
-            <Bar dataKey="revenus" stackId="r" fill="var(--color-pos)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-            <Bar dataKey="revenusPrevus" stackId="r" fill="var(--color-pos)" fillOpacity={0.16} stroke="var(--color-pos)" strokeDasharray="3 2" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-            <Bar dataKey="depenses" stackId="d" fill="var(--color-ink)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-            <Bar dataKey="depensesPrevues" stackId="d" fill="var(--color-ink)" fillOpacity={0.16} stroke="var(--color-ink)" strokeDasharray="3 2" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+            {/* Ce qui entre en vert, ce qui sort en rouge : la paire des aplats, lisible aussi par un daltonien (src/styles/index.css). */}
+            <Bar dataKey="revenus" stackId="r" fill="var(--color-pos-fill)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="revenusPrevus" stackId="r" fill="var(--color-pos-fill)" fillOpacity={0.16} stroke="var(--color-pos-fill)" strokeDasharray="3 2" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="depenses" stackId="d" fill="var(--color-neg-fill)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="depensesPrevues" stackId="d" fill="var(--color-neg-fill)" fillOpacity={0.16} stroke="var(--color-neg-fill)" strokeDasharray="3 2" radius={[3, 3, 0, 0]} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -348,8 +349,8 @@ function TrendTip({ active, payload, now }: Partial<TooltipContentProps<number, 
         {monthLabel(row.month)}
         {row.month > now ? ` · ${t("prévision")}` : row.month === now ? ` · ${t("en cours")}` : ""}
       </div>
-      {line(t("Revenus"), row.revenus, row.revenusPrevus, "var(--color-pos)")}
-      {line(t("Dépenses"), row.depenses, row.depensesPrevues, "var(--color-ink)")}
+      {line(t("Revenus"), row.revenus, row.revenusPrevus, "var(--color-pos-fill)")}
+      {line(t("Dépenses"), row.depenses, row.depensesPrevues, "var(--color-neg-fill)")}
       {!!row.forecast?.items.length && (
         <div className="mt-1 border-t border-line pt-1">
           {row.forecast.items.slice(0, 6).map((x, i) => (

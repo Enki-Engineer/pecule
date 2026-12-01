@@ -10,7 +10,8 @@ import { enterDemo, leaveDemo } from "../demo.ts";
 import { deviceName, pageBlock, useAccess, withPasskey } from "../access.ts";
 import { AccessPolicy, PasswordSettings } from "../components/PasswordSettings.tsx";
 import { Card, PageHeader, Segmented } from "../components/ui.tsx";
-import { useAppearance, useDensity, useTheme, type Density } from "../theme.ts";
+import { AccentChoice, SeasonChoice, ThemeChoice } from "../components/LookChoice.tsx";
+import { useAppearance, useDensity, type Density } from "../theme.ts";
 import { shellAction, useDesktop, useShell, useZoom } from "../desktop.ts";
 import { ZOOM_LEVELS } from "../../lib/desktop.ts";
 import { SHELL_TEXTS } from "../../lib/desktop-texts.ts";
@@ -36,7 +37,7 @@ import { ConnectionsSettings } from "../components/ConnectionsSettings.tsx";
 import { AiCostScreen, AiCostSummary } from "../components/AiCost.tsx";
 import { Section } from "../components/SettingsSection.tsx";
 import { region } from "../region.ts";
-import { ACCENTS, SEASONS, SOUTHERN, seasonAt, upcomingSeasons, type Season, type SeasonMode } from "../../lib/seasons.ts";
+import { SEASONS, SOUTHERN, seasonAt, upcomingSeasons, type Season } from "../../lib/seasons.ts";
 import { dateFr, timeAgo } from "../format.ts";
 import { useMedia } from "../useMedia.ts";
 import { useCrumb } from "../shell.ts";
@@ -62,7 +63,6 @@ export function Settings() {
   const rules = useQuery({ queryKey: ["rules"], queryFn: () => api<{ rules: { id: number; pattern: string; category_name: string }[] }>("/rules") });
   const [links, setLinks] = useState<Record<number, string>>({});
   const [ruleFilter, setRuleFilter] = useState("");
-  const [theme, setTheme] = useTheme();
   // Lien vers une section précise (« /reglages/notifications#solde », depuis le manuel, l'assistant ou une fiche) : on
   // y défile. Ce qui est au-dessus arrive par morceaux, et un défilement en cours s'arrête quand la page bouge : on y
   // revient tant que la section n'est pas à sa place, jusqu'au premier geste de la personne.
@@ -311,15 +311,7 @@ export function Settings() {
     apparence: <>
         <LanguageSettings />
         <Section id="apparence" title={t("Apparence")}>
-          <Segmented
-            value={theme}
-            onChange={setTheme}
-            options={[
-              { value: "auto", label: t("Auto") },
-              { value: "clair", label: t("Clair") },
-              { value: "sombre", label: t("Sombre") },
-            ]}
-          />
+          <ThemeChoice />
           <p className="mt-2 px-1 text-xs text-muted">{t("« Auto » suit le réglage de l'appareil. Choix mémorisé sur cet appareil.")}</p>
           <DensitySetting />
           <ZoomSetting />
@@ -826,7 +818,7 @@ function ZoomSetting() {
 
 /** Couleur d'accent, thèmes de l'année automatiques et aperçu (réglages de l'appareil). */
 function AppearanceExtras() {
-  const { accent, setAccent, seasons, setSeasons, previewing, setPreview } = useAppearance();
+  const { seasons, previewing, setPreview } = useAppearance();
   const now = new Date();
   const current = seasonAt(now, seasons, [], region().country);
   const next = upcomingSeasons(now, 11, region().country); // toutes les fêtes de l'année, pour pouvoir les voir en aperçu
@@ -858,33 +850,12 @@ function AppearanceExtras() {
     <div className="mt-4 space-y-4">
       <div>
         <div className="mb-2 px-1 text-[13px] font-medium">{t("Couleur")}</div>
-        <div className="flex flex-wrap gap-2">
-          {ACCENTS.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              onClick={() => setAccent(a.id)}
-              aria-pressed={accent === a.id}
-              className={clsx("press flex items-center gap-2 rounded-full bg-card py-1.5 pl-1.5 pr-3 text-[14px] ring-1", accent === a.id ? "font-semibold ring-2 ring-ink" : "ring-line")}
-            >
-              <span className="size-6 rounded-full" style={{ background: `linear-gradient(135deg, ${a.light} 50%, ${a.dark} 50%)` }} />
-              {a.label}
-            </button>
-          ))}
-        </div>
+        <AccentChoice />
         {current && <p className="mt-2 px-1 text-xs text-muted">{t("En ce moment, le thème {nom} remplace ta couleur.", { nom: SEASONS[current].label })}</p>}
       </div>
       <div>
         <div className="mb-2 px-1 text-[13px] font-medium">{t("Thèmes de l'année")}</div>
-        <Segmented<SeasonMode>
-          value={seasons}
-          onChange={setSeasons}
-          options={[
-            { value: "tout", label: t("Fêtes et saisons") },
-            { value: "fetes", label: t("Fêtes seulement") },
-            { value: "aucun", label: t("Aucun##thème") },
-          ]}
-        />
+        <SeasonChoice />
         <p className="mt-2 px-1 text-xs text-muted">
           {t("Aucun thème au départ : c'est toi qui les actives. L'appli change alors d'allure d'elle-même au fil de l'année — fond, couleur, boutons, titres, motif, logo et petit décor sur l'accueil. Les fêtes sont plus marquées ; les saisons habillent le reste de l'année. Les couleurs des graphiques ne changent jamais.")}
         </p>

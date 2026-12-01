@@ -199,8 +199,13 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   à chaque bascule).
 - Couleurs : `var(--color-accent)` et les variables `--series-1…8` des graphiques, jamais de couleur en dur.
   Contraste de 4,5 au moins. Pas de script en ligne (la CSP l'interdit). Le vert et le rouge (`--color-pos`,
-  `--color-neg`) sont réservés à l'argent : ce qui entre, ce qui sort, ce qui est mis de côté. La couleur choisie
-  dans Réglages peut elle-même être verte : une série posée à côté d'un vert prend `--color-ink`, pas l'accent.
+  `--color-neg`) sont réservés à l'argent : ce qui entre, ce qui sort, ce qui est mis de côté. Ils sont faits pour
+  être lus ; un aplat (barre, bloc, pastille d'une légende) prend `--color-pos-fill` ou `--color-neg-fill`, de la
+  même teinte et plus clairs. La paire se retouche à deux : un daltonien doit la distinguer côte à côte, et un essai
+  le mesure dans la feuille de style (`src/lib/color-check.test.ts`). Un graphique qui oppose ce qui entre à ce qui
+  sort prend cette paire ; celui qui ne montre que des dépenses reste à l'encre (un écran tout rouge se lit comme
+  une alerte). La couleur choisie dans Réglages peut elle-même être verte : une série posée à côté d'un vert prend
+  `--color-ink`, pas l'accent.
 - Un chiffre mis en avant porte `.figure` ; un montant étiqueté porte `.chip` et son ton (`.chip-pos`, `.chip-neg`,
   `.chip-solid` pour l'épargne, `.chip-dashed` pour ce qui est attendu). Pas de titre en capitales.
 - Infobulle : un `title` (ou `data-tip`) suffit, la bulle de l'appli le remplace partout (`components/Tooltip.tsx`) ;

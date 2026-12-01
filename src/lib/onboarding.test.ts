@@ -6,8 +6,8 @@ const member = welcomeFlow({ admin: false });
 
 describe("parcours de bienvenue", () => {
   it("ne montre « Ton foyer » qu'à l'administrateur", () => {
-    expect(admin).toEqual(["bienvenue", "foyer", "reperes", "comptes", "banque", "ia", "pret"]);
-    expect(member).toEqual(["bienvenue", "reperes", "comptes", "banque", "ia", "pret"]);
+    expect(admin).toEqual(["bienvenue", "foyer", "allure", "reperes", "comptes", "banque", "ia", "pret"]);
+    expect(member).toEqual(["bienvenue", "allure", "reperes", "comptes", "banque", "ia", "pret"]);
   });
 
   it("ne reprend qu'une étape du parcours du membre", () => {
@@ -19,17 +19,22 @@ describe("parcours de bienvenue", () => {
   });
 
   it("compte le guide de la banque et le branchement de l'IA avec « Tes comptes »", () => {
-    expect(welcomeProgress("bienvenue", admin)).toEqual({ index: 0, total: 5 });
-    expect(welcomeProgress("comptes", admin)).toEqual({ index: 3, total: 5 });
-    expect(welcomeProgress("banque", admin)).toEqual({ index: 3, total: 5 });
-    expect(welcomeProgress("ia", admin)).toEqual({ index: 3, total: 5 });
-    expect(welcomeProgress("pret", admin)).toEqual({ index: 4, total: 5 });
-    expect(welcomeProgress("banque", member)).toEqual({ index: 2, total: 4 });
+    expect(welcomeProgress("bienvenue", admin)).toEqual({ index: 0, total: 6 });
+    expect(welcomeProgress("allure", admin)).toEqual({ index: 2, total: 6 });
+    expect(welcomeProgress("comptes", admin)).toEqual({ index: 4, total: 6 });
+    expect(welcomeProgress("banque", admin)).toEqual({ index: 4, total: 6 });
+    expect(welcomeProgress("ia", admin)).toEqual({ index: 4, total: 6 });
+    expect(welcomeProgress("pret", admin)).toEqual({ index: 5, total: 6 });
+    expect(welcomeProgress("banque", member)).toEqual({ index: 3, total: 5 });
   });
 
   it("n'ouvre le guide de la banque que si le membre a choisi de la relier", () => {
     expect(nextWelcomeStep("bienvenue", admin)).toBe("foyer");
-    expect(nextWelcomeStep("bienvenue", member)).toBe("reperes");
+    expect(nextWelcomeStep("bienvenue", member)).toBe("allure");
+    // L'allure se choisit avant de montrer l'appli : pour tous, juste avant les repères.
+    expect(nextWelcomeStep("foyer", admin)).toBe("allure");
+    expect(nextWelcomeStep("allure", admin)).toBe("reperes");
+    expect(nextWelcomeStep("allure", member)).toBe("reperes");
     expect(nextWelcomeStep("comptes", admin, { bank: true })).toBe("banque");
     expect(nextWelcomeStep("comptes", admin)).toBe("pret");
     expect(nextWelcomeStep("banque", admin)).toBe("pret");
@@ -46,8 +51,9 @@ describe("parcours de bienvenue", () => {
 
   it("revient d'une étape, sans repasser par le guide depuis la fin", () => {
     expect(previousWelcomeStep("bienvenue", admin)).toBeNull();
-    expect(previousWelcomeStep("reperes", admin)).toBe("foyer");
-    expect(previousWelcomeStep("reperes", member)).toBe("bienvenue");
+    expect(previousWelcomeStep("reperes", admin)).toBe("allure");
+    expect(previousWelcomeStep("allure", admin)).toBe("foyer");
+    expect(previousWelcomeStep("allure", member)).toBe("bienvenue");
     expect(previousWelcomeStep("banque", member)).toBe("comptes");
     expect(previousWelcomeStep("ia", admin)).toBe("comptes");
     expect(previousWelcomeStep("pret", admin)).toBe("comptes");

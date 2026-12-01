@@ -309,7 +309,7 @@ function FlowNode({ x, y, width, height, payload, onClick }: { x: number; y: num
         : payload.kind === "saving"
           ? "var(--series-6)"
           : payload.kind === "deficit"
-            ? "var(--color-neg)"
+            ? "var(--color-neg-fill)"
             : "var(--color-muted)";
   const clickable = nodeClickable(payload);
   const active = clickable && hover;

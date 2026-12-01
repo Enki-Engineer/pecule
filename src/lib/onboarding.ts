@@ -10,10 +10,12 @@ import { FRENCH_MODULES, MODULES, type ModuleId } from "./modules.ts";
  */
 
 /**
- * Étapes de la présentation, dans l'ordre. « banque » et « ia » prolongent « comptes » : le guide Enable Banking pour
- * qui relie sa banque, le branchement d'une IA pour qui veut déposer ses papiers alors que le foyer n'en a pas.
+ * Étapes de la présentation, dans l'ordre. « allure » : clair ou sombre, la couleur, les thèmes de l'année — le
+ * choix de chacun, gardé par son appareil, proposé avant de montrer l'appli. « banque » et « ia » prolongent
+ * « comptes » : le guide Enable Banking pour qui relie sa banque, le branchement d'une IA pour qui veut déposer ses
+ * papiers alors que le foyer n'en a pas.
  */
-export const WELCOME_STEPS = ["bienvenue", "foyer", "reperes", "comptes", "banque", "ia", "pret"] as const;
+export const WELCOME_STEPS = ["bienvenue", "foyer", "allure", "reperes", "comptes", "banque", "ia", "pret"] as const;
 export type WelcomeStep = (typeof WELCOME_STEPS)[number];
 
 /** Parcours d'un membre : « Ton foyer » ne se règle que par l'administrateur. */

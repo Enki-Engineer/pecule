@@ -3427,8 +3427,6 @@ export const en: Dict = {
   "À chacun sa clé d'accès et sa vue du foyer.": "Each with their own passkey and their own view of the household.",
   "Installer Pécule sur ton téléphone": "Install Pécule on your phone",
   "Sur l'écran d'accueil, il s'ouvre comme une appli et peut te prévenir.": "On the Home Screen, it opens like an app and can notify you.",
-  "Mettre Pécule à ton goût": "Make Pécule your own",
-  "Clair ou sombre, couleur, thèmes de l'année.": "Light or dark, colour, themes of the year.",
   "Tout est prêt, {nom}.": "All set, {nom}.",
   "Tes comptes sont là. Pécule classe ce qu'il reconnaît ; le reste t'attend dans « À classer ».": "Your accounts are here. Pécule categorises what it recognises; the rest is waiting for you in “To categorise”.",
   "Ta banque est reliée : la première lecture prend quelques minutes, tes comptes arrivent.": "Your bank is linked: the first read takes a few minutes, your accounts are on their way.",
@@ -4251,4 +4249,9 @@ export const en: Dict = {
   "En ligne, l'appli devient la fenêtre d'un Pécule déjà installé sur un serveur. Rien n'est copié ni gardé ici.": "Online, the app becomes the window of a Pécule already installed on a server. Nothing is copied or kept here.",
   "Le Pécule de cet ordinateur part à la corbeille du Mac, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché.": "This computer's Pécule goes to the Mac's Bin, with everything it holds: accounts, transactions, documents, settings and the backups kept here. Until the Bin is emptied, you can still take it back. A Pécule online is not touched.",
   "Adresse d'un autre Pécule : pecule.exemple.fr": "Another Pécule's address: pecule.exemple.fr",
+  "À ton goût": "Your style",
+  "Pécule, à ton goût.": "Pécule, your way.",
+  "Choisis son allure : elle change sous tes yeux. Tu pourras y revenir quand tu veux, dans Réglages, à « Apparence ».": "Choose how it looks: it changes before your eyes. You can come back to it whenever you like, in Settings, under “Appearance”.",
+  "Avec eux, Pécule change d'allure de lui-même, aux fêtes et au fil des saisons.": "With them, Pécule changes its look by itself, for the holidays and as the seasons go by.",
+  "Ces choix sont gardés par cet appareil : chacun de tes appareils a les siens.": "These choices are kept by this device: each of your devices has its own.",
 };

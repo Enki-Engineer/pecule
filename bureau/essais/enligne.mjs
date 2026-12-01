@@ -349,6 +349,8 @@ try {
   await r.ask({ menu: "changer" });
   await question();
   check(kept().lieu === undefined && kept().zoom === 0.75, "« Changer de Pécule… » repose la question, et ne garde plus de serveur");
+  const leaving = (await r.journal("dialogue")).filter((x) => x.titre === "Changer de Pécule").at(-1)?.dialogue ?? "";
+  check(leaving.includes(`L'appli quitte 127.0.0.1:${PORT}`) && leaving.includes("Gardé : tout") && leaving.includes("reste sur son serveur") && leaving.includes("Supprimé : rien."), "en ligne, la question dit que l'appli quitte ce serveur, et que rien n'y est supprimé", leaving.replace(/\n+/g, " | "));
   // Un serveur qui ne répond pas : la question revient avec la raison, au bout du délai.
   await choose("http://127.0.0.1:9");
   const down = await until(async () => (await question()).erreur, 60_000, "un serveur injoignable n'est pas dit");

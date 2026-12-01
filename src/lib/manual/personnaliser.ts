@@ -136,7 +136,7 @@ export const personnaliser: ManualTheme = {
       body: [
         {
           steps: [
-            tk("Ouvre [[Réglages]] → [[Notifications et appareil]]."),
+            tk("Ouvre [[Réglages]] → [[Notifications]]."),
             tk("Sous [[Notifications de cet appareil]], touche [[Activer sur cet appareil]] et accepte la demande du navigateur."),
             tk("Coche les types à recevoir, puis touche [[Essai]] pour vérifier."),
           ],
@@ -158,7 +158,7 @@ export const personnaliser: ManualTheme = {
         { warning: tk("Sur iPhone et iPad, il faut d'abord installer Pécule sur l'écran d'accueil, puis l'ouvrir depuis son icône. Activer les notifications demande ton accord sur l'appareil : l'assistant ne peut pas le faire à ta place. Indisponible en mode démo.") },
         { tip: tk("Une fois les notifications activées, l'assistant peut cocher ou décocher un type pour toi, sur tous tes appareils ou sur un seul : « ne m'envoie plus le résumé de la semaine sur l'iPhone ».") },
       ],
-      links: [{ to: "/reglages/notifications#notifications", label: ["Réglages", "Notifications et appareil"] }],
+      links: [{ to: "/reglages/notifications#notifications", label: ["Réglages", "Notifications"] }],
       words: tk("alertes push notifier prévenir activer désactiver les notifications iphone"),
     },
     {
@@ -173,9 +173,9 @@ export const personnaliser: ManualTheme = {
             tk("Les factures, les documents et les conversations ne sont jamais gardés sur l'appareil."),
           ],
         },
-        tk("Pour le couper : [[Réglages]] → [[Notifications et appareil]], [[Ouverture instantanée]]. Les données gardées sont alors effacées de l'appareil."),
+        tk("Pour le couper : [[Réglages]] → [[Cet appareil]], [[Ouverture instantanée]]. Les données gardées sont alors effacées de l'appareil."),
       ],
-      links: [{ to: "/reglages/notifications#hors-ligne", label: ["Réglages", "Notifications et appareil"] }],
+      links: [{ to: "/reglages/appareil#hors-ligne", label: ["Réglages", "Cet appareil"] }],
       words: tk("hors connexion offline cache sans réseau avion rapide données sur l'appareil"),
     },
     {
@@ -200,7 +200,7 @@ export const personnaliser: ManualTheme = {
         },
         { tip: tk("Pour déposer un fichier depuis une autre appli de l'iPhone, voir [Envoyer un fichier depuis l'iPhone](/manuel/raccourci-iphone).") },
       ],
-      links: [{ to: "/reglages/notifications", label: ["Réglages", "Notifications et appareil"] }],
+      links: [{ to: "/reglages/notifications", label: ["Réglages", "Notifications"] }],
       words: tk("installer application pwa écran d'accueil ajouter à l'écran d'accueil app store télécharger l'appli mobile"),
     },
     {
@@ -209,7 +209,7 @@ export const personnaliser: ManualTheme = {
       summary: tk("Pécule sur ton Mac, avec sa propre base : ce qui change par rapport à un Pécule installé sur un serveur."),
       body: [
         tk("Au premier lancement, l'appli demande où vivront tes données. [[Sur cet ordinateur]] : Pécule et sa base tournent sur ton Mac, et rien n'en sort. [[Mon Pécule en ligne]] : tu donnes l'adresse d'un Pécule déjà installé sur un serveur, et l'appli en devient la fenêtre — tes données restent sur ce serveur, rien n'est copié ni gardé sur l'ordinateur, et il n'y a aucune synchronisation entre les deux."),
-        tk("Le titre de la fenêtre dit toujours où sont les données : « sur cet ordinateur », ou le nom du serveur. « [[Changer de Pécule…]] », dans le menu Pécule ou dans [[Réglages]] → [[Notifications et appareil]], [[Où sont tes données]], repose la question sans rien effacer ; pour porter tes données de l'un à l'autre, fais une sauvegarde complète puis restaure-la."),
+        tk("Le titre de la fenêtre dit toujours où sont les données : « sur cet ordinateur », ou le nom du serveur. « [[Changer de Pécule…]] », dans le menu Pécule ou dans [[Réglages]] → [[Cet appareil]], [[Où sont tes données]], repose la question. Rien n'est supprimé : le Pécule de l'ordinateur s'arrête et se retrouve tel quel quand tu y reviens, celui d'un serveur reste sur son serveur. Pour porter tes données de l'un à l'autre, fais une sauvegarde complète puis restaure-la."),
         tk("Sur cette question, sous [[Reprendre le Pécule de cet ordinateur]], « [[Effacer ce Pécule…]] » met à la corbeille du Mac tout ce que ce Pécule garde sur l'ordinateur : comptes, opérations, documents, réglages, et les sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, il peut encore être repris ; ensuite, il est perdu. Un Pécule en ligne n'est pas touché."),
         tk("Dans l'appli pour Mac, Pécule et sa base tournent sur ton ordinateur : rien ne sort de la machine, et il n'y a ni serveur à tenir ni commande à lancer."),
         {
@@ -223,13 +223,13 @@ export const personnaliser: ManualTheme = {
           ],
         },
         { warning: tk("Tes données ne sont que sur ce Mac : active les sauvegardes dans [[Réglages]] → [[Compte et sécurité]], et la copie hors de l'ordinateur si tu le peux — c'est la seule qui protège de la perte du Mac.") },
-        tk("Les notifications s'activent dans [[Réglages]] → [[Notifications et appareil]], [[Activer sur cet ordinateur]] : le Mac demande une fois son accord, puis les alertes arrivent par son centre de notifications, avec les mêmes choix que sur un téléphone. Elles arrivent tant que Pécule est ouvert, fenêtre fermée comprise ; une fois l'appli quittée, plus rien n'arrive. La question du Mac ne reste que quelques secondes, en haut à droite de l'écran, et vaut un refus si elle reste sans réponse : les notifications se rétablissent alors dans les réglages du Mac, à la rubrique Notifications, et l'écran de Pécule termine l'activation de lui-même."),
+        tk("Les notifications s'activent dans [[Réglages]] → [[Notifications]], [[Activer sur cet ordinateur]] : le Mac demande une fois son accord, puis les alertes arrivent par son centre de notifications, avec les mêmes choix que sur un téléphone. Elles arrivent tant que Pécule est ouvert, fenêtre fermée comprise ; une fois l'appli quittée, plus rien n'arrive. La question du Mac ne reste que quelques secondes, en haut à droite de l'écran, et vaut un refus si elle reste sans réponse : les notifications se rétablissent alors dans les réglages du Mac, à la rubrique Notifications, et l'écran de Pécule termine l'activation de lui-même."),
         { note: tk("Sur un Pécule en ligne, la fenêtre de l'appli ne sait pas présenter une clé d'accès, mais ton navigateur si. Sur l'écran de connexion, [[Se connecter avec le navigateur]] l'ouvre sur ton Pécule : tu t'y connectes comme d'habitude, tu vérifies que le code affiché est celui que montre l'appli, puis [[Ouvrir l'appli]] te ramène dans l'appli, connecté. Un mot de passe, si tu en as choisi un, marche aussi.") },
         { note: tk("L'appli pour Mac ne s'ouvre pas depuis un téléphone : pour cela, il faut un Pécule installé sur un serveur. Une sauvegarde complète se restaure de l'un à l'autre.") },
       ],
       links: [
         { to: "/reglages/compte", label: ["Réglages", "Compte et sécurité"] },
-        { to: "/reglages/notifications#lieu", label: ["Réglages", "Notifications et appareil"] },
+        { to: "/reglages/appareil#lieu", label: ["Réglages", "Cet appareil"] },
       ],
       words: tk("mac macos bureau desktop ordinateur appli de bureau application dock quitter fenêtre mise à jour de l'appli zoom zoomer dézoomer taille de l'affichage plus petit plus grand notifications alertes centre de notifications changer de pécule réinitialiser remise à zéro effacer supprimer corbeille passer en ligne clé d'accès passkey se connecter avec le navigateur"),
     },

@@ -368,7 +368,22 @@ pub(crate) fn fenetre_sur_pecule(app: &AppHandle) -> Option<WebviewWindow> {
 /// reste dans son dossier, celui du serveur reste sur son serveur.
 fn changer_de_pecule(app: &AppHandle) {
     let coque = app.state::<Coque>();
-    if !dialogues::demander_depuis(app, coque.texte("switchTitle"), coque.texte("switchAsk"), coque.texte("switchConfirm"), Some(coque.texte("cancel"))) {
+    // La question dit ce qui se passe, ce qui est gardé, ce qui est supprimé et ce que cela change — et cela dépend
+    // d'où l'on part : du Pécule de cet ordinateur, qui s'arrête, ou d'un serveur, que la fenêtre quitte.
+    let depuis = coque.lieu.lock().unwrap().clone();
+    let lignes = match &depuis {
+        Some(lieu::Lieu::Local) => [coque.texte("switchHereIntro"), coque.texte("switchHereKept"), coque.texte("switchNothingErased"), coque.texte("switchHereImpact")],
+        Some(lieu::Lieu::EnLigne(adresse)) => [
+            coque.texte("switchOnlineIntro").replace("{serveur}", &lieu::nom_du_serveur(adresse)),
+            coque.texte("switchOnlineKept"),
+            coque.texte("switchNothingErased"),
+            coque.texte("switchOnlineImpact"),
+        ],
+        // La question du lieu est déjà à l'écran : il n'y a rien à quitter.
+        None => return,
+    };
+    let message = format!("{}\n\n{}\n{}\n{}", lignes[0], lignes[1], lignes[2], lignes[3]);
+    if !dialogues::demander_depuis(app, coque.texte("switchTitle"), message, coque.texte("switchConfirm"), Some(coque.texte("cancel"))) {
         return;
     }
     arreter_superviseur(app);
@@ -385,7 +400,9 @@ fn changer_de_pecule(app: &AppHandle) {
 fn effacer_le_pecule(app: &AppHandle) {
     let coque = app.state::<Coque>();
     let Some(dossier) = dossier_des_donnees(app).filter(|d| lieu::installation_locale(d)) else { return };
-    if !dialogues::demander_depuis(app, coque.texte("eraseTitle"), coque.texte("eraseAsk"), coque.texte("eraseConfirm"), Some(coque.texte("cancel"))) {
+    // La même forme que pour changer de Pécule : ce qui part, ce qui reste, ce que cela change.
+    let message = format!("{}\n\n{}\n{}\n{}", coque.texte("eraseIntro"), coque.texte("eraseGone"), coque.texte("eraseNothingKept"), coque.texte("eraseImpact"));
+    if !dialogues::demander_depuis(app, coque.texte("eraseTitle"), message, coque.texte("eraseConfirm"), Some(coque.texte("cancel"))) {
         return;
     }
     let redire = |erreur: Option<String>, info: Option<String>| {

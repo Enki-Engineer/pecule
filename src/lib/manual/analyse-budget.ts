@@ -278,7 +278,7 @@ export const analyseBudget: ManualTheme = {
       title: tk("Être prévenu d'un solde bas"),
       summary: tk("Un seuil, un délai : Pécule signale un compte avant qu'il ne passe dessous."),
       body: [
-        tk("Le réglage est dans [[Réglages]] → [[Notifications et appareil]], section [[Solde bas]]. Il t'est propre et vaut sur tous tes appareils."),
+        tk("Le réglage est dans [[Réglages]] → [[Notifications]], section [[Solde bas]]. Il t'est propre et vaut sur tous tes appareils."),
         {
           list: [
             tk("[[Surveiller mes soldes]] : active ou coupe la surveillance."),
@@ -291,7 +291,7 @@ export const analyseBudget: ManualTheme = {
         { tip: tk("Pour le recevoir en notification, active le type « Solde bas » sur l'appareil. Tu peux aussi demander à l'assistant : « préviens-moi quand le compte commun passe sous 500 ».") },
       ],
       links: [
-        { to: "/reglages/notifications#solde", label: ["Réglages", "Notifications et appareil"] },
+        { to: "/reglages/notifications#solde", label: ["Réglages", "Notifications"] },
         { to: "/soldes", label: ["Soldes à venir"] },
       ],
       words: tk("alerte découvert seuil solde faible prévenir avertir compte bas notification solde"),

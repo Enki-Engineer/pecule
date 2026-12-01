@@ -176,8 +176,9 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   que le retour de sa propre demande, et le serveur ne crée un code que depuis une session de navigateur, hors démo.
   Changer de Pécule n'efface rien ; le Pécule de
   l'ordinateur ne s'efface que par « Effacer ce Pécule… », sur l'écran de démarrage — une question de la coque qui
-  dit ce qui part, jamais le geste d'une page —, et il part à la corbeille, pas au néant. Un texte de la coque se
-  déclare dans
+  dit ce qui part, jamais le geste d'une page —, et il part à la corbeille, pas au néant. Une question de la coque
+  qui touche aux données dit, une ligne chacun, ce qui est gardé, ce qui est supprimé et ce que cela change. Un
+  texte de la coque se déclare dans
   `src/lib/desktop-texts.ts` et se traduit comme les autres (`pnpm exec tsx scripts/bureau-textes.ts` refait son
   fichier ; un test compare).
 

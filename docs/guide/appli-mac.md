@@ -44,10 +44,11 @@ Au premier lancement, l'appli demande **où vivront vos données** :
 
 Il n'y a **ni copie ni synchronisation** entre les deux : une appli montre soit le Pécule de l'ordinateur, soit
 celui du serveur. Le titre de la fenêtre dit toujours lequel (« Pécule — sur cet ordinateur », ou « Pécule —
-pecule.exemple.fr »). « Changer de Pécule… » — dans le menu Pécule, ou dans Réglages → Notifications et appareil →
-« Où sont tes données » — repose la question sans rien effacer : le Pécule de l'ordinateur reste dans son dossier,
-celui du serveur sur son serveur. Pour porter vos données de l'un à l'autre : une sauvegarde complète, puis sa
-restauration.
+pecule.exemple.fr »). « Changer de Pécule… » — dans le menu Pécule, ou dans Réglages → Cet appareil → « Où sont
+tes données » — repose la question, après avoir dit ce qui est gardé (tout), ce qui est supprimé (rien) et ce que
+cela change : le Pécule de l'ordinateur s'arrête — il ne lit plus les banques et n'envoie plus d'alertes — et se
+retrouve tel quel quand on y revient ; celui du serveur reste sur son serveur. Pour porter vos données de l'un à
+l'autre : une sauvegarde complète, puis sa restauration.
 
 **Effacer le Pécule de l'ordinateur** se fait sur cette même question : sous « Reprendre le Pécule de cet
 ordinateur », « Effacer ce Pécule… ». Après une question qui dit ce qui part, la base, les réglages, les
@@ -94,7 +95,7 @@ quittée, le Dock montre de nouveau le coffre d'origine (macOS ne laisse pas une
 
 ## Notifications
 
-Réglages → Notifications et appareil → « Activer sur cet ordinateur ». macOS demande une fois son accord (« Pécule
+Réglages → Notifications → « Activer sur cet ordinateur ». macOS demande une fois son accord (« Pécule
 souhaite vous envoyer des notifications ») ; ensuite les alertes de Pécule — opérations à classer, prélèvement
 inhabituel, solde bas, échéances… — arrivent par le centre de notifications du Mac, et un clic ouvre l'écran
 concerné. Les types d'alerte se choisissent au même endroit, comme sur un téléphone.

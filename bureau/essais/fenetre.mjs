@@ -569,19 +569,28 @@ try {
     // Sur une machine lente, l'appli qui finit de s'ouvrir sur l'accueil reprend la main sur un écran demandé trop
     // tôt : on le redemande, jamais tant que la demande d'avant peut encore aboutir.
     for (let attempt = 1; ; attempt++) {
-      await js(`(location.assign(${JSON.stringify(`${origin}/reglages/notifications`)}), 1)`);
-      const there = await until(async () => (await mainPath()) === "/reglages/notifications" && (await text()).includes("Où sont tes données"), 20_000, "les réglages ne montrent pas où sont les données").catch((e) => e);
+      await js(`(location.assign(${JSON.stringify(`${origin}/reglages/appareil`)}), 1)`);
+      const there = await until(async () => (await mainPath()) === "/reglages/appareil" && (await text()).includes("Où sont tes données"), 20_000, "les réglages ne montrent pas où sont les données").catch((e) => e);
       if (there === true) break;
       if (attempt >= 4) throw there;
     }
-    check((await text()).includes("vivent sur cet ordinateur"), "les réglages disent où sont les données");
+    const place = await text();
+    check(place.includes("vivent sur cet ordinateur"), "les réglages disent où sont les données, dans « Cet appareil »");
+    // Avant le geste, l'écran dit ce qui est gardé, ce qui est supprimé et ce que cela change.
+    check(place.includes("Gardé : tout") && place.includes("Supprimé : rien.") && place.includes("ne lit plus tes banques"), "les réglages disent ce que « Changer de Pécule… » garde, supprime et change", place.replace(/\n+/g, " | ").slice(-500));
+    // L'ancienne adresse de la section y mène encore.
+    await js(`(location.assign(${JSON.stringify(`${origin}/reglages/notifications#lieu`)}), 1)`);
+    await waitPath((p) => p === "/reglages/appareil", "l'ancienne adresse de « Où sont tes données » n'y mène plus");
+    await until(async () => (await text()).includes("Où sont tes données"), 20_000, "la section déplacée ne s'affiche pas");
+    check(true, "l'ancienne adresse de la section mène au nouveau groupe");
     await capture("lieu");
     // La fenêtre pose sa question : refusée, rien ne bouge.
     await ask({ dialogues: false });
     await press("Changer de Pécule…", async () => (await journal("dialogue")).some((x) => x.titre === "Changer de Pécule" && x.reponse === false), "la fenêtre ne pose pas sa question");
-    check(true, "« Changer de Pécule… » se touche dans les réglages, et la fenêtre pose sa question");
+    const switching = (await journal("dialogue")).find((x) => x.titre === "Changer de Pécule").dialogue;
+    check(switching.includes("s'arrête") && switching.includes("Gardé : tout") && switching.includes("Supprimé : rien.") && switching.includes("Pendant ce temps") && !switching.includes("effacé"), "la question de la fenêtre dit ce qui se passe, ce qui est gardé, ce qui est supprimé et ce que cela change", switching.replace(/\n+/g, " | "));
     await sleep(500);
-    check((await mainPath()) === "/reglages/notifications" && alive(lockOf().mysql), "question refusée : on reste sur ce Pécule, qui tourne toujours");
+    check((await mainPath()) === "/reglages/appareil" && alive(lockOf().mysql), "question refusée : on reste sur ce Pécule, qui tourne toujours");
     // Acceptée : le Pécule s'arrête, la question du premier lancement revient — avec de quoi effacer celui d'ici.
     await ask({ dialogues: true });
     // Le Pécule s'arrête d'abord — base comprise —, puis la question revient.
@@ -593,7 +602,7 @@ try {
     await ask({ dialogues: false });
     await press("Effacer ce Pécule…", async () => (await journal("dialogue")).some((x) => x.titre === "Effacer le Pécule de cet ordinateur"), "l'effacement ne pose pas sa question");
     const said = (await journal("dialogue")).find((x) => x.titre === "Effacer le Pécule de cet ordinateur");
-    check(said.dialogue.includes("corbeille") && said.dialogue.includes("sauvegardes") && existsSync(path.join(data, "reglages", "pecule.env")), "la question dit ce qui part, et un refus ne touche à rien", said.dialogue.slice(0, 160));
+    check(said.dialogue.includes("Mis à la corbeille : tout") && said.dialogue.includes("sauvegardes") && said.dialogue.includes("Gardé : rien") && said.dialogue.includes("une fois vidée, il est perdu") && existsSync(path.join(data, "reglages", "pecule.env")), "la question dit ce qui part, ce qui reste et ce que cela change, et un refus ne touche à rien", said.dialogue.replace(/\n+/g, " | ").slice(0, 300));
     await ask({ dialogues: true });
     await press("Effacer ce Pécule…", async () => (await text()).includes("est dans la corbeille"), "le Pécule de l'ordinateur ne part pas à la corbeille");
     const left = readdirSync(data).filter((n) => n !== ".DS_Store").sort();

@@ -52,6 +52,7 @@ export const HELP_RULES: readonly HelpRule[] = [
   { path: "/reglages/classement", to: "regles-de-classement" },
   { path: "/reglages/apparence", to: "personnaliser" },
   { path: "/reglages/notifications", to: "notifications" },
+  { path: "/reglages/appareil", to: "ouverture-instantanee" },
   { path: "/reglages/assistant", to: "assistant" },
   { path: "/reglages/cout-ia", to: "assistant-cout" },
   { path: "/reglages/suivi", to: "suivi-technique" },
@@ -60,10 +61,7 @@ export const HELP_RULES: readonly HelpRule[] = [
 ];
 
 /** Anciennes adresses de groupes de réglages, encore valides (src/client/pages/Settings.tsx). */
-const ALIASES: [string, string][] = [
-  ["/reglages/appareil", "/reglages/notifications"],
-  ["/reglages/comptes", "/reglages/connexions"],
-];
+const ALIASES: [string, string][] = [["/reglages/comptes", "/reglages/connexions"]];
 
 const under = (path: string, base: string) => (base === "/" ? path === "/" : path === base || path.startsWith(`${base}/`));
 

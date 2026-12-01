@@ -3,6 +3,28 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.74.0
+
+Réglages : « Notifications » et « Cet appareil » sont deux menus, et « Changer de Pécule… » dit clairement ce qu'il
+garde, ce qu'il supprime et ce qu'il change. Aucune migration, aucun réglage nouveau.
+
+- **Deux menus au lieu d'un.** « Notifications et appareil » mêlait deux sujets. « Notifications » garde le solde
+  bas et les alertes de l'appareil ; « Cet appareil », rangé avec les données, porte l'ouverture instantanée et — dans
+  l'appli pour Mac — « Où sont tes données ». Les anciens liens y mènent encore.
+- **« Changer de Pécule… » se comprend d'un coup d'œil.** La question disait à la fois « rien n'est effacé » et « peut
+  être effacé ». Elle tient maintenant en quatre lignes, selon d'où tu pars : ce qui se passe (le Pécule de
+  l'ordinateur s'arrête, ou l'appli quitte ton serveur), ce qui est gardé (tout), ce qui est supprimé (rien), et ce
+  que cela change pendant ce temps (plus de lecture des banques ni d'alertes pour un Pécule arrêté). Les réglages
+  montrent ces mêmes lignes avant le geste.
+- **« Effacer ce Pécule… »** suit la même forme : ce qui part à la corbeille, ce qui reste, et jusqu'à quand il peut
+  être repris.
+
+Pour qui modifie le code : groupe `appareil` dans `pages/Settings.tsx` (`MOVED_SECTIONS` garde valides les anciennes
+adresses « notifications#hors-ligne » et « notifications#lieu ») ; les lignes des questions sont des textes de la
+coque (`switchHere…`, `switchOnline…`, `erase…` dans `src/lib/desktop-texts.ts`), que `changer_de_pecule` et
+`effacer_le_pecule` assemblent et que la carte des réglages reprend telles quelles. Essais : fenêtre 96 contrôles,
+en ligne 43.
+
 ## 1.73.0
 
 Appli pour Mac ouverte sur un Pécule en ligne : on y entre avec sa clé d'accès, en passant par le navigateur.

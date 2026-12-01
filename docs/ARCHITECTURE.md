@@ -66,7 +66,7 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   son solde et y ajoute ce qui est attendu sur ce compte-là : ses récurrences des cinq derniers mois, mouvements entre
   comptes compris, et le relevé d'une carte à débit différé lu à la banque. Elle nourrit la notification « Solde bas »,
   l'écran « Soldes à venir » (`pages/Balances.tsx`), le bandeau du calendrier du mois et de l'accueil, Réglages →
-  Notifications et appareil, et deux outils de
+  Notifications, et deux outils de
   l'assistant (`get_balance_alert`, `set_balance_alert`).
 - **Marques et logos** — `src/lib/brands.ts` reconnaît une marque dans un libellé : les enseignes que le foyer a
   ajoutées (table `custom_brands`, Réglages → Classement, `src/server/brands.ts`), puis le référentiel commun. Un logo

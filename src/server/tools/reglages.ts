@@ -146,7 +146,7 @@ const getSettings = readTool({
       },
       device: {
         note: "Réglages gardés par l'appareil, non lisibles d'ici : apparence (auto, clair, sombre), couleur, thèmes de l'année, densité (ordinateur), montants masqués (mode discret), ouverture instantanée.",
-        where: "/reglages/apparence et /reglages/notifications",
+        where: "/reglages/apparence et /reglages/appareil",
         change_with: "set_device_settings",
       },
       notifications: isDemo()
@@ -364,7 +364,7 @@ async function targetDevices(userId: number, device?: string): Promise<NotifDevi
   const devices = await listDevices(userId);
   if (!devices.length)
     throw new ToolError(
-      "Aucun appareil de l'utilisateur n'a activé les notifications. Les activer demande son accord sur l'appareil : cela se fait à l'écran, dans Réglages → Notifications et appareil (/reglages/notifications#notifications) ; sur iPhone, depuis l'appli installée sur l'écran d'accueil. Lis l'article « notifications » du manuel pour la marche à suivre.",
+      "Aucun appareil de l'utilisateur n'a activé les notifications. Les activer demande son accord sur l'appareil : cela se fait à l'écran, dans Réglages → Notifications (/reglages/notifications#notifications) ; sur iPhone, depuis l'appli installée sur l'écran d'accueil. Lis l'article « notifications » du manuel pour la marche à suivre.",
     );
   if (!device?.trim()) return devices;
   const wanted = fold(device.trim());

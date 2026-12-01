@@ -10,7 +10,7 @@ import { BALANCE_DAYS } from "../../lib/balance.ts";
 import { t } from "../../lib/i18n.ts";
 
 /*
- * Réglages → Notifications et appareil → Solde bas : la règle du membre (elle vaut sur tous ses appareils, et c'est
+ * Réglages → Notifications → Solde bas : la règle du membre (elle vaut sur tous ses appareils, et c'est
  * aussi elle que l'assistant lit et modifie). Un seuil, un délai de prévenance, puis compte par compte : surveillé
  * ou non, seuil propre s'il en faut un. Chaque ligne montre ce que la règle donne aujourd'hui : le solde, son point
  * le plus bas à venir, et l'alerte s'il passerait sous le seuil.

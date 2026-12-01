@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { startRegistration } from "@simplewebauthn/browser";
-import { Activity, ArrowLeftRight, Bell, ChevronRight, Coins, Copy, House, KeyRound, Plug, LogOut, Palette, Presentation, ScanFace, Search, Smartphone, Sparkles, Tags, Trash2 } from "lucide-react";
+import { Activity, ArrowLeftRight, Bell, ChevronRight, Coins, Copy, House, KeyRound, MonitorSmartphone, Plug, LogOut, Palette, Presentation, ScanFace, Search, Smartphone, Sparkles, Tags, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import clsx from "clsx";
 import { api, useCategories, useMe } from "../api.ts";
@@ -13,6 +13,7 @@ import { Card, PageHeader, Segmented } from "../components/ui.tsx";
 import { useAppearance, useDensity, useTheme, type Density } from "../theme.ts";
 import { shellAction, useDesktop, useShell, useZoom } from "../desktop.ts";
 import { ZOOM_LEVELS } from "../../lib/desktop.ts";
+import { SHELL_TEXTS } from "../../lib/desktop-texts.ts";
 import { clearOfflineCache, offlineCacheEnabled, setOfflineCache } from "../offline.tsx";
 import { NotificationsSettings } from "../components/NotificationsSettings.tsx";
 import { BalanceAlertSettings } from "../components/BalanceAlertSettings.tsx";
@@ -66,6 +67,11 @@ export function Settings() {
   // y défile. Ce qui est au-dessus arrive par morceaux, et un défilement en cours s'arrête quand la page bouge : on y
   // revient tant que la section n'est pas à sa place, jusqu'au premier geste de la personne.
   const { hash } = useLocation();
+  // Une section passée dans un autre groupe : son ancienne adresse y mène.
+  const moved = MOVED_SECTIONS[`${current?.id ?? ""}${hash}`];
+  useEffect(() => {
+    if (moved) navigate(`/reglages/${moved}${hash}`, { replace: true });
+  }, [moved, hash, navigate]);
   useEffect(() => {
     const target = hash ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
     if (!target) return;
@@ -326,10 +332,6 @@ export function Settings() {
           <BalanceAlertSettings />
         </Section>
         <DemoUnavailable what={t("Notifications")} />
-        <Section id="hors-ligne" title={t("Ouverture instantanée")}>
-          <OfflineSetting />
-        </Section>
-        <ShellPlaceSetting />
       </>
     ) : (
       <>
@@ -339,6 +341,10 @@ export function Settings() {
         <Section id="notifications" title={t("Notifications de cet appareil")}>
           <NotificationsSettings />
         </Section>
+      </>
+    ),
+    appareil: (
+      <>
         <Section id="hors-ligne" title={t("Ouverture instantanée")}>
           <OfflineSetting />
         </Section>
@@ -458,9 +464,11 @@ export function Settings() {
   );
 }
 
-type GroupId = "compte" | "foyer" | "connexions" | "demo" | "classement" | "apparence" | "notifications" | "assistant" | "cout-ia" | "suivi";
+type GroupId = "compte" | "foyer" | "connexions" | "demo" | "classement" | "apparence" | "notifications" | "appareil" | "assistant" | "cout-ia" | "suivi";
 /** Anciennes adresses de groupes, gardées valides (liens déjà enregistrés, notifications). */
-const GROUP_ALIASES: Record<string, GroupId> = { appareil: "notifications", comptes: "connexions" };
+const GROUP_ALIASES: Record<string, GroupId> = { comptes: "connexions" };
+/** Sections passées d'un groupe à un autre : leur ancienne adresse (« groupe#section ») y mène encore. */
+const MOVED_SECTIONS: Record<string, GroupId> = { "notifications#hors-ligne": "appareil", "notifications#lieu": "appareil" };
 const GROUPS: { id: GroupId; label: string; hint: string; icon: typeof Bell; tone: string }[] = [
   { id: "compte", label: t("Compte et sécurité"), hint: t("Membres, clés d'accès, partage avec le foyer, déconnexion"), icon: KeyRound, tone: "bg-[#5e6a7c]" },
   { id: "foyer", label: t("Foyer"), hint: t("Pays et devise, écrans affichés, personnes sans connexion, banques professionnelles"), icon: House, tone: "bg-[#7a5c1f]" },
@@ -468,14 +476,16 @@ const GROUPS: { id: GroupId; label: string; hint: string; icon: typeof Bell; ton
   { id: "connexions", label: t("Comptes et connexions"), hint: t("Tes comptes et ce qui les alimente, IA, crypto, applications reliées"), icon: Plug, tone: "bg-[#1863c2]" },
   { id: "classement", label: t("Classement"), hint: t("Libellés de la banque, mes enseignes, catégories, règles de classement"), icon: Tags, tone: "bg-[#1f7a5c]" },
   { id: "apparence", label: t("Apparence"), hint: t("Langue, clair ou sombre, couleur, thèmes de l'année"), icon: Palette, tone: "bg-[#b83e33]" },
-  { id: "notifications", label: t("Notifications et appareil"), hint: t("Solde bas, alertes de cet appareil, ouverture instantanée"), icon: Bell, tone: "bg-[#c2410c]" },
+  { id: "notifications", label: t("Notifications"), hint: t("Solde bas, alertes de cet appareil"), icon: Bell, tone: "bg-[#c2410c]" },
+  // Ce qui tient à l'appareil lui-même, pas au membre : ce que Pécule y garde, et — dans l'appli de bureau — où vit le Pécule qu'elle ouvre.
+  { id: "appareil", label: t("Cet appareil"), hint: t("Ouverture instantanée, ce que Pécule garde ici"), icon: MonitorSmartphone, tone: "bg-[#0e7490]" },
   { id: "assistant", label: t("Assistant"), hint: t("Mode vocal, mémoire, coût de l'IA"), icon: Sparkles, tone: "bg-accent" },
   { id: "cout-ia", label: t("Coût de l'IA"), hint: t("Dépense du mois, par usage, par membre et par modèle, plafond, tarifs"), icon: Coins, tone: "bg-[#6b4fa3]" },
   { id: "suivi", label: t("Suivi technique"), hint: t("Version, alertes, synchronisations, journal des modifications"), icon: Activity, tone: "bg-[#5e6a7c]" },
 ];
 const GROUP_SECTIONS: { title: string; ids: GroupId[] }[] = [
   { title: t("Compte"), ids: ["compte", "foyer", "demo"] },
-  { title: t("Données"), ids: ["connexions", "classement"] },
+  { title: t("Données"), ids: ["connexions", "classement", "appareil"] },
   { title: t("Affichage et alertes"), ids: ["apparence", "notifications"] },
   { title: t("Assistant et suivi"), ids: ["assistant", "cout-ia", "suivi"] },
 ];
@@ -757,27 +767,31 @@ function DensitySetting() {
 
 /**
  * Où vivent les données, dans la fenêtre de l'appli de bureau : sur cet ordinateur, ou sur un serveur dont elle n'est
- * que la fenêtre. « Changer de Pécule… » est aussi dans le menu de l'appli ; c'est la fenêtre qui pose la question,
- * et rien n'est effacé sans une seconde question, qui dit ce qui part.
+ * que la fenêtre. « Changer de Pécule… » est aussi dans le menu de l'appli ; l'écran dit avant le geste ce qui est
+ * gardé, ce qui est supprimé et ce que cela change — les mots mêmes de la question que pose ensuite la fenêtre.
  */
 function ShellPlaceSetting() {
   const shell = useShell();
   const desktop = useDesktop();
   if (!shell) return null;
+  const server = window.location.host;
   return (
     <Section id="lieu" title={t("Où sont tes données")}>
       <Card className="space-y-3 p-4">
         <p className="text-sm">
           {desktop
             ? t("Ce Pécule et sa base vivent sur cet ordinateur. Rien n'en sort.")
-            : t("Ce Pécule vit sur {serveur} : l'appli n'en est que la fenêtre, rien n'est copié ni gardé sur cet ordinateur.", { serveur: window.location.host })}
-        </p>
-        <p className="text-sm text-muted">
-          {t("Pour ouvrir l'appli sur un autre Pécule — en ligne, ou sur cet ordinateur —, l'appli repose la question du premier lancement. Rien n'est effacé ; c'est là aussi que le Pécule de cet ordinateur peut être mis à la corbeille, si tu le demandes.")}
+            : t("Ce Pécule vit sur {serveur} : l'appli n'en est que la fenêtre, rien n'est copié ni gardé sur cet ordinateur.", { serveur: server })}
         </p>
         <button type="button" onClick={() => shellAction("changer")} className="press flex items-center gap-2 rounded-lg bg-card px-4 py-2.5 text-[14px] font-semibold ring-1 ring-line">
           <ArrowLeftRight size={16} /> {t("Changer de Pécule…")}
         </button>
+        <div className="space-y-1 text-[13px] text-muted" data-lieu="changer">
+          <p>{desktop ? t(SHELL_TEXTS.switchHereIntro) : t(SHELL_TEXTS.switchOnlineIntro, { serveur: server })}</p>
+          <p>{t(desktop ? SHELL_TEXTS.switchHereKept : SHELL_TEXTS.switchOnlineKept)}</p>
+          <p>{t(SHELL_TEXTS.switchNothingErased)}</p>
+          <p>{t(desktop ? SHELL_TEXTS.switchHereImpact : SHELL_TEXTS.switchOnlineImpact)}</p>
+        </div>
       </Card>
     </Section>
   );

@@ -33,7 +33,7 @@ Haushalt. Der Code und seine Kommentare sind auf Französisch geschrieben.
 
 **Pécule in weniger als zweieinhalb Minuten** (auf Englisch)
 
-https://github.com/user-attachments/assets/4dce20ed-bd2e-4403-ac38-59f9065be043
+https://github.com/user-attachments/assets/ecb65522-b6f4-4f06-9366-1de41a853b60
 
 ## Was es kann
 
@@ -112,7 +112,7 @@ ganze Jahr über in Arbeitsstunden, berechnet aus deinen Gehaltsabrechnungen.
 
 Pécule stellt einen **MCP-Server** bereit: Verbinde deinen bevorzugten KI-Assistenten und erledige alles von dort
 aus — eine Buchung finden, einen Stapel einordnen, einen Monat analysieren, einen Vertrag vergleichen, dein Vermögen
-aktualisieren. Dreiundsiebzig Werkzeuge, nur lesend oder mit Aktionen: Er liest und handelt in deinem Pécule, mit den
+aktualisieren. Siebenundsiebzig Werkzeuge, nur lesend oder mit Aktionen: Er liest und handelt in deinem Pécule, mit den
 Rechten, die du ihm gibst.
 
 Pécule erkennt Claude, ChatGPT, Mistral Le Chat und Perplexity sowie jeden Assistenten auf deinem Computer

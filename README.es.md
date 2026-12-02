@@ -33,7 +33,7 @@ comentarios están escritos en francés.
 
 **Pécule en menos de dos minutos y medio** (en inglés)
 
-https://github.com/user-attachments/assets/4dce20ed-bd2e-4403-ac38-59f9065be043
+https://github.com/user-attachments/assets/ecb65522-b6f4-4f06-9366-1de41a853b60
 
 ## Qué hace
 
@@ -107,7 +107,7 @@ Halloween — y, todo el año, en horas de trabajo, calculadas a partir de tus n
 ## Conecta tu IA
 
 Pécule expone un **servidor MCP**: conecta tu asistente de IA favorito y hazlo todo desde él — encontrar un
-movimiento, clasificar un lote, analizar un mes, comparar un contrato, actualizar tu patrimonio. Setenta y tres
+movimiento, clasificar un lote, analizar un mes, comparar un contrato, actualizar tu patrimonio. Setenta y siete
 herramientas, en solo lectura o con acciones: lee y actúa sobre tu Pécule, con los permisos que le das.
 
 Pécule reconoce a Claude, ChatGPT, Mistral Le Chat y Perplexity, además de cualquier asistente de tu ordenador

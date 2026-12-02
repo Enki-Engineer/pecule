@@ -33,7 +33,7 @@ commentaires sont en français.
 
 **Pécule en moins de deux minutes et demie**
 
-https://github.com/user-attachments/assets/9b0ec14d-9eb1-41af-9952-46725181993f
+https://github.com/user-attachments/assets/e129c1ca-9742-4ce5-a98f-ccc571d8c0c5
 
 ## Ce qu'il fait
 
@@ -108,7 +108,7 @@ toute l'année, en heures de travail, d'après tes bulletins de paie.
 ## Branche ton IA
 
 Pécule expose un **serveur MCP** : relie ton assistant IA favori, et fais tout depuis lui — retrouver une
-opération, classer un lot, analyser un mois, comparer un contrat, mettre à jour ton patrimoine. Soixante-treize outils,
+opération, classer un lot, analyser un mois, comparer un contrat, mettre à jour ton patrimoine. Soixante-dix-sept outils,
 en lecture seule ou avec les actions : il lit et agit sur ton Pécule, avec les droits que tu lui donnes.
 
 Pécule reconnaît Claude, ChatGPT, Mistral Le Chat et Perplexity, ainsi que tout assistant de ton ordinateur

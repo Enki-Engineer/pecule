@@ -33,7 +33,7 @@ written in French.
 
 **Pécule in under two and a half minutes**
 
-https://github.com/user-attachments/assets/4dce20ed-bd2e-4403-ac38-59f9065be043
+https://github.com/user-attachments/assets/ecb65522-b6f4-4f06-9366-1de41a853b60
 
 ## What it does
 
@@ -106,7 +106,7 @@ year round, in hours of work, worked out from your payslips.
 ## Plug in your AI
 
 Pécule exposes an **MCP server**: connect your favourite AI assistant and do everything from there — find a
-transaction, categorise a batch, analyse a month, compare a contract, update your wealth. Seventy-three tools, read-only
+transaction, categorise a batch, analyse a month, compare a contract, update your wealth. Seventy-seven tools, read-only
 or with actions: it reads and acts on your Pécule, with the rights you grant.
 
 Pécule recognises Claude, ChatGPT, Mistral Le Chat and Perplexity, as well as any assistant on your computer

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountRule, addDays, cardDebitTargets, cleanBalanceRule, DEFAULT_BALANCE_RULE, firstLow, lowestPoint, pastBalances, projectBalance, SERIES_LEAD_DAYS, type Movement } from "./balance.ts";
+import { accountRule, addDays, cardDebitTargets, cleanBalanceRule, DEFAULT_BALANCE_RULE, firstLow, lowestPoint, movementDays, movementTotals, pastBalances, projectBalance, SERIES_LEAD_DAYS, type Movement } from "./balance.ts";
 
 const today = "2026-11-15";
 const moves: Movement[] = [
@@ -66,6 +66,51 @@ describe("prévision du solde", () => {
   it("additionne les jours d'un mois à l'autre", () => {
     expect(addDays("2026-11-28", 5)).toBe("2026-12-03");
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+  });
+});
+
+describe("échéancier des mouvements attendus", () => {
+  it("range les mouvements par jour, ce qui est en retard à aujourd'hui", () => {
+    const days = movementDays(400, moves, today);
+    expect(days.map((d) => d.date)).toEqual([today, "2026-11-19", "2026-11-27", "2026-12-01", "2026-12-05"]);
+    expect(days[0].movements).toEqual([moves[0]]);
+    expect(days[1].movements.map((m) => m.name)).toEqual(["Box", "Forfait"]);
+  });
+
+  it("donne à chaque jour le solde de la courbe ce jour-là", () => {
+    const points = new Map(projectBalance(400, moves, today, 30).map((p) => [p.date, p.balance]));
+    const days = movementDays(400, moves, today);
+    expect(days.map((d) => d.after)).toEqual(days.map((d) => points.get(d.date)));
+    expect(days.map((d) => d.after)).toEqual([322, 270, 4141, 3501, 2372]);
+  });
+
+  it("ne laisse pas traîner les centimes d'un jour à l'autre", () => {
+    const cents: Movement[] = [
+      { date: "2026-11-16", amount: -0.1, name: "Frais", source: "recurrence" },
+      { date: "2026-11-16", amount: -0.2, name: "Frais", source: "recurrence" },
+      { date: "2026-11-17", amount: -48.09, name: "Fournitures", source: "recurrence" },
+    ];
+    expect(movementDays(100.3, cents, today).map((d) => d.after)).toEqual([100, 51.91]);
+    expect(movementDays(100.3, cents, today).map((d) => d.after)).toEqual(projectBalance(100.3, cents, today, 2).slice(1).map((p) => p.balance));
+  });
+
+  it("dans un jour : ce qui est en retard, puis les sorties de la plus grosse à la plus petite, puis les entrées", () => {
+    const sameDay: Movement[] = [
+      { date: today, amount: 1400, name: "Virement", source: "recurrence" },
+      { date: today, amount: -27.4, name: "Assurance", source: "recurrence" },
+      { date: "2026-11-13", amount: -13.49, name: "Abonnement", source: "recurrence", late: true },
+      { date: today, amount: -72.78, name: "Cantine", source: "recurrence" },
+    ];
+    const [day, ...rest] = movementDays(0, sameDay, today);
+    expect(rest).toEqual([]);
+    expect(day.movements.map((m) => m.name)).toEqual(["Abonnement", "Cantine", "Assurance", "Virement"]);
+    expect(day.after).toBe(1286.33);
+  });
+
+  it("additionne ce qui sort et ce qui entre", () => {
+    expect(movementTotals(moves)).toEqual({ out: -1899, in: 3871 });
+    expect(movementTotals([])).toEqual({ out: 0, in: 0 });
+    expect(movementDays(400, [], today)).toEqual([]);
   });
 });
 

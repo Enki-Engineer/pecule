@@ -3,6 +3,31 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.96.0
+
+« Soldes à venir » : les mouvements attendus deviennent un échéancier, un jour après l'autre. Aucune migration, aucun
+réglage nouveau.
+
+- **Un échéancier à la place de la liste.** Les mouvements attendus d'un compte sont rangés par jour, le long d'un
+  fil : le jour et ce qui l'en sépare (« dans 3 jours »), ses mouvements réunis dans un même bloc, et à droite le
+  solde prévu une fois ce jour passé — un chiffre par jour, là où chaque ligne portait le sien. C'est le solde de la
+  courbe, ce jour-là.
+- **Chaque mouvement se reconnaît d'un coup d'œil** : le logo de sa marque quand Pécule la connaît, sinon l'icône de
+  sa catégorie ; sous son nom, sa catégorie et son moyen de paiement (carte, prélèvement, virement). Ce qui sort est
+  écrit à l'encre, ce qui entre en vert, avec son « + ». Le relevé d'une carte à débit différé dit combien d'achats
+  il réunit.
+- **Ce qui compte ressort.** Le jour le plus bas porte un point plein, le même que sur la courbe ; un jour qui passe
+  sous le seuil est teinté, son solde aussi ; un mouvement en retard est rangé à aujourd'hui, avec une horloge.
+- **Trois chiffres sous la courbe** : « Sorties », « Entrées » et le solde au dernier jour de la prévision.
+- **Sur un écran large, la courbe reste à gauche** pendant que tu lis l'échéancier à droite ; passer la souris sur un
+  jour le montre sur la courbe. L'infobulle de la courbe nomme maintenant les mouvements du jour survolé. Sur
+  téléphone, la courbe, les trois chiffres puis l'échéancier se suivent.
+
+Pour qui modifie le code : l'échéancier et ses totaux sont des règles pures (`movementDays`, `movementTotals`,
+`src/lib/balance.ts`) ; un mouvement attendu porte en plus `category`, `poste`, `kind`, `nature` et, pour un relevé
+de carte, `count` — tous facultatifs (l'écran s'en passe quand ils manquent), rendus aussi par l'outil
+`get_balance_alert` ; `NATURE_SHORT` vit avec `NATURE_ICONS` (`src/client/natureIcons.ts`).
+
 ## 1.95.0
 
 Cartes à débit différé, la suite : le prochain relevé s'annonce dans « Opérations », un relevé se range tout seul, la

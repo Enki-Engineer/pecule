@@ -6,7 +6,7 @@ import { TxLogo } from "../components/Logo.tsx";
 import { undoToast } from "../undo.ts";
 import { SwipeTxRow } from "../components/SwipeTxRow.tsx";
 import { OpsFilterBar } from "../components/OpsFilters.tsx";
-import { NATURE_ICONS } from "../natureIcons.ts";
+import { NATURE_ICONS, NATURE_SHORT } from "../natureIcons.ts";
 import { NameDebit } from "../components/NameDebit.tsx";
 import { NoAccounts } from "../components/NoAccounts.tsx";
 import { AddOperationButton, DeleteManualOperation } from "../components/ManualEntry.tsx";
@@ -1093,24 +1093,13 @@ function DesktopOperations({ rows, list, search, setSearch, params, setParam, fi
   );
 }
 
-const NATURE_SHORT: Record<Nature, string> = {
-  carte: tr("Carte"),
-  prelevement: tr("Prélèvement"),
-  virement: tr("Virement"),
-  retrait: tr("Espèces"),
-  frais: tr("Frais"),
-  interne: tr("Interne"),
-  remboursement: tr("Remboursement"),
-  entree: tr("Entrée##nature"),
-};
-
 /* La couleur d'une ligne dit son poste (pastille de la catégorie) ; sa nature se reconnaît à son icône. */
 function NatureBadge({ n }: { n: Nature }) {
   const Icon = NATURE_ICONS[n];
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted">
       <Icon size={13} className="shrink-0" aria-hidden />
-      <span className="truncate">{NATURE_SHORT[n]}</span>
+      <span className="truncate">{tr(NATURE_SHORT[n])}</span>
     </span>
   );
 }

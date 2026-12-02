@@ -82,7 +82,11 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   comptes compris, et le relevé d'une carte à débit différé lu à la banque. Elle nourrit la notification « Solde bas »,
   l'écran « Soldes à venir » (`pages/Balances.tsx`), le bandeau du calendrier du mois et du tableau de bord du téléphone, Réglages →
   Notifications, et deux outils de
-  l'assistant (`get_balance_alert`, `set_balance_alert`).
+  l'assistant (`get_balance_alert`, `set_balance_alert`). À l'écran, les mouvements attendus d'un compte forment un
+  échéancier : rangés par jour avec le solde à la fin de chacun — celui de la courbe, ce jour-là (`movementDays`,
+  `movementTotals`, `src/lib/balance.ts`) —, chacun montré comme une opération (sa marque, sinon l'icône de sa
+  catégorie : le serveur joint au mouvement la catégorie et le moyen de paiement de sa série, et le nombre d'achats
+  en attente d'un relevé de carte).
 - **Marques et logos** — `src/lib/brands.ts` reconnaît une marque dans un libellé : les enseignes que le foyer a
   ajoutées (table `custom_brands`, Réglages → Classement, `src/server/brands.ts`), puis le référentiel commun. Un logo
   est téléchargé une fois par le serveur et gardé en base (`logos`, `src/server/logos.ts`) : icône du site d'une

@@ -52,7 +52,21 @@ export const accountRule = (rule: BalanceRule, accountId: string): { watched: bo
 });
 
 /** Mouvement attendu sur un compte : une récurrence, ou le prélèvement d'une carte à débit différé. */
-export type Movement = { date: string; amount: number; name: string; source: "recurrence" | "carte"; /** Jour habituel déjà passé : compté comme imminent. */ late?: boolean };
+export type Movement = {
+  date: string;
+  amount: number;
+  name: string;
+  source: "recurrence" | "carte";
+  /** Jour habituel déjà passé : compté comme imminent. */
+  late?: boolean;
+  /** Ce que la série porte d'habitude : sa catégorie (son nom, son poste, son genre) et son moyen de paiement. */
+  category?: string | null;
+  poste?: string | null;
+  kind?: string | null;
+  nature?: string;
+  /** Relevé d'une carte : le nombre d'achats en attente. */
+  count?: number;
+};
 export type BalancePoint = { date: string; balance: number };
 
 export const addDays = (date: string, n: number): string => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -122,6 +136,37 @@ export function firstLow(points: BalancePoint[], movements: Movement[], threshol
 
 /** Le point le plus bas de la fenêtre (le premier, en cas d'égalité). */
 export const lowestPoint = (points: BalancePoint[]): BalancePoint | null => points.reduce<BalancePoint | null>((min, p) => (!min || p.balance < min.balance ? p : min), null);
+
+/* ---------- L'échéancier : les mouvements attendus, jour par jour ---------- */
+
+export type MovementDay = { date: string; movements: Movement[]; /** Solde prévu une fois ce jour passé : celui de la courbe, ce jour-là. */ after: number };
+
+/**
+ * Les mouvements attendus rangés par jour, avec le solde prévu à la fin de chacun (le point de `projectBalance` pour
+ * ce jour). Ce qui est en retard est rangé à aujourd'hui, en tête de son jour ; puis les sorties, de la plus grosse à
+ * la plus petite, et les entrées : la banque ne dit pas dans quel ordre elle passera les mouvements d'un même jour,
+ * c'est pourquoi le solde est celui de la fin du jour, pas d'après chaque ligne.
+ */
+export function movementDays(balance: number, movements: Movement[], today: string): MovementDay[] {
+  const byDay = new Map<string, Movement[]>();
+  for (const m of movements) {
+    const date = m.date < today ? today : m.date;
+    byDay.set(date, [...(byDay.get(date) ?? []), m]);
+  }
+  let acc = balance;
+  return [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, list]) => {
+      acc = r2(acc + list.reduce((sum, m) => sum + m.amount, 0));
+      return { date, movements: [...list].sort((a, b) => Number(!!b.late) - Number(!!a.late) || a.amount - b.amount), after: acc };
+    });
+}
+
+/** Ce qui sort et ce qui entre, en tout, parmi les mouvements attendus (`out` est négatif). */
+export function movementTotals(movements: Movement[]): { out: number; in: number } {
+  const sum = (keep: (m: Movement) => boolean) => r2(movements.filter(keep).reduce((s, m) => s + m.amount, 0));
+  return { out: sum((m) => m.amount < 0), in: sum((m) => m.amount > 0) };
+}
 
 /* ---------- Carte à débit différé : sur quel compte elle est prélevée ---------- */
 

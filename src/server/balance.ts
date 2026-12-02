@@ -63,7 +63,7 @@ export type AccountForecast = {
   movements: Movement[];
 };
 
-type TxRow = { account_id: string; date: string; amount: number; label: string; merchant: string | null; bank_label: string | null; label_key: string; category: string | null };
+type TxRow = { account_id: string; date: string; amount: number; label: string; merchant: string | null; bank_label: string | null; label_key: string; category: string | null; poste: string | null; category_kind: string | null };
 
 /** Un prélèvement en retard de plus que cela n'est plus attendu : la série s'est sans doute arrêtée. */
 const LATE_DAYS = 5;
@@ -80,7 +80,7 @@ export async function balanceForecast(userId: number, horizon = MAX_BALANCE_DAYS
   );
   if (!accounts.length) return { rule, today, horizon, accounts: [] };
   const rows = await q<TxRow>(
-    `SELECT t.account_id, DATE_FORMAT(${statDate("t")}, '%Y-%m-%d') AS date, t.amount, t.label, t.merchant, t.bank_label, t.label_key, c.name AS category
+    `SELECT t.account_id, DATE_FORMAT(${statDate("t")}, '%Y-%m-%d') AS date, t.amount, t.label, t.merchant, t.bank_label, t.label_key, c.name AS category, c.poste, c.kind AS category_kind
      FROM transactions t JOIN ${A} a ON a.id = t.account_id ${STAT_DATE_JOIN} LEFT JOIN categories c ON c.id = t.category_id
      WHERE t.status IN ('posted', 'pending') AND a.excluded = 0 AND a.hidden = 0 AND a.kind <> 'carte' AND ${statDate("t")} >= ?`,
     [`${addMonths(current, -5)}-01`],
@@ -88,6 +88,8 @@ export async function balanceForecast(userId: number, horizon = MAX_BALANCE_DAYS
   const cards = await cardDebits(A, today, horizon);
   const months = [current, addMonths(current, 1), addMonths(current, 2)];
   const end = addDays(today, horizon);
+  // Ce qu'une catégorie dit d'un mouvement attendu : de quoi le montrer comme une opération (icône, poste).
+  const categories = new Map(rows.filter((r) => r.category).map((r) => [r.category!, { poste: r.poste, kind: r.category_kind }]));
 
   return {
     rule,
@@ -99,7 +101,7 @@ export async function balanceForecast(userId: number, horizon = MAX_BALANCE_DAYS
         .filter((r) => r.account_id === acc.id && !CARD_STATEMENT.test(r.label))
         .map((r) => recurringRow({ ...r, amount: Number(r.amount), kind: Number(r.amount) < 0 ? "depense" : "revenu" }));
       const expected: Movement[] = expectedIn(recurringSeries(own, current), own, months)
-        .map((e) => ({ date: `${e.month}-${String(e.day).padStart(2, "0")}`, amount: e.amount, name: e.name, source: "recurrence" as const }))
+        .map((e) => ({ date: `${e.month}-${String(e.day).padStart(2, "0")}`, amount: e.amount, name: e.name, source: "recurrence" as const, category: e.category, poste: categories.get(e.category ?? "")?.poste ?? null, kind: categories.get(e.category ?? "")?.kind ?? null, nature: e.nature }))
         // En retard : une sortie reste attendue quelques jours (elle peut tomber d'un moment à l'autre) ; une entrée
         // qui n'est pas arrivée n'est pas comptée — on ne prévoit pas avec de l'argent qui manque.
         .filter((m) => (m.date >= today ? m.date <= end : m.amount < 0 && m.date >= addDays(today, -LATE_DAYS)))
@@ -229,5 +231,5 @@ async function cardDebits(A: string, today: string, horizon: number): Promise<{ 
   const targets = await cardDebitAccounts(A, today, cards);
   return cards
     .filter((c) => targets.has(c.accountId))
-    .map((c) => ({ accountId: targets.get(c.accountId)!, movement: { date: c.outstanding.debitDate!, amount: c.outstanding.amount, name: t("Relevé de la carte {nom}", { nom: cardName(c.name) }), source: "carte" as const } }));
+    .map((c) => ({ accountId: targets.get(c.accountId)!, movement: { date: c.outstanding.debitDate!, amount: c.outstanding.amount, name: t("Relevé de la carte {nom}", { nom: cardName(c.name) }), source: "carte" as const, count: c.outstanding.count } }));
 }

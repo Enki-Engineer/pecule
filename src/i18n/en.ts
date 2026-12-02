@@ -4642,4 +4642,6 @@ export const en: Dict = {
   "Carte introuvable": "Card not found",
   "{n} achat daté de ce jour n'en fait pas partie : fait la veille de l'arrêté de la carte, il part avec le relevé suivant.": ["{n} purchase dated that day isn't part of it: made the day before the card's cut-off, it goes out with the next statement.", "{n} purchases dated that day aren't part of it: made the day before the card's cut-off, they go out with the next statement."],
   "{n} achat en attente": ["{n} pending purchase", "{n} pending purchases"],
+  "Solde le {date}": "Balance on {date}",
+  "Le plus bas des jours à venir": "The lowest of the coming days",
 };

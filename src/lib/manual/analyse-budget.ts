@@ -265,7 +265,9 @@ export const analyseBudget: ManualTheme = {
         {
           list: [
             tk("La courbe montre le solde prévu ; la ligne en pointillé est le seuil du compte, et le point marque le plus bas des jours à venir."),
-            tk("[[Mouvements attendus]] liste chaque mouvement, avec le solde après lui."),
+            tk("Sous la courbe, [[Sorties]] et [[Entrées]] additionnent ce qui est attendu, et le troisième chiffre donne le solde au dernier jour de la prévision."),
+            tk("[[Mouvements attendus]] est l'échéancier du compte : un jour après l'autre, chaque mouvement avec le logo de sa marque ou l'icône de sa catégorie, et à droite le solde une fois ce jour passé. Un prélèvement en retard est rangé à aujourd'hui ; le jour le plus bas porte une pastille pleine, et un jour sous le seuil est teinté."),
+            tk("Sur un écran large, la courbe reste à gauche pendant que tu lis l'échéancier. Survole un jour de l'échéancier : il se montre sur la courbe. Survole la courbe : sa bulle dit ce qui est attendu ce jour-là."),
             tk("Les comptes qui passeraient sous leur seuil viennent en premier, avec ce qu'il manquerait pour rester au-dessus."),
           ],
         },

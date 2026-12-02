@@ -10,6 +10,7 @@ import { dateFr, kMoney, money } from "../format.ts";
 import { cn } from "../cn.ts";
 import { COMMITMENT_STATUS, PROPERTY_KINDS, type Property, type PropertyDetail } from "../api-situation.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
+import { earns, isShares } from "../../lib/properties.ts";
 
 /*
  * Immobilier sur ordinateur : pleine largeur, comme les autres écrans de la version « outil pro ».
@@ -79,7 +80,7 @@ export function PropertiesDesktop({ rows }: { rows: Property[] }) {
             [t("Restant dû"), f.debt ? money(f.debt, true) : "—"],
             [t("Équité"), money(f.equity, true)],
             [t("Crédits"), f.monthlyLoans ? t("{montant}/mois", { montant: money(f.monthlyLoans, true) }) : "—"],
-            p.rent_monthly ? [t("Loyer"), t("{montant}/mois", { montant: money(p.rent_monthly, true) })] : [t("Coût d'acquisition"), money(f.acquisitionTotal, true)],
+            p.rent_monthly ? [isShares(p.kind) ? t("Revenus") : t("Loyer"), t("{montant}/mois", { montant: money(p.rent_monthly, true) })] : [t("Coût d'acquisition"), money(f.acquisitionTotal, true)],
             p.rent_monthly ? [t("Cash-flow"), f.monthlyCashflow == null ? "—" : t("{montant}/mois", { montant: money(f.monthlyCashflow, true) })] : [t("Ta part"), pct(f.share * 100)],
           ];
           return (
@@ -142,7 +143,9 @@ function debtSeries(loans: Loan[]): { date: string; dette: number }[] {
 export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () => void }) {
   const p = d.property;
   const f = d.figures;
-  const rental = p.kind === "locatif" || p.rent_monthly != null;
+  // Des parts d'un fonds (SCPI, OPCI…) rapportent des revenus distribués, pas un loyer : les mots de la fiche suivent.
+  const shares = isShares(p.kind);
+  const rental = earns(p.kind, p.rent_monthly);
   const loans = useQueries({ queries: f.loans.map((l) => ({ queryKey: ["loan", l.id], queryFn: () => api<Loan>(`/loans/${l.id}`), staleTime: 3600_000 })) });
   const loaded = loans.every((q) => q.data);
   // Recalculé quand un tableau d'amortissement arrive (clé = dates de mise à jour des requêtes).
@@ -159,7 +162,7 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
   const lease = [
     p.lease_kind && { label: t("Bail"), value: p.lease_kind },
     p.lease_start && { label: t("Début du bail"), value: dateFr(p.lease_start) },
-    p.rent_monthly != null && { label: t("Loyer"), value: t("{montant} / mois", { montant: money(p.rent_monthly) }) },
+    p.rent_monthly != null && { label: shares ? t("Revenus") : t("Loyer"), value: t("{montant} / mois", { montant: money(p.rent_monthly) }) },
     p.charges_monthly != null && { label: t("Charges"), value: t("{montant} / mois", { montant: money(p.charges_monthly) }) },
     p.deposit != null && { label: t("Dépôt de garantie"), value: money(p.deposit) },
     p.next_rent_revision && { label: t("Prochaine révision du loyer (IRL)"), value: dateFr(p.next_rent_revision) },
@@ -188,8 +191,13 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
         <Stat label={t("Équité")} info={t("Valeur estimée moins capital restant dû sur les crédits du bien.")} value={money(f.equity, true)} hint={f.share < 1 ? t("ta part {part} % : {montant}", { part: Math.round(f.share * 100), montant: money(f.equity == null ? null : f.equity * f.share, true) }) : t("valeur − crédits")} />
         {rental ? (
           <>
-            <Stat label={t("Cash-flow mensuel")} value={money(f.monthlyCashflow)} tone={(f.monthlyCashflow ?? 0) >= 0 ? "pos" : "neg"} hint={p.charges_monthly ? t("loyer − crédit − charges") : t("loyer − crédit")} />
-            <Stat label={t("Rendement brut")} info={t("Loyers d'une année rapportés au coût d'acquisition (prix et frais).")} value={pct(f.grossYield)} hint={p.rent_monthly != null ? t("{montant} de loyers par an", { montant: money(p.rent_monthly * 12, true) }) : undefined} />
+            <Stat label={t("Cash-flow mensuel")} value={money(f.monthlyCashflow)} tone={(f.monthlyCashflow ?? 0) >= 0 ? "pos" : "neg"} hint={shares ? t("revenus − crédit") : p.charges_monthly ? t("loyer − crédit − charges") : t("loyer − crédit")} />
+            <Stat
+              label={t("Rendement brut")}
+              info={shares ? t("Revenus d'une année rapportés à ce qui a été investi (montant et frais).") : t("Loyers d'une année rapportés au coût d'acquisition (prix et frais).")}
+              value={pct(f.grossYield)}
+              hint={p.rent_monthly != null ? (shares ? t("{montant} de revenus par an", { montant: money(p.rent_monthly * 12, true) }) : t("{montant} de loyers par an", { montant: money(p.rent_monthly * 12, true) })) : undefined}
+            />
           </>
         ) : (
           <>
@@ -295,7 +303,7 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
         {/* Le bien */}
         <div className="col-span-12 space-y-4 lg:col-span-6 xl:col-span-4">
           {lease.length > 0 && (
-            <Panel title={rental ? t("Location") : t("Charges")} flush>
+            <Panel title={shares ? t("Revenus distribués") : rental ? t("Location") : t("Charges")} flush>
               {lease.map((x) => (
                 <Line key={x.label} label={x.label} value={x.value} />
               ))}

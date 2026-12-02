@@ -148,6 +148,13 @@
       "when": 1796160893054,
       "tag": "0045_credits_saisis",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "5",
+      "when": 1796224228925,
+      "tag": "0046_type_de_placement",
+      "breakpoints": true
     }
   ]
 }

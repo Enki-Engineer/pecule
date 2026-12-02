@@ -2,7 +2,7 @@ import { exec, one, q } from "./db.ts";
 import { ActionError } from "./actions.ts";
 import { attachLoan, visibleLoan } from "./loans.ts";
 import { snapshotWealth } from "./wealth.ts";
-import { PROPERTY_KIND_IDS } from "../lib/properties.ts";
+import { PROPERTY_KIND_IDS, SHARES_FACTS, isShares } from "../lib/properties.ts";
 import { slug } from "../lib/slug.ts";
 import { t as tr } from "../lib/i18n.ts";
 
@@ -15,7 +15,7 @@ import { t as tr } from "../lib/i18n.ts";
 const own = "(owner_user_id IS NULL OR owner_user_id = ?)";
 const ids = (list: string | null | undefined) => (list ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
-type PropertyRow = { id: string; owner_user_id: number | null; name: string; asset_id: number | null; loan_ids: string | null };
+type PropertyRow = { id: string; owner_user_id: number | null; name: string; kind: string; asset_id: number | null; loan_ids: string | null };
 type AssetRow = { id: number; owner_user_id: number | null; name: string; category: string; share: number };
 
 export type PropertyInput = Partial<{
@@ -44,6 +44,9 @@ export type PropertyInput = Partial<{
   loanIds: string[];
   /** À la création : un placement « immobilier » déjà saisi, qui devient la valeur de ce bien au lieu d'en créer un second. */
   assetId: number;
+  /** Des parts d'un fonds (SCPI, OPCI…) : la société qui les gère, et leur nombre. Gardés parmi les faits clés de la fiche ; null les retire. */
+  manager: string | null;
+  units: number | null;
 }>;
 
 const COLUMNS: Record<string, string> = {
@@ -63,7 +66,7 @@ const COLUMNS: Record<string, string> = {
   taxRegime: "tax_regime",
 };
 
-const visibleProperty = (userId: number, id: string) => one<PropertyRow>(`SELECT id, owner_user_id, name, asset_id, loan_ids FROM properties WHERE id = ? AND ${own}`, [id, userId]);
+const visibleProperty = (userId: number, id: string) => one<PropertyRow>(`SELECT id, owner_user_id, name, kind, asset_id, loan_ids FROM properties WHERE id = ? AND ${own}`, [id, userId]);
 const linkedTo = (assetId: number, except?: string) => one<{ name: string }>("SELECT name FROM properties WHERE asset_id = ? AND id <> ?", [assetId, except ?? ""]);
 
 function check(b: PropertyInput) {
@@ -106,6 +109,33 @@ async function writeAsset(p: { name: string; owner: number | null; assetId: numb
   return p.assetId;
 }
 
+/**
+ * La société de gestion et le nombre de parts d'un bien détenu en parts : deux faits clés de sa fiche, que la saisie
+ * tient à jour (un fait absent de la saisie reste). La société est aussi l'établissement du placement lié : c'est
+ * elle que montre le tableau du patrimoine. `kind` : le genre du bien une fois enregistré, `before` celui qu'il
+ * avait — ces deux faits n'ont de sens que pour des parts : un bien qui n'en est pas n'en reçoit pas, et celui qui
+ * cesse d'en être (un genre choisi par erreur, puis corrigé) les perd.
+ */
+async function writeSharesFacts(owner: number | null, id: string, assetId: number | null, input: PropertyInput, kind: string, before?: string) {
+  if (!isShares(kind) && !(before != null && isShares(before))) return;
+  const b = isShares(kind) ? input : { manager: null, units: null };
+  const facts: [string, string, string | number | null | undefined][] = [
+    [SHARES_FACTS.manager, tr("Société de gestion"), b.manager === undefined ? undefined : b.manager?.trim() || null],
+    [SHARES_FACTS.units, tr("Nombre de parts"), b.units],
+  ];
+  for (const [key, label, value] of facts) {
+    if (value === undefined) continue;
+    if (value === null) await exec("DELETE FROM facts WHERE entity_type = 'property' AND entity_id = ? AND fact_key = ?", [id, key]);
+    else
+      await exec(
+        `INSERT INTO facts (owner_user_id, entity_type, entity_id, fact_key, label, value, as_of, sort_order) VALUES (?, 'property', ?, ?, ?, ?, CURDATE(), ?)
+         ON DUPLICATE KEY UPDATE value = VALUES(value), as_of = VALUES(as_of), owner_user_id = VALUES(owner_user_id)`,
+        [owner, id, key, label, String(value).slice(0, 500), key === SHARES_FACTS.manager ? 0 : 1],
+      );
+  }
+  if (b.manager !== undefined && assetId != null) await exec("UPDATE assets SET institution = ? WHERE id = ?", [b.manager?.trim().slice(0, 255) || null, assetId]);
+}
+
 /** Ajoute un bien saisi à la main (`id` null), ou corrige un bien existant. Rend son identifiant. */
 export async function saveProperty(userId: number, id: string | null, b: PropertyInput): Promise<string> {
   check(b);
@@ -137,6 +167,7 @@ export async function saveProperty(userId: number, id: string | null, b: Propert
     const all = [["id", newId], ["owner_user_id", owner], ["name", name], ...(cols.some(([c]) => c === "kind") ? [] : [["kind", "residence_principale"]]), ...cols, ["asset_id", assetId], ["sort_order", order]] as (readonly [string, unknown])[];
     await exec(`INSERT INTO properties (${all.map(([c]) => c).join(", ")}) VALUES (${all.map(() => "?").join(", ")})`, all.map(([, v]) => v));
     for (const l of loanIds ?? []) await attachLoan(userId, l, newId);
+    await writeSharesFacts(owner, newId, assetId, b, b.kind ?? "residence_principale");
     await snapshotWealth(userId);
     return newId;
   }
@@ -163,6 +194,7 @@ export async function saveProperty(userId: number, id: string | null, b: Propert
   }
   // Le nom du bien est recopié sur ses crédits : il les suit.
   if (renamed) for (const l of loanIds ?? ids(p.loan_ids)) await exec("UPDATE loans SET property = ? WHERE id = ?", [name.slice(0, 60), l]);
+  await writeSharesFacts(owner, id, assetId, b, b.kind ?? p.kind, p.kind);
   await snapshotWealth(userId);
   return id;
 }

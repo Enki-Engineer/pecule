@@ -4,7 +4,7 @@ import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Too
 import { Plus, X } from "lucide-react";
 import type { Asset, Wealth, WealthCategory } from "../api.ts";
 import { BankBadge, Card, PageHeader, ProgressBar, Segmented } from "../components/ui.tsx";
-import { WealthEmpty, nothingYet } from "../components/WealthAdd.tsx";
+import { WealthEmpty, assetKindLabel, nothingYet } from "../components/WealthAdd.tsx";
 import { Stat, StatGrid } from "../components/blocks.tsx";
 import { DataTable, type Column } from "../components/DataTable.tsx";
 import { CATEGORY, ORDER } from "../wealth.ts";
@@ -449,7 +449,7 @@ function AssetsTable({ w, filter, onFilter, onEdit }: { w: Wealth; filter: Wealt
       ...w.assets.map((a) => ({
         key: `a:${a.id}`,
         name: a.name,
-        sub: a.valuation === "cotation" && a.quantity != null && a.price != null ? t("{quantite} parts × {cours}", { quantite: a.quantity.toLocaleString(locale()), cours: money(a.price) }) : a.liquidity,
+        sub: a.valuation === "cotation" && a.quantity != null && a.price != null ? t("{quantite} parts × {cours}", { quantite: a.quantity.toLocaleString(locale()), cours: money(a.price) }) : [assetKindLabel(a), a.liquidity].filter(Boolean).join(" · ") || null,
         category: a.category,
         institution: a.institution,
         valuation:

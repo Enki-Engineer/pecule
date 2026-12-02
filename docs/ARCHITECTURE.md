@@ -122,8 +122,17 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   crédit saisi à la main a un échéancier calculé d'après son capital, son taux et sa durée (`buildSchedule`,
   `src/lib/loans.ts` ; `loans.source = 'calcul'`), recalculé quand ils changent et signalé comme tel sur sa
   fiche ; celui d'un tableau d'amortissement (`'tableau'`) fait foi : on n'en corrige que le nom, la banque, le
-  bien et la part. Un écran qui n'a rien à montrer le dit par `components/EmptyState.tsx` : le geste pour le
-  remplir à la main, et le document que Pécule sait lire à la place, proposé seulement si le foyer a une IA.
+  bien et la part. Un placement porte son type (`assets.kind`, `ASSET_KIND_INFO`, `src/lib/assets.ts`) : la poche en
+  découle, les produits propres à la France ne sont proposés qu'à un foyer qui y vit, et le montant versé ne se
+  demande que pour un placement dont la valeur bouge. Un bien porte son genre (`PROPERTY_KIND_INFO`,
+  `src/lib/properties.ts`) : un bien que l'on désigne, détenu en direct ou par une SCI (sa valeur entière, et la
+  part qu'on en a), ou des parts d'un fonds — SCPI, OPCI, financement participatif, groupement foncier —, dont la
+  feuille demande la société de gestion, le nombre de parts (deux faits de la fiche, `SHARES_FACTS`) et les
+  revenus distribués, gardés là où un bien loué garde son loyer. Un écran qui n'a rien à montrer le dit par
+  `components/EmptyState.tsx` : le geste pour le remplir à la main, et le document que Pécule sait lire à la
+  place, proposé seulement si le foyer a une IA. « Déposer un document » est mis en avant partout de la même façon
+  (`.doc-feature`, `src/styles/index.css`) : en tête du choix d'« Ajouter » (`DocumentChoice`), où la carte reste
+  sans IA pour dire qu'il en faut une, et sur le bouton des écrans vides.
 - **Saisie à la main de la situation** — une année d'impôt, une taxe foncière, une estimation de retraite, un
   bulletin de paie et une poche des projections s'ajoutent, se corrigent et se retirent de même
   (`components/SituationAdd.tsx`, `src/server/situation-edit.ts`), dans les tables que remplissent les documents :

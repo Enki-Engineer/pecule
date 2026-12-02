@@ -355,6 +355,8 @@ export type Asset = {
   owner_user_id: number | null;
   name: string;
   category: WealthCategory;
+  /** Ce que c'est (un type de `ASSET_KIND_IDS`, src/lib/assets.ts) ; absent d'une réponse gardée par l'appareil avant que le serveur ne le rende, null s'il n'a pas été dit. */
+  kind?: string | null;
   institution: string | null;
   /** versements : la valeur est le dernier versement reçu (voir `payoutMatch`). */
   valuation: "manuel" | "cotation" | "versements";

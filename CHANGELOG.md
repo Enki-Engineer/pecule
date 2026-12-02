@@ -3,6 +3,51 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.93.0
+
+Plus de types pour ce que tu possèdes, et « Déposer un document » mis en avant. Une migration (une colonne sur les
+placements), aucun réglage nouveau.
+
+- **« Déposer un document » ouvre le choix d'« Ajouter à ton patrimoine »**, dans une carte à part : la couleur de
+  l'appli, un liseré, la pastille « Le plus rapide » et un reflet qui la traverse à son arrivée. C'est la voie la
+  plus automatique — Pécule lit l'acte, le tableau d'amortissement ou le relevé et remplit l'écran, il te reste à
+  relire. Sans IA branchée, la carte garde sa place, plus discrète : elle dit qu'il en faut une et mène là où on
+  la branche (au manuel, pour qui n'est pas administrateur). Ce qui se saisit à la main suit, sous « Ou saisis-le
+  toi-même ». Le même signe marque « Déposer un document » sur les écrans encore vides.
+- **Un bien immobilier peut être de la pierre-papier** : parts de SCPI, parts d'OPCI, financement participatif
+  immobilier, groupement foncier (forêt, vigne). La feuille demande alors ce que valent tes parts et, si tu veux,
+  la société de gestion, le nombre de parts, les revenus distribués par mois et la souscription (date, montant
+  investi, frais) — plus de commune ni de surface. Leur fiche parle de revenus distribués, donne le rendement et
+  ce que les parts laissent chaque mois une fois le crédit payé.
+- **Trois autres types de bien** : local commercial ou professionnel ; parking, garage ou cave ; terrain. Le type
+  se choisit dans une liste, en deux groupes : un bien, détenu en direct ou en SCI, ou des parts.
+- **Un bien détenu en SCI reste un bien** : sa commune, sa valeur entière et, pour ta part, le pourcentage des
+  parts de la SCI que tu détiens. Il s'appelait « SCI » ; sa fiche ne change pas, et son loyer peut maintenant se
+  saisir, comme celui d'un local ou d'un parking.
+- **Un placement a un type** : livret A, LDDS, LEP, livret jeune, PEL, CEL, livret ou compte d'épargne, compte à
+  terme, assurance vie, PEA, compte-titres, épargne retraite, épargne salariale, obligations et prêts
+  participatifs, parts d'entreprise non cotée, or, véhicule, objets de valeur, argent prêté à un proche. Le type
+  range le placement dans sa poche, propose son nom et figure sur sa ligne. Les livrets et les plans propres à la
+  France ne sont proposés qu'à un foyer qui y vit.
+- **Le montant versé** se saisit pour un placement dont la valeur bouge (assurance vie, PEA, épargne salariale…) :
+  sa fiche montre la plus-value.
+- **Un placement se corrige en entier** : son nom, son type, son établissement et son montant versé, depuis sa
+  fiche (« Nom, type, établissement, montant versé »). Seule sa valeur se changeait jusqu'ici.
+- **L'assistant connaît ces types** : « ajoute mes parts de SCPI, 20 000 €, 75 € de revenus par mois », « ajoute
+  mon PEL à 15 000 € » — toujours après ta confirmation.
+
+Migration : `0046_type_de_placement` ajoute `assets.kind`. Les placements déjà saisis gardent leur poche et restent
+sans type tant que tu ne leur en donnes pas un ; les biens déjà saisis ne changent ni de genre ni de fiche.
+
+Pour qui modifie le code : `PROPERTY_KIND_INFO` (`src/lib/properties.ts` : le groupe d'un genre de bien — bien,
+parts — et s'il rapporte ; `isShares`, `canEarn`, `earns`, et `SHARES_FACTS`, les deux faits d'une fiche de
+parts ; « sci » y reste un bien, des fiches le portent), `ASSET_KIND_INFO` (`src/lib/assets.ts` : la poche d'un type de placement, s'il est propre à la France, si
+son nom se propose, si le montant versé se demande ; `assetKindsFor`), `DocumentChoice` et `.doc-feature`
+(`components/WealthAdd.tsx`, `src/styles/index.css`). `POST /api/assets` prend `kind` (la poche en découle) et
+`invested` ; `PATCH /api/assets/:id` prend aussi `name`, `kind`, `institution` et `invested`, et refuse de
+renommer la valeur d'un bien, qui se corrige sur sa fiche ; `POST` et `PATCH /api/properties` prennent `manager`
+et `units`. Les outils `add_asset` (`kind`) et `add_property` (`manager`, `units`, les genres nouveaux) suivent.
+
 ## 1.92.0
 
 Démarrer sans banque ni IA : la présentation de bienvenue et « Bien démarrer » proposent de tout tenir à la main,

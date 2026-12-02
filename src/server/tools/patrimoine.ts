@@ -3,7 +3,8 @@ import { exec, one, q } from "../db.ts";
 import { updateAsset, updateCryptoPosition } from "../actions.ts";
 import { computeWealth, refreshWealth, snapshotWealth } from "../wealth.ts";
 import { LOAN_LIMITS, formatDuration, monthlyPayment, summarizeLoan, type ScheduleRow } from "../../lib/loans.ts";
-import { PROPERTY_KIND_IDS, PROPERTY_KIND_LABELS } from "../../lib/properties.ts";
+import { PROPERTY_KIND_IDS, PROPERTY_KIND_LABELS, isShares } from "../../lib/properties.ts";
+import { ASSET_KIND_IDS, ASSET_KIND_INFO } from "../../lib/assets.ts";
 import { saveLoan } from "../loans.ts";
 import { saveProperty } from "../properties.ts";
 import { ToolError, change, day, longDate, money, field, r2, readTool, today, writeTool } from "./registry.ts";
@@ -41,6 +42,8 @@ const getWealth = readTool({
         cash: a.cash,
         price: a.price,
         invested: a.invested,
+        // Ce que c'est (livret_a, assurance_vie, pea… ; null : non précisé).
+        kind: a.kind ?? null,
         // Texte des versements reçus (coupons, intérêts…) ; valuation « versements » : la valeur est le dernier versement.
         payout_match: a.payoutMatch,
       })),
@@ -153,6 +156,7 @@ const addAsset = writeTool({
   input: z.object({
     name: z.string().min(2).max(160).describe("Nom affiché (ex. « Livret A de Camille »)"),
     category: z.enum(["epargne", "placement", "immobilier", "autre"]).describe("epargne = livrets ; placement = PEA, assurance vie, titres"),
+    kind: z.enum(ASSET_KIND_IDS).optional().describe("Ce que c'est, quand l'utilisateur le dit : livret_a, ldds, lep, pel, assurance_vie, pea, compte_titres, epargne_retraite, epargne_salariale, or… (la poche en découle)"),
     value: z.number().min(0),
     institution: z.string().max(255).nullable().optional().describe("Banque ou établissement"),
     invested: z.number().min(0).nullable().optional().describe("Montant versé, pour un placement"),
@@ -161,19 +165,22 @@ const addAsset = writeTool({
   async describe({ userId }, i) {
     const same = await one("SELECT id FROM assets WHERE owner_user_id = ? AND name = ?", [userId, i.name]);
     if (same) throw new ToolError(`Un placement « ${i.name} » existe déjà : utilise update_asset pour changer sa valeur`);
-    return { label: tr("Ajouter « {nom} » à ton patrimoine", { nom: i.name }), details: [field(tr("Valeur"), money(i.value)), tr(ASSET_CATEGORIES[i.category] ?? i.category), i.institution ?? null].filter((x): x is string => !!x) };
+    return { label: tr("Ajouter « {nom} » à ton patrimoine", { nom: i.name }), details: [field(tr("Valeur"), money(i.value)), i.kind ? tr(ASSET_KIND_INFO[i.kind].label) : tr(ASSET_CATEGORIES[i.category] ?? i.category), i.institution ?? null].filter((x): x is string => !!x) };
   },
   async run({ userId }, i) {
-    const max = await one<{ m: number | null }>("SELECT MAX(sort_order) AS m FROM assets WHERE owner_user_id = ? AND category = ?", [userId, i.category]);
-    await exec("INSERT INTO assets (owner_user_id, name, category, value, value_date, institution, invested, notes, liquidity, sort_order) VALUES (?, ?, ?, ?, CURDATE(), ?, ?, ?, ?, ?)", [
+    // Le type, quand il est dit, donne la poche.
+    const category = i.kind ? ASSET_KIND_INFO[i.kind].category : i.category;
+    const max = await one<{ m: number | null }>("SELECT MAX(sort_order) AS m FROM assets WHERE owner_user_id = ? AND category = ?", [userId, category]);
+    await exec("INSERT INTO assets (owner_user_id, name, category, kind, value, value_date, institution, invested, notes, liquidity, sort_order) VALUES (?, ?, ?, ?, ?, CURDATE(), ?, ?, ?, ?, ?)", [
       userId,
       i.name,
-      i.category,
+      category,
+      i.kind ?? null,
       i.value,
       i.institution ?? null,
       i.invested ?? null,
       i.notes ?? null,
-      i.category === "epargne" ? "Liquide" : null,
+      category === "epargne" ? "Liquide" : null,
       (max?.m ?? 0) + 1,
     ]);
     await snapshotWealth(userId);
@@ -235,12 +242,14 @@ const addProperty = writeTool({
     "Ajoute un bien immobilier SAISI À LA MAIN (résidence, bien loué) : sa fiche dans Immobilier et sa valeur dans le patrimoine, comptée pour la part donnée. loan_ids rattache des crédits déjà enregistrés (loan_id de get_wealth). À utiliser quand l'utilisateur décrit son bien de vive voix ; s'il a son acte ou son bail, il peut aussi le déposer au coffre. Pour le corriger ensuite : update_property.",
   input: z.object({
     name: z.string().trim().min(2).max(160).describe("Nom affiché (ex. « Appartement de Nantes »)"),
-    kind: z.enum(PROPERTY_KIND_IDS).describe("locatif pour un bien loué : il ouvre le loyer, le rendement et ce qu'il laisse chaque mois"),
+    kind: z.enum(PROPERTY_KIND_IDS).describe("locatif pour un bien loué : il ouvre le loyer, le rendement et ce qu'il laisse chaque mois ; sci pour un bien détenu par une SCI (value = valeur du bien entier, share = la part des parts de l'utilisateur) ; scpi, opci, crowdfunding, groupement (groupement foncier, forestier ou viticole) pour des parts d'un fonds (value = ce que valent les parts de l'utilisateur, rent_monthly = les revenus distribués, ramenés au mois) ; local, parking, terrain pour un autre bien détenu en direct"),
     value: z.number().min(0).describe("Valeur estimée du bien entier (pas la part)"),
     city: z.string().trim().max(120).nullable().optional(),
     share: shareInput,
     shared: sharedInput,
-    rent_monthly: z.number().min(0).nullable().optional().describe("Loyer mensuel hors charges, pour un bien loué"),
+    rent_monthly: z.number().min(0).nullable().optional().describe("Loyer mensuel hors charges, pour un bien loué ; revenus distribués par mois, pour des parts"),
+    manager: z.string().trim().max(160).nullable().optional().describe("Société de gestion, pour des parts de SCPI ou d'OPCI"),
+    units: z.number().min(0).nullable().optional().describe("Nombre de parts détenues"),
     charges_monthly: z.number().min(0).nullable().optional(),
     acquisition_date: day.nullable().optional(),
     acquisition_price: z.number().min(0).nullable().optional(),
@@ -266,7 +275,9 @@ const addProperty = writeTool({
         field(tr("Valeur estimée"), money(i.value)),
         share < 1 ? tr("Votre part ({pct} %) : {montant}", { pct: pct(share), montant: money(i.value * share) }) : null,
         i.shared ? tr("Commun au foyer") : null,
-        i.rent_monthly != null ? field(tr("Loyer mensuel"), money(i.rent_monthly)) : null,
+        i.manager ? field(tr("Société de gestion"), i.manager) : null,
+        i.units != null ? field(tr("Nombre de parts"), i.units) : null,
+        i.rent_monthly != null ? field(isShares(i.kind) ? tr("Revenus par mois") : tr("Loyer mensuel"), money(i.rent_monthly)) : null,
         i.charges_monthly != null ? field(tr("Charges mensuelles"), money(i.charges_monthly)) : null,
         i.acquisition_price != null ? field(tr("Prix d'acquisition"), money(i.acquisition_price)) : null,
         loans.length ? field(tr("Crédits"), loans.join(", ")) : null,
@@ -289,6 +300,8 @@ const addProperty = writeTool({
       surface: i.surface ?? undefined,
       rooms: i.rooms ?? undefined,
       loanIds: i.loan_ids,
+      manager: i.manager ?? undefined,
+      units: i.units ?? undefined,
     });
     return `Fait : bien ajouté (property_id ${id}), sa valeur compte dans le patrimoine.`;
   },

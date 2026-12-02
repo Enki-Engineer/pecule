@@ -20,6 +20,7 @@ import { labelKey } from "../../lib/labels.ts";
 import { locale, t as tr } from "../../lib/i18n.ts";
 import { labelShape, merchantName, natureSql, shapeRegex } from "../../lib/nature.ts";
 import { LOAN_LIMITS, summarizeLoan, type ScheduleRow } from "../../lib/loans.ts";
+import { ASSET_KIND_IDS, ASSET_KIND_INFO } from "../../lib/assets.ts";
 import { deleteLoan, saveLoan } from "../loans.ts";
 import { summarizePayouts } from "../../lib/payouts.ts";
 import { payouts } from "../payouts.ts";
@@ -699,6 +700,10 @@ api.patch("/assets/:id", async (req, res) => {
       // Versements reçus : texte cherché dans le libellé des entrées (null : plus de suivi) ; `followPayouts` : la valeur suit le dernier versement.
       payoutMatch: z.string().trim().max(120).nullable().optional(),
       followPayouts: z.boolean().optional(),
+      // Ce que c'est, où il est tenu, ce qui y a été versé : ce que la saisie à la main corrige après coup.
+      kind: z.enum(ASSET_KIND_IDS).nullable().optional(),
+      institution: z.string().max(255).nullable().optional(),
+      invested: z.number().min(0).nullable().optional(),
     })
     .parse(req.body);
   await updateAsset(req.user!.id, z.coerce.number().int().parse(req.params.id), body);
@@ -720,20 +725,31 @@ api.get("/assets/:id/payouts", async (req, res) => {
 api.post("/assets", async (req, res) => {
   const body = z
     .object({
-      name: z.string().min(1).max(160),
-      category: z.enum(["epargne", "placement", "immobilier", "autre"]),
+      name: z.string().trim().min(1).max(160),
+      // Le type dit la poche ; sans lui (un appel d'avant), la poche se donne.
+      kind: z.enum(ASSET_KIND_IDS).optional(),
+      category: z.enum(["epargne", "placement", "immobilier", "autre"]).optional(),
       value: z.number(),
       institution: z.string().max(255).nullable().optional(),
+      invested: z.number().min(0).nullable().optional(),
     })
+    .refine((b) => b.kind || b.category, "type ou poche attendu")
     .parse(req.body);
   // Deux placements du même nom se confondraient à l'écran, et la base n'en veut qu'un par membre.
   if (await one("SELECT id FROM assets WHERE owner_user_id = ? AND name = ?", [req.user!.id, body.name])) throw new ActionError(409, tr("Tu as déjà un placement « {nom} » : touche sa ligne pour changer sa valeur.", { nom: body.name }));
-  await exec("INSERT INTO assets (owner_user_id, name, category, value, value_date, institution) VALUES (?, ?, ?, ?, CURDATE(), ?)", [
+  const category = body.kind ? ASSET_KIND_INFO[body.kind].category : body.category!;
+  const order = await one<{ m: number | null }>("SELECT MAX(sort_order) AS m FROM assets WHERE owner_user_id = ? AND category = ?", [req.user!.id, category]);
+  await exec("INSERT INTO assets (owner_user_id, name, category, kind, value, value_date, institution, invested, liquidity, sort_order) VALUES (?, ?, ?, ?, ?, CURDATE(), ?, ?, ?, ?)", [
     req.user!.id,
     body.name,
-    body.category,
+    category,
+    body.kind ?? null,
     body.value,
-    body.institution ?? null,
+    body.institution?.trim() || null,
+    body.invested ?? null,
+    // Un livret se retire quand on veut : c'est ce que dit sa ligne.
+    category === "epargne" ? "Liquide" : null,
+    (order?.m ?? 0) + 1,
   ]);
   await snapshotWealth(req.user!.id);
   res.json({ ok: true });

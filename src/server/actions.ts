@@ -1,4 +1,5 @@
 import { exec, one } from "./db.ts";
+import { ASSET_KIND_INFO, type AssetKind } from "../lib/assets.ts";
 import { snapshotWealth } from "./wealth.ts";
 import { refreshPayoutValues } from "./payouts.ts";
 import { t } from "../lib/i18n.ts";
@@ -84,13 +85,34 @@ export async function setTransactionNote(id: string, note: string | null) {
 export async function updateAsset(
   userId: number,
   id: number,
-  body: { value?: number | null; quantity?: number | null; cash?: number | null; name?: string; closed?: boolean; payoutMatch?: string | null; followPayouts?: boolean },
+  body: {
+    value?: number | null;
+    quantity?: number | null;
+    cash?: number | null;
+    name?: string;
+    closed?: boolean;
+    payoutMatch?: string | null;
+    followPayouts?: boolean;
+    /** Ce que c'est (un type de `ASSET_KIND_IDS`) : sa poche en découle. */
+    kind?: AssetKind | null;
+    institution?: string | null;
+    /** Montant versé : la plus-value est ce que le placement vaut de plus. */
+    invested?: number | null;
+  },
 ) {
-  const asset = await one<{ id: number; valuation: string; payout_match: string | null }>(
-    "SELECT id, valuation, payout_match FROM assets WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)",
+  const asset = await one<{ id: number; owner_user_id: number | null; name: string; valuation: string; payout_match: string | null }>(
+    "SELECT id, owner_user_id, name, valuation, payout_match FROM assets WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)",
     [id, userId],
   );
   if (!asset) throw new ActionError(404, t("Élément introuvable"));
+  // Le placement qui porte la valeur d'un bien suit sa fiche : son nom, son genre et sa poche se règlent là-bas.
+  const linked = body.name !== undefined || body.kind !== undefined ? await one<{ name: string }>("SELECT name FROM properties WHERE asset_id = ?", [id]) : undefined;
+  if (linked) throw new ActionError(409, t("C'est la valeur du bien « {nom} » : son nom et son type se corrigent sur sa fiche, dans Immobilier.", { nom: linked.name }));
+  const name = body.name?.trim();
+  if (name !== undefined && name !== asset.name) {
+    if (!name) throw new ActionError(400, t("Donne un nom à ce placement."));
+    if (await one("SELECT id FROM assets WHERE owner_user_id <=> ? AND name = ? AND id <> ?", [asset.owner_user_id, name, id])) throw new ActionError(409, t("Tu as déjà un placement « {nom} » : touche sa ligne pour changer sa valeur.", { nom: name }));
+  }
   const sets: string[] = [];
   const params: unknown[] = [];
   // Versements reçus : le texte cherché dans les opérations, et si la valeur suit le dernier versement.
@@ -104,7 +126,14 @@ export async function updateAsset(
   if (body.value !== undefined) sets.push("value = ?", "value_date = CURDATE()"), params.push(body.value);
   if (body.quantity !== undefined) sets.push("quantity = ?"), params.push(body.quantity);
   if (body.cash !== undefined) sets.push("cash = ?"), params.push(body.cash);
-  if (body.name !== undefined) sets.push("name = ?"), params.push(body.name);
+  if (name !== undefined && name !== asset.name) sets.push("name = ?"), params.push(name.slice(0, 160));
+  if (body.kind !== undefined) {
+    sets.push("kind = ?"), params.push(body.kind);
+    // La poche suit le type ; sans type, elle reste où elle est.
+    if (body.kind) sets.push("category = ?"), params.push(ASSET_KIND_INFO[body.kind].category);
+  }
+  if (body.institution !== undefined) sets.push("institution = ?"), params.push(body.institution?.trim().slice(0, 255) || null);
+  if (body.invested !== undefined) sets.push("invested = ?"), params.push(body.invested);
   if (body.closed !== undefined) sets.push("closed = ?"), params.push(body.closed ? 1 : 0);
   if (sets.length) await exec(`UPDATE assets SET ${sets.join(", ")} WHERE id = ?`, [...params, id]);
   if (follows) await refreshPayoutValues(id);

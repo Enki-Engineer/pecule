@@ -112,6 +112,8 @@ type AssetRow = {
   owner_user_id: number | null;
   name: string;
   category: WealthCategory;
+  /** Ce que c'est (un type de `ASSET_KIND_IDS`), quand il a été dit. */
+  kind: string | null;
   institution: string | null;
   valuation: "manuel" | "cotation" | "versements";
   ticker: string | null;

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { Building2, ChevronRight, Coins, FolderUp, Landmark, PenLine, PiggyBank, Plus, Trash2, type LucideIcon } from "lucide-react";
+import { Building2, ChevronRight, Coins, FolderUp, Landmark, PenLine, PiggyBank, Plus, Sparkles, Trash2, type LucideIcon } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
 import { api, useAiReady, useDemo, useLoans, useMe, type Asset, type Loan, type Wealth } from "../api.ts";
@@ -14,7 +14,10 @@ import { useModulesOff } from "../modules.ts";
 import { CATEGORY } from "../wealth.ts";
 import { pathEnabled } from "../../lib/modules.ts";
 import { LOAN_LIMITS, addMonths, formatDuration, monthlyPayment } from "../../lib/loans.ts";
-import { PROPERTY_KIND_IDS, defaultShare, percentOfShare, shareFromPercent } from "../../lib/properties.ts";
+import { PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, SHARES_FACTS, canEarn, defaultShare, isShares, percentOfShare, shareFromPercent, type PropertyKind } from "../../lib/properties.ts";
+import { ASSET_KIND_INFO, assetKindGroups, assetKindsFor, isAssetKind, type AssetKind } from "../../lib/assets.ts";
+import { isFrance } from "../../lib/countries.ts";
+import { region } from "../region.ts";
 import { t } from "../../lib/i18n.ts";
 
 /*
@@ -45,18 +48,6 @@ export function DateField({ label, value, onChange }: { label: string; value: st
       <span className="block text-xs text-muted">{label}</span>
       <input type="date" value={value} onChange={(e) => onChange(e.target.value)} className="tnum w-full bg-transparent text-[16px] font-medium outline-none" />
     </label>
-  );
-}
-
-export function Pills<T extends string>({ value, options, onChange, label }: { value: T | ""; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
-  return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)} className={clsx("press rounded-full px-3 py-2 text-sm font-medium", value === o.value ? "bg-accent text-white" : "bg-card ring-1 ring-line")}>
-          {o.label}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -120,57 +111,127 @@ export function Choice({ icon: Icon, title, hint, onClick, id }: { icon: LucideI
   );
 }
 
+/**
+ * « Déposer un document », en tête d'un choix : la voie la plus rapide, puisque Pécule lit le document et remplit
+ * l'écran — mise en avant par sa carte (`.doc-feature`). Sans IA branchée, la carte reste à sa place et dit ce qu'il
+ * faut pour s'en servir : elle mène alors au réglage (l'administrateur) ou à l'article du manuel.
+ */
+export function DocumentChoice({ hint, onGo }: { /** Quels documents, et ce que Pécule en tire. */ hint: string; onGo: (to: string) => void }) {
+  const ai = useAiReady();
+  const demo = useDemo();
+  const admin = useMe().data?.user?.admin === true;
+  // Tant qu'on ne sait pas si une IA est branchée, rien : la carte ne change pas de sens sous les yeux.
+  if (ai === undefined) return null;
+  const setup = admin && !demo;
+  return (
+    <button
+      type="button"
+      onClick={() => onGo(ai ? "/documents" : setup ? "/reglages/ia?c=ia" : "/manuel/brancher-ia")}
+      data-add="document"
+      data-ai={ai ? "oui" : "non"}
+      className={clsx("doc-feature press flex w-full items-center gap-3 rounded-[var(--radius-card)] p-4 text-left", !ai && "doc-feature-off")}
+    >
+      <span className={clsx("grid size-11 shrink-0 place-items-center rounded-xl", ai ? "bg-accent text-white" : "bg-accent-soft text-accent")}>
+        <FolderUp size={21} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-[16px] font-semibold">{t("Déposer un document")}</span>
+          <span className={clsx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-semibold", ai ? "bg-accent text-white" : "text-accent ring-1 ring-accent/40")}>
+            <Sparkles size={12} aria-hidden /> {ai ? t("Le plus rapide") : t("Avec une IA")}
+          </span>
+        </span>
+        <span className="mt-0.5 block text-[13px] leading-snug text-muted">{ai ? hint : t("Pécule lit tes documents et remplit tout à ta place, dès qu'une IA est branchée. Ton foyer n'en a pas encore.")}</span>
+        {!ai && <span className="mt-1 block text-[13px] font-medium text-accent">{setup ? t("Brancher une IA") : t("En savoir plus")}</span>}
+      </span>
+      <ChevronRight size={18} className={clsx("shrink-0", ai ? "text-accent" : "text-muted")} />
+    </button>
+  );
+}
+
 function AddChoice({ onPick, onClose }: { onPick: (k: AddKind) => void; onClose: () => void }) {
   const navigate = useNavigate();
   const off = useModulesOff();
   const demo = useDemo();
-  const admin = useMe().data?.user?.admin === true;
-  const ai = useAiReady();
   const go = (to: string) => {
     onClose();
     navigate(to, { viewTransition: true });
   };
   return (
     <Sheet open onClose={onClose} title={t("Ajouter à ton patrimoine")}>
+      <DocumentChoice hint={t("Acte, tableau d'amortissement, relevé d'un placement : Pécule le lit et remplit tout à ta place. Tu n'as plus qu'à relire.")} onGo={go} />
+      <div className="mb-2 mt-5 px-1 text-[13px] font-medium text-muted">{t("Ou saisis-le toi-même")}</div>
       <div className="space-y-2">
-        <Choice id="placement" icon={PiggyBank} title={t("Un livret ou un placement")} hint={t("Livret, assurance vie, PEA, épargne salariale, avec une valeur que tu tiens à jour.")} onClick={() => onPick("placement")} />
-        {pathEnabled("/immobilier", off) && <Choice id="bien" icon={Building2} title={t("Un bien immobilier")} hint={t("Résidence ou location : sa valeur, ta part, ses crédits.")} onClick={() => onPick("bien")} />}
+        <Choice id="placement" icon={PiggyBank} title={t("Un livret ou un placement")} hint={t("Livret, assurance vie, PEA, épargne salariale, or… avec une valeur que tu tiens à jour.")} onClick={() => onPick("placement")} />
+        {pathEnabled("/immobilier", off) && <Choice id="bien" icon={Building2} title={t("Un bien immobilier")} hint={t("Résidence, location, bien en SCI, parts de SCPI : sa valeur, ta part, ses crédits.")} onClick={() => onPick("bien")} />}
         <Choice id="credit" icon={Landmark} title={t("Un crédit")} hint={t("Capital, taux, durée : Pécule calcule l'échéancier et ce qu'il te reste à rembourser.")} onClick={() => onPick("credit")} />
         {pathEnabled("/patrimoine/crypto", off) && <Choice id="crypto" icon={Coins} title={t("De la crypto")} hint={t("Un portefeuille par son adresse, un exchange, ou l'export d'une appli.")} onClick={() => go("/patrimoine/crypto")} />}
         {!demo && <Choice id="compte" icon={PenLine} title={t("Un compte tenu à la main")} hint={t("Espèces, ou le compte d'une banque que tu ne relies pas.")} onClick={() => go("/reglages/connexions?c=manuel")} />}
-        {ai === true && <Choice id="document" icon={FolderUp} title={t("Déposer un document")} hint={t("Acte, tableau d'amortissement, relevé d'un placement : Pécule le lit et te propose ce qu'il y trouve.")} onClick={() => go("/documents")} />}
       </div>
-      {ai === false && (
-        <p className="mt-4 px-1 text-[13px] leading-relaxed text-muted">
-          {t("Pécule sait aussi lire un acte, un tableau d'amortissement ou un relevé, avec une IA : ton foyer n'en a pas encore branché.")}{" "}
-          <button type="button" onClick={() => go(admin && !demo ? "/reglages/ia?c=ia" : "/manuel/brancher-ia")} className="font-medium text-accent">
-            {admin && !demo ? t("Brancher une IA") : t("En savoir plus")}
-          </button>
-        </p>
-      )}
     </Sheet>
   );
 }
 
 /* ---------- Un livret ou un placement ---------- */
 
-type AssetCategory = "epargne" | "placement" | "immobilier" | "autre";
+/** Les types proposés à ce foyer : les produits français pour qui vit en France, « Bien immobilier » sans l'écran Immobilier. */
+export function useAssetKinds(): AssetKind[] {
+  const off = useModulesOff();
+  return assetKindsFor({ france: isFrance(region().country), estate: !pathEnabled("/immobilier", off) });
+}
+
+/** Le type d'un placement, pour sa ligne : rien s'il n'a pas été dit, ou si son nom le dit déjà (« Livret A »). */
+export function assetKindLabel(a: { kind?: string | null; name: string }): string | null {
+  if (!isAssetKind(a.kind)) return null;
+  const label = t(ASSET_KIND_INFO[a.kind].label);
+  return a.name.trim().toLowerCase() === label.toLowerCase() ? null : label;
+}
+
+/** Le choix du type d'un placement, rangé par poche. `empty` : la ligne d'un placement dont le type n'a pas été dit. */
+export function AssetKindSelect({ value, onChange, kinds, empty }: { value: AssetKind | ""; onChange: (k: AssetKind | "") => void; kinds: AssetKind[]; empty?: string }) {
+  return (
+    <label className="card block px-4 py-3">
+      <span className="block text-xs text-muted">{t("Type de placement")}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value as AssetKind | "")} className="w-full bg-transparent text-[16px] font-medium outline-none">
+        {empty != null && <option value="">{empty}</option>}
+        {assetKindGroups(kinds).map((g) => (
+          <optgroup key={g.category} label={CATEGORY[g.category].label}>
+            {g.kinds.map((k) => (
+              <option key={k} value={k}>
+                {t(ASSET_KIND_INFO[k].label)}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 function AssetAddSheet({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
-  const off = useModulesOff();
-  // Un bien immobilier a sa fiche : il ne se saisit ici que si le foyer a retiré l'écran Immobilier.
-  const categories: AssetCategory[] = pathEnabled("/immobilier", off) ? ["epargne", "placement", "autre"] : ["epargne", "placement", "immobilier", "autre"];
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState<AssetCategory>("epargne");
+  const kinds = useAssetKinds();
+  const [kind, setKind] = useState<AssetKind>(kinds[0]);
+  const info = ASSET_KIND_INFO[kind];
+  // Un produit que tout le monde nomme pareil (« Livret A ») propose son nom ; il suit le type tant qu'il n'a pas été retouché.
+  const suggested = (k: AssetKind) => (ASSET_KIND_INFO[k].named ? t(ASSET_KIND_INFO[k].label) : "");
+  const [name, setName] = useState(suggested(kinds[0]));
   const [value, setValue] = useState("");
+  const [invested, setInvested] = useState("");
   const [institution, setInstitution] = useState("");
   const v = amount(value);
-  const valid = !!name.trim() && filled(v);
+  const paid = amount(invested);
+  const valid = !!name.trim() && filled(v) && (paid == null || (!Number.isNaN(paid) && paid >= 0));
+
+  const pick = (next: AssetKind | "") => {
+    if (!next) return;
+    if (name.trim() === suggested(kind)) setName(suggested(next));
+    setKind(next);
+  };
 
   async function add() {
     try {
-      await api("/assets", { method: "POST", json: { name: name.trim(), category, value: v, institution: institution.trim() || null } });
+      await api("/assets", { method: "POST", json: { name: name.trim(), kind, value: v, institution: institution.trim() || null, ...(info.invested && paid != null ? { invested: paid } : {}) } });
       await refreshWealth(qc);
       toast.success(t("Placement ajouté"));
       onClose();
@@ -188,9 +249,15 @@ function AssetAddSheet({ onClose }: { onClose: () => void }) {
           if (valid) void add();
         }}
       >
+        <AssetKindSelect value={kind} onChange={pick} kinds={kinds} />
         <Field label={t("Nom")} value={name} onChange={setName} text placeholder={t("Livret A, PEL, assurance vie…")} />
-        <Pills label={t("Poche")} value={category} onChange={setCategory} options={categories.map((c) => ({ value: c, label: CATEGORY[c].label }))} />
         <Field label={t("Valeur actuelle ({devise})", { devise: moneySymbol() })} value={value} onChange={setValue} />
+        {info.invested && (
+          <>
+            <Field label={t("Montant versé (facultatif)")} value={invested} onChange={setInvested} />
+            <Hint>{t("Ce que tu y as mis en tout : Pécule en tire la plus-value, ce que le placement vaut de plus.")}</Hint>
+          </>
+        )}
         <Field label={t("Établissement (facultatif)")} value={institution} onChange={setInstitution} text />
         <button type="submit" disabled={!valid} className={submit}>
           {t("Ajouter")}
@@ -234,9 +301,13 @@ export function PropertySheet({ detail, onClose, onRemoved }: { detail?: Propert
   // Un placement « immobilier » déjà saisi : le bien peut le reprendre au lieu de compter deux fois.
   const loose = p ? [] : (list?.looseAssets ?? []);
 
+  const fact = (key: string) => detail?.facts.find((x) => x.fact_key === key)?.value ?? "";
   const [name, setName] = useState(p?.name ?? "");
-  const [kind, setKind] = useState<(typeof PROPERTY_KIND_IDS)[number] | "">(p ? ((PROPERTY_KIND_IDS as readonly string[]).includes(p.kind) ? (p.kind as (typeof PROPERTY_KIND_IDS)[number]) : "") : "residence_principale");
+  // Un genre lu dans un acte et inconnu de la liste (« appartement ») reste tel quel tant qu'on n'en choisit pas un autre.
+  const [kind, setKind] = useState<PropertyKind | "">(p ? ((PROPERTY_KIND_IDS as readonly string[]).includes(p.kind) ? (p.kind as PropertyKind) : "") : "residence_principale");
   const [city, setCity] = useState(p?.city ?? "");
+  const [manager, setManager] = useState(fact(SHARES_FACTS.manager));
+  const [units, setUnits] = useState(fact(SHARES_FACTS.units).replace(".", ","));
   const [value, setValue] = useState(str(f?.value));
   const [shared, setShared] = useState(p ? p.owner_user_id == null : several);
   const [share, setShare] = useState(percentOfShare(f?.share ?? defaultShare(several)));
@@ -251,10 +322,17 @@ export function PropertySheet({ detail, onClose, onRemoved }: { detail?: Propert
   const [rooms, setRooms] = useState(str(p?.rooms));
   const [busy, setBusy] = useState(false);
 
+  // Des parts d'un fonds (SCPI, OPCI…) plutôt qu'un bien : ni commune ni surface, mais une société de gestion, un nombre de
+  // parts, et des revenus distribués à la place d'un loyer.
+  const shares = isShares(kind);
+  const income = canEarn(kind);
   const v = amount(value);
   const part = shareFromPercent(share);
+  const count = amount(units);
   const numbers = { rentMonthly: amount(rent), chargesMonthly: amount(charges), acquisitionPrice: amount(price), acquisitionCosts: amount(costs), surface: amount(surface), rooms: amount(rooms) };
-  const valid = !!name.trim() && filled(v) && v >= 0 && part != null && Object.values(numbers).every((n) => n == null || (!Number.isNaN(n) && n >= 0));
+  const valid = !!name.trim() && filled(v) && v >= 0 && part != null && (count == null || (!Number.isNaN(count) && count >= 0)) && Object.values(numbers).every((n) => n == null || (!Number.isNaN(n) && n >= 0));
+  // Seul, des parts sont à soi en entier : la part ne se demande que si elle a déjà été dite autrement.
+  const askShare = !shares || several || share !== "100";
 
   function adopt(id: number | null) {
     setAssetId(id);
@@ -267,14 +345,13 @@ export function PropertySheet({ detail, onClose, onRemoved }: { detail?: Propert
 
   async function save() {
     if (!valid || busy) return;
-    const body: Record<string, unknown> = {
-      name: name.trim(),
-      city: city.trim() || null,
-      ...numbers,
-      rooms: numbers.rooms == null ? null : Math.round(numbers.rooms),
-      acquisitionDate: bought || null,
-      loanIds: linked,
-    };
+    const { surface: area, rooms: pieces, ...amounts } = numbers;
+    const body: Record<string, unknown> = { name: name.trim(), ...amounts, acquisitionDate: bought || null, loanIds: linked };
+    // Ce qui ne se demande pas pour ce genre n'est pas renvoyé : une fiche qui change de genre garde ce qu'elle savait.
+    if (shares) {
+      if (manager.trim() !== fact(SHARES_FACTS.manager)) body.manager = manager.trim() || null;
+      if (units.trim() !== fact(SHARES_FACTS.units).replace(".", ",")) body.units = count;
+    } else Object.assign(body, { city: city.trim() || null, surface: area, rooms: pieces == null ? null : Math.round(pieces) });
     if (kind) body.kind = kind;
     // La valeur porte sa date : elle n'est renvoyée que si elle change, pour ne pas la dater d'aujourd'hui à tort.
     if (!p || v !== f?.value) body.value = v;
@@ -331,24 +408,52 @@ export function PropertySheet({ detail, onClose, onRemoved }: { detail?: Propert
             </select>
           </label>
         )}
-        <Field label={t("Nom du bien")} value={name} onChange={setName} text placeholder={t("Appartement de Nantes, maison…")} />
-        <Pills label={t("Type de bien")} value={kind} onChange={setKind} options={PROPERTY_KIND_IDS.map((k) => ({ value: k, label: PROPERTY_KINDS[k] }))} />
-        <Field label={t("Commune (facultatif)")} value={city} onChange={setCity} text />
-        <Field label={t("Valeur estimée du bien entier ({devise})", { devise: moneySymbol() })} value={value} onChange={setValue} />
-        <OwnerFields
-          shared={shared}
-          share={share}
-          onChange={(s, pct) => {
-            setShared(s);
-            setShare(pct);
-          }}
-        />
-        {kind === "locatif" && (
+        <label className="card block px-4 py-3">
+          <span className="block text-xs text-muted">{t("Type de bien")}</span>
+          <select value={kind} onChange={(e) => setKind(e.target.value as PropertyKind)} className="w-full bg-transparent text-[16px] font-medium outline-none" data-property-kind>
+            {!kind && <option value="">{p?.kind}</option>}
+            {(["bien", "parts", "autre"] as const).map((group) => (
+              <optgroup key={group} label={group === "bien" ? t("Un bien, en direct ou en SCI") : group === "parts" ? t("Des parts : la pierre-papier") : t("Autre##bien")}>
+                {PROPERTY_KIND_IDS.filter((k) => PROPERTY_KIND_INFO[k].group === group).map((k) => (
+                  <option key={k} value={k}>
+                    {PROPERTY_KINDS[k]}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <Field label={shares ? t("Nom de tes parts") : t("Nom du bien")} value={name} onChange={setName} text placeholder={shares ? t("Mes parts de SCPI, mon groupement forestier…") : t("Appartement de Nantes, maison…")} />
+        {shares ? (
           <div className="grid grid-cols-2 gap-2">
-            <Field label={t("Loyer par mois, hors charges")} value={rent} onChange={setRent} />
-            <Field label={t("Charges par mois")} value={charges} onChange={setCharges} />
+            <Field label={t("Société de gestion (facultatif)")} value={manager} onChange={setManager} text />
+            <Field label={t("Nombre de parts (facultatif)")} value={units} onChange={setUnits} />
           </div>
+        ) : (
+          <Field label={t("Commune (facultatif)")} value={city} onChange={setCity} text />
         )}
+        <Field label={shares ? t("Ce que valent tes parts ({devise})", { devise: moneySymbol() }) : t("Valeur estimée du bien entier ({devise})", { devise: moneySymbol() })} value={value} onChange={setValue} />
+        {shares && <Hint>{t("Le nombre de parts multiplié par leur valeur de retrait ou de revente, que donne le dernier relevé.")}</Hint>}
+        {askShare && (
+          <OwnerFields
+            shared={shared}
+            share={share}
+            onChange={(s, pct) => {
+              setShared(s);
+              setShare(pct);
+            }}
+          />
+        )}
+        {income &&
+          (shares ? (
+            <Field label={t("Revenus distribués par mois (facultatif)")} value={rent} onChange={setRent} />
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <Field label={t("Loyer par mois, hors charges")} value={rent} onChange={setRent} />
+              <Field label={t("Charges par mois")} value={charges} onChange={setCharges} />
+            </div>
+          ))}
+        {income && shares && <Hint>{t("Ce que les parts te versent, ramené au mois : un trimestre divisé par trois. La fiche en tire le rendement.")}</Hint>}
         {loans.length > 0 && (
           <div className="card px-4 py-3" role="group" aria-label={t("Crédits qui le financent")}>
             <div className="mb-1 text-xs text-muted">{t("Crédits qui le financent")}</div>
@@ -364,17 +469,19 @@ export function PropertySheet({ detail, onClose, onRemoved }: { detail?: Propert
           </div>
         )}
         <details className="card px-4 py-3" open={!!(p && (bought || price || surface))}>
-          <summary className="cursor-pointer text-sm font-medium text-accent">{t("L'achat et la surface (facultatif)")}</summary>
+          <summary className="cursor-pointer text-sm font-medium text-accent">{shares ? t("La souscription (facultatif)") : t("L'achat et la surface (facultatif)")}</summary>
           <div className="mt-3 space-y-2">
-            <DateField label={t("Date d'acquisition")} value={bought} onChange={setBought} />
+            <DateField label={shares ? t("Date de souscription") : t("Date d'acquisition")} value={bought} onChange={setBought} />
             <div className="grid grid-cols-2 gap-2">
-              <Field label={t("Prix d'acquisition")} value={price} onChange={setPrice} />
-              <Field label={t("Frais d'acquisition")} value={costs} onChange={setCosts} />
+              <Field label={shares ? t("Montant investi") : t("Prix d'acquisition")} value={price} onChange={setPrice} />
+              <Field label={shares ? t("Frais de souscription") : t("Frais d'acquisition")} value={costs} onChange={setCosts} />
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label={t("Surface (m²)")} value={surface} onChange={setSurface} />
-              <Field label={t("Pièces")} value={rooms} onChange={setRooms} />
-            </div>
+            {!shares && (
+              <div className="grid grid-cols-2 gap-2">
+                <Field label={t("Surface (m²)")} value={surface} onChange={setSurface} />
+                <Field label={t("Pièces")} value={rooms} onChange={setRooms} />
+              </div>
+            )}
           </div>
         </details>
         <button type="submit" disabled={!valid || busy} className={submit}>

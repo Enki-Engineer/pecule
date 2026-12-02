@@ -1343,6 +1343,53 @@ body {
   }
 }
 
+/*
+ * « Déposer un document », la voie la plus rapide quand une IA lit : une carte à part dans un choix, et le même signe
+ * sur un écran vide. Fond teinté de la couleur de l'appli, liseré, et un reflet qui la traverse deux fois à son
+ * arrivée, puis plus rien — elle attire l'œil sans s'agiter. `.doc-feature-off` : la même place, sans le reflet ni
+ * la teinte pleine, tant qu'aucune IA n'est branchée (la carte invite alors à en brancher une).
+ */
+@keyframes doc-sheen {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(110%);
+  }
+}
+.doc-feature {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(120deg, var(--color-accent-soft), color-mix(in srgb, var(--color-accent-soft) 35%, var(--color-card)) 78%);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--color-accent) 55%, transparent),
+    0 10px 26px -16px color-mix(in srgb, var(--color-accent) 75%, transparent);
+}
+.doc-feature::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--color-accent) 20%, transparent) 50%, transparent 62%);
+  transform: translateX(-110%);
+  animation: doc-sheen 1.5s ease-out 0.45s 2;
+}
+.doc-feature-off {
+  background: var(--color-card);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-accent) 30%, var(--color-line));
+}
+.doc-feature-off::after {
+  content: none;
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc-feature::after {
+    animation: none;
+  }
+}
+
 /* Tableau de bord en mode construction : pendant qu'on porte une carte, son image suit le pointeur (src/client/dragSort.ts). */
 body.dash-dragging,
 body.dash-dragging * {

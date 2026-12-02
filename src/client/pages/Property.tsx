@@ -12,6 +12,7 @@ import { useCrumb } from "../shell.ts";
 import { useMedia } from "../useMedia.ts";
 import { EquityBar, PropertiesDesktop, PropertyDesktop } from "./PropertyDesktop.tsx";
 import { locale, t } from "../../lib/i18n.ts";
+import { earns, isShares } from "../../lib/properties.ts";
 
 /*
  * Immobilier : un bien = valeur (placement lié), crédits, équité, bail et rendement (location),
@@ -94,7 +95,7 @@ export function Properties() {
                     <div className="tnum font-semibold">{p.figures.debt ? money(p.figures.debt, true) : "—"}</div>
                   </div>
                   <div>
-                    <div className="text-xs text-muted">{p.rent_monthly ? t("Loyer") : t("Équité")}</div>
+                    <div className="text-xs text-muted">{p.rent_monthly ? (isShares(p.kind) ? t("Revenus") : t("Loyer")) : t("Équité")}</div>
                     <div className="tnum font-semibold">{p.rent_monthly ? t("{montant}/mois", { montant: money(p.rent_monthly, true) }) : money(p.figures.equity, true)}</div>
                   </div>
                 </div>
@@ -128,7 +129,9 @@ export function PropertyDetail() {
     );
   const p = d.property;
   const f = d.figures;
-  const rental = p.kind === "locatif";
+  // Des parts d'un fonds (SCPI, OPCI…) rapportent des revenus distribués, pas un loyer : les mots de la fiche suivent.
+  const shares = isShares(p.kind);
+  const rental = earns(p.kind, p.rent_monthly);
   return (
     <>
       <PageHeader
@@ -150,7 +153,7 @@ export function PropertyDetail() {
             label={t("Cash-flow mensuel")}
             value={money(f.monthlyCashflow)}
             tone={(f.monthlyCashflow ?? 0) >= 0 ? "pos" : "neg"}
-            hint={`${p.charges_monthly ? t("loyer − crédit − charges") : t("loyer − crédit")} · ${t("rendement brut {taux}", { taux: pct(f.grossYield) })}`}
+            hint={`${shares ? t("revenus − crédit") : p.charges_monthly ? t("loyer − crédit − charges") : t("loyer − crédit")} · ${t("rendement brut {taux}", { taux: pct(f.grossYield) })}`}
           />
         ) : (
           <Stat label={t("Coût d'acquisition")} value={money(f.acquisitionTotal, true)} hint={p.acquisition_costs ? t("dont frais {montant}", { montant: money(p.acquisition_costs, true) }) : t("frais compris")} />
@@ -201,12 +204,12 @@ export function PropertyDetail() {
 
       {(p.rent_monthly != null || p.lease_kind) && (
         <>
-          <SectionTitle>{t("Location")}</SectionTitle>
+          <SectionTitle>{shares ? t("Revenus distribués") : t("Location")}</SectionTitle>
           <FactsCard
             facts={[
               p.lease_kind && { label: t("Bail"), value: p.lease_kind },
               p.lease_start && { label: t("Début du bail"), value: dateFr(p.lease_start) },
-              p.rent_monthly != null && { label: t("Loyer"), value: t("{montant} / mois", { montant: money(p.rent_monthly) }) },
+              p.rent_monthly != null && { label: shares ? t("Revenus") : t("Loyer"), value: t("{montant} / mois", { montant: money(p.rent_monthly) }) },
               p.charges_monthly != null && { label: t("Charges"), value: t("{montant} / mois", { montant: money(p.charges_monthly) }) },
               p.deposit != null && { label: t("Dépôt de garantie"), value: money(p.deposit) },
               p.next_rent_revision && { label: t("Prochaine révision du loyer (IRL)"), value: dateFr(p.next_rent_revision) },

@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { api, useAssetPayouts, useWealth, type Asset, type Wealth as WealthData, type WealthCategory } from "../api.ts";
 import { useProperties } from "../api-situation.ts";
 import { AssetPayouts } from "../components/AssetPayouts.tsx";
-import { RemoveAsset, WealthAdd, WealthEmpty, nothingYet, type AddKind } from "../components/WealthAdd.tsx";
+import { AssetKindSelect, RemoveAsset, WealthAdd, WealthEmpty, assetKindLabel, nothingYet, useAssetKinds, type AddKind } from "../components/WealthAdd.tsx";
+import { isAssetKind, type AssetKind } from "../../lib/assets.ts";
 import { BankBadge, Card, ErrorBox, Field, PageHeader, ProgressBar, Segmented, Sheet, Spinner } from "../components/ui.tsx";
 import { dateFr, money, moneySymbol, pct } from "../format.ts";
 import { CATEGORY } from "../wealth.ts";
@@ -209,7 +210,7 @@ function AssetRow({ a, onClick }: { a: Asset; onClick: () => void }) {
       ? t("{quantite} parts × {cours}", { quantite: a.quantity.toLocaleString(locale()), cours: money(a.price) })
       : a.share < 1
         ? t("Bien commun · ta part {part} ({montant})", { part: pct(a.share * 100, 0), montant: money(a.shareValue, true) })
-        : (a.institution ?? "");
+        : [assetKindLabel(a), a.institution].filter(Boolean).join(" · ");
   return (
     <button type="button" onClick={onClick} className="press flex w-full items-center gap-3 px-4 py-3 text-left">
       <div className="min-w-0 flex-1">
@@ -233,10 +234,20 @@ function AssetSheet({ asset, onClose }: { asset: Asset | null; onClose: () => vo
   const [value, setValue] = useState("");
   const [quantity, setQuantity] = useState("");
   const [cash, setCash] = useState("");
+  // Ce que la saisie à la main a dit du placement, et qui se corrige ici : son nom, son type, où il est tenu, ce qui y a été versé.
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<AssetKind | "">("");
+  const [institution, setInstitution] = useState("");
+  const [invested, setInvested] = useState("");
+  const kinds = useAssetKinds();
   useEffect(() => {
     setValue(asset?.value != null ? String(asset.value) : "");
     setQuantity(asset?.quantity != null ? String(asset.quantity) : "");
     setCash(asset?.cash != null ? String(asset.cash) : "");
+    setName(asset?.name ?? "");
+    setKind(isAssetKind(asset?.kind) ? asset.kind : "");
+    setInstitution(asset?.institution ?? "");
+    setInvested(asset?.invested != null ? String(asset.invested).replace(".", ",") : "");
   }, [asset]);
   // Versements reçus du placement ; s'il les suit, sa valeur ne se saisit pas (la fiche a pu être ouverte avant le réglage : on lit le serveur).
   const payouts = useAssetPayouts(asset?.id).data;
@@ -246,14 +257,28 @@ function AssetSheet({ asset, onClose }: { asset: Asset | null; onClose: () => vo
   const follows = payouts?.follows ?? asset.valuation === "versements";
   const num = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
 
+  // Un type qui n'est plus proposé à ce foyer (un produit d'un autre pays) reste dans la liste de celui qui le porte.
+  const offered = kind && !kinds.includes(kind) ? [kind, ...kinds] : kinds;
+
   async function save() {
     if (!asset) return;
-    const body =
-      asset.valuation === "cotation" ? { quantity: num(quantity), cash: num(cash) } : { value: num(value) };
-    if (Object.values(body).some((v) => Number.isNaN(v))) return toast.error(t("Montant invalide"));
+    const amounts: Record<string, number> = follows ? {} : asset.valuation === "cotation" ? { quantity: num(quantity), cash: num(cash) } : { value: num(value) };
+    // Ce qui décrit le placement ne part que s'il a changé ; celui qui porte la valeur d'un bien se décrit sur la fiche du bien.
+    const details: Record<string, unknown> = {};
+    if (!property) {
+      const paid = invested.trim() === "" ? null : num(invested);
+      if (paid != null && (Number.isNaN(paid) || paid < 0)) return toast.error(t("Montant invalide"));
+      if (name.trim() && name.trim() !== asset.name) details.name = name.trim();
+      if (kind && kind !== asset.kind) details.kind = kind;
+      if ((institution.trim() || null) !== (asset.institution ?? null)) details.institution = institution.trim() || null;
+      if (paid !== (asset.invested ?? null)) details.invested = paid;
+    }
+    const body = { ...amounts, ...details };
+    if (Object.values(amounts).some((v) => Number.isNaN(v))) return toast.error(t("Montant invalide"));
+    if (!Object.keys(body).length) return onClose();
     try {
       await api(`/assets/${asset.id}`, { method: "PATCH", json: body });
-      await qc.invalidateQueries({ queryKey: ["wealth"] });
+      await Promise.all(["wealth", "properties", "goals"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       toast.success(t("Mis à jour"));
       onClose();
     } catch (e) {
@@ -264,7 +289,7 @@ function AssetSheet({ asset, onClose }: { asset: Asset | null; onClose: () => vo
   return (
     <Sheet open onClose={onClose} title={asset.name}>
       <Card className="mb-3 space-y-1 p-4 text-sm">
-        {asset.institution && <div className="text-muted">{asset.institution}</div>}
+        {(assetKindLabel(asset) || asset.institution) && <div className="text-muted">{[assetKindLabel(asset), asset.institution].filter(Boolean).join(" · ")}</div>}
         {asset.invested != null && (
           <div>
             {t("Investi :")} <span className="tnum font-medium">{money(asset.invested)}</span>
@@ -293,7 +318,18 @@ function AssetSheet({ asset, onClose }: { asset: Asset | null; onClose: () => vo
       ) : (
         <Field label={t("Valeur actuelle ({devise})", { devise: moneySymbol() })} value={value} onChange={setValue} />
       )}
-      {!follows && (
+      {!property && (
+        <details className="card mt-3 px-4 py-3" data-asset-details>
+          <summary className="cursor-pointer text-sm font-medium text-accent">{t("Nom, type, établissement, montant versé")}</summary>
+          <div className="mt-3 space-y-2">
+            <Field label={t("Nom")} value={name} onChange={setName} text />
+            <AssetKindSelect value={kind} onChange={setKind} kinds={offered} empty={kind ? undefined : t("Non précisé")} />
+            <Field label={t("Établissement (facultatif)")} value={institution} onChange={setInstitution} text />
+            <Field label={t("Montant versé (facultatif)")} value={invested} onChange={setInvested} />
+          </div>
+        </details>
+      )}
+      {(!follows || !property) && (
         <button type="button" onClick={save} className="press mt-4 w-full rounded-xl bg-accent py-3.5 font-semibold text-white">
           {t("Enregistrer")}
         </button>

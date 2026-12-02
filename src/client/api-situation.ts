@@ -3,6 +3,7 @@ import { api } from "./api.ts";
 import { currentScopeKey } from "./shell.ts";
 import { t } from "../lib/i18n.ts";
 import type { PayslipYear } from "../lib/payslips.ts";
+import { PROPERTY_KIND_IDS, PROPERTY_KIND_INFO } from "../lib/properties.ts";
 
 /* Situation du foyer : types et requêtes des écrans. */
 
@@ -207,7 +208,8 @@ export const useCryptoEvents = () => useQuery({ queryKey: ["crypto-events"], que
 
 export const COMMITMENT_TYPES: Record<string, string> = { credit: t("Crédit"), assurance: t("Assurance"), abonnement: t("Contrat & abonnement"), taxe: t("Taxe & impôt"), garde: t("Garde & école"), budget: t("Budget courant") };
 export const COMMITMENT_STATUS: Record<string, string> = { actif: t("Actif##engagement"), a_verifier: t("À vérifier"), a_completer: t("À compléter"), resilie: t("Résilié"), non_compte: t("Non compté") };
-export const PROPERTY_KINDS: Record<string, string> = { residence_principale: t("Résidence principale"), residence_secondaire: t("Résidence secondaire"), locatif: t("Location##bien"), sci: "SCI", autre: t("Autre##bien") };
+/** Le nom de chaque genre de bien (`src/lib/properties.ts`), dans la langue du membre. */
+export const PROPERTY_KINDS: Record<string, string> = Object.fromEntries(PROPERTY_KIND_IDS.map((k) => [k, t(PROPERTY_KIND_INFO[k].label)]));
 
 export type Payslip = { user_id: number; period: string; employer: string; gross: number | null; net_taxable: number | null; income_tax: number | null; net_paid: number | null; bonus: number | null; tax_rate: number | null; document_id: number | null; notes: string | null };
 export type Payslips = {

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { FolderUp, type LucideIcon } from "lucide-react";
+import { FolderUp, Sparkles, type LucideIcon } from "lucide-react";
 import { useAiReady, useDemo, useMe } from "../api.ts";
 import { t } from "../../lib/i18n.ts";
 
@@ -11,6 +11,8 @@ import { t } from "../../lib/i18n.ts";
  */
 
 const primary = "press inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-[15px] font-semibold text-white md:rounded-md md:py-2 md:text-[13.5px] md:font-medium";
+/** « Déposer un document » : la voie la plus rapide, au signe de la carte mise en avant (`.doc-feature`, src/styles/index.css). */
+const featured = "doc-feature press inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-[15px] font-semibold text-accent md:rounded-md md:py-2 md:text-[13.5px] md:font-medium";
 const secondary = "press inline-flex items-center justify-center gap-2 rounded-xl bg-card px-4 py-3 text-[15px] font-medium text-accent ring-1 ring-line md:rounded-md md:py-2 md:text-[13.5px]";
 
 /** Le geste proposé sur un écran vide : le premier en couleur, les autres (`quiet`) à côté de lui. */
@@ -51,8 +53,8 @@ export function EmptyState({ icon: Icon, title, children, actions, docs, here, h
         <div className="mt-5 flex flex-col items-stretch justify-center gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           {actions}
           {docs && ai && !here && (
-            <Link to="/documents" className={secondary}>
-              <FolderUp size={17} /> {t("Déposer un document")}
+            <Link to="/documents" className={featured} data-doc-feature>
+              <FolderUp size={17} /> {t("Déposer un document")} <Sparkles size={14} aria-hidden />
             </Link>
           )}
         </div>

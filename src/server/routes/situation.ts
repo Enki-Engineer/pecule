@@ -69,6 +69,9 @@ const propertyBody = z.object({
   shared: z.boolean().optional(),
   share: z.number().gt(0).max(1).optional(),
   loanIds: z.array(z.string().max(32)).max(7).optional(),
+  // Des parts (SCPI, SCI, OPCI…) : la société qui les gère, et leur nombre.
+  manager: z.string().trim().max(160).nullable().optional(),
+  units: z.number().min(0).max(1e9).nullable().optional(),
 });
 
 situationApi.post("/properties", async (req, res) => {

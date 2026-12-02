@@ -1,0 +1,1 @@
+ALTER TABLE `assets` ADD `kind` varchar(24);

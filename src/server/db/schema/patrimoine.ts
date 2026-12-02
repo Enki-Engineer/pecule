@@ -65,6 +65,8 @@ export const assets = mysqlTable(
     ownerUserId: int("owner_user_id"),
     name: varchar("name", { length: 160 }).notNull(),
     category: varchar("category", { length: 16 }).notNull(),
+    /** Ce que c'est : un genre de `ASSET_KIND_IDS` (src/lib/assets.ts) — livret A, assurance vie, PEA… NULL : non précisé (placement d'avant, ou repris d'un autre outil). La poche (`category`) en découle. */
+    kind: varchar("kind", { length: 24 }),
     institution: varchar("institution", { length: 255 }),
     valuation: varchar("valuation", { length: 16 }).notNull().default("manuel"),
     ticker: varchar("ticker", { length: 32 }),

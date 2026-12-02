@@ -22,7 +22,8 @@ export const patrimoine: ManualTheme = {
         },
         tk("Le patrimoine se range en six poches : immobilier, crypto, placements, épargne, comptes et autres. Sur ordinateur, clique sur une poche pour filtrer le tableau des actifs, et sur une date de la courbe pour voir la répartition ce jour-là et l'écart depuis."),
         tk("Les soldes des comptes viennent de la banque ; la crypto et les placements cotés suivent les cours du marché ; les autres valeurs se mettent à jour à la main. Un relevé du patrimoine est gardé chaque jour : c'est ce qui dessine la courbe."),
-        tk("[[Ajouter]], en haut de l'écran, demande ce que tu ajoutes : [[Un livret ou un placement]], [[Un bien immobilier]], [[Un crédit]], [[De la crypto]] ou [[Un compte tenu à la main]]. Chacun se saisit en quelques champs, sans rien d'autre que ce que tu sais déjà ; si ton foyer a une IA, [[Déposer un document]] lui fait lire un acte, un tableau d'amortissement ou un relevé à ta place."),
+        tk("[[Ajouter]], en haut de l'écran, demande ce que tu ajoutes. En tête, mis en avant, [[Déposer un document]] : avec une IA branchée, c'est le plus rapide — Pécule lit un acte, un tableau d'amortissement ou un relevé et remplit l'écran à ta place, il te reste à relire. Sans IA, la carte reste là, dit qu'il en faut une et mène là où on la branche."),
+        tk("Dessous, ce qui se saisit à la main, en quelques champs, sans rien d'autre que ce que tu sais déjà : [[Un livret ou un placement]], [[Un bien immobilier]], [[Un crédit]], [[De la crypto]] ou [[Un compte tenu à la main]]."),
       ],
       links: [{ to: "/patrimoine", label: ["Patrimoine"] }],
       words: tk("fortune richesse valeur nette actifs passifs évolution répartition combien je possède ajouter saisir à la main manuellement"),
@@ -30,12 +31,13 @@ export const patrimoine: ManualTheme = {
     {
       id: "placements",
       title: tk("Ajouter ou mettre à jour un placement"),
-      summary: tk("Livret, assurance vie, PEA, bien : saisir une valeur et la tenir à jour."),
+      summary: tk("Livret, assurance vie, PEA, épargne salariale, or : choisir son type, saisir sa valeur et la tenir à jour."),
       body: [
         {
           steps: [
             tk("Sur [[Patrimoine]], touche [[Ajouter]], puis [[Un livret ou un placement]]."),
-            tk("Donne son nom, sa poche (épargne, placements ou autres), sa valeur actuelle et, si tu veux, l'établissement."),
+            tk("Choisis son [[Type de placement]] : un livret, un PEL, une assurance vie, un PEA, un compte-titres, une épargne retraite ou salariale, des obligations, de l'or, un véhicule… Le type range le placement dans sa poche (épargne, placements ou autres) et propose son nom, que tu peux changer."),
+            tk("Donne sa valeur actuelle et, si tu veux, l'établissement. Pour une assurance vie, un PEA ou une épargne salariale, [[Montant versé (facultatif)]] est ce que tu y as mis en tout : sa fiche montre alors la plus-value."),
             tk("Touche [[Ajouter]]."),
           ],
         },
@@ -47,11 +49,12 @@ export const patrimoine: ManualTheme = {
             tk("L'assistant peut le faire : « mets mon livret A à 12 000 »."),
           ],
         },
+        tk("Un nom mal écrit, un type à revoir, un établissement ou un montant versé à compléter : touche la ligne du placement, puis [[Nom, type, établissement, montant versé]]. Changer le type déplace le placement dans sa poche."),
         tk("Un placement saisi par erreur, ou que tu n'as plus : touche sa ligne, puis [[Retirer ce placement]]. Il ne compte plus ; les valeurs déjà relevées restent dans la courbe."),
-        { note: tk("Un placement ajouté ici t'est propre. Les comptes bancaires, eux, arrivent avec leur banque. Un bien immobilier a sa propre fiche : il s'ajoute par [[Un bien immobilier]].") },
+        { note: tk("Un placement ajouté ici t'est propre. Les comptes bancaires, eux, arrivent avec leur banque. Un bien immobilier a sa propre fiche, comme des parts de SCPI : ils s'ajoutent par [[Un bien immobilier]]. Les livrets et les plans propres à la France (livret A, LDDS, PEL, PEA…) ne sont proposés qu'à un foyer installé en France.") },
       ],
       links: [{ to: "/patrimoine", label: ["Patrimoine"] }],
-      words: tk("livret assurance vie pea compte titres actions épargne salariale valeur mettre à jour ajouter un actif retirer supprimer saisir à la main"),
+      words: tk("livret a ldds lep pel cel assurance vie pea compte titres actions épargne salariale pee per retraite obligations or véhicule type montant versé plus-value valeur mettre à jour ajouter un actif renommer retirer supprimer saisir à la main"),
     },
     {
       id: "versements-recus",
@@ -81,14 +84,16 @@ export const patrimoine: ManualTheme = {
     {
       id: "immobilier",
       title: tk("Suivre un bien immobilier"),
-      summary: tk("Valeur, crédits, équité, loyers et documents de chaque bien."),
+      summary: tk("Valeur, crédits, équité, loyers et documents de chaque bien — et la pierre-papier : parts de SCPI, d'OPCI, financement participatif."),
       module: "immobilier",
       body: [
-        tk("L'écran [[Immobilier]] liste les biens du foyer. La fiche d'un bien réunit sa valeur estimée, le capital restant dû sur ses crédits, l'équité (la valeur moins ce qui reste dû), et, pour un bien loué, le loyer, le rendement brut et ce qu'il laisse chaque mois une fois le crédit et les charges payés."),
+        tk("L'écran [[Immobilier]] liste les biens du foyer. La fiche d'un bien réunit sa valeur estimée, le capital restant dû sur ses crédits, l'équité (la valeur moins ce qui reste dû), et, pour un bien loué, le loyer, le rendement brut et ce qu'il laisse chaque mois une fois le crédit et les charges payés. Pour des parts, elle parle de revenus distribués plutôt que de loyer."),
         tk("Elle rattache aussi ce qui concerne le bien : ses crédits, son bail, sa taxe foncière, ses frais (les engagements du budget), ses documents et ses tâches."),
         {
           list: [
-            tk("Ajouter un bien : [[Ajouter un bien]], en haut de l'écran. Donne son nom, son type, sa valeur estimée et ta part, puis coche les crédits qui le financent ; pour un bien loué, ajoute le loyer et les charges. La date et le prix d'achat, la surface sont facultatifs."),
+            tk("Ajouter un bien : [[Ajouter un bien]], en haut de l'écran. Choisis son type — une résidence, une location, un local, un parking, un terrain, un [[Bien détenu en SCI]] —, donne son nom, sa valeur estimée et ta part, puis coche les crédits qui le financent ; pour un bien qui rapporte, ajoute le loyer et les charges. La date et le prix d'achat, la surface sont facultatifs."),
+            tk("Un [[Bien détenu en SCI]] se décrit comme un autre : la valeur du bien entier, et pour ta part le pourcentage des parts de la SCI que tu détiens."),
+            tk("De la pierre-papier : [[Parts de SCPI]], [[Parts d'OPCI]], [[Financement participatif immobilier]] et [[Groupement foncier (forêt, vigne)]] se choisissent dans le même type. La feuille demande alors ce que valent tes parts et, si tu veux, la société de gestion, le nombre de parts, les revenus distribués par mois et la souscription (date, montant investi, frais) : la fiche en tire le rendement. Un crédit qui a financé les parts se coche comme pour un bien."),
             tk("Tu avais déjà saisi ce bien comme un placement ? La feuille le propose ([[Déjà dans ton patrimoine ?]]) : le bien reprend sa valeur au lieu de compter deux fois."),
             tk("Avec une IA branchée, tu peux aussi déposer son acte, son compromis ou son bail dans le coffre : Pécule en lit les données et te les propose."),
             tk("Corriger sa fiche : [[Modifier]], en haut de la fiche — nom, type, valeur, part, loyer et charges, achat, crédits. [[Retirer ce bien]] retire sa fiche, sa valeur et ses taxes foncières ; ses crédits et ses documents restent."),
@@ -100,7 +105,7 @@ export const patrimoine: ManualTheme = {
         { note: tk("Un bien commun est compté pour ta part dans ton patrimoine.") },
       ],
       links: [{ to: "/immobilier", label: ["Immobilier"] }],
-      words: tk("maison appartement résidence principale secondaire locatif loyer sci équité rendement bien immobilier valeur ajouter saisir à la main modifier retirer supprimer"),
+      words: tk("maison appartement résidence principale secondaire locatif loyer local commercial parking garage cave terrain sci scpi opci pierre-papier parts société de gestion financement participatif crowdfunding groupement foncier forestier viticole gff gfv forêt vigne revenus distribués équité rendement bien immobilier valeur ajouter saisir à la main modifier retirer supprimer"),
     },
     {
       id: "credits",

@@ -6,7 +6,7 @@
  */
 import type * as schema from "../db/schema/index.ts";
 import { labelKey } from "../../lib/labels.ts";
-import type { AccKey, Tx } from "./context.ts";
+import type { AccKey, Tx, TxAcc } from "./context.ts";
 import { type AccountDef, RULE_CANDIDATES } from "./data-banque.ts";
 import type { Balances } from "./data-simulation.ts";
 import { type Insert, Rand, addDays } from "./rng.ts";
@@ -63,18 +63,19 @@ export function classify(txs: Tx[], R: Rand, T: string) {
   return { sorted, keyOf, rules };
 }
 
-export function transactionRows(sorted: Tx[], keyOf: Map<Tx, string>, defs: Record<AccKey, AccountDef>, ids: Rand) {
+export function transactionRows(sorted: Tx[], keyOf: Map<Tx, string>, defs: Record<TxAcc, AccountDef>, ids: Rand) {
   const rows: Insert<typeof schema.transactions>[] = [];
   const byRef = new Map<string, { id: string; amount: number }>();
   for (const t of sorted) {
     // Identifiant au format Finta « <compte>-<empreinte> », empreinte propre à chaque opération :
-    // markCardDuplicates() n'y verra jamais de doublon (et il n'y a pas de compte carte).
+    // markCardDuplicates() n'y verra jamais de doublon (un achat de la carte à débit différé n'est écrit que sur elle).
     const id = `${defs[t.acc].id}-${ids.hex(32)}`;
     rows.push({
       id,
       fintaId: ids.uuid(),
       accountId: defs[t.acc].id,
       date: t.date,
+      purchaseDate: t.purchase,
       amount: t.amount,
       label: t.label,
       merchant: t.merchant,
@@ -89,9 +90,10 @@ export function transactionRows(sorted: Tx[], keyOf: Map<Tx, string>, defs: Reco
   return { rows, byRef };
 }
 
-export function balanceRows(daily: Map<string, Balances>, defs: Record<AccKey, AccountDef>): Insert<typeof schema.balances>[] {
+/** Soldes jour par jour des comptes qui en ont un (la carte à débit différé n'a qu'un encours). */
+export function balanceRows(daily: Map<string, Balances>, defs: Record<TxAcc, AccountDef>): Insert<typeof schema.balances>[] {
   const rows: Insert<typeof schema.balances>[] = [];
-  for (const [date, b] of daily) for (const k of Object.keys(defs) as AccKey[]) rows.push({ accountId: defs[k].id, date, balance: b[k] });
+  for (const [date, b] of daily) for (const k of Object.keys(b) as AccKey[]) rows.push({ accountId: defs[k].id, date, balance: b[k] });
   return rows;
 }
 

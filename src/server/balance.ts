@@ -1,14 +1,15 @@
 import { exec, one, q } from "./db.ts";
 import { userAccountsSql } from "./actions.ts";
-import { isDemo } from "./demo-context.ts";
 import { ebCards } from "./enable-banking.ts";
-import { cardStatements } from "./card-statements.ts";
+import { cardStatements, purchaseCategories, upcomingPurchases, type StatementDetail } from "./card-statements.ts";
+import { dateBasis, type DateBasis } from "./stat-dates.ts";
 import { recurringRow } from "./flows.ts";
 import { householdDay } from "./region.ts";
 import { STAT_DATE_JOIN, statDate } from "./stats.ts";
 import { addMonths } from "../lib/periods.ts";
 import { expectedIn, recurringSeries } from "../lib/recurring.ts";
 import { accountRule, addDays, CARD_STATEMENT, cardDebitTargets, cleanBalanceRule, DEFAULT_BALANCE_RULE, firstLow, lowestPoint, MAX_BALANCE_DAYS, projectBalance, type BalancePoint, type BalanceRule, type CardStatement, type CardTotal, type LowPoint, type Movement } from "../lib/balance.ts";
+import { cardName } from "../lib/card-statements.ts";
 import { t } from "../lib/i18n.ts";
 
 /*
@@ -133,9 +134,9 @@ export async function cardDebitAccounts(A: string, today: string, cards: { accou
     [today, today],
   );
   const targets = cardDebitTargets(cards, statements.map((s) => ({ ...s, amount: Number(s.amount) })), totals.map((x) => ({ ...x, total: Number(x.total) })));
-  // Une banque date du relevé d'avant les achats de la veille de l'arrêté : ce que la carte a fait écrire un jour
-  // n'égale alors plus son relevé, mois après mois. Le rapprochement des relevés retrouve leur carte quand même
-  // (src/lib/card-statements.ts) : son dernier relevé relié désigne le compte.
+  // Il arrive que les achats écrits un jour n'égalent pas le relevé de ce jour (achats de la veille de l'arrêté datés
+  // de travers le jour du prélèvement, historique repris d'ailleurs). Le rapprochement des relevés retrouve leur carte
+  // quand même (src/lib/card-statements.ts) : son dernier relevé relié désigne le compte.
   if (cards.some((c) => !targets.has(c.accountId))) {
     const since = addDays(today, -125);
     const recent = [...new Set((await cardStatements(A, since, today)).values())].filter((l) => l.date >= since).sort((x, y) => y.date.localeCompare(x.date));
@@ -147,11 +148,73 @@ export async function cardDebitAccounts(A: string, today: string, cards: { accou
   return targets;
 }
 
-/** Encours des cartes à débit différé du membre, chacune avec le compte qui sera prélevé (tableau de bord, accueil). */
+/**
+ * Cartes à débit différé du foyer et leur encours — ce qui sera prélevé à la prochaine échéance. Lu à la banque
+ * quand une connexion le donne (Enable Banking) ; sinon fait des achats en attente écrits sur le compte de la carte
+ * (une source qui annonce les achats sans donner l'encours, la démo). Le nom est celui du compte, tel que le foyer
+ * l'a nommé.
+ */
+export async function deferredCards(): Promise<Awaited<ReturnType<typeof ebCards>>> {
+  const today = householdDay();
+  const read = await ebCards();
+  const names = new Map((await q<{ id: string; name: string }>("SELECT id, COALESCE(display_name, name) AS name FROM accounts WHERE kind = 'carte'")).map((a) => [a.id, a.name]));
+  const pending = await q<{ accountId: string; debitDate: string; total: number; n: number }>(
+    `SELECT t.account_id AS accountId, DATE_FORMAT(MIN(t.date), '%Y-%m-%d') AS debitDate, ROUND(SUM(t.amount), 2) AS total, COUNT(*) AS n
+     FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE a.kind = 'carte' AND t.status = 'pending' AND t.date >= ? GROUP BY t.account_id`,
+    [today],
+  );
+  const known = new Set(read.map((c) => c.accountId));
+  const at = new Date().toISOString();
+  return [
+    ...read.map((c) => ({ ...c, name: names.get(c.accountId) ?? c.name })),
+    ...pending
+      .filter((p) => !known.has(p.accountId))
+      .map((p) => ({ accountId: p.accountId, name: names.get(p.accountId) ?? "", tail: null, outstanding: { amount: Number(p.total), realtime: null, debitDate: p.debitDate, count: Number(p.n), sum: Number(p.total), consistent: true, at } })),
+  ];
+}
+
+/** Encours des cartes à débit différé du membre, chacune avec le compte qui sera prélevé (tableau de bord, accueil, opérations). */
 export async function cardsWithAccounts(userId: number) {
-  const cards = await ebCards();
-  const targets = await cardDebitAccounts(userAccountsSql(userId), householdDay(), cards);
-  return cards.map((c) => ({ ...c, debitAccountId: targets.get(c.accountId) ?? null }));
+  const A = userAccountsSql(userId);
+  const mine = new Map((await q<{ id: string; name: string }>(`SELECT a.id, COALESCE(a.display_name, a.name) AS name FROM ${A} a`)).map((a) => [a.id, a.name]));
+  const cards = (await deferredCards()).filter((c) => mine.has(c.accountId));
+  const targets = await cardDebitAccounts(A, householdDay(), cards);
+  return cards.map((c) => ({ ...c, debitAccountId: targets.get(c.accountId) ?? null, debitAccountName: mine.get(targets.get(c.accountId) ?? "") ?? null }));
+}
+
+export type UpcomingStatement = {
+  card: { id: string; name: string; /** Faux : la carte est hors des statistiques du membre. */ counted: boolean };
+  /** Jour du prochain prélèvement, et ce qu'il prélèvera (l'encours, négatif). */
+  date: string | null;
+  amount: number;
+  /** Achats en attente connus de Pécule, premier et dernier jour d'achat. */
+  count: number;
+  from: string | null;
+  to: string | null;
+  /** Le compte qui sera prélevé, quand un relevé passé le désigne. */
+  account: { id: string; name: string } | null;
+  categories: StatementDetail["categories"];
+  basis: DateBasis;
+};
+
+/** Le prochain relevé d'une carte à débit différé du membre : son encours, ses achats en attente par catégorie. Null si la carte n'en a pas. */
+export async function upcomingStatement(userId: number, cardId: string): Promise<UpcomingStatement | null> {
+  const card = (await cardsWithAccounts(userId)).find((c) => c.accountId === cardId);
+  if (!card) return null;
+  const A = userAccountsSql(userId);
+  const purchases = await upcomingPurchases(A, cardId);
+  const seen = await one<{ excluded: number }>(`SELECT a.excluded FROM ${A} a WHERE a.id = ?`, [cardId]);
+  return {
+    card: { id: cardId, name: card.name, counted: !seen?.excluded },
+    date: card.outstanding.debitDate,
+    amount: card.outstanding.amount,
+    count: purchases.length,
+    from: purchases[0]?.bought ?? null,
+    to: purchases.at(-1)?.bought ?? null,
+    account: card.debitAccountId && card.debitAccountName ? { id: card.debitAccountId, name: card.debitAccountName } : null,
+    categories: await purchaseCategories(purchases.map((p) => p.id)),
+    basis: await dateBasis(),
+  };
 }
 
 /**
@@ -160,13 +223,11 @@ export async function cardsWithAccounts(userId: number) {
  * qu'une prévision sur le mauvais compte.
  */
 async function cardDebits(A: string, today: string, horizon: number): Promise<{ accountId: string; movement: Movement }[]> {
-  // L'encours des cartes vient de la banque reliée du foyer : rien de tel en mode démo.
-  if (isDemo()) return [];
   const mine = new Set((await q<{ id: string }>(`SELECT a.id FROM ${A} a WHERE a.kind = 'carte'`)).map((r) => r.id));
-  const cards = (await ebCards()).filter((c) => mine.has(c.accountId) && c.outstanding.amount < 0 && c.outstanding.debitDate && c.outstanding.debitDate >= today && c.outstanding.debitDate <= addDays(today, horizon));
+  const cards = (await deferredCards()).filter((c) => mine.has(c.accountId) && c.outstanding.amount < 0 && c.outstanding.debitDate && c.outstanding.debitDate >= today && c.outstanding.debitDate <= addDays(today, horizon));
   if (!cards.length) return [];
   const targets = await cardDebitAccounts(A, today, cards);
   return cards
     .filter((c) => targets.has(c.accountId))
-    .map((c) => ({ accountId: targets.get(c.accountId)!, movement: { date: c.outstanding.debitDate!, amount: c.outstanding.amount, name: t("Relevé de la carte {nom}", { nom: c.name }), source: "carte" as const } }));
+    .map((c) => ({ accountId: targets.get(c.accountId)!, movement: { date: c.outstanding.debitDate!, amount: c.outstanding.amount, name: t("Relevé de la carte {nom}", { nom: cardName(c.name) }), source: "carte" as const } }));
 }

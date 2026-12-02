@@ -48,7 +48,7 @@ bankApi.get("/bank/enable-banking", member, async (req, res) => {
   res.json(await state(req));
 });
 
-/** Encours des cartes à débit différé, tel que lu à la dernière synchronisation (accueil, tableau de bord). */
+/** Encours des cartes à débit différé : l'écran le demande désormais à `GET /cards` (ouvert en démo) ; gardé pour une fenêtre restée sur la version d'avant. */
 bankApi.get("/bank/cards", member, async (req, res) => {
   res.json({ cards: await cardsWithAccounts(req.user!.id) });
 });

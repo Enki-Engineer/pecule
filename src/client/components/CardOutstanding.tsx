@@ -1,14 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, useDemo } from "../api.ts";
+import { api } from "../api.ts";
 
-/** `debitAccountId` : le compte qui sera prélevé, quand un relevé passé de la carte le désigne. */
-type CardRow = { accountId: string; name: string; tail: string | null; debitAccountId?: string | null; outstanding: { amount: number; debitDate: string | null; count: number } };
+/** `debitAccountId` : le compte qui sera prélevé, quand un relevé passé de la carte le désigne (`debitAccountName` : son nom). */
+export type CardRow = { accountId: string; name: string; tail: string | null; debitAccountId?: string | null; debitAccountName?: string | null; outstanding: { amount: number; debitDate: string | null; count: number } };
 
-/** Encours des cartes à débit différé (lu par la connexion bancaire) : ce qui sera prélevé à la prochaine échéance. */
-export const useCardOutstanding = () => {
-  const demo = useDemo();
-  return useQuery({ queryKey: ["bank", "cards"], queryFn: () => api<{ cards: CardRow[] }>("/bank/cards"), enabled: !demo, staleTime: 10 * 60_000 });
-};
+/**
+ * Encours des cartes à débit différé : ce qui sera prélevé à la prochaine échéance. Lu à la banque quand une connexion
+ * le donne, sinon fait des achats en attente de la carte — la démo en a une.
+ */
+export const useCardOutstanding = () => useQuery({ queryKey: ["bank", "cards"], queryFn: () => api<{ cards: CardRow[] }>("/cards"), staleTime: 10 * 60_000 });
 
 /** Total de l'encours, toutes cartes confondues : ce qui sortira des comptes à la prochaine échéance (négatif), et quand. */
 export function useOutstandingTotal(): { total: number; debitDate: string | null; count: number } | null {

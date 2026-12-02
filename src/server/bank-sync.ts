@@ -1,4 +1,5 @@
 import { nameFromBankHeadlines, nameFromBankLabels } from "./bank-labels.ts";
+import { fileCardStatements } from "./card-statements.ts";
 import { exec } from "./db.ts";
 import { refreshDebitNames } from "./debits.ts";
 import { syncEnableBanking, type EbSyncResult } from "./enable-banking.ts";
@@ -19,6 +20,8 @@ export async function afterBankSync(): Promise<void> {
   // Jour d'achat des opérations de carte, lu dans le libellé quand la source ne l'a pas donné.
   await fillPurchaseDates().catch((e) => console.error("[jour d'achat]", e));
   await markCardDuplicates();
+  // Le relevé d'une carte à débit différé dont les achats sont là : un mouvement entre comptes, pas une dépense de plus.
+  await fileCardStatements().catch((e) => console.error("[relevés de carte]", e));
   // Prélèvements SEPA : noms et catégories d'après les engagements du Budget.
   await refreshDebitNames().catch((e) => console.error("[prélèvements] noms", e));
   // Puis les noms appris des libellés de la banque (salaire, énergie, loyer… de même forme).

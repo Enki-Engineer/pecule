@@ -29,7 +29,7 @@ import { Amount, Card, Empty, ErrorBox, PageHeader, Sheet, Spinner, TxAmount } f
 import { OpsTabs, useListSearch, useTabParams, useTabState } from "../components/OpsSection.tsx";
 import { dateFr, dateShort, dayLabel, money, moneyIn, monthLabel, plainMoney } from "../format.ts";
 import { operationEntity, statementHint, txDateHint, txHeading, txSubline } from "../txInfo.ts";
-import { InStatement, StatementBlock } from "../components/CardStatement.tsx";
+import { InStatement, StatementBlock, UpcomingStatements } from "../components/CardStatement.tsx";
 import { Equivalence } from "../components/Equivalence.tsx";
 import { txTitle } from "../../lib/labels.ts";
 import { balanceOf, defaultSince, groupByMonth, isInternal, olderYear, posteSlot, sumMonths, type DayGroup, type MonthTotals } from "../../lib/tx-groups.ts";
@@ -170,6 +170,8 @@ export function Transactions() {
       </div>
 
       {list.error && <ErrorBox error={list.error} />}
+      {/* Le prochain relevé de chaque carte à débit différé : annoncé en tête, tant que la liste n'est pas filtrée. */}
+      {!filtered && !list.isLoading && <UpcomingStatements onOpen={setSelected} />}
       {list.isLoading ? (
         <Spinner />
       ) : rows.length === 0 ? (
@@ -989,6 +991,8 @@ function DesktopOperations({ rows, list, search, setSearch, params, setParam, fi
             {tr("À classer")}
           </button>
         </div>
+
+        {!filtered && <UpcomingStatements onOpen={setSelected} />}
 
         {(rows.length > 0 || groups.length > 0) && <ListTotals totals={overall && filtered && (monthly!.length > 1 || !grouped) ? overall : null} onCollapseAll={groups.some((g) => g.open) ? collapseAll : undefined} />}
 

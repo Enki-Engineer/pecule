@@ -1,4 +1,6 @@
-import { one, q } from "./db.ts";
+import { userAccountsSql } from "./actions.ts";
+import { exec, one, q } from "./db.ts";
+import { householdDay } from "./region.ts";
 import { dateBasis, type DateBasis } from "./stat-dates.ts";
 import { addDays } from "../lib/balance.ts";
 import { isStatementLabel, linkStatements, type CardPurchase, type StatementLine, type StatementLink } from "../lib/card-statements.ts";
@@ -6,8 +8,8 @@ import { isStatementLabel, linkStatements, type CardPurchase, type StatementLine
 /*
  * Relevés des cartes à débit différé, reliés à leur carte et à leurs achats (règles : src/lib/card-statements.ts).
  * C'est un rapprochement : il lit le jour d'écriture de la banque (`transactions.date`), pas le jour retenu pour les
- * statistiques. Rien n'est écrit : le lien se recalcule à chaque lecture, d'après ce que le membre voit (`A`, ses
- * comptes).
+ * statistiques. Le lien se recalcule à chaque lecture, d'après ce que le membre voit (`A`, ses comptes) ; la seule
+ * écriture est le rangement d'un relevé sans catégorie en mouvement entre comptes (`fileCardStatements`).
  */
 
 /** Jours lus avant la période : de quoi reconnaître une carte à ses relevés passés. */
@@ -84,7 +86,7 @@ export type StatementDetail = {
   sum: number;
   /** Ce qui manque aux achats pour égaler le relevé (0 : le compte y est). */
   gap: number;
-  /** Achats que la banque date de ce jour et que le relevé ne compte pas. */
+  /** Achats datés de ce jour et que le relevé ne compte pas. */
   later: number;
   /** Premier et dernier jour d'achat. */
   from: string | null;
@@ -95,7 +97,7 @@ export type StatementDetail = {
   basis: DateBasis;
 };
 
-/** Le relevé où un achat est parti. `id` null : la banque le date du jour d'un relevé qui ne le compte pas. */
+/** Le relevé où un achat est parti. `id` null : il est daté du jour d'un relevé qui ne le compte pas. */
 export type InStatement = { id: string | null; date: string; total: number | null; card: string };
 
 /**
@@ -120,14 +122,7 @@ export async function statementInfo(A: string, txId: string): Promise<{ statemen
   const basis = await dateBasis();
   if (!link) return isStatementLabel(tx.label) ? { statement: { card: null, date: tx.date, total: Number(tx.amount), lines: 1, count: 0, sum: 0, gap: 0, later: 0, from: null, to: null, categories: [], basis } } : {};
   const bought = link.purchaseIds.map((id) => purchases.get(id)!).map((p) => p.purchaseDate ?? p.date).sort();
-  const categories = link.purchaseIds.length
-    ? await q<Omit<StatementDetail["categories"][number], "count"> & { n: number }>(
-        `SELECT c.id, c.name, c.poste, c.kind, ROUND(SUM(l.amount), 2) AS total, COUNT(DISTINCT l.id) AS n
-         FROM tx_lines l LEFT JOIN categories c ON c.id = l.category_id
-         WHERE l.id IN (${link.purchaseIds.map(() => "?").join(",")}) GROUP BY c.id, c.name, c.poste, c.kind ORDER BY total, c.id`,
-        link.purchaseIds,
-      )
-    : [];
+  const categories = await purchaseCategories(link.purchaseIds);
   return {
     statement: {
       card: link.card,
@@ -140,8 +135,57 @@ export async function statementInfo(A: string, txId: string): Promise<{ statemen
       later: link.laterIds.length,
       from: bought[0] ?? null,
       to: bought.at(-1) ?? null,
-      categories: categories.map(({ n, ...c }) => ({ ...c, total: Number(c.total), count: Number(n) })),
+      categories,
       basis,
     },
   };
+}
+
+/** Des achats par catégorie (une opération ventilée = ses lignes), de la plus lourde à la plus légère. */
+export async function purchaseCategories(ids: string[]): Promise<StatementDetail["categories"]> {
+  if (!ids.length) return [];
+  const rows = await q<Omit<StatementDetail["categories"][number], "count"> & { n: number }>(
+    `SELECT c.id, c.name, c.poste, c.kind, ROUND(SUM(l.amount), 2) AS total, COUNT(DISTINCT l.id) AS n
+     FROM tx_lines l LEFT JOIN categories c ON c.id = l.category_id
+     WHERE l.id IN (${ids.map(() => "?").join(",")}) GROUP BY c.id, c.name, c.poste, c.kind ORDER BY total, c.id`,
+    ids,
+  );
+  return rows.map(({ n, ...c }) => ({ ...c, total: Number(c.total), count: Number(n) }));
+}
+
+/** Les achats d'une carte pas encore prélevés (identifiants, jour d'achat) : ceux de son prochain relevé. */
+export async function upcomingPurchases(A: string, cardId: string): Promise<{ id: string; bought: string }[]> {
+  return q<{ id: string; bought: string }>(
+    `SELECT t.id, DATE_FORMAT(COALESCE(t.purchase_date, t.date), '%Y-%m-%d') AS bought FROM transactions t JOIN ${A} a ON a.id = t.account_id
+     WHERE a.kind = 'carte' AND t.account_id = ? AND t.status = 'pending' AND t.date >= ? ORDER BY bought, t.id`,
+    [cardId, householdDay()],
+  );
+}
+
+/**
+ * Range en mouvement entre comptes les relevés de carte laissés sans catégorie (ou classés par ressemblance) dont
+ * Pécule retrouve les achats au centime : ils sont comptés un par un, le relevé compterait une seconde fois. Un relevé
+ * dont les achats ne sont pas connus n'est pas touché — il est peut-être leur seule trace —, ni un relevé classé
+ * exprès. Rejoué après chaque arrivée d'opérations ; rend le nombre de relevés rangés.
+ */
+export async function fileCardStatements(): Promise<number> {
+  const todo = (
+    await q<{ id: string; date: string; label: string }>(
+      `SELECT t.id, DATE_FORMAT(t.date, '%Y-%m-%d') AS date, t.label FROM transactions t JOIN accounts a ON a.id = t.account_id
+       WHERE a.kind <> 'carte' AND t.status = 'posted' AND t.label LIKE 'relev%' AND (t.category_id IS NULL OR t.category_source = 'auto')`,
+    )
+  ).filter((t) => isStatementLabel(t.label));
+  if (!todo.length) return 0;
+  const internal = await one<{ id: string }>("SELECT id FROM categories WHERE kind = 'interne' ORDER BY sort_order, id LIMIT 1");
+  if (!internal) return 0;
+  const days = todo.map((t) => t.date).sort();
+  // Les comptes du foyer, sans les réglages d'un membre : le rangement vaut pour tous.
+  const links = await cardStatements(userAccountsSql(0), days[0], days.at(-1)!);
+  let filed = 0;
+  for (const t of todo) {
+    if (links.get(t.id)?.gap !== 0) continue;
+    const done = await exec("UPDATE transactions SET category_id = ?, category_source = 'regle' WHERE id = ? AND (category_id IS NULL OR category_source = 'auto')", [internal.id, t.id]);
+    filed += done.affectedRows;
+  }
+  return filed;
 }

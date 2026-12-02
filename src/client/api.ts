@@ -513,8 +513,21 @@ export type TransactionDetails = {
   splits: { id: number; amount: number; category_id: string | null; category_name: string | null; label: string | null }[];
   /** La composition d'un relevé de carte à débit différé (absent pour toute autre opération). */
   statement?: CardStatement | null;
-  /** Pour un achat par carte : le relevé avec lequel il est parti. `id` null : la banque le date du jour d'un relevé qui ne le compte pas. */
+  /** Pour un achat par carte : le relevé avec lequel il est parti. `id` null : il est daté du jour d'un relevé qui ne le compte pas. */
   inStatement?: { id: string | null; date: string; total: number | null; card: string } | null;
+};
+
+/** Le prochain relevé d'une carte à débit différé : son encours, ses achats en attente (`GET /cards/:id/upcoming`). */
+export type UpcomingStatement = {
+  card: { id: string; name: string; counted: boolean };
+  date: string | null;
+  amount: number;
+  count: number;
+  from: string | null;
+  to: string | null;
+  account: { id: string; name: string } | null;
+  categories: CardStatement["categories"];
+  basis: "achat" | "debit";
 };
 
 export type CardStatement = {
@@ -528,7 +541,7 @@ export type CardStatement = {
   sum: number;
   /** Ce qui manque aux achats pour égaler le relevé (0 : le compte y est). */
   gap: number;
-  /** Achats que la banque date de ce jour et que le relevé ne compte pas. */
+  /** Achats datés de ce jour et que le relevé ne compte pas. */
   later: number;
   from: string | null;
   to: string | null;

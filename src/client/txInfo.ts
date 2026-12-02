@@ -1,6 +1,7 @@
 import type { Transaction } from "./api.ts";
 import type { AssistantEntity } from "./assistantContext.ts";
 import { dateFr, money } from "./format.ts";
+import { cardName } from "../lib/card-statements.ts";
 import { bankMotif, txTitle } from "../lib/labels.ts";
 import { t, tn } from "../lib/i18n.ts";
 
@@ -31,9 +32,6 @@ export function txDateHint(tx: Dated): string | null {
 export function txSubline(tx: Dated & Pick<Transaction, "bank_label">): string | null {
   return [bankMotif(tx.bank_label), txDateHint(tx)].filter(Boolean).join(" · ") || null;
 }
-
-/** Le nom d'une carte tel qu'il se lit après « la carte » : sans le mot que la banque met devant. */
-export const cardName = (name: string) => name.replace(/^carte\s+/i, "");
 
 /**
  * Titre d'une opération à l'écran. Le relevé d'une carte à débit différé porte le nom de sa carte, pas le libellé de

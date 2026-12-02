@@ -3,11 +3,12 @@
  * achats qui la composent. Les achats vivent sur le compte de la carte, écrits au jour du prélèvement ; le relevé,
  * lui, est un mouvement entre comptes — ses achats sont déjà comptés un par un.
  *
- * Le jour d'écriture d'un achat ne suffit pas à dire dans quel relevé il est parti : une banque arrête le relevé un
- * jour ouvré plus tôt que la date qu'elle donne ensuite à ses achats. Les achats faits la veille de l'arrêté portent
- * donc le jour d'un relevé alors qu'ils partent avec le suivant. Le montant du relevé, lui, ne se discute pas : on
- * part des achats écrits ce jour-là, puis on déplace les dernières journées d'achat — entières, jamais un achat
- * seul — jusqu'à égaler le relevé au centime. Si rien ne tombe juste, le relevé garde les achats de son jour et dit
+ * Le jour d'écriture d'un achat ne suffit pas toujours à dire dans quel relevé il est parti. Le jour d'un prélèvement,
+ * le flux d'une banque a daté pour quelques heures du mauvais relevé les achats faits la veille de l'arrêté de la
+ * carte (relevé le 01/12/2026, corrigé à la lecture du lendemain) ; et un historique repris d'ailleurs peut les avoir
+ * datés ainsi pour de bon. Le montant du relevé, lui, ne se discute pas : on part des achats écrits ce jour-là, puis
+ * on déplace les dernières journées d'achat — entières, jamais un achat seul — jusqu'à égaler le relevé au centime.
+ * Quand tout est daté juste, rien n'est déplacé. Si rien ne tombe juste, le relevé garde les achats de son jour et dit
  * l'écart. Règles pures ; le serveur fournit les lignes et les achats (src/server/card-statements.ts).
  */
 
@@ -32,7 +33,7 @@ export type StatementLink = {
   /** Leur somme, et ce qui lui manque pour égaler le relevé (0 : le compte y est). */
   sum: number;
   gap: number;
-  /** Achats que la banque date du jour de ce relevé et qu'il ne compte pas : ils partent avec le suivant. */
+  /** Achats datés du jour de ce relevé et qu'il ne compte pas : ils partent avec le suivant. */
   laterIds: string[];
 };
 
@@ -47,6 +48,9 @@ const PREVIOUS_DAYS = 70;
 const cents = (n: number) => Math.round(n * 100);
 const days = (a: string, b: string) => Math.abs(Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`)) / 86_400_000;
 const total = (list: { amount: number }[]) => list.reduce((s, p) => s + cents(p.amount), 0);
+
+/** Le nom d'une carte tel qu'il se lit après « la carte » : sans le mot que la banque met devant. */
+export const cardName = (name: string) => name.replace(/^carte\s+/i, "");
 
 /** Le libellé d'un relevé de carte, tel que la banque l'écrit sur le compte prélevé. */
 export const isStatementLabel = (label: string) => CARD_STATEMENT.test(label.trim());

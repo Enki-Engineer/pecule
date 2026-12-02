@@ -162,7 +162,7 @@ const getTransaction = readTool({
   name: "get_transaction",
   progress: tk("Lecture de l'opération…"),
   description:
-    "Détail d'une opération : catégorie, note, factures reliées (avec leurs articles) et ventilation éventuelle. Pour le relevé d'une carte à débit différé (la ligne mensuelle écrite sur le compte prélevé, « Relevé différé … ») : card_statement donne la carte, ce qu'elle a fait prélever, les achats qui le composent (purchases, avec leur jour d'achat et leur catégorie), leur répartition par catégorie et gap = ce qui manque aux achats connus pour égaler le relevé (0 : le compte y est). Ces achats sont déjà comptés un par un dans les dépenses : le relevé est un mouvement interne, il ne compte pas une seconde fois. not_in_statement = achats que la banque date du jour du relevé et qu'il ne compte pas (faits la veille de l'arrêté, ils partent avec le suivant). Pour un achat par carte : in_card_statement dit avec quel relevé il a été prélevé.",
+    "Détail d'une opération : catégorie, note, factures reliées (avec leurs articles) et ventilation éventuelle. Pour le relevé d'une carte à débit différé (la ligne mensuelle écrite sur le compte prélevé, « Relevé différé … ») : card_statement donne la carte, ce qu'elle a fait prélever, les achats qui le composent (purchases, avec leur jour d'achat et leur catégorie), leur répartition par catégorie et gap = ce qui manque aux achats connus pour égaler le relevé (0 : le compte y est). Ces achats sont déjà comptés un par un dans les dépenses : le relevé est un mouvement interne, il ne compte pas une seconde fois. not_in_statement = achats datés du jour du relevé et qu'il ne compte pas (faits la veille de l'arrêté de la carte, ils partent avec le suivant ; un état de passage du jour du prélèvement, que la lecture suivante de la banque corrige). Pour un achat par carte : in_card_statement dit avec quel relevé il a été prélevé.",
   input: z.object({ transaction_id: z.string().max(160) }),
   async run({ userId }, { transaction_id }) {
     const tx = await one(
@@ -194,7 +194,7 @@ const getTransaction = readTool({
 /** Ce qu'une opération a à voir avec un relevé de carte à débit différé, dans les mots de l'outil (même lecture que la fiche de l'écran). */
 async function cardStatementOf(A: string, id: string) {
   const { statement: s, inStatement } = await statementInfo(A, id);
-  if (inStatement) return { in_card_statement: { statement_id: inStatement.id, date: inStatement.date, total: inStatement.total, card: inStatement.card, ...(inStatement.id ? {} : { note: "La banque date cet achat du jour de ce relevé, qui ne le compte pas : il part avec le relevé suivant." }) } };
+  if (inStatement) return { in_card_statement: { statement_id: inStatement.id, date: inStatement.date, total: inStatement.total, card: inStatement.card, ...(inStatement.id ? {} : { note: "Cet achat est daté du jour de ce relevé, qui ne le compte pas : il part avec le relevé suivant." }) } };
   if (!s) return {};
   if (!s.card) return { card_statement: { card: null, date: s.date, total: s.total, note: "Relevé d'une carte à débit différé dont Pécule ne retrouve pas les achats." } };
   const ids = await statementPurchases(A, id);

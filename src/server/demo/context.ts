@@ -3,18 +3,25 @@
  * lus par `labels.ts`, `nature.ts` et `invoices.ts` (« Carte 17 02 26 Marchand Cb 1234 », « Prlv Sepa … »,
  * « Vir Sepa … », « Retrait Dab … », « Avoir … »). Rien n'est daté après le jour ni avant l'historique.
  */
+import { debitDay } from "../../lib/bank-history.ts";
 import { Rand, addDays, addMonths, cardDay, daysIn, monthIndex, monthOf, r2, yearOf, ymd } from "./rng.ts";
 import type { Scenario } from "./model.ts";
 
 /** Comptes : joint, courant d'Alex (a), courant de Camille (c), Livret A d'Alex, LDDS de Camille. */
 export type AccKey = "joint" | "a" | "c" | "livret" | "ldds";
+/** Compte d'une opération : un de ces comptes, ou la carte à débit différé d'Alex (un compte de carte, sans solde). */
+export type TxAcc = AccKey | "carte";
 export type CardAcc = "joint" | "a" | "c";
+/** Le compte dont la carte est à débit différé : ses achats vont sur le compte de la carte, prélevés en une fois le mois suivant. */
+export const DEFERRED: CardAcc = "a";
 export type TxKind = "carte" | "prlv" | "vir" | "interne" | "retrait" | "frais" | "avoir" | "interet";
 
 export type Tx = {
   seq: number;
-  acc: AccKey;
+  acc: TxAcc;
   date: string;
+  /** Jour de l'achat, pour un achat de la carte à débit différé (`date` est alors le jour du prélèvement). */
+  purchase: string | null;
   amount: number;
   label: string;
   merchant: string | null;
@@ -30,10 +37,12 @@ export type Tx = {
 };
 
 export type Extra = Partial<Pick<Tx, "note" | "ref" | "source" | "fixed" | "status">>;
-type TxInput = Pick<Tx, "acc" | "date" | "amount" | "label" | "merchant" | "cat" | "kind"> & Extra;
+type TxInput = Pick<Tx, "acc" | "date" | "amount" | "label" | "merchant" | "cat" | "kind"> & Extra & { purchase?: string };
 
 /** Quatre derniers chiffres des cartes : deux sur le compte joint (une par adulte), une par compte perso. */
 export const CARDS = { joint: { a: "3047", c: "5182" }, a: "7724", c: "9310" } as const;
+/** Le relevé mensuel de la carte à débit différé, tel que la banque l'écrit sur le compte prélevé (numéro fictif). */
+export const STATEMENT_LABEL = `Relevé Différé Carte 4970 ${CARDS[DEFERRED]}`;
 
 export class Ops {
   readonly txs: Tx[] = [];
@@ -44,21 +53,43 @@ export class Ops {
     readonly T: string,
   ) {}
 
-  push(t: TxInput): Tx | null {
-    if (t.date < this.start || t.date > this.T) return null;
-    const tx: Tx = { source: null, status: "posted", note: null, fixed: false, ref: null, ...t, amount: r2(t.amount), seq: this.seq++ };
+  /** `future` : un achat de la carte à débit différé pas encore prélevé est daté de son prélèvement, après le jour. */
+  push(t: TxInput, future = false): Tx | null {
+    if (t.date < this.start || (t.date > this.T && !future)) return null;
+    const tx: Tx = { source: null, status: "posted", note: null, fixed: false, ref: null, purchase: null, ...t, amount: r2(t.amount), seq: this.seq++ };
     this.txs.push(tx);
     return tx;
   }
 
-  /** Achat carte (débit immédiat), passé en compte 0 à 2 jours après l'achat ; souvent « en attente » la veille et le jour même. */
+  /**
+   * Achat carte. Débit immédiat : passé en compte 0 à 2 jours après l'achat, souvent « en attente » la veille et le
+   * jour même. Carte à débit différé (`DEFERRED`) : écrit sur le compte de la carte au jour du prélèvement — le
+   * premier jour ouvré du mois suivant, ou de celui d'après pour un achat fait après l'arrêté —, en attente tant que
+   * ce jour n'est pas passé. Les mêmes tirages sont faits dans les deux cas : le reste de la démo n'en dépend pas.
+   */
   card(acc: CardAcc, purchase: string, shop: string, merchant: string | null, amount: number, cat: string | null, extra: Extra = {}): Tx | null {
     if (purchase < this.start || purchase > this.T) return null;
     const no = acc === "joint" ? CARDS.joint[this.R.chance(0.5) ? "a" : "c"] : CARDS[acc];
     let date = addDays(purchase, this.R.weighted([[0, 3], [1, 4], [2, 2]] as const));
     if (date > this.T) date = this.T;
     const pending = date >= addDays(this.T, -1) && this.R.chance(0.6);
-    return this.push({ acc, date, amount: -amount, label: `Carte ${cardDay(purchase)} ${shop} Cb ${no}`, merchant, cat, kind: "carte", status: pending ? "pending" : "posted", ...extra });
+    const label = `Carte ${cardDay(purchase)} ${shop} Cb ${no}`;
+    if (acc === DEFERRED) {
+      const debit = debitDay(purchase, true);
+      return this.push({ acc: "carte", date: debit, purchase, amount: -amount, label, merchant, cat, kind: "carte", ...extra, status: debit > this.T ? "pending" : "posted" }, true);
+    }
+    return this.push({ acc, date, amount: -amount, label, merchant, cat, kind: "carte", status: pending ? "pending" : "posted", ...extra });
+  }
+
+  /**
+   * Les relevés de la carte à débit différé : chaque jour de prélèvement passé, la banque écrit sur le compte prélevé
+   * une ligne du total des achats — un mouvement entre comptes, puisque les achats sont déjà comptés un par un. À
+   * appeler une fois tous les achats fabriqués.
+   */
+  statements() {
+    const byDay = new Map<string, number>();
+    for (const t of this.txs) if (t.acc === "carte" && t.status === "posted") byDay.set(t.date, r2((byDay.get(t.date) ?? 0) + t.amount));
+    for (const [date, total] of [...byDay].sort()) if (total) this.push({ acc: DEFERRED, date, amount: total, label: STATEMENT_LABEL, merchant: null, cat: "C1", kind: "interne", fixed: true });
   }
 
   prlv(acc: AccKey, date: string, text: string, amount: number, cat: string, merchant: string | null = null, extra: Extra = {}) {

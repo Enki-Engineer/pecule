@@ -59,15 +59,19 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   ou lu dans le libellé (`src/server/stat-dates.ts`). Le foyer choisit lequel compte (Réglages → Foyer, ligne
   `stats:date_basis` d'`app_kv`) : la vue `tx_lines` rend le jour retenu dans sa colonne `date`, et une lecture
   directe de `transactions` le calcule par `statDate()` (`src/server/stats.ts`). Changer de réglage ne réécrit rien.
-- **Relevé d'une carte à débit différé** — la ligne mensuelle écrite sur le compte prélevé se relie à sa carte et à
-  ses achats par `linkStatements` (`src/lib/card-statements.ts`, règles pures) : les achats écrits ce jour-là sur le
-  compte de la carte, dont les dernières journées d'achat passent d'un relevé au suivant jusqu'à égaler son montant
-  au centime — une banque date du relevé d'avant les achats de la veille de l'arrêté. Sans solution, le relevé
-  garde les achats de son jour et dit l'écart ; un montant que deux cartes se disputent ne désigne personne.
-  `src/server/card-statements.ts` le lit à chaque demande, par les comptes du membre, sans rien écrire
-  (`transactions.date` reste ce que la banque écrit) : la ligne de la liste (`statement`), la fiche d'une opération
-  (composition d'un relevé, relevé d'un achat), le filtre `statement` de `GET /transactions`, l'outil
-  `get_transaction`, et le compte qu'une carte prélève (`cardDebitAccounts`, `src/server/balance.ts`).
+- **Carte à débit différé** — ses achats sont écrits sur un compte de carte, au jour du prélèvement ; la ligne
+  mensuelle écrite sur le compte prélevé se relie à sa carte et à ses achats par `linkStatements`
+  (`src/lib/card-statements.ts`, règles pures) : les achats écrits ce jour-là — et, s'ils ne font pas le montant, les
+  dernières journées d'achat passées d'un relevé au suivant jusqu'à l'égaler au centime (le jour d'un prélèvement, le
+  flux d'une banque peut dater de travers, pour quelques heures, les achats de la veille de l'arrêté). Sans solution,
+  le relevé garde les achats de son jour et dit l'écart ; un montant que deux cartes se disputent ne désigne
+  personne. `src/server/card-statements.ts` le lit à chaque demande, par les comptes du membre : la ligne de la liste
+  (`statement`), la fiche d'une opération (composition d'un relevé, relevé d'un achat), les filtres `statement` et
+  `upcoming` de `GET /transactions`, l'outil `get_transaction`, le compte qu'une carte prélève (`cardDebitAccounts`,
+  `src/server/balance.ts`). Sa seule écriture : après chaque arrivée d'opérations, un relevé sans catégorie dont les
+  achats sont retrouvés au centime est rangé en mouvement entre comptes (`fileCardStatements`). L'encours d'une carte
+  — son prochain relevé — est lu à la banque quand une connexion le donne, sinon fait de ses achats en attente
+  (`deferredCards`, `GET /cards` ; la démo en a une).
 - **Prévision** — ce qui revient chaque mois (prélèvements, abonnements, salaire) est reconnu dans l'historique
   (`src/lib/recurring.ts`) : au même libellé, d'un montant stable, ou à défaut au même montant au centime (une
   mensualité dont le libellé a changé). C'est attendu sur le mois en cours et les trois suivants (`forecast`,

@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
-import { balanceForecast, saveBalanceRule } from "../balance.ts";
+import { ActionError } from "../actions.ts";
+import { balanceForecast, cardsWithAccounts, saveBalanceRule, upcomingStatement } from "../balance.ts";
+import { t as tr } from "../../lib/i18n.ts";
 import { MAX_BALANCE_DAYS } from "../../lib/balance.ts";
 
 /** Solde bas : la règle du membre et la prévision de ses comptes. Sous /api. */
@@ -24,4 +26,19 @@ balanceApi.put("/balance-alert", async (req, res) => {
   const accounts = body.accounts ? Object.fromEntries(Object.entries(body.accounts).filter(([id]) => known.has(id))) : undefined;
   await saveBalanceRule(req.user!.id, { ...body, accounts });
   res.json(await balanceForecast(req.user!.id));
+});
+
+/**
+ * Cartes à débit différé du membre et leur encours, chacune avec le compte qui sera prélevé (accueil, tableau de bord,
+ * opérations). Lu dans la base : ouvert en démo, à la différence des routes de la connexion bancaire.
+ */
+balanceApi.get("/cards", async (req, res) => {
+  res.json({ cards: await cardsWithAccounts(req.user!.id) });
+});
+
+/** Le prochain relevé d'une carte : ce qu'il prélèvera, quand, sur quel compte, et ses achats en attente par catégorie. */
+balanceApi.get("/cards/:id/upcoming", async (req, res) => {
+  const statement = await upcomingStatement(req.user!.id, String(req.params.id));
+  if (!statement) throw new ActionError(404, tr("Carte introuvable"));
+  res.json(statement);
 });

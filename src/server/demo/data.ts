@@ -99,6 +99,8 @@ export function buildDemoData(today: Date, users: DemoUser[]): DemoData {
   // Opérations, soldes jour par jour, puis classement.
   const ops = new Ops(R, s.start, s.T);
   const { cryptoBuys } = generateOperations(ops, s, model, monthsOf(s, R), names, loans, specs);
+  ops.statements();
+  const outstanding = Math.round(ops.txs.filter((t) => t.acc === "carte" && t.status === "pending").reduce((sum, t) => sum + t.amount, 0) * 100) / 100;
   const opening = { joint: defs.joint.opening, a: defs.a.opening, c: defs.c.opening, livret: defs.livret.opening, ldds: defs.ldds.opening };
   const { daily, final } = simulate(ops, opening, names);
   const { sorted, keyOf, rules } = classify(ops.txs, R, s.T);
@@ -112,7 +114,7 @@ export function buildDemoData(today: Date, users: DemoUser[]): DemoData {
     // Tous les membres reçus (au-delà des deux premiers : sans données propres).
     users: users.map((u) => ({ id: u.id, name: u.name })),
     categories: categoryRows(),
-    accounts: accountRows(defs, final, s.T),
+    accounts: accountRows(defs, final, outstanding, s.T),
     transactions: tx.rows,
     balances: balanceRows(daily, defs),
     rules: ruleRows(rules),

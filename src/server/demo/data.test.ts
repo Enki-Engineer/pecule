@@ -6,6 +6,7 @@ import { getTableColumns, getTableName } from "drizzle-orm";
 import * as schema from "../db/schema/index.ts";
 import { brandOf, brandText, customMatcher, customPattern } from "../../lib/brands.ts";
 import { autoMatch } from "../../lib/invoices.ts";
+import { isStatementLabel, linkStatements } from "../../lib/card-statements.ts";
 import { labelKey } from "../../lib/labels.ts";
 import { natureOf } from "../../lib/nature.ts";
 import { RETIREMENT_FACTS, type RetirementFact, SIM_FAMILIES, retirementFact, simFamily } from "../../lib/retirement.ts";
@@ -73,8 +74,11 @@ describe("données de démo", () => {
   });
 
   it("ne datent aucune opération après le jour (ni avant l'historique)", () => {
+    const cardId = d.accounts.find((a) => a.kind === "carte")!.id;
     for (const t of d.transactions) {
-      expect(t.date <= T && t.date >= "2025-09-01", t.label).toBe(true);
+      // Seul un achat de la carte à débit différé pas encore prélevé porte un jour à venir : celui de son prélèvement.
+      const upcoming = t.accountId === cardId && t.status === "pending";
+      expect(upcoming ? t.date > T && t.date <= "2027-01-15" : t.date <= T && t.date >= "2025-09-01", t.label).toBe(true);
       const card = /^(?:Carte|Avoir) (\d{2}) (\d{2}) (\d{2}) /.exec(t.label);
       if (card) expect(`20${card[3]}-${card[2]}-${card[1]}` <= t.date, t.label).toBe(true);
     }
@@ -154,12 +158,13 @@ describe("données de démo", () => {
     }
     const full = [...months].filter(([m]) => m < T.slice(0, 7));
     expect(full).toHaveLength(14);
-    for (const [m, x] of full) expect(x.n, m).toBeGreaterThanOrEqual(120);
+    // Le premier mois n'a pas encore les achats de la carte à débit différé : ils sont écrits le mois suivant.
+    for (const [m, x] of full) expect(x.n, m).toBeGreaterThanOrEqual(m === full[0][0] ? 105 : 120);
     for (const [m, x] of full) expect(x.n, m).toBeLessThanOrEqual(180);
     expect(full.filter(([, x]) => x.net > 0).length).toBeGreaterThanOrEqual(11);
     expect(full.filter(([, x]) => x.net < 500).length).toBeGreaterThanOrEqual(1);
 
-    for (const a of d.accounts) {
+    for (const a of d.accounts.filter((x) => x.kind !== "carte")) {
       const series = d.balances.filter((b) => b.accountId === a.id);
       expect(series.at(-1)!.balance).toBe(a.balance);
       expect(Math.min(...series.map((b) => b.balance))).toBeGreaterThan(0);
@@ -179,6 +184,32 @@ describe("données de démo", () => {
     expect(pending.length).toBeGreaterThan(0);
     for (const t of pending) expect(t.date >= daysBefore(2)).toBe(true);
     expect(new Set(d.transactions.map((t) => t.categorySource))).toEqual(new Set(["regle", "manuel", "auto", "facture", null]));
+  });
+
+  it("donnent à Alex une carte à débit différé : achats sur la carte, un relevé par mois sur son compte", () => {
+    const card = d.accounts.find((a) => a.kind === "carte")!;
+    const debited = d.accounts.find((a) => a.name === "Compte courant Alex")!;
+    const bought = d.transactions.filter((t) => t.accountId === card.id);
+    expect(bought.length).toBeGreaterThan(100);
+    for (const t of bought) expect(t.purchaseDate && t.purchaseDate < t.date && /^(Carte|Avoir) /.test(t.label), t.label).toBe(true);
+    // Plus aucun achat de cette carte sur le compte lui-même.
+    expect(d.transactions.some((t) => t.accountId === debited.id && / Cb 7724$/.test(t.label) && t.label.startsWith("Carte "))).toBe(false);
+    // L'encours est la somme des achats pas encore prélevés, et la carte n'a pas d'historique de solde.
+    const pending = bought.filter((t) => t.status === "pending");
+    expect(pending.length).toBeGreaterThan(0);
+    expect(card.balance).toBe(Math.round(pending.reduce((s, t) => s + t.amount, 0) * 100) / 100);
+    expect(d.balances.some((b) => b.accountId === card.id)).toBe(false);
+    // Chaque relevé égale au centime les achats écrits ce jour-là, rangé en mouvement entre comptes ; le dernier est récent.
+    const statements = d.transactions.filter((t) => isStatementLabel(t.label));
+    expect(statements.length).toBeGreaterThanOrEqual(13);
+    for (const s of statements) expect(s.accountId === debited.id && s.categoryId === "C1" && s.status === "posted", s.date).toBe(true);
+    expect(statements.at(-1)!.date >= daysBefore(35)).toBe(true);
+    const links = linkStatements(
+      statements.map((s) => ({ id: s.id, accountId: s.accountId, date: s.date, amount: s.amount, label: s.label, internal: true })),
+      bought.filter((t) => t.status === "posted").map((t) => ({ id: t.id, cardId: t.accountId, date: t.date, purchaseDate: t.purchaseDate ?? null, amount: t.amount })),
+    );
+    for (const s of statements) expect(links.get(s.id), s.date).toMatchObject({ cardId: card.id, gap: 0, laterIds: [] });
+    expect(new Set(statements.map((s) => natureOf(s.label, s.amount)))).toEqual(new Set(["interne"]));
   });
 
   it("écrivent les libellés comme la banque : clé, nature, logo", () => {

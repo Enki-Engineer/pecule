@@ -22,12 +22,14 @@ export function simulate(ops: Ops, opening: Balances, names: { a: string; c: str
   const bal: Balances = { ...opening };
   const byDate = new Map<string, Tx[]>();
   for (const t of ops.txs) {
+    if (t.acc === "carte") continue;
     const list = byDate.get(t.date);
     if (list) list.push(t);
     else byDate.set(t.date, [t]);
   }
   const apply = (...list: (Tx | null)[]) => {
-    for (const t of list) if (t) bal[t.acc] = r2(bal[t.acc] + t.amount);
+    // Un achat de la carte à débit différé ne touche aucun solde : c'est son relevé qui est prélevé sur le compte.
+    for (const t of list) if (t && t.acc !== "carte") bal[t.acc] = r2(bal[t.acc] + t.amount);
   };
   const move = (pair: [Tx, Tx] | null) => {
     if (pair) apply(...pair);

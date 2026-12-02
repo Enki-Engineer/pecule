@@ -3,7 +3,7 @@
  * et motifs de règles de classement candidats (gardés seulement s'ils sont cohérents avec les opérations).
  */
 import type * as schema from "../db/schema/index.ts";
-import type { AccKey } from "./context.ts";
+import type { AccKey, TxAcc } from "./context.ts";
 import { type DemoUser, type Insert, Rand, memberKey } from "./rng.ts";
 
 type Cat = readonly [id: string, poste: string, name: string, description?: string];
@@ -77,23 +77,29 @@ export function categoryRows(): Insert<typeof schema.categories>[] {
   return CATEGORIES.map(([id, poste, name, description], i) => ({ id, name, poste, groupName: GROUPS[kindOf(id)], kind: kindOf(id), sortOrder: i, description: description ?? null }));
 }
 
-export type AccountDef = { id: string; name: string; displayName: string | null; institution: string; owner: string; kind: "courant" | "epargne"; opening: number; sortOrder: number };
+export type AccountDef = { id: string; name: string; displayName: string | null; institution: string; owner: string; kind: "courant" | "epargne" | "carte"; opening: number; sortOrder: number };
 
-/** Comptes de la famille (identifiants de compte fictifs au format GoCardless), solde d'ouverture de l'historique. */
-export function accountDefs(ids: Rand, [a, c]: readonly [DemoUser, DemoUser]): Record<AccKey, AccountDef> {
+/**
+ * Comptes de la famille (identifiants de compte fictifs au format GoCardless), solde d'ouverture de l'historique. La
+ * carte à débit différé d'Alex est un compte à part, comme une banque la transmet : ses achats y sont écrits, et son
+ * solde est son encours — ce qui sera prélevé à la prochaine échéance.
+ */
+export function accountDefs(ids: Rand, [a, c]: readonly [DemoUser, DemoUser]): Record<TxAcc, AccountDef> {
   return {
     joint: { id: ids.uuid(), name: `Compte joint ${a.name} ou ${c.name}`, displayName: "Compte commun", institution: "BoursoBank", owner: "joint", kind: "courant", opening: 2400, sortOrder: 0 },
     a: { id: ids.uuid(), name: `Compte courant ${a.name}`, displayName: null, institution: "BoursoBank", owner: memberKey(a.name), kind: "courant", opening: 2100, sortOrder: 1 },
     livret: { id: ids.uuid(), name: `Livret A ${a.name}`, displayName: null, institution: "BoursoBank", owner: memberKey(a.name), kind: "epargne", opening: 6500, sortOrder: 2 },
     c: { id: ids.uuid(), name: `Compte courant ${c.name}`, displayName: null, institution: "Crédit Agricole", owner: memberKey(c.name), kind: "courant", opening: 1350, sortOrder: 3 },
     ldds: { id: ids.uuid(), name: `LDDS ${c.name}`, displayName: null, institution: "Crédit Agricole", owner: memberKey(c.name), kind: "epargne", opening: 4800, sortOrder: 4 },
+    carte: { id: ids.uuid(), name: `Carte Visa ${a.name}`, displayName: null, institution: "BoursoBank", owner: memberKey(a.name), kind: "carte", opening: 0, sortOrder: 5 },
   };
 }
 
-export function accountRows(defs: Record<AccKey, AccountDef>, final: Record<AccKey, number>, T: string): Insert<typeof schema.accounts>[] {
-  return (Object.keys(defs) as AccKey[]).map((k) => {
+/** `outstanding` : encours de la carte à débit différé (négatif), la somme de ses achats pas encore prélevés. */
+export function accountRows(defs: Record<TxAcc, AccountDef>, final: Record<AccKey, number>, outstanding: number, T: string): Insert<typeof schema.accounts>[] {
+  return (Object.keys(defs) as TxAcc[]).map((k) => {
     const d = defs[k];
-    return { id: d.id, name: d.name, displayName: d.displayName, institution: d.institution, owner: d.owner, kind: d.kind, currency: "EUR", balance: final[k], balanceAt: `${T} 07:00:00`, sortOrder: d.sortOrder };
+    return { id: d.id, name: d.name, displayName: d.displayName, institution: d.institution, owner: d.owner, kind: d.kind, currency: "EUR", balance: k === "carte" ? outstanding : final[k], balanceAt: `${T} 07:00:00`, sortOrder: d.sortOrder };
   });
 }
 

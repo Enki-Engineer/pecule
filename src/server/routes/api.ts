@@ -31,7 +31,7 @@ import { listMemories } from "../tools/analyse.ts";
 import { getLogo, logoKeyAllowed, logoStatus, refreshWeakLogos, resetLogo } from "../logos.ts";
 import { registerUndo, runUndo, snapshotTransactions } from "../undo.ts";
 import { suggestCategories } from "../suggest.ts";
-import { cardStatements, mayBeStatement, statementPurchases, type LinkedStatement } from "../card-statements.ts";
+import { cardStatements, mayBeStatement, statementPurchases, upcomingPurchases, type LinkedStatement } from "../card-statements.ts";
 import { isStatementLabel } from "../../lib/card-statements.ts";
 import { lastStarterUpdate } from "../starter.ts";
 import { applyClassification, CLASSIFY_BATCH, proposeClassification } from "../classify-ai.ts";
@@ -245,6 +245,8 @@ const txFilters = z.object({
   credits: z.enum(["1"]).optional(),
   /** Les achats qui composent un relevé de carte à débit différé (identifiant de la ligne du relevé). */
   statement: z.string().max(160).optional(),
+  /** Les achats en attente d'une carte à débit différé (identifiant du compte de la carte) : ceux de son prochain relevé. */
+  upcoming: z.string().max(64).optional(),
 });
 
 /**
@@ -291,7 +293,11 @@ async function txWhere(req: Request, f: z.infer<typeof txFilters>, x = "t") {
     const ids = await statementPurchases(userAccounts(req), f.statement);
     where.push(ids.length ? `${x}.id IN (${ids.map(() => "?").join(",")})` : "1 = 0"), params.push(...ids);
   }
-  if (!f.account && !f.id && !f.statement) where.push("a.excluded = 0");
+  if (f.upcoming) {
+    const ids = (await upcomingPurchases(userAccounts(req), f.upcoming)).map((p) => p.id);
+    where.push(ids.length ? `${x}.id IN (${ids.map(() => "?").join(",")})` : "1 = 0"), params.push(...ids);
+  }
+  if (!f.account && !f.id && !f.statement && !f.upcoming) where.push("a.excluded = 0");
   return { where, params, transfer };
 }
 

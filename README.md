@@ -31,9 +31,9 @@ Pécule is built for France and the euro first (French banks, tax notices, paysl
 French, English, German, Italian and Spanish. One installation serves one household. The code and its comments are
 written in French.
 
-**Pécule in 100 seconds**
+**Pécule in under two and a half minutes**
 
-https://github.com/user-attachments/assets/3584b8d2-bfad-471c-8b7a-58422bd6a6ad
+https://github.com/user-attachments/assets/4dce20ed-bd2e-4403-ac38-59f9065be043
 
 ## What it does
 

@@ -31,9 +31,9 @@ Pécule è pensato anzitutto per la Francia e l'euro (banche francesi, avvisi d'
 contributivi) e parla francese, inglese, tedesco, italiano e spagnolo. Un'installazione serve una famiglia. Il codice e
 i suoi commenti sono scritti in francese.
 
-**Pécule in 100 secondi** (in inglese)
+**Pécule in meno di due minuti e mezzo** (in inglese)
 
-https://github.com/user-attachments/assets/3584b8d2-bfad-471c-8b7a-58422bd6a6ad
+https://github.com/user-attachments/assets/4dce20ed-bd2e-4403-ac38-59f9065be043
 
 ## Cosa fa
 

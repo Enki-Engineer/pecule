@@ -31,9 +31,9 @@ Pécule est pensé d'abord pour la France et l'euro (banques françaises, avis d
 carrière), et parle français, anglais, allemand, italien et espagnol. Une installation sert un foyer. Le code et ses
 commentaires sont en français.
 
-**Pécule en 100 secondes**
+**Pécule en moins de deux minutes et demie**
 
-https://github.com/user-attachments/assets/09257ced-2c31-4b2a-823a-5eae5c763023
+https://github.com/user-attachments/assets/9b0ec14d-9eb1-41af-9952-46725181993f
 
 ## Ce qu'il fait
 

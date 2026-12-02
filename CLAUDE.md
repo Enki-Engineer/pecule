@@ -247,6 +247,14 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   l'essai, rejoué sur une branche `bureau/…` avant l'étiquette (`node scripts/etiquette.mjs --controle <nom>` : il
   attend que la machine Mac soit libre et dit le bilan) — une publication échoue sur un essai qui ne suit plus
   l'écran.
+- Une fiche — ce qui s'ouvre par-dessus un écran pour montrer, saisir ou corriger — passe par `Sheet`
+  (`components/ui.tsx`) : feuille du bas sur téléphone, tiroir à droite sur ordinateur. Une fiche atteinte depuis
+  une autre (un choix, puis sa feuille ; une fiche, puis sa correction) reçoit `back` : la flèche de son titre y
+  ramène sans rien fermer — jamais un lien « Retour » écrit dans son contenu, et pas de `back` pour une feuille
+  ouverte seule. La coquille reconnaît l'étape d'elle-même (`src/lib/sheet-steps.ts`) : le panneau reste, le contenu
+  glisse. Le bouton qui valide un formulaire se pose dans `SheetActions`, avec `sheetSubmit` et, à sa gauche,
+  `sheetCancel` : il reste à portée au bas de la fiche, aussi long que soit le formulaire ; ce qui retire
+  (« Retirer… », après `ask()`) le suit, en fin de feuille.
 - Une question avant un geste qui coupe, retire ou efface passe par `ask()` (`components/Ask.tsx` : une feuille de
   Pécule, découpée par `splitQuestion` ; `action` nomme le bouton qui confirme, `danger` un geste qui ne se défait
   pas, `cancel` le bouton qui renonce quand « Annuler » se confondrait avec le geste), jamais par `confirm()`,

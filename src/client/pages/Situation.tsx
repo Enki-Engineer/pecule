@@ -25,7 +25,8 @@ import { locale, t, tn } from "../../lib/i18n.ts";
 const pct = (v: number | null | undefined) => (v == null ? "—" : `${Number(v).toLocaleString(locale(), { maximumFractionDigits: 2 })} %`);
 const docLink = (id: number | null, label: string) => (id ? <Link to={`/documents?id=${id}`} className="text-accent">{label}</Link> : "—");
 
-type TaxSheet = null | { kind: "choix" } | { kind: "declaration"; r?: TaxReturn } | { kind: "fonciere"; tax?: TaxesData["propertyTaxes"][number] };
+/** `picked` : la feuille a été atteinte par le choix « Ajouter aux impôts », où la flèche de son titre ramène. */
+type TaxSheet = null | { kind: "choix" } | { kind: "declaration"; r?: TaxReturn; picked?: boolean } | { kind: "fonciere"; tax?: TaxesData["propertyTaxes"][number]; picked?: boolean };
 
 export function Taxes() {
   const q = useTaxes();
@@ -42,11 +43,12 @@ export function Taxes() {
   const [sheet, setSheet] = useState<TaxSheet>(null);
   const add = () => setSheet(hasProperty ? { kind: "choix" } : { kind: "declaration" });
   const close = () => setSheet(null);
+  const toChoice = () => setSheet({ kind: "choix" });
   const sheets = (
     <>
-      {sheet?.kind === "choix" && <TaxChoice onPick={(kind) => setSheet({ kind })} onClose={close} />}
-      {sheet?.kind === "declaration" && <TaxReturnSheet r={sheet.r} several={!!d?.several} onClose={close} />}
-      {sheet?.kind === "fonciere" && <PropertyTaxSheet tax={sheet.tax} onClose={close} />}
+      {sheet?.kind === "choix" && <TaxChoice onPick={(kind) => setSheet({ kind, picked: true })} onClose={close} />}
+      {sheet?.kind === "declaration" && <TaxReturnSheet r={sheet.r} several={!!d?.several} onClose={close} onBack={sheet.picked ? toChoice : undefined} />}
+      {sheet?.kind === "fonciere" && <PropertyTaxSheet tax={sheet.tax} onClose={close} onBack={sheet.picked ? toChoice : undefined} />}
     </>
   );
   if (desktop && d && (d.returns.length || d.propertyTaxes.length))

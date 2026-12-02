@@ -3517,7 +3517,6 @@ export const en: Dict = {
   "Kraken, Binance, Coinbase, Bitpanda, Bitvavo, OKX, Bybit, KuCoin, Bitget, Bitfinex, Crypto.com Exchange.": "Kraken, Binance, Coinbase, Bitpanda, Bitvavo, OKX, Bybit, KuCoin, Bitget, Bitfinex, Crypto.com Exchange.",
   "Un compte CoinStats": "A CoinStats account",
   "Un agrégateur : tout ce que tu y as relié, y compris ce que Pécule ne lit pas lui-même.": "An aggregator: everything you've linked there, including what Pécule doesn't read itself.",
-  "Autres façons d'ajouter": "Other ways to add",
   "Pécule relit chaque jour ce que tu relies ici, et ne peut jamais rien dépenser ni vendre. Choisis ce qui correspond à ce que tu as.": "Pécule reads what you link here again every day, and can never spend or sell anything. Choose what matches what you have.",
   "Rien de tout cela ? Demande à l'assistant d'ajouter une position à la main : tu en corriges ensuite la quantité ici.": "None of these? Ask the assistant to add a position by hand: you then correct its quantity here.",
   "CoinStats est un agrégateur : un compte chez lui réunit des portefeuilles et des exchanges, y compris ceux que Pécule ne lit pas lui-même. Pécule relit alors tout le compte une fois par jour.": "CoinStats is an aggregator: an account there brings together wallets and exchanges, including those Pécule doesn't read itself. Pécule then reads the whole account again once a day.",
@@ -4632,7 +4631,7 @@ export const en: Dict = {
   "Revenus par mois": "Income per month",
   "Résidence, location, bien en SCI, parts de SCPI : sa valeur, ta part, ses crédits.": "Home, rental, property held through an SCI, SCPI shares: its value, your share, its loans.",
   "Un bien, en direct ou en SCI": "A property, owned directly or through an SCI",
-  "Mes parts de SCPI, mon groupement forestier…": "My SCPI shares, my forestry group…",
   "Bien détenu en SCI": "Property held through an SCI",
   "Groupement foncier (forêt, vigne)": "Land-holding group (forest, vineyard)",
+  "Mes parts de SCPI…": "My SCPI shares…",
 };

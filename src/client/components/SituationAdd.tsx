@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import { api, useMe } from "../api.ts";
 import { useProperties, type Payslip, type Projections, type Retirement, type TaxReturn, type Taxes } from "../api-situation.ts";
 import { ask } from "./Ask.tsx";
-import { Field, Segmented, Sheet } from "./ui.tsx";
-import { Choice, DateField, Hint, amount, filled, remove, str, submit } from "./WealthAdd.tsx";
+import { Field, Segmented, Sheet, SheetActions, sheetSubmit } from "./ui.tsx";
+import { Choice, DateField, Hint, amount, filled, remove, str } from "./WealthAdd.tsx";
 import { money, moneySymbol } from "../format.ts";
 import { JOINT, returnTotals } from "../../lib/taxes.ts";
 import { withholdingRate } from "../../lib/payslips.ts";
@@ -68,7 +68,7 @@ export function RowEdit({ onClick }: { onClick: () => void }) {
 export const ownReturn = (r: TaxReturn, me: number | undefined) => r.owner_user_id === JOINT || r.owner_user_id === me;
 
 /** Une année de revenus : ajoutée, ou corrigée (`r`). */
-export function TaxReturnSheet({ r, several, onClose }: { r?: TaxReturn | null; several: boolean; onClose: () => void }) {
+export function TaxReturnSheet({ r, several, onClose, onBack }: { r?: TaxReturn | null; several: boolean; onClose: () => void; /** La feuille vient du choix « Ajouter aux impôts » : la flèche de son titre y ramène. */ onBack?: () => void }) {
   const { busy, run } = useSave(["taxes"], onClose);
   const [year, setYear] = useState(r ? String(r.income_year) : String(new Date().getFullYear() - 1));
   const [personal, setPersonal] = useState(r ? r.owner_user_id !== JOINT : false);
@@ -99,7 +99,7 @@ export function TaxReturnSheet({ r, several, onClose }: { r?: TaxReturn | null; 
   };
 
   return (
-    <Sheet open onClose={onClose} title={r ? t("Revenus {annee}", { annee: r.income_year }) : t("Ajouter une année d'impôt")}>
+    <Sheet open onClose={onClose} back={onBack} title={r ? t("Revenus {annee}", { annee: r.income_year }) : t("Ajouter une année d'impôt")}>
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -137,9 +137,11 @@ export function TaxReturnSheet({ r, several, onClose }: { r?: TaxReturn | null; 
           </div>
         )}
         <Hint>{t("Ces chiffres figurent sur ton avis d'impôt, en {devise}. Le revenu imposable ou l'impôt suffit pour commencer ; le reste se complète plus tard.", { devise: moneySymbol() })}</Hint>
-        <button type="submit" disabled={!valid || busy} className={submit}>
-          {r ? t("Enregistrer") : t("Ajouter")}
-        </button>
+        <SheetActions>
+          <button type="submit" disabled={!valid || busy} className={sheetSubmit}>
+            {r ? t("Enregistrer") : t("Ajouter")}
+          </button>
+        </SheetActions>
         {r && (
           <button type="button" onClick={drop} className={remove}>
             <Trash2 size={15} /> {t("Retirer cette année")}
@@ -155,7 +157,7 @@ export function TaxReturnSheet({ r, several, onClose }: { r?: TaxReturn | null; 
 type PropertyTax = Taxes["propertyTaxes"][number];
 
 /** La taxe foncière d'un bien pour une année : ajoutée, ou corrigée (`tax`). */
-export function PropertyTaxSheet({ tax, onClose }: { tax?: PropertyTax | null; onClose: () => void }) {
+export function PropertyTaxSheet({ tax, onClose, onBack }: { tax?: PropertyTax | null; onClose: () => void; onBack?: () => void }) {
   const { busy, run } = useSave(["taxes", "property"], onClose);
   const properties = useProperties().data?.properties ?? [];
   const [year, setYear] = useState(String(tax?.year ?? new Date().getFullYear()));
@@ -178,7 +180,7 @@ export function PropertyTaxSheet({ tax, onClose }: { tax?: PropertyTax | null; o
   };
 
   return (
-    <Sheet open onClose={onClose} title={tax ? t("Taxe foncière {annee}", { annee: tax.year }) : t("Ajouter une taxe foncière")}>
+    <Sheet open onClose={onClose} back={onBack} title={tax ? t("Taxe foncière {annee}", { annee: tax.year }) : t("Ajouter une taxe foncière")}>
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -203,9 +205,11 @@ export function PropertyTaxSheet({ tax, onClose }: { tax?: PropertyTax | null; o
         )}
         <Field label={t("Montant de la taxe ({devise})", { devise: moneySymbol() })} value={total} onChange={setTotal} />
         <Field label={t("dont ordures ménagères (facultatif)")} value={teom} onChange={setTeom} />
-        <button type="submit" disabled={!valid || busy} className={submit}>
-          {tax ? t("Enregistrer") : t("Ajouter")}
-        </button>
+        <SheetActions>
+          <button type="submit" disabled={!valid || busy} className={sheetSubmit}>
+            {tax ? t("Enregistrer") : t("Ajouter")}
+          </button>
+        </SheetActions>
         {tax && (
           <button type="button" onClick={drop} className={remove}>
             <Trash2 size={15} /> {t("Retirer cette taxe")}
@@ -285,9 +289,11 @@ export function RetirementSheet({ sim, onClose }: { sim?: Simulation | null; onC
         <Field label={t("Nom (facultatif)")} value={label} onChange={setLabel} text placeholder={name} />
         <DateField label={official ? t("Date du relevé") : t("Date de l'estimation")} value={on} onChange={setOn} />
         <Hint>{official ? t("Recopie une ligne de ton relevé : un âge de départ et la pension qui va avec. Ajoute une estimation par âge pour les comparer.") : t("Ton propre scénario se range à part des chiffres officiels, pour ne pas les confondre.")}</Hint>
-        <button type="submit" disabled={!valid || busy} className={submit}>
-          {sim ? t("Enregistrer") : t("Ajouter")}
-        </button>
+        <SheetActions>
+          <button type="submit" disabled={!valid || busy} className={sheetSubmit}>
+            {sim ? t("Enregistrer") : t("Ajouter")}
+          </button>
+        </SheetActions>
         {sim && (
           <button type="button" onClick={drop} className={remove}>
             <Trash2 size={15} /> {t("Retirer cette estimation")}
@@ -372,9 +378,11 @@ export function PayslipSheet({ slip, employers, onClose }: { slip?: Payslip | nu
         </div>
         <Field label={t("dont primes (facultatif)")} value={bonus} onChange={setBonus} />
         <Hint>{rate != null ? t("Prélèvement à la source : {taux} du net imposable. Un seul montant suffit ; les autres se complètent plus tard.", { taux: pctText(rate) }) : t("Un seul montant suffit pour commencer — le net payé, par exemple ; les autres se complètent plus tard.")}</Hint>
-        <button type="submit" disabled={!valid || busy} className={submit}>
-          {slip ? t("Enregistrer") : t("Ajouter")}
-        </button>
+        <SheetActions>
+          <button type="submit" disabled={!valid || busy} className={sheetSubmit}>
+            {slip ? t("Enregistrer") : t("Ajouter")}
+          </button>
+        </SheetActions>
         {slip && (
           <button type="button" onClick={drop} className={remove}>
             <Trash2 size={15} /> {t("Retirer ce bulletin")}
@@ -465,9 +473,11 @@ export function ProjectionSheet({ pocket, horizon, onClose }: { pocket?: Pocket 
           <textarea value={hypothesis} onChange={(e) => setHypothesis(e.target.value)} rows={3} placeholder={t("Ce sur quoi tu comptes : versements, rendement, prix…")} className="w-full resize-none bg-transparent text-[15px] outline-none placeholder:text-muted/60" />
         </label>
         <Hint>{t("Ce que vaudra cette poche à l'horizon {annee}, selon que les choses tournent moins bien, comme prévu, ou mieux.", { annee: Number.isInteger(y) ? y : "" })}</Hint>
-        <button type="submit" disabled={!valid || busy} className={submit}>
-          {pocket ? t("Enregistrer") : t("Ajouter")}
-        </button>
+        <SheetActions>
+          <button type="submit" disabled={!valid || busy} className={sheetSubmit}>
+            {pocket ? t("Enregistrer") : t("Ajouter")}
+          </button>
+        </SheetActions>
         {pocket && (
           <button type="button" onClick={drop} className={remove}>
             <Trash2 size={15} /> {t("Retirer cette poche")}

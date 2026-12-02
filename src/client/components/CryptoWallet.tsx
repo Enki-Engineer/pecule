@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Building2, Check, ChevronLeft, ChevronRight, FileUp, Layers, ShieldAlert, Wallet } from "lucide-react";
+import { Building2, Check, ChevronRight, FileUp, Layers, ShieldAlert, Wallet } from "lucide-react";
 import { Link } from "react-router";
 import clsx from "clsx";
 import { toast } from "sonner";
 import { api, type CryptoDuplicate, type CryptoPosition, type CryptoSource, type CryptoStatus } from "../api.ts";
-import { Card, Field, Sheet } from "./ui.tsx";
+import { Card, Field, Sheet, SheetActions, sheetSubmit } from "./ui.tsx";
 import { BrandLogo } from "./Logo.tsx";
 import { detectWallet, looksSecret, WALLET_LABELS, type WalletKind } from "../../lib/crypto-chains.ts";
 import { EXCHANGE_IDS, EXCHANGES, type ExchangeId } from "../../lib/crypto-exchanges.ts";
@@ -263,12 +263,7 @@ export function AddWalletSheet({ open, onClose, st }: { open: boolean; onClose: 
     );
 
   return (
-    <Sheet open onClose={close} title={t("Ajouter un portefeuille")}>
-      {mode !== "choix" && (
-        <button type="button" onClick={() => setMode("choix")} className="press -ml-1 mb-2 flex items-center gap-0.5 text-sm font-medium text-accent">
-          <ChevronLeft size={16} /> {t("Autres façons d'ajouter")}
-        </button>
-      )}
+    <Sheet open onClose={close} back={mode !== "choix" ? () => setMode("choix") : undefined} title={t("Ajouter un portefeuille")}>
       {mode === "choix" ? (
         <div className="space-y-2">
           <p className="mb-3 px-1 text-sm leading-relaxed text-muted">{t("Pécule relit chaque jour ce que tu relies ici, et ne peut jamais rien dépenser ni vendre. Choisis ce qui correspond à ce que tu as.")}</p>
@@ -404,9 +399,11 @@ export function AddWalletSheet({ open, onClose, st }: { open: boolean; onClose: 
             text.length > 0 && <div className="px-1 text-sm text-muted">{t("Adresse non reconnue pour le moment : Bitcoin, Ethereum, Solana, Cardano ou MultiversX.")}</div>
           )}
           <Field label={t("Nom du portefeuille (facultatif)")} value={name} onChange={setName} text placeholder="Ledger, MetaMask…" />
-          <button type="button" onClick={add} disabled={!ready || busy} className="press w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50">
-            {busy ? t("Lecture en cours…") : t("Ajouter le portefeuille")}
-          </button>
+          <SheetActions>
+            <button type="button" onClick={add} disabled={!ready || busy} className={sheetSubmit}>
+              {busy ? t("Lecture en cours…") : t("Ajouter le portefeuille")}
+            </button>
+          </SheetActions>
           <p className="px-1 text-xs leading-relaxed text-muted">{t("Pour un exchange, une adresse ne suffit pas : ses comptes ne sont pas sur une adresse à toi. Relie-le par sa clé en lecture seule.")}</p>
         </div>
       ) : (
@@ -462,9 +459,11 @@ export function AddWalletSheet({ open, onClose, st }: { open: boolean; onClose: 
             </label>
           )}
           <Field label={t("Nom du portefeuille (facultatif)")} value={name} onChange={setName} text placeholder={info.name} />
-          <button type="button" onClick={add} disabled={!ready || busy} className="press w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50">
-            {busy ? t("Lecture en cours…") : t("Relier {exchange}", { exchange: info.name })}
-          </button>
+          <SheetActions>
+            <button type="button" onClick={add} disabled={!ready || busy} className={sheetSubmit}>
+              {busy ? t("Lecture en cours…") : t("Relier {exchange}", { exchange: info.name })}
+            </button>
+          </SheetActions>
           <p className="px-1 text-xs leading-relaxed text-muted">{t("Un autre exchange ? Passe par un compte CoinStats, ou demande à l'assistant d'ajouter la position à la main.")}</p>
         </div>
       )}

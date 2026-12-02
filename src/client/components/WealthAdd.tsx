@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Building2, ChevronRight, Coins, FolderUp, Landmark, PenLine, PiggyBank, Plus, Sparkles, Trash2, type LucideIcon } from "lucide-react";
@@ -8,7 +8,7 @@ import { api, useAiReady, useDemo, useLoans, useMe, type Asset, type Loan, type 
 import { PROPERTY_KINDS, useProperties, type PropertyDetail } from "../api-situation.ts";
 import { ask } from "./Ask.tsx";
 import { EmptyAction, EmptyState } from "./EmptyState.tsx";
-import { Field, Segmented, Sheet } from "./ui.tsx";
+import { Field, Segmented, Sheet, SheetActions, sheetSubmit } from "./ui.tsx";
 import { dateFr, money, moneySymbol } from "../format.ts";
 import { useModulesOff } from "../modules.ts";
 import { CATEGORY } from "../wealth.ts";
@@ -39,7 +39,6 @@ export function refreshWealth(qc: QueryClient) {
   return Promise.all(["wealth", "properties", "property", "loans", "loan", "taxes", "goals"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
 }
 
-export const submit = "press mt-4 w-full rounded-xl bg-accent py-3.5 font-semibold text-white disabled:opacity-40";
 export const remove = "mt-1 flex w-full items-center justify-center gap-1.5 py-2.5 text-sm text-neg";
 
 export function DateField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
@@ -208,7 +207,7 @@ export function AssetKindSelect({ value, onChange, kinds, empty }: { value: Asse
   );
 }
 
-function AssetAddSheet({ onClose }: { onClose: () => void }) {
+function AssetAddSheet({ onClose, onBack }: { onClose: () => void; onBack?: () => void }) {
   const qc = useQueryClient();
   const kinds = useAssetKinds();
   const [kind, setKind] = useState<AssetKind>(kinds[0]);
@@ -241,7 +240,7 @@ function AssetAddSheet({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Sheet open onClose={onClose} title={t("Ajouter un placement")}>
+    <Sheet open onClose={onClose} back={onBack} title={t("Ajouter un placement")}>
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -259,9 +258,11 @@ function AssetAddSheet({ onClose }: { onClose: () => void }) {
           </>
         )}
         <Field label={t("Établissement (facultatif)")} value={institution} onChange={setInstitution} text />
-        <button type="submit" disabled={!valid} className={submit}>
-          {t("Ajouter")}
-        </button>
+        <SheetActions>
+          <button type="submit" disabled={!valid} className={sheetSubmit}>
+            {t("Ajouter")}
+          </button>
+        </SheetActions>
       </form>
     </Sheet>
   );
@@ -291,7 +292,7 @@ export function RemoveAsset({ asset, onDone }: { asset: Asset; onDone: () => voi
 /* ---------- Un bien immobilier ---------- */
 
 /** Ajouter un bien, ou corriger sa fiche (`detail`). */
-export function PropertySheet({ detail, onClose, onRemoved }: { detail?: PropertyDetail | null; onClose: () => void; onRemoved?: () => void }) {
+export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?: PropertyDetail | null; onClose: () => void; /** La feuille vient d'un choix : la flèche de son titre y ramène. */ onBack?: () => void; onRemoved?: () => void }) {
   const qc = useQueryClient();
   const several = useMe().data?.user?.several === true;
   const p = detail?.property;
@@ -387,7 +388,7 @@ export function PropertySheet({ detail, onClose, onRemoved }: { detail?: Propert
   }
 
   return (
-    <Sheet open onClose={onClose} title={p ? t("Modifier le bien") : t("Ajouter un bien")}>
+    <Sheet open onClose={onClose} back={onBack} title={p ? t("Modifier le bien") : t("Ajouter un bien")}>
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -423,7 +424,7 @@ export function PropertySheet({ detail, onClose, onRemoved }: { detail?: Propert
             ))}
           </select>
         </label>
-        <Field label={shares ? t("Nom de tes parts") : t("Nom du bien")} value={name} onChange={setName} text placeholder={shares ? t("Mes parts de SCPI, mon groupement forestier…") : t("Appartement de Nantes, maison…")} />
+        <Field label={shares ? t("Nom de tes parts") : t("Nom du bien")} value={name} onChange={setName} text placeholder={shares ? t("Mes parts de SCPI…") : t("Appartement de Nantes, maison…")} />
         {shares ? (
           <div className="grid grid-cols-2 gap-2">
             <Field label={t("Société de gestion (facultatif)")} value={manager} onChange={setManager} text />
@@ -484,9 +485,11 @@ export function PropertySheet({ detail, onClose, onRemoved }: { detail?: Propert
             )}
           </div>
         </details>
-        <button type="submit" disabled={!valid || busy} className={submit}>
-          {p ? t("Enregistrer") : t("Ajouter")}
-        </button>
+        <SheetActions>
+          <button type="submit" disabled={!valid || busy} className={sheetSubmit}>
+            {p ? t("Enregistrer") : t("Ajouter")}
+          </button>
+        </SheetActions>
         {p && (
           <button type="button" onClick={drop} className={remove}>
             <Trash2 size={15} /> {t("Retirer ce bien")}
@@ -500,7 +503,7 @@ export function PropertySheet({ detail, onClose, onRemoved }: { detail?: Propert
 /* ---------- Un crédit ---------- */
 
 /** Ajouter un crédit, ou corriger celui de la fiche (`loan`, avec son échéancier). */
-export function LoanSheet({ loan, onClose, onRemoved }: { loan?: Loan | null; onClose: () => void; onRemoved?: () => void }) {
+export function LoanSheet({ loan, onClose, onBack, onRemoved }: { loan?: Loan | null; onClose: () => void; onBack?: () => void; onRemoved?: () => void }) {
   const qc = useQueryClient();
   const several = useMe().data?.user?.several === true;
   const properties = useProperties().data?.properties ?? [];
@@ -568,7 +571,7 @@ export function LoanSheet({ loan, onClose, onRemoved }: { loan?: Loan | null; on
   }
 
   return (
-    <Sheet open onClose={onClose} title={loan ? t("Modifier le crédit") : t("Ajouter un crédit")}>
+    <Sheet open onClose={onClose} back={onBack} title={loan ? t("Modifier le crédit") : t("Ajouter un crédit")}>
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -624,9 +627,11 @@ export function LoanSheet({ loan, onClose, onRemoved }: { loan?: Loan | null; on
             setShare(pct);
           }}
         />
-        <button type="submit" disabled={!valid || busy} className={submit}>
-          {loan ? t("Enregistrer") : t("Ajouter")}
-        </button>
+        <SheetActions>
+          <button type="submit" disabled={!valid || busy} className={sheetSubmit}>
+            {loan ? t("Enregistrer") : t("Ajouter")}
+          </button>
+        </SheetActions>
         {loan && (
           <button type="button" onClick={drop} className={remove}>
             <Trash2 size={15} /> {t("Retirer ce crédit")}
@@ -644,9 +649,14 @@ export function LoanSheet({ loan, onClose, onRemoved }: { loan?: Loan | null; on
  * sait déjà quoi ajouter (Immobilier : un bien) ouvre sa feuille directement.
  */
 export function WealthAdd({ kind, onPick, onClose }: { kind: AddKind | null; onPick: (k: AddKind) => void; onClose: () => void }) {
+  // Une feuille atteinte par le choix y ramène par la flèche de son titre ; ouverte seule, elle n'a pas de retour.
+  const viaChoice = useRef(false);
+  if (kind === "choix") viaChoice.current = true;
+  else if (kind == null) viaChoice.current = false;
+  const back = viaChoice.current ? () => onPick("choix") : undefined;
   if (kind === "choix") return <AddChoice onPick={onPick} onClose={onClose} />;
-  if (kind === "placement") return <AssetAddSheet onClose={onClose} />;
-  if (kind === "bien") return <PropertySheet onClose={onClose} />;
-  if (kind === "credit") return <LoanSheet onClose={onClose} />;
+  if (kind === "placement") return <AssetAddSheet onClose={onClose} onBack={back} />;
+  if (kind === "bien") return <PropertySheet onClose={onClose} onBack={back} />;
+  if (kind === "credit") return <LoanSheet onClose={onClose} onBack={back} />;
   return null;
 }

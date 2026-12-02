@@ -5,7 +5,7 @@ import { ChevronRight, Plus, Target, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { api, useWealth } from "../api.ts";
 import { useEnvelopes, useGoals, type Envelope, type EnvelopeCandidates, type Goal } from "../api-situation.ts";
-import { Card, Field, Segmented, Sheet } from "./ui.tsx";
+import { Card, Field, Segmented, Sheet, SheetActions, sheetSubmit } from "./ui.tsx";
 import { openDrill } from "./DrillDrawer.tsx";
 import { dateFr, money, moneySymbol } from "../format.ts";
 import { householdDay } from "../region.ts";
@@ -158,11 +158,13 @@ function EnvelopeSheet({ envelope, candidates, taken, onClose }: { envelope: Env
           </button>
         )}
       </div>
-      <button type="button" disabled={!ref || !(num(monthly) >= 0) || !monthly} onClick={save} className="press mt-4 w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-40">
-        {t("Enregistrer")}
-      </button>
+      <SheetActions>
+        <button type="button" disabled={!ref || !(num(monthly) >= 0) || !monthly} onClick={save} className={sheetSubmit}>
+          {t("Enregistrer")}
+        </button>
+      </SheetActions>
       {envelope && (
-        <button type="button" onClick={remove} className="mt-2 flex w-full items-center justify-center gap-1.5 py-2 text-sm text-neg">
+        <button type="button" onClick={remove} className="flex w-full items-center justify-center gap-1.5 py-2 text-sm text-neg">
           <Trash2 size={15} /> {t("Supprimer l'enveloppe")}
         </button>
       )}
@@ -374,11 +376,13 @@ function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose: () => void }
         </select>
         {!assetId && <Field label={t("Déjà mis de côté ({devise})", { devise: moneySymbol() })} value={manual} onChange={setManual} />}
       </div>
-      <button type="button" disabled={!name.trim() || !(num(target) > 0)} onClick={save} className="press mt-4 w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-40">
-        {t("Enregistrer")}
-      </button>
+      <SheetActions>
+        <button type="button" disabled={!name.trim() || !(num(target) > 0)} onClick={save} className={sheetSubmit}>
+          {t("Enregistrer")}
+        </button>
+      </SheetActions>
       {goal && (
-        <button type="button" onClick={remove} className="mt-2 flex w-full items-center justify-center gap-1.5 py-2 text-sm text-neg">
+        <button type="button" onClick={remove} className="flex w-full items-center justify-center gap-1.5 py-2 text-sm text-neg">
           <Trash2 size={15} /> {t("Supprimer l'objectif")}
         </button>
       )}

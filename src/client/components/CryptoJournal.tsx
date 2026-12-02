@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { toast } from "sonner";
 import { api } from "../api.ts";
 import { useCryptoEvents, useCryptoSourceMoves, type CryptoEvent, type CryptoFigures, type CryptoJournal, type CryptoProposal, type CryptoSourceMove } from "../api-situation.ts";
-import { Card, Sheet, Spinner } from "./ui.tsx";
+import { Card, Sheet, Spinner, SheetActions, sheetSubmit } from "./ui.tsx";
 import { DataTable, type Column } from "./DataTable.tsx";
 import { dateFr, money, moneySymbol } from "../format.ts";
 import { isDiscreet } from "../discret.ts";
@@ -534,9 +534,11 @@ function EventSheet({ event, proposal, hints, onClose }: { event: CryptoEvent | 
           ))}
         </datalist>
 
-        <button type="button" onClick={save} disabled={!ready || busy} className="press w-full rounded-xl bg-accent py-3 text-[15px] font-semibold text-white disabled:opacity-50">
-          {event ? t("Enregistrer") : t("Ajouter au journal")}
-        </button>
+        <SheetActions>
+          <button type="button" onClick={save} disabled={!ready || busy} className={sheetSubmit}>
+            {event ? t("Enregistrer") : t("Ajouter au journal")}
+          </button>
+        </SheetActions>
         {event && (
           <button type="button" onClick={remove} disabled={busy} className="press flex w-full items-center justify-center gap-1.5 py-2 text-sm text-neg disabled:opacity-50">
             <Trash2 size={15} /> {t("Supprimer ce mouvement")}

@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowRight, CalendarClock, Check, ChevronDown, FileText,
 import clsx from "clsx";
 import { toast } from "sonner";
 import { api, useAgenda, type AgendaEntry } from "../api.ts";
-import { Amount, Card, Empty, ErrorBox, Field, PageHeader, Row, Segmented, Sheet, Spinner } from "../components/ui.tsx";
+import { Amount, Card, Empty, ErrorBox, Field, PageHeader, Row, Segmented, Sheet, Spinner, SheetActions, sheetCancel, sheetSubmit } from "../components/ui.tsx";
 import { dateFr, money } from "../format.ts";
 import { DOMAIN_LABELS, RECURRENCE_LABELS } from "../../lib/documents.ts";
 import { askAssistant } from "../assistantBus.ts";
@@ -394,7 +394,7 @@ function AgendaSheet({ e, done, onClose, onToggle, onRemove, onSaved }: { e: Age
 
   if (editing && mine)
     return (
-      <Sheet open onClose={onClose} title={t("Modifier")}>
+      <Sheet open onClose={onClose} back={() => setEditing(false)} title={t("Modifier")}>
         <TaskForm
           initial={{ kind: e.kind === "jalon" ? "jalon" : "tache", title: e.title, date: e.date ?? "", recurrence: e.recurrence ?? "", domain: e.domain, notes: e.notes ?? "", priv: !!e.private }}
           submitLabel={t("Enregistrer")}
@@ -595,16 +595,16 @@ function TaskForm({ initial, submitLabel, onSubmit, onCancel }: { initial: TaskV
         {t("Visible par moi seul")}
         <input type="checkbox" checked={v.priv} onChange={(ev) => set("priv", ev.target.checked)} className="size-5 accent-[var(--color-accent)]" />
       </label>
-      <div className="flex gap-2 pt-1">
-        <button type="submit" disabled={busy} className="press flex-1 rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50">
-          {submitLabel}
-        </button>
+      <SheetActions>
         {onCancel && (
-          <button type="button" onClick={onCancel} className="press flex-1 rounded-xl bg-card py-3 font-semibold text-muted ring-1 ring-line">
+          <button type="button" onClick={onCancel} className={sheetCancel}>
             {t("Annuler")}
           </button>
         )}
-      </div>
+        <button type="submit" disabled={busy} className={sheetSubmit}>
+          {submitLabel}
+        </button>
+      </SheetActions>
     </form>
   );
 }

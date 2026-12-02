@@ -3,6 +3,31 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.94.0
+
+Les fiches : on revient en arrière, les étapes s'enchaînent, et le bouton reste à portée. Aucune migration, aucun
+réglage nouveau.
+
+- **Une flèche « Retour » dans le titre** de toute fiche ouverte depuis une autre. Dans « Ajouter à ton
+  patrimoine », la feuille d'un placement, d'un bien ou d'un crédit ramène au choix : jusqu'ici il fallait fermer
+  la feuille en cliquant à côté, puis rouvrir « Ajouter ». De même pour « Ajouter aux impôts », « Ajouter un
+  portefeuille » (la flèche remplace le lien « Autres façons d'ajouter »), la correction d'une tâche de
+  l'échéancier, d'un document du coffre ou d'une facture, et l'opération ouverte depuis une autre.
+- **Les étapes s'enchaînent** : le panneau ne se referme plus pour se rouvrir. Il reste en place et son contenu
+  glisse — vers l'avant quand on choisit, vers l'arrière quand on revient. Sur téléphone, la feuille grandit
+  depuis la hauteur qu'elle avait.
+- **Le bouton qui valide reste au bas de la fiche**, aussi long que soit le formulaire : plus besoin de défiler
+  jusqu'au bout d'un bien ou d'un engagement pour trouver « Ajouter » ou « Enregistrer », surtout sur téléphone.
+  Les champs passent dessous en s'estompant ; « Retirer… » reste à la fin de la feuille.
+- **Les mêmes boutons partout** : même hauteur d'une fiche à l'autre, et « Annuler » toujours à gauche de
+  « Enregistrer », comme dans une question de Pécule (c'était l'inverse pour une tâche et pour un document).
+- **Un filet sous le titre** dès que le contenu a défilé : on voit qu'il en reste au-dessus.
+
+Pour qui modifie le code : `Sheet` prend `back` ; `SheetActions`, `sheetSubmit` et `sheetCancel`
+(`components/ui.tsx`) ; le sens et la reconnaissance d'une étape dans `src/lib/sheet-steps.ts` (et son essai) ;
+styles `.sheet-head`, `.sheet-step`, `.sheet-actions` (`src/styles/index.css`). La règle est dans les règles du
+code (Interface) : une fiche atteinte depuis une autre reçoit `back`, jamais un lien écrit dans son contenu.
+
 ## 1.93.0
 
 Plus de types pour ce que tu possèdes, et « Déposer un document » mis en avant. Une migration (une colonne sur les

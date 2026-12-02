@@ -115,7 +115,8 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
 - **Situation** — `properties`, `commitments` (engagements récurrents), `payslips`, `tax_returns`, `property_taxes`,
   `retirement_simulations`, `career_periods`, `projections`. Les indicateurs sont recalculés, jamais stockés.
 - **Saisie à la main du patrimoine** — un placement, un bien et un crédit s'ajoutent, se corrigent et se retirent à
-  l'écran, sans IA ni document (`components/WealthAdd.tsx` : « Ajouter » demande quoi, puis ouvre la feuille).
+  l'écran, sans IA ni document (`components/WealthAdd.tsx` : « Ajouter » demande quoi, puis ouvre la feuille ; la
+  flèche de son titre ramène au choix — `back` de `Sheet`, comme pour toute fiche ouverte depuis une autre).
   La valeur d'un bien vit dans le placement qui lui est lié (`properties.asset_id`), créé avec lui ou repris d'un
   placement « immobilier » déjà saisi ; ses crédits sont ceux de `properties.loan_ids`, que tiennent
   `src/server/properties.ts` et `attachLoan` (`src/server/loans.ts`) — l'extracteur de prêt l'écrit aussi. Un

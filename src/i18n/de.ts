@@ -3517,7 +3517,6 @@ export const de: Dict = {
   "Kraken, Binance, Coinbase, Bitpanda, Bitvavo, OKX, Bybit, KuCoin, Bitget, Bitfinex, Crypto.com Exchange.": "Kraken, Binance, Coinbase, Bitpanda, Bitvavo, OKX, Bybit, KuCoin, Bitget, Bitfinex, Crypto.com Exchange.",
   "Un compte CoinStats": "Ein CoinStats-Konto",
   "Un agrégateur : tout ce que tu y as relié, y compris ce que Pécule ne lit pas lui-même.": "Ein Aggregator: alles, was du dort verbunden hast, auch das, was Pécule nicht selbst liest.",
-  "Autres façons d'ajouter": "Andere Wege zum Hinzufügen",
   "Pécule relit chaque jour ce que tu relies ici, et ne peut jamais rien dépenser ni vendre. Choisis ce qui correspond à ce que tu as.": "Pécule liest jeden Tag neu, was du hier verbindest, und kann niemals etwas ausgeben oder verkaufen. Wähle, was zu dem passt, was du hast.",
   "Rien de tout cela ? Demande à l'assistant d'ajouter une position à la main : tu en corriges ensuite la quantité ici.": "Nichts davon? Bitte den Assistenten, eine Position von Hand hinzuzufügen: Die Menge korrigierst du danach hier.",
   "CoinStats est un agrégateur : un compte chez lui réunit des portefeuilles et des exchanges, y compris ceux que Pécule ne lit pas lui-même. Pécule relit alors tout le compte une fois par jour.": "CoinStats ist ein Aggregator: Ein Konto dort bündelt Wallets und Börsen, auch solche, die Pécule nicht selbst liest. Pécule liest dann das ganze Konto einmal am Tag neu.",
@@ -4632,7 +4631,7 @@ export const de: Dict = {
   "Revenus par mois": "Erträge pro Monat",
   "Résidence, location, bien en SCI, parts de SCPI : sa valeur, ta part, ses crédits.": "Wohnsitz, Vermietung, Immobilie in einer SCI, SCPI-Anteile: ihr Wert, dein Anteil, ihre Kredite.",
   "Un bien, en direct ou en SCI": "Eine Immobilie, direkt oder über eine SCI",
-  "Mes parts de SCPI, mon groupement forestier…": "Meine SCPI-Anteile, meine Waldbeteiligung …",
   "Bien détenu en SCI": "Immobilie in einer SCI",
   "Groupement foncier (forêt, vigne)": "Grundbesitzgesellschaft (Wald, Weinberg)",
+  "Mes parts de SCPI…": "Meine SCPI-Anteile …",
 };

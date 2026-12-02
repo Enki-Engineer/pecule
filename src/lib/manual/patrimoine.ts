@@ -23,7 +23,7 @@ export const patrimoine: ManualTheme = {
         tk("Le patrimoine se range en six poches : immobilier, crypto, placements, épargne, comptes et autres. Sur ordinateur, clique sur une poche pour filtrer le tableau des actifs, et sur une date de la courbe pour voir la répartition ce jour-là et l'écart depuis."),
         tk("Les soldes des comptes viennent de la banque ; la crypto et les placements cotés suivent les cours du marché ; les autres valeurs se mettent à jour à la main. Un relevé du patrimoine est gardé chaque jour : c'est ce qui dessine la courbe."),
         tk("[[Ajouter]], en haut de l'écran, demande ce que tu ajoutes. En tête, mis en avant, [[Déposer un document]] : avec une IA branchée, c'est le plus rapide — Pécule lit un acte, un tableau d'amortissement ou un relevé et remplit l'écran à ta place, il te reste à relire. Sans IA, la carte reste là, dit qu'il en faut une et mène là où on la branche."),
-        tk("Dessous, ce qui se saisit à la main, en quelques champs, sans rien d'autre que ce que tu sais déjà : [[Un livret ou un placement]], [[Un bien immobilier]], [[Un crédit]], [[De la crypto]] ou [[Un compte tenu à la main]]."),
+        tk("Dessous, ce qui se saisit à la main, en quelques champs, sans rien d'autre que ce que tu sais déjà : [[Un livret ou un placement]], [[Un bien immobilier]], [[Un crédit]], [[De la crypto]] ou [[Un compte tenu à la main]]. Tu t'es trompé de ligne ? La flèche à gauche du titre de la feuille ramène à ce choix."),
       ],
       links: [{ to: "/patrimoine", label: ["Patrimoine"] }],
       words: tk("fortune richesse valeur nette actifs passifs évolution répartition combien je possède ajouter saisir à la main manuellement"),

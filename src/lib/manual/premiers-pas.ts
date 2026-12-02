@@ -112,6 +112,7 @@ export const premiersPas: ManualTheme = {
         {
           list: [
             tk("Une ligne cliquée ouvre sa fiche dans un tiroir à droite : clique à côté ou appuie sur Échap pour la fermer."),
+            tk("Une fiche ouverte depuis une autre — un choix, puis sa feuille ; une fiche, puis sa correction — porte une flèche à gauche de son titre : elle ramène d'où tu viens, sans rien fermer. Le bouton qui valide reste au bas de la fiche, aussi long que soit le formulaire."),
             tk("Un clic droit sur une ligne de tableau propose ses actions : ouvrir, filtrer, demander à l'assistant, copier."),
             tk("Un clic sur un graphique ouvre les opérations qui le composent."),
             tk("Un en-tête de colonne trie le tableau."),
@@ -132,7 +133,7 @@ export const premiersPas: ManualTheme = {
         {
           list: [
             tk("Tire l'écran vers le bas pour synchroniser les banques et rafraîchir."),
-            tk("Une fiche s'ouvre depuis le bas : tire-la vers le bas pour la fermer."),
+            tk("Une fiche s'ouvre depuis le bas : tire-la vers le bas pour la fermer. Quand elle en a ouvert une autre, la flèche à gauche du titre ramène à la première ; le bouton qui valide reste au bas de l'écran."),
             tk("Sur une opération, balaie vers la gauche pour la classer, ou garde le doigt appuyé pour toutes ses actions."),
             tk("La loupe, en haut à droite, cherche partout ; le « ? », à côté, ouvre la page du manuel de l'écran affiché."),
           ],

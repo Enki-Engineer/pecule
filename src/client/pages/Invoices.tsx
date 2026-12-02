@@ -17,7 +17,7 @@ import {
   type InvoiceSummary,
   type LinkedTransaction,
 } from "../api.ts";
-import { Amount, Card, Empty, ErrorBox, Field, PageHeader, Sheet, Spinner } from "../components/ui.tsx";
+import { Amount, Card, Empty, ErrorBox, Field, PageHeader, Sheet, Spinner, SheetActions, sheetCancel, sheetSubmit } from "../components/ui.tsx";
 import { OpsTabs, useListSearch, useTabParams } from "../components/OpsSection.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { dateFr, moneyIn, moneySymbol } from "../format.ts";
@@ -346,7 +346,7 @@ function InvoiceSheet({ id, onClose }: { id: number; onClose: () => void }) {
   }
 
   return (
-    <Sheet open onClose={onClose} title={t("Facture")}>
+    <Sheet open onClose={onClose} back={editing && d ? () => setEditing(false) : undefined} title={t("Facture")}>
       {detail.error && <ErrorBox error={detail.error} />}
       {!d ? (
         <Spinner />
@@ -581,14 +581,14 @@ function EditInvoice({ d, isMine, onDone }: { d: InvoiceSummary & { order_ref: s
         <input type="checkbox" checked={noMatch} onChange={(e) => setNoMatch(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
         {t("Pas d'opération attendue (payée par un tiers, carte absente de Pécule…)")}
       </label>
-      <div className="flex gap-2 pt-1">
-        <button type="button" onClick={onDone} className="press flex-1 rounded-xl bg-card py-3.5 font-semibold ring-1 ring-line">
+      <SheetActions>
+        <button type="button" onClick={onDone} className={sheetCancel}>
           {t("Annuler")}
         </button>
-        <button type="button" onClick={save} className="press flex-1 rounded-xl bg-accent py-3.5 font-semibold text-white">
+        <button type="button" onClick={save} className={sheetSubmit}>
           {t("Enregistrer")}
         </button>
-      </div>
+      </SheetActions>
     </div>
   );
 }

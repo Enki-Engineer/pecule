@@ -6,11 +6,12 @@ import { MobileHeader } from "./MobileShell.tsx";
 import { LogoImg, type LogoSize } from "./Logo.tsx";
 import { useBankLogoKey, useBrandsVersion } from "../api-brands.ts";
 import { brandOf } from "../../lib/brands.ts";
-import { Info, Plus, X } from "lucide-react";
+import { ArrowLeft, Info, Plus, X } from "lucide-react";
 import { money, moneyIn } from "../format.ts";
 import { useMedia } from "../useMedia.ts";
 import { isDiscreet } from "../discret.ts";
 import { t } from "../../lib/i18n.ts";
+import { isSwap, stepWay, type StepWay } from "../../lib/sheet-steps.ts";
 
 export function Card({ className, children, onClick }: { className?: string; children: ReactNode; onClick?: () => void }) {
   return (
@@ -156,13 +157,78 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
 const openSheets: object[] = [];
 
 /**
+ * La fiche qui vient de se fermer. Quand une autre s'ouvre dans le même geste, ce n'est pas une fermeture suivie
+ * d'une ouverture mais une étape : le panneau reste en place et son contenu glisse (`data-step`).
+ */
+let lastClosed: { at: number; back: boolean; height: number; owner: object } | null = null;
+
+/** Joue le glissement d'une étape sur le contenu de la fiche ; l'attribut s'efface avec l'animation, pour rejouer à la suivante. */
+function playStep(root: HTMLElement, way: StepWay) {
+  root.removeAttribute("data-step");
+  // Relire une mesure oblige le navigateur à voir l'attribut retiré : la même animation repart.
+  void root.offsetWidth;
+  root.setAttribute("data-step", way);
+  window.setTimeout(() => {
+    if (root.getAttribute("data-step") === way) root.removeAttribute("data-step");
+  }, 320);
+}
+
+/**
+ * Ce qu'une fiche fait quand son contenu change d'étape. Ouverte à la place d'une autre (un choix, puis sa feuille),
+ * elle ne rejoue pas son arrivée : seul le contenu glisse, vers l'avant si elle offre un retour, vers l'arrière
+ * sinon. Restée ouverte, elle glisse de même quand son retour apparaît ou disparaît (une fiche, puis sa correction).
+ */
+function useSheetSteps(open: boolean, back: boolean, root: React.RefObject<HTMLDivElement | null>, panel: React.RefObject<HTMLElement | null>) {
+  const hasBack = useRef(back);
+  const shown = useRef(false);
+  const me = useRef({});
+  useLayoutEffect(() => {
+    if (!open) return;
+    const el = root.current;
+    // Une fiche ne se remplace pas elle-même : en développement, React démonte puis remonte chaque composant une fois.
+    const swap = lastClosed != null && lastClosed.owner !== me.current && isSwap(lastClosed.at, performance.now()) ? lastClosed : null;
+    lastClosed = null;
+    if (el && swap) {
+      el.setAttribute("data-swapped", "");
+      playStep(el, stepWay(swap, { back }));
+      // Sur téléphone la feuille change de hauteur avec son contenu : plus haute, elle monte depuis la hauteur d'avant.
+      const grown = (panel.current?.offsetHeight ?? 0) - swap.height;
+      if (grown > 8 && swap.height > 0 && panel.current?.classList.contains("sheet-panel") && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+        panel.current.animate([{ transform: `translateY(${grown}px)` }, { transform: "translateY(0)" }], { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    }
+    shown.current = true;
+    return () => {
+      shown.current = false;
+      lastClosed = { at: performance.now(), back: hasBack.current, height: panel.current?.offsetHeight ?? 0, owner: me.current };
+    };
+    // L'étape ne se décide qu'à l'ouverture : ce qui change ensuite est suivi par l'effet du dessous.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  useLayoutEffect(() => {
+    if (shown.current && hasBack.current !== back && root.current) playStep(root.current, stepWay({ back: hasBack.current }, { back }));
+    hasBack.current = back;
+  }, [back, root]);
+}
+
+/** Le filet sous le titre, dès que le contenu a défilé dessous : on sait qu'il en reste au-dessus. */
+const markScrolled = (head: HTMLElement | null, top: number) => head?.toggleAttribute("data-scrolled", top > 2);
+
+/**
  * Fiche de détail : feuille qui monte du bas sur l'iPhone, tiroir à droite sur ordinateur (la page
  * reste visible ; clic à côté ou Échap pour fermer ; le panneau de l'assistant reste libre).
+ *
+ * `back` : la fiche a été atteinte depuis une autre — un choix, une fiche dont elle corrige le contenu — ; la flèche
+ * de son titre y ramène, sans rien fermer. Le bouton qui valide un formulaire se pose dans `SheetActions` : il reste
+ * à portée au bas de la fiche, aussi long que soit le formulaire.
  */
-export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title?: string; children: ReactNode }) {
+export function Sheet({ open, onClose, title, back, children }: { open: boolean; onClose: () => void; title?: string; back?: (() => void) | null; children: ReactNode }) {
   const desktop = useMedia("(min-width: 768px)");
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const root = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  useSheetSteps(open, !!back, root, panel);
   useEffect(() => {
     if (!open) return;
     // Une fiche peut s'ouvrir par-dessus une autre (opération au-dessus du tiroir de forage) :
@@ -186,30 +252,43 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   // Rendu au niveau du document : au-dessus de la barre supérieure et des transitions d'écran.
   if (desktop)
     return createPortal(
-      <div className="drawer-overlay fixed inset-y-0 left-0 right-[var(--assistant-panel,0px)] z-50 bg-ink/10" onClick={onClose}>
+      <div ref={root} className="drawer-overlay fixed inset-y-0 left-0 right-[var(--assistant-panel,0px)] z-50 bg-ink/10" onClick={onClose}>
         <aside
+          ref={panel}
           role="dialog"
           aria-label={title}
           className="drawer absolute inset-y-0 right-0 flex w-[min(560px,48vw)] flex-col bg-bg shadow-[-16px_0_40px_-8px_rgb(20_20_19/0.18)]"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="flex h-[56px] shrink-0 items-center justify-between px-5">
-            <h2 className="text-[17px] font-semibold tracking-[-0.01em]">{title}</h2>
-            <button type="button" onClick={onClose} className="grid size-8 place-items-center rounded-md text-muted hover:bg-bg hover:text-ink" aria-label={t("Fermer (Échap)")} title={t("Fermer (Échap)")}>
+          <div ref={head} className="sheet-head flex h-[56px] shrink-0 items-center gap-1.5 px-5">
+            {back && (
+              <button type="button" onClick={back} data-sheet-back className="-ml-2 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-line/50 hover:text-ink" aria-label={t("Retour")} title={t("Retour")}>
+                <ArrowLeft size={17} />
+              </button>
+            )}
+            <h2 className="sheet-title min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.01em]">{title}</h2>
+            <button type="button" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-line/50 hover:text-ink" aria-label={t("Fermer (Échap)")} title={t("Fermer (Échap)")}>
               <X size={16} />
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto p-5">{children}</div>
+          <div className="sheet-body flex-1 overflow-y-auto p-5" onScroll={(e) => markScrolled(head.current, e.currentTarget.scrollTop)}>
+            <div className="sheet-step">{children}</div>
+          </div>
         </aside>
       </div>,
       document.body,
     );
-  return createPortal(<MobileSheet title={title} onClose={onClose}>{children}</MobileSheet>, document.body);
+  return createPortal(
+    <MobileSheet title={title} onClose={onClose} back={back} root={root} panel={panel as React.RefObject<HTMLDivElement | null>}>
+      {children}
+    </MobileSheet>,
+    document.body,
+  );
 }
 
 /** Feuille du bas (iPhone) : monte à l'ouverture ; on la ferme en la faisant glisser vers le bas. */
-function MobileSheet({ title, onClose, children }: { title?: string; onClose: () => void; children: ReactNode }) {
-  const panel = useRef<HTMLDivElement>(null);
+function MobileSheet({ title, onClose, back, root, panel, children }: { title?: string; onClose: () => void; back?: (() => void) | null; root: React.RefObject<HTMLDivElement | null>; panel: React.RefObject<HTMLDivElement | null>; children: ReactNode }) {
+  const head = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; t: number; dy: number } | null>(null);
   const [dy, setDy] = useState(0);
   const [closing, setClosing] = useState(false);
@@ -235,8 +314,10 @@ function MobileSheet({ title, onClose, children }: { title?: string; onClose: ()
     if (d.dy > 120 || (d.dy > 40 && Date.now() - d.t < 220)) close();
     else setDy(0);
   };
+  const round = "press grid size-8 shrink-0 place-items-center rounded-full bg-card text-muted ring-1 ring-line";
   return (
     <div
+      ref={root}
       className={cn("sheet-overlay fixed inset-0 z-[60] flex items-end justify-center bg-black/35 transition-opacity duration-200", closing && "opacity-0")}
       onClick={close}
     >
@@ -244,27 +325,45 @@ function MobileSheet({ title, onClose, children }: { title?: string; onClose: ()
         ref={panel}
         role="dialog"
         aria-label={title}
-        className="sheet-panel safe-bottom max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-[20px] bg-bg px-4 pb-4 shadow-[0_-8px_30px_rgb(0_0_0/0.12)]"
+        className="sheet-panel sheet-body safe-bottom max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-[20px] bg-bg px-4 pb-4 shadow-[0_-8px_30px_rgb(0_0_0/0.12)]"
         style={{ transform: closing ? "translateY(100%)" : dy ? `translateY(${dy}px)` : undefined, transition: drag.current ? "none" : "transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1)" }}
         onClick={(e) => e.stopPropagation()}
         onTouchStart={onStart}
         onTouchMove={onMove}
         onTouchEnd={onEnd}
+        onScroll={(e) => markScrolled(head.current, e.currentTarget.scrollTop)}
       >
-        <div className="sticky top-0 z-10 -mx-4 bg-bg/95 px-4 pb-2 pt-2 backdrop-blur">
+        <div ref={head} className="sheet-head sticky top-0 z-10 -mx-4 bg-bg/95 px-4 pb-2 pt-2 backdrop-blur">
           <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-line" aria-hidden />
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="min-w-0 truncate text-[18px] font-bold">{title}</h2>
-            <button type="button" onClick={close} className="press grid size-8 shrink-0 place-items-center rounded-full bg-card text-muted ring-1 ring-line" aria-label={t("Fermer")}>
+          <div className="flex items-center gap-2.5">
+            {back && (
+              <button type="button" onClick={back} data-sheet-back className={round} aria-label={t("Retour")}>
+                <ArrowLeft size={17} />
+              </button>
+            )}
+            <h2 className="sheet-title min-w-0 flex-1 truncate text-[18px] font-bold">{title}</h2>
+            <button type="button" onClick={close} className={round} aria-label={t("Fermer")}>
               <X size={16} />
             </button>
           </div>
         </div>
-        {children}
+        <div className="sheet-step">{children}</div>
       </div>
     </div>
   );
 }
+
+/**
+ * Le bas d'une fiche : le bouton qui valide (et, à côté, celui qui renonce). Il reste collé au bas de la fiche tant
+ * que le formulaire dépasse — on n'a pas à le chercher sous les champs — et retrouve sa place à la fin du défilement.
+ * Se pose dans le formulaire, à la place du bouton : ce qui suit (un « Retirer… ») reste dessous.
+ */
+export function SheetActions({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("sheet-actions", className)}>{children}</div>;
+}
+/** Les boutons d'un bas de fiche, partout les mêmes : celui qui valide, et celui qui renonce — toujours à sa gauche, comme dans une question de Pécule. */
+export const sheetSubmit = "press rounded-xl bg-accent py-3.5 font-semibold text-white disabled:opacity-40";
+export const sheetCancel = "press rounded-xl bg-card py-3.5 font-semibold text-muted ring-1 ring-line";
 
 /**
  * Une action dans une feuille d'actions (menu d'une ligne, sur téléphone) : icône, libellé, précision éventuelle.

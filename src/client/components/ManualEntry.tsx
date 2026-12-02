@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, useAccounts, type Account, type Transaction } from "../api.ts";
-import { Field, Segmented, Sheet } from "./ui.tsx";
+import { Field, Segmented, Sheet, SheetActions, sheetSubmit } from "./ui.tsx";
 import { money, moneySymbol } from "../format.ts";
 import { region } from "../region.ts";
 import { CurrencySelect } from "./CurrencySelect.tsx";
@@ -88,9 +88,11 @@ function AddOperationSheet({ accounts, onClose }: { accounts: Account[]; onClose
           <input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} className="tnum w-full bg-transparent text-[17px] font-medium outline-none" />
         </label>
         <p className="px-1 text-xs text-muted">{t("L'opération est classée comme les autres (règles, libellés déjà classés) ; tu peux ensuite changer sa catégorie. Si le compte a un solde, il suit.")}</p>
-        <button type="button" onClick={save} disabled={!ready || busy} className="press w-full rounded-xl bg-accent py-3 text-[15px] font-semibold text-white disabled:opacity-50">
-          {t("Ajouter l'opération")}
-        </button>
+        <SheetActions>
+          <button type="button" onClick={save} disabled={!ready || busy} className={sheetSubmit}>
+            {t("Ajouter l'opération")}
+          </button>
+        </SheetActions>
       </div>
     </Sheet>
   );

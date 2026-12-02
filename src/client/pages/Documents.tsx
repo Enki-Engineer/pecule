@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { toast } from "sonner";
 import { api, invalidateDocuments, invalidateInvoices, uploadToInbox, useDemo, useDocument, useMe, type DocDetail, type DocSummary } from "../api.ts";
 import { useProperties } from "../api-situation.ts";
-import { Card, Empty, ErrorBox, Field, PageHeader, Sheet, Spinner, Tabs } from "../components/ui.tsx";
+import { Card, Empty, ErrorBox, Field, PageHeader, Sheet, Spinner, Tabs, SheetActions, sheetCancel, sheetSubmit } from "../components/ui.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { dateFr } from "../format.ts";
 import { DOMAIN_LABELS, KIND_LABELS, TOPIC_LABELS } from "../../lib/documents.ts";
@@ -561,7 +561,7 @@ function DocumentSheet({ id, onClose }: { id: number; onClose: () => void }) {
   }
 
   return (
-    <Sheet open onClose={onClose} title={t("Document")}>
+    <Sheet open onClose={onClose} back={editing && d ? () => setEditing(false) : undefined} title={t("Document")}>
       {detail.error && <ErrorBox error={detail.error} />}
       {!d ? (
         <Spinner />
@@ -727,14 +727,14 @@ function EditDocument({ d, isMine, onDone, onSave }: { d: DocDetail; isMine: boo
           <input type="checkbox" checked={priv} onChange={(e) => setPriv(e.target.checked)} className="size-5 accent-[var(--color-accent)]" />
         </label>
       )}
-      <div className="flex gap-2 pt-2">
-        <button type="submit" className="press flex-1 rounded-xl bg-accent py-3 font-semibold text-white">
-          {t("Enregistrer")}
-        </button>
-        <button type="button" onClick={onDone} className="press flex-1 rounded-xl bg-card py-3 font-semibold text-muted ring-1 ring-line">
+      <SheetActions>
+        <button type="button" onClick={onDone} className={sheetCancel}>
           {t("Annuler")}
         </button>
-      </div>
+        <button type="submit" className={sheetSubmit}>
+          {t("Enregistrer")}
+        </button>
+      </SheetActions>
     </form>
   );
 }

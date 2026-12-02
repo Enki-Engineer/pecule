@@ -3517,7 +3517,6 @@ export const it: Dict = {
   "Kraken, Binance, Coinbase, Bitpanda, Bitvavo, OKX, Bybit, KuCoin, Bitget, Bitfinex, Crypto.com Exchange.": "Kraken, Binance, Coinbase, Bitpanda, Bitvavo, OKX, Bybit, KuCoin, Bitget, Bitfinex, Crypto.com Exchange.",
   "Un compte CoinStats": "Un conto CoinStats",
   "Un agrégateur : tout ce que tu y as relié, y compris ce que Pécule ne lit pas lui-même.": "Un aggregatore: tutto ciò che vi hai collegato, compreso ciò che Pécule non legge da solo.",
-  "Autres façons d'ajouter": "Altri modi per aggiungere",
   "Pécule relit chaque jour ce que tu relies ici, et ne peut jamais rien dépenser ni vendre. Choisis ce qui correspond à ce que tu as.": "Pécule rilegge ogni giorno ciò che colleghi qui, e non può mai spendere né vendere nulla. Scegli ciò che corrisponde a quello che hai.",
   "Rien de tout cela ? Demande à l'assistant d'ajouter une position à la main : tu en corriges ensuite la quantité ici.": "Niente di tutto questo? Chiedi all'assistente di aggiungere una posizione a mano: poi ne correggi la quantità qui.",
   "CoinStats est un agrégateur : un compte chez lui réunit des portefeuilles et des exchanges, y compris ceux que Pécule ne lit pas lui-même. Pécule relit alors tout le compte une fois par jour.": "CoinStats è un aggregatore: un conto lì riunisce portafogli ed exchange, compresi quelli che Pécule non legge da solo. Pécule rilegge allora tutto il conto una volta al giorno.",
@@ -4632,7 +4631,7 @@ export const it: Dict = {
   "Revenus par mois": "Redditi al mese",
   "Résidence, location, bien en SCI, parts de SCPI : sa valeur, ta part, ses crédits.": "Residenza, locazione, immobile in SCI, quote di SCPI: il suo valore, la tua quota, i suoi prestiti.",
   "Un bien, en direct ou en SCI": "Un immobile, in proprio o in SCI",
-  "Mes parts de SCPI, mon groupement forestier…": "Le mie quote di SCPI, il mio gruppo forestale…",
   "Bien détenu en SCI": "Immobile detenuto in SCI",
   "Groupement foncier (forêt, vigne)": "Gruppo fondiario (bosco, vigna)",
+  "Mes parts de SCPI…": "Le mie quote di SCPI…",
 };

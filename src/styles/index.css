@@ -609,6 +609,92 @@ input:is([type="date"], [type="month"], [type="time"]) {
   animation: overlay-in 150ms ease-out;
 }
 
+/*
+ * Les fiches (`Sheet`, src/client/components/ui.tsx). Une fiche qui en remplace une autre — un choix, puis sa
+ * feuille — ne rejoue pas son arrivée (`data-swapped`) : le panneau reste, le contenu glisse (`data-step`), vers
+ * l'avant quand on s'enfonce, vers l'arrière quand la flèche du titre ramène d'où l'on vient.
+ */
+@keyframes step-forward {
+  from {
+    transform: translateX(26px);
+    opacity: 0;
+  }
+}
+@keyframes step-back {
+  from {
+    transform: translateX(-26px);
+    opacity: 0;
+  }
+}
+[data-swapped].drawer-overlay,
+[data-swapped] > .drawer,
+[data-swapped].sheet-overlay,
+[data-swapped] > .sheet-panel {
+  animation: none;
+}
+/* Revenu au choix par la flèche, on l'a déjà vu : sa carte mise en avant ne rejoue pas son reflet. */
+[data-swapped] .doc-feature::after {
+  animation: none;
+}
+[data-step="avant"] :is(.sheet-step, .sheet-title) {
+  animation: step-forward 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+[data-step="arriere"] :is(.sheet-step, .sheet-title) {
+  animation: step-back 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* Le titre d'une fiche : un filet dessous dès que le contenu a défilé, pour dire qu'il en reste au-dessus. */
+.sheet-head {
+  box-shadow: 0 1px 0 0 transparent;
+  transition: box-shadow 160ms ease;
+}
+.sheet-head[data-scrolled] {
+  box-shadow: 0 1px 0 0 var(--color-line);
+}
+/* Les marges du contenu d'une fiche, dites une fois : le bas de fiche s'aligne dessus. */
+.drawer > .sheet-body {
+  --sheet-pad: 1.25rem;
+  --sheet-pad-bottom: 1.25rem;
+}
+.sheet-panel.sheet-body {
+  --sheet-pad: 1rem;
+  --sheet-pad-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+}
+/*
+ * Le bas d'une fiche (`SheetActions`) : le bouton qui valide reste collé au bas tant que le formulaire dépasse, à la
+ * place exacte qu'il a en fin de défilement — une position collée se mesure depuis l'intérieur des marges de la fiche,
+ * elle s'arrête donc au-dessus de celle du bas. Le fond qui porte le bouton s'estompe vers le haut (les champs passent
+ * dessous) et se prolonge sous lui jusqu'au bord, zone sûre du téléphone comprise ; ce qui suit le bouton (un
+ * « Retirer… ») commence sous ce prolongement.
+ */
+.sheet-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+/* Hors d'une fiche (un formulaire posé dans une page), ce n'est qu'une rangée de boutons : rien ne se colle. */
+.sheet-body .sheet-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 0.25rem calc(-1 * var(--sheet-pad, 0px)) 0;
+  padding: 0.75rem var(--sheet-pad, 0px) 0;
+  background: linear-gradient(to top, var(--color-bg) calc(100% - 0.75rem), color-mix(in srgb, var(--color-bg) 0%, transparent));
+}
+.sheet-body .sheet-actions::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--sheet-pad-bottom, 0px);
+  background: var(--color-bg);
+}
+.sheet-body .sheet-actions:not(:last-child) {
+  margin-bottom: var(--sheet-pad-bottom, 0px);
+}
+.sheet-actions > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 /* Panneau de détail d'une sélection (barre d'un graphique, ligne d'un tableau) : quand son contenu
    change, un contour d'accent s'efface autour de lui et le contenu se pose (.sel-swap, sur une carte).
    .sel-in : le contenu se pose, sans contour (ligne de détail, liste filtrée). */
@@ -666,7 +752,8 @@ input:is([type="date"], [type="month"], [type="time"]) {
   ::view-transition-old(main-content),
   ::view-transition-new(main-content),
   .drawer,
-  .drawer-overlay {
+  .drawer-overlay,
+  [data-step] :is(.sheet-step, .sheet-title) {
     animation: none;
   }
 }

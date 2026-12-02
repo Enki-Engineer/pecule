@@ -3517,7 +3517,6 @@ export const es: Dict = {
   "Kraken, Binance, Coinbase, Bitpanda, Bitvavo, OKX, Bybit, KuCoin, Bitget, Bitfinex, Crypto.com Exchange.": "Kraken, Binance, Coinbase, Bitpanda, Bitvavo, OKX, Bybit, KuCoin, Bitget, Bitfinex, Crypto.com Exchange.",
   "Un compte CoinStats": "Una cuenta de CoinStats",
   "Un agrégateur : tout ce que tu y as relié, y compris ce que Pécule ne lit pas lui-même.": "Un agregador: todo lo que has vinculado allí, incluido lo que Pécule no lee por sí mismo.",
-  "Autres façons d'ajouter": "Otras formas de añadir",
   "Pécule relit chaque jour ce que tu relies ici, et ne peut jamais rien dépenser ni vendre. Choisis ce qui correspond à ce que tu as.": "Pécule vuelve a leer cada día lo que vinculas aquí, y nunca puede gastar ni vender nada. Elige lo que corresponde a lo que tienes.",
   "Rien de tout cela ? Demande à l'assistant d'ajouter une position à la main : tu en corriges ensuite la quantité ici.": "¿Nada de esto? Pide al asistente que añada una posición a mano: luego corriges su cantidad aquí.",
   "CoinStats est un agrégateur : un compte chez lui réunit des portefeuilles et des exchanges, y compris ceux que Pécule ne lit pas lui-même. Pécule relit alors tout le compte une fois par jour.": "CoinStats es un agregador: una cuenta allí reúne carteras y exchanges, incluidos los que Pécule no lee por sí mismo. Pécule vuelve entonces a leer toda la cuenta una vez al día.",
@@ -4632,7 +4631,7 @@ export const es: Dict = {
   "Revenus par mois": "Ingresos al mes",
   "Résidence, location, bien en SCI, parts de SCPI : sa valeur, ta part, ses crédits.": "Residencia, alquiler, inmueble en SCI, participaciones de SCPI: su valor, tu parte, sus préstamos.",
   "Un bien, en direct ou en SCI": "Un inmueble, directo o en SCI",
-  "Mes parts de SCPI, mon groupement forestier…": "Mis participaciones de SCPI, mi agrupación forestal…",
   "Bien détenu en SCI": "Inmueble en SCI",
   "Groupement foncier (forêt, vigne)": "Agrupación de fincas (bosque, viña)",
+  "Mes parts de SCPI…": "Mis participaciones de SCPI…",
 };

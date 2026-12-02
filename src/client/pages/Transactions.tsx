@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronsDownUp, Eye, Search, Tags, X, Sparkles, Paperclip, ShieldCheck, PanelRight, CheckSquare, Store, Tag, CalendarDays, Shapes, Copy, MessageSquare } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, ChevronsDownUp, Eye, Search, Tags, X, Sparkles, Paperclip, ShieldCheck, PanelRight, CheckSquare, Store, Tag, CalendarDays, Shapes, Copy, MessageSquare } from "lucide-react";
 import { ContextMenu, useContextMenu } from "../components/ContextMenu.tsx";
 import { TxLogo } from "../components/Logo.tsx";
 import { undoToast } from "../undo.ts";
@@ -400,11 +400,6 @@ function TransactionSheet({ t: root, categories, onClose, panel = false }: { t: 
   const content = (
     <>
       <div ref={start} />
-      {back && (
-        <button type="button" onClick={back} className="press -ml-1 mb-2 flex items-center gap-0.5 rounded-lg py-1 pr-2 text-sm font-medium text-accent">
-          <ChevronLeft size={17} /> {tr("Retour")}
-        </button>
-      )}
       <Card className="mb-3 p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 text-[15px] font-semibold">{txHeading(t, true)}</div>
@@ -565,16 +560,21 @@ function TransactionSheet({ t: root, categories, onClose, panel = false }: { t: 
   );
   return panel ? (
     <div className="px-1">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-lg font-semibold">{tr("Opération")}</h2>
-        <button type="button" onClick={onClose} aria-label={tr("Fermer")} className="press grid size-8 place-items-center rounded-lg text-muted hover:bg-line/50">
+      <div className="mb-3 flex items-center gap-1.5">
+        {back && (
+          <button type="button" onClick={back} data-sheet-back aria-label={tr("Retour")} title={tr("Retour")} className="press -ml-1.5 grid size-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-line/50">
+            <ArrowLeft size={17} />
+          </button>
+        )}
+        <h2 className="min-w-0 flex-1 text-lg font-semibold">{tr("Opération")}</h2>
+        <button type="button" onClick={onClose} aria-label={tr("Fermer")} className="press grid size-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-line/50">
           <X size={18} />
         </button>
       </div>
       {content}
     </div>
   ) : (
-    <Sheet open={!!t} onClose={onClose} title={tr("Opération")}>
+    <Sheet open={!!t} onClose={onClose} back={back} title={tr("Opération")}>
       {content}
     </Sheet>
   );

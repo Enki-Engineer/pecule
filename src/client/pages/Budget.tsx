@@ -4,7 +4,7 @@ import { Check, Plus, Repeat, Scale, Trash2 } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
 import { api } from "../api.ts";
-import { Card, Empty, ErrorBox, Field, PageHeader, Segmented, Sheet, Spinner } from "../components/ui.tsx";
+import { Card, Empty, ErrorBox, Field, PageHeader, Segmented, Sheet, Spinner, SheetActions, sheetSubmit } from "../components/ui.tsx";
 import { SectionTitle, Stat, StatGrid } from "../components/blocks.tsx";
 import { EmptyAction, EmptyState } from "../components/EmptyState.tsx";
 import { dateFr, money, moneySymbol } from "../format.ts";
@@ -411,9 +411,11 @@ function CommitmentSheet({ c, onClose }: { c: Commitment | null; onClose: () => 
           <span className="block text-xs text-muted">{t("Notes")}</span>
           <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} className="w-full resize-none bg-transparent text-[15px] outline-none" />
         </label>
-        <button type="submit" className="press w-full rounded-xl bg-accent py-3 font-semibold text-white">
-          {t("Enregistrer")}
-        </button>
+        <SheetActions>
+          <button type="submit" className={sheetSubmit}>
+            {t("Enregistrer")}
+          </button>
+        </SheetActions>
         {c && COMPARABLE.has(c.type) && COUNTED.has(c.status) && (
           <button
             type="button"

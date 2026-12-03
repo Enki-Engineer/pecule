@@ -20,20 +20,23 @@ import { t } from "../../lib/i18n.ts";
 export function StyleChoice() {
   const [style, setStyle] = useStyle();
   return (
-    <div role="radiogroup" aria-label={t("Style")} className="grid max-w-xl grid-cols-2 gap-2.5 min-[460px]:grid-cols-3">
-      {STYLES.map((s) => (
-        <button key={s.id} type="button" role="radio" aria-checked={style === s.id} onClick={() => setStyle(s.id)} className={cn("press rounded-2xl bg-card p-2 text-left ring-1", style === s.id ? "ring-2 ring-accent" : "ring-line")}>
-          <span className="style-thumb" data-thumb={s.id} data-nav={s.nav} aria-hidden>
-            <span className="st-menu" />
-            <span className="st-card">
-              <span className="st-line" />
+    // Trois vignettes de front quand la place de la commande le permet, pas quand la fenêtre est large.
+    <div className="@container">
+      <div role="radiogroup" aria-label={t("Style")} className="grid max-w-xl grid-cols-2 gap-2.5 @[24rem]:grid-cols-3">
+        {STYLES.map((s) => (
+          <button key={s.id} type="button" role="radio" aria-checked={style === s.id} onClick={() => setStyle(s.id)} className={cn("press rounded-2xl bg-card p-2 text-left ring-1", style === s.id ? "ring-2 ring-accent" : "ring-line")}>
+            <span className="style-thumb" data-thumb={s.id} data-nav={s.nav} aria-hidden>
+              <span className="st-menu" />
+              <span className="st-card">
+                <span className="st-line" />
+              </span>
+              <span className="st-card" />
             </span>
-            <span className="st-card" />
-          </span>
-          <span className="mt-2 block px-1 text-[14.5px] font-semibold leading-tight">{s.label}</span>
-          <span className="block px-1 pb-0.5 text-[12.5px] leading-snug text-muted">{s.hint}</span>
-        </button>
-      ))}
+            <span className="mt-2 block px-1 text-[14.5px] font-semibold leading-tight">{s.label}</span>
+            <span className="block px-1 pb-0.5 text-[12.5px] leading-snug text-muted">{s.hint}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

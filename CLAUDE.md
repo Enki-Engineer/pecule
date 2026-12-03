@@ -233,6 +233,16 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   l'onglet, net en petit, qui porte son arrondi, son filet et son ombre (`.app-mark`) — ne lui donner que sa taille.
 - Un chiffre mis en avant porte `.figure` ; un montant étiqueté porte `.chip` et son ton (`.chip-pos`, `.chip-neg`,
   `.chip-solid` pour l'épargne, `.chip-dashed` pour ce qui est attendu). Pas de titre en capitales.
+- Un choix entre quelques options côte à côte passe par `Segmented` (`components/ui.tsx`). Aucune option ne sort de
+  son bandeau : quand la place manque — une autre langue, la densité compacte, qui resserre la commande sans réduire
+  son texte, une fenêtre étroite —, il se serre sur sa ligne, passe ses libellés sur deux lignes, puis empile ses
+  options, palier par palier (`nextFit`, `src/lib/segmented.ts`), et reprend ses aises quand la place revient. Rien
+  à régler là où on le pose : ni largeur calculée pour le français, ni `whitespace-nowrap` autour ; il se règle sur
+  ce qui le contient — deux bandeaux côte à côte se posent donc dans une rangée qui passe à la ligne
+  (`flex min-w-0 flex-wrap`), sans quoi c'est la rangée qui sort de sa carte. Ce qui dépend de la place d'une
+  commande se décide par une requête de conteneur (`@container`, `@xl:`), pas par la largeur de la fenêtre (`md:`) :
+  à côté du menu des réglages, une ligne n'a parfois que la largeur d'un téléphone — `SettingRow wide` pose sa
+  commande à droite quand la ligne en a la place, dessous sinon.
 - Infobulle : un `title` (ou `data-tip`) suffit, la bulle de l'appli le remplace partout (`components/Tooltip.tsx`) ;
   un raccourci écrit entre parenthèses à la fin (« Rechercher (⌘K) ») est rendu comme une touche. Pour expliquer un
   chiffre : une pastille `<span data-tip={…} tabIndex={0}>` (elle s'ouvre aussi au toucher).

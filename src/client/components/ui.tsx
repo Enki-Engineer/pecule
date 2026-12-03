@@ -12,6 +12,7 @@ import { useMedia } from "../useMedia.ts";
 import { isDiscreet } from "../discret.ts";
 import { t } from "../../lib/i18n.ts";
 import { isSwap, stepWay, type StepWay } from "../../lib/sheet-steps.ts";
+import { FITS, nextFit, type Fit } from "../../lib/segmented.ts";
 
 export function Card({ className, children, onClick }: { className?: string; children: ReactNode; onClick?: () => void }) {
   return (
@@ -90,47 +91,111 @@ export function TxAmount({ tx, className, colored = true }: { tx: { amount: numb
   );
 }
 
+/** Ce que chaque palier d'un bandeau de choix donne à une option (`FITS`, src/lib/segmented.ts). */
+const FIT_OPTION = [
+  "flex-1 whitespace-nowrap px-3 md:px-4",
+  "flex-auto whitespace-nowrap px-1.5",
+  // Un libellé resté sur une ligne garde à son option la hauteur qu'elle a à l'aise.
+  "flex min-h-[calc(1.5em+0.75rem)] flex-1 items-center justify-center px-1.5 leading-[1.2] text-balance md:min-h-[calc(1.5em+0.5rem)]",
+  "px-3 leading-[1.25] text-balance",
+] as const;
+
 /**
  * Choix entre quelques options. Une option peut être indisponible (`disabled`) : elle reste lisible, grisée, et son
  * `title` dit pourquoi au survol (elle garde le focus du clavier : `aria-disabled`, pas l'attribut `disabled`).
+ *
+ * Aucune option ne sort du bandeau. Tant qu'elles y tiennent à leur aise, rien ne change ; quand la place manque
+ * (six tailles dans une ligne de réglage, des libellés plus longs dans une autre langue, la densité compacte qui
+ * resserre la commande sans réduire son texte), elles se serrent sur leur ligne, puis leurs libellés passent sur deux
+ * lignes dans des options de même largeur, puis elles s'empilent, l'une sous l'autre — et elles reprennent leurs
+ * aises dès que la place revient. Le bandeau ne dépasse pas non plus ce qui le contient.
  */
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string; disabled?: boolean; title?: string }[]; onChange: (v: T) => void }) {
   const i = Math.max(0, options.findIndex((o) => o.value === value));
   const track = useRef<HTMLDivElement>(null);
-  const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
+  const [pill, setPill] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  // La place qu'ont les options : à leur aise, serrées sur leur ligne, libellés sur deux lignes, ou empilées. Décidé
+  // à la mesure, palier par palier (`nextFit`), avant le premier affichage.
+  const [fit, setFit] = useState<Fit>(0);
+  const labels = options.map((o) => o.label).join("\n");
+  // Ce qui valait à la dernière mesure : les libellés, la largeur du bandeau et celle de ce qui le contient.
+  const seen = useRef({ labels, width: -1, room: -1 });
   // La pastille prend la place réelle de l'option choisie : les options n'ont la même largeur que si le
   // bandeau est étiré (iPhone) ; sur ordinateur, « Par poche » est plus large que « Net ».
   useLayoutEffect(() => {
     const el = track.current;
     if (!el) return;
     const buttons = [...el.querySelectorAll<HTMLButtonElement>(":scope > button")];
+    // Une option sort-elle du bandeau ? Jugé sur les options seules, pas sur ce que le bandeau pourrait faire
+    // défiler (`scrollWidth`) : la pastille, encore à sa place d'avant quand il rétrécit, dépasse un instant — elle
+    // ferait serrer des options qui tiennent (la dernière choisie, une fenêtre qu'on réduit). Et sans toucher à la
+    // pastille : la masquer le temps de la mesure lui ferait perdre son glissement.
+    const spills = () => {
+      const edge = el.getBoundingClientRect().right + 0.5;
+      return buttons.some((b) => b.getBoundingClientRect().right > edge);
+    };
+    // D'autres libellés (une autre langue) : la place a changé, un bandeau serré reprend d'abord ses aises.
+    const relabeled = seen.current.labels !== labels;
+    seen.current.labels = labels;
+    const first = nextFit(fit, spills(), relabeled);
+    if (first !== fit) {
+      setFit(first);
+      return;
+    }
+    const room = () => el.parentElement?.clientWidth ?? 0;
+    seen.current.width = el.clientWidth;
+    seen.current.room = room();
     const measure = () => {
       const b = buttons[i];
       if (!b) return;
       // Rectangles plutôt qu'offsetLeft/offsetWidth, arrondis à l'entier : la pastille tombe au sous-pixel près.
       const box = el.getBoundingClientRect();
       const r = b.getBoundingClientRect();
-      const left = Math.round((r.left - box.left) * 100) / 100;
+      const left = Math.round((r.left - box.left + el.scrollLeft) * 100) / 100;
+      const top = Math.round((r.top - box.top + el.scrollTop) * 100) / 100;
       const width = Math.round(r.width * 100) / 100;
-      setPill((p) => (p && p.left === left && p.width === width ? p : { left, width }));
+      const height = Math.round(r.height * 100) / 100;
+      setPill((p) => (p && p.left === left && p.top === top && p.width === width && p.height === height ? p : { left, top, width, height }));
     };
     measure();
-    // Largeur du bandeau ou d'un libellé qui change (fenêtre, police chargée, libellés) : on remesure.
-    const ro = new ResizeObserver(measure);
+    // Largeur du bandeau, de ce qui le contient ou d'un libellé qui change (fenêtre, panneau voisin, police chargée) :
+    // ce qui ne tient plus se serre d'un palier ; ce qui était serré reprend la mesure à l'aise dès que la place a bougé.
+    const ro = new ResizeObserver(() => {
+      const next = nextFit(fit, spills(), el.clientWidth !== seen.current.width || room() !== seen.current.room);
+      if (next !== fit) setFit(next);
+      else measure();
+    });
     ro.observe(el);
+    if (el.parentElement) ro.observe(el.parentElement);
     for (const b of buttons) ro.observe(b);
+    // La police de l'appli arrive après le premier affichage : des libellés mesurés trop larges se remesurent.
+    const retry = () => setFit(nextFit(fit, spills(), true));
+    document.fonts?.addEventListener("loadingdone", retry);
     return () => {
       ro.disconnect();
+      document.fonts?.removeEventListener("loadingdone", retry);
     };
-  }, [i, options.length]);
+  }, [i, labels, fit]);
+  // Sur deux lignes ou empilé, le bandeau n'est plus une pilule : un arrondi de carte, pour lui et pour sa pastille.
+  const round = fit >= 2 ? "rounded-[0.875rem]" : "rounded-full";
+  // Empilées, les options se suivent de haut en bas : la pastille se pose aussi en hauteur.
+  const piled = fit === 3;
   return (
-    <div ref={track} className="relative flex rounded-full bg-line/70 p-0.5">
+    <div
+      ref={track}
+      data-segmented={FITS[fit]}
+      className={clsx("relative flex max-w-full bg-line/70 p-0.5", piled && "flex-col", fit >= 2 ? "rounded-2xl overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : "rounded-full")}
+    >
       {/* Pastille qui glisse sous l'option choisie. Posée une fois mesurée (avant le premier affichage) : elle n'arrive donc pas en glissant. */}
       {pill && (
         <span
           aria-hidden
-          className="absolute inset-y-0.5 left-0 rounded-full bg-card shadow-[0_1px_3px_rgb(20_20_19/0.14)] transition-[transform,width] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
-          style={{ width: pill.width, transform: `translateX(${pill.left}px)` }}
+          className={clsx(
+            "absolute left-0 bg-card shadow-[0_1px_3px_rgb(20_20_19/0.14)] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]",
+            piled ? "top-0 transition-[transform,width,height]" : "inset-y-0.5 transition-[transform,width]",
+            round,
+          )}
+          style={piled ? { width: pill.width, height: pill.height, transform: `translate(${pill.left}px, ${pill.top}px)` } : { width: pill.width, transform: `translateX(${pill.left}px)` }}
         />
       )}
       {options.map((o) => (
@@ -142,7 +207,9 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
           aria-disabled={o.disabled || undefined}
           title={o.title}
           className={clsx(
-            "relative z-10 flex-1 whitespace-nowrap rounded-full px-3 py-1.5 text-[14px] font-semibold transition-colors md:px-4 md:py-1 md:text-[13px] md:font-medium",
+            "relative z-10 py-1.5 text-[14px] font-semibold transition-colors md:py-1 md:text-[13px] md:font-medium",
+            round,
+            FIT_OPTION[fit],
             value === o.value ? "text-ink" : o.disabled ? "cursor-not-allowed text-muted/45" : "text-muted",
           )}
         >

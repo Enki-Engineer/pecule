@@ -113,7 +113,8 @@ export function WealthDesktop({ w, onEdit, onAdd }: { w: Wealth; onEdit: (a: Ass
                   <h2 className="font-semibold">{t("Évolution")}</h2>
                   <p className="text-[12px] text-muted">{t("Clique sur une date pour voir sa répartition.")}</p>
                 </div>
-                <div className="flex items-center gap-2">
+                {/* Deux bandeaux côte à côte : quand la carte n'a pas leur largeur, ils passent l'un sous l'autre. */}
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <Segmented<Mode>
                     value={mode}
                     onChange={setMode}

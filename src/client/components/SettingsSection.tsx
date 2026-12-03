@@ -45,8 +45,8 @@ export function Section({ id, title, scope, children }: { id: string; title: str
 /**
  * Une ligne de réglage, dans une carte : son nom, une phrase qui dit ce qu'il fait, et sa commande à droite.
  * `stacked` : la commande passe dessous (une rangée de choix trop large pour tenir à droite). `wide` : une commande
- * large (trois choix côte à côte) — à droite sur ordinateur, dessous sur téléphone. `toggle` : toute la ligne est
- * l'étiquette de son interrupteur.
+ * large (trois choix côte à côte) — à droite quand la ligne en a la place, dessous sinon (téléphone, fenêtre
+ * étroite). `toggle` : toute la ligne est l'étiquette de son interrupteur.
  */
 export function SettingRow({ label, hint, children, stacked = false, wide = false, toggle = false, id }: { label: ReactNode; hint?: ReactNode; children?: ReactNode; stacked?: boolean; wide?: boolean; toggle?: boolean; id?: string }) {
   const text = (
@@ -62,11 +62,15 @@ export function SettingRow({ label, hint, children, stacked = false, wide = fals
         <div className="mt-2.5">{children}</div>
       </div>
     );
+  // La commande large se pose à droite quand la ligne elle-même en a la place, pas quand la fenêtre est large :
+  // dans une fenêtre d'ordinateur étroite, à côté du menu des réglages, la ligne n'a que la largeur d'un téléphone.
   if (wide)
     return (
-      <div id={id} className="flex scroll-mt-20 flex-col gap-2.5 px-4 py-3 md:flex-row md:items-center md:justify-between md:gap-4">
-        {text}
-        <div className="md:w-[21rem] md:shrink-0">{children}</div>
+      <div id={id} className="@container scroll-mt-20 px-4 py-3">
+        <div className="flex flex-col gap-2.5 @xl:flex-row @xl:items-center @xl:justify-between @xl:gap-4">
+          {text}
+          <div className="@xl:w-[21rem] @xl:shrink-0">{children}</div>
+        </div>
       </div>
     );
   const Tag = toggle ? "label" : "div";

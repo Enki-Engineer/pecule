@@ -3,6 +3,28 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.97.1
+
+Un choix entre plusieurs options ne sort plus de son bandeau. Aucune migration, aucun réglage nouveau.
+
+- **Réglages → Langue et apparence.** Avec la densité « Compacte », « Aucun » (thèmes de l'année) et les dernières
+  tailles de l'affichage (« 110 % », « 125 % ») s'écrivaient hors de leur bandeau ; en densité aérée, « 125 % » en
+  sortait déjà. Les six tailles tiennent maintenant sur leur ligne, et les trois choix des thèmes aussi.
+- **Partout où Pécule propose un choix de ce genre** (clair ou sombre, par poche ou net, tâche ou date à retenir…) :
+  quand les options n'ont pas la place de tenir à leur aise — un libellé plus long en anglais, en allemand, en
+  italien ou en espagnol, un petit téléphone, une fenêtre étroite —, elles se serrent, puis leurs libellés passent
+  sur deux lignes ; si cela ne suffit toujours pas, elles se rangent l'une sous l'autre. Là où tout tenait déjà,
+  rien ne change.
+- **Dans une fenêtre d'ordinateur étroite** (ou agrandie par la taille de l'affichage), les réglages de l'apparence
+  passent leur commande sous leur libellé au lieu de la laisser déborder de la fenêtre, et les vignettes des styles
+  se rangent par deux. Dans « Patrimoine », les deux choix de la carte « Évolution » passent l'un sous l'autre
+  quand la carte n'a pas leur largeur (en allemand, ils poussaient la page hors de la fenêtre).
+
+Pour qui modifie le code : `Segmented` (`src/client/components/ui.tsx`) mesure si ses options tiennent et change de
+palier (`nextFit`, `src/lib/segmented.ts` : à l'aise, serré sur une ligne, libellés sur deux lignes, options
+empilées ; `data-segmented` dit lequel) ; `SettingRow wide` et le choix du style se règlent sur la place de leur
+conteneur (`@container`), plus sur la largeur de la fenêtre.
+
 ## 1.97.0
 
 Dans la fiche d'un relevé de carte : une catégorie choisie met ses achats en avant, et l'on revient d'un achat au

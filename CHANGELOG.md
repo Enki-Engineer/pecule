@@ -3,6 +3,26 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.97.2
+
+Deux correctifs : une opération ouverte depuis la recherche ne se rouvre plus toute seule, et l'appli pour Mac écrit
+ce qu'elle garde d'une pièce. Aucune migration, aucun réglage nouveau.
+
+- **Une opération ouverte depuis la recherche ne se rouvre plus d'elle-même.** Ouverte par la recherche (⌘K) ou
+  par un lien du tableau de bord, puis classée — ou sa catégorie retirée —, sa fiche se fermait, et se rouvrait dès
+  que la liste se rechargeait. La demande d'ouverture vaut maintenant pour la navigation qui la porte : une fois
+  servie, elle ne se rejoue plus ; choisir de nouveau la même opération la rouvre.
+- **L'appli pour Mac écrit ce qu'elle garde d'une pièce.** La taille de l'affichage, le lieu choisi et le reste de
+  ce que la fenêtre retient (`fenetre.json`) étaient écrits en vidant le fichier puis en le remplissant : une coupure
+  à cet instant le laissait vide. Le contenu est désormais écrit à côté, puis mis à sa place — l'ancien ou le
+  nouveau, jamais un fichier vidé.
+
+Pour qui modifie le code : `openRequest` (`src/lib/ops-tabs.ts`, et son essai) dit l'opération qu'un lien demande
+d'ouvrir tant que sa navigation n'est pas servie. `ecrire_prive` (`bureau/src-tauri/src/lieu.rs`) écrit dans un
+fichier voisin puis renomme, avec son essai. Les essais de l'appli de bureau qui relisent `fenetre.json` attendent
+le contenu attendu (`keptWhen`, `bureau/essais/lib/coque.mjs`) : une publication avait échoué sur une lecture faite
+pendant l'écriture (« Unexpected end of JSON input », `enligne.mjs`).
+
 ## 1.97.1
 
 Un choix entre plusieurs options ne sort plus de son bandeau. Aucune migration, aucun réglage nouveau.

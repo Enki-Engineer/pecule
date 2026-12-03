@@ -496,7 +496,8 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   (`shellAction`, `src/client/desktop.ts` : `pecule-action://zoom?niveau=75`, `pecule-action://icone?id=noel`,
   `pecule-action://maj` pour le bouton « Mettre à jour » des réglages, `pecule-action://notifications?geste=…`),
   que la coque n'ouvre pas et n'écoute que venue d'une page de Pécule. La taille de l'affichage est gardée dans le
-  dossier des données (`fenetre.json`), reposée à chaque ouverture, et écrite sur la page (`data-pecule-zoom`) pour
+  dossier des données (`fenetre.json`, écrit d'une pièce — dans un fichier voisin, puis mis à sa place — par
+  `ecrire_prive`, `lieu.rs` : qui le relit n'y voit jamais un fichier vidé), reposée à chaque ouverture, et écrite sur la page (`data-pecule-zoom`) pour
   que les réglages la montrent ; le logo choisi est lu sur le serveur local et posé dans le Dock, avec la marge et
   l'arrondi d'une icône de Mac, le temps que l'appli est ouverte (`bureau/src-tauri/src/apparence.rs`). Le serveur
   dit à l'écran que la fenêtre est là (`shell`, dans `/auth/me`).

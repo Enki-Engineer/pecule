@@ -25,3 +25,14 @@ export type TabMemory = { search: string; y: number };
  * (mêmes filtres dans l'adresse), le haut de la liste sinon (un lien qui filtre autrement montre une autre liste).
  */
 export const scrollOnReturn = (left: TabMemory | undefined, search: string): number => (left && left.search === search ? left.y : 0);
+
+/**
+ * L'opération qu'un lien demande d'ouvrir (`openTx`, dans l'état porté par la navigation — recherche, tableau de
+ * bord), tant que cette navigation-là n'a pas été servie. La demande vaut pour la navigation qui la porte : une fois
+ * servie (`served` : l'état de la navigation servie), elle ne se rejoue pas quand la liste se recharge ; une
+ * navigation nouvelle, même vers la même opération, la pose de nouveau.
+ */
+export function openRequest(state: unknown, served: unknown): string | undefined {
+  const id = state && typeof state === "object" ? (state as { openTx?: unknown }).openTx : undefined;
+  return typeof id === "string" && id && state !== served ? id : undefined;
+}

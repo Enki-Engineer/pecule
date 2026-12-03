@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { opsTab, screenKey, scrollOnReturn } from "./ops-tabs.ts";
+import { openRequest, opsTab, screenKey, scrollOnReturn } from "./ops-tabs.ts";
 
 describe("opsTab", () => {
   it("reconnaît les deux écrans de la section, avec ou sans filtres", () => {
@@ -35,5 +35,28 @@ describe("scrollOnReturn", () => {
   it("repart du haut quand les filtres ont changé ou que l'écran n'a jamais été vu", () => {
     expect(scrollOnReturn({ search: "", y: 840 }, "?a_classer=1")).toBe(0);
     expect(scrollOnReturn(undefined, "")).toBe(0);
+  });
+});
+
+describe("openRequest", () => {
+  it("rend l'opération que le lien demande d'ouvrir, tant que sa navigation n'est pas servie", () => {
+    const state = { openTx: "op-1" };
+    expect(openRequest(state, null)).toBe("op-1");
+    // Servie : la liste peut se recharger, la fiche fermée ne se rouvre pas.
+    expect(openRequest(state, state)).toBeUndefined();
+  });
+
+  it("pose de nouveau la demande pour une navigation nouvelle, même vers la même opération", () => {
+    const first = { openTx: "op-1" };
+    const again = { openTx: "op-1" };
+    expect(openRequest(again, first)).toBe("op-1");
+  });
+
+  it("ne demande rien sans opération dans l'état de la navigation", () => {
+    expect(openRequest(null, null)).toBeUndefined();
+    expect(openRequest(undefined, null)).toBeUndefined();
+    expect(openRequest({ autre: 1 }, null)).toBeUndefined();
+    expect(openRequest({ openTx: "" }, null)).toBeUndefined();
+    expect(openRequest({ openTx: 12 }, null)).toBeUndefined();
   });
 });

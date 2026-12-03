@@ -127,16 +127,32 @@ pub fn dossier_prive(dossier: &Path) {
     }
 }
 
-/// Écrit un fichier de la fenêtre dans le dossier des données, fermé aux autres comptes lui aussi.
+/// Écrit un fichier de la fenêtre dans le dossier des données, fermé aux autres comptes lui aussi — et d'une pièce :
+/// le contenu est écrit dans un fichier voisin, puis mis à sa place. Qui relit le fichier voit l'ancien contenu ou
+/// le nouveau, jamais un fichier vidé, et une coupure en cours d'écriture laisse l'ancien intact.
 pub fn ecrire_prive(dossier: &Path, nom: &str, contenu: &str) {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    /// Un voisin par écriture : deux écritures du même fichier ne se marchent pas dessus.
+    static RANG: AtomicU64 = AtomicU64::new(0);
     dossier_prive(dossier);
     let fichier = dossier.join(nom);
-    if std::fs::write(&fichier, contenu).is_ok() {
+    let voisin = dossier.join(format!(".{nom}.{}-{}.tmp", std::process::id(), RANG.fetch_add(1, Ordering::Relaxed)));
+    let ecrire = || -> std::io::Result<()> {
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&fichier, std::fs::Permissions::from_mode(0o600));
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
         }
+        let mut sortie = options.open(&voisin)?;
+        sortie.write_all(contenu.as_bytes())?;
+        sortie.sync_all()?;
+        std::fs::rename(&voisin, &fichier)
+    };
+    if ecrire().is_err() {
+        let _ = std::fs::remove_file(&voisin);
     }
 }
 
@@ -243,6 +259,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn ecrit_un_fichier_d_une_piece_ferme_aux_autres() {
+        let dossier = dossier_d_essai("ecrire");
+        ecrire_prive(&dossier, "fenetre.json", "{\"zoom\":1}\n");
+        assert_eq!(std::fs::read_to_string(dossier.join("fenetre.json")).unwrap(), "{\"zoom\":1}\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(dossier.join("fenetre.json")).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        // Qui relit le fichier pendant qu'il est réécrit ne le trouve jamais vide ni coupé : l'ancien ou le nouveau.
+        let lu = dossier.join("fenetre.json");
+        let lecteur = std::thread::spawn(move || {
+            let mut vus = 0;
+            for _ in 0..4000 {
+                let texte = std::fs::read_to_string(&lu).unwrap();
+                assert!(texte.starts_with("{\"zoom\":") && texte.ends_with("}\n"), "fichier lu en cours d'écriture : {texte:?}");
+                vus += 1;
+            }
+            vus
+        });
+        for tour in 0..400 {
+            ecrire_prive(&dossier, "fenetre.json", &format!("{{\"zoom\":{},\"appareil\":\"{}\"}}\n", tour, "0123456789abcdef".repeat(64)));
+        }
+        assert_eq!(lecteur.join().unwrap(), 4000);
+        // Rien ne reste à côté du fichier.
+        let reste: Vec<String> = std::fs::read_dir(&dossier).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(reste, ["fenetre.json"]);
+        let _ = std::fs::remove_dir_all(&dossier);
     }
 
     #[test]

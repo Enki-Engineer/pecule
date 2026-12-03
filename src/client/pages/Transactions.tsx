@@ -34,6 +34,7 @@ import { Equivalence } from "../components/Equivalence.tsx";
 import { txTitle } from "../../lib/labels.ts";
 import { balanceOf, defaultSince, groupByMonth, isInternal, olderYear, posteSlot, sumMonths, type DayGroup, type MonthTotals } from "../../lib/tx-groups.ts";
 import { groupByPoste } from "../../lib/category-groups.ts";
+import { openRequest } from "../../lib/ops-tabs.ts";
 import { MissingCategory } from "../components/CategorySettings.tsx";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { t as tr, td, tk, tn } from "../../lib/i18n.ts";
@@ -89,8 +90,12 @@ export function Transactions() {
   const filtered = !!(account || category || poste || month || nature || uncategorized || debounced);
 
   const rows = useMemo(() => list.data?.pages.flatMap((p) => p.transactions) ?? [], [list.data]);
-  // Opération choisie dans la recherche ⌘K : on l'ouvre dès qu'elle apparaît dans la liste.
-  const openTx = (useTabState() as { openTx?: string } | null)?.openTx;
+  // Opération choisie dans la recherche ⌘K : on l'ouvre dès qu'elle apparaît dans la liste. La demande vaut pour la
+  // navigation qui la porte : une fois servie, elle ne se rejoue pas quand la liste se recharge (la fiche fermée par
+  // un classement se rouvrait d'elle-même) ; choisir de nouveau la même opération la pose de nouveau.
+  const linkState = useTabState();
+  const [served, setServed] = useState<unknown>(null);
+  const openTx = openRequest(linkState, served);
   const sought = useRef<string | null>(null);
   // Sur ordinateur, la liste rangée par mois l'amène elle-même à l'écran (année affichée, mois déplié) : `reveal`.
   const [reveal, setReveal] = useState<string | null>(null);
@@ -101,6 +106,8 @@ export function Transactions() {
       if (t) setSelected(t);
       if (t) setReveal(t.id);
       sought.current = null;
+      setServed(linkState);
+      // Et pour un rechargement de la page : l'adresse ne porte plus la demande.
       window.history.replaceState({ ...window.history.state, usr: null }, "");
       // La ligne est amenée au milieu de l'écran : on voit où l'on est dans la liste.
       if (t) requestAnimationFrame(() => document.querySelector(`[data-tx="${CSS.escape(t.id)}"]`)?.scrollIntoView({ block: "center" }));
@@ -119,7 +126,7 @@ export function Transactions() {
       (r) => done(r.transactions[0] ?? null),
       () => done(null),
     );
-  }, [openTx, rows, desktop, list.isLoading, list.isPlaceholderData, list.hasNextPage, list.isFetchingNextPage, list.fetchNextPage]);
+  }, [openTx, linkState, rows, desktop, list.isLoading, list.isPlaceholderData, list.hasNextPage, list.isFetchingNextPage, list.fetchNextPage]);
   const byMonth = useMemo(() => groupByMonth(rows), [rows]);
 
   const setFilters = (patch: Record<string, string | null>) => {

@@ -19,7 +19,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { forgetApp, recette, sleep, SPY, SPY_READ, until } from "./lib/coque.mjs";
+import { forgetApp, keptWhen, recette, sleep, SPY, SPY_READ, until } from "./lib/coque.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { desktopDatabaseUrls } from "../../src/lib/desktop.ts";
 import { base64Url, returnLink, shownCode, shownCodeInput } from "../../src/lib/window-login.ts";
@@ -147,7 +147,8 @@ async function press(label, done, what, ms = 60_000) {
   throw new Error(`délai dépassé : ${what}`);
 }
 const pathIs = (test) => async () => test((await r.mainPath()) ?? "");
-const kept = () => JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8"));
+/** Ce que la fenêtre garde sur cet ordinateur, une fois qu'il dit ce qu'on attend (la coque l'écrit juste après le geste). */
+const kept = (test) => keptWhen(data, test);
 const choose = (address) => r.js(`(location.assign("pecule-action://choisir?lieu=en-ligne&adresse=" + encodeURIComponent(${JSON.stringify(address)})), 1)`);
 /** La question du lieu, une fois posée par la coque et affichée par son écran de démarrage. */
 const question = async () => {
@@ -202,11 +203,12 @@ try {
   await choose(`http://127.0.0.1:${other.address().port}`);
   const notOne = await until(async () => (await question()).erreur, 40_000, "un site qui n'est pas un Pécule n'est pas refusé");
   check(notOne.includes("ce n'est pas un Pécule"), "une adresse qui répond sans être un Pécule est refusée, et la question revient", notOne);
-  check(!existsSync(path.join(data, "fenetre.json")) || kept().lieu === undefined, "rien n'est gardé d'un serveur refusé");
+  check(!existsSync(path.join(data, "fenetre.json")) || (await kept()).lieu === undefined, "rien n'est gardé d'un serveur refusé");
   await choose(remote);
   await until(async () => (await r.journal("reconnu")).length > 0, 40_000, "le serveur n'est pas reconnu pour un Pécule");
   check((await r.state()).origine.replace(/\/$/, "") === remote && (await windowTitle()) === `Pécule — 127.0.0.1:${PORT}`, "la fenêtre s'ouvre sur le serveur donné, et son titre dit où sont les données", await windowTitle());
-  check(kept().lieu === "en-ligne" && kept().serveur === `${remote}/`, "le choix est gardé", JSON.stringify(kept()));
+  const chosen = await kept((k) => k.lieu === "en-ligne" && k.serveur === `${remote}/`);
+  check(chosen.lieu === "en-ligne" && chosen.serveur === `${remote}/`, "le choix est gardé", JSON.stringify(chosen));
   check(!existsSync(path.join(data, "bureau.json")) && !existsSync(path.join(data, "base")) && !existsSync(path.join(data, "reglages")), "rien n'est lancé ni créé sur cet ordinateur : ni base, ni serveur, ni réglages");
   await r.waitText("Bienvenue dans Pécule");
   const seen = await r.jsAsync(`return { acces: await (await fetch("/api/auth/access")).json(), agent: navigator.userAgent }`);
@@ -243,7 +245,8 @@ try {
   await go("/reglages/apparence", "Taille de l'affichage");
   await press("75 %", async () => (await r.state()).zoom === 0.75, "la fenêtre ne passe pas à 75 %");
   check(true, "la taille de l'affichage se règle");
-  check(kept().zoom === 0.75 && kept().lieu === "en-ligne", "la taille est gardée sur cet ordinateur, à côté du choix");
+  const sized = await kept((k) => k.zoom === 0.75 && k.lieu === "en-ligne");
+  check(sized.zoom === 0.75 && sized.lieu === "en-ligne", "la taille est gardée sur cet ordinateur, à côté du choix", JSON.stringify(sized));
   const text = await r.text();
   check(text.includes("Icône dans le Dock"), "l'icône du Dock se choisit");
   await go("/reglages/notifications", "Activer sur cet ordinateur");
@@ -357,7 +360,8 @@ try {
   await r.ask({ menu: "changer" });
   const online = await question();
   await r.waitText("Y rester");
-  check(online.courant === "en-ligne" && kept().lieu === "en-ligne" && kept().zoom === 0.75 && (await r.journal("dialogue")).length === asking, "« Changer de Pécule… » ouvre l'écran du lieu sans rien quitter : le serveur reste retenu", JSON.stringify({ courant: online.courant, garde: kept().lieu }));
+  const still = await kept((k) => k.lieu === "en-ligne" && k.zoom === 0.75);
+  check(online.courant === "en-ligne" && still.lieu === "en-ligne" && still.zoom === 0.75 && (await r.journal("dialogue")).length === asking, "« Changer de Pécule… » ouvre l'écran du lieu sans rien quitter : le serveur reste retenu", JSON.stringify({ courant: online.courant, garde: still.lieu }));
   const linked = await drawn();
   check(linked.ligne === "actuel" && linked.ici === "repos" && linked.serveur === `127.0.0.1:${PORT}` && linked.legende.includes(`l'appli est la fenêtre de 127.0.0.1:${PORT}`), "en ligne, le schéma montre l'appli reliée à ce serveur, nommé", JSON.stringify(linked));
   await r.js(`(document.getElementById("carte-ici").dispatchEvent(new Event("mouseenter")), 1)`);
@@ -380,7 +384,7 @@ try {
   check(true, "« Créer mon Pécule ici » se touche");
   await until(async () => (await r.state()).origine, 180_000, "le Pécule de cet ordinateur ne démarre pas");
   await r.waitText("Bienvenue dans Pécule");
-  check((await windowTitle()) === "Pécule — sur cet ordinateur" && kept().lieu === "local" && existsSync(path.join(data, "reglages", "pecule.env")), "un Pécule se crée sur cet ordinateur, dans le dossier où la fenêtre gardait son choix", await windowTitle());
+  check((await windowTitle()) === "Pécule — sur cet ordinateur" && (await kept((k) => k.lieu === "local")).lieu === "local" && existsSync(path.join(data, "reglages", "pecule.env")), "un Pécule se crée sur cet ordinateur, dans le dossier où la fenêtre gardait son choix", await windowTitle());
   const local = await r.jsAsync(`return (await fetch("/api/auth/access")).json()`);
   check(local.desktop === true, "… et c'est bien l'appli de bureau qui répond", JSON.stringify(local));
   const noKey = await r.jsAsync(`return (await fetch("/api/auth/window/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: "${"a".repeat(43)}", verifier: "${"b".repeat(43)}" }) })).status`);
@@ -394,7 +398,7 @@ try {
   await choose(remote);
   await until(async () => (await r.journal("reconnu")).length > known, 60_000, "le retour sur le serveur n'aboutit pas");
   // Le Pécule de cet ordinateur s'est mis en pause : arrêté proprement, ses données toujours là.
-  check(!existsSync(path.join(data, "bureau.json")) && existsSync(path.join(data, "reglages", "pecule.env")) && existsSync(path.join(data, "base")) && kept().lieu === "en-ligne", "en passant en ligne, le Pécule de cet ordinateur s'arrête et garde tout");
+  check(!existsSync(path.join(data, "bureau.json")) && existsSync(path.join(data, "reglages", "pecule.env")) && existsSync(path.join(data, "base")) && (await kept((k) => k.lieu === "en-ligne")).lieu === "en-ligne", "en passant en ligne, le Pécule de cet ordinateur s'arrête et garde tout");
   const back = await until(() => r.jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 40_000, "la page ne répond pas");
   check(back.user?.name === "Alex" && back.desktop !== true, "de retour en ligne, la session du serveur est toujours là", JSON.stringify(back).slice(0, 120));
   await quit();

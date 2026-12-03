@@ -1,7 +1,8 @@
 // Parler à la coque de l'appli de bureau lancée en recette (« --recette <socket> ») : une demande par ligne JSON.
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import net from "node:net";
+import path from "node:path";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -25,6 +26,26 @@ export function forgetApp(app) {
  */
 export const SPY = `(() => { if (window.__espion) return 1; window.__espion = true; const note = (refus) => { try { const tout = JSON.parse(sessionStorage.getItem("pecule.espion") || '{"faits":0,"refus":[]}'); if (refus) tout.refus.push(refus); else tout.faits++; sessionStorage.setItem("pecule.espion", JSON.stringify(tout)); } catch {} }; for (const nom of ["pushState", "replaceState"]) { const origine = history[nom].bind(history); history[nom] = (...a) => { try { const rendu = origine(...a); note(null); return rendu; } catch (e) { note([nom, String(e).slice(0, 160), Math.round(performance.now())]); throw e; } }; } return 1; })()`;
 export const SPY_READ = `(() => { const lu = JSON.parse(sessionStorage.getItem("pecule.espion") || "null"); sessionStorage.removeItem("pecule.espion"); return lu; })()`;
+
+/**
+ * Ce que la fenêtre garde sur l'ordinateur (`fenetre.json`, dans son dossier des données), une fois qu'il dit ce
+ * qu'on attend. La coque l'écrit juste après le geste qu'on vient de lui faire faire : l'essai ne le lit pas avant
+ * elle. Rend le dernier contenu lu si l'attente n'aboutit pas (le contrôle qui suit le dira), un objet vide tant que
+ * le fichier n'existe pas ou ne se lit pas.
+ */
+export async function keptWhen(data, test = () => true, ms = 5_000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    let last = {};
+    try {
+      last = JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8"));
+    } catch {
+      /* pas encore écrit */
+    }
+    if (test(last) || Date.now() > end) return last;
+    await sleep(100);
+  }
+}
 
 export async function until(test, ms, what) {
   const deadline = Date.now() + ms;

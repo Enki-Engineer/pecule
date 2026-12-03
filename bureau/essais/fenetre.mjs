@@ -17,7 +17,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { forgetApp, SPY, SPY_READ } from "./lib/coque.mjs";
+import { forgetApp, keptWhen, SPY, SPY_READ } from "./lib/coque.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -42,6 +42,8 @@ if (!bundled && !mysql) {
 // Chemin résolu : le dossier temporaire du Mac passe par un lien, que l\'appli et sa mise à jour n\'aiment pas.
 const work = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pecule-recette-")));
 const data = path.join(work, "donnees");
+/** Ce que la fenêtre garde sur cet ordinateur, une fois qu'il dit ce qu'on attend (la coque l'écrit juste après le geste). */
+const held = (test) => keptWhen(data, test);
 const socket = path.join(work, "recette.sock");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shots = value("captures") ? path.resolve(value("captures")) : null;
@@ -241,7 +243,7 @@ try {
     await until(async () => (await state()).origine, 180_000, "Pécule n'est pas prêt");
     origin = (await state()).origine.replace(/\/$/, "");
     await waitText("Bienvenue dans Pécule");
-    check(JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8")).lieu === "local" && (await windowOf("main")).titre === "Pécule — sur cet ordinateur", "le choix est gardé, et le titre de la fenêtre dit où sont les données", (await windowOf("main")).titre);
+    check((await held((k) => k.lieu === "local")).lieu === "local" && (await windowOf("main")).titre === "Pécule — sur cet ordinateur", "le choix est gardé, et le titre de la fenêtre dit où sont les données", (await windowOf("main")).titre);
     check(true, `la fenêtre s'ouvre sur le premier démarrage en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     check(/^http:\/\/127\.0\.0\.1:\d+$/.test(origin), "Pécule est servi sur la machine seule", origin);
     check((await text()).includes("Code d'installation reçu avec le lien"), "le code d'installation est venu avec le lien : seul le prénom est demandé");
@@ -423,14 +425,14 @@ try {
     await until(async () => (await state()).zoom === 0.75, 10_000, "la fenêtre ne passe pas à 75 %");
     const after = await until(async () => { const w = await widths(); return w.dedans > before.dedans * 1.2 ? w : null; }, 10_000, "la page ne s'élargit pas");
     check(Math.abs(after.dedans / before.dedans - 1 / 0.75) < 0.03, "à 75 %, la page voit une fenêtre plus large d'un tiers", JSON.stringify({ before, after }));
-    check(JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8")).zoom === 0.75, "la taille choisie est gardée dans le dossier des données");
+    check((await held((k) => k.zoom === 0.75)).zoom === 0.75, "la taille choisie est gardée dans le dossier des données");
     const chosen = () => js(`[...document.querySelectorAll("button")].filter((b) => / %$/.test(b.innerText.trim()) && b.getAttribute("aria-pressed") === "true").map((b) => b.innerText.trim()).join()`);
     await until(async () => (await chosen()) === "75 %", 10_000, "le réglage ne montre pas la taille en cours");
     check(true, "le réglage montre la taille en cours");
     await capture("taille-75");
     await ask({ menu: "zoom-plus" });
     await until(async () => (await state()).zoom === 0.8, 10_000, "le menu Présentation n'agrandit plus");
-    check(JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8")).zoom === 0.8, "une taille prise par le menu est gardée elle aussi");
+    check((await held((k) => k.zoom === 0.8)).zoom === 0.8, "une taille prise par le menu est gardée elle aussi");
     await until(async () => (await chosen()) === "80 %", 10_000, "le réglage ne suit pas le menu");
     check(true, "le réglage suit le menu Présentation");
     await js(`(location.assign("pecule-action://zoom?niveau=75"), 1)`);
@@ -561,7 +563,7 @@ try {
     await waitText("Activer sur cet ordinateur");
     const told = await js("({ etat: document.documentElement.dataset.peculeNotifications, appareil: document.documentElement.dataset.peculeAppareil })");
     check(told.etat === "a-demander" && /^[0-9a-f]{32}$/.test(told.appareil ?? ""), "la fenêtre dit à la page où en sont les notifications, et sous quel identifiant elle s'inscrit", JSON.stringify(told));
-    check(JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8")).appareil === told.appareil, "cet identifiant est gardé dans le dossier des données");
+    check((await held((k) => k.appareil === told.appareil)).appareil === told.appareil, "cet identifiant est gardé dans le dossier des données");
     const shown = await text();
     check(shown.includes("tant que Pécule est ouvert") && !shown.includes("pas encore de notifications"), "l'écran dit quand les notifications arrivent", shown.replace(/\n+/g, " | ").slice(-400));
     await capture("notifications");
@@ -581,7 +583,7 @@ try {
     await ask({ relever: true });
     await sleep(1500);
     check((await journal("notification")).length === before + 1, "une notification n'est montrée qu'une fois");
-    check(JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8")).notifications_vues === 1, "l'appli retient la dernière notification relevée");
+    check((await held((k) => k.notifications_vues === 1)).notifications_vues === 1, "l'appli retient la dernière notification relevée");
     // Le clic sur une notification : la fenêtre revient, sur l'écran dont elle parle — et nulle part ailleurs.
     await ask({ fermer: true });
     await ask({ "notification-ouverte": "/echeancier" });
@@ -683,7 +685,7 @@ try {
     await press("Changer de Pécule…", async () => (await place_())?.courant === "ici" && (await text()).includes("Y rester"), "l'écran du lieu ne s'ouvre pas");
     const where = await text();
     check(where.includes("Où veux-tu ouvrir Pécule ?") && where.includes("En ce moment") && where.includes("Effacer ce Pécule…") && (await journal("dialogue")).length === asking, "« Changer de Pécule… » ouvre l'écran du lieu, qui dit lequel est ouvert en ce moment — sans fenêtre de question", where.replace(/\n+/g, " | ").slice(0, 300));
-    check(alive(lockOf().mysql) && JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8")).lieu === "local", "rien ne s'arrête ni ne s'oublie tant qu'un autre Pécule n'est pas choisi");
+    check(alive(lockOf().mysql) && (await held((k) => k.lieu === "local")).lieu === "local", "rien ne s'arrête ni ne s'oublie tant qu'un autre Pécule n'est pas choisi");
     const now = await drawn();
     check(now.ici === "actuel" && now.ligne === "repos" && now.legende.includes("l'appli ouvre le Pécule de cet ordinateur"), "le schéma montre où l'appli est reliée en ce moment", JSON.stringify(now));
     // On désigne l'autre lieu : le schéma montre ce que ce serait, et dit ce que devient le Pécule d'ici.
@@ -715,7 +717,7 @@ try {
     const erased = thrown.length === 1 ? path.join(bin, thrown[0]) : "";
     check(JSON.stringify(left) === JSON.stringify(["fenetre.json", "journaux"]) && JSON.stringify(readdirSync(path.join(data, "journaux"))) === JSON.stringify(["coque.log"]), "le dossier des données ne garde que ce qui est à la fenêtre", JSON.stringify(left));
     check(/^Pécule effacé le \d{4}-\d{2}-\d{2} \d{2}h\d{2}$/.test(thrown[0] ?? "") && existsSync(path.join(erased, "reglages", "pecule.env")) && existsSync(path.join(erased, "base")) && existsSync(path.join(erased, "journaux", "serveur.log")), "le Pécule de l'ordinateur part entier, dans un dossier à son nom", JSON.stringify(thrown));
-    const kept = JSON.parse(readFileSync(path.join(data, "fenetre.json"), "utf8"));
+    const kept = await held((k) => k.zoom === 0.75 && !("lieu" in k));
     check(kept.zoom === 0.75 && /^[0-9a-f]{32}$/.test(kept.appareil ?? "") && !("lieu" in kept), "la fenêtre garde sa taille d'affichage et son identifiant, pas le lieu", JSON.stringify(kept));
     const after = await text();
     check(after.includes("Créer mon Pécule ici") && !after.includes("Effacer ce Pécule…"), "l'écran dit ce qui s'est passé, et propose de créer un Pécule ici", after.replace(/\n+/g, " | ").slice(0, 300));

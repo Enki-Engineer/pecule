@@ -176,7 +176,10 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   ne reçoit aucune API de la coque, tout ce qui peut se décider hors d'elle vit dans le superviseur
   (`scripts/bureau.mjs`, règles pures dans `src/lib/desktop.ts`), et chaque comportement de la coque a son essai
   rejouable (`bureau/essais/`) — lancée pour un essai (`--recette`), elle ne sort rien d'elle-même et n'installe
-  aucune mise à jour : ce qu'elle trouve est noté (seul `maj.mjs` le lui demande, par `PECULE_RECETTE_MAJ`). La même appli s'ouvre aussi sur un Pécule en ligne (`bureau/src-tauri/src/lieu.rs`) :
+  aucune mise à jour : ce qu'elle trouve est noté (seul `maj.mjs` le lui demande, par `PECULE_RECETTE_MAJ`). Ce que
+  la coque garde sur l'ordinateur s'écrit d'une pièce (`ecrire_prive`, `lieu.rs` : un fichier voisin, puis mis à sa
+  place), et un essai qui le relit attend ce qu'il doit y trouver (`keptWhen`, `bureau/essais/lib/coque.mjs`), jamais
+  une lecture faite une fois aussitôt le geste. La même appli s'ouvre aussi sur un Pécule en ligne (`bureau/src-tauri/src/lieu.rs`) :
   elle n'en est alors que la fenêtre — ni base ni serveur lancés, ni copie ni synchronisation, et le titre de la
   fenêtre dit toujours où sont les données. Un serveur ne sait qu'il est dans cette fenêtre que parce qu'elle
   s'annonce (`isShellAgent`) : cela ne donne aucun droit. On y entre par sa clé d'accès en passant par le

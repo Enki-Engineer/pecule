@@ -599,11 +599,11 @@ function AssetsTable({ w, filter, onFilter, onEdit }: { w: Wealth; filter: Wealt
               {tn("{n} ligne", "{n} lignes", rows.length)}
               {filter ? ` · ${CATEGORY[filter].label}` : ""}
             </td>
-            <td className="hidden 2xl:table-cell" />
-            <td className="hidden lg:table-cell" />
-            <td className="hidden 2xl:table-cell" />
-            <td className="hidden xl:table-cell" />
-            <td className="hidden lg:table-cell" />
+            <td className="col-2xl" />
+            <td className="col-lg" />
+            <td className="col-2xl" />
+            <td className="col-xl" />
+            <td className="col-lg" />
             <td />
             <td className="tnum px-3 text-right font-semibold">{money(total, true)}</td>
             <td className="tnum px-3 text-right text-[12px] text-muted">{w.gross > 0 ? pct((total / w.gross) * 100, 0) : ""}</td>
@@ -700,10 +700,10 @@ function LoansTable({ w }: { w: Wealth }) {
             <td className="h-10 px-3 text-muted" colSpan={2}>
               {tn("{n} crédit", "{n} crédits", w.loans.length)}
             </td>
-            <td className="hidden lg:table-cell" />
-            <td className="hidden xl:table-cell" />
+            <td className="col-lg" />
+            <td className="col-xl" />
             <td />
-            <td className="hidden lg:table-cell" />
+            <td className="col-lg" />
             <td className="tnum px-3 text-right font-semibold">{money(w.debts, true)}</td>
           </>
         }

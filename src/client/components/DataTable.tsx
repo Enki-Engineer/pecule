@@ -2,11 +2,22 @@ import { Fragment, useMemo, useState, type ReactNode, type KeyboardEvent } from 
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { cn } from "../cn.ts";
 import { locale, t } from "../../lib/i18n.ts";
+import { COLUMN_RANKS } from "../../lib/table-fit.ts";
+import { useTableFit } from "../useTableFit.ts";
 
 /*
  * Tableau de données (ordinateur) : colonnes triables, en-tête collant sous la barre supérieure,
  * survol de ligne, ligne sélectionnée, navigation ↑ ↓ et Entrée, pied de tableau (totaux), bandeaux de groupe
- * (une année et ses chiffres). Les colonnes peuvent se masquer sous une largeur d'écran.
+ * (une année et ses chiffres).
+ *
+ * Il n'est jamais coupé par sa carte. Ses colonnes secondaires (`hideBelow`) se masquent sous une largeur de
+ * fenêtre, comme avant ; et quand il ne tient pas pour autant dans la place qu'il a — le menu de l'appli, le panneau
+ * de l'assistant, une colonne de l'écran la réduisent —, il se mesure et descend d'un palier (`nextTableFit`,
+ * src/lib/table-fit.ts) : sans ses colonnes « 2xl », puis « xl », puis « lg », enfin en fiches — une par ligne, la
+ * première colonne en titre, chaque valeur sous son libellé, toutes les colonnes revenues. Il remonte quand la
+ * place revient. Là où il tenait, rien ne change. Les paliers sont des règles de la feuille de style (`.data-table`,
+ * `data-fit`, src/styles/index.css) : une cellule de pied posée sous une colonne masquable porte la même classe
+ * qu'elle (`col-lg`, `col-xl`, `col-2xl`) et se masque avec elle.
  */
 
 export type Column<T> = {
@@ -18,13 +29,16 @@ export type Column<T> = {
   align?: "left" | "right" | "center";
   width?: string;
   className?: string;
-  /** Masquée sous cette largeur. */
+  /**
+   * Colonne secondaire : masquée sous cette largeur de fenêtre, et la première à céder quand le tableau ne tient pas
+   * dans sa carte (« 2xl » d'abord, « lg » en dernier). Sans rang, la colonne est essentielle : elle reste.
+   */
   hideBelow?: "lg" | "xl" | "2xl";
 };
 
 type Sort = { key: string; dir: "asc" | "desc" } | null;
 
-const HIDE = { lg: "hidden lg:table-cell", xl: "hidden xl:table-cell", "2xl": "hidden 2xl:table-cell" } as const;
+const HIDE = { lg: "col-lg", xl: "col-xl", "2xl": "col-2xl" } as const;
 
 export function DataTable<T>({
   rows,
@@ -77,6 +91,11 @@ export function DataTable<T>({
     setSort((s) => (s?.key !== c.key ? { key: c.key, dir: "desc" } : s.dir === "desc" ? { key: c.key, dir: "asc" } : null));
   };
 
+  // La place du tableau : palier par palier, à la mesure, avant la première image. D'autres colonnes, un autre
+  // nombre de lignes : la mesure reprend.
+  const ranks = COLUMN_RANKS.filter((r) => columns.some((c) => c.hideBelow === r));
+  const { fit, stacked, rule, table } = useTableFit(ranks, `${rows.length}|${columns.map((c) => `${c.key}:${c.hideBelow ?? ""}`).join(",")}`);
+
   const onKey = (e: KeyboardEvent<HTMLTableElement>) => {
     if (!onRowClick || !sorted.length || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
     e.preventDefault();
@@ -87,8 +106,9 @@ export function DataTable<T>({
   };
 
   return (
-    <div className="card overflow-clip">
-      <table className="w-full border-collapse text-[13px]" tabIndex={onRowClick ? 0 : undefined} onKeyDown={onKey}>
+    <div className="card data-table min-w-0 overflow-clip" data-fit={fit || undefined}>
+      <div ref={rule} aria-hidden className="h-0" />
+      <table ref={table} className="w-full border-collapse text-[13px]" tabIndex={onRowClick ? 0 : undefined} onKeyDown={onKey}>
         <thead className="sticky top-[var(--shell-top)] z-10 bg-card">
           <tr className="border-b border-line">
             {columns.map((c) => (
@@ -125,7 +145,7 @@ export function DataTable<T>({
             return (
               <Fragment key={key}>
                 {band != null && (
-                  <tr className="border-b border-line bg-bg/60">
+                  <tr data-band className="border-b border-line bg-bg/60">
                     <td colSpan={columns.length} className="px-3 py-1.5">
                       {group!.band(band)}
                     </td>
@@ -133,6 +153,7 @@ export function DataTable<T>({
                 )}
               <tr
                 data-row={key}
+                data-selected={selected || undefined}
                 onClick={() => onRowClick?.(r)}
                 onContextMenu={onContextMenu ? (e) => onContextMenu(r, e) : undefined}
                 className={cn(
@@ -143,20 +164,27 @@ export function DataTable<T>({
                   rowClassName?.(r),
                 )}
               >
-                {columns.map((c) => (
-                  <td
-                    key={c.key}
-                    className={cn("h-10 px-3", c.align === "right" ? "tnum text-right" : c.align === "center" ? "text-center" : "", c.hideBelow && HIDE[c.hideBelow], c.className)}
-                  >
-                    {c.cell(r)}
-                  </td>
-                ))}
+                {columns.map((c) => {
+                  const value = c.cell(r);
+                  return (
+                    <td
+                      key={c.key}
+                      // Une case sans rien (pas de remarque, pas de document) : en fiches, elle ne prend pas de ligne.
+                      data-empty={value == null || value === "" || value === false || undefined}
+                      className={cn("h-10 px-3", c.align === "right" ? "tnum text-right" : c.align === "center" ? "text-center" : "", c.hideBelow && HIDE[c.hideBelow], c.className)}
+                    >
+                      {/* En fiches, chaque valeur porte son libellé ; la première colonne est le titre de la fiche. */}
+                      {stacked && c !== columns[0] && <span className="dt-label">{c.header}</span>}
+                      {value}
+                    </td>
+                  );
+                })}
               </tr>
               </Fragment>
             );
           })}
           {!sorted.length && (
-            <tr>
+            <tr data-band>
               <td colSpan={columns.length} className="px-3 py-10 text-center text-muted">
                 {empty}
               </td>

@@ -229,6 +229,17 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   change quand l'écran se range autrement (la page, une carte) : la coquille mesure la place de la page sur une
   règle sans hauteur, `useFit` suit le libellé de la tuile, pas son chiffre — sans quoi le navigateur signale
   « ResizeObserver loop », et l'appli l'envoie au suivi technique.
+- **Un tableau n'est jamais coupé par sa carte.** `DataTable` (`components/DataTable.tsx`) se mesure : quand il ne
+  tient pas dans la place qu'il a, il masque ses colonnes secondaires — celles qui portent `hideBelow`, « 2xl »
+  d'abord, « lg » en dernier —, puis, si ses colonnes essentielles ne tiennent pas non plus, passe en fiches : une
+  par ligne, la première colonne en titre, chaque valeur sous son libellé, toutes les colonnes revenues ; il remonte
+  quand la place revient (`useTableFit`, règle pure `src/lib/table-fit.ts`). Rien à régler là où on le pose : une
+  colonne sans `hideBelow` est essentielle, le rang des autres dit dans quel ordre elles cèdent. Une cellule de pied
+  posée sous une colonne masquable porte sa classe (`col-lg`, `col-xl`, `col-2xl`), jamais `hidden lg:table-cell` :
+  elle se masque avec elle. `Table` (`components/blocks.tsx`) suit la même mesure et prend sa forme en cartes. Une
+  carte qui coupe sans défiler (`overflow-clip`, `overflow-hidden`) ne porte rien qui puisse être plus large
+  qu'elle : ce qui peut l'être se mesure, ou défile (`overflow-x-auto`) — un contrôle qui cherche ce qui déborde
+  regarde aussi ce qu'une carte coupe.
 - Une requête dont la clé change avec un réglage de l'écran porte `placeholderData: keepPreviousData` ; l'écran ne
   montre le squelette qu'au premier chargement.
 - Rien ne bouge sous le curseur dans la barre du haut : ce qui s'y montre par moments vit dans sa zone souple, au

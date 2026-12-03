@@ -497,7 +497,7 @@ export function Income() {
               ...(household ? [{ key: "member", header: t("Membre"), width: "120px", sort: (b: Payslip) => name.get(b.user_id) ?? "", cell: (b: Payslip) => <span className="whitespace-nowrap">{name.get(b.user_id)}</span> }] : []),
               // Vue du foyer sur un petit écran : le membre prend la place de l'employeur, les montants restent à portée.
               { key: "employer", header: t("Employeur"), width: "170px", hideBelow: household ? ("lg" as const) : undefined, sort: (b) => b.employer, cell: (b) => <span className="whitespace-nowrap">{b.employer}</span> },
-              { key: "notes", header: t("Remarque"), hideBelow: "xl", className: "max-w-0 w-full", cell: (b) => <span className="block truncate text-muted">{b.notes ?? ""}</span> },
+              { key: "notes", header: t("Remarque"), hideBelow: "xl", className: "max-w-0 w-full", cell: (b) => (b.notes ? <span className="block truncate text-muted">{b.notes}</span> : "") },
               { key: "gross", header: t("Brut"), width: "100px", align: "right", sort: (b) => b.gross, cell: (b) => money(b.gross) },
               { key: "net_taxable", header: t("Net imposable"), width: "120px", align: "right", sort: (b) => b.net_taxable, cell: (b) => money(b.net_taxable) },
               { key: "tax", header: t("Impôt"), width: "90px", align: "right", sort: (b) => b.income_tax, cell: (b) => money(b.income_tax) },

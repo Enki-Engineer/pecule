@@ -110,6 +110,7 @@ export const premiersPas: ManualTheme = {
         tk("La barre du haut porte, de gauche à droite : le chemin de l'écran ouvert, la période (sur [[Analyse]] et [[Opérations]]), le choix [[Foyer]] ou [[Moi]], la recherche, l'œil qui masque les montants, le « ? » qui ouvre la page du manuel de l'écran affiché, la synchronisation des banques et l'assistant."),
         tk("Dans une fenêtre étroite, la barre ne déborde pas : elle retire d'abord des mots, puis ce qui se retrouve ailleurs — l'aide de l'écran (le manuel est au menu), la synchronisation (sur le tableau de bord), l'œil (touche M), la recherche (⌘K). La période, [[Foyer]] ou [[Moi]] et l'assistant restent toujours."),
         tk("Les écrans se rangent d'après la place qu'ils ont, pas d'après la taille de la fenêtre : quand elle manque — une fenêtre étroite, le panneau de l'assistant ouvert —, les chiffres clés passent sur deux colonnes, et [[Réglages]] comme [[Manuel]] montrent d'abord leur menu, puis l'écran choisi, avec au-dessus de son titre le lien qui y ramène. Replier le menu de l'appli leur rend de la place."),
+        tk("Un tableau fait de même : quand il n'a pas la place de toutes ses colonnes, il garde les principales ; s'il ne l'a pas non plus, chaque ligne devient une fiche, où chaque valeur est écrite à côté de son nom. Rien n'est coupé, et le tableau revient dès que la place revient."),
         {
           list: [
             tk("Une ligne cliquée ouvre sa fiche dans un tiroir à droite : clique à côté ou appuie sur Échap pour la fermer."),

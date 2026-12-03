@@ -6,6 +6,7 @@ import { Card, InfoTip } from "./ui.tsx";
 import { cn } from "../cn.ts";
 import { useMedia } from "../useMedia.ts";
 import { useFit } from "../useFit.ts";
+import { useTableFit } from "../useTableFit.ts";
 import { dateFr } from "../format.ts";
 import { KIND_LABELS } from "../../lib/documents.ts";
 import { HoverPreview } from "./HoverPreview.tsx";
@@ -115,14 +116,16 @@ const PAIR = "min-w-[calc(50%-0.5rem-0.5px)] max-w-full grow";
 /**
  * Tableau compact : vrai tableau sur ordinateur ; sur iPhone, une carte par ligne (première colonne
  * en titre, dernière valeur forte à droite, les autres en libellé / valeur, deux par ligne) — plus de
- * défilement horizontal.
- */
-/**
+ * défilement horizontal. Sur ordinateur aussi, quand le tableau ne tient pas dans sa carte (fenêtre étroite,
+ * panneau de l'assistant ouvert, colonne d'un écran) : il se mesure et prend la forme des cartes, puis redevient
+ * tableau quand la place revient (`useTableFit`).
+ *
  * `edit` : ce qu'ouvre une ligne que le membre peut corriger (rien pour celles qu'il ne peut pas) — un crayon à
- * droite de son titre sur téléphone, en fin de ligne sur ordinateur.
+ * droite de son titre en cartes, en fin de ligne en tableau.
  */
 export function Table({ head, rows, align, edit }: { head: string[]; rows: ReactNode[][]; align?: ("left" | "right")[]; edit?: (row: number) => (() => void) | undefined }) {
   const desktop = useMedia("(min-width: 768px)");
+  const { stacked, rule, table } = useTableFit([], `${rows.length}|${head.length}`);
   const pencil = (i: number) => {
     const open = edit?.(i);
     return open ? (
@@ -131,62 +134,68 @@ export function Table({ head, rows, align, edit }: { head: string[]; rows: React
       </button>
     ) : null;
   };
-  if (!desktop)
+  if (!desktop || stacked)
     return (
-      <Card className="divide-y divide-line">
-        {rows.map((r, i) => (
-          <div key={i} className="px-4 py-3">
-            <div className="flex items-center justify-between gap-3 text-[15px] font-semibold">
-              <span className="min-w-0 flex-1">{r[0]}</span>
-              {pencil(i)}
+      <div className="min-w-0">
+        <div ref={rule} aria-hidden className="h-0" />
+        <Card className="divide-y divide-line">
+          {rows.map((r, i) => (
+            <div key={i} className="px-4 py-3">
+              <div className="flex items-center justify-between gap-3 text-[15px] font-semibold">
+                <span className="min-w-0 flex-1">{r[0]}</span>
+                {pencil(i)}
+              </div>
+              {/* Deux par ligne tant que le libellé et sa valeur tiennent dans une moitié ; une valeur plus longue — un
+                  employeur, une remarque — prend sa ligne, et passe sur deux lignes s'il le faut, au lieu d'écraser son
+                  libellé ou de passer sous sa voisine. Un montant ne se coupe pas : c'est son libellé qui cède. */}
+              <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+                {r.slice(1).map((c, j) =>
+                  head[j + 1] ? (
+                    <div key={j} className={cn(PAIR, "flex justify-between gap-2")}>
+                      <span className="min-w-0 text-muted">{head[j + 1]}</span>
+                      <span className="tnum min-w-[min-content] shrink-[100] text-right">{c}</span>
+                    </div>
+                  ) : (
+                    <div key={j} className={cn(PAIR, "text-right")}>
+                      {c}
+                    </div>
+                  ),
+                )}
+              </div>
             </div>
-            {/* Deux par ligne tant que le libellé et sa valeur tiennent dans une moitié ; une valeur plus longue — un
-                employeur, une remarque — prend sa ligne, et passe sur deux lignes s'il le faut, au lieu d'écraser son
-                libellé ou de passer sous sa voisine. Un montant ne se coupe pas : c'est son libellé qui cède. */}
-            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-              {r.slice(1).map((c, j) =>
-                head[j + 1] ? (
-                  <div key={j} className={cn(PAIR, "flex justify-between gap-2")}>
-                    <span className="min-w-0 text-muted">{head[j + 1]}</span>
-                    <span className="tnum min-w-[min-content] shrink-[100] text-right">{c}</span>
-                  </div>
-                ) : (
-                  <div key={j} className={cn(PAIR, "text-right")}>
-                    {c}
-                  </div>
-                ),
-              )}
-            </div>
-          </div>
-        ))}
-      </Card>
+          ))}
+        </Card>
+      </div>
     );
   return (
-    <Card className="overflow-x-auto">
-      <table className="w-full min-w-[520px] text-sm">
-        <thead>
-          <tr className="border-b border-line text-xs text-muted">
-            {head.map((h, i) => (
-              <th key={i} className={cn("px-3 py-2 font-medium", (align?.[i] ?? (i ? "right" : "left")) === "right" ? "text-right" : "text-left")}>
-                {h}
-              </th>
-            ))}
-            {edit && <th className="w-10" />}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((c, j) => (
-                <td key={j} className={cn("tnum px-3 py-2", (align?.[j] ?? (j ? "right" : "left")) === "right" ? "text-right" : "text-left")}>
-                  {c}
-                </td>
+    <div className="min-w-0">
+      <div ref={rule} aria-hidden className="h-0" />
+      <Card className="overflow-x-auto">
+        <table ref={table} className="w-full min-w-[520px] text-sm">
+          <thead>
+            <tr className="border-b border-line text-xs text-muted">
+              {head.map((h, i) => (
+                <th key={i} className={cn("px-3 py-2 font-medium", (align?.[i] ?? (i ? "right" : "left")) === "right" ? "text-right" : "text-left")}>
+                  {h}
+                </th>
               ))}
-              {edit && <td className="px-1.5 py-1 text-right">{pencil(i)}</td>}
+              {edit && <th className="w-10" />}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </Card>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map((r, i) => (
+              <tr key={i}>
+                {r.map((c, j) => (
+                  <td key={j} className={cn("tnum px-3 py-2", (align?.[j] ?? (j ? "right" : "left")) === "right" ? "text-right" : "text-left")}>
+                    {c}
+                  </td>
+                ))}
+                {edit && <td className="px-1.5 py-1 text-right">{pencil(i)}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </div>
   );
 }

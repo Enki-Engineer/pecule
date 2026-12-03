@@ -3,6 +3,29 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.98.1
+
+Un tableau n'est plus coupé par sa carte. Aucune migration, aucun réglage nouveau.
+
+- **Tableaux dans une fenêtre étroite, ou quand le panneau de l'assistant est ouvert.** Un tableau plus large que sa
+  carte y perdait ses dernières colonnes, sans rien pour les faire revenir : dans une fenêtre de 1280 points dont le
+  panneau est ouvert, « Patrimoine » ne montrait plus ni la valeur, ni ta part, ni le poids de tes actifs ; à 1024
+  points, panneau fermé, le poids manquait déjà. Étaient touchés « Patrimoine », « Crypto », le tableau
+  d'amortissement d'un crédit, « Impôts », « Retraite », « Revenus » et « Projections ». Le tableau se règle
+  maintenant sur la place qu'il a : il garde ses colonnes principales et laisse d'abord partir les autres ; s'il n'a
+  pas non plus la place des principales, chaque ligne devient une fiche, où chaque valeur est écrite à côté de son nom
+  — toutes les colonnes y sont, le pied garde ses totaux, et toucher une fiche ouvre ce que la ligne ouvrait. Le
+  tableau revient dès que la place revient : replier le menu de l'appli, fermer le panneau ou élargir la fenêtre
+  suffit.
+- **Revenus par année.** Ce tableau défilait de côté dans sa carte quand elle était étroite ; il y prend la forme
+  qu'il a sur téléphone, une carte par année.
+- Là où un tableau tenait, rien ne change.
+
+Pour qui modifie le code : `DataTable` se mesure (`useTableFit`, `src/client/useTableFit.ts` ; règle pure et ses
+essais dans `src/lib/table-fit.ts`) — `hideBelow` dit toujours la largeur de fenêtre sous laquelle une colonne se
+masque, et aussi l'ordre dans lequel elles cèdent quand la place manque. Une cellule de pied posée sous une colonne
+masquable porte `col-lg`, `col-xl` ou `col-2xl` à la place de `hidden lg:table-cell`. `Table` suit la même mesure.
+
 ## 1.98.0
 
 Les écrans se rangent d'après la place qu'ils ont, pas d'après la taille de la fenêtre : plus rien ne sort de sa carte

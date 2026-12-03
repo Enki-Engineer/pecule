@@ -1499,6 +1499,123 @@ body.dash-dragging * {
 }
 
 /*
+ * Tableau d'ordinateur (`DataTable`, components/DataTable.tsx) — il n'est jamais coupé par sa carte.
+ *
+ * Une colonne secondaire porte la classe de son rang : elle se montre à partir d'une largeur de fenêtre (les seuils
+ * `lg`, `xl`, `2xl`), et se masque quand le tableau, mesuré, ne tient pas dans sa carte — `data-fit` dit le palier
+ * (règle : src/lib/table-fit.ts) : 1, sans les colonnes « 2xl » ; 2, sans « xl » non plus ; 3, les seules colonnes
+ * essentielles. Une cellule de pied posée sous une colonne masquable porte la même classe et se masque avec elle.
+ */
+.col-lg,
+.col-xl,
+.col-2xl {
+  display: none;
+}
+@media (min-width: 64rem) {
+  .col-lg {
+    display: table-cell;
+  }
+}
+@media (min-width: 80rem) {
+  .col-xl {
+    display: table-cell;
+  }
+}
+@media (min-width: 96rem) {
+  .col-2xl {
+    display: table-cell;
+  }
+}
+.data-table[data-fit="1"] .col-2xl,
+.data-table[data-fit="2"] :is(.col-2xl, .col-xl),
+.data-table[data-fit="3"] :is(.col-2xl, .col-xl, .col-lg) {
+  display: none;
+}
+
+/*
+ * Palier 4, les fiches : même les colonnes essentielles ne tiennent pas. Chaque ligne devient une fiche — la
+ * première colonne en titre, puis chaque valeur à droite de son libellé (`.dt-label`), deux par ligne tant qu'elles
+ * tiennent dans une moitié, une valeur plus longue sur sa ligne. Toutes les colonnes reviennent : la place ne manque
+ * plus en hauteur. L'en-tête reste pour les lecteurs d'écran ; le pied écrit ses totaux à la suite.
+ */
+.data-table[data-fit="4"] > table,
+.data-table[data-fit="4"] > table > tbody,
+.data-table[data-fit="4"] > table > tfoot {
+  display: block;
+}
+.data-table[data-fit="4"] > table > thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.data-table[data-fit="4"] > table > tbody > tr,
+.data-table[data-fit="4"] > table > tfoot > tr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  padding: 0.625rem 0.875rem;
+}
+.data-table[data-fit="4"] > table > tbody > tr > td {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-width: calc(50% - 0.5rem - 0.5px);
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  text-align: right;
+}
+.data-table[data-fit="4"] > table > tbody > tr > td:first-child {
+  flex-basis: 100%;
+  justify-content: flex-start;
+  box-shadow: none;
+  font-weight: 500;
+  text-align: left;
+}
+/* Une case sans rien — pas de remarque, pas de document joint — ne prend pas de ligne dans la fiche. */
+.data-table[data-fit="4"] > table > tbody > tr > td[data-empty] {
+  display: none;
+}
+/* Un bandeau de groupe, le mot d'un tableau vide : une seule case, qui garde ses marges et son alignement. */
+.data-table[data-fit="4"] > table > tbody > tr[data-band] {
+  display: block;
+  padding: 0;
+}
+.data-table[data-fit="4"] > table > tbody > tr[data-band] > td {
+  display: block;
+  padding: revert-layer;
+  font-weight: revert-layer;
+  text-align: revert-layer;
+}
+.data-table[data-fit="4"] > table > tbody > tr[data-selected] {
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+.dt-label {
+  min-width: 0;
+  margin-right: auto;
+  color: var(--color-muted);
+  font-weight: 400;
+  text-align: left;
+}
+.data-table[data-fit="4"] > table > tfoot > tr {
+  justify-content: space-between;
+}
+.data-table[data-fit="4"] > table > tfoot > tr > td {
+  display: block;
+  height: auto;
+  padding: 0;
+}
+.data-table[data-fit="4"] > table > tfoot > tr > td:empty {
+  display: none;
+}
+
+/*
  * Rangée de cinq chiffres clés (`StatGrid cols={5}`, components/blocks.tsx), selon la place qu'elle a (son parent en
  * est le conteneur) : cinq de front tant que chaque tuile garde 160 points (5 × 160 + 4 × 12 = 848), sinon trois
  * (3 × 160 + 2 × 12 = 504), sinon deux. Une dernière rangée de deux se partage la largeur : la grille n'a pas de trou.

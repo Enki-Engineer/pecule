@@ -389,7 +389,7 @@ export function RetirementDesktop({ d, onAdd, onEdit }: { d: Retirement; onAdd: 
   const careerColumns: Column<Career>[] = [
     { key: "period", header: t("Période"), width: "90px", sort: (c) => c.start_year, cell: (c) => <span className="font-medium">{c.period}</span> },
     { key: "employer", header: t("Employeur"), sort: (c) => c.employer ?? "", cell: (c) => c.employer ?? <span className="text-muted">—</span> },
-    { key: "notes", header: t("Remarque"), cell: (c) => <span className="block max-w-[420px] truncate text-[12px] text-muted" title={c.notes ?? undefined}>{c.notes ?? ""}</span>, hideBelow: "xl" },
+    { key: "notes", header: t("Remarque"), cell: (c) => (c.notes ? <span className="block max-w-[420px] truncate text-[12px] text-muted" title={c.notes}>{c.notes}</span> : ""), hideBelow: "xl" },
     { key: "income", header: t("Revenus"), align: "right", sort: (c) => n(c.income), cell: (c) => money(c.income, true) },
     { key: "q", header: t("Trimestres"), align: "right", sort: (c) => c.quarters, cell: (c) => c.quarters ?? "—" },
     { key: "points", header: t("Points"), align: "right", sort: (c) => n(c.points), cell: (c) => (c.points != null ? Number(c.points).toLocaleString(locale(), { maximumFractionDigits: 2 }) : "—"), hideBelow: "lg" },

@@ -5,6 +5,7 @@ import { FileText, FolderOpen, Pencil } from "lucide-react";
 import { Card, InfoTip } from "./ui.tsx";
 import { cn } from "../cn.ts";
 import { useMedia } from "../useMedia.ts";
+import { useFit } from "../useFit.ts";
 import { dateFr } from "../format.ts";
 import { KIND_LABELS } from "../../lib/documents.ts";
 import { HoverPreview } from "./HoverPreview.tsx";
@@ -12,22 +13,36 @@ import { locale, t } from "../../lib/i18n.ts";
 
 /* Briques communes des écrans de situation (immobilier, budget, impôts, retraite, projections). */
 
-/** Tuile de chiffre clé. */
+/**
+ * Tuile de chiffre clé. Le chiffre prend le corps que la largeur de la tuile lui donne, et le réduit s'il n'y tient
+ * toujours pas (`useFit`) : il ne sort jamais de sa carte.
+ */
 export function Stat({ label, value, hint, tone, info }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "pos" | "neg"; /** Définition du chiffre, dans une pastille « i ». */ info?: string }) {
+  const [figure, head] = useFit();
   return (
     <Card className="@container p-4 2xl:p-5">
-      <div className="flex items-center gap-1.5 text-[14px] text-muted @[150px]:text-[15px]">
+      <div ref={head} className="flex items-center gap-1.5 text-[14px] text-muted @[150px]:text-[15px]">
         <span className="min-w-0 truncate">{label}</span>
         {info && <InfoTip text={info} />}
       </div>
-      <div className={cn("figure mt-1.5 text-[21px] @[140px]:text-[24px] @[180px]:text-[28px]", !isDiscreet() && tone === "pos" && "text-pos", !isDiscreet() && tone === "neg" && "text-neg")}>{value}</div>
-      {hint && <div className="mt-1.5 text-[12.5px] text-muted">{hint}</div>}
+      <div ref={figure} className={cn("figure mt-1.5 text-[21px] @[140px]:text-[24px] @[180px]:text-[28px]", !isDiscreet() && tone === "pos" && "text-pos", !isDiscreet() && tone === "neg" && "text-neg")}>{value}</div>
+      {hint && <div className="mt-1.5 text-[12.5px] text-muted [overflow-wrap:anywhere]">{hint}</div>}
     </Card>
   );
 }
 
-export function StatGrid({ children }: { children: ReactNode }) {
-  return <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">{children}</div>;
+/**
+ * Rangée de chiffres clés. Elle se règle sur la place qu'elle a, pas sur la largeur de la fenêtre (le menu et le
+ * panneau de l'assistant la réduisent) : ses tuiles vont de front — quatre, ou cinq avec `cols={5}` — tant que chacune
+ * garde 160 points, de quoi écrire son chiffre (4 × 160 + 3 × 16 = 688) ; sinon par deux. Cinq tuiles passent par
+ * trois puis deux, qui se partagent la largeur (`.stat-row-5`, src/styles/index.css).
+ */
+export function StatGrid({ children, cols = 4, className = "mb-5" }: { children: ReactNode; cols?: 4 | 5; className?: string }) {
+  return (
+    <div className={cn("@container", className)}>
+      <div className={cols === 5 ? "stat-row-5" : "grid grid-cols-2 gap-3 md:gap-4 @[688px]:grid-cols-4"}>{children}</div>
+    </div>
+  );
 }
 
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
@@ -94,9 +109,12 @@ export function Progress({ value, className }: { value: number; className?: stri
   );
 }
 
+/** Une case du tableau compact sur téléphone : la moitié de la ligne (l'écart entre deux cases déduit), ou la ligne entière. */
+const PAIR = "min-w-[calc(50%-0.5rem-0.5px)] max-w-full grow";
+
 /**
  * Tableau compact : vrai tableau sur ordinateur ; sur iPhone, une carte par ligne (première colonne
- * en titre, dernière valeur forte à droite, les autres en grille libellé / valeur) — plus de
+ * en titre, dernière valeur forte à droite, les autres en libellé / valeur, deux par ligne) — plus de
  * défilement horizontal.
  */
 /**
@@ -122,15 +140,18 @@ export function Table({ head, rows, align, edit }: { head: string[]; rows: React
               <span className="min-w-0 flex-1">{r[0]}</span>
               {pencil(i)}
             </div>
-            <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 text-[13px]">
+            {/* Deux par ligne tant que le libellé et sa valeur tiennent dans une moitié ; une valeur plus longue — un
+                employeur, une remarque — prend sa ligne, et passe sur deux lignes s'il le faut, au lieu d'écraser son
+                libellé ou de passer sous sa voisine. Un montant ne se coupe pas : c'est son libellé qui cède. */}
+            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
               {r.slice(1).map((c, j) =>
                 head[j + 1] ? (
-                  <div key={j} className="flex min-w-0 justify-between gap-2">
-                    <span className="truncate text-muted">{head[j + 1]}</span>
-                    <span className="tnum shrink-0 text-right">{c}</span>
+                  <div key={j} className={cn(PAIR, "flex justify-between gap-2")}>
+                    <span className="min-w-0 text-muted">{head[j + 1]}</span>
+                    <span className="tnum min-w-[min-content] shrink-[100] text-right">{c}</span>
                   </div>
                 ) : (
-                  <div key={j} className="text-right">
+                  <div key={j} className={cn(PAIR, "text-right")}>
                     {c}
                   </div>
                 ),

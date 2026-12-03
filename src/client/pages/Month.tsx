@@ -146,9 +146,12 @@ export function Month({ bare = false }: { bare?: boolean }) {
           {!bare && !year && <MobileCalendar month={p} onStep={(d) => (d < 0 || !isCurrent) && setP(shiftPeriod(p, d))} />}
           {!bare && <MobileTimeline period={p} />}
 
-          {/* Grand écran : le cumul de la période à gauche, les postes à droite. */}
-          <div className="space-y-4 xl:grid xl:grid-cols-12 xl:items-start xl:gap-4 xl:space-y-0">
-          <Card className="p-4 xl:sticky xl:top-[calc(var(--shell-top)+1rem)] xl:col-span-7">
+          {/* Page large (960 points : ce que laisse une fenêtre de 1280) : le cumul de la période à gauche, les postes
+              à droite. Selon la place de la page, pas la fenêtre : le panneau de l'assistant ouvert, la colonne des
+              postes n'avait plus de quoi écrire un nom et son montant. */}
+          <div className="@container">
+          <div className="space-y-4 @[960px]:grid @[960px]:grid-cols-12 @[960px]:items-start @[960px]:gap-4 @[960px]:space-y-0">
+          <Card className="p-4 @[960px]:sticky @[960px]:top-[calc(var(--shell-top)+1rem)] @[960px]:col-span-7">
             <div className="mb-2 flex items-center justify-between text-sm">
               <span className="font-semibold">{t("Dépenses cumulées")}</span>
               <span className="flex items-center gap-3 text-xs text-muted">
@@ -156,7 +159,7 @@ export function Month({ bare = false }: { bare?: boolean }) {
                 <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-muted/50" /> {year ? t("année précédente") : t("mois précédent")}</span>
               </span>
             </div>
-            <div className="h-44 xl:h-80">
+            <div className="h-44 @[960px]:h-80">
               <ResponsiveContainer>
                 <AreaChart data={chart} margin={{ left: -8, right: year ? 16 : 4, top: 6, bottom: 0 }}>
                   <defs>
@@ -180,7 +183,7 @@ export function Month({ bare = false }: { bare?: boolean }) {
           </Card>
 
           {bare && (
-          <Card className="divide-y divide-line xl:col-span-5">
+          <Card className="divide-y divide-line @[960px]:col-span-5">
             {postes.map((x) => (
               <div key={x.poste}>
                 <button type="button" onClick={() => setOpen(open === x.poste ? null : x.poste)} className="press w-full px-4 py-3.5 text-left">
@@ -218,6 +221,7 @@ export function Month({ bare = false }: { bare?: boolean }) {
             ))}
           </Card>
           )}
+          </div>
           </div>
           </div>
         </div>

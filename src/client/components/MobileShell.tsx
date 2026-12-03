@@ -204,11 +204,14 @@ export function MobileHeader({ title, subtitle, right, sticky }: { title: string
         </div>
       </div>
       <header className={cn("px-0.5 pt-1", pinned ? "pb-2.5" : "pb-4")}>
-        <div className="flex items-end justify-between gap-3">
-          <h1 ref={titleRef} className="page-title min-w-0 text-[30px] font-bold leading-[1.1] tracking-tight">
+        {/* Le titre garde la place de son plus long mot : quand il ne l'a plus à côté de ce que l'en-tête porte à
+            droite (« Ajouter… » dans une autre langue, un téléphone étroit), le bouton passe dessous, à droite — au
+            lieu de recouvrir le titre. Tant que tout tient, rien ne change. */}
+        <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
+          <h1 ref={titleRef} className="page-title min-w-[min-content] flex-1 text-[30px] font-bold leading-[1.1] tracking-tight">
             {title}
           </h1>
-          {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
+          {right && <div className="ml-auto flex shrink-0 items-center gap-2">{right}</div>}
         </div>
         {subtitle && <div className="mt-1 text-[14px] text-muted">{subtitle}</div>}
       </header>

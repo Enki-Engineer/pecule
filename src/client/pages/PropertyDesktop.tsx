@@ -5,7 +5,7 @@ import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Too
 import { ArrowLeft, ChevronRight, Landmark, Pencil } from "lucide-react";
 import { api, type Loan } from "../api.ts";
 import { Card, PageHeader } from "../components/ui.tsx";
-import { DocList, Progress, Stat, factValue } from "../components/blocks.tsx";
+import { DocList, Progress, Stat, StatGrid, factValue } from "../components/blocks.tsx";
 import { dateFr, kMoney, money } from "../format.ts";
 import { cn } from "../cn.ts";
 import { COMMITMENT_STATUS, PROPERTY_KINDS, type Property, type PropertyDetail } from "../api-situation.ts";
@@ -65,14 +65,16 @@ export function PropertiesDesktop({ rows }: { rows: Property[] }) {
   const loans = sum((p) => p.figures.monthlyLoans);
   return (
     <>
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <StatGrid cols={5}>
         <Stat label={t("Valeur des biens")} value={money(value, true)} hint={tn("{n} bien", "{n} biens", rows.length)} />
         <Stat label={t("Capital restant dû")} value={money(debt, true)} hint={value ? t("{part} de la valeur", { part: pct((debt / value) * 100) }) : undefined} />
         <Stat label={t("Équité")} info={t("Valeur estimée moins capital restant dû sur les crédits du bien.")} value={money(value - debt, true)} hint={t("ta part : {montant}", { montant: money(mine, true) })} />
         <Stat label={t("Crédits")} value={t("{montant}/mois", { montant: money(loans, true) })} hint={t("mensualités en cours")} />
         <Stat label={t("Loyers")} value={rents ? t("{montant}/mois", { montant: money(rents, true) }) : "—"} hint={rents ? t("{montant} par an", { montant: money(rents * 12, true) }) : t("aucun bien loué")} />
-      </div>
-      <div className={cn("grid gap-4 lg:grid-cols-2", rows.length > 2 && "2xl:grid-cols-3")}>
+      </StatGrid>
+      {/* Par trois quand la page a la place de trois cartes (400 points chacune), pas selon la fenêtre. */}
+      <div className="@container">
+        <div className={cn("grid gap-4 lg:grid-cols-2", rows.length > 2 && "@[1200px]:grid-cols-3")}>
         {rows.map((p) => {
           const f = p.figures;
           const cells: [string, string][] = [
@@ -110,6 +112,7 @@ export function PropertiesDesktop({ rows }: { rows: Property[] }) {
             </Link>
           );
         })}
+        </div>
       </div>
     </>
   );
@@ -185,7 +188,7 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
           </div>
         }
       />
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <StatGrid cols={5} className="mb-4">
         <Stat label={t("Valeur estimée")} value={money(f.value, true)} hint={f.valueDate ? t("relevée le {date}", { date: dateFr(f.valueDate) }) : undefined} />
         <Stat label={t("Capital restant dû")} value={money(f.debt, true)} hint={f.value ? t("{part} de la valeur", { part: pct((f.debt / f.value) * 100) }) : undefined} />
         <Stat label={t("Équité")} info={t("Valeur estimée moins capital restant dû sur les crédits du bien.")} value={money(f.equity, true)} hint={f.share < 1 ? t("ta part {part} % : {montant}", { part: Math.round(f.share * 100), montant: money(f.equity == null ? null : f.equity * f.share, true) }) : t("valeur − crédits")} />
@@ -205,12 +208,14 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
             <Stat label={t("Coût d'acquisition")} value={money(f.acquisitionTotal, true)} hint={gain != null ? t("valeur {ecart} depuis l'achat", { ecart: `${gain >= 0 ? "+" : ""}${money(gain, true)}` }) : p.acquisition_costs ? t("dont frais {montant}", { montant: money(p.acquisition_costs, true) }) : undefined} />
           </>
         )}
-      </div>
+      </StatGrid>
 
-      <div className="grid grid-cols-12 gap-4">
+      {/* Trois colonnes quand la page en a la place (960 points : ce que laisse une fenêtre de 1280), pas selon la
+          fenêtre — le panneau de l'assistant ouvert, une colonne n'aurait plus de quoi écrire « 1 128,59 €/mois ». */}
+      <div className="@container grid grid-cols-12 gap-4">
         {/* Dette et valeur dans le temps */}
         {f.loans.length > 0 && (
-          <Panel title={t("Dette et valeur du bien")} right={t("capital restant dû jusqu'à la fin des crédits")} className="col-span-12 flex flex-col xl:col-span-8">
+          <Panel title={t("Dette et valeur du bien")} right={t("capital restant dû jusqu'à la fin des crédits")} className="col-span-12 flex flex-col @[960px]:col-span-8">
             <div className="min-h-64 flex-1">
               {series.length > 0 && (
                 <ResponsiveContainer>
@@ -256,7 +261,7 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
           </Panel>
         )}
 
-        <div className={cn("col-span-12 space-y-4", f.loans.length > 0 ? "xl:col-span-4" : "xl:col-span-12")}>
+        <div className={cn("col-span-12 space-y-4", f.loans.length > 0 ? "@[960px]:col-span-4" : "@[960px]:col-span-12")}>
           {f.value != null && f.value > 0 && (
             <Panel title={t("Ce que vaut le bien")} right={t("valeur {montant}", { montant: money(f.value, true) })}>
               <EquityBar value={f.value} debt={f.debt} />
@@ -301,7 +306,7 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
         </div>
 
         {/* Le bien */}
-        <div className="col-span-12 space-y-4 lg:col-span-6 xl:col-span-4">
+        <div className="col-span-12 space-y-4 lg:col-span-6 @[960px]:col-span-4">
           {lease.length > 0 && (
             <Panel title={shares ? t("Revenus distribués") : rental ? t("Location") : t("Charges")} flush>
               {lease.map((x) => (
@@ -319,7 +324,7 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
         </div>
 
         {/* Ses documents */}
-        <div className="col-span-12 lg:col-span-6 xl:col-span-4">
+        <div className="col-span-12 lg:col-span-6 @[960px]:col-span-4">
           <div className="mb-2 flex items-baseline justify-between px-1">
             <h2 className="text-[13px] font-semibold">{t("Documents")}</h2>
             <Link to="/documents" className="text-[12px] text-accent hover:underline">
@@ -330,7 +335,7 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
         </div>
 
         {/* Ses frais, sa taxe, ses tâches */}
-        <div className="col-span-12 space-y-4 xl:col-span-4">
+        <div className="col-span-12 space-y-4 @[960px]:col-span-4">
           {d.commitments.length > 0 && (
             <Panel title={t("Frais du bien")} right={<Link to="/budget" className="text-accent hover:underline">{t("Budget →")}</Link>} flush>
               {d.commitments.map((c) => (

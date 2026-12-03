@@ -2,14 +2,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { startRegistration } from "@simplewebauthn/browser";
-import { Activity, AppWindowMac, BrainCircuit, ArrowLeftRight, Bell, ChevronLeft, ChevronRight, CircleArrowUp, Coins, Copy, HardDriveDownload, House, KeyRound, Landmark, Laptop, MonitorSmartphone, Blocks, LogOut, Palette, Presentation, ScanFace, Server, Smartphone, Sparkles, Tags, Trash2, Users as UsersIcon } from "lucide-react";
+import { Activity, AppWindowMac, BrainCircuit, ArrowLeftRight, Bell, ChevronRight, CircleArrowUp, Coins, Copy, HardDriveDownload, House, KeyRound, Landmark, Laptop, MonitorSmartphone, Blocks, LogOut, Palette, Presentation, ScanFace, Server, Smartphone, Sparkles, Tags, Trash2, Users as UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import clsx from "clsx";
 import { api, useAccounts, useCategories, useMe } from "../api.ts";
 import { enterDemo, leaveDemo } from "../demo.ts";
 import { deviceName, pageBlock, useAccess, withPasskey } from "../access.ts";
 import { AccessPolicy, PasswordSettings } from "../components/PasswordSettings.tsx";
-import { Card, PageHeader, Segmented } from "../components/ui.tsx";
+import { BackLink, Card, PageHeader, Segmented } from "../components/ui.tsx";
 import { AccentChoice, DensityChoice, SeasonChoice, StyleChoice, ThemeChoice } from "../components/LookChoice.tsx";
 import { useAppearance, useTheme } from "../theme.ts";
 import { shellAction, useDesktop, useShell, useZoom } from "../desktop.ts";
@@ -45,7 +45,8 @@ import { region } from "../region.ts";
 import { ACCENTS, SEASONS, SOUTHERN, seasonAt, upcomingSeasons, type Season } from "../../lib/seasons.ts";
 import { dateFr, timeAgo } from "../format.ts";
 import { useMedia } from "../useMedia.ts";
-import { useCrumb } from "../shell.ts";
+import { useCrumb, usePageRoom } from "../shell.ts";
+import { sideMenuRoom } from "../../lib/page-room.ts";
 import { LANGS, locale, t, tk, tn } from "../../lib/i18n.ts";
 import { MCP_CLIENTS } from "../../lib/mcp-clients.ts";
 import { ask, ICON_BUTTON } from "../components/Ask.tsx";
@@ -56,6 +57,9 @@ type Run = { id: number; started_at: string; finished_at: string | null; status:
 export function Settings() {
   const { groupe } = useParams();
   const desktop = useMedia("(min-width: 768px)");
+  // Le menu des réglages ne se pose à côté de ce qu'il règle que si la page a la place des deux. Fenêtre étroite,
+  // panneau de l'assistant ouvert : il passe devant, comme sur téléphone — la liste, puis un écran par groupe.
+  const side = usePageRoom(sideMenuRoom(MENU_WIDTH), desktop) && desktop;
   const current = GROUPS.find((g) => g.id === (GROUP_ALIASES[groupe ?? ""] ?? groupe)) ?? null;
   useCrumb(current?.label);
   const counts = useQuery({ queryKey: ["nav-counts"], queryFn: () => api<{ alerts: number; update?: boolean }>("/nav-counts"), staleTime: 60_000 });
@@ -68,7 +72,7 @@ export function Settings() {
   const categories = useCategories();
   // Le menu du téléphone dit l'état de chaque écran plutôt que son inventaire : ce qu'il lui faut n'est demandé que
   // lorsqu'il est à l'écran (les réponses sont celles que les écrans eux-mêmes gardent).
-  const listing = !desktop && !current;
+  const listing = !side && !current;
   const manager = me.data?.user?.admin === true && me.data?.user?.demo !== true;
   const [theme] = useTheme();
   const look = useAppearance();
@@ -469,8 +473,9 @@ export function Settings() {
     </>,
   };
 
-  // iPhone : liste des groupes, puis un écran par groupe (avec retour). Ordinateur : menu à gauche, groupe à droite.
-  if (!desktop && !current)
+  // Téléphone, ou ordinateur dont la page est étroite : liste des groupes, puis un écran par groupe (avec retour).
+  // Ordinateur : menu à gauche, groupe à droite.
+  if (!side && !current)
     return (
       <>
         <PageHeader title={t("Réglages")} subtitle={me.data?.user ? t("Connecté : {nom}", { nom: me.data.user.name }) : undefined} />
@@ -511,9 +516,11 @@ export function Settings() {
     );
   const g = current ?? GROUPS[0];
   const parent = g.parent ? GROUPS.find((x) => x.id === g.parent) : undefined;
-  if (!desktop)
+  if (!side)
     return (
       <>
+        {/* Sur ordinateur, pas de barre de retour comme sur téléphone : le chemin du retour, au-dessus du titre. */}
+        {desktop && <BackLink to={parent ? `/reglages/${parent.id}` : "/reglages"} label={parent ? parent.label : t("Réglages")} />}
         <PageHeader title={g.label} subtitle={g.hint} />
         <div className="space-y-6">{content[g.id]}</div>
       </>
@@ -521,6 +528,7 @@ export function Settings() {
   return (
     <>
       <PageHeader title={t("Réglages")} />
+      {/* La largeur du menu est aussi `MENU_WIDTH` : c'est elle qui dit si la page a la place des deux colonnes. */}
       <div className="grid grid-cols-[236px_minmax(0,1fr)] gap-8">
         <nav className="sticky top-[calc(var(--shell-top)+1.75rem)] self-start" aria-label={t("Groupes de réglages")}>
           {GROUP_SECTIONS.map((sec) => (
@@ -553,11 +561,7 @@ export function Settings() {
         <div className="min-w-0 max-w-[880px] space-y-6">
           <div>
             {/* Un écran ouvert depuis un autre : le chemin du retour, au-dessus de son titre. */}
-            {parent && (
-              <Link to={`/reglages/${parent.id}`} className="press mb-1 inline-flex items-center gap-1 text-[13px] font-medium text-accent">
-                <ChevronLeft size={15} /> {parent.label}
-              </Link>
-            )}
+            {parent && <BackLink to={`/reglages/${parent.id}`} label={parent.label} />}
             <h2 className="text-[17px] font-semibold">{g.label}</h2>
             <p className="text-[13px] text-muted">{g.hint}</p>
           </div>
@@ -626,6 +630,8 @@ const DEVICE_LINKS = [
   { to: "/reglages/notifications#notifications", label: tk("Notifications de cet appareil"), hint: tk("Les alertes que cet appareil reçoit") },
   { to: "/reglages/assistant#voix", label: tk("Mode vocal"), hint: tk("La voix qui te répond, les sons de la conversation") },
 ];
+/** Largeur du menu des réglages sur ordinateur (la première colonne de sa grille). */
+const MENU_WIDTH = 236;
 const NAV_ITEM = "flex h-9 items-center gap-2.5 rounded-xl px-3 text-[14px] font-medium";
 const NAV_ON = "bg-card font-semibold text-ink shadow-[0_1px_1px_rgb(20_20_19/0.04),0_6px_16px_-10px_rgb(20_20_19/0.18)]";
 const NAV_OFF = "text-muted hover:bg-card/70 hover:text-ink";

@@ -99,6 +99,27 @@ export function useScope(): [Scope, (s: Scope) => void] {
 const rail = store<boolean>(false, { key: "pecule.menu.replie", storage: localStorage });
 export const useRail = (): [boolean, (v: boolean) => void] => [useSyncExternalStore(rail.subscribe, rail.get), rail.set];
 
+/* ---------- Place de la page ---------- */
+
+const pageWidth = store<number | null>(null);
+/** La coquille dit la largeur utile de la page (`<main>` sans ses marges), à chaque changement. */
+export const setPageWidth = (width: number) => {
+  if (width !== pageWidth.get()) pageWidth.set(width);
+};
+
+/**
+ * Vrai quand la page a au moins `min` points de large — le menu de l'appli, replié ou non, et le panneau de
+ * l'assistant déduits (src/lib/page-room.ts). `before` : ce qu'on tient pour vrai tant que la coquille n'a pas mesuré
+ * (tout premier rendu de l'appli) ; la mesure arrive avant la première image. L'écran n'est rendu à nouveau que
+ * lorsque la réponse change, pas à chaque point de largeur.
+ */
+export function usePageRoom(min: number, before: boolean): boolean {
+  return useSyncExternalStore(pageWidth.subscribe, () => {
+    const width = pageWidth.get();
+    return width == null ? before : width >= min;
+  });
+}
+
 /* ---------- Fil d'Ariane ---------- */
 
 const crumb = store<string | null>(null);

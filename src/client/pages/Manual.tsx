@@ -20,16 +20,17 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { Card, Empty, PageHeader } from "../components/ui.tsx";
+import { BackLink, Card, Empty, PageHeader } from "../components/ui.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { askAssistant } from "../assistantBus.ts";
 import { cn } from "../cn.ts";
 import { useModulesOff } from "../modules.ts";
-import { useCrumb } from "../shell.ts";
+import { useCrumb, usePageRoom } from "../shell.ts";
 import { useMedia } from "../useMedia.ts";
 import { t } from "../../lib/i18n.ts";
 import { MANUAL, articleBody, findArticle, linkLabel, manualText, searchManual, type ManualArticle, type ManualEntry, type ManualTheme } from "../../lib/manual.ts";
 import { MODULE_INFO } from "../../lib/modules.ts";
+import { sideMenuRoom } from "../../lib/page-room.ts";
 
 /*
  * Manuel de Pécule : les thèmes, leurs articles et une recherche. Le contenu est dans src/lib/manual/ ;
@@ -65,10 +66,16 @@ export function Manual() {
   useCrumb(entry ? plain(entry.article.title) : theme ? plain(theme.title) : null);
   const hits = useMemo(() => (query.trim() ? searchManual(query, { limit: 12 }) : null), [query]);
   const setQuery = (q: string) => setParams(q ? { q } : {}, { replace: true });
+  // Le sommaire ne se pose à côté de l'article que si la page a la place des deux ; sinon, sur ordinateur comme
+  // sur téléphone : les thèmes, puis les articles d'un thème, puis l'article.
+  const side = usePageRoom(sideMenuRoom(SUMMARY_WIDTH), desktop) && desktop;
   const view = { query, setQuery, hits, entry, theme };
-  if (desktop) return <ManualDesktop {...view} />;
-  return <ManualMobile {...view} />;
+  if (side) return <ManualDesktop {...view} />;
+  return <ManualMobile {...view} back={desktop} />;
 }
+
+/** Largeur du sommaire du manuel sur ordinateur (la première colonne de sa grille). */
+const SUMMARY_WIDTH = 264;
 
 type View = { query: string; setQuery: (q: string) => void; hits: ManualEntry[] | null; entry?: ManualEntry; theme?: ManualTheme };
 
@@ -141,9 +148,11 @@ function Results({ hits, query }: { hits: ManualEntry[]; query: string }) {
   );
 }
 
+/** Les thèmes, en cartes : autant de colonnes que la place en laisse à chacune de quoi écrire son titre (requête de conteneur). */
 function ThemeCards({ themes }: { themes: readonly ManualTheme[] }) {
   return (
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+    <div className="@container">
+      <div className="grid gap-3 @[520px]:grid-cols-2 @[820px]:grid-cols-3">
       {themes.map((th) => {
         const Icon = iconOf(th);
         return (
@@ -159,6 +168,7 @@ function ThemeCards({ themes }: { themes: readonly ManualTheme[] }) {
           </Link>
         );
       })}
+      </div>
     </div>
   );
 }
@@ -202,10 +212,13 @@ function Article({ article, theme }: { article: ManualArticle; theme: ManualThem
 
 const SUBTITLE = t("Tout ce que Pécule sait faire, thème par thème");
 
-function ManualMobile({ query, setQuery, hits, entry, theme }: View) {
+/** `back` : sur ordinateur, le chemin du retour au-dessus du titre (sur téléphone, la barre du haut ramène). */
+function ManualMobile({ query, setQuery, hits, entry, theme, back }: View & { back: boolean }) {
   if (entry)
     return (
       <>
+        {/* Venu d'une recherche, on retourne à ses résultats ; sinon aux articles du thème. */}
+        {back && (query ? <BackLink to={`/manuel?q=${encodeURIComponent(query)}`} label={t("Résultats")} /> : <BackLink to={`/manuel/${entry.theme.id}`} label={plain(entry.theme.title)} />)}
         <PageHeader title={plain(entry.article.title)} subtitle={plain(entry.article.summary)} />
         <Article article={entry.article} theme={entry.theme} />
       </>
@@ -213,6 +226,7 @@ function ManualMobile({ query, setQuery, hits, entry, theme }: View) {
   if (theme)
     return (
       <>
+        {back && <BackLink to="/manuel" label={t("Manuel")} />}
         <PageHeader title={plain(theme.title)} subtitle={plain(theme.hint)} />
         <ArticleRows entries={theme.articles.map((article) => ({ article, theme }))} query="" />
       </>
@@ -239,6 +253,7 @@ function ManualDesktop({ query, setQuery, hits, entry, theme }: View) {
   return (
     <>
       <PageHeader title={t("Manuel")} subtitle={SUBTITLE} />
+      {/* La largeur du sommaire est aussi `SUMMARY_WIDTH` : c'est elle qui dit si la page a la place des deux colonnes. */}
       <div className="grid grid-cols-[264px_minmax(0,1fr)] gap-8">
         <nav className="sticky top-[calc(var(--shell-top)+1.75rem)] max-h-[calc(100vh-var(--shell-top)-2.75rem)] self-start overflow-y-auto pb-4 pr-1" aria-label={t("Sommaire du manuel")}>
           <SearchField query={query} setQuery={setQuery} />

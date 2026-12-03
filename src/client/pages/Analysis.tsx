@@ -499,7 +499,10 @@ function DebitsLists({ month }: { month: string }) {
   return (
     <>
       {d.error && <ErrorBox error={d.error} />}
-      <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
+      {/* Côte à côte quand la page a la place de deux listes ; une colonne ne dépasse jamais la page (`grid-cols-1` :
+          sans lui, la piste prenait la largeur de ses libellés, qui ne passent pas à la ligne). */}
+      <div className="@container mt-5">
+      <div className="grid grid-cols-1 items-start gap-5 @[700px]:grid-cols-2">
         <Card className="p-5">
           <div className="mb-2 flex items-baseline justify-between gap-3">
             <h2 className="font-semibold">{t("Prélèvements passés ce mois-ci")}</h2>
@@ -545,6 +548,7 @@ function DebitsLists({ month }: { month: string }) {
             </div>
           </Card>
         )}
+      </div>
       </div>
     </>
   );

@@ -21,6 +21,7 @@ import { ContextMenu, useContextMenu } from "../components/ContextMenu.tsx";
 import { Copy, FileDown, MessageSquare, PanelRight } from "lucide-react";
 import { FilePreview } from "../components/FilePreview.tsx";
 import { useMedia } from "../useMedia.ts";
+import { useRoomy } from "../useRoomy.ts";
 import { t, tn } from "../../lib/i18n.ts";
 import { ask } from "../components/Ask.tsx";
 
@@ -96,7 +97,7 @@ export function Documents() {
 }
 
 function Vault() {
-  const desktop = useMedia("(min-width: 1024px)");
+  const desktop = useRoomy();
   const wide = useMedia("(min-width: 768px)");
   const demo = useDemo();
   const [params, setParams] = useSearchParams();

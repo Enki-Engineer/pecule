@@ -10,8 +10,8 @@ import { openDrill } from "./DrillDrawer.tsx";
 import { dateFr, money, moneySymbol } from "../format.ts";
 import { householdDay } from "../region.ts";
 import { cn } from "../cn.ts";
-import { useMedia } from "../useMedia.ts";
-import { Stat } from "./blocks.tsx";
+import { useRoomy } from "../useRoomy.ts";
+import { Stat, StatGrid } from "./blocks.tsx";
 import { t, td, tn } from "../../lib/i18n.ts";
 import { ask } from "./Ask.tsx";
 
@@ -270,7 +270,7 @@ function GoalCard({ g, onClick }: { g: Goal; onClick: () => void }) {
 
 export function GoalsList() {
   const q = useGoals();
-  const desktop = useMedia("(min-width: 1024px)");
+  const desktop = useRoomy();
   const [editing, setEditing] = useState<Goal | "new" | null>(null);
   const list = q.data?.goals ?? [];
   const add = (
@@ -285,12 +285,12 @@ export function GoalsList() {
     const next = list.filter((g) => g.targetDate && g.status !== "atteint").sort((a, b) => a.targetDate!.localeCompare(b.targetDate!))[0];
     return (
       <>
-        <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatGrid>
           <Stat label={t("Mis de côté")} value={money(saved, true)} hint={t("sur {montant} visés", { montant: money(target, true) })} />
           <Stat label={t("Avancement")} value={`${target ? Math.round((saved / target) * 100) : 0} %`} hint={tn("{n} objectif atteint sur {total}", "{n} objectifs atteints sur {total}", list.filter((g) => g.status === "atteint").length, { total: list.length })} />
           <Stat label={t("À verser")} value={monthly ? t("{montant}/mois", { montant: money(monthly, true) }) : "—"} hint={t("pour tenir toutes les dates")} />
           <Stat label={t("Prochaine échéance")} value={next ? dateFr(next.targetDate!) : "—"} hint={next ? `${next.emoji ? `${next.emoji} ` : ""}${next.name}` : t("aucune date fixée")} />
-        </div>
+        </StatGrid>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-semibold">{t("Tes objectifs")}</h2>
           {add}

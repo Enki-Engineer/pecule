@@ -9,7 +9,7 @@ import { dateFr, money } from "../format.ts";
 import { COMMITMENT_STATUS, PROPERTY_KINDS, useProperties, useProperty } from "../api-situation.ts";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { useCrumb } from "../shell.ts";
-import { useMedia } from "../useMedia.ts";
+import { useRoomy } from "../useRoomy.ts";
 import { EquityBar, PropertiesDesktop, PropertyDesktop } from "./PropertyDesktop.tsx";
 import { locale, t } from "../../lib/i18n.ts";
 import { earns, isShares } from "../../lib/properties.ts";
@@ -30,7 +30,7 @@ export function Properties() {
   const list = useProperties();
   const rows = list.data?.properties ?? [];
   const [adding, setAdding] = useState(false);
-  const desktop = useMedia("(min-width: 1024px)");
+  const desktop = useRoomy();
   const header = (
     <PageHeader
       title={t("Immobilier")}
@@ -69,7 +69,9 @@ export function Properties() {
           {t("Ta résidence, un bien que tu loues : donne son nom, sa valeur et ta part. Sa fiche suit ce qu'il vaut, ce qu'il te reste à rembourser et, s'il est loué, ce qu'il rapporte.")}
         </EmptyState>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        // Par deux quand chaque carte garde de quoi écrire ses trois montants (290 points), selon la place de la page.
+        <div className="@container">
+          <div className="grid gap-3 @[592px]:grid-cols-2">
           {rows.map((p) => (
             <Link key={p.id} to={`/immobilier/${p.id}`}>
               <Card className="press p-5">
@@ -85,7 +87,9 @@ export function Properties() {
                   <ChevronRight size={18} className="text-muted" />
                 </div>
                 <EquityBar value={p.figures.value} debt={p.figures.debt} className="mt-4" />
-                <div className="mt-4 grid grid-cols-3 gap-2 text-sm">
+                {/* Trois tiers égaux tant que chaque montant y tient ; un montant plus long (« 560 €/Monat ») prend
+                    sa place sur les deux autres au lieu de sortir de la carte. */}
+                <div className="mt-4 grid grid-cols-[repeat(3,minmax(max-content,1fr))] gap-2 text-sm">
                   <div>
                     <div className="text-xs text-muted">{t("Valeur")}</div>
                     <div className="tnum font-semibold">{money(p.figures.value, true)}</div>
@@ -102,6 +106,7 @@ export function Properties() {
               </Card>
             </Link>
           ))}
+          </div>
         </div>
       )}
     </>
@@ -114,7 +119,7 @@ export function PropertyDetail() {
   const d = q.data;
   useAssistantEntity(d ? { type: "bien", id, label: `${t("Bien")} · ${d.property.name}` } : null);
   useCrumb(d?.property.name.replace(/^\p{Extended_Pictographic}\s*/u, ""));
-  const desktop = useMedia("(min-width: 1024px)");
+  const desktop = useRoomy();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   if (q.error) return <ErrorBox error={q.error} />;

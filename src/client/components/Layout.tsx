@@ -20,7 +20,7 @@ import { PANEL_MEDIA } from "../assistantBus.ts";
 import { DrillDrawer } from "./DrillDrawer.tsx";
 import { InvoiceViewer } from "./InvoiceViewer.tsx";
 import { Shortcuts } from "./Shortcuts.tsx";
-import { useCurrentCrumb, useRail, useScope } from "../shell.ts";
+import { setPageWidth, useCurrentCrumb, useRail, useScope } from "../shell.ts";
 import { COUNT_LINKS, type Counts, type NavCounts } from "../nav.ts";
 import { useModulesOff, useNav } from "../modules.ts";
 import { pathEnabled } from "../../lib/modules.ts";
@@ -52,7 +52,7 @@ function TourFailed() {
 /*
  * Coquille de l'appli. Ordinateur (≥ 768 px) : menu latéral compact et repliable (⌘\\) avec compteurs,
  * barre supérieure (fil d'Ariane, période, Foyer / Moi, recherche, synchro, assistant), contenu
- * pleine largeur, panneau assistant à droite (≥ 1280 px, ⌘J), transitions d'écran.
+ * pleine largeur, panneau assistant à droite (fenêtre d'au moins 1280 points, `PANEL_MEDIA`, ⌘J), transitions d'écran.
  * iPhone (phase 16) : 4 onglets et l'assistant au centre, barre du haut avec retour ou menu
  * (MobileShell), écrans qui glissent selon le sens de la navigation, retour par balayage, tirer pour actualiser.
  */
@@ -126,6 +126,22 @@ export function Layout() {
   const stableBack = useRef(() => backRef.current()).current;
   useEdgeSwipeBack(pageRef, mobile && !top && !touring, stableBack);
   const [rail, setRail] = useRail();
+  // La place de la page, pour les écrans qui se rangent autrement selon elle (src/lib/page-room.ts) : la fenêtre
+  // moins le menu, replié ou non, et le panneau de l'assistant. Mesurée avant la première image, puis suivie — sur
+  // une règle sans hauteur posée en tête de la page, pas sur la page elle-même : celle-ci change de hauteur dès
+  // qu'un écran se range autrement, et l'observateur, prévenu au milieu de la mise en page d'un autre, ferait
+  // signaler « ResizeObserver loop » par le navigateur (relevé dans WebKit, sur les réglages).
+  const roomRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = roomRef.current;
+    if (!el) return;
+    setPageWidth(el.clientWidth);
+    const ro = new ResizeObserver(([e]) => setPageWidth(e.contentRect.width));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+    };
+  }, []);
   const [panel, setPanel] = useState(() => localStorage.getItem(PANEL_KEY) === "1");
   const [prefill, setPrefill] = useState<string | undefined>();
   // Sur ordinateur, l'adresse /assistant est le plein écran de l'assistant : la même conversation que le panneau,
@@ -229,7 +245,9 @@ export function Layout() {
       className={cn(
         "md:grid",
         !column ? "md:grid-cols-[minmax(0,1fr)]" : rail ? "md:grid-cols-[60px_minmax(0,1fr)]" : "md:grid-cols-[228px_minmax(0,1fr)]",
-        panelOpen && (!column ? "xl:grid-cols-[minmax(0,1fr)_400px]" : rail ? "xl:grid-cols-[60px_minmax(0,1fr)_400px]" : "xl:grid-cols-[228px_minmax(0,1fr)_400px]"),
+        // Le seuil du panneau est celui de `PANEL_MEDIA` (assistantBus.ts), pas `xl:` — en rem, comme les seuils de
+        // Tailwind : écrit en points, il serait rangé avant `md:` dans la feuille de style, qui l'emporterait.
+        panelOpen && (!column ? "min-[79.375rem]:grid-cols-[minmax(0,1fr)_400px]" : rail ? "min-[79.375rem]:grid-cols-[60px_minmax(0,1fr)_400px]" : "min-[79.375rem]:grid-cols-[228px_minmax(0,1fr)_400px]"),
       )}
     >
       {column && <Sidebar rail={rail} />}
@@ -243,6 +261,7 @@ export function Layout() {
           // Avec un dock, le bas de l'écran lui est laissé.
           className={cn("main-content mx-auto w-full min-w-0 max-w-[var(--page-max)] px-4 pb-28 md:px-8 md:pt-6", dock ? "md:pb-32" : "md:pb-12")}
         >
+          <div ref={roomRef} aria-hidden className="h-0" />
           <div key={screenKey(pathname)} ref={pageRef} className="page-enter">
             <Suspense fallback={<Spinner />}>
               {/* Un écran retiré par le foyer ramène à l'accueil, même ouvert par son adresse. */}
@@ -252,10 +271,10 @@ export function Layout() {
         </main>
       </div>
 
-      {/* Assistant sur ordinateur : panneau à droite (≥ 1280 px) ou plein écran (/assistant). Le même élément porte
+      {/* Assistant sur ordinateur : panneau à droite (`PANEL_MEDIA`) ou plein écran (/assistant). Le même élément porte
           les deux formes : passer de l'une à l'autre garde la conversation et la réponse en cours. */}
       {(panelOpen || full) && (
-        <aside className={full ? "chat-full fixed inset-0 z-50 bg-bg" : "sticky top-0 hidden h-screen border-l border-line bg-card xl:block"}>
+        <aside className={full ? "chat-full fixed inset-0 z-50 bg-bg" : "sticky top-0 hidden h-screen border-l border-line bg-card min-[79.375rem]:block"}>
           <Suspense fallback={<Spinner label={t("Ouverture de l'assistant…")} />}>
             {full ? (
               <AssistantChat variant="full" prefill={new URLSearchParams(search).get("q") ?? prefill} onClose={() => leaveFull(false)} onReduce={xl ? () => leaveFull(true) : undefined} />

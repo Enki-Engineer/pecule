@@ -202,6 +202,33 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   d'aide (`HELP_RULES`, `src/lib/manual-help.ts` : le « ? » de la barre du haut y mène ; un test le vérifie).
 - Mise en page différente sur ordinateur : un composant `…Desktop` choisi par `useMedia("(min-width: 768px)")`
   **après** tous les hooks. Ne jamais définir un composant à l'intérieur d'un autre.
+- **La place d'un écran n'est pas celle de la fenêtre** : le menu de l'appli (228 points, 60 replié) et le panneau
+  de l'assistant (400 points) la réduisent — une fenêtre de 1280 points, panneau ouvert, ne laisse à la page que
+  578 points, moins qu'une fenêtre de 1024 ; une fenêtre de 800 points en laisse 498. La fenêtre (`useMedia`,
+  `md:`) ne dit que la coquille, téléphone ou ordinateur ; ce qu'un écran range autrement selon la place se décide
+  sur la largeur de la page, que la coquille mesure (`usePageRoom`, `src/client/shell.ts` ; seuils et règles pures
+  dans `src/lib/page-room.ts`), ou sur celle de son conteneur (`@container`). Une mise en page large à plusieurs
+  colonnes se choisit par `useRoomy()` (`src/client/useRoomy.ts`), pas par `useMedia("(min-width: 1024px)")`. Un
+  écran qui pose un menu à côté de son contenu (réglages, manuel) ne le fait que si la page a la place des deux
+  (`sideMenuRoom(largeur du menu)` : le contenu garde la largeur d'un téléphone) ; sinon il reprend le parcours du
+  téléphone — la liste, puis l'écran choisi —, avec `BackLink` (`components/ui.tsx`) au-dessus du titre, puisqu'un
+  ordinateur n'a pas la barre de retour. Une rangée de chiffres clés passe par `StatGrid`
+  (`components/blocks.tsx` ; `cols={5}` pour cinq), jamais par une grille `md:grid-cols-4` écrite sur place : elle
+  se règle sur sa place, et sa dernière rangée n'a pas de trou. Un chiffre mis en avant dans une tuile réduit son
+  corps s'il n'y tient pas (`useFit`, `src/client/useFit.ts` — `Stat` et les chiffres clés du tableau de bord le
+  font) : il ne sort jamais de sa carte. Une ligne « libellé, valeur » laisse à la valeur de quoi passer à la ligne
+  (`min-w-0`, jamais `shrink-0` sur un texte libre) : un nom, une remarque sont plus longs dans une autre langue ou
+  chez un autre foyer que dans la démo.
+- **La barre de défilement de la page garde sa place** (`html { overflow-y: scroll }`, `src/styles/index.css`) :
+  Safari et l'appli pour Mac (WebKit) retirent ses dix points de la largeur que voit une requête média, ce que
+  Chrome et Firefox ne font pas — sans cette place gardée, un seuil dépendrait de la hauteur de la page. Un seuil
+  qui doit valoir pour une largeur de fenêtre précise en tient compte : le panneau de l'assistant s'ouvre à
+  `PANEL_MEDIA` (`src/client/assistantBus.ts`, 1270 points de requête pour une fenêtre de 1280, celle de l'appli
+  pour Mac), écrit en rem comme les seuils de Tailwind — une variante `min-[…px]` est rangée avant `md:` dans la
+  feuille de style et perd. Un observateur de taille (`ResizeObserver`) ne suit jamais un élément dont la hauteur
+  change quand l'écran se range autrement (la page, une carte) : la coquille mesure la place de la page sur une
+  règle sans hauteur, `useFit` suit le libellé de la tuile, pas son chiffre — sans quoi le navigateur signale
+  « ResizeObserver loop », et l'appli l'envoie au suivi technique.
 - Une requête dont la clé change avec un réglage de l'écran porte `placeholderData: keepPreviousData` ; l'écran ne
   montre le squelette qu'au premier chargement.
 - Rien ne bouge sous le curseur dans la barre du haut : ce qui s'y montre par moments vit dans sa zone souple, au

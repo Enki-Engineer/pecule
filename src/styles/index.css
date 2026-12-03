@@ -566,9 +566,15 @@ input:is([type="date"], [type="month"], [type="time"]) {
     outline: 2px solid var(--color-accent);
     outline-offset: -1px;
   }
-  /* La barre de défilement garde sa place : rien ne bouge quand une page devient courte ou qu'un tiroir s'ouvre. */
+  /* La barre de défilement garde sa place : rien ne bouge quand une page devient courte ou qu'un tiroir s'ouvre.
+     `scrollbar-gutter` le dit à Chrome et à Firefox ; WebKit ne le suit pas pour une barre dessinée par
+     `::-webkit-scrollbar` : c'est `overflow-y: scroll` qui la lui fait garder. Sans cela, dans Safari et dans l'appli
+     pour Mac, la largeur que voient les requêtes média dépend de la hauteur de la page : dans une fenêtre de 1280 à
+     1289 points, le panneau de l'assistant s'ouvrait dès que la page était courte, la rendait plus haute en la
+     serrant, se refermait quand la barre revenait, et recommençait sans fin. */
   html {
     scrollbar-gutter: stable;
+    overflow-y: scroll;
   }
   ::-webkit-scrollbar {
     width: 10px;
@@ -1493,6 +1499,37 @@ body.dash-dragging * {
 }
 
 /*
+ * Rangée de cinq chiffres clés (`StatGrid cols={5}`, components/blocks.tsx), selon la place qu'elle a (son parent en
+ * est le conteneur) : cinq de front tant que chaque tuile garde 160 points (5 × 160 + 4 × 12 = 848), sinon trois
+ * (3 × 160 + 2 × 12 = 504), sinon deux. Une dernière rangée de deux se partage la largeur : la grille n'a pas de trou.
+ */
+.stat-row-5 {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container (min-width: 504px) {
+  .stat-row-5 {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .stat-row-5 > * {
+    grid-column: span 2;
+  }
+  .stat-row-5 > :nth-child(3n + 1):nth-last-child(2),
+  .stat-row-5 > :nth-child(3n + 2):last-child {
+    grid-column: span 3;
+  }
+}
+@container (min-width: 848px) {
+  .stat-row-5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .stat-row-5 > :nth-child(n):nth-last-child(n) {
+    grid-column: auto;
+  }
+}
+
+/*
  * Tableau de bord : les cartes se rangent de gauche à droite, chacune à sa largeur (`--w` colonnes sur douze ;
  * `--wm` sur une fenêtre étroite), et passent à la rangée suivante quand elles ne tiennent plus. Une rangée qui
  * n'est pas pleine s'étire, en proportion des largeurs : il n'y a jamais de trou, même quand une carte n'a rien
@@ -1507,12 +1544,15 @@ body.dash-dragging * {
   flex: var(--w) 1 100%;
   min-width: 0;
 }
-@media (min-width: 768px) {
+/* Selon la place de la page (le tableau de bord en est le conteneur), pas la largeur de la fenêtre : le menu, replié
+   ou non, et le panneau de l'assistant la réduisent. 450 et 700 points de page : ce que laissent, menu ouvert, des
+   fenêtres de 768 et de 1024 points, quelle que soit l'épaisseur de la barre de défilement. */
+@container (min-width: 450px) {
   .dash-cell {
     flex-basis: calc((100% + 1rem) * var(--wm) / 12 - 1rem - 0.5px);
   }
 }
-@media (min-width: 1024px) {
+@container (min-width: 700px) {
   .dash-cell {
     flex-basis: calc((100% + 1rem) * var(--w) / 12 - 1rem - 0.5px);
   }

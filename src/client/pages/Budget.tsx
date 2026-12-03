@@ -10,7 +10,7 @@ import { EmptyAction, EmptyState } from "../components/EmptyState.tsx";
 import { dateFr, money, moneySymbol } from "../format.ts";
 import { COMMITMENT_STATUS, COMMITMENT_TYPES, useBudget, type Commitment } from "../api-situation.ts";
 import { DataTable, type Column } from "../components/DataTable.tsx";
-import { useMedia } from "../useMedia.ts";
+import { useRoomy } from "../useRoomy.ts";
 import { BrandLogo, commitmentIcon } from "../components/Logo.tsx";
 import { EnvelopesSection } from "../components/Planning.tsx";
 import { t, td, tn } from "../../lib/i18n.ts";
@@ -107,7 +107,7 @@ const commitmentColumns = (axis: CommitmentAxis): Column<Commitment>[] => [
 ];
 
 export function Budget() {
-  const desktop = useMedia("(min-width: 1024px)");
+  const desktop = useRoomy();
   const b = useBudget();
   const [show, setShow] = useState<"actifs" | "tous">("actifs");
   const [axis, setAxis] = useState<CommitmentAxis>(readAxis);

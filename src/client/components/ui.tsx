@@ -6,7 +6,8 @@ import { MobileHeader } from "./MobileShell.tsx";
 import { LogoImg, type LogoSize } from "./Logo.tsx";
 import { useBankLogoKey, useBrandsVersion } from "../api-brands.ts";
 import { brandOf } from "../../lib/brands.ts";
-import { ArrowLeft, Info, Plus, X } from "lucide-react";
+import { Link } from "react-router";
+import { ArrowLeft, ChevronLeft, Info, Plus, X } from "lucide-react";
 import { money, moneyIn } from "../format.ts";
 import { useMedia } from "../useMedia.ts";
 import { isDiscreet } from "../discret.ts";
@@ -44,6 +45,19 @@ export function PageHeader({ title, subtitle, right, sticky }: { title: string; 
       </div>
       {right}
     </header>
+  );
+}
+
+/**
+ * Le chemin du retour, au-dessus du titre d'un écran d'ordinateur ouvert depuis un autre (un réglage et son écran
+ * de détail, un article du manuel quand son sommaire n'a pas la place d'être à côté). Sur téléphone, c'est la barre
+ * du haut qui ramène : rien à poser.
+ */
+export function BackLink({ to, label }: { to: string; label: string }) {
+  return (
+    <Link to={to} className="press mb-1 inline-flex items-center gap-1 text-[13px] font-medium text-accent">
+      <ChevronLeft size={15} /> {label}
+    </Link>
   );
 }
 

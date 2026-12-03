@@ -109,6 +109,7 @@ export const premiersPas: ManualTheme = {
         { note: tk("Avec un autre style, le menu change de place : un dock en bas de la fenêtre avec [[Néon]], des rubriques en haut de la page avec [[Carnet]] — voir [Le style : Papier, Néon ou Carnet](/manuel/styles).") },
         tk("La barre du haut porte, de gauche à droite : le chemin de l'écran ouvert, la période (sur [[Analyse]] et [[Opérations]]), le choix [[Foyer]] ou [[Moi]], la recherche, l'œil qui masque les montants, le « ? » qui ouvre la page du manuel de l'écran affiché, la synchronisation des banques et l'assistant."),
         tk("Dans une fenêtre étroite, la barre ne déborde pas : elle retire d'abord des mots, puis ce qui se retrouve ailleurs — l'aide de l'écran (le manuel est au menu), la synchronisation (sur le tableau de bord), l'œil (touche M), la recherche (⌘K). La période, [[Foyer]] ou [[Moi]] et l'assistant restent toujours."),
+        tk("Les écrans se rangent d'après la place qu'ils ont, pas d'après la taille de la fenêtre : quand elle manque — une fenêtre étroite, le panneau de l'assistant ouvert —, les chiffres clés passent sur deux colonnes, et [[Réglages]] comme [[Manuel]] montrent d'abord leur menu, puis l'écran choisi, avec au-dessus de son titre le lien qui y ramène. Replier le menu de l'appli leur rend de la place."),
         {
           list: [
             tk("Une ligne cliquée ouvre sa fiche dans un tiroir à droite : clique à côté ou appuie sur Échap pour la fermer."),

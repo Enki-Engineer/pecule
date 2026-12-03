@@ -10,7 +10,7 @@ import { dateFr, money } from "../format.ts";
 import { DOMAIN_LABELS, RECURRENCE_LABELS } from "../../lib/documents.ts";
 import { askAssistant } from "../assistantBus.ts";
 import { cn } from "../cn.ts";
-import { useMedia } from "../useMedia.ts";
+import { useRoomy } from "../useRoomy.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 import { ask } from "../components/Ask.tsx";
 
@@ -98,7 +98,8 @@ export function Agenda() {
   const qc = useQueryClient();
   const [horizon, setHorizon] = useState<(typeof HORIZONS)[number]["value"]>("365");
   const [adding, setAdding] = useState(false);
-  const desktop = useMedia("(min-width: 1024px)");
+  // Le calendrier demande la place d'une page large : le panneau de l'assistant ouvert, il ne resterait qu'une lettre par échéance.
+  const desktop = useRoomy();
   // « ?retard=1 » (compteur du menu) : la liste, déroulée jusqu'à ce qui est en retard.
   const [params] = useSearchParams();
   const late = params.get("retard") === "1";

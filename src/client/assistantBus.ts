@@ -6,8 +6,14 @@ import { t } from "../lib/i18n.ts";
  * écoutés par la coquille (Layout) et par la conversation (AssistantChat).
  */
 
-/** Largeur à partir de laquelle l'assistant s'ouvre en panneau, à côté de l'écran ; en dessous, il prend tout l'écran. */
-export const PANEL_MEDIA = "(min-width: 1280px)";
+/**
+ * Largeur à partir de laquelle l'assistant s'ouvre en panneau, à côté de l'écran ; en dessous, il prend tout l'écran.
+ * Une fenêtre de 1280 points — celle de l'appli pour Mac à son ouverture — doit l'avoir ; or Safari et l'appli pour
+ * Mac (WebKit) retirent de la largeur d'une requête média la barre de défilement de la page, dix points, que Chrome
+ * et Firefox y laissent : le seuil est donc 1270 points, soit 79,375 rem. La coquille écrit le même dans ses classes
+ * (`min-[79.375rem]:`, components/Layout.tsx).
+ */
+export const PANEL_MEDIA = "(min-width: 79.375rem)";
 
 /**
  * Ouvre l'assistant avec une question pré-remplie (palette ⌘K, boutons « Demander à l'assistant »). `about` joint

@@ -99,6 +99,8 @@ export function Transactions() {
   const sought = useRef<string | null>(null);
   // Sur ordinateur, la liste rangée par mois l'amène elle-même à l'écran (année affichée, mois déplié) : `reveal`.
   const [reveal, setReveal] = useState<string | null>(null);
+  // La fenêtre, et non la place de la page (`useRoomy`) : le tableau d'ordinateur se règle lui-même sur sa largeur
+  // (`useWidth`) quand le panneau de l'assistant s'ouvre à côté.
   const desktop = useMedia("(min-width: 1024px)");
   useEffect(() => {
     if (!openTx || list.isLoading || list.isPlaceholderData) return;

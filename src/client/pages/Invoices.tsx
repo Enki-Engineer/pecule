@@ -27,7 +27,7 @@ import { ContextMenu, useContextMenu } from "../components/ContextMenu.tsx";
 import { BrandLogo } from "../components/Logo.tsx";
 import { FileDown, MessageSquare, PanelRight, Store } from "lucide-react";
 import { askAssistant } from "../assistantBus.ts";
-import { useMedia } from "../useMedia.ts";
+import { useRoomy } from "../useRoomy.ts";
 import { FilePreview } from "../components/FilePreview.tsx";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { t, td, tk, tn } from "../../lib/i18n.ts";
@@ -114,7 +114,7 @@ const INVOICE_COLUMNS: Column<InvoiceSummary>[] = [
 ];
 
 export function Invoices() {
-  const desktop = useMedia("(min-width: 1024px)");
+  const desktop = useRoomy();
   const [params, setParams] = useTabParams();
   const filtre = params.get("filtre") ?? undefined;
   const openId = params.get("id") ? Number(params.get("id")) : null;

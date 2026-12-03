@@ -3,6 +3,52 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.98.0
+
+Les écrans se rangent d'après la place qu'ils ont, pas d'après la taille de la fenêtre : plus rien ne sort de sa carte
+dans une fenêtre étroite, ni quand le panneau de l'assistant est ouvert. Aucune migration, aucun réglage nouveau.
+
+- **Réglages et Manuel dans une fenêtre étroite.** Entre 768 et 1000 points de large environ, l'écran gardait trois
+  colonnes — le menu de l'appli, le sien, et un contenu d'à peine 230 points, moins qu'un téléphone. Quand la page n'a
+  pas la place des deux, le menu des réglages (ou le sommaire du manuel) passe devant, comme sur téléphone : la
+  liste, puis l'écran choisi, avec au-dessus de son titre le lien qui y ramène. Replier le menu de l'appli rend la
+  place, et les deux colonnes reviennent. Il en va de même à 1280 points quand le panneau de l'assistant est ouvert.
+- **Chiffres clés.** Une rangée de chiffres clés compte ses colonnes d'après la largeur qu'elle a : quatre de front
+  (cinq sur « Immobilier ») tant que chaque tuile garde de quoi écrire son chiffre, sinon deux — ou trois puis deux,
+  qui se partagent la largeur. Et un chiffre plus long que sa tuile (« 1 128,59 €/mois ») réduit son corps au lieu
+  d'en sortir : c'était le cas sur la fiche d'un bien, même en grande fenêtre.
+- **Le panneau de l'assistant ouvert.** Dans une fenêtre de 1280 à 1400 points, la page n'avait plus que la largeur
+  d'une tablette mais gardait sa mise en page large : montants hors de leurs cartes sur le tableau de bord et
+  « Immobilier », calendrier de l'échéancier réduit à une lettre par échéance, total des factures coupé. Le tableau
+  de bord range ses cartes et ses chiffres clés d'après sa largeur, la fiche d'un bien passe de trois colonnes à
+  deux, et « Échéancier », « Factures », « Coffre », « Budget », « Objectifs » et « Immobilier » reprennent alors
+  leur mise en page étroite.
+- **Analyse dans une fenêtre étroite.** L'onglet « Frise » dessinait sa frise plus large que sa carte et élargissait
+  la page ; elle prend maintenant la forme du téléphone quand la grande n'a pas la place. L'onglet « Calendrier »
+  ne pousse plus ses listes de prélèvements hors de la fenêtre, et la vue d'ensemble du mois ne pose son graphique à
+  côté de sa liste que si la page a la largeur des deux (panneau ouvert, une ligne sortait de sa carte en allemand).
+- **Safari et l'appli pour Mac : le panneau de l'assistant ne dépend plus de la hauteur de la page.** Dans une
+  fenêtre de 1280 à 1289 points — la largeur de l'appli pour Mac à son ouverture —, le panneau s'ouvrait sur un
+  écran court et disparaissait sur un écran long : ces navigateurs retirent la barre de défilement de la largeur
+  qui décide de son ouverture. La barre garde désormais sa place sur tous les écrans, et le panneau s'ouvre dès
+  1280 points, comme dans Chrome.
+- **Sur téléphone.** Sur « Retraite », « Impôts », « Revenus » et « Projections », une valeur longue — un employeur,
+  une remarque, le nom d'un bien — prend sa ligne au lieu d'écraser son libellé ou de passer sous sa voisine. Sur un
+  téléphone étroit (320 points) ou dans une autre langue : le bouton « Ajouter… » passe sous le titre de l'écran au
+  lieu de le recouvrir ; une règle de classement écrit sa catégorie sous son libellé quand les deux ne tiennent pas
+  côte à côte (la corbeille sortait de la carte) ; sur « Immobilier », un loyer ne sort plus de sa carte ; la frise
+  du mois, dans « Analyse », ne dépasse plus la sienne.
+
+Pour qui modifie le code : la place d'un écran n'est pas celle de la fenêtre — le menu de l'appli et le panneau de
+l'assistant la réduisent. La coquille mesure la largeur de la page (`usePageRoom`, `src/client/shell.ts`) ; les
+seuils sont dans `src/lib/page-room.ts`, avec leur essai. `useRoomy()` choisit une mise en page large,
+`sideMenuRoom()` dit si un menu tient à côté de son contenu, `BackLink` est le chemin du retour au-dessus d'un titre,
+`StatGrid` (`cols={5}` pour cinq) règle une rangée de chiffres clés sur sa place, `useFit` réduit un chiffre qui ne
+tient pas dans sa tuile. Les cartes du tableau de bord (`.dash-cell`) suivent une requête de conteneur. Le seuil
+du panneau de l'assistant est `PANEL_MEDIA` (`src/client/assistantBus.ts`), 1270 points de requête média, et la
+page garde la place de sa barre de défilement (`overflow-y: scroll`) : WebKit ne suit pas `scrollbar-gutter` pour
+une barre dessinée par `::-webkit-scrollbar`.
+
 ## 1.97.2
 
 Deux correctifs : une opération ouverte depuis la recherche ne se rouvre plus toute seule, et l'appli pour Mac écrit

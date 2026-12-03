@@ -55,8 +55,12 @@ export function RulesSettings() {
       <Card className="divide-y divide-line">
         {shown.map((r) => (
           <div key={r.id} className="flex items-center justify-between gap-3 py-1 pl-4 pr-1.5 text-sm">
-            <span className="min-w-0 flex-1 truncate">{t("« {texte} »", { texte: r.pattern })}</span>
-            <span className="shrink-0 text-muted">{td(r.category_name)}</span>
+            {/* Côte à côte tant qu'ils tiennent ; sinon la catégorie passe sous le libellé — sur un téléphone, un long
+                nom de catégorie ne laissait rien au libellé et poussait la corbeille hors de la carte. */}
+            <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+              <span className="min-w-0 truncate">{t("« {texte} »", { texte: r.pattern })}</span>
+              <span className="min-w-0 truncate text-muted">{td(r.category_name)}</span>
+            </div>
             <button type="button" className={ICON_BUTTON} aria-label={t("Supprimer la règle")} title={t("Supprimer la règle")} onClick={() => void remove(r)}>
               <Trash2 size={15} />
             </button>

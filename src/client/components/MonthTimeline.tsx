@@ -201,11 +201,22 @@ function drillSlot(period: string, slot: number, lane?: Lane, nature?: string) {
   openDrill(lane ? `${laneLabel(lane)} · ${when}` : year ? when : t("Opérations du {date}", { date: when }), filters);
 }
 
-function Frise({ data, period, compact = false }: { data: Timeline; period: string; compact?: boolean }) {
+/** Largeur en dessous de laquelle la frise d'ordinateur (couloirs nommés à gauche, étiquettes) ne se lit plus. */
+const FRISE_WIDE = 640;
+
+/**
+ * `compact` : la forme du téléphone — sans la marge des couloirs ni étiquettes. Sur ordinateur, la frise la prend
+ * d'elle-même quand sa carte n'a pas la largeur de la grande (fenêtre étroite, panneau de l'assistant ouvert) : elle
+ * sortait de sa carte et élargissait la page.
+ */
+function Frise({ data, period, compact: phone = false }: { data: Timeline; period: string; compact?: boolean }) {
   const [ref, measured] = useWidth();
   const [hover, setHover] = useState<{ slot: number; id?: string } | null>(null);
   const year = isYearPeriod(period);
-  const width = Math.max(measured, compact ? 300 : 640);
+  const compact = phone || (measured > 0 && measured < FRISE_WIDE);
+  // La frise prend la largeur de sa carte, aussi étroite soit-elle (256 points sur un téléphone de 320) : un
+  // plancher la faisait sortir de sa carte et, dans Safari, élargissait la page.
+  const width = compact ? measured || 300 : Math.max(measured, FRISE_WIDE);
   const gutter = compact ? 0 : 138;
   const cumH = compact ? 96 : 150;
   /** Au-delà, les plus petits paiements d'un même rang et d'un même couloir sont réunis en une bulle « + n autres ». */

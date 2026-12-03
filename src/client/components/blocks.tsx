@@ -21,7 +21,7 @@ import { locale, t } from "../../lib/i18n.ts";
 export function Stat({ label, value, hint, tone, info }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "pos" | "neg"; /** Définition du chiffre, dans une pastille « i ». */ info?: string }) {
   const [figure, head] = useFit();
   return (
-    <Card className="@container p-4 2xl:p-5">
+    <Card className="@container p-4 page-2xl:p-5">
       <div ref={head} className="flex items-center gap-1.5 text-[14px] text-muted @[150px]:text-[15px]">
         <span className="min-w-0 truncate">{label}</span>
         {info && <InfoTip text={info} />}

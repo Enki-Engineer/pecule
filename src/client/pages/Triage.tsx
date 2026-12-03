@@ -106,8 +106,8 @@ export function Triage() {
       <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-line">
         <div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${progress * 100}%` }} />
       </div>
-      <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
-      <div className={clsx("min-w-0", t ? "lg:col-span-7" : "lg:col-span-12")}>
+      <div className="page-lg:grid page-lg:grid-cols-12 page-lg:items-start page-lg:gap-6">
+      <div className={clsx("min-w-0", t ? "page-lg:col-span-7" : "page-lg:col-span-12")}>
       {list.isLoading ? (
         <Spinner />
       ) : !t ? (
@@ -215,7 +215,7 @@ export function Triage() {
 
       {/* Ordinateur : la file d'attente, pour voir ce qui reste et choisir par où commencer. */}
       {desktop && t && (
-        <aside className="hidden lg:col-span-5 lg:block">
+        <aside className="hidden page-lg:col-span-5 page-lg:block">
           <Card className="overflow-clip">
             <div className="flex items-baseline justify-between px-4 pb-2 pt-3.5">
               <h2 className="text-[13px] font-semibold">{tr("File d'attente")}</h2>

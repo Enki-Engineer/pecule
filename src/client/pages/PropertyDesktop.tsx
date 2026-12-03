@@ -73,8 +73,7 @@ export function PropertiesDesktop({ rows }: { rows: Property[] }) {
         <Stat label={t("Loyers")} value={rents ? t("{montant}/mois", { montant: money(rents, true) }) : "—"} hint={rents ? t("{montant} par an", { montant: money(rents * 12, true) }) : t("aucun bien loué")} />
       </StatGrid>
       {/* Par trois quand la page a la place de trois cartes (400 points chacune), pas selon la fenêtre. */}
-      <div className="@container">
-        <div className={cn("grid gap-4 lg:grid-cols-2", rows.length > 2 && "@[1200px]:grid-cols-3")}>
+      <div className={cn("grid gap-4 page-lg:grid-cols-2", rows.length > 2 && "page-2xl:grid-cols-3")}>
         {rows.map((p) => {
           const f = p.figures;
           const cells: [string, string][] = [
@@ -112,7 +111,6 @@ export function PropertiesDesktop({ rows }: { rows: Property[] }) {
             </Link>
           );
         })}
-        </div>
       </div>
     </>
   );
@@ -212,10 +210,10 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
 
       {/* Trois colonnes quand la page en a la place (960 points : ce que laisse une fenêtre de 1280), pas selon la
           fenêtre — le panneau de l'assistant ouvert, une colonne n'aurait plus de quoi écrire « 1 128,59 €/mois ». */}
-      <div className="@container grid grid-cols-12 gap-4">
+      <div className="grid grid-cols-12 gap-4">
         {/* Dette et valeur dans le temps */}
         {f.loans.length > 0 && (
-          <Panel title={t("Dette et valeur du bien")} right={t("capital restant dû jusqu'à la fin des crédits")} className="col-span-12 flex flex-col @[960px]:col-span-8">
+          <Panel title={t("Dette et valeur du bien")} right={t("capital restant dû jusqu'à la fin des crédits")} className="col-span-12 flex flex-col page-xl:col-span-8">
             <div className="min-h-64 flex-1">
               {series.length > 0 && (
                 <ResponsiveContainer>
@@ -261,7 +259,7 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
           </Panel>
         )}
 
-        <div className={cn("col-span-12 space-y-4", f.loans.length > 0 ? "@[960px]:col-span-4" : "@[960px]:col-span-12")}>
+        <div className={cn("col-span-12 space-y-4", f.loans.length > 0 ? "page-xl:col-span-4" : "page-xl:col-span-12")}>
           {f.value != null && f.value > 0 && (
             <Panel title={t("Ce que vaut le bien")} right={t("valeur {montant}", { montant: money(f.value, true) })}>
               <EquityBar value={f.value} debt={f.debt} />
@@ -306,7 +304,7 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
         </div>
 
         {/* Le bien */}
-        <div className="col-span-12 space-y-4 lg:col-span-6 @[960px]:col-span-4">
+        <div className="col-span-12 space-y-4 page-lg:col-span-6 page-xl:col-span-4">
           {lease.length > 0 && (
             <Panel title={shares ? t("Revenus distribués") : rental ? t("Location") : t("Charges")} flush>
               {lease.map((x) => (
@@ -324,7 +322,7 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
         </div>
 
         {/* Ses documents */}
-        <div className="col-span-12 lg:col-span-6 @[960px]:col-span-4">
+        <div className="col-span-12 page-lg:col-span-6 page-xl:col-span-4">
           <div className="mb-2 flex items-baseline justify-between px-1">
             <h2 className="text-[13px] font-semibold">{t("Documents")}</h2>
             <Link to="/documents" className="text-[12px] text-accent hover:underline">
@@ -335,7 +333,7 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
         </div>
 
         {/* Ses frais, sa taxe, ses tâches */}
-        <div className="col-span-12 space-y-4 @[960px]:col-span-4">
+        <div className="col-span-12 space-y-4 page-xl:col-span-4">
           {d.commitments.length > 0 && (
             <Panel title={t("Frais du bien")} right={<Link to="/budget" className="text-accent hover:underline">{t("Budget →")}</Link>} flush>
               {d.commitments.map((c) => (

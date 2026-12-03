@@ -35,6 +35,24 @@
   --radius-lg: 0.875rem;
 }
 
+/*
+ * La place de la page (src/lib/page-room.ts). Ce qu'un écran range sur plusieurs colonnes se décide sur la largeur
+ * de la page — la fenêtre moins le menu de l'appli, ses marges et le panneau de l'assistant —, pas sur celle de la
+ * fenêtre : `page-lg:`, `page-xl:` et `page-2xl:` s'écrivent à la place de `lg:`, `xl:` et `2xl:`. Leurs seuils
+ * (`PAGE_STEPS`) sont la largeur que la page garde, menu ouvert, dans une fenêtre de 1024, 1280 et 1536 points (722,
+ * 978 et 1234), moins la marge d'une barre de défilement plus épaisse : là où la fenêtre suffisait, rien ne change ;
+ * panneau de l'assistant ouvert, l'écran reprend la mise en page faite pour la largeur qui lui reste.
+ *
+ * La coquille mesure la page et écrit sur elle les paliers atteints (`data-page="lg xl"`, `PageRuler`,
+ * components/Layout.tsx) : ces variantes ne font que les lire. Ce n'est pas une requête de conteneur, et c'est
+ * voulu : quand la page est zoomée, Safari déplace les seuils qu'une telle requête écrit en points (relevé le
+ * 03/12/2026 dans Safari 27.2, zoom de page à 75 % : un seuil de 700 points ne jouait qu'à 933, celui de 960 qu'à
+ * 1280) — une fenêtre de 1317 points y perdait ses deux colonnes. Une largeur mesurée ne dépend pas du zoom.
+ */
+@custom-variant page-lg (&:where([data-page~="lg"] *));
+@custom-variant page-xl (&:where([data-page~="xl"] *));
+@custom-variant page-2xl (&:where([data-page~="2xl"] *));
+
 /* Thème sombre : posé par public/theme-init.js (Réglages → Apparence : auto, clair ou sombre). */
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -566,21 +584,49 @@ input:is([type="date"], [type="month"], [type="time"]) {
     outline: 2px solid var(--color-accent);
     outline-offset: -1px;
   }
-  /* La barre de défilement garde sa place : rien ne bouge quand une page devient courte ou qu'un tiroir s'ouvre.
-     `scrollbar-gutter` le dit à Chrome et à Firefox ; WebKit ne le suit pas pour une barre dessinée par
-     `::-webkit-scrollbar` : c'est `overflow-y: scroll` qui la lui fait garder. Sans cela, dans Safari et dans l'appli
-     pour Mac, la largeur que voient les requêtes média dépend de la hauteur de la page : dans une fenêtre de 1280 à
-     1289 points, le panneau de l'assistant s'ouvrait dès que la page était courte, la rendait plus haute en la
-     serrant, se refermait quand la barre revenait, et recommençait sans fin. */
-  html {
-    scrollbar-gutter: stable;
-    overflow-y: scroll;
-  }
+  /* Les barres de défilement de ce que l'écran fait défiler en lui-même (une liste, un tableau) : fines, sur
+     ordinateur. Celle de la page est réglée plus bas, hors de cette requête de largeur — et c'est voulu. */
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
   }
   ::-webkit-scrollbar-thumb {
+    background: var(--color-line);
+    border-radius: 999px;
+    border: 2px solid var(--color-bg);
+  }
+}
+/* La barre de défilement de la page garde sa place : rien ne bouge quand une page devient courte ou qu'un tiroir
+   s'ouvre. `scrollbar-gutter` le dit à Chrome et à Firefox ; WebKit ne le suit pas pour une barre dessinée par
+   `::-webkit-scrollbar` : c'est `overflow-y: scroll` qui la lui fait garder. Sans cela, dans Safari et dans l'appli
+   pour Mac, la largeur que voient les requêtes média dépend de la hauteur de la page : dans une fenêtre de 1280 à
+   1289 points, le panneau de l'assistant s'ouvrait dès que la page était courte, la rendait plus haute en la
+   serrant, se refermait quand la barre revenait, et recommençait sans fin.
+   Pour la même raison, sur un ordinateur, cette barre ne dépend pas de la largeur de la fenêtre : WebKit ne la
+   compte pas dans la largeur que voit une requête média. Dessinée à partir de 768 points seulement, elle ôtait à la
+   fenêtre les dix points qui la faisaient poser : dans une fenêtre de 768 à 777 points, l'écran passait sans fin de
+   la mise en page du téléphone à celle de l'ordinateur (relevé le 03/12/2026 sur la 1.97.1, dans Safari 27.2 et
+   dans le WebKit des essais) ; réservée à partir de 768 points (1.98.0), Safari se figeait entre les deux — le menu
+   et la barre de l'ordinateur autour de l'écran du téléphone. Un ordinateur se reconnaît ici à sa souris
+   (`pointer: fine`) et à l'absence d'écran tactile, qui ne doivent rien à la barre — sans écran tactile, par
+   prudence : un téléphone dont le stylet se dirait « souris » garde ainsi la règle d'avant (pas vérifié ici) ; un
+   écran tactile, étroit ou large, ne change donc pas. Seule la barre de la page est concernée : sous 768 points,
+   ce qui défile dans l'écran garde les barres du système. Elle est dessinée ici pour `html` et pour `body` —
+   WebKit la prend à `body` d'abord, à `html` ensuite, et ne la refait pas toujours quand celui qui la dessine
+   change : dessinée pour `html` seul, la règle de largeur du dessus changeait encore ce que `body` en disait au
+   passage des 768 points, et l'écran basculait de nouveau, un chargement sur deux environ. */
+@media (min-width: 768px), (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  html {
+    scrollbar-gutter: stable;
+    overflow-y: scroll;
+  }
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  html::-webkit-scrollbar-thumb,
+  body::-webkit-scrollbar-thumb {
     background: var(--color-line);
     border-radius: 999px;
     border: 2px solid var(--color-bg);

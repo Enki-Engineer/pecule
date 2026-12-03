@@ -18,6 +18,34 @@ export const SIDE_GAP = 32;
  */
 export const WIDE_PAGE = 700;
 
+/**
+ * Largeurs de page à partir desquelles un écran passe sur plusieurs colonnes : les variantes `page-lg:`, `page-xl:`
+ * et `page-2xl:` de la feuille de style (src/styles/index.css), qui s'écrivent à la place de `lg:`, `xl:` et `2xl:`.
+ * Ce que la page garde, menu ouvert, dans une fenêtre de 1024, 1280 et 1536 points (722, 978 et 1234), moins la même
+ * marge : là où la fenêtre suffisait, rien ne change. La première est celle de la mise en page large (`WIDE_PAGE`).
+ */
+export const PAGE_STEPS = { lg: WIDE_PAGE, xl: 960, "2xl": 1200 } as const;
+
+/**
+ * Les paliers qu'atteint une page de `width` points, comme la coquille les écrit sur elle (`data-page`) et comme la
+ * feuille de style les lit : « lg xl » pour 978 points, rien sous 700. Mesurés, pas demandés au navigateur par une
+ * requête de conteneur — Safari déplace les seuils de celle-ci quand la page est zoomée.
+ */
+export const pageSteps = (width: number): string =>
+  (Object.keys(PAGE_STEPS) as (keyof typeof PAGE_STEPS)[]).filter((step) => width >= PAGE_STEPS[step]).join(" ");
+
+/**
+ * Là où la barre de défilement de la page est réservée (src/styles/index.css, qui écrit la même requête ; un essai
+ * compare) : à partir de 768 points, et sur un ordinateur quelle que soit la largeur de sa fenêtre. WebKit ne compte
+ * pas cette barre dans la largeur que voit une requête média : posée d'après la seule largeur, elle ôtait à la
+ * fenêtre les dix points qui la faisaient poser — dans une fenêtre de 768 à 777 points, l'écran passait sans fin du
+ * téléphone à l'ordinateur, ou se figeait entre les deux. Un ordinateur se reconnaît ici à sa souris et à l'absence
+ * d'écran tactile (par prudence : un téléphone dont le stylet se dirait « souris » garde la règle d'avant), qui ne
+ * doivent rien à la barre. Rien de ce qui pose ou retire la barre de la page ne dépend donc de la largeur seule —
+ * une fiche n'y bloque pas le défilement (`Sheet`).
+ */
+export const PAGE_BAR_MEDIA = "(min-width: 768px), (hover: hover) and (pointer: fine) and (not (any-pointer: coarse))";
+
 /** Largeur de page à partir de laquelle un écran pose son menu (`menu` points de large) à côté de son contenu. */
 export const sideMenuRoom = (menu: number): number => menu + SIDE_GAP + CONTENT_MIN;
 

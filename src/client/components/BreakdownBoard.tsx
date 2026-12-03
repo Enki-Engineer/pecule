@@ -113,7 +113,7 @@ export function BreakdownBoard({ data, current }: { data: MonthStats; /** Pério
   const EMPTY: Record<BoardKind, string> = { revenus: t("Aucun revenu ce mois-ci."), depenses: t("Aucune dépense ce mois-ci."), epargne: t("Aucun versement d'épargne ce mois-ci.") };
   return (
     <>
-      <Card className="p-6 lg:p-8">
+      <Card className="p-6 page-lg:p-8">
         <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
           <div>
             <div className="flex items-center gap-1.5 text-[17px] text-muted">
@@ -136,7 +136,7 @@ export function BreakdownBoard({ data, current }: { data: MonthStats; /** Pério
         </div>
       </Card>
 
-      <Card className="@container mt-4 p-5 lg:p-6">
+      <Card className="@container mt-4 p-5 page-lg:p-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <Segmented<BoardKind>
             value={kind}

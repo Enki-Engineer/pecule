@@ -147,8 +147,8 @@ export function CalendarTab({ period }: { period: string }) {
   const round = "grid size-11 place-items-center rounded-full bg-card text-ink shadow-[inset_0_0_0_1px_var(--color-line)] transition-colors hover:bg-bg";
 
   return (
-    <Card className={cn("p-6 transition-opacity duration-200 lg:p-8", !loaded && "opacity-50")}>
-      <div className="grid gap-x-12 gap-y-8 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.62fr)]">
+    <Card className={cn("p-6 transition-opacity duration-200 page-lg:p-8", !loaded && "opacity-50")}>
+      <div className="grid gap-x-12 gap-y-8 page-xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.62fr)]">
         <div>
           <div className="text-[19px] text-muted">{t("Calendrier du mois")}</div>
           <div className="mt-0.5 flex items-center gap-6">

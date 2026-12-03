@@ -14,6 +14,7 @@ import { isDiscreet } from "../discret.ts";
 import { t } from "../../lib/i18n.ts";
 import { isSwap, stepWay, type StepWay } from "../../lib/sheet-steps.ts";
 import { FITS, nextFit, type Fit } from "../../lib/segmented.ts";
+import { PAGE_BAR_MEDIA } from "../../lib/page-room.ts";
 
 export function Card({ className, children, onClick }: { className?: string; children: ReactNode; onClick?: () => void }) {
   return (
@@ -320,9 +321,10 @@ export function Sheet({ open, onClose, title, back, children }: { open: boolean;
       if (e.key === "Escape" && openSheets.at(-1) === me) closeRef.current();
     };
     document.addEventListener("keydown", onKey);
-    // Sur ordinateur, la page reste défilable derrière le tiroir : bloquer le défilement retirait la
-    // barre de défilement et décalait toute la page de sa largeur.
-    if (!desktop) document.body.style.overflow = "hidden";
+    // Là où la barre de défilement de la page est réservée — un ordinateur, quelle que soit la largeur de sa
+    // fenêtre —, la page reste défilable derrière la fiche : bloquer le défilement retirait la barre et décalait
+    // toute la page de sa largeur (et, dans WebKit, changeait la largeur que voient les requêtes média).
+    if (!window.matchMedia(PAGE_BAR_MEDIA).matches) document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKey);
       openSheets.splice(openSheets.indexOf(me), 1);

@@ -167,7 +167,7 @@ export function TaxesDesktop({ d, onAdd, editReturn, editTax }: { d: Taxes; onAd
       )}
 
       <div className="grid grid-cols-12 gap-4">
-        <Panel title={mine ? t("Ton impôt par année de revenus") : t("Impôt du foyer par année de revenus")} right={t("Clic : détail de l'année")} className="col-span-12 xl:col-span-8">
+        <Panel title={mine ? t("Ton impôt par année de revenus") : t("Impôt du foyer par année de revenus")} right={t("Clic : détail de l'année")} className="col-span-12 page-xl:col-span-8">
           <StackedBars
             data={[...years].reverse().map((y) => ({ year: String(y.income_year), net: n(y.net_tax) ?? 0, ps: n(y.social_levies) ?? 0, rate: y.avg_rate }))}
             xKey="year"
@@ -187,7 +187,7 @@ export function TaxesDesktop({ d, onAdd, editReturn, editTax }: { d: Taxes; onAd
           key={sel ? returnKey(sel) : "detail"}
           title={sel ? <>{t("Revenus")} <Chip>{sel.income_year}</Chip></> : t("Détail")}
           right={sel?.notice_year ? t("avis {annee}", { annee: sel.notice_year }) : undefined}
-          className={cn("col-span-12 xl:col-span-4", touched && "sel-swap")}
+          className={cn("col-span-12 page-xl:col-span-4", touched && "sel-swap")}
         >
           {sel && (
             <>
@@ -250,7 +250,7 @@ export function TaxesDesktop({ d, onAdd, editReturn, editTax }: { d: Taxes; onAd
 
         {d.propertyTaxes.length > 0 && (
           <>
-            <Panel title={t("Taxes foncières par année")} right={t("Clic : détail de l'année")} className="col-span-12 xl:col-span-8">
+            <Panel title={t("Taxes foncières par année")} right={t("Clic : détail de l'année")} className="col-span-12 page-xl:col-span-8">
               <StackedBars
                 data={propertyYears.map((y) => ({ year: String(y), ...Object.fromEntries(propertyIds.map(([id]) => [id, n(d.propertyTaxes.find((p) => p.year === y && p.property_id === id)?.total) ?? 0])) }))}
                 xKey="year"
@@ -270,7 +270,7 @@ export function TaxesDesktop({ d, onAdd, editReturn, editTax }: { d: Taxes; onAd
                   </button>
                 ) : undefined
               }
-              className={cn("col-span-12 xl:col-span-4", taxPicked && "sel-swap")}
+              className={cn("col-span-12 page-xl:col-span-4", taxPicked && "sel-swap")}
             >
               <div className="space-y-3">
                 {d.propertyTaxes
@@ -316,7 +316,7 @@ function DocGrid({ docs, empty }: { docs: { id: number; title: string; kind: str
   if (!docs.length) return <div className="text-sm text-muted">{empty}</div>;
   const cols = [0, 1, 2].map((c) => docs.filter((_, i) => i % 3 === c));
   return (
-    <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+    <div className="grid gap-4 page-lg:grid-cols-2 page-2xl:grid-cols-3">
       {cols.filter((c) => c.length).map((c, i) => (
         <DocList key={i} docs={c} />
       ))}
@@ -387,7 +387,7 @@ export function RetirementDesktop({ d, onAdd, onEdit }: { d: Retirement; onAdd: 
     { key: "edit", header: "", align: "right", width: "44px", cell: (s) => <RowEdit onClick={() => onEdit(s)} /> },
   ];
   const careerColumns: Column<Career>[] = [
-    { key: "period", header: t("Période"), width: "90px", sort: (c) => c.start_year, cell: (c) => <span className="font-medium">{c.period}</span> },
+    { key: "period", header: t("Période"), width: "90px", sort: (c) => c.start_year, cell: (c) => <span className="whitespace-nowrap font-medium">{c.period}</span> },
     { key: "employer", header: t("Employeur"), sort: (c) => c.employer ?? "", cell: (c) => c.employer ?? <span className="text-muted">—</span> },
     { key: "notes", header: t("Remarque"), cell: (c) => (c.notes ? <span className="block max-w-[420px] truncate text-[12px] text-muted" title={c.notes}>{c.notes}</span> : ""), hideBelow: "xl" },
     { key: "income", header: t("Revenus"), align: "right", sort: (c) => n(c.income), cell: (c) => money(c.income, true) },
@@ -410,7 +410,7 @@ export function RetirementDesktop({ d, onAdd, onEdit }: { d: Retirement; onAdd: 
       </StatGrid>
 
       <div className="grid grid-cols-12 gap-4">
-        <Panel title={t("Pension brute mensuelle selon l'âge de départ")} right={t("Clic sur un point : détail")} className="col-span-12 xl:col-span-8">
+        <Panel title={t("Pension brute mensuelle selon l'âge de départ")} right={t("Clic sur un point : détail")} className="col-span-12 page-xl:col-span-8">
           <div className="h-64">
             <ResponsiveContainer>
               <LineChart
@@ -449,7 +449,7 @@ export function RetirementDesktop({ d, onAdd, onEdit }: { d: Retirement; onAdd: 
           </div>
         </Panel>
 
-        <div className="col-span-12 space-y-4 xl:col-span-4">
+        <div className="col-span-12 space-y-4 page-xl:col-span-4">
           {picked ? (
             <Panel
               key={picked.id}
@@ -507,11 +507,11 @@ export function RetirementDesktop({ d, onAdd, onEdit }: { d: Retirement; onAdd: 
           <h2 className="mb-2 font-semibold">{t("Simulations")}</h2>
           <DataTable rows={d.simulations} columns={simColumns} rowKey={(s) => String(s.id)} selectedKey={picked ? String(picked.id) : null} onRowClick={setPicked} initialSort={{ key: "age", dir: "asc" }} />
         </div>
-        <div className="col-span-12 xl:col-span-8">
+        <div className="col-span-12 page-xl:col-span-8">
           <h2 className="mb-2 font-semibold">{t("Carrière enregistrée")}</h2>
           <DataTable rows={d.career} columns={careerColumns} rowKey={(c) => String(c.id)} selectedKey={period ? String(period.id) : null} onRowClick={(c) => setPeriod(period?.id === c.id ? null : c)} initialSort={{ key: "period", dir: "desc" }} />
         </div>
-        <div className="col-span-12 xl:col-span-4">
+        <div className="col-span-12 page-xl:col-span-4">
           <h2 className="mb-2 font-semibold">{t("Documents et analyses")}</h2>
           <DocList docs={d.documents} empty={t("Aucun document.")} />
           {picked && (
@@ -604,7 +604,7 @@ export function ProjectionsDesktop({ d, today, home = false, onAdd, onEdit }: { 
         <Stat label={t("Aujourd'hui (indicatif)")} value={money(today, true)} hint={home ? t("patrimoine net, dette de la résidence pour ta part") : t("patrimoine net hors part de la RP")} />
       </StatGrid>
       <div className="grid grid-cols-12 gap-4">
-        <Panel title={t("Patrimoine projeté en {annee} par scénario", { annee: horizon ?? "" })} right={t("Clic : hypothèses de la poche")} className="col-span-12 xl:col-span-7">
+        <Panel title={t("Patrimoine projeté en {annee} par scénario", { annee: horizon ?? "" })} right={t("Clic : hypothèses de la poche")} className="col-span-12 page-xl:col-span-7">
           <StackedBars
             data={SCENARIOS.map((s) => ({ scenario: s.label, ...Object.fromEntries(pockets.map((p) => [p, value(p, s.key) ?? 0])) }))}
             xKey="scenario"
@@ -615,7 +615,7 @@ export function ProjectionsDesktop({ d, today, home = false, onAdd, onEdit }: { 
             onBarClick={(_r, key) => setPoche(key)}
           />
         </Panel>
-        <div className="col-span-12 xl:col-span-5">
+        <div className="col-span-12 page-xl:col-span-5">
           <DataTable rows={rows} columns={columns} rowKey={(r) => r.poche} selectedKey={poche} onRowClick={(r) => setPoche(r.poche)} />
         </div>
         <div className="col-span-12">
@@ -623,12 +623,12 @@ export function ProjectionsDesktop({ d, today, home = false, onAdd, onEdit }: { 
             <h2 className="font-semibold">{t("Hypothèses")}{poche && <> · <Chip>{poche}</Chip></>}</h2>
             <span className="text-[12px] text-muted">{t("Pour chaque poche : ce qui change d'un scénario à l'autre, puis ce qui vaut pour tous · écart par rapport au point de départ")}</span>
           </div>
-          <div key={poche ?? "toutes"} className={cn("grid items-start gap-3 lg:grid-cols-2", pocheTouched && "sel-in")}>
+          <div key={poche ?? "toutes"} className={cn("grid items-start gap-3 page-lg:grid-cols-2", pocheTouched && "sel-in")}>
             {pockets
               .filter((p) => !poche || p === poche)
               .filter((p) => d.rows.some((r) => r.poche === p && r.hypothesis))
               .map((p) => (
-                <HypothesisCard key={p} poche={p} color={color(pockets.indexOf(p))} rows={d.rows} scenarios={SCENARIOS} className={cn(poche === p && "lg:col-span-2")} />
+                <HypothesisCard key={p} poche={p} color={color(pockets.indexOf(p))} rows={d.rows} scenarios={SCENARIOS} className={cn(poche === p && "page-lg:col-span-2")} />
               ))}
           </div>
           {poche && (

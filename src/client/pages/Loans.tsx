@@ -217,7 +217,7 @@ function LoanDesktop({ l, chart, yearTicks, today, edit }: { l: Loan; chart: { d
       </StatGrid>
 
       <div className="grid grid-cols-12 gap-4">
-        <Card className="col-span-12 p-5 xl:col-span-7">
+        <Card className="col-span-12 p-5 page-xl:col-span-7">
           <div className="mb-3 flex items-baseline justify-between">
             <h2 className="font-semibold">{t("Ce que coûte chaque année")}</h2>
             <span className="text-[12px] text-muted">{t("Clique sur une année pour ses échéances")}</span>
@@ -274,7 +274,7 @@ function LoanDesktop({ l, chart, yearTicks, today, edit }: { l: Loan; chart: { d
           </div>
         </Card>
 
-        <Card className="col-span-12 p-5 xl:col-span-5">
+        <Card className="col-span-12 p-5 page-xl:col-span-5">
           <div className="mb-3 flex items-baseline justify-between">
             <h2 className="font-semibold">{t("Capital restant dû")}</h2>
             <span className="text-[12px] text-muted">{t("{montant} aujourd'hui", { montant: money(l.summary.remaining, true) })}</span>
@@ -305,7 +305,7 @@ function LoanDesktop({ l, chart, yearTicks, today, edit }: { l: Loan; chart: { d
           </p>
         </Card>
 
-        <div className="col-span-12 space-y-4 xl:sticky xl:top-[calc(var(--shell-top)+1rem)] xl:order-last xl:col-span-4 xl:self-start 2xl:col-span-3">
+        <div className="col-span-12 space-y-4 page-xl:sticky page-xl:top-[calc(var(--shell-top)+1rem)] page-xl:order-last page-xl:col-span-4 page-xl:self-start page-2xl:col-span-3">
           {next && (
             <Card>
               <div className="px-4 pb-1 pt-3 text-[13px] font-semibold">{t("Prochaine échéance · {date}", { date: dateFr(next.date) })}</div>
@@ -328,7 +328,7 @@ function LoanDesktop({ l, chart, yearTicks, today, edit }: { l: Loan; chart: { d
           </Card>
         </div>
 
-        <div className="col-span-12 xl:col-span-8 2xl:col-span-9">
+        <div className="col-span-12 page-xl:col-span-8 page-2xl:col-span-9">
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
             <h2 className="mr-2 font-semibold">{t("Tableau d'amortissement")}</h2>
             <select

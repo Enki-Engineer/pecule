@@ -295,7 +295,7 @@ export function GoalsList() {
           <h2 className="font-semibold">{t("Tes objectifs")}</h2>
           {add}
         </div>
-        <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid gap-4 page-lg:grid-cols-2 page-2xl:grid-cols-3">
           {list.map((g) => (
             <GoalCard key={g.id} g={g} onClick={() => setEditing(g)} />
           ))}

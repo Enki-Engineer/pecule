@@ -672,7 +672,9 @@ function MerchantsTab({ period }: { period: string }) {
                 key={x.name}
                 type="button"
                 onClick={() => openDrill(x.name, { month: period, nature: "carte", merchant: x.name, debits: true }, periodLabel(period))}
-                className="grid w-full grid-cols-[230px_minmax(0,1fr)_90px_80px] items-center gap-3 rounded-md px-2 py-1 text-left text-[13px] hover:bg-bg"
+                // Le nom cède de la place à la barre quand la carte est étroite (35 % de la ligne, 230 points au plus) :
+                // à largeur fixe, la ligne dépassait de sa carte sous 500 points de page, et la barre n'y avait plus rien.
+                className="grid w-full grid-cols-[clamp(7rem,35%,230px)_minmax(0,1fr)_90px_80px] items-center gap-3 rounded-md px-2 py-1 text-left text-[13px] hover:bg-bg"
               >
                 <span className="flex min-w-0 items-center gap-2" title={x.name}>
                   <BrandLogo texts={[x.name]} size="sm" tone="neutral" />

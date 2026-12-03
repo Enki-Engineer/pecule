@@ -738,7 +738,7 @@ function CryptoDesktop({
         <CryptoEvolution history={data.history} />
       </div>
       <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 xl:col-span-8">
+        <div className="col-span-12 page-xl:col-span-8">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="font-semibold">{t("Par crypto")}</h2>
             {hiddenCount > 0 && (
@@ -761,7 +761,7 @@ function CryptoDesktop({
             rowClassName={(g) => (!focus ? undefined : shareOf(g, focus) != null ? "bg-accent-soft hover:bg-accent-soft [&>td:first-child]:shadow-[inset_3px_0_0_var(--color-accent)]" : "text-muted")}
           />
         </div>
-        <div className="col-span-12 space-y-4 xl:col-span-4">
+        <div className="col-span-12 space-y-4 page-xl:col-span-4">
           <Card className="p-5">
             <h2 className="mb-3 font-semibold">{t("Répartition")}</h2>
             <div className="space-y-1">

@@ -208,7 +208,15 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   `md:`) ne dit que la coquille, téléphone ou ordinateur ; ce qu'un écran range autrement selon la place se décide
   sur la largeur de la page, que la coquille mesure (`usePageRoom`, `src/client/shell.ts` ; seuils et règles pures
   dans `src/lib/page-room.ts`), ou sur celle de son conteneur (`@container`). Une mise en page large à plusieurs
-  colonnes se choisit par `useRoomy()` (`src/client/useRoomy.ts`), pas par `useMedia("(min-width: 1024px)")`. Un
+  colonnes se choisit par `useRoomy()` (`src/client/useRoomy.ts`), pas par `useMedia("(min-width: 1024px)")`. Dans
+  une classe, `lg:`, `xl:` et `2xl:` comptent en fenêtre : un écran écrit `page-lg:`, `page-xl:` et `page-2xl:`
+  (variantes de `src/styles/index.css` ; seuils dans `PAGE_STEPS` — ce que la page garde, menu ouvert, dans une
+  fenêtre de 1024, 1280 et 1536 points). La coquille mesure la page et écrit sur elle les paliers atteints
+  (`data-page`, `PageRuler`, `Layout.tsx`), que ces variantes lisent : une largeur mesurée ne dépend ni du
+  navigateur ni de son zoom. Seules la coquille et la présentation de bienvenue, qui prend tout l'écran, gardent les
+  seuils de fenêtre : un test refuse les autres. Ce n'est pas une requête de conteneur, et c'est voulu : quand la
+  page est zoomée, Safari déplace les seuils qu'une telle requête écrit en points (relevé le 03/12/2026 dans
+  Safari 27.2 à 75 % : 700 points ne jouaient qu'à 933, 960 qu'à 1280) et laisse justes ceux écrits en rem. Un
   écran qui pose un menu à côté de son contenu (réglages, manuel) ne le fait que si la page a la place des deux
   (`sideMenuRoom(largeur du menu)` : le contenu garde la largeur d'un téléphone) ; sinon il reprend le parcours du
   téléphone — la liste, puis l'écran choisi —, avec `BackLink` (`components/ui.tsx`) au-dessus du titre, puisqu'un
@@ -221,10 +229,17 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   chez un autre foyer que dans la démo.
 - **La barre de défilement de la page garde sa place** (`html { overflow-y: scroll }`, `src/styles/index.css`) :
   Safari et l'appli pour Mac (WebKit) retirent ses dix points de la largeur que voit une requête média, ce que
-  Chrome et Firefox ne font pas — sans cette place gardée, un seuil dépendrait de la hauteur de la page. Un seuil
-  qui doit valoir pour une largeur de fenêtre précise en tient compte : le panneau de l'assistant s'ouvre à
-  `PANEL_MEDIA` (`src/client/assistantBus.ts`, 1270 points de requête pour une fenêtre de 1280, celle de l'appli
-  pour Mac), écrit en rem comme les seuils de Tailwind — une variante `min-[…px]` est rangée avant `md:` dans la
+  Chrome et Firefox ne font pas — sans cette place gardée, un seuil dépendrait de la hauteur de la page. Pour la
+  même raison, rien de ce qui pose ou retire cette barre ne dépend de la seule largeur de la fenêtre : sur un
+  ordinateur elle est réservée à toute largeur (`PAGE_BAR_MEDIA`, `src/lib/page-room.ts` : à partir de 768 points,
+  ou une souris sans écran tactile — la feuille de style écrit la même requête, un test compare). Posée d'après la largeur seule,
+  elle ôtait à la fenêtre les dix points qui la faisaient poser : dans une fenêtre de 768 à 777 points, l'écran
+  passait sans fin de la mise en page du téléphone à celle de l'ordinateur, ou se figeait entre les deux. Elle y
+  est dessinée pour `html` et pour `body` (WebKit la prend à `body` d'abord, et ne la refait pas toujours quand
+  cela change), et une fiche n'y bloque pas le défilement de la page (`Sheet`). Un seuil qui doit valoir pour une
+  largeur de fenêtre précise en tient compte : le panneau de l'assistant s'ouvre à `PANEL_MEDIA`
+  (`src/client/assistantBus.ts`, 1270 points de requête pour une fenêtre de 1280, celle de l'appli pour Mac),
+  écrit en rem comme les seuils de Tailwind — une variante `min-[…px]` est rangée avant `md:` dans la
   feuille de style et perd. Un observateur de taille (`ResizeObserver`) ne suit jamais un élément dont la hauteur
   change quand l'écran se range autrement (la page, une carte) : la coquille mesure la place de la page sur une
   règle sans hauteur, `useFit` suit le libellé de la tuile, pas son chiffre — sans quoi le navigateur signale
@@ -239,7 +254,9 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   elle se masque avec elle. `Table` (`components/blocks.tsx`) suit la même mesure et prend sa forme en cartes. Une
   carte qui coupe sans défiler (`overflow-clip`, `overflow-hidden`) ne porte rien qui puisse être plus large
   qu'elle : ce qui peut l'être se mesure, ou défile (`overflow-x-auto`) — un contrôle qui cherche ce qui déborde
-  regarde aussi ce qu'une carte coupe.
+  regarde aussi ce qu'une carte coupe, et ce qui dépasse d'elle sans que sa propre boîte déborde (une rangée trop
+  longue pour une carte trop étroite). Dans un tableau, une valeur qui ne doit pas passer à la ligne (une période,
+  une date) le dit (`whitespace-nowrap`) : c'est ce qui fait descendre le tableau d'un palier au lieu de la plier.
 - Une requête dont la clé change avec un réglage de l'écran porte `placeholderData: keepPreviousData` ; l'écran ne
   montre le squelette qu'au premier chargement.
 - Rien ne bouge sous le curseur dans la barre du haut : ce qui s'y montre par moments vit dans sa zone souple, au

@@ -281,9 +281,13 @@ try {
     await waitText("Tes données vivent sur cet ordinateur");
     const refused = await js(`(() => { let faits = 0, refus = null; for (let i = 0; i < 400 && !refus; i++) { try { history.replaceState(history.state, "", location.href); faits++; } catch (e) { refus = String(e); } } return { faits, refus }; })()`);
     check(/SecurityError/.test(refused.refus ?? ""), "le navigateur de la fenêtre refuse un changement d'adresse de trop", JSON.stringify(refused));
+    // Où est la fenêtre avant le geste, et où sont la page et la fenêtre après : un échec dit ce qu'il a vu.
+    const before = (await windowOf("main"))?.url;
     await press("Fermer", async () => !((await mainPath()) ?? "").startsWith("/bienvenue"), "la présentation ne se ferme pas quand le navigateur refuse de changer d'adresse", 30_000);
+    const leaving = (await windowOf("main"))?.url;
     await waitApp();
-    check((await js("location.pathname")) === "/", "la présentation se ferme même quand le navigateur refuse de changer d'adresse");
+    const closed = await js("location.pathname + location.search");
+    check(closed === "/", "la présentation se ferme même quand le navigateur refuse de changer d'adresse", `page : ${closed} · fenêtre avant le geste : ${before}, au départ : ${leaving}, à l'arrivée : ${(await windowOf("main"))?.url} · ${JSON.stringify(refused)}`);
     const me = await jsAsync(`return (await fetch("/api/auth/me")).json()`);
     check(me.user?.name === "Alex" && me.desktop === true, "session ouverte dans la fenêtre", JSON.stringify(me).slice(0, 160));
     const eb = await jsAsync(`const r = await fetch("/api/bank/enable-banking"); return r.ok ? (await r.json()).redirectUrl : r.status`);

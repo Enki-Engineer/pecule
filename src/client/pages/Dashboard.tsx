@@ -639,7 +639,7 @@ function Kpi({ label, value, delta, deltaLabel, invert, source, note, spark, gau
   // Un chiffre plus long que sa tuile réduit son corps : il n'en sort pas.
   const [figure, head] = useFit();
   return (
-    <Link to={to} className="press card @container flex h-full flex-col p-4 transition-shadow 2xl:p-5 hover:shadow-[0_1px_1px_rgb(20_20_19/0.04),0_16px_32px_-18px_rgb(20_20_19/0.28)]">
+    <Link to={to} className="press card @container flex h-full flex-col p-4 transition-shadow page-2xl:p-5 hover:shadow-[0_1px_1px_rgb(20_20_19/0.04),0_16px_32px_-18px_rgb(20_20_19/0.28)]">
       <div ref={head} className="flex items-center gap-1.5 text-[14px] text-muted @[150px]:text-[15px]">
         <span className="min-w-0 truncate">{label}</span>
         {about && <InfoTip text={about} />}

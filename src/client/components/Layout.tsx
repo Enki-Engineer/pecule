@@ -21,6 +21,7 @@ import { DrillDrawer } from "./DrillDrawer.tsx";
 import { InvoiceViewer } from "./InvoiceViewer.tsx";
 import { Shortcuts } from "./Shortcuts.tsx";
 import { setPageWidth, useCurrentCrumb, useRail, useScope } from "../shell.ts";
+import { pageSteps } from "../../lib/page-room.ts";
 import { COUNT_LINKS, type Counts, type NavCounts } from "../nav.ts";
 import { useModulesOff, useNav } from "../modules.ts";
 import { pathEnabled } from "../../lib/modules.ts";
@@ -96,6 +97,40 @@ const useWideScreen = () => {
   return wide;
 };
 
+/**
+ * La règle de la page : sa largeur utile — la fenêtre moins le menu, replié ou non, ses marges et le panneau de
+ * l'assistant (src/lib/page-room.ts) —, mesurée avant la première image puis suivie, pour les écrans qui se rangent
+ * autrement selon elle. Deux lecteurs : `usePageRoom` (src/client/shell.ts), et la feuille de style, qui lit les
+ * paliers atteints sur la page (`data-page`, variantes `page-lg:`, `page-xl:`, `page-2xl:`).
+ *
+ * Les paliers sont écrits à même la page, sans attendre un rendu : posée avant l'écran, la règle passe avant lui, et
+ * un tableau ou un bandeau qui se mesure à son arrivée le fait dans les colonnes qu'il aura. La mesure se prend sur
+ * une règle sans hauteur, pas sur la page elle-même : celle-ci change de hauteur dès qu'un écran se range autrement,
+ * et l'observateur, prévenu au milieu de la mise en page d'un autre, ferait signaler « ResizeObserver loop » par le
+ * navigateur (relevé dans WebKit, sur les réglages).
+ */
+function PageRuler() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const rule = ref.current;
+    const page = rule?.parentElement;
+    if (!rule || !page) return;
+    const tell = (width: number) => {
+      const steps = pageSteps(width);
+      if (page.dataset.page !== steps) page.dataset.page = steps;
+      setPageWidth(width);
+    };
+    tell(rule.clientWidth);
+    const ro = new ResizeObserver(([e]) => tell(e.contentRect.width));
+    ro.observe(rule);
+    return () => {
+      ro.disconnect();
+      delete page.dataset.page;
+    };
+  }, []);
+  return <div ref={ref} aria-hidden className="h-0" />;
+}
+
 export function Layout() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -126,22 +161,6 @@ export function Layout() {
   const stableBack = useRef(() => backRef.current()).current;
   useEdgeSwipeBack(pageRef, mobile && !top && !touring, stableBack);
   const [rail, setRail] = useRail();
-  // La place de la page, pour les écrans qui se rangent autrement selon elle (src/lib/page-room.ts) : la fenêtre
-  // moins le menu, replié ou non, et le panneau de l'assistant. Mesurée avant la première image, puis suivie — sur
-  // une règle sans hauteur posée en tête de la page, pas sur la page elle-même : celle-ci change de hauteur dès
-  // qu'un écran se range autrement, et l'observateur, prévenu au milieu de la mise en page d'un autre, ferait
-  // signaler « ResizeObserver loop » par le navigateur (relevé dans WebKit, sur les réglages).
-  const roomRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = roomRef.current;
-    if (!el) return;
-    setPageWidth(el.clientWidth);
-    const ro = new ResizeObserver(([e]) => setPageWidth(e.contentRect.width));
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-    };
-  }, []);
   const [panel, setPanel] = useState(() => localStorage.getItem(PANEL_KEY) === "1");
   const [prefill, setPrefill] = useState<string | undefined>();
   // Sur ordinateur, l'adresse /assistant est le plein écran de l'assistant : la même conversation que le panneau,
@@ -261,7 +280,8 @@ export function Layout() {
           // Avec un dock, le bas de l'écran lui est laissé.
           className={cn("main-content mx-auto w-full min-w-0 max-w-[var(--page-max)] px-4 pb-28 md:px-8 md:pt-6", dock ? "md:pb-32" : "md:pb-12")}
         >
-          <div ref={roomRef} aria-hidden className="h-0" />
+          {/* Avant l'écran : la règle mesure la page et y écrit ses paliers avant que l'écran ne se mesure lui-même. */}
+          <PageRuler />
           <div key={screenKey(pathname)} ref={pageRef} className="page-enter">
             <Suspense fallback={<Spinner />}>
               {/* Un écran retiré par le foyer ramène à l'accueil, même ouvert par son adresse. */}

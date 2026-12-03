@@ -107,7 +107,7 @@ export function WealthDesktop({ w, onEdit, onAdd }: { w: Wealth; onEdit: (a: Ass
           </StatGrid>
 
           <div className="grid grid-cols-12 gap-4">
-            <Card className="col-span-12 p-5 xl:col-span-8">
+            <Card className="col-span-12 p-5 page-xl:col-span-8">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-semibold">{t("Évolution")}</h2>
@@ -136,7 +136,7 @@ export function WealthDesktop({ w, onEdit, onAdd }: { w: Wealth; onEdit: (a: Ass
               <EvolutionChart points={points} mode={mode} range={shownRange} selected={selected} onSelect={selectDate} />
             </Card>
 
-            <Card key={selected ?? "aujourd'hui"} className={cn("col-span-12 p-5 xl:col-span-4", dated && "sel-swap")}>
+            <Card key={selected ?? "aujourd'hui"} className={cn("col-span-12 p-5 page-xl:col-span-4", dated && "sel-swap")}>
               <Composition w={w} at={selectedPoint} onClear={() => selectDate(null)} filter={filter} onPick={pick} />
             </Card>
 
@@ -346,7 +346,7 @@ export function Composition({
   const max = Math.max(1, ...ranked.map((r) => r.now));
   return (
     <>
-      <div className="mb-3 flex items-baseline justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-2">
         <h2 className="font-semibold">{t("Répartition")}</h2>
         {at ? (
           <button type="button" onClick={onClear} className="flex items-center gap-1 text-[12px] text-accent hover:underline">
@@ -384,16 +384,16 @@ export function Composition({
             >
               <div className="flex items-center gap-2 text-[13px]">
                 <span className="size-2.5 shrink-0 rounded-sm" style={{ background: CATEGORY[r.k].color }} />
-                <span className="flex-1">{CATEGORY[r.k].label}</span>
+                <span className="min-w-0 flex-1 break-words">{CATEGORY[r.k].label}</span>
                 {delta != null ? (
-                  <span className={cn("tnum text-[12px]", Math.abs(delta) < 1 ? "text-muted" : delta > 0 ? "text-pos" : "text-neg")}>
+                  <span className={cn("tnum shrink-0 whitespace-nowrap text-[12px]", Math.abs(delta) < 1 ? "text-muted" : delta > 0 ? "text-pos" : "text-neg")}>
                     {delta > 0 ? "+" : ""}
                     {money(delta, true)}
                   </span>
                 ) : (
-                  <span className="tnum text-[12px] text-muted">{pct((Math.max(0, r.now) / total) * 100, 0)}</span>
+                  <span className="tnum shrink-0 whitespace-nowrap text-[12px] text-muted">{pct((Math.max(0, r.now) / total) * 100, 0)}</span>
                 )}
-                <span className="tnum w-24 text-right font-medium">{money(r.now, true)}</span>
+                <span className="tnum w-24 shrink-0 text-right font-medium">{money(r.now, true)}</span>
               </div>
               <div className="ml-[18px] mt-1 h-1 overflow-hidden rounded-full bg-bg">
                 <div className="h-full rounded-full" style={{ width: `${(Math.max(0, r.now) / max) * 100}%`, background: CATEGORY[r.k].color }} />

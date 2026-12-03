@@ -156,8 +156,8 @@ export function Budget() {
           {/* Sur téléphone, le rangement a sa ligne sous le titre ; sur ordinateur, les deux choix tiennent à droite du titre. */}
           <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <SectionTitle>{t("Engagements")}</SectionTitle>
-            <div className="contents lg:flex lg:items-center lg:gap-2">
-              <div className="order-last w-full lg:order-none lg:w-56">
+            <div className="contents page-lg:flex page-lg:items-center page-lg:gap-2">
+              <div className="order-last w-full page-lg:order-none page-lg:w-56">
                 <Segmented
                   value={axis}
                   options={[
@@ -168,7 +168,7 @@ export function Budget() {
                 />
               </div>
               {/* Sur un petit téléphone, ce choix se resserre pour rester à droite du titre. */}
-              <div className="max-w-48 grow basis-40 lg:w-48 lg:grow-0 lg:basis-auto">
+              <div className="max-w-48 grow basis-40 page-lg:w-48 page-lg:grow-0 page-lg:basis-auto">
                 <Segmented
                   value={show}
                   options={[

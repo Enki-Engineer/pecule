@@ -154,7 +154,7 @@ export function CompareView() {
                 </span>
               </span>
             </div>
-            <div className="space-y-2.5 xl:grid xl:grid-cols-2 xl:gap-x-12 xl:gap-y-2.5 xl:space-y-0">
+            <div className="space-y-2.5 page-xl:grid page-xl:grid-cols-2 page-xl:gap-x-12 page-xl:gap-y-2.5 page-xl:space-y-0">
               {d.postes.map((p) => (
                 <button
                   key={p.poste}

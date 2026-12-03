@@ -3,6 +3,42 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.98.2
+
+Les écrans à plusieurs colonnes se rangent d'après la place de la page, pas d'après la taille de la fenêtre ; et dans
+Safari, l'écran se pose dans une fenêtre de 768 à 777 points de large. Aucune migration, aucun réglage nouveau.
+
+- **Safari, fenêtre de 768 à 777 points de large : l'écran s'y pose.** Dans cette bande de dix points, l'écran
+  passait sans fin de la mise en page du téléphone à celle de l'ordinateur ; depuis la 1.98.0, il se figeait entre
+  les deux — le menu et la barre de l'ordinateur autour de l'écran du téléphone. La barre de défilement de l'appli
+  n'était dessinée qu'à partir de 768 points, et Safari la retire de la largeur qui en décide : elle ôtait à la
+  fenêtre les dix points qui la faisaient poser. Sur un ordinateur, la barre de la page est maintenant réservée
+  quelle que soit la largeur de la fenêtre ; dans Safari et dans l'appli pour Mac, la mise en page de l'ordinateur
+  commence à 778 points. Sur un téléphone, rien ne change.
+- Dans une fenêtre d'ordinateur étroite, la page garde donc sa barre de défilement, et elle reste défilable derrière
+  une fiche ouverte, comme derrière un tiroir.
+- **Panneau de l'assistant ouvert.** « Patrimoine », « Crypto », la fiche d'un crédit, « Impôts », « Retraite » et
+  « Projections » posaient encore leurs cartes sur deux colonnes d'après la largeur de la fenêtre : panneau ouvert,
+  la colonne de droite n'avait plus la place de ce qu'elle porte — dans « Répartition », les montants dépassaient de
+  leur carte ; ailleurs un montant ou une date. Ces écrans passent sur deux colonnes quand la page en a la place,
+  et restent sur une sinon. Il en va de même de « À classer », « Budget », « Comparer », « Échéancier »,
+  « Objectifs », « Immobilier » et du calendrier d'« Analyse », où rien ne dépassait mais où la mise en page se
+  décidait aussi sur la fenêtre.
+- Panneau fermé, menu ouvert, rien ne change. Replier le menu de l'appli rend de la place : les deux colonnes
+  reviennent dès que la page en a la largeur.
+- **Retraite.** La période d'une ligne de carrière ne se plie plus sur deux lignes.
+- **Analyse → Marchands, dans une fenêtre étroite.** Le nom d'un marchand cède de la place à sa barre : sous
+  800 points de fenêtre, la barre n'avait plus de largeur et les montants dépassaient de la carte. Dans une fenêtre
+  de 1024 points ou plus, rien ne change.
+
+Pour qui modifie le code : dans un écran, `lg:`, `xl:` et `2xl:` s'écrivent `page-lg:`, `page-xl:` et `page-2xl:`
+(variantes de `src/styles/index.css` ; seuils dans `PAGE_STEPS`, `src/lib/page-room.ts`). La coquille mesure la page
+et écrit sur elle les paliers atteints (`data-page`), que ces variantes lisent — pas une requête de conteneur :
+quand la page est zoomée, Safari déplace les seuils qu'une telle requête écrit en points (à 75 %, un seuil de
+960 points ne joue qu'à 1280). Un test refuse les seuils de fenêtre hors de la coquille et de la présentation de
+bienvenue. La barre de défilement de la page ne dépend plus de la seule largeur de la fenêtre (`PAGE_BAR_MEDIA`,
+`src/lib/page-room.ts`) : WebKit ne la compte pas dans la largeur que voit une requête média.
+
 ## 1.98.1
 
 Un tableau n'est plus coupé par sa carte. Aucune migration, aucun réglage nouveau.

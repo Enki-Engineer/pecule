@@ -182,8 +182,8 @@ export function PropertyDetail() {
         </Card>
       )}
 
-      <div className="lg:grid lg:grid-cols-12 lg:gap-x-6">
-      <div className="lg:col-span-7 2xl:col-span-8">
+      <div className="page-lg:grid page-lg:grid-cols-12 page-lg:gap-x-6">
+      <div className="page-lg:col-span-7 page-2xl:col-span-8">
       {f.loans.length > 0 && (
         <>
           <SectionTitle>{t("Crédits")}</SectionTitle>
@@ -234,7 +234,7 @@ export function PropertyDetail() {
       <SectionTitle right={<Link to={`/documents`} className="text-sm text-accent">{t("Coffre →")}</Link>}>{t("Documents")}</SectionTitle>
       <DocList docs={d.documents} empty={t("Aucun document rattaché à ce bien.")} />
       </div>
-      <div className="lg:col-span-5 2xl:col-span-4">
+      <div className="page-lg:col-span-5 page-2xl:col-span-4">
       {d.taxes.length > 0 && (
         <>
           <SectionTitle right={<Link to="/impots" className="text-sm text-accent">{t("Impôts →")}</Link>}>{t("Taxe foncière")}</SectionTitle>

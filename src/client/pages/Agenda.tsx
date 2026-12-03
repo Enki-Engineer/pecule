@@ -675,7 +675,7 @@ function AgendaCalendar({
   const overdue = entries.filter((e) => e.overdue);
   const undated = entries.filter((e) => !e.date && !e.overdue);
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="grid gap-5 page-xl:grid-cols-[minmax(0,1fr)_300px]">
       <Card className="p-6">
         <div className="mb-4 flex items-center justify-between">
           <button type="button" onClick={() => shift(-1)} className="rounded-md px-2 py-1 text-muted hover:bg-bg hover:text-ink" aria-label={t("Mois précédent")}>

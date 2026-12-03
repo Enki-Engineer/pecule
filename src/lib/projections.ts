@@ -65,3 +65,14 @@ export function netWithHomeDebtShare(
   const excess = loans.filter((l) => ids.has(l.id)).reduce((sum, l) => sum + l.summary.remaining * (l.share - home.share), 0);
   return Math.round((net + excess) * 100) / 100;
 }
+
+/**
+ * Par combien un scénario multiplie le patrimoine d'aujourd'hui — `null` quand cela ne se dit pas : un patrimoine de
+ * départ nul ou négatif (plus de dettes que d'actifs) n'a pas de multiple (« ×-23,2 » ne veut rien dire), et un
+ * montant qui manque non plus.
+ */
+export function multipleOfToday(total: number | null | undefined, today: number | null | undefined): number | null {
+  if (total == null || today == null || !Number.isFinite(total) || !Number.isFinite(today) || today <= 0) return null;
+  return total / today;
+}
+

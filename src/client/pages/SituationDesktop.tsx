@@ -15,6 +15,7 @@ import { SharingNote } from "../components/ScopeSwitch.tsx";
 import { TaxOwner, ownerLabel } from "../components/TaxOwner.tsx";
 import { taxYears } from "../../lib/taxes.ts";
 import { retirementFact, simFamily } from "../../lib/retirement.ts";
+import { multipleOfToday } from "../../lib/projections.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 
 /*
@@ -566,6 +567,8 @@ const SCENARIOS = [
 export function ProjectionsDesktop({ d, today, home = false, onAdd, onEdit }: { d: Projections; today: number | null; home?: boolean; onAdd: () => void; onEdit: (poche: string) => void }) {
   const pockets = [...new Set(d.rows.map((r) => r.poche))];
   const horizon = d.rows[0]?.horizon_year;
+  // Un patrimoine de départ nul ou négatif n'a pas de multiple : le chiffre clé dit alors l'année visée.
+  const multiple = (key: string) => multipleOfToday(d.totals[key], today);
   const [poche, pickPoche, pocheTouched] = usePick<string | null>(null);
   // Un second clic sur la poche choisie revient à toutes les poches.
   const setPoche = (p: string | null) => pickPoche(p === poche ? null : p);
@@ -599,7 +602,7 @@ export function ProjectionsDesktop({ d, today, home = false, onAdd, onEdit }: { 
       <PageHeader title={t("Projections")} subtitle={horizon ? (home ? t("Patrimoine avec la résidence principale à l'horizon {annee} · clique sur une poche pour ses hypothèses", { annee: horizon }) : t("Patrimoine hors résidence principale à l'horizon {annee} · clique sur une poche pour ses hypothèses", { annee: horizon })) : undefined} right={<AddButton onClick={onAdd} />} />
       <StatGrid>
         {SCENARIOS.map((s) => (
-          <Stat key={s.key} label={s.title} value={money(d.totals[s.key], true)} hint={today ? t("×{ratio} par rapport à aujourd'hui", { ratio: (d.totals[s.key] / today).toLocaleString(locale(), { maximumFractionDigits: 1 }) }) : horizon ? t("en {annee}", { annee: horizon }) : undefined} />
+          <Stat key={s.key} label={s.title} value={money(d.totals[s.key], true)} hint={multiple(s.key) !== null ? t("×{ratio} par rapport à aujourd'hui", { ratio: multiple(s.key)!.toLocaleString(locale(), { maximumFractionDigits: 1 }) }) : horizon ? t("en {annee}", { annee: horizon }) : undefined} />
         ))}
         <Stat label={t("Aujourd'hui (indicatif)")} value={money(today, true)} hint={home ? t("patrimoine net, dette de la résidence pour ta part") : t("patrimoine net hors part de la RP")} />
       </StatGrid>

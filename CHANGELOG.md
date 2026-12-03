@@ -3,6 +3,16 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.98.3
+
+Projections : un scénario ne se compare plus à un patrimoine de départ négatif. Aucune migration, aucun réglage
+nouveau.
+
+- **Projections, sur ordinateur.** Sous chaque scénario, « ×2,4 par rapport à aujourd'hui » devenait « ×-23,2 » quand
+  le patrimoine de départ était négatif — plus de dettes que d'actifs, hors résidence principale — : un multiple ne
+  veut rien dire sur un départ nul ou négatif. Le chiffre clé dit alors l'année visée (« en 2031 »), comme lorsque le
+  patrimoine du jour n'est pas connu. Quand le départ est positif, rien ne change.
+
 ## 1.98.2
 
 Les écrans à plusieurs colonnes se rangent d'après la place de la page, pas d'après la taille de la fenêtre ; et dans

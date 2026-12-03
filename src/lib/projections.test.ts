@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { includesHome, netWithHomeDebtShare, splitHypotheses } from "./projections.ts";
+import { includesHome, multipleOfToday, netWithHomeDebtShare, splitHypotheses } from "./projections.ts";
 
 const staking = "staking composé : validateur 32 ETH à 3 %/an → ≈ +5 ETH cumulés fin 2031, identique dans tous les scénarios";
 
@@ -56,3 +56,21 @@ describe("projection avec la résidence principale", () => {
     expect(netWithHomeDebtShare(1000, [{ name: "Résidence principale", share: 0.5, loanIds: [] }], [{ id: "x", share: 1, summary: { remaining: 500 } }])).toBe(1000);
   });
 });
+
+describe("multiple du patrimoine d'aujourd'hui", () => {
+  it("dit par combien un scénario multiplie le patrimoine de départ", () => {
+    expect(multipleOfToday(300000, 120000)).toBe(2.5);
+    expect(multipleOfToday(90000, 120000)).toBe(0.75);
+    // Un scénario qui finit dans le rouge garde son signe : le départ, lui, est positif.
+    expect(multipleOfToday(-60000, 120000)).toBe(-0.5);
+  });
+  it("ne dit rien d'un départ nul ou négatif, ni d'un montant qui manque", () => {
+    // Plus de dettes que d'actifs au départ : « ×-23,2 » ne veut rien dire.
+    expect(multipleOfToday(1000000, -43000)).toBeNull();
+    expect(multipleOfToday(1000000, 0)).toBeNull();
+    expect(multipleOfToday(1000000, null)).toBeNull();
+    expect(multipleOfToday(null, 120000)).toBeNull();
+    expect(multipleOfToday(Number.NaN, 120000)).toBeNull();
+  });
+});
+

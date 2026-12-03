@@ -133,7 +133,11 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   la main : `git tag v1.22.0 && git push origin v1.22.0`, une publication à la fois.
   `.github/workflows/publication.yml` refuse une étiquette qui n'est pas la version du paquet, publie l'image
   (`ghcr.io/enki-engineer/pecule`), joint à la version ses formats (`compose.yaml`, `pecule.tar.gz`, `pecule.zip`,
-  `SHA256SUMS`, fabriqués par `scripts/paquet.mjs`), crée la version sur GitHub et avance la branche `stable`. Une
+  `SHA256SUMS`, fabriqués par `scripts/paquet.mjs`), crée la version sur GitHub et avance la branche `stable`. Sa
+  dernière tâche inscrit la version à la fiche de Pécule au registre officiel des serveurs MCP
+  (`scripts/registre-mcp.mjs` ; ce que dit la fiche et ses règles : `src/lib/mcp-registry.ts`) : les annuaires y
+  lisent le nom et la version de Pécule. Elle ne fait jamais échouer une version publiée, et la clé qui prouve le
+  nom « org.pecule/… » n'existe que dans l'environnement « publication » — ni dans le dépôt, ni dans une autre tâche. Une
   étiquette publiée ne se déplace pas : un correctif est une nouvelle version. Dans un flux, une action s'écrit par
   l'empreinte de son commit (version en commentaire, Dependabot la suit), jamais par une étiquette ; le flux de
   publication n'a ni cache partagé, ni jeton laissé dans le dépôt cloné.

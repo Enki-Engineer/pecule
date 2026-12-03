@@ -266,3 +266,30 @@ jobs:
           # demande une permission de plus (artifact-metadata). L'attestation n'en a pas besoin : ce flux garde les
           # permissions qu'il avait, et n'inscrit rien.
           create-storage-record: false
+
+  # La fiche de Pécule au registre officiel des serveurs MCP (registry.modelcontextprotocol.io) suit la version : les
+  # annuaires de serveurs MCP y lisent son nom et sa version. Une fois la version publiée, sur une machine neuve qui
+  # n'installe rien — Node suffit au script. La clé qui prouve le nom « org.pecule/… » est un secret de
+  # l'environnement « publication », comme celle qui signe les mises à jour : seule une étiquette de version peut la
+  # demander. Un registre qui ne répond pas ne fait pas échouer une version publiée : la tâche le signale, le flux
+  # reste réussi, et la version suivante s'inscrit de même.
+  registre:
+    needs: publication
+    continue-on-error: true
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    environment: publication
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fiche au registre des serveurs MCP
+        env:
+          MCP_REGISTRY_PRIVATE_KEY: ${{ secrets.MCP_REGISTRY_PRIVATE_KEY }}
+        run: |
+          node scripts/registre-mcp.mjs --publier || { echo "::warning::La fiche de Pécule au registre des serveurs MCP n'a pas suivi cette version (journal de la tâche « registre »). La version, elle, est publiée."; exit 1; }

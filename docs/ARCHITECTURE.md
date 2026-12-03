@@ -598,7 +598,16 @@ membre n'a ni clé d'accès ni mot de passe et a perdu sa session, `lien` redonn
   `pecule-mac.sh`, `pecule-mac.json`, `SHA256SUMS-mac` — sous des noms
   qui ne changent pas d'une version à l'autre : la dernière se télécharge toujours à la même adresse), version GitHub
   dont les notes sont le tableau « Installer ou mettre à jour » puis la section de `CHANGELOG.md`
-  (`scripts/notes-de-version.mjs`), branche `stable` avancée jusqu'à elle. `scripts/etiquette.mjs` pose l'étiquette
+  (`scripts/notes-de-version.mjs`), branche `stable` avancée jusqu'à elle. La version publiée, une dernière tâche
+  (« registre ») l'inscrit à la fiche de Pécule au registre officiel des serveurs MCP
+  (`registry.modelcontextprotocol.io`, fiche `org.pecule/pecule`), où les annuaires de serveurs MCP lisent son nom
+  et sa version : `scripts/registre-mcp.mjs --publier`, avec Node seul, sur une machine qui n'installe rien ; ce que
+  dit la fiche et les règles de l'échange sont dans `src/lib/mcp-registry.ts` (le nom se prouve par le domaine : le
+  site sert la clé publique, le script signe l'heure avec la clé privée, secret de l'environnement « publication »,
+  et compare d'abord les deux). Une version ne s'y inscrit qu'une fois, une préversion jamais ; un registre qui ne
+  répond pas laisse la publication réussie (`continue-on-error`) et la version suivante s'inscrit de même. Sans
+  `--publier`, le script n'écrit rien : il dit ce que porte le registre et lui fait contrôler la fiche.
+  `scripts/etiquette.mjs` pose l'étiquette
   quand aucune publication ni aucun essai de l'appli n'occupe la machine Mac de GitHub, suit la publication et la
   redemande si elle n'a pas eu de machine (`src/lib/release-queue.ts`) ; `--controle <nom>` essaie d'abord l'appli
   sur une branche `bureau/<nom>`, sans rien publier. Les actions du flux sont épinglées par

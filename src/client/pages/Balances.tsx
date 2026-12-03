@@ -45,7 +45,7 @@ export function Balances() {
   const accounts = useMemo(() => [...(q.data?.accounts ?? [])].sort((a, b) => rank(a) - rank(b)), [q.data]);
   const flagged = accounts.filter((a) => rank(a) === 0).length;
   const settings = (
-    <Link to="/reglages/notifications" viewTransition className="press flex shrink-0 items-center gap-2 rounded-full bg-card px-4 py-2.5 text-sm font-semibold text-ink shadow-[0_1px_2px_rgb(20_20_19/0.1)]">
+    <Link to="/reglages/notifications#solde" viewTransition className="press flex shrink-0 items-center gap-2 rounded-full bg-card px-4 py-2.5 text-sm font-semibold text-ink shadow-[0_1px_2px_rgb(20_20_19/0.1)]">
       <Settings2 size={16} /> {t("Régler l'alerte")}
     </Link>
   );

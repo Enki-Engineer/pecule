@@ -2,12 +2,15 @@ import { z } from "zod";
 import { one } from "../db.ts";
 import { userAccountsSql } from "../actions.ts";
 import { listEnvelopes, listGoals, saveEnvelope, saveGoal } from "../planning.ts";
-import { ToolError, change, day, money, field, readTool, writeTool, type Tool } from "./registry.ts";
+import { ToolError, change, day, money, field, longDate, readTool, today, writeTool, type Tool } from "./registry.ts";
 import { balanceForecast, saveBalanceRule } from "../balance.ts";
 import { MAX_BALANCE_DAYS } from "../../lib/balance.ts";
-import { t as tr, td, tk } from "../../lib/i18n.ts";
+import { attention, attentionPrefs, hiddenLines, hideAttention, memberOf, saveAttentionPrefs, showAttention } from "../attention.ts";
+import { runInLang } from "../lang.ts";
+import { ATTENTION_INFO, ATTENTION_KINDS, MAX_LATER_DAYS, attentionText, keyKind, laterDay, type AttentionItem, type AttentionKind } from "../../lib/attention.ts";
+import { t as tr, td, tk, tn } from "../../lib/i18n.ts";
 
-/* Piloter : enveloppes mensuelles par poste, objectifs d'épargne et alerte de solde bas (lecture, création, modification). */
+/* Piloter : enveloppes mensuelles par poste, objectifs d'épargne, alerte de solde bas et « À traiter » (lecture, création, modification). */
 
 const getPlans = readTool({
   name: "get_envelopes_and_goals",
@@ -146,4 +149,90 @@ const setBalanceAlert = writeTool({
   },
 });
 
-export const pilotageTools: Tool[] = [getPlans, setEnvelope, setGoal, getBalanceAlert, setBalanceAlert];
+/* « À traiter » : ce que Pécule signale au membre (src/lib/attention.ts), et ce qu'il en règle pour lui seul. */
+
+const KIND_LIST = ATTENTION_KINDS.map((k) => `${k} = ${ATTENTION_INFO[k].label}`).join(" ; ");
+const kindSwitches = z.object(Object.fromEntries(ATTENTION_KINDS.map((k) => [k, z.boolean().optional()])) as Record<AttentionKind, z.ZodOptional<z.ZodBoolean>>);
+/** Les textes que lit l'assistant restent en français, quelle que soit la langue du membre. */
+const lineText = (item: AttentionItem) => runInLang("fr", () => attentionText(item, { money: (n) => money(n), date: longDate }));
+
+const getAttention = readTool({
+  name: "get_attention",
+  progress: tk("Lecture de ce qui est à traiter…"),
+  description:
+    "Ce que Pécule signale au membre en ce moment — la liste « À traiter » de son tableau de bord, la même qu'à l'écran : comptes sous leur seuil ou près d'y passer, tâches en retard, opérations à classer, factures sans paiement retrouvé, valeurs saisies à la main qui datent, synchronisation crypto en panne, alertes techniques (administrateur seulement). " +
+    "Chaque ligne donne sa clé (`key`), son genre, sa phrase et l'écran qui la traite. `postponed` compte les lignes que le membre a remises à plus tard. `settings` dit ce qu'il a réglé : les genres qu'il a coupés, l'âge (en jours) à partir duquel une valeur date, et les lignes mises de côté (jusqu'à un jour, ou pour de bon). " +
+    `Genres : ${KIND_LIST}. Pour régler : set_attention.`,
+  input: z.object({}),
+  async run({ userId }) {
+    const member = await memberOf(userId);
+    const A = userAccountsSql(userId);
+    const [list, prefs] = await Promise.all([attention(member, A), attentionPrefs(userId)]);
+    return {
+      items: list.items.map((it) => ({ key: it.key, kind: it.kind, text: lineText(it), screen: it.to })),
+      postponed: list.later,
+      settings: {
+        signals_off: prefs.off,
+        stale_value_after_days: prefs.staleDays,
+        set_aside: (await hiddenLines(member, A, prefs)).map((h) => ({ key: h.key, kind: h.kind, name: h.name, until: h.until ?? "plus signalée" })),
+        where: "/reglages/notifications#a-traiter",
+        change_with: "set_attention",
+      },
+    };
+  },
+});
+
+const setAttention = writeTool({
+  name: "set_attention",
+  description:
+    "Règle ce que Pécule signale au membre dans « À traiter » (et par les pastilles du menu), pour lui seul : `signals` avec true pour signaler un genre de ligne, false pour ne plus le signaler — " +
+    KIND_LIST +
+    " ; `stale_value_days` : l'âge à partir duquel une valeur saisie à la main est à mettre à jour (30, 90, 180 ou 365 jours) ; " +
+    "`line` (la clé d'une ligne, lue par get_attention) avec `line_action` : « later » la remet à plus tard de `days` jours (1 à 366), « never » ne la signale plus, « restore » la signale de nouveau. Ne donner que ce qui change. Les écrans ne changent pas : couper un genre ne retire que sa ligne et sa pastille.",
+  input: z.object({
+    signals: kindSwitches.optional(),
+    stale_value_days: z.union([z.literal(30), z.literal(90), z.literal(180), z.literal(365)]).optional(),
+    line: z.string().max(100).optional().describe("Clé d'une ligne (get_attention) : « classer », « valeurs:12 »…"),
+    line_action: z.enum(["later", "never", "restore"]).optional(),
+    days: z.number().int().min(1).max(MAX_LATER_DAYS).optional().describe("Avec line_action « later » : dans combien de jours la ligne revient"),
+  }),
+  async describe({ userId }, i) {
+    const member = await memberOf(userId);
+    const prefs = await attentionPrefs(userId);
+    const kindName = (k: AttentionKind) => tr(ATTENTION_INFO[k].label);
+    const given = ATTENTION_KINDS.filter((k) => i.signals?.[k] !== undefined);
+    const refused = given.find((k) => ATTENTION_INFO[k].admin && !member.admin);
+    if (refused) throw new ToolError(`Le genre « ${refused} » est réservé à l'administrateur.`);
+    const changing = given.filter((k) => prefs.off.includes(k) === i.signals![k]);
+    const details = [
+      ...changing.map((k) => (i.signals![k] ? tr("Signaler : {genre}", { genre: kindName(k) }) : tr("Ne plus signaler : {genre}", { genre: kindName(k) }))),
+      i.stale_value_days !== undefined && i.stale_value_days !== prefs.staleDays ? change(tr("Une valeur date après"), tn("{n} jour", "{n} jours", prefs.staleDays), tn("{n} jour", "{n} jours", i.stale_value_days)) : null,
+    ].filter((x): x is string => !!x);
+    if (i.line !== undefined || i.line_action !== undefined) {
+      const kind = keyKind(i.line);
+      if (!i.line || !kind || (ATTENTION_INFO[kind].admin && !member.admin)) throw new ToolError(`Ligne inconnue : ${i.line ?? "(absente)"}. Les clés se lisent par get_attention.`);
+      if (!i.line_action) throw new ToolError("line demande line_action : later, never ou restore");
+      if (i.line_action === "later" && !i.days) throw new ToolError("line_action « later » demande days (1 à 366)");
+      // Le nom de ce que la ligne désigne : la confirmation dit de quoi il s'agit, pas une clé.
+      const A = userAccountsSql(userId);
+      const [shown, aside] = await Promise.all([attention(member, A), hiddenLines(member, A, prefs)]);
+      const item = shown.items.find((x) => x.key === i.line);
+      const name = item ? attentionText(item, { money: (n) => money(n), date: longDate }) : (aside.find((h) => h.key === i.line)?.name ?? kindName(kind));
+      if (i.line_action === "restore") {
+        if (!aside.some((h) => h.key === i.line) && !prefs.off.includes(i.line as AttentionKind)) throw new ToolError("Cette ligne n'est pas mise de côté : rien à rétablir.");
+        details.push(tr("Signaler de nouveau : {ligne}", { ligne: name }));
+      } else if (i.line_action === "never") details.push(tr("Ne plus signaler : {genre}", { genre: name }));
+      else details.push(tr("Remettre au {date} : {ligne}", { date: longDate(laterDay(today(), i.days!)), ligne: name }));
+    }
+    if (!details.length) throw new ToolError("Rien à changer : ces réglages sont déjà ceux du membre.");
+    return { label: tr("Régler « À traiter »"), details };
+  },
+  async run({ userId }, i) {
+    if (i.signals || i.stale_value_days !== undefined) await saveAttentionPrefs(userId, { kinds: i.signals, staleDays: i.stale_value_days });
+    if (i.line && i.line_action === "restore") await showAttention(userId, i.line);
+    else if (i.line && i.line_action) await hideAttention(userId, i.line, i.line_action === "never" ? null : laterDay(today(), i.days!));
+    return "Fait : « À traiter » réglé.";
+  },
+});
+
+export const pilotageTools: Tool[] = [getPlans, setEnvelope, setGoal, getBalanceAlert, setBalanceAlert, getAttention, setAttention];

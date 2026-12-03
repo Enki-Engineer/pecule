@@ -44,7 +44,7 @@ export const patrimoine: ManualTheme = {
         tk("Pour mettre une valeur à jour, touche la ligne du placement, saisis la nouvelle valeur et touche [[Enregistrer]]. Pour un placement coté, on saisit le nombre de parts et les espèces du compte : la valeur suit le cours."),
         {
           list: [
-            tk("Une valeur saisie il y a plus de trois mois est rappelée dans [[À traiter]], sur le tableau de bord."),
+            tk("Une valeur saisie il y a plus de trois mois est rappelée dans [[À traiter]], sur le tableau de bord. Cet âge se règle, et un placement dont la valeur ne bouge pas peut ne plus être signalé : voir [À traiter](/manuel/a-traiter)."),
             tk("Un relevé de placement déposé au coffre propose la nouvelle valeur, à valider."),
             tk("L'assistant peut le faire : « mets mon livret A à 12 000 »."),
           ],

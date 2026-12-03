@@ -14,18 +14,54 @@ export const analyseBudget: ManualTheme = {
         tk("Sur ordinateur, le tableau de bord commence par des chiffres clés — au départ [[Disponible]], [[Dépensé ce mois]], [[Solde du mois]] et [[Patrimoine net]] ; [[Cartes à débit différé]], [[Dettes restantes]], [[Revenus du mois]] et [[Mis de côté ce mois]] s'y ajoutent si tu le veux. Chacun mène à son écran. Sous le chiffre, un dessin plutôt qu'une phrase : une petite courbe de ses dernières semaines, ou une jauge — ce que les dépenses ont pris des revenus, la part du capital déjà remboursée. Sa pastille « i » dit comment il est calculé et d'où il vient."),
         {
           list: [
-            tk("[[À traiter]] réunit ce qui demande ton attention : comptes bientôt sous leur seuil, opérations à classer, factures sans paiement retrouvé, tâches en retard, valeurs saisies il y a plus de trois mois, synchronisation de tes portefeuilles crypto en panne et, pour l'administrateur, alertes techniques. Chaque ligne mène à ce qu'elle signale."),
+            tk("[[À traiter]] réunit ce qui demande ton attention : comptes bientôt sous leur seuil, tâches en retard, opérations à classer, factures sans paiement retrouvé, valeurs qui datent. Chaque ligne mène à ce qu'elle signale, se remet à plus tard ou cesse d'être signalée : voir [À traiter](/manuel/a-traiter)."),
             tk("[[Les sept prochains jours]] montre les mouvements attendus, jour par jour."),
             tk("[[Comptes]] range les comptes comme l'appli d'une banque : les comptes courants, l'épargne, les placements et les crédits, chaque groupe avec son total. Sous un compte, ses cartes à débit différé — ce qui sera prélevé, et quand — puis [[Après les cartes]], ce qu'il restera ; une étiquette signale un compte qui passerait sous son seuil et mène à sa prévision. Les comptes sortis de tes statistiques sont à part, sous [[Hors statistiques]]. Plus la carte est large, plus elle s'étale en colonnes. Réduite à l'essentiel, elle ne garde qu'une ligne par groupe, une barre qui montre ce que pèse chacun, l'encours des cartes et les comptes signalés."),
             tk("[[Dépenses du mois par poste]] et [[Répartition du patrimoine]] se lisent en anneau : le total au centre, les parts à côté ; survoler une part l'écrit au centre, un clic ouvre ce qu'elle contient. Les couleurs des postes sont celles de l'[[Analyse]]."),
             tk("Les autres cartes : évolution du patrimoine, où part l'argent, enveloppes, objectifs, dernières opérations, prochaines échéances, résumé de la semaine. Toutes ne sont pas à l'écran d'emblée : voir [[Ajouter]], en mode construction."),
           ],
         },
-        tk("Sur téléphone, le tableau de bord tient au départ en quatre blocs : [[Disponible sur les comptes]], [[Comptes en bref]], [[Dépensé ce mois-ci]] et les opérations à classer. Les autres — [[Les sept prochains jours]], les enveloppes, les objectifs, les échéances, la liste des comptes — s'ajoutent en le personnalisant. Le bloc des comptes est rangé comme sur l'ordinateur : comptes courants, épargne, placements et crédits, chaque groupe avec son total, et sous chaque compte ses cartes à débit différé, ce qu'il restera une fois prélevées et son alerte de solde bas."),
+        tk("Sur téléphone, le tableau de bord tient au départ en quatre blocs : [[Disponible sur les comptes]], [[Comptes en bref]], [[Dépensé ce mois-ci]] et [[À traiter]], la même liste que sur l'ordinateur — le bloc ne se montre que s'il a quelque chose à signaler. Les autres — [[Les sept prochains jours]], les enveloppes, les objectifs, les échéances, la liste des comptes, les opérations à classer — s'ajoutent en le personnalisant. Le bloc des comptes est rangé comme sur l'ordinateur : comptes courants, épargne, placements et crédits, chaque groupe avec son total, et sous chaque compte ses cartes à débit différé, ce qu'il restera une fois prélevées et son alerte de solde bas."),
         { tip: tk("Le tableau de bord s'arrange à ta main — cartes à déplacer, à élargir, à retirer, modèles « Quotidien », « Budget » et « Patrimoine » : voir [Personnaliser le tableau de bord](/manuel/personnaliser-accueil).") },
       ],
       links: [{ to: "/", label: ["Tableau de bord"] }],
       words: tk("accueil dashboard synthèse résumé chiffres clés à traiter vue d'ensemble comptes soldes banque"),
+    },
+    {
+      id: "a-traiter",
+      title: tk("À traiter : ce que Pécule te signale"),
+      summary: tk("Ce qui presse et ce qui traîne, réuni en une liste. Tu choisis ce qu'elle signale, et tu écartes ce qui ne te sert pas."),
+      body: [
+        tk("[[À traiter]] n'est pas une liste que tu remplis : Pécule la calcule chaque fois qu'il l'affiche, d'après ce qu'il voit dans tes comptes et tes documents. Une ligne s'en va d'elle-même quand ce qu'elle signale est réglé — la dernière opération classée, la tâche cochée, la valeur mise à jour. Ce que tu veux te rappeler toi-même se note dans l'[[Échéancier]] : voir [L'échéancier](/manuel/echeancier)."),
+        {
+          list: [
+            tk("[[Solde bas]] : un compte surveillé est sous son seuil, ou y passerait bientôt. Voir [Être prévenu d'un solde bas](/manuel/alerte-solde-bas)."),
+            tk("[[Tâches en retard]] : une tâche de l'échéancier dont la date est passée."),
+            tk("[[Alertes techniques]], pour l'administrateur seulement : ce que Pécule n'a pas réussi à faire."),
+            tk("[[Synchronisation crypto]] : tes portefeuilles n'ont pas été relus depuis deux jours, ou leur dernière lecture a échoué."),
+            tk("[[Opérations à classer]] : sans catégorie, elles faussent les totaux."),
+            tk("[[Factures sans paiement]] : une facture dont Pécule n'a pas retrouvé le paiement dans tes opérations."),
+            tk("[[Valeurs à mettre à jour]] : un placement ou un bien dont la valeur, saisie à la main, commence à dater."),
+          ],
+        },
+        tk("Ce qui presse — un solde bas, une tâche en retard — vient en tête. Chaque ligne mène à l'écran qui la traite. Quand un genre a trois lignes ou plus, elles tiennent en une seule, qui les compte et se déplie."),
+        tk("Le bouton « … » au bout d'une ligne ouvre ce que tu peux en faire :"),
+        {
+          list: [
+            tk("[[Ouvrir]] : l'écran qui la traite."),
+            tk("[[Demain]], [[Dans une semaine]], [[Dans un mois]] : la ligne s'efface et revient ce jour-là, si elle a toujours lieu d'être. Sous la liste, Pécule rappelle combien de lignes tu as remises à plus tard."),
+            tk("[[Ne plus signaler]] : pour un compte ou un placement, cette ligne-là seulement ; pour les autres, tout le genre. Le message qui suit permet d'annuler."),
+          ],
+        },
+        tk("Tout se retrouve dans [[Réglages]] → [[Notifications]], sous [[À traiter]] : un interrupteur par genre de ligne, l'âge à partir duquel une valeur date — [[Une valeur date après]] un mois, trois mois, six mois ou un an — et, sous [[Lignes mises de côté]], ce que tu as écarté : [[Signaler de nouveau]] le fait revenir. Ces réglages sont les tiens : ils te suivent sur tous tes appareils et ne changent rien pour les autres membres."),
+        { note: tk("Ce que tu coupes ne s'affiche plus dans [[À traiter]], ni en pastille dans le menu. Les écrans, eux, ne changent pas : couper [[Opérations à classer]] ne retire ni l'écran [[À classer]], ni son bouton [[Classer]].") },
+        { tip: tk("L'assistant lit la même liste — « qu'est-ce que j'ai à traiter ? » — et la règle sur demande : « ne me signale plus les factures sans paiement », « redis-moi la valeur du livret dans un mois ».") },
+      ],
+      links: [
+        { to: "/", label: ["Tableau de bord"] },
+        { to: "/reglages/notifications#a-traiter", label: ["Réglages", "Notifications"] },
+      ],
+      words: tk("à traiter à faire signalé signaler rappel rappeler plus tard reporter masquer cacher ne plus signaler pastille compteur du menu attention alertes liste tâches"),
     },
     {
       id: "definitions-chiffres",
@@ -291,7 +327,7 @@ export const analyseBudget: ManualTheme = {
             tk("Compte par compte : décoche un compte pour l'écarter, ou donne-lui un seuil à lui."),
           ],
         },
-        tk("Un compte signalé apparaît en bandeau sur le tableau de bord du téléphone et le calendrier du mois, dans [[À traiter]] sur celui de l'ordinateur, et dans le menu à côté de [[Soldes à venir]]. Le bandeau ouvre la prévision du compte ; son bouton [[Régler]] mène ici."),
+        tk("Un compte signalé apparaît en bandeau sur le tableau de bord du téléphone et le calendrier du mois, dans [[À traiter]], et dans le menu à côté de [[Soldes à venir]]. Le bandeau ouvre la prévision du compte ; son bouton [[Régler]] mène ici."),
         { tip: tk("Pour le recevoir en notification, active le type « Solde bas » sur l'appareil. Tu peux aussi demander à l'assistant : « préviens-moi quand le compte commun passe sous 500 ».") },
       ],
       links: [

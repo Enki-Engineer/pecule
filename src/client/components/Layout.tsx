@@ -22,7 +22,7 @@ import { InvoiceViewer } from "./InvoiceViewer.tsx";
 import { Shortcuts } from "./Shortcuts.tsx";
 import { setPageWidth, useCurrentCrumb, useRail, useScope } from "../shell.ts";
 import { pageSteps } from "../../lib/page-room.ts";
-import { COUNT_LINKS, type Counts, type NavCounts } from "../nav.ts";
+import { COUNT_LINKS, menuSignals, type Counts, type NavCounts } from "../nav.ts";
 import { useModulesOff, useNav } from "../modules.ts";
 import { pathEnabled } from "../../lib/modules.ts";
 import { scopeKind } from "../../lib/scope.ts";
@@ -385,6 +385,7 @@ function Sidebar({ rail }: { rail: boolean }) {
     };
   }, [landing]);
   const counts = useQuery({ queryKey: ["nav-counts"], queryFn: () => api<NavCounts>("/nav-counts"), refetchInterval: 120_000, staleTime: 60_000 });
+  const signals = menuSignals(counts.data);
   // Écran court (un portable de 13 pouces) : les familles et les trois lignes du pied ne tiennent pas ensemble. Le
   // pied se resserre alors — le manuel et les réglages gardent leur ligne et leur nom, la visite guidée devient un
   // bouton au bout de la ligne du manuel — avant que les familles n'aient à défiler. La mesure compare le contenu
@@ -416,9 +417,9 @@ function Sidebar({ rail }: { rail: boolean }) {
   }, [rail, nav]);
   const compact = tight && !rail;
   // Compteur d'une entrée : en menu replié, un point ; sinon un lien à part, qui ouvre l'écran déjà filtré sur ce qu'il compte.
-  const dot = (key?: keyof Counts, show = rail) => (show && key && counts.data?.[key] ? <span className="absolute right-1.5 top-1 size-2 rounded-full bg-accent" /> : null);
+  const dot = (key?: keyof Counts, show = rail) => (show && key && signals?.[key] ? <span className="absolute right-1.5 top-1 size-2 rounded-full bg-accent" /> : null);
   const badge = (key?: keyof Counts) => {
-    const n = key ? (counts.data?.[key] ?? 0) : 0;
+    const n = key ? (signals?.[key] ?? 0) : 0;
     if (!key || !n || rail) return null;
     const link = COUNT_LINKS[key];
     const danger = key === "tasksOverdue" || key === "alerts" || key === "lowBalance";
@@ -455,7 +456,7 @@ function Sidebar({ rail }: { rail: boolean }) {
           {g.title && rail && <div className="mx-3 my-2 border-t border-line" />}
           {g.items.map((it) => (
             <div key={it.to} className="relative">
-              <NavLink to={it.to} end={it.end} viewTransition title={rail ? it.label : undefined} className={({ isActive }) => cn(navItem(isActive, rail), !rail && it.count && counts.data?.[it.count] ? "pr-10" : null)}>
+              <NavLink to={it.to} end={it.end} viewTransition title={rail ? it.label : undefined} className={({ isActive }) => cn(navItem(isActive, rail), !rail && it.count && signals?.[it.count] ? "pr-10" : null)}>
                 {({ isActive }) => (
                   <>
                     <span className="fam-ico" data-on={isActive}>
@@ -504,9 +505,9 @@ function Sidebar({ rail }: { rail: boolean }) {
             </span>
             {!rail && <span>{t("Réglages")}</span>}
             {/* Qui est connecté : au bout de la ligne, quand aucune alerte n'y prend place. */}
-            {!rail && me.data?.user && !counts.data?.alerts && <span className="ml-auto truncate pl-2 pr-1 text-[11px] font-normal text-muted">{me.data.user.name}</span>}
+            {!rail && me.data?.user && !signals?.alerts && <span className="ml-auto truncate pl-2 pr-1 text-[11px] font-normal text-muted">{me.data.user.name}</span>}
             {/* Une version plus récente est publiée (dit à l'administrateur seulement) : un point, quand aucune alerte n'occupe la place. */}
-            {counts.data?.update && !counts.data?.alerts && <span title={t("Une version plus récente est publiée.")} aria-label={t("Une version plus récente est publiée.")} className={rail ? "absolute right-1.5 top-1 size-2 rounded-full bg-accent" : "size-2 shrink-0 rounded-full bg-accent"} />}
+            {signals?.update && !signals?.alerts && <span title={t("Une version plus récente est publiée.")} aria-label={t("Une version plus récente est publiée.")} className={rail ? "absolute right-1.5 top-1 size-2 rounded-full bg-accent" : "size-2 shrink-0 rounded-full bg-accent"} />}
             {dot("alerts")}
           </NavLink>
           {badge("alerts")}

@@ -4,7 +4,7 @@ import { Compass } from "lucide-react";
 import { api } from "../api.ts";
 import { cn } from "../cn.ts";
 import { useNav } from "../modules.ts";
-import { isOn, type NavCounts, type NavItem } from "../nav.ts";
+import { isOn, menuSignals, type NavCounts, type NavItem } from "../nav.ts";
 import { startTour } from "../tour.ts";
 import { AppLogo } from "./AppLogo.tsx";
 import { locale, t } from "../../lib/i18n.ts";
@@ -30,7 +30,8 @@ export function Masthead() {
   const nav = useNav();
   const { pathname } = useLocation();
   const counts = useQuery({ queryKey: ["nav-counts"], queryFn: () => api<NavCounts>("/nav-counts"), refetchInterval: 120_000, staleTime: 60_000 });
-  const count = (it: NavItem) => (it.count ? (counts.data?.[it.count] ?? 0) : 0);
+  const signals = menuSignals(counts.data);
+  const count = (it: NavItem) => (it.count ? (signals?.[it.count] ?? 0) : 0);
   const active = nav.find((g) => g.items.some((it) => isOn(it, pathname)));
   const dot = (n: number) => (n > 0 ? <span className="mast-dot" aria-hidden /> : null);
   const foot = [
@@ -64,7 +65,7 @@ export function Masthead() {
             {foot.map((it) => (
               <NavLink key={it.to} to={it.to} viewTransition className="mast-it mast-it-foot">
                 {it.label}
-                {it.to === "/reglages" ? dot((counts.data?.alerts ?? 0) + (counts.data?.update ? 1 : 0)) : null}
+                {it.to === "/reglages" ? dot((signals?.alerts ?? 0) + (signals?.update ? 1 : 0)) : null}
               </NavLink>
             ))}
             <button type="button" onClick={(e) => startTour(e.currentTarget)} title={t("Visite guidée")} aria-label={t("Visite guidée")} className="mast-it mast-it-foot">

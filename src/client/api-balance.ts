@@ -18,6 +18,9 @@ export function useSaveBalanceRule() {
     mutationFn: (patch: BalanceRulePatch) => api<BalanceAlert>("/balance-alert", { method: "PUT", json: patch }),
     onSuccess: (data) => {
       qc.setQueryData(KEY, data);
+      // « À traiter » et les pastilles du menu disent les comptes signalés : ils suivent la règle.
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+      void qc.invalidateQueries({ queryKey: ["nav-counts"] });
     },
   });
 }

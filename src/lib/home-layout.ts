@@ -13,6 +13,8 @@ export const HOME_CARDS = [
   { id: "depense", label: tk("Dépensé ce mois-ci") },
   { id: "semaine", label: tk("Les sept prochains jours") },
   { id: "aclasser", label: tk("Opérations à classer") },
+  // Ce que Pécule signale (src/lib/attention.ts) : la même liste que la carte du tableau de bord de l'ordinateur.
+  { id: "atraiter", label: tk("À traiter") },
   { id: "amusant", label: tk("Le chiffre du moment") },
   { id: "resume", label: tk("Résumé de la semaine") },
   { id: "enveloppes", label: tk("Enveloppes du mois") },
@@ -34,7 +36,7 @@ export const HOME_TEMPLATES = [
     id: "essentiel",
     label: tk("Essentiel"),
     hint: tk("Le moins possible à lire : ce qui est disponible, les comptes en bref, ce qui est dépensé et ce qui demande ton attention. C'est le tableau de bord de départ."),
-    cards: ["disponible", "apercu", "depense", "aclasser"],
+    cards: ["disponible", "apercu", "depense", "atraiter"],
   },
   {
     id: "ensemble",
@@ -46,13 +48,13 @@ export const HOME_TEMPLATES = [
     id: "quotidien",
     label: tk("Quotidien"),
     hint: tk("Combien j'ai, là, maintenant ? Les comptes comme à la banque, avec leurs cartes, puis ce qui est disponible, dépensé et attendu."),
-    cards: ["comptes", "disponible", "depense", "aclasser", "semaine", "echeances"],
+    cards: ["comptes", "disponible", "depense", "atraiter", "semaine", "echeances"],
   },
   {
     id: "budget",
     label: tk("Budget##modèle"),
     hint: tk("Est-ce que je tiens mon mois ? Ce qui est dépensé, les enveloppes, le résumé de la semaine."),
-    cards: ["depense", "enveloppes", "aclasser", "resume", "semaine", "echeances"],
+    cards: ["depense", "enveloppes", "atraiter", "resume", "semaine", "echeances"],
   },
   {
     id: "patrimoine",

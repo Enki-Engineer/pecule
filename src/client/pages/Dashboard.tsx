@@ -2,18 +2,17 @@ import { isDiscreet } from "../discret.ts";
 import { AccountsCard } from "../components/AccountsCard.tsx";
 import { ReconnectCard } from "../components/ReconnectCard.tsx";
 import { UpdateNotice } from "../components/UpdateNotice.tsx";
+import { AttentionCard } from "../components/Attention.tsx";
 import { FirstReview } from "../components/FirstReview.tsx";
 import { AddDrawer, EditBar, EditFrame, EmptySlot, FormToggle, TemplatesDrawer, WidthPicker } from "../components/DashEdit.tsx";
 import { RingCard, type RingPart } from "../components/RingCard.tsx";
 import { useDashDraft, useDashLayout } from "../api-dashboard.ts";
 import { useDragSort } from "../dragSort.ts";
-import { lowAccounts, useBalanceAlert } from "../api-balance.ts";
-import { lowBalanceText } from "../components/LowBalance.tsx";
 import { WeekAhead } from "../components/MonthCalendar.tsx";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Bitcoin, CalendarClock, ChevronRight, FileWarning, RefreshCw, SlidersHorizontal, TrendingDown, ShieldCheck, Tags, Wallet } from "lucide-react";
+import { CalendarClock, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { api, useAccounts, useBalanceSeries, useDemo, useMe, useMonth, useSummary, useSync, useWealth, type Transaction, type WealthCategory } from "../api.ts";
@@ -50,18 +49,10 @@ import { locale, t, td, tk, tn } from "../../lib/i18n.ts";
  * Rien n'est enregistré avant « Terminé » ; l'agencement est gardé par le serveur, par membre.
  */
 
-type Dash = {
-  alertsOpen: number;
-  invoicesToMatch: number;
-  staleAssets: { id: number; name: string; value_date: string | null }[];
-  /** Synchro des portefeuilles du membre en retard ou en échec (absent d'une réponse gardée par l'appareil). */
-  cryptoLate?: boolean;
-  tasksOverdue: number;
-  upcoming: { kind: string; date: string; label: string; amount: number | null; link: string }[];
-};
+/** Les échéances à venir ; ce qui demande une action se lit à part (components/Attention.tsx). */
+type Dash = { upcoming: { kind: string; date: string; label: string; amount: number | null; link: string }[] };
 
 const CATEGORY_LABELS: Record<string, string> = { immobilier: t("Immobilier"), crypto: t("Crypto"), placement: t("Placements"), epargne: t("Épargne"), comptes: t("Comptes"), autre: t("Autres") };
-const daysSince = (d: string | null) => (d ? Math.floor((Date.now() - Date.parse(`${d.slice(0, 10)}T12:00:00Z`)) / 86_400_000) : null);
 
 /**
  * Largeur d'une carte, en colonnes sur douze (`.dash-cell`, src/styles/index.css) ; sur une fenêtre étroite, un tiers
@@ -95,7 +86,6 @@ export function Dashboard() {
   const outstanding = useOutstandingTotal();
   const series = useBalanceSeries(90);
 
-  const balance = useBalanceAlert();
   // Mode construction : on arrange un brouillon ; « Terminé » l'enregistre, « Annuler » l'oublie.
   const { layout: saved, save } = useDashLayout();
   const [draft, setDraft] = useDashDraft();
@@ -186,17 +176,6 @@ export function Dashboard() {
     }
   }
 
-  const todo = [
-    // Solde bas, aujourd'hui ou à venir : en tête, c'est ce qui presse.
-    ...lowAccounts(balance.data).map((a) => ({ icon: TrendingDown, label: lowBalanceText(a), to: `/soldes?compte=${encodeURIComponent(a.id)}` })),
-    s && s.uncategorized > 0 && { icon: Tags, label: tn("{n} opération à classer", "{n} opérations à classer", s.uncategorized), to: "/tri" },
-    dash.data && dash.data.invoicesToMatch > 0 && { icon: FileWarning, label: tn("{n} facture sans paiement retrouvé", "{n} factures sans paiement retrouvé", dash.data.invoicesToMatch), to: "/factures?filtre=a_rapprocher" },
-    dash.data && dash.data.tasksOverdue > 0 && { icon: CalendarClock, label: tn("{n} tâche en retard", "{n} tâches en retard", dash.data.tasksOverdue), to: "/echeancier?retard=1" },
-    dash.data && dash.data.alertsOpen > 0 && { icon: AlertTriangle, label: tn("{n} alerte technique", "{n} alertes techniques", dash.data.alertsOpen), to: "/reglages/suivi" },
-    ...(dash.data?.staleAssets ?? []).map((a) => ({ icon: Wallet, label: a.value_date ? t("{nom} : valeur saisie il y a {n} j", { nom: a.name, n: daysSince(a.value_date) ?? 0 }) : t("{nom} : valeur saisie jamais", { nom: a.name }), to: `/patrimoine?placement=${a.id}` })),
-    dash.data?.cryptoLate && { icon: Bitcoin, label: t("Crypto : synchronisation en retard ou en échec"), to: "/patrimoine/crypto" },
-  ].filter(Boolean) as { icon: typeof Tags; label: string; to: string }[];
-
   // La forme de chaque carte qui en a deux : l'essentiel (un graphique, quelques lignes) ou le détail.
   const forms = Object.fromEntries(layout.cards.map((c) => [c.id, formOf(c)])) as Partial<Record<DashCardId, DashForm | null>>;
   const brief = (id: DashCardId) => forms[id] !== "detail";
@@ -249,29 +228,7 @@ export function Dashboard() {
             </div>
           </Card>
     ),
-    atraiter: (
-          <Card className="h-full p-5">
-            <h2 className="mb-3 font-semibold">{t("À traiter")}</h2>
-            {todo.length ? (
-              <div className="space-y-1">
-                {todo.map((x, i) => (
-                  <Link key={i} to={x.to} className="press flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-bg">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-bg text-ink">
-                      <x.icon size={16} />
-                    </span>
-                    <span className="min-w-0 flex-1 text-sm">{x.label}</span>
-                    <ChevronRight size={16} className="text-muted" />
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              // Ni vert ni rouge : ces deux couleurs sont à l'argent.
-              <div className="flex items-center gap-2 text-sm text-muted">
-                <ShieldCheck size={18} className="text-accent" /> {t("Tout est à jour.")}
-              </div>
-            )}
-          </Card>
-    ),
+    atraiter: <AttentionCard className="h-full" />,
     semaine: <WeekAhead className="h-full" />,
     natures: <MonthNatures />,
     amusant: <FunCard className="h-full" />,

@@ -7,7 +7,7 @@ import { BookOpen, ChevronLeft, ChevronRight, Compass, Eye, EyeOff, LayoutGrid, 
 import { toggleDiscreet, useDiscreet } from "../discret.ts";
 import { toast } from "sonner";
 import { api, useMe, useSync } from "../api.ts";
-import type { NavCounts } from "../nav.ts";
+import { menuSignals, type NavCounts } from "../nav.ts";
 import { useNav } from "../modules.ts";
 import { openPalette } from "./CommandPalette.tsx";
 import { Sheet } from "./ui.tsx";
@@ -242,6 +242,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const { pathname } = useLocation();
   const [scope, setScope] = useScope();
   const counts = useQuery({ queryKey: ["nav-counts"], queryFn: () => api<NavCounts>("/nav-counts"), staleTime: 60_000, enabled: open });
+  const signals = menuSignals(counts.data);
   const discreet = useDiscreet();
   if (!open) return null;
   const go = () => onClose();
@@ -287,7 +288,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
           <section key={i} data-fam={g.id}>
             {g.title && <h3 className="mb-1.5 px-1 text-[12.5px] font-medium text-muted">{g.title}</h3>}
             <div className="card divide-y divide-line overflow-hidden">
-              {g.items.map((t) => row(t.to, t.label, t.icon, t.count ? counts.data?.[t.count] : undefined, t.count === "tasksOverdue" || t.count === "lowBalance", true))}
+              {g.items.map((t) => row(t.to, t.label, t.icon, t.count ? signals?.[t.count] : undefined, t.count === "tasksOverdue" || t.count === "lowBalance", true))}
             </div>
           </section>
         ))}
@@ -314,7 +315,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
             <ChevronRight size={17} className="text-muted" />
           </button>
           {row("/manuel", t("Manuel"), BookOpen)}
-          {row("/reglages", t("Réglages"), Settings, counts.data?.alerts, true, false, counts.data?.update ? t("Mise à jour") : undefined)}
+          {row("/reglages", t("Réglages"), Settings, signals?.alerts, true, false, signals?.update ? t("Mise à jour") : undefined)}
         </div>
         {me.data?.user && <p className="text-center text-[12px] text-muted">Connecté : {me.data.user.name}</p>}
       </div>

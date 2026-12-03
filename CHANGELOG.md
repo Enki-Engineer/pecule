@@ -3,6 +3,48 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.100.0
+
+« À traiter » se règle : chaque ligne se remet à plus tard ou cesse d'être signalée, et chaque membre choisit ce que
+Pécule lui signale. Aucune migration, aucun réglage nouveau.
+
+- **Chaque ligne a son menu.** Le bouton « … » au bout d'une ligne propose « Ouvrir », « Me le redire » — demain,
+  dans une semaine, dans un mois : la ligne s'efface et revient ce jour-là, si elle a toujours lieu d'être — et « Ne
+  plus signaler ». Un message confirme le geste et permet de l'annuler ; sous la liste, Pécule rappelle combien de
+  lignes tu as remises à plus tard.
+- **« Ne plus signaler » porte sur ce que la ligne nomme.** Pour un compte au solde bas ou une valeur qui date : ce
+  compte, ce placement, ce bien seulement — une maison dont la valeur ne bouge pas ne revient plus tous les trois
+  mois. Pour les autres lignes : tout le genre.
+- **Réglages → Notifications → À traiter.** Un interrupteur par genre de ligne — solde bas, tâches en retard, alertes
+  techniques (pour l'administrateur), synchronisation crypto, opérations à classer, factures sans paiement, valeurs à
+  mettre à jour —, l'âge à partir duquel une valeur saisie à la main date (un mois, trois mois comme jusqu'ici, six
+  mois ou un an) et la liste des lignes mises de côté, chacune avec « Signaler de nouveau ». Ces réglages sont ceux
+  du membre : ils le suivent sur tous ses appareils et ne changent rien pour les autres.
+- **Les pastilles du menu suivent.** Ce que tu coupes ou remets à plus tard ne s'affiche plus en pastille dans le
+  menu. Les écrans, eux, ne changent pas : couper « Opérations à classer » ne retire ni l'écran « À classer », ni son
+  bouton « Classer ».
+- **La même liste sur téléphone.** L'accueil du téléphone gagne le bloc « À traiter » : la liste de l'ordinateur,
+  avec les mêmes gestes, qui ne se montre que s'il y a quelque chose à signaler. Il prend la place d'« Opérations à
+  classer » dans les modèles « Essentiel » (l'accueil de départ), « Quotidien » et « Budget ». Un téléphone dont
+  l'accueil a déjà été personnalisé garde ses blocs : « À traiter » l'attend dans « Ajouter ».
+- **Ce qui presse vient en tête**, et un genre qui a trois lignes ou plus — trois valeurs à mettre à jour — tient en
+  une seule, qui les compte et se déplie.
+- **L'assistant lit et règle la même liste** : « qu'est-ce que j'ai à traiter ? », « ne me signale plus les factures
+  sans paiement », « redis-moi la valeur du livret dans un mois » — après « Confirmer », comme toute action. Le
+  serveur MCP y gagne `get_attention` et `set_attention`.
+- **En anglais, allemand, italien et espagnol, « À traiter » a son propre nom** (« Needs attention »,
+  « Handlungsbedarf », « Da sistemare », « Requiere atención ») : il portait celui d'« À faire », la liste de
+  l'Échéancier.
+- Le manuel a son article, « À traiter : ce que Pécule te signale », et la recherche (⌘K) mène à ces réglages.
+
+Pour qui modifie le code : la liste se calcule à chaque affichage (`GET /api/attention`, `src/server/attention.ts` ;
+règles pures et textes dans `src/lib/attention.ts`), les réglages du membre vivent dans `app_kv`
+(`attention:<membre>`) et se changent par `PUT /api/attention/prefs`, `POST /api/attention/hidden` et
+`DELETE /api/attention/hidden/:key`. `GET /api/nav-counts` rend en plus `signals` — ce que le membre veut voir
+signalé, que lisent les pastilles du menu — à côté des compteurs, inchangés. `GET /api/dashboard` ne rend plus que
+`upcoming` : ce que lisait l'ancienne carte vient de `/api/attention`. Ajouter un genre de ligne : `CLAUDE.md`,
+« Étendre Pécule ».
+
 ## 1.99.0
 
 Une version plus récente s'annonce sur l'accueil, avec son bouton : « Mettre à jour » dans l'appli pour Mac, le

@@ -18,6 +18,7 @@ import { ZOOM_LEVELS } from "../../lib/desktop.ts";
 import { SHELL_TEXTS } from "../../lib/desktop-texts.ts";
 import { clearOfflineCache, offlineCacheEnabled, setOfflineCache } from "../offline.tsx";
 import { NotificationsSettings } from "../components/NotificationsSettings.tsx";
+import { AttentionSettings } from "../components/AttentionSettings.tsx";
 import { BalanceAlertSettings } from "../components/BalanceAlertSettings.tsx";
 import { BankLabelsImport } from "../components/BankLabelsImport.tsx";
 import { BrandSettings } from "../components/BrandSettings.tsx";
@@ -392,6 +393,9 @@ export function Settings() {
     ),
     notifications: demo ? (
       <>
+        <Section id="a-traiter" title={t("À traiter")} scope="moi">
+          <AttentionSettings />
+        </Section>
         <Section id="solde" title={t("Solde bas")} scope="moi">
           <BalanceAlertSettings />
         </Section>
@@ -399,6 +403,9 @@ export function Settings() {
       </>
     ) : (
       <>
+        <Section id="a-traiter" title={t("À traiter")} scope="moi">
+          <AttentionSettings />
+        </Section>
         <Section id="solde" title={t("Solde bas")} scope="moi">
           <BalanceAlertSettings />
         </Section>
@@ -495,7 +502,7 @@ export function Settings() {
                     <span className="block truncate text-[12px] text-muted">{states[g.id] ?? g.hint}</span>
                   </span>
                   {g.id === "mises-a-jour" && counts.data?.update && <span className="rounded-full bg-accent/10 px-2 text-[12px] font-semibold text-accent">{t("Disponible")}</span>}
-                  {g.id === "suivi" && !!counts.data?.alerts && <span className="rounded-full bg-neg/10 px-2 text-[12px] font-semibold text-neg">{counts.data.alerts}</span>}
+                  {g.id === "suivi" && !!counts.data?.alerts && <span className="rounded-full bg-warn/15 px-2 text-[12px] font-semibold text-warn">{counts.data.alerts}</span>}
                   <ChevronRight size={17} className="text-muted" />
                 </Link>
               ))}
@@ -540,7 +547,7 @@ export function Settings() {
                   <span className="flex-1 truncate">{x.label}</span>
                   {/* Menu étroit : un point suffit, la section dit le reste. */}
                   {x.id === "mises-a-jour" && counts.data?.update && <span title={t("Une version plus récente est publiée.")} aria-label={t("Une version plus récente est publiée.")} className="size-2 shrink-0 rounded-full bg-accent" />}
-                  {x.id === "suivi" && !!counts.data?.alerts && <span className="rounded bg-neg/10 px-1.5 text-[11px] font-semibold text-neg">{counts.data.alerts}</span>}
+                  {x.id === "suivi" && !!counts.data?.alerts && <span className="rounded bg-warn/15 px-1.5 text-[11px] font-semibold text-warn">{counts.data.alerts}</span>}
                 </Link>
               ))}
             </div>
@@ -596,7 +603,7 @@ const GROUPS: { id: GroupId; label: string; hint: string; icon: typeof Bell; ton
   // Moi : ce qui ne change que pour moi, ou pour cet appareil.
   { id: "acces", label: t("Mon accès"), hint: t("Clés d'accès, mot de passe, mes autres appareils"), icon: KeyRound, tone: "bg-[#5e6a7c]" },
   { id: "apparence", label: t("Langue et apparence"), hint: t("Langue, clair ou sombre, couleur, thèmes de l'année"), icon: Palette, tone: "bg-[#b83e33]" },
-  { id: "notifications", label: t("Notifications"), hint: t("Solde bas, alertes de cet appareil"), icon: Bell, tone: "bg-[#c2410c]" },
+  { id: "notifications", label: t("Notifications"), hint: t("Ce qui t'est signalé, solde bas, alertes de cet appareil"), icon: Bell, tone: "bg-[#c2410c]" },
   { id: "assistant", label: t("Assistant"), hint: t("La voix qui te répond, ce qu'il retient de toi"), icon: Sparkles, tone: "bg-accent" },
   // Ce qui tient à l'appareil lui-même, pas au membre : ce que Pécule y garde, et — dans l'appli de bureau — où vit le Pécule qu'elle ouvre.
   { id: "appareil", label: t("Cet appareil"), hint: t("Ouverture instantanée, ce que Pécule garde ici"), icon: MonitorSmartphone, tone: "bg-[#0e7490]" },

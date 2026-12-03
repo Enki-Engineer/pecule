@@ -12,7 +12,7 @@ import { desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { alerts, auditLog, users } from "../db/schema/index.ts";
 import { EXCHANGE_IDS } from "../../lib/crypto-exchanges.ts";
 import { FILE_APP_IDS } from "../../lib/crypto-files.ts";
-import { acceptSourceValue, addExchange, addWallet, archiveManualLine, countOnce, cryptoSyncLate, deleteArchivedLine, importCryptoFile, cryptoStatus, observeFileBalance, removeWallet, restoreManualLine, setSourceEnabled, syncCrypto, syncSummary } from "../crypto.ts";
+import { acceptSourceValue, addExchange, addWallet, archiveManualLine, countOnce, deleteArchivedLine, importCryptoFile, cryptoStatus, observeFileBalance, removeWallet, restoreManualLine, setSourceEnabled, syncCrypto, syncSummary } from "../crypto.ts";
 import { requireAdmin, requireApiToken, requireAuth, requireSyncAccess, createEnrollmentLink } from "../auth.ts";
 import { guessCategory, lastSyncRuns, markCardDuplicates, fintaConnections, fintaEnabled } from "../finta.ts";
 import { syncBanks } from "../bank-sync.ts";
@@ -63,7 +63,8 @@ import { documentsAdmin, documentsApi } from "./documents.ts";
 import { situationAdmin, situationApi } from "./situation.ts";
 import { funApi } from "./fun.ts";
 import { balanceApi } from "./balance.ts";
-import { balanceForecast } from "../balance.ts";
+import { attentionApi } from "./attention.ts";
+import { menuCounts } from "../attention.ts";
 import { householdApi } from "./household.ts";
 import { importsApi } from "./imports.ts";
 import { connectionsApi } from "./connections.ts";
@@ -112,6 +113,7 @@ api.use(documentsApi);
 api.use(situationApi);
 api.use(funApi);
 api.use(balanceApi);
+api.use(attentionApi);
 api.use(householdApi);
 api.use(importsApi);
 api.use(connectionsApi);
@@ -1581,33 +1583,14 @@ api.get("/reconnect", async (req, res) => {
 });
 
 api.get("/nav-counts", async (req, res) => {
-  const uid = req.user!.id;
-  const today = householdDay();
-  const [unc, inv, tasks, alertsOpen] = await Promise.all([
-    one<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM tx_lines t JOIN ${userAccounts(req)} a ON a.id = t.account_id WHERE t.status IN ('posted', 'pending') AND a.excluded = 0 AND t.category_id IS NULL`,
-    ),
-    one<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM invoices i WHERE (i.owner_user_id IS NULL OR i.owner_user_id = ?) AND i.no_match = 0
-         AND NOT EXISTS (SELECT 1 FROM invoice_transactions it WHERE it.invoice_id = i.id)
-         AND i.invoice_date >= (SELECT DATE_SUB(MIN(date), INTERVAL 7 DAY) FROM transactions)`,
-      [uid],
-    ),
-    one<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM agenda_items a WHERE (a.owner_user_id IS NULL OR a.owner_user_id = ?) AND a.kind = 'tache' AND a.status = 'a_faire' AND a.due_date < ?",
-      [uid, today],
-    ),
-    // Les alertes techniques ne se lisent que par l'administrateur (GET /alerts) : lui seul en porte le compte.
-    req.user!.admin ? one<{ n: number }>("SELECT COUNT(*) AS n FROM alerts WHERE resolved_at IS NULL") : undefined,
-  ]);
-  // Comptes surveillés sous leur seuil, ou qui y passeraient dans le délai de la règle du membre (menu « Soldes à venir »).
-  const lowBalance = (await balanceForecast(uid)).accounts.filter((a) => a.watched && a.low).length;
+  // Les mêmes faits que « À traiter » (src/server/attention.ts) : ce qu'il y a, et ce que le membre veut qu'on lui signale.
+  const { counts, signals } = await menuCounts({ id: req.user!.id, admin: !!req.user!.admin }, userAccounts(req));
   // Une version plus récente est publiée : dit à l'administrateur seulement (c'est lui qui met Pécule à jour), jamais en démo.
   const update = !!req.user!.admin && !req.user!.demo && (await updateAvailable()).kind !== "a-jour";
-  res.json({ uncategorized: unc?.n ?? 0, invoicesToMatch: inv?.n ?? 0, tasksOverdue: tasks?.n ?? 0, alerts: alertsOpen?.n ?? 0, lowBalance, update });
+  res.json({ ...counts, signals, update });
 });
 
-/* ---------- Tableau de bord : à traiter et échéances ---------- */
+/* ---------- Tableau de bord : agencement et échéances ---------- */
 
 // Agencement du tableau de bord du membre : `null` tant qu'il n'a rien arrangé (l'écran montre la vue d'ensemble).
 api.get("/dashboard/layout", async (req, res) => {
@@ -1621,33 +1604,10 @@ api.put("/dashboard/layout", async (req, res) => {
 });
 
 api.get("/dashboard", async (req, res) => {
-  const uid = req.user!.id;
-  const [alertsOpen, invoicesToMatch, staleAssets, cryptoLate, upcoming] = await Promise.all([
-    // Les alertes techniques ne se lisent que par l'administrateur (GET /alerts) : lui seul en porte le compte.
-    req.user!.admin ? one<{ n: number }>("SELECT COUNT(*) AS n FROM alerts WHERE resolved_at IS NULL") : undefined,
-    one<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM invoices i WHERE (i.owner_user_id IS NULL OR i.owner_user_id = ?) AND i.no_match = 0
-         AND NOT EXISTS (SELECT 1 FROM invoice_transactions it WHERE it.invoice_id = i.id)
-         AND i.invoice_date >= (SELECT DATE_SUB(MIN(date), INTERVAL 7 DAY) FROM transactions)`,
-      [uid],
-    ),
-    // Valeurs saisies à la main depuis plus de 90 jours : à relever.
-    q<{ id: number; name: string; value_date: string | null }>(
-      `SELECT id, name, value_date FROM assets WHERE closed = 0 AND valuation = 'manuel' AND (owner_user_id IS NULL OR owner_user_id = ?)
-         AND (value_date IS NULL OR value_date < DATE_SUB(CURDATE(), INTERVAL 90 DAY)) ORDER BY value_date LIMIT 6`,
-      [uid],
-    ),
-    // Synchro des portefeuilles en panne : dit au seul membre qui en a (et jamais pour un foyer qui n'a plus rien à relire).
-    cryptoSyncLate(uid).catch(() => false),
-    // Échéancier des 60 prochains jours (crédits, garanties, documents, impôts, tâches) : même calcul que l'écran Échéancier.
-    agenda(uid, householdDay(), new Date(Date.now() + 60 * 86400_000).toISOString().slice(0, 10)),
-  ]);
+  // Échéancier des 60 prochains jours (crédits, garanties, documents, impôts, tâches) : même calcul que l'écran Échéancier.
+  // Ce qui demande une action se lit à part : GET /attention (src/server/attention.ts).
+  const upcoming = await agenda(req.user!.id, householdDay(), new Date(Date.now() + 60 * 86400_000).toISOString().slice(0, 10));
   res.json({
-    alertsOpen: alertsOpen?.n ?? 0,
-    invoicesToMatch: invoicesToMatch?.n ?? 0,
-    staleAssets,
-    cryptoLate,
-    tasksOverdue: upcoming.filter((e) => e.overdue && e.kind === "tache").length,
     upcoming: upcoming
       .filter((e): e is typeof e & { date: string } => !!e.date && !e.overdue)
       .slice(0, 10)

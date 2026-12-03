@@ -87,6 +87,19 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   `movementTotals`, `src/lib/balance.ts`) —, chacun montré comme une opération (sa marque, sinon l'icône de sa
   catégorie : le serveur joint au mouvement la catégorie et le moyen de paiement de sa série, et le nombre d'achats
   en attente d'un relevé de carte).
+- **À traiter** — la liste du tableau de bord (une carte sur ordinateur, un bloc de l'accueil sur téléphone) n'est
+  gardée nulle part : `GET /attention` la calcule à chaque affichage (`src/server/attention.ts` : un fait par genre
+  de ligne, lu par les comptes du membre ou par `(owner_user_id IS NULL OR owner_user_id = ?)` ; les alertes
+  techniques pour l'administrateur seul). Ses règles sont pures (`src/lib/attention.ts`) : les genres dans l'ordre de
+  ce qui presse, une ligne par genre ou par objet (un compte au solde bas, une valeur qui date), leurs textes — les
+  mêmes à l'écran et pour l'assistant —, et le regroupement d'un genre à partir de trois lignes. Chaque membre règle
+  ce qui lui est signalé (ligne `attention:<membre>` d'`app_kv` : genres coupés, âge à partir duquel une valeur
+  saisie à la main date, lignes remises à un jour donné ou plus signalées du tout) par le menu d'une ligne
+  (`components/Attention.tsx`), par Réglages → Notifications (`components/AttentionSettings.tsx`) ou par l'assistant
+  (`get_attention`, `set_attention`). Une ligne remise revient d'elle-même à son jour ; ce qui n'a plus lieu d'être
+  (un objet retiré) s'efface de la liste des lignes mises de côté. `GET /nav-counts` rend à la fois les compteurs —
+  ce qu'il y a, dont les écrans se servent (le bouton « Classer ») — et `signals`, ce que le membre veut voir
+  signalé : les pastilles du menu lisent `menuSignals()` (`src/client/nav.ts`), dans les quatre formes du menu.
 - **Marques et logos** — `src/lib/brands.ts` reconnaît une marque dans un libellé : les enseignes que le foyer a
   ajoutées (table `custom_brands`, Réglages → Classement, `src/server/brands.ts`), puis le référentiel commun. Un logo
   est téléchargé une fois par le serveur et gardé en base (`logos`, `src/server/logos.ts`) : icône du site d'une
@@ -424,7 +437,7 @@ ses consignes.
   « effet » (`ClientEffect`, `src/lib/device-settings.ts`) que `src/client/deviceSettings.ts` applique — une seule fois,
   l'effet n'étant jamais gardé dans la conversation. Cet outil n'existe pas pour le serveur MCP (`screenOnly`).
   Ce qui touche à la sécurité ou à un service extérieur ne se règle qu'à l'écran : l'assistant y renvoie.
-- Une section de Réglages s'ouvre par son ancre (`/reglages/notifications#solde`) : l'écran y défile.
+- Une section de Réglages s'ouvre par son ancre (`/reglages/notifications#solde`, `#a-traiter`) : l'écran y défile.
 - **Aide de l'écran ouvert** (`src/lib/manual-help.ts`, sans le texte du manuel) : une table adresse → article ou
   thème. Le « ? » de la barre du haut y mène (`components/HelpLink.tsx`), et le contexte d'écran envoyé à l'assistant
   la nomme : « à quoi sert cet écran ? » se lit là. Un test vérifie que chaque route et chaque groupe de réglages a

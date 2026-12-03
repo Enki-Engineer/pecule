@@ -94,7 +94,7 @@ export const operations: ManualTheme = {
       title: tk("Classer vite les opérations en attente"),
       summary: tk("Une opération à la fois, avec ses suggestions."),
       body: [
-        tk("L'écran [[À classer]] présente les opérations sans catégorie une par une, avec leurs suggestions. On y arrive par [[Classer]] sur l'écran [[Opérations]], ou depuis le tableau de bord : la carte [[Opérations à classer]] sur téléphone, [[À traiter]] sur ordinateur."),
+        tk("L'écran [[À classer]] présente les opérations sans catégorie une par une, avec leurs suggestions. On y arrive par [[Classer]] sur l'écran [[Opérations]], ou depuis le tableau de bord, par la ligne des opérations à classer de [[À traiter]]."),
         {
           list: [
             tk("Touche une suggestion pour classer et passer à la suivante."),
@@ -118,7 +118,7 @@ export const operations: ManualTheme = {
         tk("Après la reprise d'un historique, des centaines d'opérations arrivent sans catégorie. Sur l'écran [[À classer]], [[Proposer un classement]] demande à ton fournisseur d'IA une catégorie pour chaque libellé encore sans catégorie — un libellé, pas une opération : quelques centaines de libellés couvrent des milliers d'opérations."),
         {
           steps: [
-            tk("Ouvre l'écran [[À classer]] (depuis le tableau de bord : [[À traiter]] sur ordinateur, [[Opérations à classer]] sur téléphone) et touche [[Proposer un classement]]."),
+            tk("Ouvre l'écran [[À classer]] (depuis le tableau de bord : [[À traiter]]) et touche [[Proposer un classement]]."),
             tk("Relis la liste : chaque ligne donne le libellé, le nombre d'opérations, leur total et la catégorie proposée. Change la catégorie dans sa liste, ou choisis [[Ne pas classer]]."),
             tk("Décoche ce que tu préfères classer toi-même. Une supposition de l'IA n'est jamais cochée d'office."),
             tk("Touche le bouton de classement en bas de la liste. S'il reste des libellés, les suivants sont proposés aussitôt."),

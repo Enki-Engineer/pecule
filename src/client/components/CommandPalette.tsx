@@ -81,6 +81,7 @@ const SETTINGS: { label: string; to: string; admin?: boolean }[] = [
   { label: t("Logo et icône"), to: "/reglages/apparence#logo" },
   { label: t("Anniversaires"), to: "/reglages/apparence#anniversaires" },
   { label: t("Équivalences amusantes"), to: "/reglages/apparence#equivalences" },
+  { label: t("Ce qui est signalé dans « À traiter »"), to: "/reglages/notifications#a-traiter" },
   { label: t("Solde bas"), to: "/reglages/notifications#solde" },
   { label: t("Notifications de cet appareil"), to: "/reglages/notifications#notifications" },
   { label: t("Mode vocal"), to: "/reglages/assistant#voix" },

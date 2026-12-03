@@ -88,7 +88,7 @@ const getSettings = readTool({
   progress: tk("Lecture des réglages…"),
   description:
     "Réglages de Pécule que tu peux lire : la version de Pécule en service (et, pour l'administrateur, la version plus récente publiée s'il y en a une, la date de la dernière sauvegarde et le réglage des sauvegardes automatiques), ceux du membre (langue, équivalences amusantes, partage de ses revenus avec le foyer, agencement de son tableau de bord, s'il est administrateur) et ceux du foyer (pays, devise, fuseau horaire, jour retenu pour les achats par carte, écrans facultatifs affichés ou retirés, personnes sans connexion, banques professionnelles), avec l'adresse de l'écran où chacun se règle. " +
-    "Les réglages gardés par l'appareil (clair ou sombre, couleur, thèmes de l'année, densité, montants masqués, ouverture instantanée, notifications) ne se lisent pas d'ici. Alerte de solde bas : get_balance_alert ; comptes masqués ou hors statistiques : list_accounts.",
+    "Les réglages gardés par l'appareil (clair ou sombre, couleur, thèmes de l'année, densité, montants masqués, ouverture instantanée, notifications) ne se lisent pas d'ici. Alerte de solde bas : get_balance_alert ; ce que « À traiter » signale : get_attention ; comptes masqués ou hors statistiques : list_accounts.",
   input: z.object({}),
   async run({ userId }) {
     const [household, basis, lang, fun, admin, budget, dash, who] = await Promise.all([householdSettings(), dateBasis(), memberLang(userId), funEnabled(userId), isAdmin(userId), aiBudget(), dashLayout(userId), audience(userId, "foyer")]);
@@ -159,6 +159,8 @@ const getSettings = readTool({
             change_with: "set_notification_types (types reçus, sur les appareils déjà abonnés)",
           },
       low_balance_alert: { read_with: "get_balance_alert", change_with: "set_balance_alert", where: "/reglages/notifications#solde" },
+      // Ce que « À traiter » signale au membre : genres coupés, lignes mises de côté, âge d'une valeur qui date.
+      attention: { read_with: "get_attention", change_with: "set_attention", where: "/reglages/notifications#a-traiter" },
       accounts: { read_with: "list_accounts", change_with: "update_account", where: "/reglages/connexions" },
       pecule: await peculeVersion(admin),
       backup: await backupInfo(admin),

@@ -2,6 +2,7 @@ import { loadChunk } from "../reload.ts";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ReconnectCard } from "../components/ReconnectCard.tsx";
 import { UpdateNotice } from "../components/UpdateNotice.tsx";
+import { AttentionBlock } from "../components/Attention.tsx";
 import { FirstReview } from "../components/FirstReview.tsx";
 import { Link } from "react-router";
 import { CalendarClock, LayoutTemplate, RefreshCw, ChevronRight, SlidersHorizontal, Tags } from "lucide-react";
@@ -186,6 +187,7 @@ function MobileHome() {
         </Card>
       </Link>
     ),
+    atraiter: <AttentionBlock />,
     semaine: <WeekAhead compact />,
     amusant: <FunCard />,
     resume: <WeeklySummaryCard />,

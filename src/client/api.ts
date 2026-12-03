@@ -545,7 +545,8 @@ export type CardStatement = {
   later: number;
   from: string | null;
   to: string | null;
-  categories: { id: string | null; name: string | null; poste: string | null; kind: string | null; total: number; count: number }[];
+  /** Ses achats par catégorie ; `ids` : les achats de chacune (absent d'une réponse d'avant la 1.97.0). */
+  categories: { id: string | null; name: string | null; poste: string | null; kind: string | null; total: number; count: number; ids?: string[] }[];
   /** Jour qui compte pour un achat dans les statistiques du foyer. */
   basis: "achat" | "debit";
 };

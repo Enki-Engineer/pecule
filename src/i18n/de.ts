@@ -4644,4 +4644,5 @@ export const de: Dict = {
   "{n} achat en attente": ["{n} ausstehender Kauf", "{n} ausstehende Käufe"],
   "Solde le {date}": "Stand am {date}",
   "Le plus bas des jours à venir": "Der tiefste Stand der kommenden Tage",
+  "Voir ses achats": "Ihre Käufe ansehen",
 };

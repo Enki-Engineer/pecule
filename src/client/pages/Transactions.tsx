@@ -57,6 +57,26 @@ export function Transactions() {
   const accounts = useAccounts();
   const categories = useCategories();
   const [selected, setSelected] = useState<Transaction | null>(null);
+  // Le prochain relevé d'une carte, ouvert depuis « À venir ». Un de ses achats s'ouvre comme une opération : la
+  // flèche de sa fiche ramène alors au relevé (tant que c'est bien cet achat qui est ouvert).
+  const [upcoming, setUpcoming] = useState<string | null>(null);
+  const [fromUpcoming, setFromUpcoming] = useState<{ card: string; tx: string } | null>(null);
+  const cards: UpcomingLink = {
+    open: upcoming,
+    toggle: setUpcoming,
+    openPurchase: (purchase, card) => {
+      setFromUpcoming({ card, tx: purchase.id });
+      setUpcoming(null);
+      setSelected(purchase);
+    },
+    back:
+      selected && fromUpcoming?.tx === selected.id
+        ? () => {
+            setSelected(null);
+            setUpcoming(fromUpcoming.card);
+          }
+        : null,
+  };
 
   const filters: TxFilters = { account, category, poste, month, nature, uncategorized, q: debounced };
   // Filtres, recherche : la liste reste affichée pendant le chargement de la suivante (pas de squelette).
@@ -135,6 +155,7 @@ export function Transactions() {
         categories={categories.data?.categories ?? []}
         selected={selected}
         setSelected={setSelected}
+        cards={cards}
       />
     );
 
@@ -171,7 +192,7 @@ export function Transactions() {
 
       {list.error && <ErrorBox error={list.error} />}
       {/* Le prochain relevé de chaque carte à débit différé : annoncé en tête, tant que la liste n'est pas filtrée. */}
-      {!filtered && !list.isLoading && <UpcomingStatements onOpen={setSelected} />}
+      {!filtered && !list.isLoading && <UpcomingStatements open={cards.open} onToggle={cards.toggle} onOpen={cards.openPurchase} />}
       {list.isLoading ? (
         <Spinner />
       ) : rows.length === 0 ? (
@@ -209,7 +230,7 @@ export function Transactions() {
         </div>
       )}
 
-      <TransactionSheet t={selected} categories={categories.data?.categories ?? []} onClose={() => setSelected(null)} />
+      <TransactionSheet t={selected} categories={categories.data?.categories ?? []} onClose={() => setSelected(null)} onBack={cards.back} />
     </>
   );
 }
@@ -322,7 +343,11 @@ export function OperationSheet({ t, onClose }: { t: Transaction; onClose: () => 
   return <TransactionSheet t={t} categories={categories.data?.categories ?? []} onClose={onClose} />;
 }
 
-function TransactionSheet({ t: root, categories, onClose, panel = false }: { t: Transaction | null; categories: Category[]; onClose: () => void; panel?: boolean }) {
+/** Le prochain relevé d'une carte tel que l'écran le tient : la fiche ouverte, un achat ouvert depuis elle, et le retour vers elle. */
+type UpcomingLink = { open: string | null; toggle: (cardId: string | null) => void; openPurchase: (purchase: Transaction, cardId: string) => void; back: (() => void) | null };
+
+/** `onBack` : la fiche a été ouverte depuis une autre que celle d'une opération (le prochain relevé d'une carte) ; la flèche y ramène. */
+function TransactionSheet({ t: root, categories, onClose, onBack = null, panel = false }: { t: Transaction | null; categories: Category[]; onClose: () => void; onBack?: (() => void) | null; panel?: boolean }) {
   // Une fiche s'ouvre depuis une autre — un achat depuis le relevé de sa carte, le relevé depuis un de ses achats — :
   // « Retour » ramène à la précédente, et ce qui fermait la fiche (classer, retirer) y ramène aussi.
   const [trail, setTrail] = useState<Transaction[]>([]);
@@ -332,7 +357,7 @@ function TransactionSheet({ t: root, categories, onClose, panel = false }: { t: 
   }, [rootId]);
   const t = trail.at(-1) ?? root;
   const depth = trail.length;
-  const back = depth ? () => setTrail((list) => list.slice(0, -1)) : null;
+  const back = depth ? () => setTrail((list) => list.slice(0, -1)) : onBack;
   const done = back ?? onClose;
   const openOther = (other: Transaction) => setTrail((list) => [...list, other]);
   const start = useRef<HTMLDivElement>(null);
@@ -670,6 +695,7 @@ type DesktopProps = {
   categories: Category[];
   selected: Transaction | null;
   setSelected: (t: Transaction | null) => void;
+  cards: UpcomingLink;
 };
 
 /**
@@ -693,11 +719,13 @@ function useWidth() {
   return [ref, width] as const;
 }
 
-function DesktopOperations({ rows, list, search, setSearch, params, setParam, filters, stale, reveal, onRevealed, monthly, colored, filtered, onlyUncategorized, accounts, categories, selected, setSelected }: DesktopProps) {
+function DesktopOperations({ rows, list, search, setSearch, params, setParam, filters, stale, reveal, onRevealed, monthly, colored, filtered, onlyUncategorized, accounts, categories, selected, setSelected, cards }: DesktopProps) {
   const qc = useQueryClient();
   const [ref, width] = useWidth();
   // Fiche à droite seulement s'il reste au moins ~680 px au tableau ; sinon elle s'ouvre en fenêtre.
-  const sidePanel = width >= 1100;
+  // Un achat ouvert depuis le prochain relevé d'une carte reste dans le tiroir, une étape plus loin : le panneau de
+  // côté est à l'opération choisie dans la liste.
+  const sidePanel = width >= 1100 && !cards.back;
   const wideTable = width - (selected && sidePanel ? 424 : 0) >= 900;
   const cols = wideTable ? "grid-cols-[28px_64px_minmax(0,1fr)_118px_170px_190px_110px_20px]" : "grid-cols-[28px_56px_minmax(0,1fr)_170px_110px_20px]";
   const ctx = useContextMenu();
@@ -992,7 +1020,7 @@ function DesktopOperations({ rows, list, search, setSearch, params, setParam, fi
           </button>
         </div>
 
-        {!filtered && <UpcomingStatements onOpen={setSelected} />}
+        {!filtered && <UpcomingStatements open={cards.open} onToggle={cards.toggle} onOpen={cards.openPurchase} />}
 
         {(rows.length > 0 || groups.length > 0) && <ListTotals totals={overall && filtered && (monthly!.length > 1 || !grouped) ? overall : null} onCollapseAll={groups.some((g) => g.open) ? collapseAll : undefined} />}
 
@@ -1087,7 +1115,7 @@ function DesktopOperations({ rows, list, search, setSearch, params, setParam, fi
             <TransactionSheet t={selected} categories={categories} onClose={() => setSelected(null)} panel />
           </aside>
         ) : (
-          <TransactionSheet t={selected} categories={categories} onClose={() => setSelected(null)} />
+          <TransactionSheet t={selected} categories={categories} onClose={() => setSelected(null)} onBack={cards.back} />
         ))}
     </div>
   );

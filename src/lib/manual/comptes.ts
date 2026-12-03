@@ -153,13 +153,14 @@ export const comptes: ManualTheme = {
             tk("Sur le tableau de bord, le chiffre [[Cartes à débit différé]], et dans la carte [[Comptes]] chaque carte sous le compte qui sera prélevé ; sur téléphone, le total sous [[Disponible sur les comptes]] et chaque carte sous son compte."),
             tk("Le chiffre [[Disponible]] n'en est pas diminué : ces achats ne sont pas encore sortis du compte."),
             tk("[[Soldes à venir]] compte le prochain relevé de la carte dans le solde prévu du compte."),
-            tk("Dans [[Opérations]], en tête de liste, [[À venir]] annonce le prochain relevé de chaque carte : ce qu'elle prélèvera, quand et sur quel compte. Un clic ouvre [[Prochain relevé]] : ses achats en attente, par catégorie puis un à un."),
+            tk("Dans [[Opérations]], en tête de liste, [[À venir]] annonce le prochain relevé de chaque carte : ce qu'elle prélèvera, quand et sur quel compte. Un clic ouvre [[Prochain relevé]] : ses achats en attente, par catégorie puis un à un. Un achat s'ouvre comme une opération ; la flèche de sa fiche ramène au relevé."),
           ],
         },
         tk("Le jour du prélèvement, la banque écrit sur le compte une seule ligne : le relevé de la carte. Dans [[Opérations]], cette ligne porte le nom de la carte et dit combien d'achats elle prélève. Elle ne compte pas dans tes dépenses : ses achats y sont déjà, un par un, chacun dans sa catégorie. C'est pourquoi un gros relevé peut partir du compte un mois où tu as peu dépensé."),
         {
           list: [
             tk("Ouvre le relevé : [[Ce que prélève ce relevé]] donne le nombre d'achats, le jour du premier et du dernier, leur répartition [[Par catégorie]] et la liste des achats. Chaque achat s'ouvre et se classe de là."),
+            tk("Un clic sur une catégorie met ses achats en avant : ils passent en tête de la liste, surlignés, et les autres s'effacent. Un second clic, ou [[Tout afficher]], rend la liste entière."),
             tk("La fiche d'un achat par carte dit avec quel relevé il a été prélevé, et l'ouvre."),
             tk("Pécule compare la somme des achats au montant du relevé. Si elles diffèrent, la fiche donne l'écart : un achat manque dans Pécule, ou y figure en trop."),
             tk("Le jour d'un prélèvement, il arrive que la banque date pour quelques heures du mauvais relevé les achats faits la veille de l'arrêté de la carte. Pécule s'en tient au montant du relevé pour dire lesquels il contient, le signale dans la fiche, et la date se corrige à la lecture suivante de la banque."),

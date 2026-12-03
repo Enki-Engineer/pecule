@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronDown, ChevronRight, CreditCard, TriangleAlert } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, CreditCard, TriangleAlert, X } from "lucide-react";
 import { Link } from "react-router";
 import { api, queryClient, useTransactionDetails, type CardStatement, type Transaction, type UpcomingStatement } from "../api.ts";
 import { Amount, Card, Sheet, TxAmount } from "./ui.tsx";
@@ -42,35 +42,60 @@ const More = () => (
   </Link>
 );
 
-/** Des achats par catégorie : les plus lourdes, puis les autres en une ligne. */
-function ByCategory({ categories }: { categories: Categories }) {
+/** Ligne d'une catégorie choisie, ou d'un de ses achats : fond teinté et filet d'accent, comme une ligne choisie dans un tableau. */
+const FOCUSED = "bg-accent-soft shadow-[inset_3px_0_0_var(--color-accent)]";
+/** La ligne « autres catégories », choisie comme une catégorie. */
+const REST = "autres";
+const keyOf = (c: Categories[number]) => c.id ?? "aucune";
+
+/**
+ * Ce qu'on avait sous les yeux dans le contenu d'un relevé (catégorie choisie, achats dépliés), gardé le temps de
+ * la page : on le retrouve en revenant d'un de ses achats.
+ */
+const kept = new Map<string, { focus: string | null; open: boolean }>();
+
+/** Des achats par catégorie : les plus lourdes, puis les autres en une ligne. Un clic sur l'une met ses achats en avant. */
+function ByCategory({ categories, focus, onPick }: { categories: Categories; focus: string | null; onPick: (key: string) => void }) {
   if (!categories.length) return null;
   const top = categories.slice(0, categories.length > TOP + 1 ? TOP : categories.length);
   const rest = categories.slice(top.length);
   const max = Math.max(...categories.map((c) => Math.abs(c.total)), 0.01);
+  const row = (key: string) => ({
+    type: "button" as const,
+    onClick: () => onPick(key),
+    "aria-pressed": focus === key,
+    title: focus === key ? tr("Tout afficher") : tr("Voir ses achats"),
+    className: cn("press block w-full px-4 py-1.5 text-left", focus === key && FOCUSED),
+  });
   return (
-    <div className="border-t border-line px-4 py-3">
-      <div className="mb-2 text-[12.5px] font-medium text-muted">{tr("Par catégorie")}</div>
-      <ul className="space-y-2">
+    <div className="border-t border-line py-3" data-categories>
+      <div className="mb-1 px-4 text-[12.5px] font-medium text-muted">{tr("Par catégorie")}</div>
+      <ul>
         {top.map((c) => (
-          <li key={c.id ?? "aucune"}>
-            <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
-              <span className={cn("min-w-0 truncate", !c.name && "font-medium text-warn")}>
-                {c.name ? td(c.name) : tr("À classer")}
-                <span className="text-muted"> · {c.count}</span>
+          <li key={keyOf(c)}>
+            <button {...row(keyOf(c))}>
+              <span className="flex items-baseline justify-between gap-3 text-[13.5px]">
+                <span className={cn("min-w-0 truncate", !c.name && "font-medium text-warn")}>
+                  {c.name ? td(c.name) : tr("À classer")}
+                  <span className="text-muted"> · {c.count}</span>
+                </span>
+                <Amount value={c.total} className="shrink-0 font-medium" />
               </span>
-              <Amount value={c.total} className="shrink-0 font-medium" />
-            </div>
-            {/* Des dépenses seules : à l'encre, comme les graphiques qui ne montrent que ce qui sort. */}
-            <div className="mt-1 h-1 overflow-hidden rounded-full bg-line/70">
-              <div className="h-full rounded-full bg-ink/70" style={{ width: `${Math.round((Math.abs(c.total) / max) * 100)}%` }} />
-            </div>
+              {/* Des dépenses seules : à l'encre, comme les graphiques qui ne montrent que ce qui sort. */}
+              <span className="mt-1 block h-1 overflow-hidden rounded-full bg-line/70">
+                <span className="block h-full rounded-full bg-ink/70" style={{ width: `${Math.round((Math.abs(c.total) / max) * 100)}%` }} />
+              </span>
+            </button>
           </li>
         ))}
         {rest.length > 0 && (
-          <li className="flex items-baseline justify-between gap-3 text-[13.5px] text-muted">
-            <span>{tn("{n} autre catégorie", "{n} autres catégories", rest.length)}</span>
-            <Amount value={Math.round(rest.reduce((sum, c) => sum + c.total, 0) * 100) / 100} colored={false} className="shrink-0" />
+          <li>
+            <button {...row(REST)}>
+              <span className="flex items-baseline justify-between gap-3 text-[13.5px] text-muted">
+                <span>{tn("{n} autre catégorie", "{n} autres catégories", rest.length)}</span>
+                <Amount value={Math.round(rest.reduce((sum, c) => sum + c.total, 0) * 100) / 100} colored={false} className="shrink-0" />
+              </span>
+            </button>
           </li>
         )}
       </ul>
@@ -78,41 +103,104 @@ function ByCategory({ categories }: { categories: Categories }) {
   );
 }
 
-/**
- * Les achats d'un relevé, tels que la liste des opérations les rend (`path` : le filtre qui les désigne) : chacun
- * s'ouvre comme une opération. Repliés d'abord, sauf `shown`.
- */
-function Purchases({ path, name, count, shown = false, onOpen }: { path: string; name: string; count: number; shown?: boolean; onOpen: (purchase: Transaction) => void }) {
-  const [open, setOpen] = useState(shown);
-  const purchases = useQuery({ queryKey: ["transactions", name], queryFn: () => api<{ transactions: Transaction[] }>(`/transactions?${path}&limit=500`), enabled: open && count > 0 });
-  if (!count) return null;
-  // Jour d'achat d'abord : c'est l'ordre dans lequel on se souvient de ses achats.
-  const list = [...(purchases.data?.transactions ?? [])].sort((a, b) => (a.purchase_date ?? a.booked_date ?? a.date).localeCompare(b.purchase_date ?? b.booked_date ?? b.date));
+/** Bandeau de la catégorie choisie, en tête des achats : son nom, ce qu'elle pèse, et de quoi revoir toute la liste. */
+function FocusBar({ name, count, total, onClear }: { name: string; count: number; total: number; onClear: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Les achats sont sous les catégories, souvent hors de la vue : le bandeau vient au milieu de la fiche — ses
+  // premiers achats dessous, les catégories encore à portée dessus.
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [name]);
   return (
-    <div className="border-t border-line">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="press flex w-full items-center justify-between px-4 py-3 text-left text-[15px]">
-        {open ? tr("Masquer les achats") : tn("Voir {n} achat", "Voir les {n} achats", count)}
-        <ChevronDown size={18} className={cn("text-muted transition-transform", open && "rotate-180")} />
+    <div ref={ref} className="flex scroll-mt-16 items-center gap-3 bg-accent-soft px-4 py-2.5 text-sm" data-focus>
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-medium">{tr("Dans « {nom} »", { nom: name })}</div>
+        <div className="tnum truncate text-xs text-muted">
+          {tn("{n} achat", "{n} achats", count)} · {money(total)}
+        </div>
+      </div>
+      <button type="button" onClick={onClear} className="press flex shrink-0 items-center gap-1 text-xs font-medium text-accent">
+        <X size={14} /> {tr("Tout afficher")}
       </button>
-      {open && (
-        <div className="divide-y divide-line border-t border-line" data-purchases>
-          {purchases.isPending && <div className="px-4 py-3 text-sm text-muted">{tr("Chargement…")}</div>}
-          {list.map((p) => (
-            <button key={p.id} type="button" onClick={() => onOpen(p)} className="press flex w-full items-center gap-3 px-4 py-2.5 text-left">
-              <TxLogo t={p} size="sm" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-medium">{txTitle(p)}</span>
-                <span className="block truncate text-xs text-muted">
-                  {dateShort(p.purchase_date ?? p.booked_date ?? p.date)} ·{" "}
-                  {p.split_count ? tr("Ventilée · {n} catégories", { n: p.split_count }) : p.category_name ? td(p.category_name) : <span className="font-medium text-warn">{tr("À classer")}</span>}
-                </span>
-              </span>
-              <TxAmount tx={p} className="shrink-0 text-[14px] font-medium" />
-            </button>
-          ))}
+    </div>
+  );
+}
+
+/**
+ * Le contenu d'un relevé : ses achats par catégorie, puis un à un, tels que la liste des opérations les rend
+ * (`path` : le filtre qui les désigne) — chacun s'ouvre comme une opération. Une catégorie choisie met ses achats en
+ * avant : ils passent en tête, surlignés, les autres s'effacent. Les achats sont repliés d'abord, sauf `shown`.
+ */
+function Contents({ name, path, count, categories, shown = false, onOpen }: { name: string; path: string; count: number; categories: Categories; shown?: boolean; onOpen: (purchase: Transaction) => void }) {
+  const [focus, setFocus] = useState<string | null>(() => kept.get(name)?.focus ?? null);
+  const [open, setOpen] = useState(() => kept.get(name)?.open ?? shown);
+  useEffect(() => {
+    kept.set(name, { focus, open });
+  }, [name, focus, open]);
+  const purchases = useQuery({ queryKey: ["transactions", name], queryFn: () => api<{ transactions: Transaction[] }>(`/transactions?${path}&limit=500`), enabled: open && count > 0 });
+  const rest = categories.slice(categories.length > TOP + 1 ? TOP : categories.length);
+  // La catégorie choisie n'existe peut-être plus (un achat reclassé entre-temps) : rien n'est alors mis en avant.
+  const chosen = focus === REST ? rest : categories.filter((c) => keyOf(c) === focus);
+  const inFocus = chosen.some((c) => c.ids) ? new Set(chosen.flatMap((c) => c.ids ?? [])) : null;
+  const pick = (key: string) => {
+    setFocus((now) => (now === key ? null : key));
+    setOpen(true);
+  };
+  // Jour d'achat d'abord : c'est l'ordre dans lequel on se souvient de ses achats ; ceux de la catégorie choisie en tête.
+  const day = (p: Transaction) => p.purchase_date ?? p.booked_date ?? p.date;
+  const list = [...(purchases.data?.transactions ?? [])].sort((a, b) => Number(!!inFocus?.has(b.id)) - Number(!!inFocus?.has(a.id)) || day(a).localeCompare(day(b)));
+  return (
+    <>
+      <ByCategory categories={categories} focus={inFocus ? focus : null} onPick={pick} />
+      {count > 0 && (
+        <div className="border-t border-line">
+          <button
+            type="button"
+            // Replier la liste rend aussi toutes les catégories : rien ne reste choisi hors de la vue.
+            onClick={() => (open ? (setOpen(false), setFocus(null)) : setOpen(true))}
+            aria-expanded={open}
+            className="press flex w-full items-center justify-between px-4 py-3 text-left text-[15px]"
+          >
+            {open ? tr("Masquer les achats") : tn("Voir {n} achat", "Voir les {n} achats", count)}
+            <ChevronDown size={18} className={cn("text-muted transition-transform", open && "rotate-180")} />
+          </button>
+          {open && (
+            <div className="divide-y divide-line border-t border-line" data-purchases>
+              {inFocus && (
+                <FocusBar
+                  name={focus === REST ? tn("{n} autre catégorie", "{n} autres catégories", rest.length) : chosen[0].name ? (td(chosen[0].name) ?? chosen[0].name) : tr("À classer")}
+                  count={inFocus.size}
+                  total={Math.round(chosen.reduce((sum, c) => sum + c.total, 0) * 100) / 100}
+                  onClear={() => setFocus(null)}
+                />
+              )}
+              {purchases.isPending && <div className="px-4 py-3 text-sm text-muted">{tr("Chargement…")}</div>}
+              {list.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onOpen(p)}
+                  data-in-focus={inFocus ? inFocus.has(p.id) : undefined}
+                  className={cn("press flex w-full items-center gap-3 px-4 py-2.5 text-left", inFocus && (inFocus.has(p.id) ? FOCUSED : "text-muted"))}
+                >
+                  <span className={cn("flex shrink-0", inFocus && !inFocus.has(p.id) && "opacity-60")}>
+                    <TxLogo t={p} size="sm" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-medium">{txTitle(p)}</span>
+                    <span className="block truncate text-xs text-muted">
+                      {dateShort(day(p))} ·{" "}
+                      {p.split_count ? tr("Ventilée · {n} catégories", { n: p.split_count }) : p.category_name ? td(p.category_name) : <span className="font-medium text-warn">{tr("À classer")}</span>}
+                    </span>
+                  </span>
+                  <TxAmount tx={p} colored={!inFocus || inFocus.has(p.id)} className="shrink-0 text-[14px] font-medium" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -176,8 +264,7 @@ export function StatementBlock({ t, onOpen, onFix }: { t: Transaction; onOpen: (
             )}
           </ul>
         </div>
-        <ByCategory categories={s.categories} />
-        <Purchases path={`statement=${encodeURIComponent(t.id)}`} name={`statement:${t.id}`} count={s.count} onOpen={onOpen} />
+        <Contents name={`statement:${t.id}`} path={`statement=${encodeURIComponent(t.id)}`} count={s.count} categories={s.categories} onOpen={onOpen} />
       </Card>
     </section>
   );
@@ -239,18 +326,18 @@ const upcomingHint = (c: CardRow) =>
 
 /**
  * En tête de la liste des opérations : le prochain relevé de chaque carte à débit différé — ce qui sera prélevé, quand,
- * sur quel compte. Un clic ouvre ses achats en attente ; `onOpen` ouvre l'un d'eux comme une opération.
+ * sur quel compte. Un clic ouvre ses achats en attente. La fiche ouverte est tenue par l'écran (`open`, `onToggle`) :
+ * `onOpen` y ouvre un achat comme une opération, d'où l'on revient à la fiche par la flèche de son titre.
  */
-export function UpcomingStatements({ onOpen }: { onOpen: (purchase: Transaction) => void }) {
+export function UpcomingStatements({ open, onToggle, onOpen }: { open: string | null; onToggle: (cardId: string | null) => void; onOpen: (purchase: Transaction, cardId: string) => void }) {
   const cards = (useCardOutstanding().data?.cards ?? []).filter((c) => c.outstanding.amount < 0);
-  const [open, setOpen] = useState<string | null>(null);
   if (!cards.length) return null;
   return (
     <section className="mb-4" data-upcoming>
       <h3 className="mb-1.5 px-1 text-sm font-semibold text-muted">{tr("À venir")}</h3>
       <Card className="divide-y divide-line overflow-hidden">
         {cards.map((c) => (
-          <button key={c.accountId} type="button" onClick={() => setOpen(c.accountId)} className="press flex w-full items-center gap-3 px-4 py-3 text-left">
+          <button key={c.accountId} type="button" onClick={() => onToggle(c.accountId)} className="press flex w-full items-center gap-3 px-4 py-3 text-left">
             <Tile>
               <CreditCard size={18} strokeWidth={2} />
             </Tile>
@@ -265,16 +352,7 @@ export function UpcomingStatements({ onOpen }: { onOpen: (purchase: Transaction)
           </button>
         ))}
       </Card>
-      {open && (
-        <UpcomingSheet
-          cardId={open}
-          onClose={() => setOpen(null)}
-          onOpen={(p) => {
-            setOpen(null);
-            onOpen(p);
-          }}
-        />
-      )}
+      {open && <UpcomingSheet cardId={open} onClose={() => onToggle(null)} onOpen={(p) => onOpen(p, open)} />}
     </section>
   );
 }
@@ -321,8 +399,7 @@ function UpcomingSheet({ cardId, onClose, onOpen }: { cardId: string; onClose: (
               </p>
               <p className="mt-2 text-[13px] leading-snug text-muted">{tr("Son montant peut encore changer : chaque achat fait d'ici l'arrêté de la carte s'y ajoute.")}</p>
             </div>
-            <ByCategory categories={s.categories} />
-            <Purchases path={`upcoming=${encodeURIComponent(cardId)}`} name={`upcoming:${cardId}`} count={s.count} shown onOpen={onOpen} />
+            <Contents name={`upcoming:${cardId}`} path={`upcoming=${encodeURIComponent(cardId)}`} count={s.count} categories={s.categories} shown onOpen={onOpen} />
           </Card>
         </div>
       )}

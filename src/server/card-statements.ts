@@ -92,7 +92,7 @@ export type StatementDetail = {
   from: string | null;
   to: string | null;
   /** Les achats par catégorie (une opération ventilée = ses lignes), de la plus lourde à la plus légère. */
-  categories: { id: string | null; name: string | null; poste: string | null; kind: string | null; total: number; count: number }[];
+  categories: { id: string | null; name: string | null; poste: string | null; kind: string | null; total: number; count: number; ids: string[] }[];
   /** Jour qui compte pour un achat dans les statistiques du foyer. */
   basis: DateBasis;
 };
@@ -141,16 +141,27 @@ export async function statementInfo(A: string, txId: string): Promise<{ statemen
   };
 }
 
-/** Des achats par catégorie (une opération ventilée = ses lignes), de la plus lourde à la plus légère. */
+/**
+ * Des achats par catégorie (une opération ventilée = ses lignes), de la plus lourde à la plus légère. `ids` : les
+ * achats de chaque catégorie — un achat ventilé figure dans chacune des siennes.
+ */
 export async function purchaseCategories(ids: string[]): Promise<StatementDetail["categories"]> {
   if (!ids.length) return [];
-  const rows = await q<Omit<StatementDetail["categories"][number], "count"> & { n: number }>(
-    `SELECT c.id, c.name, c.poste, c.kind, ROUND(SUM(l.amount), 2) AS total, COUNT(DISTINCT l.id) AS n
-     FROM tx_lines l LEFT JOIN categories c ON c.id = l.category_id
-     WHERE l.id IN (${ids.map(() => "?").join(",")}) GROUP BY c.id, c.name, c.poste, c.kind ORDER BY total, c.id`,
+  const lines = await q<{ id: string | null; name: string | null; poste: string | null; kind: string | null; tx: string; amount: number }>(
+    `SELECT c.id, c.name, c.poste, c.kind, l.id AS tx, l.amount FROM tx_lines l LEFT JOIN categories c ON c.id = l.category_id
+     WHERE l.id IN (${ids.map(() => "?").join(",")})`,
     ids,
   );
-  return rows.map(({ n, ...c }) => ({ ...c, total: Number(c.total), count: Number(n) }));
+  const by = new Map<string, { id: string | null; name: string | null; poste: string | null; kind: string | null; cents: number; ids: Set<string> }>();
+  for (const l of lines) {
+    const c = by.get(l.id ?? "") ?? { id: l.id, name: l.name, poste: l.poste, kind: l.kind, cents: 0, ids: new Set<string>() };
+    c.cents += Math.round(Number(l.amount) * 100);
+    c.ids.add(l.tx);
+    by.set(l.id ?? "", c);
+  }
+  return [...by.values()]
+    .sort((a, b) => a.cents - b.cents || (a.id ?? "").localeCompare(b.id ?? ""))
+    .map(({ cents, ids: txs, ...c }) => ({ ...c, total: cents / 100, count: txs.size, ids: [...txs] }));
 }
 
 /** Les achats d'une carte pas encore prélevés (identifiants, jour d'achat) : ceux de son prochain relevé. */

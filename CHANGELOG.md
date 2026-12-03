@@ -3,6 +3,26 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.97.0
+
+Dans la fiche d'un relevé de carte : une catégorie choisie met ses achats en avant, et l'on revient d'un achat au
+prochain relevé. Aucune migration, aucun réglage nouveau.
+
+- **Un clic sur une catégorie met ses achats en avant.** Dans « Par catégorie » — fiche du prochain relevé comme
+  d'un relevé passé —, la catégorie choisie se teinte, ses achats passent en tête de la liste, surlignés, et les
+  autres s'effacent ; un bandeau dit son nom, son nombre d'achats et son total. Un second clic, ou « Tout
+  afficher », rend la liste entière — comme un portefeuille choisi dans « Crypto ». « Autres catégories » se choisit
+  de même.
+- **On revient d'un achat au prochain relevé.** Un achat ouvert depuis « Prochain relevé » s'ouvre comme une
+  opération, avec une flèche de retour dans son titre : elle ramène au relevé, où la catégorie choisie et la liste
+  sont restées telles quelles. Classer l'achat y ramène aussi. Sur ordinateur, l'achat reste dans le tiroir, une
+  étape plus loin, au lieu de passer dans le panneau de côté.
+
+Pour qui modifie le code : `purchaseCategories` (`src/server/card-statements.ts`) rend, par catégorie, les achats
+qui la composent (`ids`) ; `Contents` (`components/CardStatement.tsx`) tient la catégorie choisie ; l'écran
+« Opérations » tient la fiche du prochain relevé ouverte et l'achat ouvert depuis elle (`UpcomingLink`,
+`pages/Transactions.tsx`), et `TransactionSheet` reçoit `onBack`.
+
 ## 1.96.0
 
 « Soldes à venir » : les mouvements attendus deviennent un échéancier, un jour après l'autre. Aucune migration, aucun

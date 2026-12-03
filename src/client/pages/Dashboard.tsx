@@ -53,7 +53,8 @@ type Dash = {
   alertsOpen: number;
   invoicesToMatch: number;
   staleAssets: { id: number; name: string; value_date: string | null }[];
-  cryptoRun: { status: string; finished_at: string | null; started_at: string } | null;
+  /** Synchro des portefeuilles du membre en retard ou en échec (absent d'une réponse gardée par l'appareil). */
+  cryptoLate?: boolean;
   tasksOverdue: number;
   upcoming: { kind: string; date: string; label: string; amount: number | null; link: string }[];
 };
@@ -189,11 +190,10 @@ export function Dashboard() {
     ...lowAccounts(balance.data).map((a) => ({ icon: TrendingDown, label: lowBalanceText(a), to: `/soldes?compte=${encodeURIComponent(a.id)}` })),
     s && s.uncategorized > 0 && { icon: Tags, label: tn("{n} opération à classer", "{n} opérations à classer", s.uncategorized), to: "/tri" },
     dash.data && dash.data.invoicesToMatch > 0 && { icon: FileWarning, label: tn("{n} facture sans paiement retrouvé", "{n} factures sans paiement retrouvé", dash.data.invoicesToMatch), to: "/factures?filtre=a_rapprocher" },
-    dash.data && dash.data.tasksOverdue > 0 && { icon: CalendarClock, label: tn("{n} tâche en retard", "{n} tâches en retard", dash.data.tasksOverdue), to: "/echeancier" },
+    dash.data && dash.data.tasksOverdue > 0 && { icon: CalendarClock, label: tn("{n} tâche en retard", "{n} tâches en retard", dash.data.tasksOverdue), to: "/echeancier?retard=1" },
     dash.data && dash.data.alertsOpen > 0 && { icon: AlertTriangle, label: tn("{n} alerte technique", "{n} alertes techniques", dash.data.alertsOpen), to: "/reglages/suivi" },
-    ...(dash.data?.staleAssets ?? []).map((a) => ({ icon: Wallet, label: a.value_date ? t("{nom} : valeur saisie il y a {n} j", { nom: a.name, n: daysSince(a.value_date) ?? 0 }) : t("{nom} : valeur saisie jamais", { nom: a.name }), to: "/patrimoine" })),
-    dash.data?.cryptoRun &&
-      (dash.data.cryptoRun.status === "error" || (daysSince(dash.data.cryptoRun.finished_at) ?? 99) > 1) && { icon: Bitcoin, label: t("Crypto : synchro CoinStats en retard ou en échec"), to: "/patrimoine/crypto" },
+    ...(dash.data?.staleAssets ?? []).map((a) => ({ icon: Wallet, label: a.value_date ? t("{nom} : valeur saisie il y a {n} j", { nom: a.name, n: daysSince(a.value_date) ?? 0 }) : t("{nom} : valeur saisie jamais", { nom: a.name }), to: `/patrimoine?placement=${a.id}` })),
+    dash.data?.cryptoLate && { icon: Bitcoin, label: t("Crypto : synchronisation en retard ou en échec"), to: "/patrimoine/crypto" },
   ].filter(Boolean) as { icon: typeof Tags; label: string; to: string }[];
 
   // La forme de chaque carte qui en a deux : l'essentiel (un graphique, quelques lignes) ou le détail.
@@ -264,8 +264,9 @@ export function Dashboard() {
                 ))}
               </div>
             ) : (
-              <div className="flex items-center gap-2 text-sm text-pos">
-                <ShieldCheck size={18} /> {t("Tout est à jour.")}
+              // Ni vert ni rouge : ces deux couleurs sont à l'argent.
+              <div className="flex items-center gap-2 text-sm text-muted">
+                <ShieldCheck size={18} className="text-accent" /> {t("Tout est à jour.")}
               </div>
             )}
           </Card>

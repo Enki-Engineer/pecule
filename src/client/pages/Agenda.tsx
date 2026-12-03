@@ -13,6 +13,7 @@ import { cn } from "../cn.ts";
 import { useRoomy } from "../useRoomy.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 import { ask } from "../components/Ask.tsx";
+import { EmptyAction, EmptyState } from "../components/EmptyState.tsx";
 
 /*
  * Échéancier : tâches à faire (en retard en tête), jalons, et échéances calculées (crédits,
@@ -186,7 +187,7 @@ export function Agenda() {
     <>
       <PageHeader
         title={t("Échéancier")}
-        subtitle={t("À faire, jalons et échéances")}
+        subtitle={t("Tâches, dates à retenir et échéances")}
         right={
           <button type="button" onClick={() => setAdding(true)} className="press flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-[14px] font-semibold text-white shadow-[0_1px_2px_color-mix(in_srgb,var(--color-accent)_30%,transparent)] md:h-auto md:rounded-md md:py-1.5 md:text-[13px] md:font-medium">
             <Plus size={16} /> {t("Ajouter")}
@@ -211,18 +212,29 @@ export function Agenda() {
         )}
       </div>
       {agenda.error && <ErrorBox error={agenda.error} />}
-      {desktop && view === "calendrier" && data ? (
-        <AgendaCalendar entries={entries} recent={recent} isDone={isDone} onOpen={open} onToggle={toggle} onMore={() => setView("liste")} />
-      ) : agenda.isLoading ? (
+      {agenda.isLoading ? (
         <Spinner />
-      ) : entries.length === 0 && recent.length === 0 ? (
+      ) : data && entries.length === 0 && recent.length === 0 && horizon === "90" ? (
+        // L'horizon le plus court ne garde rien : c'est un filtre, il dit seulement « rien ».
         <Empty>{t("Rien à l'horizon.")}</Empty>
+      ) : data && entries.length === 0 && recent.length === 0 ? (
+        // Rien encore, ni saisi ni calculé : ce que l'écran montrera, et le geste pour y écrire.
+        <EmptyState
+          icon={CalendarClock}
+          title={t("Rien à l'horizon")}
+          actions={<EmptyAction icon={Plus} label={t("Ajouter une tâche")} onClick={() => setAdding(true)} />}
+          docs={t("Dépose une facture, une offre de prêt ou un contrat : Pécule en tire la fin de garantie, les mensualités et la date de renouvellement.")}
+        >
+          {t("Tes tâches et les dates à retenir se notent ici. Pécule y ajoute ce qu'il calcule : mensualités et fins de crédit, fins de garantie, documents qui expirent, contrats à renouveler.")}
+        </EmptyState>
+      ) : desktop && view === "calendrier" && data ? (
+        <AgendaCalendar entries={entries} recent={recent} isDone={isDone} onOpen={open} onToggle={toggle} onMore={() => setView("liste")} />
       ) : (
         <div className="space-y-5">
           {entries.length === 0 && <Empty>{t("Rien à l'horizon.")}</Empty>}
           {overdue.length > 0 && (
             <section ref={overdueRef} className="scroll-mt-20">
-              <h2 className="mb-1.5 flex items-center gap-1.5 px-1 text-sm font-semibold text-neg">
+              <h2 className="mb-1.5 flex items-center gap-1.5 px-1 text-sm font-semibold text-warn">
                 <AlertTriangle size={15} /> {t("En retard")}
               </h2>
               <Card className="divide-y divide-line">{overdue.map(row)}</Card>
@@ -270,7 +282,7 @@ function CheckDot({ done, title, onToggle, size = "lg" }: { done: boolean; title
         className={clsx(
           "grid place-items-center rounded-full transition-colors",
           size === "lg" ? "size-[22px] border-2" : size === "md" ? "size-[18px] border-2" : "size-[13px] border-[1.5px]",
-          done ? "border-pos bg-pos text-white" : "border-muted/70 text-transparent group-hover/check:border-pos group-hover/check:text-pos group-focus-visible/check:border-pos group-focus-visible/check:text-pos",
+          done ? "border-accent bg-accent text-white" : "border-muted/70 text-transparent group-hover/check:border-accent group-hover/check:text-accent group-focus-visible/check:border-accent group-focus-visible/check:text-accent",
         )}
       >
         <Check size={size === "lg" ? 13 : size === "md" ? 11 : 8} strokeWidth={3.2} />
@@ -294,7 +306,7 @@ function AgendaRow({ e, done, onOpen, onToggle, onRemove }: { e: AgendaEntry; do
         <span className="block min-w-0 flex-1">
           <span className={clsx("block truncate text-[15px] font-medium", done && "text-muted line-through")}>{e.title}</span>
           <span className="flex items-center gap-1 truncate text-xs text-muted">
-            {e.date && <span className={clsx(e.overdue && "font-medium text-neg")}>{dateFr(e.date)}</span>}
+            {e.date && <span className={clsx(e.overdue && "font-medium text-warn")}>{dateFr(e.date)}</span>}
             <span>
               {e.date ? "· " : ""}
               {DOMAIN_LABELS[e.domain] ?? e.domain}
@@ -334,7 +346,7 @@ function DoneList({ items, onOpen, onRestore, compact = false }: { items: Agenda
   );
   const rows = items.map((e) => (
     <div key={e.key} className={clsx("flex items-center gap-2", compact ? "py-0.5" : "px-4")}>
-      <Check size={compact ? 14 : 16} className="shrink-0 text-pos" aria-hidden />
+      <Check size={compact ? 14 : 16} className="shrink-0 text-accent" aria-hidden />
       <button type="button" onClick={() => onOpen(e)} className={clsx("min-w-0 flex-1 text-left", compact ? "rounded px-1 py-1 text-[13px] hover:bg-bg" : "press py-3")}>
         <span className={clsx("block truncate text-muted line-through", !compact && "text-[15px] font-medium")}>{e.title}</span>
         {e.doneAt && <span className="block text-xs text-muted">{t("Fait le {date}", { date: dateFr(e.doneAt) })}</span>}
@@ -434,11 +446,11 @@ function AgendaSheet({ e, done, onClose, onToggle, onRemove, onSaved }: { e: Age
           </div>
         </div>
         {done ? (
-          <div className="mt-3 flex items-center gap-1.5 text-sm text-pos">
+          <div className="mt-3 flex items-center gap-1.5 text-sm text-accent">
             <Check size={15} /> {e.doneAt ? t("Fait le {date}", { date: dateFr(e.doneAt) }) : t("Fait")}
           </div>
         ) : e.overdue && e.date ? (
-          <div className="mt-3 flex items-center gap-1.5 text-sm font-medium text-neg">
+          <div className="mt-3 flex items-center gap-1.5 text-sm font-medium text-warn">
             <AlertTriangle size={15} /> {t("En retard depuis le {date}", { date: dateFr(e.date) })}
           </div>
         ) : (
@@ -581,6 +593,7 @@ function TaskForm({ initial, submitLabel, onSubmit, onCancel }: { initial: TaskV
           </select>
         </label>
       </div>
+      {v.kind === "tache" && v.recurrence && !v.date && <p className="px-1 text-xs text-muted">{t("Sans date, elle reviendra à compter du jour où tu la coches.")}</p>}
       <select value={v.domain} onChange={(ev) => set("domain", ev.target.value)} className={select} aria-label={t("Domaine")}>
         {Object.entries(DOMAIN_LABELS).map(([k, l]) => (
           <option key={k} value={k}>
@@ -674,8 +687,10 @@ function AgendaCalendar({
   };
   const overdue = entries.filter((e) => e.overdue);
   const undated = entries.filter((e) => !e.date && !e.overdue);
+  const side = overdue.length > 0 || undated.length > 0 || recent.length > 0;
   return (
-    <div className="grid gap-5 page-xl:grid-cols-[minmax(0,1fr)_300px]">
+    // La colonne de droite n'existe que si elle a quelque chose à dire : sans tâche, le calendrier prend toute la page.
+    <div className={clsx("grid gap-5", side && "page-xl:grid-cols-[minmax(0,1fr)_300px]")}>
       <Card className="p-6">
         <div className="mb-4 flex items-center justify-between">
           <button type="button" onClick={() => shift(-1)} className="rounded-md px-2 py-1 text-muted hover:bg-bg hover:text-ink" aria-label={t("Mois précédent")}>
@@ -745,7 +760,7 @@ function AgendaCalendar({
               ["document", t("Documents")],
               ["impots", t("Impôts")],
               ["contrat", t("Contrats")],
-              ["saisie", t("Jalons")],
+              ["saisie", t("Dates à retenir")],
             ] as const
           ).map(([k, l]) => (
             <span key={k} className="flex items-center gap-1">
@@ -754,27 +769,31 @@ function AgendaCalendar({
           ))}
         </div>
       </Card>
-      <div className="space-y-5">
-        {overdue.length > 0 && (
-          <Card className="p-4">
-            <div className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-neg">
-              <AlertTriangle size={14} /> {t("En retard")}
-            </div>
-            {overdue.map((e) => (
-              <SideRow key={e.key} e={e} done={isDone(e)} onOpen={() => onOpen(e)} onToggle={() => onToggle(e)} />
-            ))}
-          </Card>
-        )}
-        <Card className="p-4">
-          <div className="mb-2 text-[13px] font-semibold">{t("À faire, sans date ({n})", { n: undated.length })}</div>
-          <div className="max-h-[580px] overflow-y-auto">
-            {undated.map((e) => (
-              <SideRow key={e.key} e={e} done={isDone(e)} onOpen={() => onOpen(e)} onToggle={() => onToggle(e)} />
-            ))}
-          </div>
-        </Card>
-        <DoneList compact items={recent} onOpen={onOpen} onRestore={onToggle} />
-      </div>
+      {side && (
+        <div className="space-y-5">
+          {overdue.length > 0 && (
+            <Card className="p-4">
+              <div className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-warn">
+                <AlertTriangle size={14} /> {t("En retard")}
+              </div>
+              {overdue.map((e) => (
+                <SideRow key={e.key} e={e} done={isDone(e)} onOpen={() => onOpen(e)} onToggle={() => onToggle(e)} />
+              ))}
+            </Card>
+          )}
+          {undated.length > 0 && (
+            <Card className="p-4">
+              <div className="mb-2 text-[13px] font-semibold">{t("À faire, sans date ({n})", { n: undated.length })}</div>
+              <div className="max-h-[580px] overflow-y-auto">
+                {undated.map((e) => (
+                  <SideRow key={e.key} e={e} done={isDone(e)} onOpen={() => onOpen(e)} onToggle={() => onToggle(e)} />
+                ))}
+              </div>
+            </Card>
+          )}
+          <DoneList compact items={recent} onOpen={onOpen} onRestore={onToggle} />
+        </div>
+      )}
     </div>
   );
 }
@@ -788,7 +807,7 @@ function SideRow({ e, done, onOpen, onToggle }: { e: AgendaEntry; done: boolean;
         <span className={clsx("block", done && "text-muted line-through")}>{e.title}</span>
         {(e.date || e.notes) && (
           <span className="block truncate text-[12px] text-muted">
-            {e.date && <span className={clsx(e.overdue && "font-medium text-neg")}>{dateFr(e.date)}</span>}
+            {e.date && <span className={clsx(e.overdue && "font-medium text-warn")}>{dateFr(e.date)}</span>}
             {e.notes && <span aria-hidden>{`${e.date ? " · " : ""}${e.notes}`}</span>}
           </span>
         )}

@@ -12,7 +12,7 @@ import { desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { alerts, auditLog, users } from "../db/schema/index.ts";
 import { EXCHANGE_IDS } from "../../lib/crypto-exchanges.ts";
 import { FILE_APP_IDS } from "../../lib/crypto-files.ts";
-import { acceptSourceValue, addExchange, addWallet, archiveManualLine, countOnce, deleteArchivedLine, importCryptoFile, cryptoStatus, observeFileBalance, removeWallet, restoreManualLine, setSourceEnabled, syncCrypto, syncSummary } from "../crypto.ts";
+import { acceptSourceValue, addExchange, addWallet, archiveManualLine, countOnce, cryptoSyncLate, deleteArchivedLine, importCryptoFile, cryptoStatus, observeFileBalance, removeWallet, restoreManualLine, setSourceEnabled, syncCrypto, syncSummary } from "../crypto.ts";
 import { requireAdmin, requireApiToken, requireAuth, requireSyncAccess, createEnrollmentLink } from "../auth.ts";
 import { guessCategory, lastSyncRuns, markCardDuplicates, fintaConnections, fintaEnabled } from "../finta.ts";
 import { syncBanks } from "../bank-sync.ts";
@@ -1597,7 +1597,8 @@ api.get("/nav-counts", async (req, res) => {
       "SELECT COUNT(*) AS n FROM agenda_items a WHERE (a.owner_user_id IS NULL OR a.owner_user_id = ?) AND a.kind = 'tache' AND a.status = 'a_faire' AND a.due_date < ?",
       [uid, today],
     ),
-    one<{ n: number }>("SELECT COUNT(*) AS n FROM alerts WHERE resolved_at IS NULL"),
+    // Les alertes techniques ne se lisent que par l'administrateur (GET /alerts) : lui seul en porte le compte.
+    req.user!.admin ? one<{ n: number }>("SELECT COUNT(*) AS n FROM alerts WHERE resolved_at IS NULL") : undefined,
   ]);
   // Comptes surveillés sous leur seuil, ou qui y passeraient dans le délai de la règle du membre (menu « Soldes à venir »).
   const lowBalance = (await balanceForecast(uid)).accounts.filter((a) => a.watched && a.low).length;
@@ -1621,8 +1622,9 @@ api.put("/dashboard/layout", async (req, res) => {
 
 api.get("/dashboard", async (req, res) => {
   const uid = req.user!.id;
-  const [alertsOpen, invoicesToMatch, staleAssets, cryptoRun, upcoming] = await Promise.all([
-    one<{ n: number }>("SELECT COUNT(*) AS n FROM alerts WHERE resolved_at IS NULL"),
+  const [alertsOpen, invoicesToMatch, staleAssets, cryptoLate, upcoming] = await Promise.all([
+    // Les alertes techniques ne se lisent que par l'administrateur (GET /alerts) : lui seul en porte le compte.
+    req.user!.admin ? one<{ n: number }>("SELECT COUNT(*) AS n FROM alerts WHERE resolved_at IS NULL") : undefined,
     one<{ n: number }>(
       `SELECT COUNT(*) AS n FROM invoices i WHERE (i.owner_user_id IS NULL OR i.owner_user_id = ?) AND i.no_match = 0
          AND NOT EXISTS (SELECT 1 FROM invoice_transactions it WHERE it.invoice_id = i.id)
@@ -1635,7 +1637,8 @@ api.get("/dashboard", async (req, res) => {
          AND (value_date IS NULL OR value_date < DATE_SUB(CURDATE(), INTERVAL 90 DAY)) ORDER BY value_date LIMIT 6`,
       [uid],
     ),
-    one<{ status: string; finished_at: string | null; started_at: string }>("SELECT status, finished_at, started_at FROM crypto_sync_runs ORDER BY id DESC LIMIT 1"),
+    // Synchro des portefeuilles en panne : dit au seul membre qui en a (et jamais pour un foyer qui n'a plus rien à relire).
+    cryptoSyncLate(uid).catch(() => false),
     // Échéancier des 60 prochains jours (crédits, garanties, documents, impôts, tâches) : même calcul que l'écran Échéancier.
     agenda(uid, householdDay(), new Date(Date.now() + 60 * 86400_000).toISOString().slice(0, 10)),
   ]);
@@ -1643,7 +1646,7 @@ api.get("/dashboard", async (req, res) => {
     alertsOpen: alertsOpen?.n ?? 0,
     invoicesToMatch: invoicesToMatch?.n ?? 0,
     staleAssets,
-    cryptoRun: cryptoRun ?? null,
+    cryptoLate,
     tasksOverdue: upcoming.filter((e) => e.overdue && e.kind === "tache").length,
     upcoming: upcoming
       .filter((e): e is typeof e & { date: string } => !!e.date && !e.overdue)

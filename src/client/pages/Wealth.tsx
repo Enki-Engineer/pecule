@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { BadgeEuro, Building2, CalendarClock, ChevronRight, FolderOpen, Landmark, Plus, Sunset, TrendingUp, Wallet } from "lucide-react";
 import clsx from "clsx";
@@ -23,6 +23,22 @@ export function Wealth() {
   // « Ajouter » demande d'abord quoi : un placement, un bien, un crédit…
   const [adding, setAdding] = useState<AddKind | null>(null);
   const desktop = useMedia("(min-width: 768px)");
+  // « ?placement=… » (une valeur à mettre à jour, signalée sur le tableau de bord) : sa fiche s'ouvre, puis l'adresse
+  // est rendue — revenir en arrière ne la rouvre pas.
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get("placement");
+  useEffect(() => {
+    if (!wanted || !w) return;
+    const asset = w.assets.find((a) => String(a.id) === wanted);
+    if (asset) setEditing(asset);
+    setParams(
+      (p) => {
+        p.delete("placement");
+        return p;
+      },
+      { replace: true },
+    );
+  }, [wanted, w, setParams]);
 
   if (desktop && w)
     return (

@@ -240,23 +240,30 @@ async function visibleItem(userId: number, id: number) {
 /**
  * Coche (ou décoche) une tâche ; une tâche récurrente cochée crée l'occurrence suivante. La remettre à faire retire
  * cette occurrence tant qu'elle n'a pas été touchée (même intitulé, même date, encore à faire) : sans cela, annuler
- * une coche laisserait la tâche en double.
+ * une coche laisserait la tâche en double. Une tâche récurrente sans date compte à partir du jour où elle est
+ * cochée : « chaque mois », cochée le 3, revient le 3 du mois suivant — sans cela elle ne reviendrait jamais.
  */
 export async function setTaskDone(userId: number, id: number, done: boolean): Promise<{ next?: number }> {
   const i = await visibleItem(userId, id);
-  await exec("UPDATE agenda_items SET status = ?, done_at = ? WHERE id = ?", [done ? "fait" : "a_faire", done ? new Date().toISOString().slice(0, 19).replace("T", " ") : null, id]);
-  if (!done && i.status === "fait" && i.recurrence && i.due_date)
-    await exec(
-      `DELETE FROM agenda_items WHERE source = 'recurrence' AND kind = 'tache' AND status = 'a_faire' AND title = ? AND due_date = ? AND recurrence = ?
-         AND owner_user_id <=> ? AND id > ? ORDER BY id LIMIT 1`,
-      [i.title, nextOccurrence(i.due_date, i.recurrence), i.recurrence, (i.owner_user_id as number | null) ?? null, id],
-    );
-  if (done && i.status !== "fait" && i.recurrence && i.due_date) {
+  const now = new Date();
+  await exec("UPDATE agenda_items SET status = ?, done_at = ? WHERE id = ?", [done ? "fait" : "a_faire", done ? now.toISOString().slice(0, 19).replace("T", " ") : null, id]);
+  if (!done && i.status === "fait" && i.recurrence) {
+    // `done_at` est gardé en temps universel : le jour du foyer où la tâche avait été cochée.
+    const doneAt = i.done_at as string | null;
+    const base = i.due_date ?? (doneAt ? householdDay(new Date(`${doneAt.replace(" ", "T")}Z`)) : null);
+    if (base)
+      await exec(
+        `DELETE FROM agenda_items WHERE source = 'recurrence' AND kind = 'tache' AND status = 'a_faire' AND title = ? AND due_date = ? AND recurrence = ?
+           AND owner_user_id <=> ? AND id > ? ORDER BY id LIMIT 1`,
+        [i.title, nextOccurrence(base, i.recurrence), i.recurrence, (i.owner_user_id as number | null) ?? null, id],
+      );
+  }
+  if (done && i.status !== "fait" && i.recurrence) {
     const next = await createTask(null, {
       kind: "tache",
       title: i.title,
       notes: (i.notes as string | null) ?? null,
-      dueDate: nextOccurrence(i.due_date, i.recurrence),
+      dueDate: nextOccurrence(i.due_date ?? householdDay(now), i.recurrence),
       domain: i.domain as string,
       entityType: (i.entity_type as string | null) ?? null,
       entityId: (i.entity_id as string | null) ?? null,

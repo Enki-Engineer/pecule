@@ -176,6 +176,7 @@ export const documents: ManualTheme = {
         {
           list: [
             tk("Touche la pastille ronde d'une tâche pour la cocher ; une tâche récurrente crée alors la suivante."),
+            tk("Une tâche récurrente sans date revient à compter du jour où tu la coches : « chaque mois », cochée le 3, elle revient le 3 du mois suivant."),
             tk("Une tâche dont la date est passée est « en retard » : le menu en porte le nombre."),
             tk("Touche une ligne pour sa fiche : la modifier, la supprimer, ou aller à l'écran d'où elle vient."),
             tk("Une échéance calculée ne se modifie pas ici : on agit dans son écran d'origine."),

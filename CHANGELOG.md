@@ -3,6 +3,37 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.98.4
+
+« À traiter » et l'Échéancier : huit corrections, avant de les rendre réglables. Aucune migration, aucun réglage
+nouveau.
+
+- **À traiter : une valeur à mettre à jour ouvre sa fiche.** La ligne « valeur saisie il y a … » menait à l'écran
+  Patrimoine en général ; elle ouvre maintenant la fiche du placement ou du bien qu'elle nomme.
+- **À traiter : « tâches en retard » mène à la liste.** La ligne ouvre l'Échéancier déroulé jusqu'à ce qui est en
+  retard, comme la pastille du menu — elle ouvrait le calendrier du mois.
+- **À traiter : la ligne « Crypto » ne parle plus de CoinStats**, et ne se montre qu'au membre qui a des portefeuilles
+  relus par Pécule. Elle restait affichée pour de bon chez un foyer qui avait retiré son dernier portefeuille (plus
+  aucune synchronisation ne tourne : la dernière vieillissait sans fin), et se montrait à tous les membres, même sans
+  crypto. Une synchronisation en cours ne compte plus pour un retard.
+- **Alertes techniques : pour l'administrateur seulement.** Leur nombre s'affichait chez tous les membres — dans
+  « À traiter », dans le menu et dans Réglages —, alors que seul l'administrateur peut les lire : les autres
+  arrivaient sur une liste vide.
+- **Échéancier : une tâche récurrente sans date revient.** Une tâche « chaque mois » saisie sans date se cochait
+  sans que la suivante soit créée. Elle revient maintenant à compter du jour où elle est cochée (cochée le 3, elle
+  revient le 3 du mois suivant), et la feuille de saisie le dit ; la remettre à faire retire la suivante, comme pour
+  une tâche datée.
+- **Échéancier : plus de carte vide.** Dans le calendrier, la carte « À faire, sans date (0) » s'affichait sans
+  aucune tâche ; la colonne de droite n'existe plus que si elle a quelque chose à montrer, et le calendrier prend
+  sinon toute la page.
+- **Échéancier : l'écran vide dit à quoi il sert.** Quand il n'y a encore rien, ni saisi ni calculé, l'écran dit ce
+  qu'il montrera et propose « Ajouter une tâche » — et, si le foyer a une IA, de déposer un document.
+- **Les mêmes mots.** « Jalons » devient « Dates à retenir » dans la légende du calendrier et dans le sous-titre de
+  l'écran, comme dans la feuille de saisie.
+- **Ni vert ni rouge hors de l'argent.** Une tâche en retard, sa date et les pastilles du menu qui signalent ce qui
+  presse prennent le ton de l'alerte (celui du solde bas dans le calendrier du mois) au lieu du rouge ; une tâche
+  cochée prend la couleur de l'appli au lieu du vert. Le vert et le rouge restent à ce qui entre et à ce qui sort.
+
 ## 1.98.3
 
 Projections : un scénario ne se compare plus à un patrimoine de départ négatif. Aucune migration, aucun réglage

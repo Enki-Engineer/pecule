@@ -273,7 +273,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
         <Icon size={17} />
       </span>
       <span className="flex-1 text-[16px]">{label}</span>
-      {!!n && <span className={cn("rounded-full px-2 text-[12px] font-semibold tabular-nums", danger ? "bg-neg/10 text-neg" : "bg-accent-soft text-accent")}>{n}</span>}
+      {!!n && <span className={cn("rounded-full px-2 text-[12px] font-semibold tabular-nums", danger ? "bg-warn/15 text-warn" : "bg-accent-soft text-accent")}>{n}</span>}
       {!n && note && <span className="rounded-full bg-accent-soft px-2 text-[12px] font-semibold text-accent">{note}</span>}
       <ChevronRight size={17} className="text-muted" />
     </Link>

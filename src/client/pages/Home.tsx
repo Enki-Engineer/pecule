@@ -342,7 +342,7 @@ function UpcomingCard() {
           </span>
           <ChevronRight size={18} className="text-muted" />
         </div>
-        {overdue > 0 && <div className="mb-1 text-sm font-medium text-neg">{tn("{n} tâche en retard", "{n} tâches en retard", overdue)}</div>}
+        {overdue > 0 && <div className="mb-1 text-sm font-medium text-warn">{tn("{n} tâche en retard", "{n} tâches en retard", overdue)}</div>}
         <div className="space-y-1">
           {next.map((e) => (
             <div key={e.key} className="flex items-center gap-3 text-sm">

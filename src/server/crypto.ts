@@ -455,6 +455,24 @@ export async function maybeSyncCrypto() {
   await syncCrypto("auto").catch((e) => console.error("[crypto] synchro", e));
 }
 
+/**
+ * La synchro des portefeuilles du membre est-elle en panne ? Vrai quand il a de quoi relire — un portefeuille lu en
+ * direct, ou le compte CoinStats s'il est à son nom — et que la dernière synchro a échoué, ou qu'aucune n'a réussi
+ * depuis deux jours. Un foyer qui n'a plus rien à relire n'est pas en retard (plus aucune synchro ne tourne), et un
+ * membre sans portefeuille n'a rien à en savoir.
+ */
+export async function cryptoSyncLate(userId: number): Promise<boolean> {
+  if (isDemo()) return false;
+  const direct = await one(`SELECT 1 AS x FROM crypto_sources WHERE owner_user_id = ? AND enabled = 1 AND type IN (${DIRECT_KINDS.map(() => "?").join(", ")}) LIMIT 1`, [userId, ...DIRECT_KINDS]);
+  const coinstats = coinstatsEnabled() && (await ownerId().catch(() => null)) === userId;
+  if (!direct && !coinstats) return false;
+  const last = await one<{ status: string | null; age: number | null }>(
+    `SELECT (SELECT status FROM crypto_sync_runs WHERE status <> 'running' ORDER BY id DESC LIMIT 1) AS status,
+            (SELECT TIMESTAMPDIFF(HOUR, MAX(finished_at), NOW()) FROM crypto_sync_runs WHERE status = 'ok') AS age`,
+  );
+  return last?.status === "error" || (last?.age != null && Number(last.age) >= 48);
+}
+
 /** État pour l'écran Crypto : sources du membre, dernière synchro, lignes manuelles archivées. */
 export async function cryptoStatus(userId: number) {
   const rows = await db.select().from(cryptoSources).where(eq(cryptoSources.ownerUserId, userId)).orderBy(desc(cryptoSources.lastTotalEur));

@@ -433,7 +433,7 @@ function Sidebar({ rail }: { rail: boolean }) {
         aria-label={name.includes(String(n)) ? name : `${n} · ${name}`}
         className={cn(
           "absolute right-1.5 top-1/2 -translate-y-1/2 rounded px-1.5 text-[11px] font-semibold leading-[18px] tabular-nums transition-colors",
-          danger ? "bg-neg/10 text-neg hover:bg-neg hover:text-white" : "bg-accent-soft text-accent hover:bg-accent hover:text-white",
+          danger ? "bg-warn/15 text-warn hover:bg-warn hover:text-card" : "bg-accent-soft text-accent hover:bg-accent hover:text-white",
         )}
       >
         {n}

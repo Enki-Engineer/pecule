@@ -144,7 +144,12 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
 - Le serveur ne s'installe jamais lui-même une mise à jour : il annonce la version publiée (`src/server/updates.ts`,
   réservé à l'administrateur, fermé en démo) et affiche la commande de son installation (`src/lib/install.ts` :
   `docker compose pull && docker compose up -d`, ou `scripts/maj.mjs`). La version en service ne se lit que par une
-  route d'administration (`GET /api/updates`), jamais par `/api/health`, ouverte à tous.
+  route d'administration (`GET /api/updates`), jamais par `/api/health`, ouverte à tous. L'accueil annonce une
+  version plus récente (`components/UpdateNotice.tsx` ; qui est prévenu, et de quoi : `src/lib/update-notice.ts`) :
+  le retard de ce Pécule à l'administrateur seul, avec le chemin vers sa commande ; celui de l'appli de bureau à
+  tout membre qui s'en sert, d'après la version que sa fenêtre annonce — et seule cette fenêtre installe, sur
+  l'ordinateur de celui qui le demande (`shellAction("maj")`). Ce que lit un membre ordinaire ne dit rien de la
+  version en service.
 - Un réglage nouveau a une valeur par défaut qui ne change rien pour une installation existante, se décrit dans
   `.env.example` et dans les notes de la version, et s'ajoute à l'environnement du service « pecule » de
   `compose.yaml` (par son seul nom : il est lu dans `.env` s'il y est ; un test compare au schéma).

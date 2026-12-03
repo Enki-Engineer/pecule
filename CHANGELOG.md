@@ -3,6 +3,33 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.99.0
+
+Une version plus récente s'annonce sur l'accueil, avec son bouton : « Mettre à jour » dans l'appli pour Mac, le
+chemin vers la commande sur un serveur. Aucune migration, aucun réglage nouveau.
+
+- **Une annonce sur l'accueil et le tableau de bord.** Quand une version plus récente est publiée, une carte le dit :
+  « Pécule x.y.z est disponible », la version que tu utilises, et « Voir ce qu'elle apporte », qui déplie ses notes
+  sur place. Jusqu'ici, seul un point sur « Réglages » le signalait, et une notification pour qui les avait
+  activées.
+- **Le geste est sur la carte.** Dans l'appli pour Mac, « Mettre à jour » : l'appli télécharge la version, vérifie sa
+  signature et se rouvre. Pour un Pécule installé sur un serveur, « Voir comment l'installer » mène à la commande à
+  lancer — rien ne s'installe depuis l'appli, cela ne change pas.
+- **« Plus tard »** retire l'annonce de cet appareil jusqu'à la version suivante, et dit où la retrouver.
+- **Sur un autre écran**, un message bref l'annonce une fois, avec le même bouton — pas sur l'écran des mises à
+  jour, qui montre déjà la version.
+- **L'appli pour Mac reliée à un Pécule en ligne est prévenue elle aussi.** Rien ne lui disait qu'une version plus
+  récente de l'appli était publiée, sinon son menu « Rechercher une mise à jour… » : le serveur, lui, était à jour.
+  Elle l'apprend maintenant du serveur, qui compare la version que la fenêtre annonce à la dernière publiée — une
+  appli déjà installée en profite sans rien faire. Chaque membre qui s'en sert est prévenu, pas seulement
+  l'administrateur : c'est son ordinateur. « Mettre à jour » ne touche qu'à l'appli, après ton accord ; le serveur
+  se met à jour de son côté.
+- Un membre qui n'est pas administrateur n'apprend toujours rien de la version du serveur, et rien n'est annoncé en
+  mode démo. Un serveur qui ne demande pas les versions publiées (`UPDATE_CHECK=0`) n'annonce rien.
+
+Pour qui modifie le code : `GET /api/updates/notice` (tout membre, fermé en démo) et ses règles pures
+(`src/lib/update-notice.ts`) ; la carte et le message (`src/client/components/UpdateNotice.tsx`).
+
 ## 1.98.4
 
 « À traiter » et l'Échéancier : huit corrections, avant de les rendre réglables. Aucune migration, aucun réglage

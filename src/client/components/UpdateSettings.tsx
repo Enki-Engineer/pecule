@@ -51,6 +51,7 @@ export function UpdateSettings() {
     onSuccess: (d) => {
       qc.setQueryData(["updates"], d);
       void qc.invalidateQueries({ queryKey: ["nav-counts"] });
+      void qc.invalidateQueries({ queryKey: ["update-notice"] });
       if (d.error) toast.error(t("GitHub n'a pas répondu : réessaie plus tard."));
       else if (d.state.kind === "a-jour") toast.success(t("Pécule est à jour"));
     },

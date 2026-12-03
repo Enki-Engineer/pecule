@@ -15,9 +15,11 @@ Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/) e
 
 ## Savoir qu'une version est publiée
 
-- **Dans l'appli** : Réglages → Mises à jour montre la version en service et, s'il y en a une plus récente, ses
-  notes et la commande à lancer. Réservé à l'administrateur, qui peut aussi recevoir une
-  notification (Réglages → Notifications, « Nouvelle version de Pécule publiée »).
+- **Dans l'appli** : l'accueil et le tableau de bord annoncent à l'administrateur une version plus récente, avec ce
+  qu'elle apporte ; « Voir comment l'installer » mène à Réglages → Mises à jour, qui montre la version en service,
+  les notes de la suivante et la commande à lancer. « Plus tard » retire l'annonce de cet appareil jusqu'à la
+  version suivante. L'administrateur peut aussi recevoir une notification (Réglages → Notifications, « Nouvelle
+  version de Pécule publiée »). Rien ne s'installe depuis l'appli : la commande se lance sur le serveur.
 - **En ligne de commande** : `doctor` (`docker compose exec pecule node scripts/doctor.mjs`, ou
   `node scripts/doctor.mjs`), ou `node scripts/maj.mjs --verifier`.
 - **Sur GitHub** : « Watch » → « Custom » → « Releases » sur le dépôt.
@@ -47,7 +49,13 @@ Sauvegarde complète.
 
 ## Avec l'appli pour Mac
 
-Menu Pécule → « Rechercher une mise à jour… ». L'appli lit, sur la page de la dernière version, le fichier
+Quand une version plus récente est publiée, l'accueil l'annonce, avec ce qu'elle apporte : « Mettre à jour »
+l'installe. L'annonce vaut aussi pour une appli reliée à un Pécule en ligne — le serveur compare la version que la
+fenêtre annonce à la dernière publiée, et le dit à chaque membre qui s'en sert ; l'appli demande alors votre accord
+avant d'installer, et ne touche pas au serveur. Sans attendre l'annonce : menu Pécule → « Rechercher une mise à
+jour… ».
+
+Dans les deux cas, l'appli lit, sur la page de la dernière version, le fichier
 `pecule-mac.json` : s'il annonce une version plus récente, elle demande votre accord, arrête Pécule proprement,
 télécharge `Pecule-mac.app.tar.gz`, **vérifie sa signature** (la clé publique est dans l'appli : une archive qui ne
 vient pas du projet, ou abîmée en route, est refusée et l'appli en place n'est pas touchée), se remplace et se

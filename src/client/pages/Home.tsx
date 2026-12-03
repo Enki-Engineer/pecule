@@ -1,6 +1,7 @@
 import { loadChunk } from "../reload.ts";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ReconnectCard } from "../components/ReconnectCard.tsx";
+import { UpdateNotice } from "../components/UpdateNotice.tsx";
 import { FirstReview } from "../components/FirstReview.tsx";
 import { Link } from "react-router";
 import { CalendarClock, LayoutTemplate, RefreshCw, ChevronRight, SlidersHorizontal, Tags } from "lucide-react";
@@ -236,6 +237,8 @@ function MobileHome() {
       ) : (
         <div className="space-y-4">
           {!demo && !editing && <ReconnectCard dismissible />}
+          {/* Une version plus récente de Pécule, ou de l'appli de bureau qui l'affiche : son geste à portée. */}
+          {!demo && !editing && <UpdateNotice />}
           {/* Premier bilan d'un nouveau membre, une fois ses comptes arrivés et une IA branchée. */}
           {!demo && !editing && <FirstReview />}
           <div ref={zone} className={clsx(editing ? "space-y-6" : "space-y-4")}>

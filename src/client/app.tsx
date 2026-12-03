@@ -14,6 +14,7 @@ import { adoptBrands, useBrands } from "./api-brands.ts";
 import { adoptData, appLang, applyLang, hasData } from "./i18n.ts";
 import { claimOfflineCache, clearOfflineCache, OfflineBanner, OfflineProvider } from "./offline.tsx";
 import { Layout } from "./components/Layout.tsx";
+import { UpdateWatch } from "./components/UpdateNotice.tsx";
 import { OpsSection } from "./components/OpsSection.tsx";
 import { Spinner } from "./components/ui.tsx";
 import { Enroll, Login } from "./pages/Auth.tsx";
@@ -126,6 +127,8 @@ function App() {
         element={
           <RequireAuth>
             <Layout />
+            {/* Une version plus récente, dite une fois à qui n'est pas sur l'accueil (components/UpdateNotice.tsx). */}
+            <UpdateWatch />
           </RequireAuth>
         }
       >

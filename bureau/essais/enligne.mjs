@@ -21,9 +21,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { forgetApp, keptWhen, recette, sleep, SPY, SPY_READ, until } from "./lib/coque.mjs";
 import { createHash, randomBytes } from "node:crypto";
+import mysql2 from "mysql2/promise";
 import { desktopDatabaseUrls } from "../../src/lib/desktop.ts";
 import { base64Url, returnLink, shownCode, shownCodeInput } from "../../src/lib/window-login.ts";
 import { parseSettings } from "../../src/lib/settings-file.ts";
+import { DEFAULT_REPO } from "../../src/lib/version.ts";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -85,6 +87,9 @@ const supExit = new Promise((resolve) => sup.once("exit", (code) => resolve(code
 let server = null;
 let other = null;
 let shell = null;
+/** La base du serveur d'essai, et ce qu'il croit de la dernière version publiée (vérifiée à l'instant). */
+let base = null;
+const publish = (latest) => base.query("REPLACE INTO app_kv (`key`, value) VALUES ('maj:etat', ?)", [JSON.stringify({ repo: DEFAULT_REPO, checkedAt: new Date().toISOString(), etag: null, error: null, latest })]);
 const r = recette(socket);
 
 /** Lance la coque ; rien ne lui dit où est Pécule : c'est la personne qui le dira. */
@@ -175,6 +180,11 @@ try {
     console.error(`  le serveur d'essai a dit : ${said.join("").split("\n").filter(Boolean).slice(-6).join(" | ").slice(0, 700)}`);
     throw e;
   });
+  // Le serveur d'essai tient la question des versions pour posée à l'instant : il ne la posera pas à GitHub pendant
+  // l'essai (il la pose de lui-même une minute et demie après son démarrage), et ce qu'on lui fait croire plus bas
+  // d'une version publiée ne sera pas remplacé en chemin.
+  base = await mysql2.createConnection({ socketPath: dbSocket, user: "pecule", password: settings.DB_PASSWORD, database: "pecule" });
+  await publish(null);
   const facts = await (await fetch(`${remote}/api/auth/access`)).json();
   check(facts.desktop === undefined && facts.shell === undefined, "le serveur d'essai est un Pécule ordinaire : ni appli de bureau, ni fenêtre, pour un navigateur", JSON.stringify(facts));
   // Un autre site, qui n'est pas un Pécule.
@@ -258,6 +268,45 @@ try {
   const got = (await r.journal("notification"))[before];
   check(got.notification.titre === "Pécule", "les notifications du serveur arrivent à l'appli", JSON.stringify(got));
   await capture("reglages");
+
+  // ---------- 3 bis. Une version plus récente est publiée : l'accueil l'annonce, à portée de main ----------
+  // Reliée à un Pécule en ligne, l'appli n'apprenait rien de sa propre version : c'est le serveur qui la lit, dans ce
+  // que la fenêtre annonce, et qui dit à la page ce qui est en retard. « Mettre à jour » le demande à la fenêtre.
+  console.log("\n— annonce d'une version plus récente");
+  const status = await r.jsAsync(`return (await fetch("/api/updates")).json()`);
+  const shellVersion = /PeculeBureau\/(\d+\.\d+\.\d+)/.exec(seen.agent)?.[1];
+  check(status.repo === DEFAULT_REPO && status.state?.kind === "a-jour", "avant : le serveur d'essai ne connaît aucune version plus récente", JSON.stringify({ repo: status.repo, state: status.state }));
+  const noticeCard = `[...document.querySelectorAll("section[data-annonce-maj]")].find((e) => e.offsetParent !== null)`;
+  const cardSeen = () => r.js(`(() => { const c = ${noticeCard}; return c ? { version: c.dataset.annonceMaj, texte: c.innerText, gestes: [...c.querySelectorAll("button, a")].map((b) => b.innerText.trim()) } : null; })()`);
+  const cardClick = (label) => r.js(`(() => { const c = ${noticeCard}; const b = c && [...c.querySelectorAll("button, a")].find((x) => x.innerText.trim() === ${JSON.stringify(label)} && !x.disabled); if (!b) return false; b.click(); return true; })()`);
+  try {
+    // Le serveur apprend qu'une version 99.0.0 est publiée.
+    await publish({ version: "99.0.0", tag: "v99.0.0", url: "https://exemple.invalid/", notes: "- Une annonce, pour l'essai.", publishedAt: null, depuis: null });
+    const told = (await r.jsAsync(`return (await fetch("/api/updates/notice")).json()`)).notice;
+    check(told?.version === "99.0.0" && !!shellVersion && told.app?.current === shellVersion, "le serveur lit la version de l'appli dans ce que sa fenêtre annonce, et la dit en retard", JSON.stringify({ told, shellVersion }));
+    check(told?.server?.current === status.version && told.server.install === "node", "à l'administrateur, il dit aussi que le serveur est en retard, et comment il est installé", JSON.stringify(told?.server));
+    // Un navigateur sur le même serveur, sans session : rien n'est dit de la version de personne.
+    check((await fetch(`${remote}/api/updates/notice`)).status === 401, "sans session, l'annonce n'est pas lue");
+    await go("/", "Pécule 99.0.0 est disponible");
+    const card = await until(cardSeen, 20_000, "l'accueil n'annonce pas la version");
+    check(card.version === "99.0.0" && card.texte.includes(`L'appli de cet ordinateur est en version ${shellVersion}, le serveur en version ${status.version}`), "l'accueil annonce la version, et dit ce qui est en retard", card.texte.replace(/\n+/g, " | ").slice(0, 300));
+    check(card.gestes.join(" | ") === "Voir ce qu'elle apporte | Mettre à jour | Voir comment l'installer | Plus tard", "ses gestes : « Mettre à jour » pour l'appli, le chemin de la commande pour le serveur, « Plus tard »", card.gestes.join(" | "));
+    await capture("annonce");
+    const searches = (await r.journal("maj")).length;
+    check(await cardClick("Mettre à jour"), "« Mettre à jour » se touche");
+    const found = await until(async () => (await r.journal("maj")).slice(searches).find((x) => ["a-jour", "injoignable", "disponible", "palier"].includes(x.maj)), 60_000, "la fenêtre ne cherche pas la mise à jour");
+    check(true, `la fenêtre cherche la mise à jour sur la page des versions (« ${found.maj} ») : c'est elle qui installe, pas la page ni le serveur`);
+    await sleep(1500);
+    const noted = (await r.journal("maj")).slice(searches).map((x) => x.maj);
+    check(!noted.includes("installee") && !noted.includes("echec") && (await r.mainPath()) === "/", "en recette, rien n'est installé, et la page n'a pas bougé", noted.join(" · "));
+    check(await cardClick("Plus tard"), "« Plus tard » se touche");
+    await until(async () => (await cardSeen()) === null, 10_000, "« Plus tard » ne retire pas l'annonce");
+    check((await r.js(`localStorage.getItem("pecule-maj-plus-tard")`)) === "99.0.0" && (await r.text()).includes("Tu la retrouves dans le menu Pécule de l'appli"), "« Plus tard » la retire de cet ordinateur jusqu'à la version suivante, et dit où la retrouver");
+  } finally {
+    // La suite retrouve un serveur qui ne connaît aucune version plus récente, et un appareil qui n'a rien retenu.
+    await publish(null).catch(() => undefined);
+    await r.js(`(localStorage.removeItem("pecule-maj-plus-tard"), localStorage.removeItem("pecule-maj-dite"), 1)`).catch(() => undefined);
+  }
 
   // ---------- 4. Se connecter avec le navigateur : la clé d'accès ne se présente pas dans la fenêtre ----------
   console.log("\n— connexion par le navigateur");
@@ -414,6 +463,7 @@ try {
   if (shell && shell.exitCode === null) shell.kill("SIGKILL");
   // L'appli de l'essai ne reste pas, pour le système, celle qui répond au schéma « pecule:// ».
   forgetApp(path.resolve(asked));
+  await base?.end().catch(() => undefined);
   server?.kill("SIGTERM");
   other?.close();
   sup.stdin.end();

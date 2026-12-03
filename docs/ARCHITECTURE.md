@@ -618,8 +618,17 @@ membre n'a ni clé d'accès ni mot de passe et a perdu sa session, `lien` redonn
 - **Annonce** : une fois par jour, `src/server/updates.ts` demande à GitHub la dernière version publiée et la garde
   (`app_kv`, « maj:etat »). `GET /api/updates` (administrateur, fermé en démo) la donne à Réglages → Mises à jour
   (`components/UpdateSettings.tsx`), à `doctor` et à `maj` ; l'administrateur reçoit une notification (type `maj`)
-  et l'assistant lit la version par `get_settings`. Les notes de version, écrites hors de l'installation, ne sont
-  jamais données à lire à l'IA. Celles de la version en service sont inscrites dans le serveur à sa construction
+  et l'assistant lit la version par `get_settings`. L'accueil et le tableau de bord l'annoncent aussi
+  (`components/UpdateNotice.tsx` : une carte, que « Plus tard » retire de l'appareil jusqu'à la version suivante, et
+  un message bref pour qui est sur un autre écran, une fois par version). `GET /api/updates/notice` dit à chaque
+  membre ce qui le concerne (règles pures : `src/lib/update-notice.ts`) : à l'administrateur, que ce Pécule est en
+  retard — l'annonce mène à la commande, rien ne s'installe d'ici ; à tout membre, que l'appli de bureau dont la
+  fenêtre fait la demande l'est, d'après la version qu'elle annonce (`shellVersion`) — « Mettre à jour » le demande
+  alors à la fenêtre (`shellAction("maj")`), qui installe. Un membre ordinaire n'y lit rien de la version en
+  service ; une appli reliée à un Pécule en ligne est ainsi prévenue par le serveur, sans rien demander elle-même.
+  Le message bref ne s'ajoute pas à l'écran des mises à jour quand il montre déjà cette version (`noticeOnScreen`).
+  Les notes de version, écrites hors de l'installation, ne sont jamais données à lire à l'IA. Celles de la version
+  en service sont inscrites dans le serveur à sa construction
   (`__PECULE_NOTES__`, `scripts/build-server.mjs` : sa section de CHANGELOG.md) : l'écran les rappelle sans rien
   demander à l'extérieur, sans le paragraphe écrit pour qui modifie le code (`householdChanges`).
 - **Installation d'une version** : sur le serveur, par la commande de l'installation, que l'appli affiche. Docker :

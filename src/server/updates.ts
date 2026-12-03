@@ -7,13 +7,16 @@ import { installKind } from "./install.ts";
 import { NOTES, VERSION } from "./version.ts";
 import { updateCommand, versionCommand, type InstallKind } from "../lib/install.ts";
 import { householdChanges, releaseChanges } from "../lib/release-notes.ts";
+import { noticeTargets, type UpdateNotice } from "../lib/update-notice.ts";
 import { cleanVersion, DOCKER_IMAGE, updateState, type UpdateState } from "../lib/version.ts";
 
 /*
  * Mises à jour : une fois par jour, le serveur demande à GitHub quelle est la dernière version publiée de Pécule et
  * la garde (`app_kv`, clé « maj:etat »). Réglages → Mises à jour l'annonce à l'administrateur, qui reçoit aussi une
- * notification s'il les a activées. Rien n'est installé d'ici : la mise à jour se lance sur le serveur, par la
- * commande que l'appli affiche — celle de son installation (`src/lib/install.ts`, docs/guide/mise-a-jour.md).
+ * notification s'il les a activées, et l'accueil la lui annonce (`updateNotice`). Rien n'est installé d'ici : la
+ * mise à jour se lance sur le serveur, par la commande que l'appli affiche — celle de son installation
+ * (`src/lib/install.ts`, docs/guide/mise-a-jour.md). Seule l'appli de bureau s'installe une version : c'est sa
+ * fenêtre qui le fait, sur l'ordinateur de celui qui s'en sert, quand l'écran le lui demande.
  *
  * Seule la question part vers GitHub (qui voit, comme tout site, l'adresse IP du serveur) : aucune donnée du foyer,
  * ni l'adresse de l'installation, ni sa version.
@@ -173,6 +176,19 @@ const stateOf = (s: Stored): UpdateState => (env.UPDATE_CHECK ? updateState(VERS
 
 /** Une version plus récente est-elle publiée ? Lecture de ce qui est gardé, rien d'autre (menu, notification). */
 export const updateAvailable = async (): Promise<UpdateState> => stateOf(await read());
+
+/**
+ * Ce que l'accueil annonce à ce membre, d'après la dernière réponse gardée (aucun appel à l'extérieur) : une version
+ * plus récente que ce Pécule — pour l'administrateur —, ou que l'appli de bureau dont la fenêtre fait la demande
+ * (`shell` : la version qu'elle annonce) — pour tout membre, c'est son ordinateur. Règles : `src/lib/update-notice.ts`.
+ * Un membre ordinaire n'y lit rien du serveur : la version publiée et ses notes sont publiques, la sienne vient de lui.
+ */
+export async function updateNotice(who: { admin: boolean; shell: string | null }): Promise<UpdateNotice | null> {
+  if (!env.UPDATE_CHECK) return null;
+  const { latest } = await read();
+  const found = noticeTargets({ latest: latest?.version, server: VERSION, install: installKind(), admin: who.admin, shell: who.shell });
+  return found && latest ? { ...found, notes: latest.notes, url: latest.url, publishedAt: latest.publishedAt } : null;
+}
 
 /** Où en est cette installation, d'après la dernière réponse gardée (aucun appel à l'extérieur). */
 export async function updateStatus(): Promise<UpdateStatus> {

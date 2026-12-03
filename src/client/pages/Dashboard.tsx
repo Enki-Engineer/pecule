@@ -1,6 +1,7 @@
 import { isDiscreet } from "../discret.ts";
 import { AccountsCard } from "../components/AccountsCard.tsx";
 import { ReconnectCard } from "../components/ReconnectCard.tsx";
+import { UpdateNotice } from "../components/UpdateNotice.tsx";
 import { FirstReview } from "../components/FirstReview.tsx";
 import { AddDrawer, EditBar, EditFrame, EmptySlot, FormToggle, TemplatesDrawer, WidthPicker } from "../components/DashEdit.tsx";
 import { RingCard, type RingPart } from "../components/RingCard.tsx";
@@ -535,6 +536,8 @@ export function Dashboard() {
 
       {/* Après une sauvegarde restaurée ailleurs : ce dont la clé est à redonner, avant les chiffres. */}
       {!demo && !editing && <ReconnectCard dismissible />}
+      {/* Une version plus récente de Pécule, ou de l'appli de bureau qui l'affiche : son geste à portée. */}
+      {!demo && !editing && <UpdateNotice />}
       {/* Premier bilan d'un nouveau membre, une fois ses comptes arrivés et une IA branchée. */}
       {!demo && !editing && <FirstReview />}
 

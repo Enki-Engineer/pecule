@@ -74,7 +74,8 @@ Reliée à un serveur :
   moins. N'acceptez sur la page d'accord que la connexion que vous venez de lancer vous-même depuis l'appli, avec
   le même code : c'est ce qui écarte une demande venue d'ailleurs ;
 - la taille de l'affichage, l'icône du Dock et les notifications de l'ordinateur marchent comme sur le Mac seul ;
-  la mise à jour de l'appli (menu Pécule) ne touche pas au serveur, qui se met à jour de son côté.
+  la mise à jour de l'appli (annoncée sur l'accueil, ou par le menu Pécule) ne touche pas au serveur, qui se met
+  à jour de son côté.
 
 ## Première ouverture
 
@@ -147,9 +148,15 @@ C'est aussi le chemin pour passer d'un serveur à l'appli, ou l'inverse.
 
 ## Mettre à jour
 
-Réglages → Mises à jour dit quand une version plus récente est publiée, avec ce qui change : « Mettre à jour »
-l'installe. Le menu Pécule → « Rechercher une mise à jour… » fait de même. L'appli télécharge la version, vérifie sa
-signature, se remplace et se rouvre ; avant de modifier la base, Pécule en garde lui-même une sauvegarde complète.
+L'accueil annonce une version plus récente dès qu'elle est publiée, avec ce qui change : « Mettre à jour »
+l'installe, « Plus tard » remet l'annonce à la version suivante. Le même bouton est dans Réglages → Mises à jour, et
+le menu Pécule → « Rechercher une mise à jour… » pose la question à tout moment. L'appli télécharge la version,
+vérifie sa signature, se remplace et se rouvre ; avant de modifier la base, Pécule en garde lui-même une sauvegarde
+complète.
+
+Reliée à un Pécule en ligne, l'appli est annoncée de même quand elle est en retard, à chaque membre qui s'en sert :
+la fenêtre dit sa version au serveur, qui connaît la dernière publiée. « Mettre à jour » ne met à jour que l'appli de
+cet ordinateur, après votre accord ; le serveur se met à jour de son côté, par son administrateur.
 
 ## Où sont les choses
 

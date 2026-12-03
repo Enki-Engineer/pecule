@@ -466,7 +466,22 @@ try {
   await scenario("bouton « Mettre à jour »", async () => {
     // Le serveur ne connaît pas de version plus récente que celle qu'on essaie : la page reçoit, pour cet essai, une
     // réponse qui en annonce une. La fenêtre, elle, cherchera pour de vrai — et dira ce qu'elle trouve.
-    await js(`(() => { const real = window.fetch; window.fetch = async (input, init) => { const r = await real(input, init); if (!String(typeof input === "string" ? input : input.url).endsWith("/api/updates")) return r; const d = await r.clone().json(); return new Response(JSON.stringify({ ...d, enabled: true, install: "bureau", state: { kind: "disponible", version: "99.0.0" }, latest: { version: "99.0.0", url: "https://exemple.invalid/", notes: "", publishedAt: null } }), { status: 200, headers: { "Content-Type": "application/json" } }); }; return 1; })()`);
+    // De même pour l'annonce de l'accueil (celle d'une appli en retard, à la version que la fenêtre annonce) ; et
+    // « Vérifier maintenant » ne pose pas la question à GitHub : la page relit ce qu'on vient de lui dire.
+    await js(`(() => {
+      const real = window.fetch;
+      const reply = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      const latest = { version: "99.0.0", url: "https://exemple.invalid/", notes: "", publishedAt: null };
+      window.fetch = async (input, init) => {
+        const url = String(typeof input === "string" ? input : input.url);
+        if (url.endsWith("/api/updates/notice")) return reply({ notice: { ...latest, app: { current: (/PeculeBureau\\/([0-9.]+)/.exec(navigator.userAgent) || [])[1] || "?" }, server: null } });
+        const check = url.endsWith("/api/updates/check");
+        if (!check && !url.endsWith("/api/updates")) return real(input, init);
+        const d = await (check ? real("/api/updates") : real(input, init)).then((r) => r.json());
+        return reply({ ...d, enabled: true, install: "bureau", error: null, state: { kind: "disponible", version: "99.0.0" }, latest });
+      };
+      return 1;
+    })()`);
     await js(`(history.pushState({}, "", "/reglages/mises-a-jour"), dispatchEvent(new PopStateEvent("popstate")), 1)`);
     await waitText("Pécule 99.0.0 est disponible");
     const shown = await text();
@@ -487,7 +502,32 @@ try {
     await sleep(2000);
     const after = (await journal("maj")).slice(before).map((x) => x.maj);
     check(!after.includes("installee") && !after.includes("echec") && statSync(binary).mtimeMs === builtAt && (await windowOf("main")) != null, "en recette, rien n'est téléchargé ni installé : l'appli essayée n'est pas remplacée", after.join(" · "));
-    // La page retrouve ses vraies réponses pour la suite.
+    // L'annonce, sur le tableau de bord : le même geste à portée de main, sans passer par les réglages.
+    // « Vérifier maintenant » fait relire l'annonce à la page ; sur cet écran, qui montre déjà la version, aucun
+    // message ne s'y ajoute.
+    check(await click("Vérifier maintenant"), "« Vérifier maintenant » se touche");
+    const noticeCard = `[...document.querySelectorAll("section[data-annonce-maj]")].find((e) => e.offsetParent !== null)`;
+    const cardSeen = () => js(`(() => { const c = ${noticeCard}; return c ? { texte: c.innerText, gestes: [...c.querySelectorAll("button, a")].map((b) => b.innerText.trim()) } : null; })()`);
+    const cardClick = (label) => js(`(() => { const c = ${noticeCard}; const b = c && [...c.querySelectorAll("button, a")].find((x) => x.innerText.trim() === ${JSON.stringify(label)} && !x.disabled); if (!b) return false; b.click(); return true; })()`);
+    await until(async () => (await js(`localStorage.getItem("pecule-maj-dite")`)) === "99.0.0", 20_000, "la page ne relit pas l'annonce après « Vérifier maintenant »");
+    check((await js(`[...document.querySelectorAll("[data-sonner-toast]")].filter((e) => e.innerText.includes("est disponible")).length`)) === 0, "sur l'écran des mises à jour, la version est sous les yeux : pas de message en plus");
+    await js(`(history.pushState({}, "", "/"), dispatchEvent(new PopStateEvent("popstate")), window.scrollTo(0, 0), 1)`);
+    const card = await until(cardSeen, 20_000, "le tableau de bord n'annonce pas la version");
+    check(card.texte.includes("Pécule 99.0.0 est disponible") && card.texte.includes("L'appli la télécharge, vérifie sa signature et se rouvre.") && !/serveur|commande/i.test(card.texte), "le tableau de bord annonce la version, dans les mots de l'appli", card.texte.replace(/\n+/g, " | ").slice(0, 300));
+    check(card.gestes.join(" | ") === "Voir ce qu'elle apporte | Mettre à jour | Plus tard", "un seul geste à faire : « Mettre à jour »", card.gestes.join(" | "));
+    await capture("annonce");
+    const again = (await journal("maj")).length;
+    check(await cardClick("Mettre à jour"), "« Mettre à jour » se touche, sur l'annonce");
+    const told = await until(async () => (await journal("maj")).slice(again).find((x) => ["a-jour", "injoignable", "disponible", "palier"].includes(x.maj)), 60_000, "la fenêtre ne cherche pas la mise à jour demandée par l'annonce");
+    check((await mainPath()) === "/", `la fenêtre cherche la mise à jour (« ${told.maj} ») : la page n'a pas bougé`);
+    await sleep(2000);
+    const then = (await journal("maj")).slice(again).map((x) => x.maj);
+    check(!then.includes("installee") && !then.includes("echec") && statSync(binary).mtimeMs === builtAt && (await windowOf("main")) != null, "là encore, rien n'est installé en recette", then.join(" · "));
+    check(await cardClick("Plus tard"), "« Plus tard » se touche");
+    await until(async () => (await cardSeen()) === null, 10_000, "« Plus tard » ne retire pas l'annonce");
+    check((await js(`localStorage.getItem("pecule-maj-plus-tard")`)) === "99.0.0", "« Plus tard » la retire de cet ordinateur, jusqu'à la version suivante");
+    // La page retrouve ses vraies réponses pour la suite, et l'ordinateur n'a rien retenu de l'annonce.
+    await js(`(localStorage.removeItem("pecule-maj-plus-tard"), localStorage.removeItem("pecule-maj-dite"), 1)`);
     await js(`(location.assign(${JSON.stringify(`${origin}/`)}), 1)`);
     await waitApp();
   });

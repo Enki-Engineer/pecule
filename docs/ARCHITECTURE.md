@@ -185,7 +185,11 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   complète, arrêt anticipé (`RETIREMENT_FACTS`, `simFamily`, `src/lib/retirement.ts`). La lecture d'un relevé de
   carrière et la démo écrivent ces libellés-là : un test compare la démo à ce que l'écran attend.
 - **Documents** — `documents` (coffre, texte indexé, identifiants masqués par `src/lib/redact.ts`) et `agenda_items` ;
-  les échéances des crédits, garanties et contrats sont calculées à la volée.
+  les échéances des crédits, garanties et contrats sont calculées à la volée. Les tâches sans date se rangent à la
+  main : leur ordre est celui du foyer, une liste d'identifiants gardée d'une pièce (`app_kv`, « agenda:ordre »),
+  où chaque membre ne déplace que ce qu'il voit (`mergeOrder`, `src/lib/task-order.ts`) ; l'écran les groupe par
+  domaine (`components/AgendaTasks.tsx`), et un geste sur plusieurs lignes passe par `POST /api/agenda/bulk`,
+  tout ou rien.
 - **Nature d'un contrat** — `documents.topic` (`TOPICS`, `src/lib/contracts.ts`) : assurance auto, habitation,
   emprunteur, santé, énergie, box, mobile, véhicule. Lue par l'IA au rangement, devinée au titre et au résumé sinon
   (`guessTopic`, qui a aussi étiqueté une fois les documents déjà là : `fillDocumentTopics`), corrigible dans la fiche.

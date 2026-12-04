@@ -1543,6 +1543,10 @@ body.dash-dragging * {
     0 28px 60px -20px rgb(20 20 19 / 0.45);
   will-change: transform;
 }
+/* Une tâche de l'échéancier portée par sa poignée : la ligne n'a pas de fond à elle, son image en reçoit un. */
+.dash-ghost.task-drag {
+  background: var(--color-card);
+}
 
 /*
  * Tableau d'ordinateur (`DataTable`, components/DataTable.tsx) — il n'est jamais coupé par sa carte.

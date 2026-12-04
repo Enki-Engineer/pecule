@@ -3,6 +3,42 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.101.0
+
+Les tâches sans date de l'Échéancier s'outillent : elles se notent d'un champ, se rangent par domaine dans l'ordre
+que tu leur donnes, et chaque ligne se date, se modifie ou se supprime d'un geste. Aucune migration, aucun réglage
+nouveau.
+
+- **« Sans date » a sa section**, dans la liste comme à côté du calendrier — elle s'appelait « À faire, sans date ».
+  Son champ « Ajouter une tâche… » note une tâche sans quitter l'écran : tu écris, tu valides, tu écris la suivante.
+  Dans la liste, la section est toujours là, même vide.
+- **Rangées par domaine.** Banque, Immobilier, Impôts… : chaque domaine a son groupe, qui compte ses tâches et se
+  replie d'un toucher sur son titre — l'appareil s'en souvient. Celles qui n'ont pas de domaine viennent en tête,
+  sous le champ. À côté du calendrier, la colonne ne défile plus dans sa carte : elle se replie.
+- **Dans l'ordre que tu choisis.** Dans la vue « Liste », la poignée à gauche d'une tâche la déplace dans son
+  groupe : à la souris, au doigt, ou aux flèches du clavier. Cet ordre remplace l'ordre alphabétique ; c'est celui
+  du foyer — tout le monde voit le même —, et une tâche ajoutée arrive en tête.
+- **Chaque ligne que tu as saisie a son bouton « … »**, le geste de « À traiter » : la cocher, lui donner une date —
+  demain, dans une semaine, dans un mois, un autre jour —, changer ou retirer sa date, la modifier, la supprimer. Un
+  message confirme la date donnée et permet de l'annuler. Il vaut pour les tâches datées et les dates à retenir
+  comme pour les tâches sans date, dans la liste et dans le calendrier, et remplace la corbeille au bout des lignes.
+- **« Sélectionner » en traite plusieurs d'un geste** : les cocher, leur donner une date ou les supprimer, avec
+  « Toutes » pour un groupe et « Tout sélectionner » pour la section. Cocher et dater s'annulent depuis le message
+  qui les confirme ; supprimer demande d'abord confirmation.
+- **Une date à retenir a besoin de sa date.** Enregistrée sans date, elle ne se voyait nulle part : le formulaire
+  et l'assistant le disent maintenant, au lieu de l'accepter.
+- **L'assistant corrige et retire une ligne** : « repousse la relance du syndic au 15 », « passe cette tâche dans
+  Immobilier », « supprime ces trois tâches » — après « Confirmer », comme toute action. Le serveur MCP y gagne
+  `update_task` et `delete_task`.
+- Le manuel suit : l'article « L'échéancier » décrit la section, son champ, ses groupes, l'ordre et la sélection.
+
+Pour qui modifie le code : l'ordre choisi à la main est une liste d'identifiants gardée d'une pièce dans `app_kv`
+(« agenda:ordre »), où chaque membre ne déplace que ce qu'il voit — la tâche privée d'un autre garde sa place
+(règles pures : `src/lib/task-order.ts`) ; `GET /api/agenda` rend les tâches sans date à la fin, dans cet ordre.
+`PUT /api/agenda/order` range un groupe ou toute la liste, `POST /api/agenda/bulk` coche, date ou supprime plusieurs
+lignes, tout ou rien. Les lignes, le menu « … », le formulaire et la section vivent dans
+`components/AgendaTasks.tsx`, que la liste et le calendrier partagent.
+
 ## 1.100.0
 
 « À traiter » se règle : chaque ligne se remet à plus tard ou cesse d'être signalée, et chaque membre choisit ce que

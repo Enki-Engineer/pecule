@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { one } from "../db.ts";
+import { one, q } from "../db.ts";
 import { DOMAINS, KINDS, TOPICS, documentDetail, searchDocuments, updateDocument } from "../documents.ts";
-import { agenda, createTask, setTaskDone } from "../agenda.ts";
-import { ToolError, change, day, field, longDate, readTool, today, writeTool } from "./registry.ts";
-import { t as tr, tk } from "../../lib/i18n.ts";
-import { TOPIC_LABELS } from "../../lib/documents.ts";
+import { agenda, bulkTasks, checkTask, createTask, setTaskDone, updateTask } from "../agenda.ts";
+import { ToolError, change, day, field, longDate, money, readTool, today, writeTool } from "./registry.ts";
+import { t as tr, tk, tn } from "../../lib/i18n.ts";
+import { DOMAIN_LABELS, TOPIC_LABELS } from "../../lib/documents.ts";
 
 /* Documents (coffre) et échéancier. */
 
@@ -103,13 +103,18 @@ const listAgenda = readTool({
   name: "list_agenda",
   progress: tk("Lecture de l'échéancier…"),
   description:
-    "Échéancier : tâches à faire (en retard comprises) et jalons saisis, plus les échéances calculées (mensualités et fins de crédits, fins de garantie, documents qui expirent, renouvellements de contrats, calendrier fiscal indicatif). Par défaut les 90 prochains jours.",
+    "Échéancier : tâches à faire (en retard comprises) et jalons saisis, plus les échéances calculées (mensualités et fins de crédits, fins de garantie, documents qui expirent, renouvellements de contrats, calendrier fiscal indicatif). Par défaut les 90 prochains jours. Les tâches sans date (due_date null) viennent à la fin, quel que soit l'horizon, dans l'ordre que le foyer leur a donné à l'écran.",
   input: z.object({ days: z.number().int().min(1).max(3650).optional().describe("Horizon en jours, défaut 90"), include_done: z.boolean().optional() }),
   async run({ userId }, f) {
     const from = today();
     return { from, to: plusDays(from, f.days ?? 90), entries: await agenda(userId, from, plusDays(from, f.days ?? 90), { includeDone: f.include_done }) };
   },
 });
+
+/** Un jalon sans date ne se verrait nulle part : l'outil le dit à l'IA, qui redemande la date. */
+function datedMilestone(i: { kind?: "tache" | "jalon"; due_date?: string | null }) {
+  if (i.kind === "jalon" && !i.due_date) throw new ToolError("Un jalon a besoin de sa date (due_date).");
+}
 
 const addTask = writeTool({
   name: "add_task",
@@ -126,16 +131,21 @@ const addTask = writeTool({
     recurrence: z.enum(["mensuel", "trimestriel", "annuel"]).nullable().optional(),
     private: z.boolean().optional(),
   }),
-  describe: async (_ctx, i) => ({
-    label: i.kind === "jalon" ? tr("Ajouter le jalon « {titre} »", { titre: i.title }) : tr("Ajouter la tâche « {titre} »", { titre: i.title }),
-    details: [
-      field(tr("Date"), frDate(i.due_date)),
-      ...(i.recurrence ? [field(tr("Récurrence"), recurrenceLabel(i.recurrence))] : []),
-      ...(i.notes ? [i.notes.slice(0, 160)] : []),
-      ...(i.private ? [tr("Visible par moi seul")] : []),
-    ],
-  }),
+  async describe(_ctx, i) {
+    // Refusé avant la confirmation : l'assistant ne propose pas une action qui échouerait une fois confirmée.
+    datedMilestone(i);
+    return {
+      label: i.kind === "jalon" ? tr("Ajouter le jalon « {titre} »", { titre: i.title }) : tr("Ajouter la tâche « {titre} »", { titre: i.title }),
+      details: [
+        field(tr("Date"), frDate(i.due_date)),
+        ...(i.recurrence ? [field(tr("Récurrence"), recurrenceLabel(i.recurrence))] : []),
+        ...(i.notes ? [i.notes.slice(0, 160)] : []),
+        ...(i.private ? [tr("Visible par moi seul")] : []),
+      ],
+    };
+  },
   async run({ userId }, i) {
+    datedMilestone(i);
     const id = await createTask(userId, {
       kind: i.kind,
       title: i.title,
@@ -174,4 +184,67 @@ const completeTask = writeTool({
   },
 });
 
-export const documentsTools = [searchDocs, getDoc, listAgenda, updateDoc, addTask, completeTask];
+/** Une ligne saisie de l'échéancier, vue par ce membre. */
+type TaskRow = { id: number; kind: string; title: string; notes: string | null; due_date: string | null; domain: string; amount: number | null; recurrence: string | null; owner_user_id: number | null };
+const TASK_COLS = "a.id, a.kind, a.title, a.notes, a.due_date, a.domain, a.amount, a.recurrence, a.owner_user_id";
+const repeats = (r: string | null | undefined) => (r ? recurrenceLabel(r) : tr("une fois"));
+const kindName = (k: string) => (k === "jalon" ? tr("Date à retenir") : tr("Tâche à faire"));
+
+const updateTaskTool = writeTool({
+  name: "update_task",
+  description:
+    "Corrige une ligne saisie de l'échéancier, tâche ou jalon (task_id = champ id de list_agenda) : intitulé, date (due_date null : la tâche passe dans « Sans date »), notes, domaine, récurrence, montant, nature, visibilité. Seuls les champs donnés changent. Une échéance calculée (crédit, garantie, document, contrat, impôts) n'a pas d'id : elle se corrige dans son écran.",
+  input: z.object({
+    task_id: z.number().int(),
+    title: z.string().min(1).max(255).optional(),
+    due_date: day.nullable().optional().describe("null retire la date"),
+    notes: z.string().max(2000).nullable().optional().describe("null efface les notes"),
+    domain: z.enum(DOMAINS).optional(),
+    recurrence: z.enum(["mensuel", "trimestriel", "annuel"]).nullable().optional().describe("null : une fois"),
+    amount: z.number().nullable().optional(),
+    kind: z.enum(["tache", "jalon"]).optional(),
+    private: z.boolean().optional().describe("true : visible du seul membre ; false : de tout le foyer"),
+  }),
+  async describe({ userId }, i) {
+    const t = await one<TaskRow>(`SELECT ${TASK_COLS} FROM agenda_items a WHERE a.id = ? AND (a.owner_user_id IS NULL OR a.owner_user_id = ?)`, [i.task_id, userId]);
+    if (!t) throw new ToolError("Tâche introuvable");
+    checkTask(i.kind ?? t.kind, i.due_date === undefined ? t.due_date : i.due_date);
+    const details: string[] = [];
+    if (i.title !== undefined && i.title !== t.title) details.push(field(tr("Intitulé"), i.title));
+    if (i.kind !== undefined && i.kind !== t.kind) details.push(change(tr("Nature"), kindName(t.kind), kindName(i.kind)));
+    if (i.due_date !== undefined && i.due_date !== t.due_date) details.push(change(tr("Date"), frDate(t.due_date), frDate(i.due_date)));
+    if (i.recurrence !== undefined && i.recurrence !== t.recurrence) details.push(change(tr("Récurrence"), repeats(t.recurrence), repeats(i.recurrence)));
+    if (i.domain !== undefined && i.domain !== t.domain) details.push(change(tr("Domaine"), DOMAIN_LABELS[t.domain] ?? t.domain, DOMAIN_LABELS[i.domain] ?? i.domain));
+    if (i.amount !== undefined && i.amount !== (t.amount == null ? null : Number(t.amount))) details.push(change(tr("Montant"), t.amount == null ? "—" : money(Number(t.amount)), i.amount == null ? "—" : money(i.amount)));
+    if (i.notes !== undefined && (i.notes || null) !== (t.notes || null)) details.push(i.notes ? field(tr("Notes"), i.notes) : tr("Notes effacées"));
+    if (i.private !== undefined && i.private !== (t.owner_user_id != null)) details.push(i.private ? tr("Visible par moi seul") : tr("Visible par tout le foyer"));
+    if (!details.length) throw new ToolError("Rien à changer : la ligne est déjà ainsi.");
+    return { label: tr("Modifier « {titre} »", { titre: t.title }), details };
+  },
+  async run({ userId }, i) {
+    await updateTask(userId, i.task_id, { title: i.title, dueDate: i.due_date, notes: i.notes === undefined ? undefined : i.notes || null, domain: i.domain, recurrence: i.recurrence, amount: i.amount, kind: i.kind, private: i.private });
+    return "Fait : ligne de l'échéancier mise à jour.";
+  },
+});
+
+const deleteTaskTool = writeTool({
+  name: "delete_task",
+  description:
+    "Supprime une ou plusieurs lignes saisies de l'échéancier, tâches ou jalons (task_ids = champs id de list_agenda). Définitif : pour une tâche qui est faite, préférer complete_task, qui la garde trente jours dans « Fait récemment ». Une échéance calculée n'a pas d'id et ne se supprime pas.",
+  input: z.object({ task_ids: z.array(z.number().int().positive()).min(1).max(50) }),
+  async describe({ userId }, i) {
+    const ids = [...new Set(i.task_ids)];
+    const rows = await q<TaskRow>(`SELECT ${TASK_COLS} FROM agenda_items a WHERE a.id IN (${ids.map(() => "?").join(", ")}) AND (a.owner_user_id IS NULL OR a.owner_user_id = ?) ORDER BY a.id`, [...ids, userId]);
+    if (rows.length !== ids.length) throw new ToolError("Tâche introuvable");
+    return {
+      label: rows.length === 1 ? tr("Supprimer « {titre} »", { titre: rows[0].title }) : tn("Supprimer {n} ligne de l'échéancier", "Supprimer {n} lignes de l'échéancier", rows.length),
+      details: [...rows.map((r) => (rows.length === 1 ? field(kindName(r.kind), frDate(r.due_date)) : field(r.title, frDate(r.due_date)))), tr("Une suppression ne s'annule pas.")],
+    };
+  },
+  async run({ userId }, i) {
+    const { n } = await bulkTasks(userId, i.task_ids, { action: "supprimer" });
+    return `Fait : ${n} ligne${n > 1 ? "s" : ""} supprimée${n > 1 ? "s" : ""} de l'échéancier.`;
+  },
+});
+
+export const documentsTools = [searchDocs, getDoc, listAgenda, updateDoc, addTask, completeTask, updateTaskTool, deleteTaskTool];

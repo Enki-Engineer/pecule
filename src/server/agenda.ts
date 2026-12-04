@@ -5,12 +5,15 @@ import { ActionError } from "./actions.ts";
 import { documentVisible } from "./documents.ts";
 import { invoiceVisible } from "./invoices.ts";
 import { calendarDates, nextOccurrence, type Recurrence } from "../lib/agenda.ts";
+import { cleanOrder, inOrder, mergeOrder, pruneOrder } from "../lib/task-order.ts";
 import { locale, t as tr, tn } from "../lib/i18n.ts";
 
 /*
  * Échéancier : tâches et jalons saisis (agenda_items) + échéances calculées à la volée :
  * prochaine mensualité et fin de chaque crédit, fins de garantie, documents qui expirent,
  * engagements à renouveler, calendrier fiscal (dates indicatives). Rien de calculé n'est stocké.
+ * Les tâches sans date se rangent à la main : leur ordre est celui du foyer (app_kv, « agenda:ordre », règles dans
+ * src/lib/task-order.ts), où chaque membre ne déplace que ce qu'il voit.
  * Les libellés des échéances calculées sont écrits au moment du calcul, dans la langue de la requête
  * (ou du membre, pour les notifications et le calendrier iCal qui appellent agenda() dans sa langue).
  */
@@ -172,7 +175,44 @@ export async function agenda(userId: number, from: string, to: string, opts: { i
   for (const c of calendarDates(from, to, region().country))
     out.push({ key: `impots:${c.date}`, date: c.date, title: c.title, kind: "echeance", domain: "impots", source: "impots", notes: c.notes, link: "/impots" });
 
-  return out.sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999") || a.title.localeCompare(b.title, locale()));
+  // Ce qui a une date va par date, puis par intitulé ; les tâches sans date suivent, dans l'ordre choisi à la main.
+  const loose = out.filter((e): e is AgendaEntry & { id: number } => e.date == null && e.id != null);
+  const dated = out.filter((e) => !(e.date == null && e.id != null)).sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999") || a.title.localeCompare(b.title, locale()));
+  return loose.length ? [...dated, ...inOrder(loose, await readOrder())] : dated;
+}
+
+/* ---------- Ordre des tâches sans date ---------- */
+
+const ORDER_KEY = "agenda:ordre";
+
+async function readOrder(): Promise<number[]> {
+  const row = await one<{ value: string }>("SELECT value FROM app_kv WHERE `key` = ?", [ORDER_KEY]);
+  if (!row) return [];
+  try {
+    return cleanOrder(JSON.parse(row.value));
+  } catch {
+    return [];
+  }
+}
+
+const marks = (ids: readonly unknown[]) => ids.map(() => "?").join(", ");
+
+/**
+ * Range des tâches sans date : `ids`, celles que le membre voit, dans l'ordre qu'il leur donne — un groupe ou toute
+ * la liste. Refusé si l'une n'est pas une tâche sans date, à faire, visible de ce membre.
+ */
+export async function reorderTasks(userId: number, ids: number[]) {
+  const moved = cleanOrder(ids);
+  if (!moved.length) return;
+  const seen = await q<{ id: number }>(
+    `SELECT a.id FROM agenda_items a WHERE a.id IN (${marks(moved)}) AND (a.owner_user_id IS NULL OR a.owner_user_id = ?) AND a.kind = 'tache' AND a.status = 'a_faire' AND a.due_date IS NULL`,
+    [...moved, userId],
+  );
+  if (seen.length !== moved.length) throw new ActionError(404, tr("Tâche introuvable"));
+  const order = mergeOrder(await readOrder(), moved);
+  // Une tâche supprimée quitte la liste. Seule son existence est demandée : rien n'est lu des tâches des autres.
+  const alive = await q<{ id: number }>(`SELECT id FROM agenda_items WHERE id IN (${marks(order)})`, order);
+  await exec("INSERT INTO app_kv (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [ORDER_KEY, JSON.stringify(pruneOrder(order, new Set(alive.map((r) => r.id))))]);
 }
 
 function entityLink(type: string | null, id: string | null): string | undefined {
@@ -277,8 +317,14 @@ export async function setTaskDone(userId: number, id: number, done: boolean): Pr
   return {};
 }
 
+/** Une date à retenir sans date ne se verrait nulle part : ni dans le calendrier, ni dans la liste. */
+export function checkTask(kind: string | undefined, dueDate: string | null | undefined) {
+  if (kind === "jalon" && !dueDate) throw new ActionError(400, tr("Une date à retenir a besoin de sa date."));
+}
+
 export async function updateTask(userId: number, id: number, b: Partial<TaskInput>) {
-  await visibleItem(userId, id);
+  const i = await visibleItem(userId, id);
+  checkTask(b.kind ?? i.kind, b.dueDate === undefined ? i.due_date : b.dueDate);
   const cols: Record<string, unknown> = {
     title: b.title,
     notes: b.notes,
@@ -296,4 +342,23 @@ export async function updateTask(userId: number, id: number, b: Partial<TaskInpu
 export async function deleteTask(userId: number, id: number) {
   await visibleItem(userId, id);
   await exec("DELETE FROM agenda_items WHERE id = ?", [id]);
+}
+
+/** Ce qu'on fait de plusieurs lignes saisies d'un coup : les cocher, les remettre à faire, leur donner une date (ou la retirer), les supprimer. */
+export type TaskBulk = { action: "fait" | "a_faire" | "supprimer" } | { action: "dater"; dueDate: string | null };
+
+/**
+ * Un geste sur plusieurs lignes saisies. Tout ou rien : refusé si l'une n'est pas visible de ce membre — ou, pour
+ * cocher et dater, n'est pas une tâche. Une tâche récurrente cochée crée sa suivante, comme cochée seule.
+ */
+export async function bulkTasks(userId: number, ids: number[], b: TaskBulk): Promise<{ n: number }> {
+  const list = cleanOrder(ids);
+  const seen = list.length
+    ? await q<{ id: number }>(`SELECT a.id FROM agenda_items a WHERE a.id IN (${marks(list)}) AND (a.owner_user_id IS NULL OR a.owner_user_id = ?)${b.action === "supprimer" ? "" : " AND a.kind = 'tache'"}`, [...list, userId])
+    : [];
+  if (!list.length || seen.length !== list.length) throw new ActionError(404, tr("Tâche introuvable"));
+  if (b.action === "supprimer") await exec(`DELETE FROM agenda_items WHERE id IN (${marks(list)})`, list);
+  else if (b.action === "dater") await exec(`UPDATE agenda_items SET due_date = ? WHERE id IN (${marks(list)})`, [b.dueDate, ...list]);
+  else for (const id of list) await setTaskDone(userId, id, b.action === "fait");
+  return { n: list.length };
 }

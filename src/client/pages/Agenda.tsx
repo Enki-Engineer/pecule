@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, CalendarClock, Check, ChevronDown, FileText, Flag, Landmark, Lock, Pencil, Plus, Receipt, Repeat, RotateCcw, Scale, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarClock, Check, ChevronDown, Lock, Pencil, Plus, RotateCcw, Scale, Sparkles, Trash2 } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
 import { api, useAgenda, type AgendaEntry } from "../api.ts";
-import { Amount, Card, Empty, ErrorBox, Field, PageHeader, Row, Segmented, Sheet, Spinner, SheetActions, sheetCancel, sheetSubmit } from "../components/ui.tsx";
+import { Amount, Card, Empty, ErrorBox, PageHeader, Row, Segmented, Sheet, Spinner } from "../components/ui.tsx";
 import { dateFr, money } from "../format.ts";
 import { DOMAIN_LABELS, RECURRENCE_LABELS } from "../../lib/documents.ts";
 import { askAssistant } from "../assistantBus.ts";
@@ -14,12 +14,15 @@ import { useRoomy } from "../useRoomy.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 import { ask } from "../components/Ask.tsx";
 import { EmptyAction, EmptyState } from "../components/EmptyState.tsx";
+import { AgendaRow, CheckDot, EditTask, ICONS, NEW_TASK, SideRow, TaskForm, TaskMenu, UndatedList, UndatedSide, taskBody, type Task, type TaskActions } from "../components/AgendaTasks.tsx";
 
 /*
  * Échéancier : tâches à faire (en retard en tête), jalons, et échéances calculées (crédits,
  * garanties, documents, contrats, impôts) sur 3 mois, 1 an ou 5 ans.
  * Une ligne se lit avant de se cocher : un clic ouvre sa fiche (ce qu'elle veut dire, d'où elle vient, ses notes en
  * entier) ; seule la pastille ronde coche une tâche, et une coche s'annule (message, puis « Fait récemment »).
+ * Une ligne saisie porte « … » : la cocher, lui donner une date, la modifier, la supprimer. Les tâches sans date
+ * ont leur section, outillée (components/AgendaTasks.tsx).
  */
 
 const HORIZONS = [
@@ -30,15 +33,6 @@ const HORIZONS = [
 
 /** Durée pendant laquelle une tâche cochée reste sous « Fait récemment », en jours. */
 const RECENT_DAYS = 30;
-
-const ICONS: Record<AgendaEntry["source"], typeof Flag> = {
-  saisie: Flag,
-  pret: Landmark,
-  garantie: ShieldCheck,
-  document: FileText,
-  impots: Receipt,
-  contrat: Repeat,
-};
 
 const monthTitle = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { month: "long", year: "numeric" });
 const longDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -107,6 +101,8 @@ export function Agenda() {
   const [view, setView] = useState<"calendrier" | "liste">(late ? "liste" : "calendrier");
   // Fiche ouverte : sa ligne est relue dans les données à chaque rafraîchissement (cochée, modifiée…).
   const [openKey, setOpenKey] = useState<string | null>(null);
+  // Ligne dont le menu « … » est ouvert.
+  const [menuKey, setMenuKey] = useState<string | null>(null);
   // Tâches dont la coche est en route vers le serveur : la pastille montre déjà l'état demandé.
   const [pending, setPending] = useState<Record<number, boolean>>({});
   const agenda = useAgenda(Number(horizon), false, RECENT_DAYS);
@@ -125,7 +121,8 @@ export function Agenda() {
     const recent = all.filter((e) => e.recent).sort((a, b) => (b.doneAt ?? "").localeCompare(a.doneAt ?? "") || (b.id ?? 0) - (a.id ?? 0));
     const entries = all.filter((e) => !e.recent);
     const overdue = entries.filter((e) => e.overdue);
-    const undated = entries.filter((e) => !e.date && !e.overdue);
+    // Le serveur les rend dans l'ordre choisi à la main.
+    const undated = entries.filter((e): e is Task => !e.date && !e.overdue && e.id != null);
     const map = new Map<string, AgendaEntry[]>();
     for (const e of entries.filter((e) => e.date && !e.overdue)) {
       const k = e.date!.slice(0, 7);
@@ -135,6 +132,7 @@ export function Agenda() {
   }, [data]);
 
   const opened = openKey ? (data?.entries.find((e) => e.key === openKey) ?? null) : null;
+  const menued = menuKey ? (data?.entries.find((e) => e.key === menuKey) ?? null) : null;
   // La ligne ouverte n'existe plus (supprimée, sortie de la période affichée) : sa fiche se ferme.
   useEffect(() => {
     if (openKey && data && !data.entries.some((e) => e.key === openKey)) setOpenKey(null);
@@ -181,7 +179,9 @@ export function Agenda() {
 
   const open = (e: AgendaEntry) => setOpenKey(e.key);
   const toggle = (e: AgendaEntry) => void setDone(e, !isDone(e));
-  const row = (e: AgendaEntry) => <AgendaRow key={e.key} e={e} done={isDone(e)} onOpen={() => open(e)} onToggle={() => toggle(e)} onRemove={() => remove(e)} />;
+  const menu = (e: AgendaEntry) => setMenuKey(e.key);
+  const actions: TaskActions = { isDone, open, toggle, menu, refresh };
+  const row = (e: AgendaEntry) => <AgendaRow key={e.key} e={e} done={isDone(e)} onOpen={() => open(e)} onToggle={() => toggle(e)} onMenu={e.id != null ? () => menu(e) : undefined} />;
 
   return (
     <>
@@ -228,7 +228,7 @@ export function Agenda() {
           {t("Tes tâches et les dates à retenir se notent ici. Pécule y ajoute ce qu'il calcule : mensualités et fins de crédit, fins de garantie, documents qui expirent, contrats à renouveler.")}
         </EmptyState>
       ) : desktop && view === "calendrier" && data ? (
-        <AgendaCalendar entries={entries} recent={recent} isDone={isDone} onOpen={open} onToggle={toggle} onMore={() => setView("liste")} />
+        <AgendaCalendar entries={entries} undated={undated} recent={recent} actions={actions} onMore={() => setView("liste")} />
       ) : (
         <div className="space-y-5">
           {entries.length === 0 && <Empty>{t("Rien à l'horizon.")}</Empty>}
@@ -240,12 +240,7 @@ export function Agenda() {
               <Card className="divide-y divide-line">{overdue.map(row)}</Card>
             </section>
           )}
-          {undated.length > 0 && (
-            <section>
-              <h2 className="mb-1.5 px-1 text-sm font-semibold text-muted">{t("À faire, sans date")}</h2>
-              <Card className="divide-y divide-line">{undated.map(row)}</Card>
-            </section>
-          )}
+          <UndatedList tasks={undated} actions={actions} />
           {byMonth.map(([m, list]) => (
             <section key={m}>
               <h2 className="mb-1.5 px-1 text-sm font-semibold capitalize text-muted">{monthTitle(`${m}-15`)}</h2>
@@ -260,74 +255,8 @@ export function Agenda() {
       )}
       {adding && <AddTask onClose={() => setAdding(false)} onAdded={refresh} />}
       {opened && <AgendaSheet key={opened.key} e={opened} done={isDone(opened)} onClose={() => setOpenKey(null)} onToggle={() => toggle(opened)} onRemove={() => remove(opened)} onSaved={refresh} />}
+      <TaskMenu e={menued} done={menued ? isDone(menued) : false} onClose={() => setMenuKey(null)} onOpen={open} onToggle={toggle} onRemove={(e) => void remove(e)} onSaved={refresh} />
     </>
-  );
-}
-
-/**
- * Pastille à cocher d'une tâche : la seule façon de la cocher (le reste de la ligne ouvre sa fiche). La coche se
- * dessine au survol et au focus, avant le clic ; le libellé lu par un lecteur d'écran nomme la tâche.
- */
-function CheckDot({ done, title, onToggle, size = "lg" }: { done: boolean; title: string; onToggle: () => void; size?: "lg" | "md" | "sm" }) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-pressed={done}
-      aria-label={done ? t("Remettre à faire : {titre}", { titre: title }) : t("Marquer comme fait : {titre}", { titre: title })}
-      title={done ? t("Remettre à faire") : t("Marquer comme fait")}
-      className={clsx("group/check grid shrink-0 place-items-center rounded-full", size === "lg" ? "press -m-1 size-10" : size === "md" ? "size-7" : "size-5")}
-    >
-      <span
-        className={clsx(
-          "grid place-items-center rounded-full transition-colors",
-          size === "lg" ? "size-[22px] border-2" : size === "md" ? "size-[18px] border-2" : "size-[13px] border-[1.5px]",
-          done ? "border-accent bg-accent text-white" : "border-muted/70 text-transparent group-hover/check:border-accent group-hover/check:text-accent group-focus-visible/check:border-accent group-focus-visible/check:text-accent",
-        )}
-      >
-        <Check size={size === "lg" ? 13 : size === "md" ? 11 : 8} strokeWidth={3.2} />
-      </span>
-    </button>
-  );
-}
-
-/** Ligne de la liste : la pastille coche, le reste ouvre la fiche. */
-function AgendaRow({ e, done, onOpen, onToggle, onRemove }: { e: AgendaEntry; done: boolean; onOpen: () => void; onToggle: () => void; onRemove: () => void }) {
-  const Icon = ICONS[e.source] ?? CalendarClock;
-  return (
-    <div className="flex items-center gap-3 px-4 md:hover:bg-bg/50">
-      {e.kind === "tache" && e.id != null && <CheckDot done={done} title={e.title} onToggle={onToggle} />}
-      <button type="button" onClick={onOpen} className="press flex min-w-0 flex-1 items-center gap-3 py-3 text-left">
-        {!(e.kind === "tache" && e.id != null) && (
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">
-            <Icon size={15} />
-          </span>
-        )}
-        <span className="block min-w-0 flex-1">
-          <span className={clsx("block truncate text-[15px] font-medium", done && "text-muted line-through")}>{e.title}</span>
-          <span className="flex items-center gap-1 truncate text-xs text-muted">
-            {e.date && <span className={clsx(e.overdue && "font-medium text-warn")}>{dateFr(e.date)}</span>}
-            <span>
-              {e.date ? "· " : ""}
-              {DOMAIN_LABELS[e.domain] ?? e.domain}
-            </span>
-            {e.recurrence && <span>· {RECURRENCE_LABELS[e.recurrence] ?? e.recurrence}</span>}
-            {/* Le début des notes se voit, mais ne fait pas partie du nom du bouton : un lecteur d'écran les lit dans la fiche. */}
-            {e.notes && (
-              <span className="truncate" aria-hidden>
-                · {e.notes}
-              </span>
-            )}
-          </span>
-        </span>
-        {e.amount != null && <Amount value={e.amount} className="shrink-0 text-sm font-semibold" />}
-      </button>
-      {e.id != null && (
-        <button type="button" onClick={onRemove} aria-label={t("Supprimer")} className="press shrink-0 p-1 text-muted hover:text-neg">
-          <Trash2 size={15} />
-        </button>
-      )}
-    </div>
   );
 }
 
@@ -408,17 +337,7 @@ function AgendaSheet({ e, done, onClose, onToggle, onRemove, onSaved }: { e: Age
   if (editing && mine)
     return (
       <Sheet open onClose={onClose} back={() => setEditing(false)} title={t("Modifier")}>
-        <TaskForm
-          initial={{ kind: e.kind === "jalon" ? "jalon" : "tache", title: e.title, date: e.date ?? "", recurrence: e.recurrence ?? "", domain: e.domain, notes: e.notes ?? "", priv: !!e.private }}
-          submitLabel={t("Enregistrer")}
-          onCancel={() => setEditing(false)}
-          onSubmit={async (v) => {
-            await api(`/agenda/${e.id}`, { method: "PATCH", json: taskBody(v) });
-            await onSaved();
-            toast.success(t("Enregistré"));
-            setEditing(false);
-          }}
-        />
+        <EditTask e={e} onBack={() => setEditing(false)} onSaved={onSaved} />
       </Sheet>
     );
 
@@ -529,99 +448,7 @@ function AgendaSheet({ e, done, onClose, onToggle, onRemove, onSaved }: { e: Age
   );
 }
 
-/* ---------- Ajout et modification d'une ligne saisie ---------- */
-
-type TaskValues = { kind: "tache" | "jalon"; title: string; date: string; recurrence: string; domain: string; notes: string; priv: boolean };
-const NEW_TASK: TaskValues = { kind: "tache", title: "", date: "", recurrence: "", domain: "autre", notes: "", priv: false };
-
-/** Ce que le serveur attend d'une ligne saisie (une date à retenir ne se répète pas). */
-const taskBody = (v: TaskValues) => ({
-  kind: v.kind,
-  title: v.title.trim(),
-  dueDate: v.date || null,
-  recurrence: v.kind === "tache" ? v.recurrence || null : null,
-  domain: v.domain,
-  notes: v.notes.trim() || null,
-  private: v.priv,
-});
-
-/** Hauteur de la zone de notes : assez de lignes pour lire une note déjà longue sans la faire défiler (3 au moins, 12 au plus). */
-const noteRows = (notes: string) => Math.min(12, Math.max(3, notes.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 55)), 0) + 1));
-
-/** Champs d'une ligne saisie, les mêmes à l'ajout et à la modification. */
-function TaskForm({ initial, submitLabel, onSubmit, onCancel }: { initial: TaskValues; submitLabel: string; onSubmit: (v: TaskValues) => Promise<void>; onCancel?: () => void }) {
-  const [v, setV] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const set = <K extends keyof TaskValues>(k: K, value: TaskValues[K]) => setV((p) => ({ ...p, [k]: value }));
-  const select = "card block w-full px-4 py-3 text-[16px] outline-none";
-  return (
-    <form
-      className="space-y-2"
-      onSubmit={async (ev) => {
-        ev.preventDefault();
-        if (!v.title.trim() || busy) return;
-        setBusy(true);
-        try {
-          await onSubmit(v);
-        } catch (err) {
-          toast.error(err instanceof Error ? err.message : t("Enregistrement impossible"));
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <Segmented
-        value={v.kind}
-        options={[
-          { value: "tache", label: t("Tâche à faire") },
-          { value: "jalon", label: t("Date à retenir") },
-        ]}
-        onChange={(k) => set("kind", k)}
-      />
-      <Field label={t("Intitulé")} value={v.title} onChange={(x) => set("title", x)} text />
-      <div className="grid grid-cols-2 gap-2">
-        <label className="card block px-4 py-3">
-          <span className="block text-xs text-muted">{t("Date")}</span>
-          <input type="date" value={v.date} onChange={(ev) => set("date", ev.target.value)} className="w-full bg-transparent text-[16px] outline-none" />
-        </label>
-        <label className="block">
-          <select value={v.kind === "jalon" ? "" : v.recurrence} onChange={(ev) => set("recurrence", ev.target.value)} className={clsx(select, "h-full")} disabled={v.kind === "jalon"} aria-label={t("Récurrence")}>
-            <option value="">{t("Une fois")}</option>
-            <option value="mensuel">{t("Chaque mois")}</option>
-            <option value="trimestriel">{t("Chaque trimestre")}</option>
-            <option value="annuel">{t("Chaque année")}</option>
-          </select>
-        </label>
-      </div>
-      {v.kind === "tache" && v.recurrence && !v.date && <p className="px-1 text-xs text-muted">{t("Sans date, elle reviendra à compter du jour où tu la coches.")}</p>}
-      <select value={v.domain} onChange={(ev) => set("domain", ev.target.value)} className={select} aria-label={t("Domaine")}>
-        {Object.entries(DOMAIN_LABELS).map(([k, l]) => (
-          <option key={k} value={k}>
-            {l}
-          </option>
-        ))}
-      </select>
-      <label className="card block px-4 py-3">
-        <span className="block text-xs text-muted">{t("Notes")}</span>
-        <textarea value={v.notes} onChange={(ev) => set("notes", ev.target.value)} rows={noteRows(v.notes)} className="w-full resize-none bg-transparent text-[15px] outline-none" />
-      </label>
-      <label className="card flex items-center justify-between px-4 py-3 text-[15px]">
-        {t("Visible par moi seul")}
-        <input type="checkbox" checked={v.priv} onChange={(ev) => set("priv", ev.target.checked)} className="size-5 accent-[var(--color-accent)]" />
-      </label>
-      <SheetActions>
-        {onCancel && (
-          <button type="button" onClick={onCancel} className={sheetCancel}>
-            {t("Annuler")}
-          </button>
-        )}
-        <button type="submit" disabled={busy} className={sheetSubmit}>
-          {submitLabel}
-        </button>
-      </SheetActions>
-    </form>
-  );
-}
+/* ---------- Ajout d'une ligne saisie ---------- */
 
 function AddTask({ onClose, onAdded }: { onClose: () => void; onAdded: () => Promise<unknown> }) {
   return (
@@ -657,20 +484,20 @@ const SOURCE_COLOR: Record<AgendaEntry["source"], string> = {
  */
 function AgendaCalendar({
   entries,
+  undated,
   recent,
-  isDone,
-  onOpen,
-  onToggle,
+  actions,
   onMore,
 }: {
   entries: AgendaEntry[];
+  /** Les tâches sans date, dans l'ordre choisi à la main. */
+  undated: Task[];
   recent: AgendaEntry[];
-  isDone: (e: AgendaEntry) => boolean;
-  onOpen: (e: AgendaEntry) => void;
-  onToggle: (e: AgendaEntry) => void;
+  actions: TaskActions;
   /** « + n autres » d'une case : passe à la vue Liste. */
   onMore: () => void;
 }) {
+  const { isDone, open: onOpen, toggle: onToggle } = actions;
   const today = new Date().toLocaleDateString("sv-SE");
   const [month, setMonth] = useState(today.slice(0, 7));
   const [y, m] = month.split("-").map(Number);
@@ -686,7 +513,6 @@ function AgendaCalendar({
     setMonth(`${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`);
   };
   const overdue = entries.filter((e) => e.overdue);
-  const undated = entries.filter((e) => !e.date && !e.overdue);
   const side = overdue.length > 0 || undated.length > 0 || recent.length > 0;
   return (
     // La colonne de droite n'existe que si elle a quelque chose à dire : sans tâche, le calendrier prend toute la page.
@@ -777,41 +603,15 @@ function AgendaCalendar({
                 <AlertTriangle size={14} /> {t("En retard")}
               </div>
               {overdue.map((e) => (
-                <SideRow key={e.key} e={e} done={isDone(e)} onOpen={() => onOpen(e)} onToggle={() => onToggle(e)} />
+                <SideRow key={e.key} e={e} done={isDone(e)} onOpen={() => onOpen(e)} onToggle={() => onToggle(e)} onMenu={() => actions.menu(e)} />
               ))}
             </Card>
           )}
-          {undated.length > 0 && (
-            <Card className="p-4">
-              <div className="mb-2 text-[13px] font-semibold">{t("À faire, sans date ({n})", { n: undated.length })}</div>
-              <div className="max-h-[580px] overflow-y-auto">
-                {undated.map((e) => (
-                  <SideRow key={e.key} e={e} done={isDone(e)} onOpen={() => onOpen(e)} onToggle={() => onToggle(e)} />
-                ))}
-              </div>
-            </Card>
-          )}
+          {/* Dès que la colonne existe, « Sans date » y est, ne serait-ce que pour son champ d'ajout. */}
+          <UndatedSide tasks={undated} actions={actions} />
           <DoneList compact items={recent} onOpen={onOpen} onRestore={onToggle} />
         </div>
       )}
-    </div>
-  );
-}
-
-/** Ligne des colonnes du calendrier : pastille, intitulé, puis sa date (si elle en a une) et le début de ses notes. */
-function SideRow({ e, done, onOpen, onToggle }: { e: AgendaEntry; done: boolean; onOpen: () => void; onToggle: () => void }) {
-  return (
-    <div className="flex items-start">
-      {e.kind === "tache" && e.id != null ? <CheckDot size="md" done={done} title={e.title} onToggle={onToggle} /> : <span className="size-7 shrink-0" />}
-      <button type="button" onClick={onOpen} className="min-w-0 flex-1 rounded px-1 py-1 text-left text-[13px] hover:bg-bg">
-        <span className={clsx("block", done && "text-muted line-through")}>{e.title}</span>
-        {(e.date || e.notes) && (
-          <span className="block truncate text-[12px] text-muted">
-            {e.date && <span className={clsx(e.overdue && "font-medium text-warn")}>{dateFr(e.date)}</span>}
-            {e.notes && <span aria-hidden>{`${e.date ? " · " : ""}${e.notes}`}</span>}
-          </span>
-        )}
-      </button>
     </div>
   );
 }

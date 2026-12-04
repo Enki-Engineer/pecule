@@ -7,7 +7,7 @@ import { memberByName } from "../members.ts";
 import { ActionError, userAccountsSql } from "../actions.ts";
 import { createDepotToken } from "../auth.ts";
 import { DOC_MIMES, DOMAINS, KINDS, MAX_DOC_SIZE, TOPICS, classifyDocument, deleteDocument, documentTopics, extractText, documentDetail, saveDocument, searchDocuments, updateDocument, visibleDocument } from "../documents.ts";
-import { agenda, createTask, deleteTask, setTaskDone, updateTask } from "../agenda.ts";
+import { agenda, bulkTasks, checkTask, createTask, deleteTask, reorderTasks, setTaskDone, updateTask } from "../agenda.ts";
 import { ingestUpload } from "../inbox.ts";
 import { env } from "../env.ts";
 import { createCalendarToken } from "../ical.ts";
@@ -143,7 +143,25 @@ const task = z.object({
 });
 
 documentsApi.post("/agenda", async (req, res) => {
-  res.json({ id: await createTask(req.user!.id, task.parse(req.body)) });
+  const b = task.parse(req.body);
+  checkTask(b.kind, b.dueDate);
+  res.json({ id: await createTask(req.user!.id, b) });
+});
+
+/** L'ordre des tâches sans date, choisi à la main : celles que le membre voit, dans l'ordre qu'il leur donne. */
+documentsApi.put("/agenda/order", async (req, res) => {
+  const { ids } = z.object({ ids: z.array(z.number().int().positive()).min(1).max(500) }).parse(req.body);
+  await reorderTasks(req.user!.id, ids);
+  res.json({ ok: true });
+});
+
+/** Un geste sur plusieurs lignes saisies (sélection multiple) : cocher, remettre à faire, dater, supprimer. */
+documentsApi.post("/agenda/bulk", async (req, res) => {
+  const b = z
+    .object({ ids: z.array(z.number().int().positive()).min(1).max(200), action: z.enum(["fait", "a_faire", "dater", "supprimer"]), dueDate: day.nullable().optional() })
+    .refine((v) => v.action !== "dater" || v.dueDate !== undefined, { message: "dueDate attendu", path: ["dueDate"] })
+    .parse(req.body);
+  res.json({ ok: true, ...(await bulkTasks(req.user!.id, b.ids, b.action === "dater" ? { action: "dater", dueDate: b.dueDate ?? null } : { action: b.action })) });
 });
 
 documentsApi.patch("/agenda/:id", async (req, res) => {

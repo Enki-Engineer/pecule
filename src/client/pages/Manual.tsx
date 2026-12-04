@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { BackLink, Card, Empty, PageHeader } from "../components/ui.tsx";
+import { FitGrid } from "../components/WidthRule.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { askAssistant } from "../assistantBus.ts";
 import { cn } from "../cn.ts";
@@ -148,11 +149,16 @@ function Results({ hits, query }: { hits: ManualEntry[]; query: string }) {
   );
 }
 
-/** Les thèmes, en cartes : autant de colonnes que la place en laisse à chacune de quoi écrire son titre (requête de conteneur). */
+/**
+ * Les thèmes, en cartes : autant de colonnes que la place en laisse à chacune de quoi écrire son titre (254 points
+ * et l'écart : 520 pour deux, 820 pour trois). La place est celle du bloc, mesurée : à côté du sommaire, ce n'est pas
+ * celle de la page.
+ */
+const themeCols = (width: number) => (width >= 820 ? 3 : width >= 520 ? 2 : 1);
+
 function ThemeCards({ themes }: { themes: readonly ManualTheme[] }) {
   return (
-    <div className="@container">
-      <div className="grid gap-3 @[520px]:grid-cols-2 @[820px]:grid-cols-3">
+    <FitGrid cols={themeCols} className="gap-3">
       {themes.map((th) => {
         const Icon = iconOf(th);
         return (
@@ -168,8 +174,7 @@ function ThemeCards({ themes }: { themes: readonly ManualTheme[] }) {
           </Link>
         );
       })}
-      </div>
-    </div>
+    </FitGrid>
   );
 }
 

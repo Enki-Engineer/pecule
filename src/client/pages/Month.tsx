@@ -16,6 +16,7 @@ import { cumulative, monthTotals } from "../../lib/month.ts";
 import { isYearPeriod, periodHasMonth, shiftPeriod, trendEnd, trendMonths } from "../../lib/periods.ts";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { usePeriod } from "../shell.ts";
+import { useFit } from "../useFit.ts";
 import { BreakdownSwitch } from "../components/Breakdown.tsx";
 import { openDrill } from "../components/DrillDrawer.tsx";
 import { MobileTimeline } from "../components/MonthTimeline.tsx";
@@ -148,10 +149,10 @@ export function Month({ bare = false }: { bare?: boolean }) {
 
           {/* Page large (960 points : ce que laisse une fenêtre de 1280) : le cumul de la période à gauche, les postes
               à droite. Selon la place de la page, pas la fenêtre : le panneau de l'assistant ouvert, la colonne des
-              postes n'avait plus de quoi écrire un nom et son montant. */}
-          <div className="@container">
-          <div className="space-y-4 @[960px]:grid @[960px]:grid-cols-12 @[960px]:items-start @[960px]:gap-4 @[960px]:space-y-0">
-          <Card className="p-4 @[960px]:sticky @[960px]:top-[calc(var(--shell-top)+1rem)] @[960px]:col-span-7">
+              postes n'avait plus de quoi écrire un nom et son montant. Le palier que la coquille mesure (`page-xl:`),
+              pas une requête de conteneur : il ne dépend ni du zoom du navigateur ni de la densité. */}
+          <div className="space-y-4 page-xl:grid page-xl:grid-cols-12 page-xl:items-start page-xl:gap-4 page-xl:space-y-0">
+          <Card className="p-4 page-xl:sticky page-xl:top-[calc(var(--shell-top)+1rem)] page-xl:col-span-7">
             <div className="mb-2 flex items-center justify-between text-sm">
               <span className="font-semibold">{t("Dépenses cumulées")}</span>
               <span className="flex items-center gap-3 text-xs text-muted">
@@ -159,7 +160,7 @@ export function Month({ bare = false }: { bare?: boolean }) {
                 <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-muted/50" /> {year ? t("année précédente") : t("mois précédent")}</span>
               </span>
             </div>
-            <div className="h-44 @[960px]:h-80">
+            <div className="h-44 page-xl:h-80">
               <ResponsiveContainer>
                 <AreaChart data={chart} margin={{ left: -8, right: year ? 16 : 4, top: 6, bottom: 0 }}>
                   <defs>
@@ -183,7 +184,7 @@ export function Month({ bare = false }: { bare?: boolean }) {
           </Card>
 
           {bare && (
-          <Card className="divide-y divide-line @[960px]:col-span-5">
+          <Card className="divide-y divide-line page-xl:col-span-5">
             {postes.map((x) => (
               <div key={x.poste}>
                 <button type="button" onClick={() => setOpen(open === x.poste ? null : x.poste)} className="press w-full px-4 py-3.5 text-left">
@@ -223,7 +224,6 @@ export function Month({ bare = false }: { bare?: boolean }) {
           )}
           </div>
           </div>
-          </div>
         </div>
       )}
     </>
@@ -233,13 +233,16 @@ export function Month({ bare = false }: { bare?: boolean }) {
 function Tile({ label, value, prev, good, info }: { label: string; value: number; prev: number; good: "up" | "down"; info?: string }) {
   const diff = value - prev;
   const positive = good === "up" ? diff >= 0 : diff <= 0;
+  // Trois tuiles de front sur un téléphone : sur le plus étroit (320 points), un solde négatif à quatre chiffres
+  // n'y tient pas à sa taille — il réduit son corps plutôt que de sortir de sa carte.
+  const [figure, head] = useFit();
   return (
     <Card className="p-3.5">
-      <div className="flex items-center gap-1 text-xs text-muted">
+      <div ref={head} className="flex items-center gap-1 text-xs text-muted">
         <span className="min-w-0 truncate">{label}</span>
         {info && <InfoTip text={info} />}
       </div>
-      <div className="tnum mt-0.5 text-[17px] font-bold">{money(value, true)}</div>
+      <div ref={figure} className="tnum mt-0.5 whitespace-nowrap text-[17px] font-bold">{money(value, true)}</div>
       {prev !== 0 && (
         <div className={clsx("tnum text-[11px]", positive ? "text-pos" : "text-neg")}>
           {diff >= 0 ? "+" : ""}

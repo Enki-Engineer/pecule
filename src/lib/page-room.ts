@@ -46,6 +46,22 @@ export const pageSteps = (width: number): string =>
  */
 export const PAGE_BAR_MEDIA = "(min-width: 768px), (hover: hover) and (pointer: fine) and (not (any-pointer: coarse))";
 
+/**
+ * Colonnes d'une rangée de chiffres clés (`StatGrid`, components/blocks.tsx) dans `width` points : ses tuiles vont de
+ * front — quatre, ou cinq — tant que chacune garde 160 points, de quoi écrire son chiffre et son libellé
+ * (4 × 160 + 3 × 16 = 688 ; 5 × 160 + 4 × 12 = 848) ; cinq passent par trois (3 × 160 + 2 × 12 = 504) ; sinon elles
+ * vont par deux. La largeur est mesurée (`WidthRule`), pas demandée à une requête de conteneur : le plancher est un
+ * texte, qui ne change ni avec le zoom du navigateur ni avec la densité.
+ */
+export const statCols = (most: 4 | 5, width: number): 2 | 3 | 4 | 5 => (most === 4 ? (width >= 688 ? 4 : 2) : width >= 848 ? 5 : width >= 504 ? 3 : 2);
+
+/**
+ * Palier d'une tuile de chiffre (`Stat`, les chiffres clés du tableau de bord), d'après sa largeur utile — celle de
+ * son libellé : à 140 points son chiffre prend le corps du milieu (1), à 150 son libellé passe à 15 points (2), à
+ * 180 son chiffre prend son grand corps (3). Mesuré (`useFit`), comme la rangée : ces seuils comptent un texte.
+ */
+export const tileRoom = (width: number): 0 | 1 | 2 | 3 => (width >= 180 ? 3 : width >= 150 ? 2 : width >= 140 ? 1 : 0);
+
 /** Largeur de page à partir de laquelle un écran pose son menu (`menu` points de large) à côté de son contenu. */
 export const sideMenuRoom = (menu: number): number => menu + SIDE_GAP + CONTENT_MIN;
 

@@ -19,6 +19,8 @@ import { api, useAccounts, useBalanceSeries, useDemo, useMe, useMonth, useSummar
 import { Amount, Card, InfoTip, Sparkline, Spinner } from "../components/ui.tsx";
 import { cn } from "../cn.ts";
 import { useFit } from "../useFit.ts";
+import { usePageFit } from "../shell.ts";
+import { GRID_COLS } from "../components/WidthRule.tsx";
 import { currentMonth, dateFr, money, timeAgo, kAxis } from "../format.ts";
 import { cumulative, monthTotals } from "../../lib/month.ts";
 import { netBefore } from "../../lib/wealth.ts";
@@ -36,7 +38,7 @@ import { EnvelopesCard, GoalsCard } from "../components/Planning.tsx";
 import { WeeklySummaryCard } from "../components/WeeklySummary.tsx";
 import { useSeasonGreeting } from "../theme.ts";
 import { FunCard } from "../components/FunCard.tsx";
-import { DASH_CARDS, DASH_KPIS, DASH_TEMPLATES, cardOf, formOf, missingCards, missingKpis, moveItem, rowsOf, sameLayout, templateLayout, templateOf, type DashCardId, type DashForm, type DashKpiId, type DashLayout, type DashWidth } from "../../lib/dashboard.ts";
+import { DASH_CARDS, DASH_KPIS, DASH_TEMPLATES, cardOf, formOf, kpiAcross, kpiCols, missingCards, missingKpis, moveItem, rowsOf, sameLayout, templateLayout, templateOf, type DashCardId, type DashForm, type DashKpiId, type DashLayout, type DashWidth } from "../../lib/dashboard.ts";
 import { locale, t, td, tk, tn } from "../../lib/i18n.ts";
 
 /*
@@ -59,14 +61,6 @@ const CATEGORY_LABELS: Record<string, string> = { immobilier: t("Immobilier"), c
  * devient la moitié et deux tiers toute la largeur. Une rangée incomplète s'étire : la grille n'a jamais de trou.
  */
 const cellWidth = (w: DashWidth) => ({ "--w": w, "--wm": w <= 6 ? 6 : 12 }) as CSSProperties;
-/**
- * Colonnes de la rangée des chiffres clés, selon leur nombre (six : deux rangées de trois, une seule quand la page est
- * très large). Requêtes de conteneur : la rangée se règle sur la place de la page, que le menu et le panneau de
- * l'assistant réduisent — une tuile garde 160 points (3 × 160 + 2 × 16 = 512, 4 : 688, 5 : 864), sinon elles vont par deux.
- */
-const KPI_3 = "@[512px]:grid-cols-3";
-const KPI_4 = "@[688px]:grid-cols-4";
-const KPI_COLS = [KPI_4, KPI_4, KPI_4, KPI_3, KPI_4, "@[512px]:grid-cols-3 @[864px]:grid-cols-5", "@[512px]:grid-cols-3 @[1200px]:grid-cols-6", KPI_4, KPI_4];
 const labelOf = (id: DashCardId) => t(DASH_CARDS.find((c) => c.id === id)!.label);
 const kpiLabel = (id: DashKpiId) => t(DASH_KPIS.find((k) => k.id === id)!.label);
 type KpiProps = Parameters<typeof Kpi>[0];
@@ -92,6 +86,9 @@ export function Dashboard() {
   const [drawer, setDrawer] = useState<"ajout" | "modeles" | null>(null);
   const editing = draft !== null;
   const layout = draft ?? saved;
+  // La rangée des chiffres clés se règle sur la place de la page, que le menu et le panneau de l'assistant
+  // réduisent : mesurée par la coquille, la même à tout zoom du navigateur et dans les deux densités.
+  const kpiRoom = usePageFit(kpiAcross, 4);
   const kpiZone = useRef<HTMLDivElement>(null);
   const cardZone = useRef<HTMLDivElement>(null);
   const kpiSort = useDragSort({ ids: layout.kpis, signature: layout.kpis.join("|"), zone: kpiZone, onReorder: (ids) => setDraft((d) => d && { ...d, kpis: ids as DashKpiId[] }) });
@@ -500,7 +497,7 @@ export function Dashboard() {
 
       {/* Chiffres clés : ceux que le membre a gardés, dans son ordre. */}
       {shownKpis.length > 0 && (
-        <div ref={kpiZone} className={cn("grid grid-cols-2 gap-4", KPI_COLS[shownKpis.length])}>
+        <div ref={kpiZone} className={cn("grid gap-4", GRID_COLS[kpiCols(shownKpis.length, kpiRoom)])}>
           {shownKpis.map((id, i) => (
             <div key={id} ref={kpiSort.register(id)} className={cn("relative min-w-0", kpiSort.dragging === id && "opacity-40")}>
               <div className="h-full" inert={editing}>
@@ -597,15 +594,16 @@ export function Dashboard() {
 function Kpi({ label, value, delta, deltaLabel, invert, source, note, spark, gauge, to, info, tone }: { label: string; value: string; delta?: number | null; deltaLabel?: string; invert?: boolean; source?: string; /** Ce qui ne se dessine pas et doit rester écrit (la date d'un prélèvement). */ note?: string; spark?: number[]; gauge?: { /** Part remplie, de 0 à 1 (au-delà : dépassement). */ part: number; label: string }; to: string; info?: string; tone?: "pos" | "neg" }) {
   const good = delta == null ? null : invert ? delta <= 0 : delta >= 0;
   const about = [info, source].filter(Boolean).join(" — ");
-  // Un chiffre plus long que sa tuile réduit son corps : il n'en sort pas.
-  const [figure, head] = useFit();
+  // Un chiffre plus long que sa tuile réduit son corps : il n'en sort pas. Le corps de départ, et celui du libellé,
+  // suivent la largeur de la tuile, mesurée (`room`, palier de `tileRoom`).
+  const [figure, head, room] = useFit();
   return (
     <Link to={to} className="press card @container flex h-full flex-col p-4 transition-shadow page-2xl:p-5 hover:shadow-[0_1px_1px_rgb(20_20_19/0.04),0_16px_32px_-18px_rgb(20_20_19/0.28)]">
-      <div ref={head} className="flex items-center gap-1.5 text-[14px] text-muted @[150px]:text-[15px]">
+      <div ref={head} className={cn("flex items-center gap-1.5 text-muted", room >= 2 ? "text-[15px]" : "text-[14px]")}>
         <span className="min-w-0 truncate">{label}</span>
         {about && <InfoTip text={about} />}
       </div>
-      <div ref={figure} className={cn("figure mt-1.5 text-[21px] @[140px]:text-[25px] @[180px]:text-[30px]", !isDiscreet() && tone === "pos" && "text-pos", !isDiscreet() && tone === "neg" && "text-neg")}>{value}</div>
+      <div ref={figure} className={cn("figure mt-1.5", room >= 3 ? "text-[30px]" : room >= 1 ? "text-[25px]" : "text-[21px]", !isDiscreet() && tone === "pos" && "text-pos", !isDiscreet() && tone === "neg" && "text-neg")}>{value}</div>
       {delta != null && (
         <div className="mt-2">
           <span className={cn("chip tnum text-[12.5px]", good ? "chip-pos" : "chip-neg")}>

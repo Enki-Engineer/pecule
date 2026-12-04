@@ -1,5 +1,5 @@
 import { isDiscreet } from "../discret.ts";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { FileText, FolderOpen, Pencil } from "lucide-react";
 import { Card, InfoTip } from "./ui.tsx";
@@ -7,6 +7,8 @@ import { cn } from "../cn.ts";
 import { useMedia } from "../useMedia.ts";
 import { useFit } from "../useFit.ts";
 import { useTableFit } from "../useTableFit.ts";
+import { GRID_COLS, WidthRule } from "./WidthRule.tsx";
+import { statCols } from "../../lib/page-room.ts";
 import { dateFr } from "../format.ts";
 import { KIND_LABELS } from "../../lib/documents.ts";
 import { HoverPreview } from "./HoverPreview.tsx";
@@ -19,14 +21,16 @@ import { locale, t } from "../../lib/i18n.ts";
  * toujours pas (`useFit`) : il ne sort jamais de sa carte.
  */
 export function Stat({ label, value, hint, tone, info }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "pos" | "neg"; /** Définition du chiffre, dans une pastille « i ». */ info?: string }) {
-  const [figure, head] = useFit();
+  // Le corps du libellé et du chiffre suit la largeur de la tuile, mesurée (`room`, palier de `tileRoom`). La tuile
+  // reste un conteneur : sa largeur ne dépend pas de ce qu'elle porte, un chiffre long n'élargit pas la rangée.
+  const [figure, head, room] = useFit();
   return (
     <Card className="@container p-4 page-2xl:p-5">
-      <div ref={head} className="flex items-center gap-1.5 text-[14px] text-muted @[150px]:text-[15px]">
+      <div ref={head} className={cn("flex items-center gap-1.5 text-muted", room >= 2 ? "text-[15px]" : "text-[14px]")}>
         <span className="min-w-0 truncate">{label}</span>
         {info && <InfoTip text={info} />}
       </div>
-      <div ref={figure} className={cn("figure mt-1.5 text-[21px] @[140px]:text-[24px] @[180px]:text-[28px]", !isDiscreet() && tone === "pos" && "text-pos", !isDiscreet() && tone === "neg" && "text-neg")}>{value}</div>
+      <div ref={figure} className={cn("figure mt-1.5", room >= 3 ? "text-[28px]" : room >= 1 ? "text-[24px]" : "text-[21px]", !isDiscreet() && tone === "pos" && "text-pos", !isDiscreet() && tone === "neg" && "text-neg")}>{value}</div>
       {hint && <div className="mt-1.5 text-[12.5px] text-muted [overflow-wrap:anywhere]">{hint}</div>}
     </Card>
   );
@@ -35,13 +39,20 @@ export function Stat({ label, value, hint, tone, info }: { label: string; value:
 /**
  * Rangée de chiffres clés. Elle se règle sur la place qu'elle a, pas sur la largeur de la fenêtre (le menu et le
  * panneau de l'assistant la réduisent) : ses tuiles vont de front — quatre, ou cinq avec `cols={5}` — tant que chacune
- * garde 160 points, de quoi écrire son chiffre (4 × 160 + 3 × 16 = 688) ; sinon par deux. Cinq tuiles passent par
- * trois puis deux, qui se partagent la largeur (`.stat-row-5`, src/styles/index.css).
+ * garde 160 points, de quoi écrire son chiffre ; sinon par deux. Cinq tuiles passent par trois puis deux, qui se
+ * partagent la largeur (`.stat-row-5`, src/styles/index.css). Sa largeur est mesurée (`WidthRule`, règle pure
+ * `statCols`), pas demandée à une requête de conteneur : le plancher est un texte — le même à tout zoom du
+ * navigateur et dans les deux densités.
  */
 export function StatGrid({ children, cols = 4, className = "mb-5" }: { children: ReactNode; cols?: 4 | 5; className?: string }) {
+  const [width, setWidth] = useState<number | null>(null);
+  const across = width == null ? 2 : statCols(cols, width);
   return (
-    <div className={cn("@container", className)}>
-      <div className={cols === 5 ? "stat-row-5" : "grid grid-cols-2 gap-3 md:gap-4 @[688px]:grid-cols-4"}>{children}</div>
+    <div className={className}>
+      <WidthRule onWidth={setWidth} />
+      <div className={cols === 5 ? "stat-row-5" : cn("grid gap-3 md:gap-4", GRID_COLS[across])} data-cols={cols === 5 ? across : undefined}>
+        {children}
+      </div>
     </div>
   );
 }

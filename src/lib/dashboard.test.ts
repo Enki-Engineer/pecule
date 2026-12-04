@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DASH_CARDS, DASH_KPIS, DASH_TEMPLATES, cleanLayout, defaultLayout, formOf, fromLegacy, hasForms, missingCards, missingKpis, moveItem, rowsOf, sameLayout, templateLayout, templateOf, widthsOf } from "./dashboard.ts";
+import { DASH_CARDS, DASH_KPIS, DASH_TEMPLATES, cleanLayout, defaultLayout, formOf, fromLegacy, hasForms, kpiAcross, kpiCols, missingCards, missingKpis, moveItem, rowsOf, sameLayout, templateLayout, templateOf, widthsOf } from "./dashboard.ts";
 
 describe("modèles du tableau de bord", () => {
   it("chaque modèle ne pose que des cartes et des chiffres connus, une fois, à une largeur permise", () => {
@@ -142,5 +142,33 @@ describe("outils", () => {
   it("sameLayout compare l'ordre et les largeurs", () => {
     expect(sameLayout(templateLayout("budget"), templateLayout("budget"))).toBe(true);
     expect(sameLayout(templateLayout("budget"), templateLayout("quotidien"))).toBe(false);
+  });
+});
+
+describe("rangée des chiffres clés", () => {
+  /** Colonnes de `count` chiffres clés dans une page de `width` points. */
+  const cols = (count: number, width: number) => kpiCols(count, kpiAcross(width));
+
+  it("chaque tuile garde 160 points : trois de front à 512, quatre à 688, cinq à 864, six à 1200", () => {
+    expect([466, 511, 512, 687, 688, 863, 864, 1199, 1200, 1544].map(kpiAcross)).toEqual([2, 2, 3, 3, 4, 4, 5, 5, 6, 6]);
+  });
+
+  it("quatre chiffres clés vont par quatre, sinon par deux — jamais par trois, qui laisserait un trou", () => {
+    expect([466, 578, 687, 688, 978, 1544].map((w) => cols(4, w))).toEqual([2, 2, 2, 4, 4, 4]);
+    expect([1, 2, 7, 8].map((n) => cols(n, 978))).toEqual([4, 4, 4, 4]);
+  });
+
+  it("trois vont par trois dès qu'ils tiennent", () => {
+    expect([466, 512, 978].map((w) => cols(3, w))).toEqual([2, 3, 3]);
+  });
+
+  it("cinq et six vont par trois sur deux rangées, puis sur une seule quand elle tient", () => {
+    expect([466, 512, 863, 864, 1544].map((w) => cols(5, w))).toEqual([2, 3, 3, 5, 5]);
+    expect([466, 512, 978, 1199, 1200].map((w) => cols(6, w))).toEqual([2, 3, 3, 3, 6]);
+  });
+
+  it("les modèles proposés ont des rangées pleines à la largeur d'une fenêtre de 1280 points", () => {
+    // Page de 978 points : quatre chiffres clés sur une rangée, six sur deux rangées de trois.
+    for (const tpl of DASH_TEMPLATES) expect(tpl.kpis.length % cols(tpl.kpis.length, 978)).toBe(0);
   });
 });

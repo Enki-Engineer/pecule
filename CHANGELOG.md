@@ -3,6 +3,39 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.101.1
+
+Les écrans se rangent d'après la place qu'ils ont vraiment, quel que soit le zoom du navigateur ; une fenêtre
+d'ordinateur étroite a des barres de défilement fines. Aucune migration, aucun réglage nouveau.
+
+- **La même mise en page à tout zoom.** Dans Safari, une page zoomée déplaçait la largeur à laquelle certains écrans
+  changent de rangée. À 75 %, dans une fenêtre de 1 317 points, la vue du mois restait sur une colonne et les cinq
+  chiffres clés d'un bien se rangeaient par trois au lieu de tenir de front ; dans une fenêtre un peu moins large, les
+  chiffres clés du tableau de bord et de « Patrimoine » restaient par deux là où quatre tiennent, et les cartes du
+  tableau de bord s'empilaient ; panneau de l'assistant ouvert, le manuel et « Immobilier » restaient sur une colonne.
+  Zoom avant, ces mêmes écrans changeaient plus tôt, au risque de se serrer. Les rangées de chiffres clés, celle du
+  tableau de bord, les cartes de « Immobilier », les thèmes du manuel et les noms du dock (style « Néon ») mesurent
+  maintenant la place qu'ils ont ; la vue du mois et les listes d'« Analyse » suivent la largeur de la page, déjà
+  mesurée. Sans zoom, rien ne change, dans la densité aérée comme dans la compacte.
+- **Fenêtre d'ordinateur étroite : des barres fines.** Sous 768 points de large, l'écran prend la forme de celui du
+  téléphone, et ce qui y défile de côté — les raccourcis de « Patrimoine », une rangée de filtres — montrait la
+  barre épaisse du système quand le Mac garde ses barres visibles. Elle prend l'épaisseur et la teinte des barres de
+  l'appli. Chez qui les barres s'effacent d'elles-mêmes, rien n'est posé ; sur un téléphone, rien ne change.
+- **Présentation de bienvenue.** Dans une fenêtre d'ordinateur, poser une question à l'assistant ne retire plus la
+  barre de défilement de la page : l'écran ne se décale plus de dix points, et dans Safari, entre 768 et 777 points de
+  large, il ne passe plus à sa mise en page d'ordinateur le temps de la question.
+- **Vue du mois sur un petit téléphone.** Sur un écran de 320 points de large, un solde négatif à quatre chiffres
+  sortait de sa tuile (« −1 141 € », de huit points) : le chiffre réduit maintenant son corps pour y tenir, comme
+  ceux des autres tuiles. Sur un téléphone plus large, rien ne change.
+
+Pour qui modifie le code : ce dont le plancher est un texte se mesure — `WidthRule` et `FitGrid`
+(`components/WidthRule.tsx`), `usePageFit` (`src/client/shell.ts`), règles pures `statCols`, `tileRoom`
+(`src/lib/page-room.ts`), `kpiAcross` et `kpiCols` (`src/lib/dashboard.ts`) ; `useFit` rend aussi la place de la
+tuile. Plus aucune requête de conteneur n'écrit son seuil en points (un essai le refuse), et celles qui restent sont
+en rem : dans Safari, une page zoomée déplace un seuil en points, et un seuil en rem joue 12,5 % plus tôt en densité
+compacte — aucune unité ne fait les deux. Sous 768 points, la barre de ce qui défile dans l'écran se règle par
+`scrollbar-width` et `scrollbar-color`, jamais par `::-webkit-scrollbar`, qui la poserait chez qui les efface.
+
 ## 1.101.0
 
 Les tâches sans date de l'Échéancier s'outillent : elles se notent d'un champ, se rangent par domaine dans l'ordre

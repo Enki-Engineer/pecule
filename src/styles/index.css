@@ -157,21 +157,17 @@
   color: #10140f;
 }
 /* Dock (components/Dock.tsx) : le menu en bas de la fenêtre, pour un style qui le veut ainsi. Le nom d'une entrée
-   s'affiche quand la zone de contenu est assez large ; sinon son pictogramme seul, le nom au survol. */
-.dock-wrap {
-  container-type: inline-size;
-}
+   s'affiche quand la zone du dock est assez large — `data-named`, que le dock écrit d'après sa largeur mesurée
+   (1160 points) ; sinon son pictogramme seul, le nom au survol. */
 .dock-label {
   display: none;
   white-space: nowrap;
 }
-@container (min-width: 1160px) {
-  .dock-it {
-    min-width: 4.5rem;
-  }
-  .dock-label {
-    display: block;
-  }
+.dock-wrap[data-named] .dock-it {
+  min-width: 4.5rem;
+}
+.dock-wrap[data-named] .dock-label {
+  display: block;
 }
 /* Ce qui est collé en haut de la fenêtre, sur ordinateur : la barre du haut (52 px) — et, sous un en-tête de
    rubriques, ses deux lignes. Ce qu'un écran colle sous la barre se place par rapport à cette hauteur
@@ -611,7 +607,7 @@ input:is([type="date"], [type="month"], [type="time"]) {
    (`pointer: fine`) et à l'absence d'écran tactile, qui ne doivent rien à la barre — sans écran tactile, par
    prudence : un téléphone dont le stylet se dirait « souris » garde ainsi la règle d'avant (pas vérifié ici) ; un
    écran tactile, étroit ou large, ne change donc pas. Seule la barre de la page est concernée : sous 768 points,
-   ce qui défile dans l'écran garde les barres du système. Elle est dessinée ici pour `html` et pour `body` —
+   ce qui défile dans l'écran est réglé à la suite. Elle est dessinée ici pour `html` et pour `body` —
    WebKit la prend à `body` d'abord, à `html` ensuite, et ne la refait pas toujours quand celui qui la dessine
    change : dessinée pour `html` seul, la règle de largeur du dessus changeait encore ce que `body` en disait au
    passage des 768 points, et l'écran basculait de nouveau, un chargement sur deux environ. */
@@ -630,6 +626,22 @@ input:is([type="date"], [type="month"], [type="time"]) {
     background: var(--color-line);
     border-radius: 999px;
     border: 2px solid var(--color-bg);
+  }
+}
+/* Fenêtre d'ordinateur étroite (sous 768 points, une souris, pas d'écran tactile) : l'écran y est celui du
+   téléphone, avec ses rangées qui défilent de côté. Quand le système garde ses barres visibles, elles y étaient
+   celles du système — claires et épaisses sous chaque rangée ; elles y prennent l'épaisseur et la teinte de celles
+   de l'appli. Par les propriétés standard, et c'est voulu : elles laissent s'effacer les barres d'un système qui les
+   efface, quand `::-webkit-scrollbar` les poserait pour de bon sous chaque rangée (relevé le 04/12/2026, Chrome et
+   WebKit : dix points pris sous une rangée dont la barre s'effaçait, aucun par ces propriétés). Dans la couche de
+   base : une rangée qui masque sa barre (`[scrollbar-width:none]`) la garde masquée. Ni `html` ni `body` : la barre
+   de la page est dessinée au-dessus, et ces propriétés feraient ignorer ce dessin. */
+@layer base {
+  @media (max-width: 767.98px) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    body * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-line) transparent;
+    }
   }
 }
 
@@ -1666,34 +1678,28 @@ body.dash-dragging * {
 }
 
 /*
- * Rangée de cinq chiffres clés (`StatGrid cols={5}`, components/blocks.tsx), selon la place qu'elle a (son parent en
- * est le conteneur) : cinq de front tant que chaque tuile garde 160 points (5 × 160 + 4 × 12 = 848), sinon trois
- * (3 × 160 + 2 × 12 = 504), sinon deux. Une dernière rangée de deux se partage la largeur : la grille n'a pas de trou.
+ * Rangée de cinq chiffres clés (`StatGrid cols={5}`, components/blocks.tsx), selon la place qu'elle a : cinq de
+ * front tant que chaque tuile garde 160 points, sinon trois, sinon deux — `data-cols`, que la rangée écrit d'après sa
+ * largeur mesurée (`statCols`, src/lib/page-room.ts), pas une requête de conteneur. Une dernière rangée de deux se
+ * partage la largeur : la grille n'a pas de trou.
  */
 .stat-row-5 {
   display: grid;
   gap: 0.75rem;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-@container (min-width: 504px) {
-  .stat-row-5 {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .stat-row-5 > * {
-    grid-column: span 2;
-  }
-  .stat-row-5 > :nth-child(3n + 1):nth-last-child(2),
-  .stat-row-5 > :nth-child(3n + 2):last-child {
-    grid-column: span 3;
-  }
+.stat-row-5[data-cols="3"] {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
-@container (min-width: 848px) {
-  .stat-row-5 {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  .stat-row-5 > :nth-child(n):nth-last-child(n) {
-    grid-column: auto;
-  }
+.stat-row-5[data-cols="3"] > * {
+  grid-column: span 2;
+}
+.stat-row-5[data-cols="3"] > :nth-child(3n + 1):nth-last-child(2),
+.stat-row-5[data-cols="3"] > :nth-child(3n + 2):last-child {
+  grid-column: span 3;
+}
+.stat-row-5[data-cols="5"] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 /*
@@ -1713,14 +1719,15 @@ body.dash-dragging * {
 }
 /* Selon la place de la page (le tableau de bord en est le conteneur), pas la largeur de la fenêtre : le menu, replié
    ou non, et le panneau de l'assistant la réduisent. 450 et 700 points de page : ce que laissent, menu ouvert, des
-   fenêtres de 768 et de 1024 points, quelle que soit l'épaisseur de la barre de défilement. */
-@container (min-width: 450px) {
+   fenêtres de 768 et de 1024 points, quelle que soit l'épaisseur de la barre de défilement. Le premier seuil est
+   une requête de conteneur, écrite en rem (28,125 rem : en points, Safari la déplace quand la page est zoomée) ;
+   le second est le palier « lg » que la coquille mesure et écrit sur la page (`data-page`, `PAGE_STEPS`) — les
+   douze colonnes n'arrivent ni plus tôt ni plus tard selon le zoom du navigateur ou la densité. */
+@container (min-width: 28.125rem) {
   .dash-cell {
     flex-basis: calc((100% + 1rem) * var(--wm) / 12 - 1rem - 0.5px);
   }
 }
-@container (min-width: 700px) {
-  .dash-cell {
-    flex-basis: calc((100% + 1rem) * var(--w) / 12 - 1rem - 0.5px);
-  }
+:where([data-page~="lg"]) .dash-cell {
+  flex-basis: calc((100% + 1rem) * var(--w) / 12 - 1rem - 0.5px);
 }

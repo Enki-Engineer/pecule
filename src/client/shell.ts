@@ -114,9 +114,18 @@ export const setPageWidth = (width: number) => {
  * lorsque la réponse change, pas à chaque point de largeur.
  */
 export function usePageRoom(min: number, before: boolean): boolean {
+  return usePageFit((width) => width >= min, before);
+}
+
+/**
+ * Ce qu'un écran choisit d'après la largeur de la page (`pick` : un nombre de colonnes, un palier) — mesurée par la
+ * coquille, donc la même à tout zoom du navigateur et dans les deux densités. `before` : le choix tant que la
+ * coquille n'a pas mesuré. L'écran n'est rendu à nouveau que lorsque ce choix change.
+ */
+export function usePageFit<V extends string | number | boolean>(pick: (width: number) => V, before: V): V {
   return useSyncExternalStore(pageWidth.subscribe, () => {
     const width = pageWidth.get();
-    return width == null ? before : width >= min;
+    return width == null ? before : pick(width);
   });
 }
 

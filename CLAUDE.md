@@ -222,14 +222,27 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   seuils de fenêtre : un test refuse les autres. Ce n'est pas une requête de conteneur, et c'est voulu : quand la
   page est zoomée, Safari déplace les seuils qu'une telle requête écrit en points (relevé le 03/12/2026 dans
   Safari 27.2 à 75 % : 700 points ne jouaient qu'à 933, 960 qu'à 1280) et laisse justes ceux écrits en rem. Un
+  seuil de requête de conteneur s'écrit donc en rem, dans une classe (`@[17rem]:`) comme dans la feuille de style
+  (`@container (min-width: 28.125rem)`), jamais en points : un test le refuse. Mais en densité compacte, où la
+  racine passe à 14 points, il joue un huitième plus tôt, comme les marges — alors qu'un texte, dimensionné en
+  points, ne change pas : une requête de conteneur ne range que ce qui se resserre avec la densité. **Ce dont le
+  plancher est un texte se mesure** (des tuiles de front, des cartes qui écrivent trois montants, le corps d'un
+  chiffre, les noms du dock) : d'après la largeur de la page pour ce qui tient à elle (`page-xl:` pour la vue du
+  mois, `[data-page~="lg"]` pour les douze colonnes du tableau de bord, `usePageFit` pour la rangée de ses
+  chiffres clés), d'après celle du bloc sinon (`WidthRule` et `FitGrid`, `components/WidthRule.tsx` — une règle
+  sans hauteur posée avant ce qu'elle range ; `StatGrid` et, par `useFit`, le corps de ses tuiles), avec sa règle
+  pure à côté (`statCols`, `tileRoom`, `kpiCols`). Le rangement est alors le même à tout zoom et dans les deux
+  densités. Aucune unité ne fait les deux (relevé le 04/12/2026, Safari 27.2 à 75 % : dans un conteneur dont la
+  largeur vient de la mise en page — tous ceux de l'appli —, seul le rem écrit nu joue juste, les points, `rlh`
+  et `calc()` sont déplacés ; dans un conteneur de largeur écrite, c'est l'inverse). Un
   écran qui pose un menu à côté de son contenu (réglages, manuel) ne le fait que si la page a la place des deux
   (`sideMenuRoom(largeur du menu)` : le contenu garde la largeur d'un téléphone) ; sinon il reprend le parcours du
   téléphone — la liste, puis l'écran choisi —, avec `BackLink` (`components/ui.tsx`) au-dessus du titre, puisqu'un
   ordinateur n'a pas la barre de retour. Une rangée de chiffres clés passe par `StatGrid`
   (`components/blocks.tsx` ; `cols={5}` pour cinq), jamais par une grille `md:grid-cols-4` écrite sur place : elle
-  se règle sur sa place, et sa dernière rangée n'a pas de trou. Un chiffre mis en avant dans une tuile réduit son
-  corps s'il n'y tient pas (`useFit`, `src/client/useFit.ts` — `Stat` et les chiffres clés du tableau de bord le
-  font) : il ne sort jamais de sa carte. Une ligne « libellé, valeur » laisse à la valeur de quoi passer à la ligne
+  se règle sur sa place, qu'elle mesure, et sa dernière rangée n'a pas de trou. Un chiffre mis en avant dans une tuile réduit son
+  corps s'il n'y tient pas (`useFit`, `src/client/useFit.ts` — `Stat`, les chiffres clés du tableau de bord et les
+  tuiles de la vue du mois sur téléphone le font) : il ne sort jamais de sa carte. Une ligne « libellé, valeur » laisse à la valeur de quoi passer à la ligne
   (`min-w-0`, jamais `shrink-0` sur un texte libre) : un nom, une remarque sont plus longs dans une autre langue ou
   chez un autre foyer que dans la démo.
 - **La barre de défilement de la page garde sa place** (`html { overflow-y: scroll }`, `src/styles/index.css`) :
@@ -241,7 +254,11 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   elle ôtait à la fenêtre les dix points qui la faisaient poser : dans une fenêtre de 768 à 777 points, l'écran
   passait sans fin de la mise en page du téléphone à celle de l'ordinateur, ou se figeait entre les deux. Elle y
   est dessinée pour `html` et pour `body` (WebKit la prend à `body` d'abord, et ne la refait pas toujours quand
-  cela change), et une fiche n'y bloque pas le défilement de la page (`Sheet`). Un seuil qui doit valoir pour une
+  cela change), et ni une fiche (`Sheet`) ni l'assistant ouvert sur la présentation de bienvenue n'y bloquent le
+  défilement de la page. Ce que l'écran fait défiler en lui-même (une liste, une rangée de raccourcis) a
+  sa barre fine dessinée à partir de 768 points ; en dessous, dans la fenêtre étroite d'un ordinateur, elle prend
+  cette épaisseur et cette teinte par `scrollbar-width` et `scrollbar-color`, jamais par `::-webkit-scrollbar` :
+  celui-ci pose une barre pour de bon sous chaque rangée chez qui le système les efface. Un seuil qui doit valoir pour une
   largeur de fenêtre précise en tient compte : le panneau de l'assistant s'ouvre à `PANEL_MEDIA`
   (`src/client/assistantBus.ts`, 1270 points de requête pour une fenêtre de 1280, celle de l'appli pour Mac),
   écrit en rem comme les seuils de Tailwind — une variante `min-[…px]` est rangée avant `md:` dans la

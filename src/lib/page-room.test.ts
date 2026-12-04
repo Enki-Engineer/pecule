@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CONTENT_MIN, PAGE_BAR_MEDIA, PAGE_STEPS, WIDE_PAGE, fitSize, pageSteps, sideMenuRoom } from "./page-room.ts";
+import { CONTENT_MIN, PAGE_BAR_MEDIA, PAGE_STEPS, WIDE_PAGE, fitSize, pageSteps, sideMenuRoom, statCols, tileRoom } from "./page-room.ts";
 
 /** Largeur de la page pour une fenêtre : menu de l'appli (228, ou 60 replié), marges (2 × 32), barre de défilement (10), panneau de l'assistant (400). */
 const page = (window: number, { rail = false, panel = false } = {}) => window - (rail ? 60 : 228) - 64 - 10 - (panel ? 400 : 0);
@@ -59,6 +59,52 @@ describe("corps d'un chiffre dans sa tuile", () => {
 
   it("ne réduit rien dans une tuile sans largeur (écran masqué)", () => {
     expect(fitSize(28, 203, 0)).toBe(28);
+  });
+});
+
+describe("rangée de chiffres clés selon sa largeur mesurée", () => {
+  it("quatre tuiles vont de front tant que chacune garde 160 points, sinon par deux", () => {
+    // 4 × 160 + 3 × 16 = 688.
+    expect([320, 687.9, 688, 978].map((w) => statCols(4, w))).toEqual([2, 2, 4, 4]);
+    // Fenêtre de 1024 points : la page garde 722 points ; panneau de l'assistant ouvert dans 1280 : 578.
+    expect(statCols(4, page(1024))).toBe(4);
+    expect(statCols(4, page(1280, { panel: true }))).toBe(2);
+  });
+
+  it("cinq tuiles passent par trois, puis deux", () => {
+    // 3 × 160 + 2 × 12 = 504 ; 5 × 160 + 4 × 12 = 848.
+    expect([361, 503, 504, 847, 848, 1200].map((w) => statCols(5, w))).toEqual([2, 2, 3, 3, 5, 5]);
+  });
+
+  it("une tuile choisit le corps de son libellé et de son chiffre d'après sa largeur utile", () => {
+    expect([128, 139.9, 140, 149, 150, 179.9, 180, 260].map(tileRoom)).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
+    // La tuile la plus étroite d'une rangée de front (160 points, moins ses marges de 16) garde son petit corps.
+    expect(tileRoom(160 - 2 * 16)).toBe(0);
+  });
+
+  it("ces choix sont mesurés, pas demandés à une requête de conteneur", () => {
+    // Le plancher est un texte, dimensionné en points : il ne change ni avec le zoom du navigateur ni avec la
+    // densité. Un seuil de conteneur écrit en points est déplacé par Safari quand la page est zoomée ; écrit en rem,
+    // il joue un huitième plus tôt en densité compacte (quatre tuiles de 144 points dans une page de 620, libellés
+    // coupés — relevé le 04/12/2026).
+    const blocks = readFileSync("src/client/components/blocks.tsx", "utf8");
+    expect(blocks).toMatch(/<WidthRule onWidth=\{setWidth\} \/>/);
+    expect(blocks).toContain("statCols(cols, width)");
+    expect(blocks).not.toMatch(/@\[[^\]]+\]:grid-cols/);
+    const fit = readFileSync("src/client/useFit.ts", "utf8");
+    expect(fit).toContain("setRoom(tileRoom(width))");
+    const dash = readFileSync("src/client/pages/Dashboard.tsx", "utf8");
+    expect(dash).toContain("usePageFit(kpiAcross");
+    expect(dash).not.toMatch(/@\[[^\]]+\]:(?:grid-cols|text-)/);
+    // La règle de mesure ne suit pas ce qu'elle range : un trait sans hauteur.
+    expect(readFileSync("src/client/components/WidthRule.tsx", "utf8")).toMatch(/<div ref=\{ref\} aria-hidden className="h-0" \/>/);
+    // Le dock de même : ses noms ne se resserrent pas avec la densité.
+    const css = readFileSync("src/styles/index.css", "utf8");
+    expect(css).toContain(".dock-wrap[data-named] .dock-label");
+    expect(readFileSync("src/client/components/Dock.tsx", "utf8")).toContain("<WidthRule onWidth={(width) => setNamed(width >= NAMED)} />");
+    // Cinq tuiles : la feuille de style lit le choix écrit sur la rangée.
+    expect(css).toContain('.stat-row-5[data-cols="3"]');
+    expect(css).toContain('.stat-row-5[data-cols="5"]');
   });
 });
 
@@ -135,9 +181,20 @@ describe("colonnes d'un écran selon la place de la page", () => {
     // Pour `html` et pour `body` : WebKit la prend à `body` d'abord, et ne la refait pas toujours quand cela change.
     expect(block).toMatch(/html::-webkit-scrollbar,\s*body::-webkit-scrollbar \{\s*width: 10px;/);
     expect(block).toMatch(/html::-webkit-scrollbar-thumb,\s*body::-webkit-scrollbar-thumb \{/);
+    // Sous 768 points, sur un ordinateur, ce que l'écran fait défiler en lui-même prend une barre fine à la teinte
+    // de l'appli par les propriétés standard, qui laissent s'effacer les barres d'un système qui les efface —
+    // `::-webkit-scrollbar` les poserait pour de bon. Ni `html` ni `body` : la barre de la page reste celle du bloc
+    // du dessus. Dans la couche de base : une rangée qui masque sa barre la garde masquée.
+    const narrow = css.match(/@layer base \{\s*@media \(max-width: 767\.98px\) and \(hover: hover\) and \(pointer: fine\) and \(not \(any-pointer: coarse\)\) \{\s*body \* \{\s*scrollbar-width: thin;\s*scrollbar-color: var\(--color-line\) transparent;\s*\}/);
+    expect(narrow).not.toBeNull();
+    // La règle des barres dessinées, elle, n'existe qu'une fois, à partir de 768 points.
+    expect(css.match(/\n\s*::-webkit-scrollbar \{/g)).toHaveLength(1);
+    expect(css.slice(0, css.search(/\n\s*::-webkit-scrollbar \{/)).match(/@media ([^{]+) \{(?:[^{}]|\{[^{}]*\})*$/)?.[1]).toBe("(min-width: 768px)");
     // Une fiche n'y bloque pas le défilement : la barre de la page ne s'en va pas.
     const sheet = readFileSync("src/client/components/ui.tsx", "utf8");
     expect(sheet).toContain('if (!window.matchMedia(PAGE_BAR_MEDIA).matches) document.body.style.overflow = "hidden";');
+    // Ni l'assistant ouvert sur la présentation de bienvenue.
+    expect(readFileSync("src/client/pages/Onboarding.tsx", "utf8")).toContain("if (asking === null || window.matchMedia(PAGE_BAR_MEDIA).matches) return;");
   });
 
   it("aucun écran ne range ses colonnes d'après la fenêtre", () => {
@@ -148,5 +205,30 @@ describe("colonnes d'un écran selon la place de la page", () => {
     const files = (readdirSync("src/client", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `src/client/${f}`).filter((f) => !WINDOW.includes(f));
     const found = files.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/(?<![\w@:\-[/])(?:max-)?(?:lg|xl|2xl):[a-z[!-][^\s"'`]*/g)].map((m) => `${f} : ${m[0]}`));
     expect(found).toEqual([]);
+  });
+
+  it("aucun seuil de requête de conteneur n'est écrit en points", () => {
+    // Quand la page est zoomée, Safari déplace le seuil qu'une requête de conteneur écrit en points (à 75 % : 700
+    // points ne jouent qu'à 933, 960 qu'à 1280) et laisse juste celui qui est écrit en rem. Dans une classe :
+    // `@[17rem]:` ; dans la feuille de style : `@container (min-width: 28.125rem)`.
+    const screens = (readdirSync("src/client", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `src/client/${f}`);
+    const inClasses = screens.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/@(?:min-|max-)?\[[^\]\s]*\dpx[^\]\s]*\]:[^\s"'`]*/g)].map((m) => `${f} : ${m[0]}`));
+    const sheets = readdirSync("src/styles").filter((f) => f.endsWith(".css")).map((f) => `src/styles/${f}`);
+    const rules = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const inRules = sheets.flatMap((f) => [...rules(f).matchAll(/@container[^{;]*\dpx[^{;]*/g)].map((m) => `${f} : ${m[0].trim()}`));
+    expect([...inClasses, ...inRules]).toEqual([]);
+    // Il y en a bien à garder : la règle ne passe pas faute d'avoir cherché.
+    expect(screens.some((f) => /@\[[\d.]+rem\]:/.test(readFileSync(f, "utf8")))).toBe(true);
+    expect(sheets.some((f) => /@container \(min-width: [\d.]+rem\)/.test(rules(f)))).toBe(true);
+  });
+
+  it("ce qui tient à la page lit le palier mesuré, pas une requête de conteneur", () => {
+    // Les douze colonnes du tableau de bord (700 points de page) et les deux colonnes de la vue du mois (960) : le
+    // palier que la coquille écrit, le même à tout zoom et dans les deux densités — un seuil en rem, lui, joue un
+    // huitième plus tôt en densité compacte.
+    const css = readFileSync("src/styles/index.css", "utf8");
+    expect(css).toMatch(/:where\(\[data-page~="lg"\]\) \.dash-cell \{\s*flex-basis: calc\(\(100% \+ 1rem\) \* var\(--w\) \/ 12/);
+    expect(readFileSync("src/client/pages/Month.tsx", "utf8")).toContain("page-xl:grid-cols-12");
+    expect(readFileSync("src/client/pages/Analysis.tsx", "utf8")).toContain("page-lg:grid-cols-2");
   });
 });

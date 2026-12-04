@@ -202,3 +202,21 @@ export function rowsOf(cards: readonly DashCard[]): DashCard[][] {
   }
   return rows;
 }
+
+/**
+ * Combien de chiffres clés tiennent de front dans une page de `width` points, chacun gardant 160 points
+ * (3 × 160 + 2 × 16 = 512, 4 : 688, 5 : 864) — six seulement sur une page très large (1200 points), où ils respirent.
+ * La largeur est celle que la coquille mesure (`usePageFit`), pas celle d'une requête de conteneur.
+ */
+export const kpiAcross = (width: number): number => (width >= 1200 ? 6 : width >= 864 ? 5 : width >= 688 ? 4 : width >= 512 ? 3 : 2);
+
+/**
+ * Colonnes de la rangée des chiffres clés, selon leur nombre (`count`) et ce qui tient de front (`across`) : trois
+ * vont par trois ; cinq et six, par trois sur deux rangées, puis sur une seule quand elle tient ; les autres par
+ * quatre. Sinon par deux.
+ */
+export function kpiCols(count: number, across: number): number {
+  if (count === 3) return across >= 3 ? 3 : 2;
+  if (count === 5 || count === 6) return across >= count ? count : across >= 3 ? 3 : 2;
+  return across >= 4 ? 4 : 2;
+}

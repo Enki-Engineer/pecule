@@ -31,6 +31,7 @@ import { SEASONS, seasonAt } from "../../lib/seasons.ts";
 import { styleHasSeasons, styleOf, type NavShape } from "../../lib/styles.ts";
 import { asWelcomeStep, draftWithCountry, householdChanges, nextWelcomeStep, previousWelcomeStep, proposedHousehold, sourceRoute, welcomeFlow, welcomeProgress, welcomeSources, type HouseholdDraft, type WelcomeSource, type WelcomeStep } from "../../lib/onboarding.ts";
 import { stepRefId } from "../../lib/step-context.ts";
+import { PAGE_BAR_MEDIA } from "../../lib/page-room.ts";
 import { LANGS, locale, t, tn, type Lang } from "../../lib/i18n.ts";
 import "../../styles/bienvenue.css";
 
@@ -257,9 +258,11 @@ export function Onboarding() {
       window.removeEventListener("pecule-ask", onAsk);
     };
   }, []);
-  // L'assistant ouvert, la présentation derrière lui ne défile pas.
+  // L'assistant ouvert, la présentation derrière lui ne défile pas — sauf là où la barre de défilement de la page
+  // est réservée (un ordinateur) : la bloquer retirait la barre, décalait la présentation de sa largeur et, dans
+  // WebKit, rendait dix points à la fenêtre, qui changeait de mise en page le temps de la question (`Sheet` fait de même).
   useEffect(() => {
-    if (asking === null) return;
+    if (asking === null || window.matchMedia(PAGE_BAR_MEDIA).matches) return;
     const root = document.documentElement;
     const before = root.style.overflow;
     root.style.overflow = "hidden";

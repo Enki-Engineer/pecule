@@ -5,6 +5,7 @@ import { Card, ErrorBox, PageHeader, Spinner } from "../components/ui.tsx";
 import { EmptyAction, EmptyState } from "../components/EmptyState.tsx";
 import { PropertySheet } from "../components/WealthAdd.tsx";
 import { DocList, FactsCard, Progress, SectionTitle, Stat, StatGrid } from "../components/blocks.tsx";
+import { FitGrid } from "../components/WidthRule.tsx";
 import { dateFr, money } from "../format.ts";
 import { COMMITMENT_STATUS, PROPERTY_KINDS, useProperties, useProperty } from "../api-situation.ts";
 import { useAssistantEntity } from "../assistantContext.ts";
@@ -25,6 +26,9 @@ const pct = (v: number | null) => (v == null ? "—" : `${v.toLocaleString(local
 const addButton = "press flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-[14px] font-semibold text-white shadow-[0_1px_2px_color-mix(in_srgb,var(--color-accent)_30%,transparent)] md:h-auto md:rounded-md md:py-1.5 md:text-[13px] md:font-medium";
 /** « Modifier », sur une fiche : un geste discret à côté du titre. */
 export const editButton = "press flex h-9 items-center gap-1.5 rounded-lg bg-card px-3 text-[14px] font-medium text-accent ring-1 ring-line md:h-auto md:rounded-md md:py-1.5 md:text-[13px]";
+
+/** Colonnes de la liste des biens : deux quand chaque carte garde 290 points (2 × 290 + 12 = 592). */
+const cardCols = (width: number) => (width >= 592 ? 2 : 1);
 
 export function Properties() {
   const list = useProperties();
@@ -69,9 +73,9 @@ export function Properties() {
           {t("Ta résidence, un bien que tu loues : donne son nom, sa valeur et ta part. Sa fiche suit ce qu'il vaut, ce qu'il te reste à rembourser et, s'il est loué, ce qu'il rapporte.")}
         </EmptyState>
       ) : (
-        // Par deux quand chaque carte garde de quoi écrire ses trois montants (290 points), selon la place de la page.
-        <div className="@container">
-          <div className="grid gap-3 @[592px]:grid-cols-2">
+        // Par deux quand chaque carte garde de quoi écrire ses trois montants (290 points : 592 avec l'écart), d'après
+        // la largeur mesurée — la même à tout zoom du navigateur et dans les deux densités.
+        <FitGrid cols={cardCols} className="gap-3">
           {rows.map((p) => (
             <Link key={p.id} to={`/immobilier/${p.id}`}>
               <Card className="press p-5">
@@ -106,8 +110,7 @@ export function Properties() {
               </Card>
             </Link>
           ))}
-          </div>
-        </div>
+        </FitGrid>
       )}
     </>
   );

@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { connect } from "node:net";
 import { alreadyDone, INITIAL_MARKER, withTableOptions } from "./migrate-rules.ts";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +11,7 @@ import { env } from "./env.ts";
 import { isDemo } from "./demo-context.ts";
 import { schemaStatements } from "./backup-format.ts";
 import { DEPUIS, VERSION } from "./version.ts";
-import { DB_CONNECTION } from "../lib/db-connection.ts";
+import { DB_CONNECTION, pipeTarget } from "../lib/db-connection.ts";
 
 const options: PoolOptions = {
   ...DB_CONNECTION,
@@ -22,8 +23,13 @@ const options: PoolOptions = {
   charset: "utf8mb4",
   enableKeepAlive: true,
 };
-const realPool = mysql.createPool({ ...options, uri: env.DATABASE_URL });
-const demoPool = env.DEMO_DATABASE_URL ? mysql.createPool({ ...options, uri: env.DEMO_DATABASE_URL, connectionLimit: 3 }) : null;
+/** Par où joindre une base : son adresse ; pour le canal nommé de l'appli de bureau sous Windows, le flux ouvert sur lui (`pipeTarget`). */
+function reach(uri: string): PoolOptions {
+  const target = pipeTarget(uri);
+  return target ? { uri: target.uri, stream: () => connect(target.pipe) } : { uri };
+}
+const realPool = mysql.createPool({ ...options, ...reach(env.DATABASE_URL) });
+const demoPool = env.DEMO_DATABASE_URL ? mysql.createPool({ ...options, ...reach(env.DEMO_DATABASE_URL), connectionLimit: 3 }) : null;
 
 /** Mode démo disponible (base de données fictives configurée). */
 export const demoEnabled = demoPool !== null;

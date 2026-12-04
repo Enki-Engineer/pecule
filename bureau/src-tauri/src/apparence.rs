@@ -2,7 +2,6 @@
 // le dossier des données, et l'icône du Dock, que l'écran de Pécule laisse choisir. L'écran n'a aucune API de la
 // coque : il demande par une adresse à elle (« pecule-action://zoom », « pecule-action://icone »), depuis une page
 // de Pécule seulement.
-use std::io::Read;
 use std::path::Path;
 
 use serde_json::{json, Value};
@@ -36,6 +35,19 @@ pub fn dire_zoom(zoom: f64) -> String {
 pub const LARGEUR: f64 = 1280.0;
 pub const LARGEUR_AISEE: f64 = 1440.0;
 pub const HAUTEUR: f64 = 860.0;
+
+/// Ce que la fenêtre annonce d'elle-même aux pages et au serveur (« User-Agent »). Le début est celui de toute
+/// fenêtre du système — WebKit sur Mac ; sous Windows celui d'Edge, dont `moteur` est la version (WebView2) —, pour
+/// que la page y lise le bon système : ses touches (« ⌘K » ou « Ctrl K »), le nom de l'appareil. La fin est à elle :
+/// c'est par elle qu'un Pécule en ligne sait qu'il est dans l'appli (`isShellAgent`, src/lib/desktop.ts).
+pub fn annonce(windows: bool, moteur: Option<&str>, agent: &str, version: &str) -> String {
+    if !windows {
+        return format!("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) {agent}/{version}");
+    }
+    // Edge ne dit que son numéro majeur ; une version illisible : celui d'un Edge récent, sans rien inventer de plus.
+    let majeur = moteur.and_then(|m| m.split('.').next()).filter(|m| !m.is_empty() && m.len() <= 4 && m.bytes().all(|c| c.is_ascii_digit())).unwrap_or("140");
+    format!("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{majeur}.0.0.0 Safari/537.36 Edg/{majeur}.0.0.0 {agent}/{version}")
+}
 
 /// La taille de la fenêtre à son ouverture, d'après la largeur de l'écran (en points) quand elle est connue : toute
 /// sa largeur s'il a entre 1 280 et 1 440 points, 1 440 au-delà. Un écran plus étroit, ou inconnu : la taille d'avant.
@@ -74,6 +86,23 @@ pub fn garder_zoom(dossier: &Path, zoom: f64) {
     retenir(dossier, "zoom", json!(zoom));
 }
 
+/// Des octets tirés au sort, sans paquet de plus : ceux du système sur Mac et Linux ; ailleurs (Windows), ce que la
+/// bibliothèque standard tire elle-même du système pour ses tables de hachage — une clé neuve à chaque appel.
+pub fn hasard(octets: &mut [u8]) {
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        if std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(octets)).is_ok() {
+            return;
+        }
+    }
+    use std::hash::{BuildHasher, Hasher};
+    for morceau in octets.chunks_mut(8) {
+        let tire = std::collections::hash_map::RandomState::new().build_hasher().finish().to_le_bytes();
+        morceau.copy_from_slice(&tire[..morceau.len()]);
+    }
+}
+
 /// L'identifiant de cet ordinateur pour les notifications : tiré une fois, gardé avec le reste. Il ne donne aucun
 /// droit — le serveur ne rend les notifications qu'au membre connecté — : il distingue cette appli d'une autre.
 pub fn appareil(dossier: &Path) -> String {
@@ -81,12 +110,7 @@ pub fn appareil(dossier: &Path) -> String {
         return garde.to_string();
     }
     let mut octets = [0u8; 16];
-    let tire = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut octets)).is_ok();
-    if !tire {
-        // Sans source d'aléa : l'heure et le processus suffisent à distinguer deux applis.
-        let graine = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()) ^ u128::from(std::process::id());
-        octets = graine.to_le_bytes();
-    }
+    hasard(&mut octets);
     let identifiant: String = octets.iter().map(|o| format!("{o:02x}")).collect();
     retenir(dossier, "appareil", json!(identifiant));
     identifiant
@@ -187,6 +211,22 @@ fn dessiner(_: Option<&[u8]>) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn la_fenetre_annonce_son_systeme_puis_l_appli() {
+        // Sur Mac : l'annonce de toujours, à l'octet près (des sessions gardées la portent).
+        assert_eq!(annonce(false, None, "PeculeBureau", "1.102.0"), "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) PeculeBureau/1.102.0");
+        assert_eq!(annonce(false, Some("143.0.3650.75"), "PeculeBureau", "1.102.0"), annonce(false, None, "PeculeBureau", "1.102.0"));
+        // Sous Windows : celle d'Edge, à son numéro majeur ; rien n'y dit « Mac ».
+        let w = annonce(true, Some("143.0.3650.75"), "PeculeBureau", "1.102.0");
+        assert_eq!(w, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0 PeculeBureau/1.102.0");
+        assert!(!w.contains("Mac"));
+        // Une version illisible ne passe pas telle quelle dans l'annonce.
+        for etrange in [None, Some(""), Some("abc"), Some("14 3.0"), Some("99999.1")] {
+            let a = annonce(true, etrange, "PeculeBureau", "1.102.0");
+            assert!(a.contains("Chrome/140.0.0.0") && a.ends_with(" PeculeBureau/1.102.0"), "{a}");
+        }
+    }
 
     #[test]
     fn ne_retient_qu_un_identifiant_de_logo() {

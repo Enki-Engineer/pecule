@@ -198,6 +198,23 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   choisi. Un texte de la coque se déclare dans
   `src/lib/desktop-texts.ts` et se traduit comme les autres (`pnpm exec tsx scripts/bureau-textes.ts` refait son
   fichier ; un test compare).
+- **Le superviseur et la coque valent pour Mac et pour Windows** (portage en cours : le socle est là, la fenêtre et
+  l'installateur suivent). Ce qui diffère d'un système à l'autre se garde par `process.platform === "win32"` dans
+  le superviseur, par `cfg(windows)` et `cfg(unix)` dans la coque ; les règles restent pures, dans
+  `src/lib/desktop.ts`, essayées sur Mac comme les autres. Sous Windows rien ne s'arrête par un signal : la base par
+  une requête (`SHUTDOWN`), le serveur par son canal rompu, un superviseur resté par le fichier de demande
+  (`bureau.arret`). La base n'a toujours aucun port : un canal nommé, au nom tiré à chaque lancement (`pipeName`),
+  que le pilote joint par un flux (`bySocket`, `pipeTarget`, `src/lib/db-connection.ts`), jamais par `socketPath` —
+  il y enverrait le mot de passe en clair là où MySQL l'attend chiffré. Un programme lancé l'est sans fenêtre
+  (`windowsHide`, `SANS_FENETRE`), un outil du système par son chemin dans `System32`. L'appli n'embarque aucune
+  bibliothèque de l'outillage C++ de Microsoft (`VC_RUNTIME`) : la licence de MySQL ne permet de s'appuyer sur elles
+  que si elles n'accompagnent pas le programme ; le superviseur contrôle leur présence avant de lancer la base, et
+  la fabrication lit dans les fichiers de MySQL qu'il n'attend rien d'autre (`peImports`, `src/lib/pe-file.ts`). Ce
+  que MySQL pour Windows ne sait pas faire se dit avant de le lancer (un dossier dont le nom sort de la page de
+  codes du système), jamais par un arrêt sans un mot. Un essai de l'appli ne suppose pas le Mac : ce qu'il demande
+  au système passe par `bureau/essais/lib/systeme.mjs`, et il joint la coque en recette par `reach`
+  (`lib/coque.mjs` : un socket sur Mac, un port de la machine et un jeton sous Windows). Une branche `bureau/…` joue
+  les deux flux, « Appli de bureau » (Mac) et « Appli de bureau (Windows) ».
 
 ## Interface
 
@@ -408,7 +425,7 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
 | Une étape de la visite guidée | son identifiant et sa place dans `tourSteps` (`src/lib/tour.ts`), son repère `data-tour` dans la coquille (`components/Layout.tsx`, `MobileShell.tsx` : un test vérifie qu'il existe), son titre et son texte dans `words` (`components/Tour.tsx`) ; la visite ne fait que montrer : elle n'écrit rien et rend l'écran d'où l'on est parti |
 | Une option de la mise à jour | `scripts/maj.mjs` (Node seul, sans dépendance) et `docs/guide/mise-a-jour.md` |
 | Une commande de l'installation | `scripts/<nom>.mjs` (Node seul, `--help`, `--json`) ; pour qu'elle existe avec Docker et dans l'archive : la ligne `COPY` du `Dockerfile` et `SCRIPTS` de `scripts/paquet.mjs` |
-| Une pièce de l'appli de bureau (Node, MySQL) ou sa version | `bureau/pieces.json` : adresse chez l'éditeur, empreinte SHA-256 du fichier, fichiers gardés ; puis `node bureau/fabriquer.mjs` et les six essais de `bureau/essais/` |
+| Une pièce de l'appli de bureau (Node, MySQL) ou sa version | `bureau/pieces.json`, pour chaque système (`darwin-arm64`, `win32-x64`) et à la même version sur tous (un test compare) : adresse chez l'éditeur, empreinte SHA-256 du fichier, fichiers gardés, programme que la fabrication lance pour le contrôler ; puis `node bureau/fabriquer.mjs` et les six essais de `bureau/essais/`. Sous Windows, ce que MySQL attend de Microsoft reste égal à `VC_RUNTIME` (`src/lib/desktop.ts`) : la fabrication s'arrête sinon |
 | Une chose que l'écran demande à la fenêtre de l'appli de bureau | son nom dans `shellAction` (`src/client/desktop.ts`, gardé par `useShell()` — et par `shellAtLeast` : l'appli se met à jour à son rythme, une demande nouvelle ne se propose qu'à une fenêtre qui la connaît), son traitement sous « pecule-action » dans `naviguer_principale` (`bureau/src-tauri/src/main.rs` : seulement venue d'une page de Pécule, valeurs contrôlées), son essai dans `bureau/essais/fenetre.mjs` ; la page n'apprend rien de la fenêtre, sinon ce que celle-ci écrit sur elle (`data-pecule-zoom`, `data-pecule-notifications`) |
 | Un élément du menu de l'appli de bureau | son texte dans `SHELL_TEXTS` (`src/lib/desktop-texts.ts`), l'élément dans `menu` et son geste dans `action_menu` (`bureau/src-tauri/src/main.rs`), son essai dans `bureau/essais/fenetre.mjs` |
 | Une commande que l'appli affiche à celui qui l'héberge | `src/lib/install.ts` (une par façon d'installer), jamais écrite en dur dans un écran |

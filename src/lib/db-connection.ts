@@ -1,3 +1,5 @@
+import { pipeOf } from "./desktop.ts";
+
 /*
  * Ce que Pécule dit au pilote de la base (mysql2) à chaque connexion qu'il ouvre par une adresse.
  *
@@ -19,3 +21,27 @@
  * (`CONNEXION`, scripts/lib/base.mjs ; un test compare).
  */
 export const DB_CONNECTION = { allowPublicKeyRetrieval: true } as const;
+
+/**
+ * L'appli de bureau pour Windows joint sa base par un canal nommé, que son adresse donne comme un socket
+ * (`?socketPath=\\.\pipe\…`). Telle quelle, la connexion est refusée : le pilote prend ce canal pour un socket — un
+ * transport sûr — et y envoie le mot de passe sans le chiffrer, quand MySQL, qui ne tient pas un canal nommé pour
+ * sûr, l'attend chiffré avec sa clé (relevé le 04/12/2026, MySQL 8.4.13 et mysql2 3.26.0 : `ER_ACCESS_DENIED_ERROR`).
+ *
+ * L'adresse est donc rendue sans son socket, et le canal à part : celui qui ouvre la connexion donne au pilote le
+ * flux ouvert sur ce canal (`stream`), et le pilote, qui n'y voit plus un socket, chiffre le mot de passe avec la clé
+ * qu'il demande au serveur — l'accord ci-dessus. Personne n'est sur le chemin : le canal est sur la machine, et son
+ * nom est tiré à chaque démarrage (`pipeName`, src/lib/desktop.ts). Toute autre adresse : `null`.
+ */
+export function pipeTarget(uri: string): { uri: string; pipe: string } | null {
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    return null;
+  }
+  const socket = url.searchParams.get("socketPath");
+  if (!socket || !pipeOf(socket)) return null;
+  url.searchParams.delete("socketPath");
+  return { uri: url.toString(), pipe: socket };
+}

@@ -3,6 +3,9 @@
 // son serveur, et l'archive prête à l'emploi de la version. Node seul pour ce script ; la machine qui fabrique a
 // besoin de pnpm (l'outil de Tauri est une dépendance de développement du dépôt) et de Rust.
 //
+// Sous Windows (64 bits), il prépare ce que la coque embarque — les mêmes pièces, prises pour Windows, l'appli et
+// les icônes — et s'arrête là : la coque se compile et s'essaie, son installateur n'est pas encore fabriqué.
+//
 //   node bureau/fabriquer.mjs [--sortie dist/bureau] [--preparer] [--sans-construire] [--sans-preparer] [--config <json>]
 //   node bureau/fabriquer.mjs --signer [--sortie dist/bureau]     signe l'archive de mise à jour déjà fabriquée
 //
@@ -19,7 +22,8 @@
 //
 // Les pièces viennent de leurs éditeurs, épinglées par leur empreinte (`bureau/pieces.json`) : une pièce qui ne la
 // porte pas n'entre pas dans l'appli. Leurs licences sont jointes ; MySQL est distribué sous GPL version 2, tel que
-// son éditeur le publie, sans modification.
+// son éditeur le publie, sans modification. Sous Windows, il s'appuie sur des bibliothèques de Microsoft que l'appli
+// ne porte pas (`VC_RUNTIME`, src/lib/desktop.ts) : la fabrication vérifie qu'il n'attend rien d'autre.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -28,8 +32,10 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { VC_RUNTIME } from "../src/lib/desktop.ts";
+import { looseImports, peImports } from "../src/lib/pe-file.ts";
 
-const HELP = `Fabrique l'appli de bureau de Pécule pour Mac (puce Apple).
+const HELP = `Fabrique l'appli de bureau de Pécule pour Mac (puce Apple). Sous Windows : prépare ce que la coque embarque.
 
   node bureau/fabriquer.mjs [--sortie dist/bureau] [--preparer] [--sans-construire] [--sans-preparer] [--config <json>]
   node bureau/fabriquer.mjs --signer [--sortie dist/bureau]
@@ -54,8 +60,8 @@ for (let i = 0; i < argv.length; i++) {
   if (["--preparer", "--sans-construire", "--sans-preparer", "--signer"].includes(argv[i])) continue;
   if (!["--sortie", "--config"].includes(argv[i]) || argv[++i] === undefined) fail(`Option inconnue ou incomplète : ${argv[i] ?? "--sortie"}\n\n${HELP}`);
 }
-// La signature seule se fait n'importe où : elle ne lit que l'archive déjà fabriquée.
-if (!argv.includes("--signer") && (process.platform !== "darwin" || process.arch !== "arm64")) fail(`L'appli de bureau se fabrique sur un Mac à puce Apple (ici : ${process.platform} ${process.arch}).`);
+const WINDOWS = process.platform === "win32";
+const SYSTEM32 = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(here);
@@ -64,11 +70,20 @@ const resources = path.join(tauri, "ressources");
 const cache = path.join(here, ".pieces");
 const out = path.resolve(root, argv.includes("--sortie") ? argv[argv.indexOf("--sortie") + 1] : "dist/bureau");
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
-const pieces = JSON.parse(readFileSync(path.join(here, "pieces.json"), "utf8"));
+/** Les pièces de cette machine : celles de son système et de son processeur. */
+const pieces = JSON.parse(readFileSync(path.join(here, "pieces.json"), "utf8"))[`${process.platform}-${process.arch}`];
+// La signature seule se fait n'importe où : elle ne lit que l'archive déjà fabriquée.
+if (!argv.includes("--signer") && !pieces) fail(`L'appli de bureau se fabrique sur un Mac à puce Apple, ou se prépare sur un Windows 64 bits (ici : ${process.platform} ${process.arch}).`);
 const say = (line) => console.log(line);
-/** L'outil de Tauri : celui des dépendances de développement du dépôt, à défaut celui de Cargo. */
-const tauriCli = existsSync(path.join(root, "node_modules", ".bin", "tauri")) ? ["pnpm", ["exec", "tauri"]] : ["cargo", ["tauri"]];
+/**
+ * L'outil de Tauri : celui des dépendances de développement du dépôt, à défaut celui de Cargo. Sous Windows, pnpm
+ * est un script de commandes, qui abîmerait un argument : l'outil y est lancé par Node, sans intermédiaire.
+ */
+const tauriJs = path.join(root, "node_modules", "@tauri-apps", "cli", "tauri.js");
+const tauriCli = WINDOWS && existsSync(tauriJs) ? [process.execPath, [tauriJs]] : existsSync(path.join(root, "node_modules", ".bin", "tauri")) ? ["pnpm", ["exec", "tauri"]] : ["cargo", ["tauri"]];
 const runTauri = (args, options) => run(tauriCli[0], [...tauriCli[1], ...args], options);
+/** Le « tar » du système : sous Windows, celui de Windows (il lit aussi un zip), pas celui qu'un autre outil aurait posé devant. */
+const TAR = WINDOWS ? path.join(SYSTEM32, "tar.exe") : "tar";
 const mo = (octets) => `${(octets / 1_048_576).toFixed(1).replace(".", ",")} Mo`;
 
 function run(command, args, options = {}) {
@@ -122,11 +137,27 @@ async function piece(name) {
   rmSync(target, { recursive: true, force: true });
   mkdirSync(target, { recursive: true });
   // Seulement les fichiers nommés : du MySQL de 640 Mo, il reste son serveur (76 Mo).
-  run("tar", ["-xzf", archive, "-C", target, "--strip-components=1", ...p.fichiers.map((f) => `${p.racine}/${f}`)]);
+  run(TAR, [archive.endsWith(".zip") ? "-xf" : "-xzf", archive, "-C", target, "--strip-components=1", ...p.fichiers.map((f) => `${p.racine}/${f}`)]);
   for (const f of p.fichiers) if (!existsSync(path.join(target, f))) fail(`${name} ${p.version} : ${f} manque dans l'archive de l'éditeur.`);
   // Un lien de l'archive devient le fichier qu'il désigne : l'appli ne porte aucun lien (une copie les perdrait).
   dereference(target);
   return target;
+}
+
+/**
+ * Sous Windows : ce que les programmes de MySQL chargent, lu dans leurs fichiers. Rien ne manque à côté d'eux, et ils
+ * n'attendent de Microsoft que les bibliothèques dont le superviseur contrôle la présence avant de les lancer — sur
+ * la machine qui fabrique elles sont là, et un lancement réussi ne prouverait rien pour une autre.
+ */
+function checkWindowsLibraries(dir) {
+  const programs = {};
+  for (const name of readdirSync(dir)) {
+    const imports = /\.(exe|dll)$/i.test(name) ? peImports(readFileSync(path.join(dir, name))) : null;
+    if (imports) programs[name] = imports;
+  }
+  const { missing, runtime } = looseImports(programs, (dll) => existsSync(path.join(SYSTEM32, dll)));
+  if (missing.length) fail(`MySQL cherche ${missing.join(", ")}, qui n'est ni dans bureau/pieces.json ni dans Windows.`);
+  if (runtime.join(" ") !== [...VC_RUNTIME].sort().join(" ")) fail(`MySQL attend de Microsoft ${runtime.join(", ") || "aucune bibliothèque"} ; le superviseur contrôle ${VC_RUNTIME.join(", ")} (VC_RUNTIME, src/lib/desktop.ts).`);
 }
 
 async function prepareParts() {
@@ -134,15 +165,17 @@ async function prepareParts() {
   const node = await piece("node");
   const mysql = await piece("mysql");
   // Elles tournent, sur cette machine, telles qu'elles sont dans l'appli.
-  const nodeVersion = run(path.join(node, "bin", "node"), ["--version"]).trim();
+  const nodeVersion = run(path.join(node, pieces.node.programme), ["--version"]).trim();
   if (nodeVersion !== `v${pieces.node.version}`) fail(`Le Node déplié dit ${nodeVersion}, pas v${pieces.node.version}.`);
-  const mysqlVersion = run(path.join(mysql, "bin", "mysqld"), ["--no-defaults", "--version"]).trim();
+  const mysqlVersion = run(path.join(mysql, pieces.mysql.programme), ["--no-defaults", "--version"]).trim();
   if (!mysqlVersion.includes(pieces.mysql.version)) fail(`Le MySQL déplié ne dit pas sa version ${pieces.mysql.version} : ${mysqlVersion}`);
   // Aucune bibliothèque de MySQL ne manque : celles qu'il cherche à côté de lui sont toutes là.
-  for (const line of run("otool", ["-L", path.join(mysql, "bin", "mysqld")]).split("\n")) {
-    const lib = /^\s+@loader_path\/(\S+)/.exec(line)?.[1];
-    if (lib && !existsSync(path.join(mysql, "bin", lib))) fail(`MySQL cherche ${lib}, qui n'est pas dans bureau/pieces.json.`);
-  }
+  if (WINDOWS) checkWindowsLibraries(path.dirname(path.join(mysql, pieces.mysql.programme)));
+  else
+    for (const line of run("otool", ["-L", path.join(mysql, "bin", "mysqld")]).split("\n")) {
+      const lib = /^\s+@loader_path\/(\S+)/.exec(line)?.[1];
+      if (lib && !existsSync(path.join(mysql, "bin", lib))) fail(`MySQL cherche ${lib}, qui n'est pas dans bureau/pieces.json.`);
+    }
   // Le Node de l'appli doit suffire à Pécule.
   const need = Number(/(\d+)/.exec(pkg.engines?.node ?? "")?.[1] ?? 0);
   if (Number(pieces.node.version.split(".")[0]) < need) fail(`Pécule demande Node ${need} ; bureau/pieces.json épingle ${pieces.node.version}.`);
@@ -159,7 +192,15 @@ MySQL ${pieces.mysql.version.padEnd(12)}GPL version 2                           
 MySQL Community Server est distribué ici tel que son éditeur (Oracle) le publie, sans modification : le serveur
 « mysqld » et les bibliothèques qu'il charge. Pécule le lance comme un programme à part et lui parle par un socket.
 Ses sources : ${pieces.mysql.sources}.
-`,
+${
+  WINDOWS
+    ? `
+Sous Windows, MySQL s'appuie sur les bibliothèques Visual C++ de Microsoft (${VC_RUNTIME.join(", ")}). Elles ne
+sont pas dans cette appli : ce sont celles de Windows, où Microsoft les installe (« Microsoft Visual C++
+Redistributable »).
+`
+    : ""
+}`,
   );
   say(`  ✓ Node ${pieces.node.version} (${mo(sizeOf(node))}), MySQL ${pieces.mysql.version} (${mo(sizeOf(mysql))})`);
 }
@@ -167,14 +208,17 @@ Ses sources : ${pieces.mysql.sources}.
 // ---------- 2. Pécule : l'archive prête à l'emploi de cette version ----------
 function prepareApp() {
   say("Pécule :");
-  if (!argv.includes("--sans-construire")) run("pnpm", ["build"]);
+  // pnpm est un script de commandes sous Windows : il lui faut l'interpréteur, et la commande d'un seul tenant.
+  if (argv.includes("--sans-construire")) say("  (dist/ repris tel qu'il est)");
+  else if (WINDOWS) run("pnpm build", [], { shell: true });
+  else run("pnpm", ["build"]);
   const work = mkdtempSync(path.join(os.tmpdir(), "pecule-bureau-"));
   try {
-    run(process.execPath, ["scripts/paquet.mjs", "--sortie", work]);
+    // Le dossier de l'archive, tel qu'elle le porte, sans passer par elle.
+    run(process.execPath, ["scripts/paquet.mjs", "--sortie", work, "--dossier"]);
     const target = path.join(resources, "pecule");
     rmSync(target, { recursive: true, force: true });
-    mkdirSync(target, { recursive: true });
-    run("tar", ["-xzf", path.join(work, "pecule.tar.gz"), "-C", target, "--strip-components=1"]);
+    cpSync(path.join(work, "pecule"), target, { recursive: true });
     for (const f of ["dist/server.mjs", "scripts/bureau.mjs", "src/lib/desktop.ts", "node_modules/mysql2/package.json", "LICENSE"]) if (!existsSync(path.join(target, f))) fail(`L'archive de Pécule ne porte pas ${f}.`);
     say(`  ✓ Pécule ${pkg.version} (${mo(sizeOf(target))})`);
   } finally {
@@ -292,6 +336,10 @@ if (!argv.includes("--sans-preparer")) {
 }
 if (argv.includes("--preparer")) {
   say(`✓ Prêt pour compiler la coque (cd bureau/src-tauri && pnpm exec tauri build).`);
+  process.exit(0);
+}
+if (WINDOWS) {
+  say("✓ Pièces, appli et icônes en place. Sous Windows, la fabrication s'arrête ici : la coque se compile (cd bureau/src-tauri && cargo build --release --locked), son installateur n'est pas encore fabriqué.");
   process.exit(0);
 }
 await publish(build());

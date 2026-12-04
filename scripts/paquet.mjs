@@ -4,6 +4,7 @@
 //
 //   pnpm build && node scripts/paquet.mjs [--sortie dist/paquet]
 //   node scripts/paquet.mjs --npm                 le paquet npm seul (aucun build demandé)
+//   node scripts/paquet.mjs --dossier             le dossier de l'archive seul (<sortie>/pecule), sans l'archiver
 //
 // Écrit dans le dossier de sortie :
 //   pecule.tar.gz   pecule.zip   compose.yaml   SHA256SUMS   npm/
@@ -12,7 +13,8 @@
 // chaque version.
 // Des noms sans numéro de version : la dernière version publiée se télécharge toujours à la même adresse
 // (…/releases/latest/download/pecule.tar.gz), et une version précise à celle de son étiquette.
-// Demande pnpm, tar et zip sur la machine qui construit (pas sur celle qui installe).
+// Demande pnpm, tar et zip sur la machine qui construit (pas sur celle qui installe) ; « --dossier », que la
+// fabrication de l'appli de bureau demande, pnpm seul — c'est ainsi qu'elle se prépare aussi sous Windows.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -23,21 +25,22 @@ import { DEFAULT_REPO } from "../src/lib/version.ts";
 
 const HELP = `Fabrique les pièces jointes d'une version de Pécule (après « pnpm build »).
 
-  node scripts/paquet.mjs [--sortie dist/paquet] [--npm]
+  node scripts/paquet.mjs [--sortie dist/paquet] [--npm | --dossier]
 
   pecule.tar.gz, pecule.zip   l'archive prête à l'emploi : serveur construit, dépendances d'exécution, scripts
   compose.yaml                le fichier Docker Compose de la version
   SHA256SUMS                  l'empreinte de chacun
   npm/                        le paquet npm « create-pecule » : l'installateur, qui télécharge l'archive de la dernière version
 
-  --npm    ne fabrique que le paquet npm (pas besoin de « pnpm build »)`;
+  --npm       ne fabrique que le paquet npm (pas besoin de « pnpm build »)
+  --dossier   ne fabrique que le dossier de l'archive (<sortie>/pecule), sans l'archiver : l'appli de bureau l'embarque`;
 const argv = process.argv.slice(2);
 if (argv.includes("--help") || argv.includes("-h")) {
   console.log(HELP);
   process.exit(0);
 }
 for (let i = 0; i < argv.length; i++) {
-  if (argv[i] === "--npm") continue;
+  if (argv[i] === "--npm" || argv[i] === "--dossier") continue;
   if (argv[i] !== "--sortie") fail(`Option inconnue : ${argv[i]}\n\n${HELP}`);
   if (argv[++i] === undefined) fail("--sortie attend un dossier.");
 }
@@ -55,8 +58,8 @@ const name = "pecule";
 /** Dossier de l'archive : son contenu se déplie dans « pecule/ ». */
 const stage = path.join(out, "pecule");
 
-const run = (cmd, args, cwd) => {
-  const r = spawnSync(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+const run = (cmd, args, cwd, options = {}) => {
+  const r = spawnSync(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", ...options });
   if (r.error) fail(`${cmd} est introuvable sur cette machine.`);
   if (r.status !== 0) fail(`${cmd} ${args.join(" ")} a échoué :\n${(r.stderr || r.stdout).trim().split("\n").slice(-12).join("\n")}`);
   return r.stdout;
@@ -146,7 +149,10 @@ const manifest = {
 // l'image), avec le vrai package.json, que le manifeste de l'archive remplace ensuite.
 for (const file of ["package.json", "pnpm-lock.yaml"]) cpSync(file, path.join(stage, file));
 writeFileSync(path.join(stage, "pnpm-workspace.yaml"), `${readFileSync("pnpm-workspace.yaml", "utf8").trimEnd()}\n# Archive : dépendances à plat, comme npm (aucun lien symbolique, un zip les porte sans dégât).\nnodeLinker: hoisted\n`);
-run("pnpm", ["install", "--prod", "--frozen-lockfile", "--ignore-scripts", "--prefer-offline"], stage);
+// pnpm est un script de commandes sous Windows : il lui faut l'interpréteur, et la commande d'un seul tenant.
+const install = ["install", "--prod", "--frozen-lockfile", "--ignore-scripts", "--prefer-offline"];
+if (process.platform === "win32") run(`pnpm ${install.join(" ")}`, [], stage, { shell: true });
+else run("pnpm", install, stage);
 for (const leftover of ["pnpm-lock.yaml", "pnpm-workspace.yaml", "node_modules/.bin", "node_modules/.pnpm", "node_modules/.modules.yaml", "node_modules/.pnpm-workspace-state-v1.json", "node_modules/@types"]) rmSync(path.join(stage, leftover), { recursive: true, force: true });
 writeFileSync(path.join(stage, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 
@@ -217,6 +223,12 @@ Check: node scripts/doctor.mjs        Update: node scripts/maj.mjs
 The guides are in French (docs/guide/); an AI agent reads AGENTS.md and can do the installation for you.
 `,
 );
+
+// ---------- Le dossier seul : ce que l'appli de bureau embarque ----------
+if (argv.includes("--dossier")) {
+  console.log(`✓ Pécule ${pkg.version} — dossier de l'archive dans ${path.relative(root, stage) || stage}`);
+  process.exit(0);
+}
 
 // ---------- Archives, compose.yaml, empreintes ----------
 run("tar", ["-czf", `${name}.tar.gz`, "pecule"], out);

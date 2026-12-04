@@ -5,12 +5,14 @@
 //
 //   node bureau/essais/cycle.mjs --mysql <dossier de MySQL> [--port 47900] [--garder]
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import http from "node:http";
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { hasArgument } from "../../src/lib/desktop.ts";
+import { allCommands, closedToOthers, commandOf, listeners, portsOf, socketLeft, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -84,7 +86,6 @@ const health = async () => {
     return null;
   }
 };
-const listeners = () => (spawnSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN"], { encoding: "utf8" }).stdout ?? "").split("\n").filter((l) => l.includes("LISTEN"));
 
 try {
   // ---------- 1. Première ouverture ----------
@@ -95,20 +96,21 @@ try {
   if (ready?.etat !== "pret") throw new Error("le premier démarrage a échoué : la suite n'a pas de sens");
   check(ready.premier === true && /^http:\/\/127\.0\.0\.1:\d+\/#code=[0-9a-f]{24}$/.test(ready.ouvrir), "lien du premier démarrage donné");
   check(a.events.some((e) => e.etape === "creation"), "la base a été créée");
-  const l = listeners();
-  check(l.length === 1 && l[0].includes(`127.0.0.1:${port}`), "le serveur n'écoute que sur 127.0.0.1", l.join(" | "));
-  const mode = (file) => (statSync(path.join(data, file)).mode & 0o777).toString(8);
-  check(mode(".") === "700" && mode("reglages/pecule.env") === "600" && mode("bureau.json") === "600", "dossier des données et réglages fermés aux autres comptes", `${mode(".")} ${mode("reglages/pecule.env")}`);
+  const l = listeners(port);
+  check(l.length === 1 && l[0] === `127.0.0.1:${port}`, "le serveur n'écoute que sur 127.0.0.1", l.join(" | "));
+  const closed = [closedToOthers(data, { root: true }), closedToOthers(path.join(data, "reglages", "pecule.env")), closedToOthers(path.join(data, "bureau.json"))];
+  check(closed.every((c) => c.ok), "dossier des données et réglages fermés aux autres comptes", closed.map((c) => c.detail).join(" | "));
   const first = lock();
-  const mysqldCommand = spawnSync("ps", ["-o", "command=", "-p", String(first.mysql)], { encoding: "utf8" }).stdout;
-  check(mysqldCommand.includes("--skip-networking") && mysqldCommand.includes("--no-defaults"), "la base tourne sans port ni réglages du système");
+  const mysqldCommand = commandOf(first.mysql);
+  const mysqldPorts = portsOf(first.mysql);
+  check(mysqldCommand.includes("--skip-networking") && mysqldCommand.includes("--no-defaults") && mysqldPorts.length === 0, "la base tourne sans port ni réglages du système", `ports : ${mysqldPorts.join(", ")}`);
   const settingsText = readFileSync(path.join(data, "reglages/pecule.env"), "utf8");
   const logs = ["bureau.log", "serveur.log", "mysql.log"].map((f) => readFileSync(path.join(data, "journaux", f), "utf8")).join("\n");
   const secrets = [...settingsText.matchAll(/^(?:API_TOKEN|SETUP_CODE|SYNC_TOKEN|SECRET_KEY|DB_PASSWORD|DEMO_DB_PASSWORD|DB_ROOT_PASSWORD)=(.+)$/gm)].map((m) => m[1]);
   check(secrets.length === 7 && secrets.every((s) => !logs.includes(s)), "aucun secret dans les journaux");
   const serverLines = readFileSync(path.join(data, "journaux", "serveur.log"), "utf8").split("\n").filter(Boolean);
   check(serverLines.length > 0 && serverLines.every((line) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z /.test(line)), "chaque ligne du journal du serveur porte son heure", serverLines.find((line) => !/^\d{4}-/.test(line)));
-  const serverCommand = spawnSync("ps", ["-o", "command=", "-p", String(first.server)], { encoding: "utf8" }).stdout;
+  const serverCommand = commandOf(first.server);
   check(serverCommand.includes("--use-system-ca"), "le serveur se fie aussi aux certificats que l'ordinateur reconnaît (réseau d'entreprise)", serverCommand.trim().slice(0, 160));
   const me = await (await fetch(`http://127.0.0.1:${port}/api/auth/me`)).json();
   check(me.setup === true && me.demoAvailable === true && me.setupCommand == null, "installation neuve, démo disponible, aucune commande à montrer", JSON.stringify(me));
@@ -128,7 +130,7 @@ try {
   r = run("--arreter", "--json");
   const aExit = await a.exit;
   check(r.status === 0 && aExit.code === 0 && a.last("arret"), `--arreter : arrêt propre en ${((Date.now() - t0) / 1000).toFixed(1)} s`, r.stdout + r.stderr);
-  check(!alive(first.mysql) && !alive(first.server) && !existsSync(path.join(data, "bureau.json")) && !existsSync(path.join(data, "base.sock")), "ni base, ni serveur, ni verrou, ni socket ne restent");
+  check(!alive(first.mysql) && !alive(first.server) && !existsSync(path.join(data, "bureau.json")) && !socketLeft(data), "ni base, ni serveur, ni verrou, ni socket ne restent");
   check(/Shutdown complete|Shutting down mysqld/.test(readFileSync(path.join(data, "journaux/mysql.log"), "utf8")), "MySQL a fermé sa base lui-même");
   r = run("--etat", "--json");
   check(r.status === 1 && JSON.parse(r.stdout).running === false, "--etat : arrêté");
@@ -176,7 +178,7 @@ try {
   const outcomes = [first1?.etat, first2?.etat].sort().join("+");
   check(outcomes === "deja+pret", "deux lancements simultanés après un superviseur tué : un seul démarre", outcomes);
   check(!alive(now.mysql) && !alive(now.server), "… et ce que l'ancien avait laissé est arrêté");
-  const mysqlds = (spawnSync("ps", ["-axo", "command="], { encoding: "utf8" }).stdout ?? "").split("\n").filter((line) => line.includes(`--datadir=${path.join(data, "base")} `));
+  const mysqlds = allCommands().filter((line) => hasArgument(line, `--datadir=${path.join(data, "base")}`));
   check(mysqlds.length === 1, "une seule base tourne sur ce dossier", String(mysqlds.length));
   a = first1?.etat === "pret" ? one : two;
   await (first1?.etat === "pret" ? two : one).exit;
@@ -231,12 +233,17 @@ try {
   renameSync(path.join(data, "reglages/pecule.env.ecarte"), path.join(data, "reglages/pecule.env"));
 
   // ---------- 10. Ctrl-C ----------
-  a = launch();
-  ready = await a.settle();
-  now = lock();
-  a.child.kill("SIGINT");
-  end = await a.exit;
-  check(ready?.etat === "pret" && end.code === 0 && !alive(now.mysql) && !alive(now.server), "Ctrl-C : arrêt propre");
+  // Sous Windows, un programme ne peut pas envoyer Ctrl-C à un autre : « SIGINT » y tue sans prévenir. L'arrêt demandé
+  // y est essayé plus haut (« --arreter », l'entrée fermée, la commande de la coque).
+  if (WINDOWS) console.log("– Ctrl-C : pas joué sous Windows (aucun signal n'y prévient un processus)");
+  else {
+    a = launch();
+    ready = await a.settle();
+    now = lock();
+    a.child.kill("SIGINT");
+    end = await a.exit;
+    check(ready?.etat === "pret" && end.code === 0 && !alive(now.mysql) && !alive(now.server), "Ctrl-C : arrêt propre");
+  }
 } catch (e) {
   failures++;
   console.error(`✗ ${e instanceof Error ? e.message : e}`);

@@ -88,7 +88,7 @@ describe("la place d'un tableau d'ordinateur", () => {
 
 describe("ce que la feuille de style et les écrans doivent garder", () => {
   const css = readFileSync("src/styles/index.css", "utf8");
-  const screens = (readdirSync("src/client", { recursive: true }) as string[]).filter((f) => f.endsWith(".tsx")).map((f) => `src/client/${f}`);
+  const screens = (readdirSync("src/client", { recursive: true }) as string[]).filter((f) => f.endsWith(".tsx")).map((f) => `src/client/${f.replaceAll("\\", "/")}`);
 
   it("chaque rang de colonne a sa classe, que son palier masque", () => {
     const table = readFileSync("src/client/components/DataTable.tsx", "utf8");

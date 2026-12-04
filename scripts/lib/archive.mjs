@@ -3,7 +3,8 @@
 // (`npm/pecule.mjs`, qui en reçoit une copie). Node seul, aucune dépendance, aucun fichier TypeScript.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream, existsSync } from "node:fs";
+import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
@@ -81,10 +82,20 @@ export async function downloadAsset({ repo, tag, name, dest, token = null, base 
 }
 
 /**
+ * Le « tar » de la machine. Sous Windows, celui du système (livré depuis Windows 10), jamais le premier du chemin :
+ * dans un terminal à la Unix (Git Bash), c'est un autre qui répond, et il prend « C: » pour le nom d'une machine.
+ */
+export const TAR = (() => {
+  if (process.platform !== "win32") return "tar";
+  const system = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe");
+  return existsSync(system) ? system : "tar";
+})();
+
+/**
  * Déplie une archive `.tar.gz` dans un dossier. Lancée par l'administrateur de la machine, l'extraction ne reprend
  * pas le compte de celui qui a fabriqué l'archive. Rend `false` si `tar` manque ou échoue.
  */
 export function untar(archive, dir) {
-  const r = spawnSync("tar", ["-xzf", archive, "--no-same-owner", "-C", dir], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
+  const r = spawnSync(TAR, ["-xzf", archive, "--no-same-owner", "-C", dir], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
   return !r.error && r.status === 0;
 }

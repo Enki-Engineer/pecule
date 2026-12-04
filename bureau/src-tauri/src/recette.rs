@@ -5,9 +5,11 @@
 // ouvrir sont notés (`journal`), pas ouverts.
 //
 // Sans cette option, rien de tout cela n'existe : la coque n'écoute nulle part.
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
+//
+// Sous Windows, il n'y a pas de socket de fichier que les essais (Node) sachent ouvrir : la coque écoute sur la
+// machine seule, à un port que le système choisit, et écrit ce port et un jeton tiré au sort dans le fichier donné à
+// « --recette » — un dossier du compte. Une connexion qui ne rend pas ce jeton d'abord n'obtient rien.
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -17,9 +19,11 @@ use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
 use crate::Coque;
 
+#[cfg(unix)]
 pub fn ecouter(app: &AppHandle, socket: PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
     let _ = std::fs::remove_file(&socket);
-    let Ok(ecoute) = UnixListener::bind(&socket) else {
+    let Ok(ecoute) = std::os::unix::net::UnixListener::bind(&socket) else {
         eprintln!("recette : le socket {} ne se laisse pas ouvrir", socket.display());
         return;
     };
@@ -28,14 +32,52 @@ pub fn ecouter(app: &AppHandle, socket: PathBuf) {
     std::thread::spawn(move || {
         for connexion in ecoute.incoming().flatten() {
             let app = app.clone();
-            std::thread::spawn(move || servir(&app, connexion));
+            std::thread::spawn(move || {
+                let Ok(sortie) = connexion.try_clone() else { return };
+                servir(&app, connexion, sortie, None);
+            });
         }
     });
 }
 
-fn servir(app: &AppHandle, connexion: UnixStream) {
-    let Ok(mut sortie) = connexion.try_clone() else { return };
-    for ligne in BufReader::new(connexion).lines().map_while(Result::ok) {
+#[cfg(not(unix))]
+pub fn ecouter(app: &AppHandle, fichier: PathBuf) {
+    let _ = std::fs::remove_file(&fichier);
+    let Some((ecoute, port)) = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).ok().and_then(|e| e.local_addr().ok().map(|a| (e, a.port()))) else {
+        eprintln!("recette : aucun port ne se laisse ouvrir sur la machine");
+        return;
+    };
+    let mut octets = [0u8; 32];
+    crate::apparence::hasard(&mut octets);
+    let jeton: String = octets.iter().map(|o| format!("{o:02x}")).collect();
+    let (Some(dossier), Some(nom)) = (fichier.parent(), fichier.file_name().and_then(|n| n.to_str())) else {
+        eprintln!("recette : {} n'est pas un fichier où écrire", fichier.display());
+        return;
+    };
+    crate::lieu::ecrire_prive(dossier, nom, &json!({ "port": port, "jeton": jeton }).to_string());
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for connexion in ecoute.incoming().flatten() {
+            let (app, jeton) = (app.clone(), jeton.clone());
+            std::thread::spawn(move || {
+                let Ok(sortie) = connexion.try_clone() else { return };
+                servir(&app, connexion, sortie, Some(&jeton));
+            });
+        }
+    });
+}
+
+/// Répond aux demandes d'une connexion, une ligne chacune. `jeton` : ce que la première ligne doit rendre, là où
+/// tout programme de l'ordinateur peut se présenter (Windows) ; sans lui, la connexion se ferme sans un mot.
+fn servir(app: &AppHandle, entree: impl Read, mut sortie: impl Write, jeton: Option<&str>) {
+    let mut lignes = BufReader::new(entree).lines().map_while(Result::ok);
+    if let Some(attendu) = jeton {
+        let rendu = lignes.next().and_then(|ligne| serde_json::from_str::<Value>(&ligne).ok());
+        if rendu.as_ref().and_then(|v| v["jeton"].as_str()) != Some(attendu) {
+            return;
+        }
+    }
+    for ligne in lignes {
         let demande: Value = serde_json::from_str(&ligne).unwrap_or(json!({}));
         let mut reponse = repondre(app, &demande);
         reponse["id"] = demande["id"].clone();

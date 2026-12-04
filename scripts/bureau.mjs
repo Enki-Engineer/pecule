@@ -9,17 +9,22 @@
 //   node scripts/bureau.mjs --arreter [--donnees <dossier>]            arrête celle qui tourne
 //
 // Rien ne sort de la machine : le serveur n'écoute que sur 127.0.0.1, la base n'a aucun port (un socket du dossier
-// des données). Règles : src/lib/desktop.ts. Il lui faut le pilote du serveur (mysql2) : l'archive prête à l'emploi
-// et le dépôt installé l'ont.
+// des données ; sous Windows, un canal nommé). Règles : src/lib/desktop.ts. Il lui faut le pilote du serveur
+// (mysql2) : l'archive prête à l'emploi et le dépôt installé l'ont.
+//
+// Sous Windows, trois choses se font autrement, et seulement là : aucun signal n'y prévient un processus (la base
+// s'arrête sur une requête, le serveur quand son canal se ferme, « --arreter » dépose une demande que le superviseur
+// lit) ; un processus se reconnaît par ce que le système en dit (PowerShell), faute de « ps » ; et un dossier se
+// ferme aux autres comptes par ses droits (icacls), faute de « chmod ».
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { chooseSocket, defaultDataDir, foreignEntries, desktopLayout, desktopServerEnv, desktopUrl, firstPort, hasArgument, inheritedEnv, keptPort, mayRestart, mysqlArgs, mysqlInitArgs, parseLock, portCandidates, provisionSql } from "../src/lib/desktop.ts";
+import { chooseSocket, closedAclArgs, defaultDataDir, foreignEntries, desktopLayout, desktopServerEnv, desktopUrl, firstPort, hasArgument, inheritedEnv, keptPort, lacksLibrary, mayRestart, mysqlArgs, mysqlInitArgs, parseLock, parseSid, parseWindowsProcess, pipeName, pipeOf, pipeOfCommand, pipePath, portCandidates, provisionSql, VC_RUNTIME, VC_RUNTIME_URL } from "../src/lib/desktop.ts";
 import { formatSettings, parseSettings, SETTINGS_FILE, settleSecrets, setupLink } from "../src/lib/settings-file.ts";
 
 const HELP = `Lance Pécule sur cet ordinateur, avec sa propre base : l'appli de bureau, sans sa fenêtre.
@@ -63,6 +68,9 @@ const flag = (name) => argv.includes(`--${name}`);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
 const json = flag("json");
 
+const WINDOWS = process.platform === "win32";
+/** Les outils de Windows, pris là où le système les range — jamais dans le PATH, que d'autres peuvent garnir. */
+const SYSTEM32 = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
 /** Racine de l'installation : le dossier qui porte `scripts/` et `dist/`. */
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const dataDir = path.resolve(value("donnees") ?? (process.env.PECULE_DONNEES?.trim() || defaultDataDir({ platform: process.platform, home: os.homedir(), env: process.env })));
@@ -109,21 +117,47 @@ const alive = (pid) => {
     return e?.code === "EPERM";
   }
 };
-const ps = (pid, field) => (alive(pid) ? (spawnSync("ps", ["-o", `${field}=`, "-p", String(pid)], { encoding: "utf8" }).stdout ?? "").trim() : "");
-/** Ligne de commande d'un processus (macOS, Linux) ; vide s'il n'existe plus ou si elle ne se lit pas. */
+/**
+ * Ce que PowerShell répond à une courte demande (Windows) ; rien s'il ne répond pas. `env` : ce qu'on lui donne sans
+ * l'écrire sur la ligne de commande — un chemin y arrive tel quel, quelles que soient ses lettres.
+ */
+function powershell(script, env = {}) {
+  const r = spawnSync(path.join(SYSTEM32, "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${script}`], { encoding: "utf8", windowsHide: true, timeout: 20_000, env: { ...process.env, ...env } });
+  return (r.stdout ?? "").trim();
+}
+/** Ce que Windows dit d'un processus. Gardé une seconde : sa ligne de commande et son heure de lancement se demandent à la suite. */
+let lastSeen = { pid: 0, at: 0, info: { started: "", command: "" } };
+function windowsProcess(pid) {
+  if (lastSeen.pid !== pid || Date.now() - lastSeen.at > 1000) {
+    const info = parseWindowsProcess(powershell(`$p = Get-CimInstance Win32_Process -Filter 'ProcessId = ${Number(pid)}'; if ($p) { $p.CreationDate.ToUniversalTime().ToString('o'); $p.CommandLine }`));
+    lastSeen = { pid, at: Date.now(), info };
+  }
+  return lastSeen.info;
+}
+const ps = (pid, field) => (!alive(pid) ? "" : WINDOWS ? windowsProcess(pid)[field === "command" ? "command" : "started"] : (spawnSync("ps", ["-o", `${field}=`, "-p", String(pid)], { encoding: "utf8" }).stdout ?? "").trim());
+/** Ligne de commande d'un processus ; vide s'il n'existe plus ou si elle ne se lit pas. */
 const commandOf = (pid) => ps(pid, "command");
 /** Heure de lancement d'un processus, telle que la dit le système : avec son numéro, elle le désigne sans erreur. */
 const startedAt = (pid) => ps(pid, "lstart");
-const OWN_START = startedAt(process.pid);
-/** Demande à un processus de s'arrêter et attend ; le tue s'il ne l'a pas fait au bout du délai. */
-async function terminate(pid, graceMs) {
+/** La nôtre, demandée une fois et seulement quand il la faut : sous Windows, la question prend un instant. */
+let ownStart = null;
+const OWN_START = () => (ownStart ??= startedAt(process.pid));
+/**
+ * Demande à un processus de s'arrêter et attend ; le tue s'il ne l'a pas fait au bout du délai. `ask` : la demande,
+ * là où un signal ne la porte pas — sous Windows, « SIGTERM » tue sans prévenir. Une demande qui n'arrive pas
+ * n'attend pas tout le délai.
+ */
+async function terminate(pid, graceMs, ask) {
   if (!alive(pid)) return;
+  let asked = true;
   try {
-    process.kill(pid, "SIGTERM");
+    if (ask) await ask();
+    else process.kill(pid, "SIGTERM");
   } catch {
-    return;
+    if (!ask) return;
+    asked = false;
   }
-  const deadline = Date.now() + graceMs;
+  const deadline = Date.now() + (asked ? graceMs : Math.min(graceMs, 3000));
   while (alive(pid) && Date.now() < deadline) await sleep(100);
   if (alive(pid)) {
     note(`processus ${pid} : pas arrêté après ${Math.round(graceMs / 1000)} s, tué`);
@@ -180,11 +214,12 @@ const running = (lock) => !!lock && lock.pid !== process.pid && alive(lock.pid) 
 /** Le verrou est-il le nôtre ? */
 const ownsLock = () => {
   const lock = readLock();
-  return !!lock && lock.pid === process.pid && lock.started === OWN_START;
+  return !!lock && lock.pid === process.pid && lock.started === OWN_START();
 };
 /** Ce qu'un superviseur disparu a laissé tourner : sa base, son serveur. */
 function leftovers(raw) {
   const out = [];
+  // Sans son superviseur, un serveur s'arrête de lui-même (son canal s'est rompu) : s'il est encore là, il ne répond plus.
   if (Number.isInteger(raw?.server) && hasArgument(commandOf(raw.server), `--bureau=${dataDir}`)) out.push({ what: "serveur", pid: raw.server, grace: 10_000 });
   let pid = Number.isInteger(raw?.mysql) ? raw.mysql : null;
   try {
@@ -192,7 +227,12 @@ function leftovers(raw) {
   } catch {
     // Pas de base en marche d'après MySQL.
   }
-  if (Number.isInteger(pid) && hasArgument(commandOf(pid), `--datadir=${layout.database}`)) out.push({ what: "base", pid, grace: 60_000 });
+  const command = Number.isInteger(pid) ? commandOf(pid) : "";
+  if (hasArgument(command, `--datadir=${layout.database}`)) {
+    // Sous Windows, la base s'arrête sur une requête : son canal se lit sur sa ligne de commande.
+    const pipe = WINDOWS ? pipeOfCommand(command) : null;
+    out.push({ what: "base", pid, grace: 60_000, ask: pipe ? () => askDatabaseStop(pipe) : undefined });
+  }
   return out;
 }
 const rawLock = () => {
@@ -218,12 +258,14 @@ if (flag("arreter")) {
   if (!running(lock)) {
     // Plus de superviseur ; ce qu'il aurait laissé tourner s'arrête quand même.
     const left = leftovers(rawLock());
-    for (const l of left) await terminate(l.pid, l.grace);
+    for (const l of left) await terminate(l.pid, l.grace, l.ask);
     if (json) console.log(JSON.stringify({ ok: true, stopped: left.length > 0, leftovers: left.map((l) => l.what) }));
     else console.log(left.length ? `✓ Arrêté : ${left.map((l) => l.what).join(", ")} (restés d'un lancement précédent).` : "Pécule ne tourne pas : rien à arrêter.");
     process.exit(0);
   }
-  process.kill(lock.pid, "SIGTERM");
+  // Sous Windows, aucun signal ne prévient un processus : la demande est déposée dans le dossier des données, qu'il surveille.
+  if (WINDOWS) writeFileSync(layout.stop, `${JSON.stringify({ pid: lock.pid })}\n`, { mode: 0o600 });
+  else process.kill(lock.pid, "SIGTERM");
   // Arrêté : son processus n'est plus un superviseur (un processus fini que son parent n'a pas encore relevé garde son numéro).
   const deadline = Date.now() + 90_000;
   while (running(lock) && Date.now() < deadline) await sleep(200);
@@ -243,11 +285,39 @@ let settings = {};
 let socket = "";
 
 function writeLock() {
-  const text = JSON.stringify({ pid: process.pid, started: OWN_START, port, url: port ? desktopUrl(port) : "", since: new Date().toISOString(), version, mysql: children.mysql?.pid ?? null, server: children.server?.pid ?? null });
+  const text = JSON.stringify({ pid: process.pid, started: OWN_START(), port, url: port ? desktopUrl(port) : "", since: new Date().toISOString(), version, mysql: children.mysql?.pid ?? null, server: children.server?.pid ?? null, socket: socket || null });
   const draft = `${layout.lock}.${process.pid}.partiel`;
   writeFileSync(draft, `${text}\n`, { mode: 0o600 });
-  renameSync(draft, layout.lock);
+  replace(draft, layout.lock);
 }
+
+/**
+ * Met un fichier ou un dossier à sa place. Sous Windows, ce qu'un autre programme est en train de lire (un antivirus,
+ * l'indexation) refuse un instant d'être remplacé ou déplacé : on réessaie pendant deux secondes.
+ */
+function replace(from, to) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return renameSync(from, to);
+    } catch (e) {
+      if (!WINDOWS || attempt >= 40 || !["EPERM", "EBUSY", "EACCES"].includes(e?.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+
+/**
+ * Ferme un dossier de Windows aux autres comptes de l'ordinateur : ses droits ne viennent plus du dossier qui le
+ * porte. Celui du système l'est déjà ; un dossier donné à la main (--donnees) ne l'est pas toujours. Sans effet sur
+ * un disque qui ne garde pas de droits : c'est alors dit au journal, et le superviseur continue.
+ */
+function closeToOthers(dir) {
+  const sid = parseSid(spawnSync(path.join(SYSTEM32, "whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true, timeout: 20_000 }).stdout ?? "");
+  const done = sid ? spawnSync(path.join(SYSTEM32, "icacls.exe"), closedAclArgs(dir, sid), { stdio: "ignore", windowsHide: true, timeout: 60_000 }).status === 0 : false;
+  if (!done) unclosed = dir;
+}
+/** Dossier dont les droits n'ont pas pu être resserrés (Windows) : dit au journal une fois celui-ci ouvert. */
+let unclosed = null;
 
 /**
  * Dossier fermé aux autres comptes de la machine. `root` : le dossier des données lui-même, qui peut avoir été donné
@@ -255,11 +325,17 @@ function writeLock() {
  */
 function privateDir(dir, { root = false } = {}) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (process.platform === "win32") return;
   const info = lstatSync(dir);
   if (info.isSymbolicLink()) throw new Stop(`${dir} est un lien vers un autre dossier : Pécule veut le dossier lui-même.`, "donner le dossier visé (--donnees)");
   // Un dossier qui ne serait pas le nôtre (dossier temporaire partagé) : on n'y pose rien.
   if (!info.isDirectory() || (typeof process.getuid === "function" && info.uid !== process.getuid())) throw new Stop(`${dir} n'appartient pas à ce compte : Pécule n'y écrit pas.`);
+  if (WINDOWS) {
+    // Windows n'a ni propriétaire ni mode à lire ici : le dossier des données est fermé par ses droits, et ce qu'il
+    // porte en hérite — une fois qu'on sait qu'il est à nous.
+    if (!root) return;
+    if (foreignEntries(readdirSync(dir)).length) throw new Stop(`${dir} porte autre chose que des données de Pécule : rien n'y a été touché.`, "donner un dossier vide, ou qui n'existe pas encore (--donnees)");
+    return closeToOthers(dir);
+  }
   if (root) {
     // Le dossier a pu être créé par la fenêtre de l'appli, avant nous : il est fermé aux autres comptes ici aussi.
     chmodSync(dir, 0o700);
@@ -340,19 +416,72 @@ async function takeLock() {
 async function stopLeftovers(raw) {
   for (const left of leftovers(raw)) {
     note(`${left.what} resté d'un lancement précédent (${left.pid}) : arrêté`);
-    await terminate(left.pid, left.grace);
+    await terminate(left.pid, left.grace, left.ask);
   }
 }
 
 /** Où est MySQL : --mysql, PECULE_MYSQL, ou le dossier « mysql » voisin de l'installation. */
+/** Ce qu'on dit quand Windows n'a pas les bibliothèques de Microsoft dont MySQL a besoin, ou les a trop anciennes. */
+const runtimeStop = (lacking = []) =>
+  new Stop(`Il manque à ce Windows des bibliothèques de Microsoft dont la base de Pécule a besoin${lacking.length ? ` (${lacking.join(", ")})` : ", ou elles sont trop anciennes"}.`, `installer « Microsoft Visual C++ Redistributable » (x64), que Microsoft donne à ${VC_RUNTIME_URL}, puis relancer Pécule`);
+
 function findMysql() {
   const given = value("mysql") ?? (process.env.PECULE_MYSQL?.trim() || undefined);
   const basedir = path.resolve(given ?? path.join(ROOT, "..", "mysql"));
   const binary = path.join(basedir, "bin", process.platform === "win32" ? "mysqld.exe" : "mysqld");
   if (!existsSync(binary)) throw new Stop(`MySQL est introuvable (${binary}).`, "donner son dossier : --mysql <dossier qui porte bin/mysqld>");
   // Un MySQL qu'un autre compte de la machine pourrait remplacer ne se lance pas avec les données de celui-ci.
-  if (process.platform !== "win32") for (const place of [basedir, path.dirname(binary), binary]) if (statSync(place).mode & 0o002) throw new Stop(`${place} peut être modifié par d'autres comptes de cet ordinateur : Pécule ne lance pas ce MySQL.`, "le déplier dans un dossier à soi");
+  if (!WINDOWS) for (const place of [basedir, path.dirname(binary), binary]) if (statSync(place).mode & 0o002) throw new Stop(`${place} peut être modifié par d'autres comptes de cet ordinateur : Pécule ne lance pas ce MySQL.`, "le déplier dans un dossier à soi");
+  // MySQL pour Windows ne lit un chemin que dans les lettres que connaît le système (sa « page de codes ») : un accent
+  // français passe sur un Windows français, pas une lettre d'un autre alphabet. Mieux vaut le dire que le laisser
+  // s'arrêter sans un mot (relevé sur MySQL 8.4.13 : il ne crée pas même son journal).
+  if (WINDOWS) {
+    // Il s'appuie aussi sur des bibliothèques de Microsoft que l'appli ne porte pas (VC_RUNTIME) : sans elles, Windows
+    // refuse de le lancer, et lui n'écrit rien.
+    const lacking = VC_RUNTIME.filter((dll) => !existsSync(path.join(SYSTEM32, dll)) && !existsSync(path.join(path.dirname(binary), dll)));
+    if (lacking.length) throw runtimeStop(lacking);
+    const odd = [dataDir, basedir].find((place) => /[^\x20-\x7e]/.test(place) && powershell("$e = [Text.Encoding]::Default; if ($e.GetString($e.GetBytes($env:PECULE_CHEMIN)) -ceq $env:PECULE_CHEMIN) { 'oui' } else { 'non' }", { PECULE_CHEMIN: place }) === "non");
+    if (odd) throw new Stop(`Le dossier ${odd} porte dans son nom une lettre que la base de Pécule ne sait pas lire sur ce Windows.`, odd === dataDir ? "donner un dossier dont le nom s'écrit avec les lettres de ce Windows (--donnees, ou la variable PECULE_DONNEES)" : "installer Pécule dans un dossier dont le nom s'écrit avec les lettres de ce Windows");
+  }
   return { basedir, binary };
+}
+
+/**
+ * Ce qu'on dit au pilote pour joindre la base : son socket. Sous Windows, le flux ouvert sur son canal nommé — le
+ * pilote, qui prendrait ce canal pour un socket, y enverrait le mot de passe tel quel, quand MySQL l'attend chiffré
+ * avec sa clé (src/lib/db-connection.ts).
+ */
+const bySocket = (target) => (pipeOf(target) ? { stream: () => connect(target), allowPublicKeyRetrieval: true } : { socketPath: target });
+
+/**
+ * Demande à la base de s'arrêter, par une requête : sous Windows, c'est ainsi qu'elle écrit ce qu'elle a en mémoire
+ * avant de rendre la main. En administrateur de la base : son mot de passe gardé, ou aucun si elle vient d'être créée.
+ */
+async function askDatabaseStop(target) {
+  const mysql2 = await import("mysql2/promise");
+  let kept = settings.DB_ROOT_PASSWORD;
+  if (kept === undefined)
+    try {
+      kept = parseSettings(readFileSync(settingsFile, "utf8")).DB_ROOT_PASSWORD;
+    } catch {
+      // Pas de réglages : seule une base tout juste créée se laisse alors arrêter.
+    }
+  let last = new Error("mot de passe de la base inconnu");
+  for (const password of [kept, ""]) {
+    if (password === undefined) continue;
+    let connection;
+    try {
+      connection = await mysql2.createConnection({ ...bySocket(target), user: "root", password, connectTimeout: 4000 });
+      await connection.query("SHUTDOWN");
+      return;
+    } catch (e) {
+      last = e;
+      if (e?.code !== "ER_ACCESS_DENIED_ERROR") break;
+    } finally {
+      connection?.destroy();
+    }
+  }
+  throw last;
 }
 
 /** Réglages de l'installation : lus, complétés par tirage la première fois, gardés dans un fichier fermé. */
@@ -371,7 +500,17 @@ function keepSettings() {
   const draft = `${settingsFile}.${process.pid}.partiel`;
   writeFileSync(draft, text, { mode: 0o600 });
   chmodSync(draft, 0o600);
-  renameSync(draft, settingsFile);
+  replace(draft, settingsFile);
+}
+
+/** Un nombre propre au compte : son numéro ; sous Windows, qui n'en donne pas, un nombre tiré de son nom. */
+function accountNumber() {
+  if (typeof process.getuid === "function") return process.getuid();
+  try {
+    return createHash("sha256").update(os.userInfo().username).digest().readUInt16BE(0);
+  } catch {
+    return null;
+  }
 }
 
 /** Le port de Pécule : celui qu'on demande, sinon celui qui est gardé, sinon le premier libre. Toujours libre à la sortie. */
@@ -384,7 +523,7 @@ async function choosePort() {
     const other = (await healthOf(kept)) !== null;
     throw new Stop(`Le port ${kept} de cet ordinateur est déjà pris${other ? " par un autre Pécule" : " par un autre programme"}.`, `fermer ce programme, ou choisir un autre port (--port <n>) — ce que cet appareil retient de l'écran (thème, agencement) repartira de zéro`);
   }
-  const candidates = portCandidates(firstPort(typeof process.getuid === "function" ? process.getuid() : null));
+  const candidates = portCandidates(firstPort(accountNumber()));
   for (const candidate of candidates) if (await portFree(candidate)) return candidate;
   throw new Stop(`Aucun port libre entre ${candidates[0]} et ${candidates.at(-1)}.`, "en donner un : --port <n>");
 }
@@ -396,12 +535,13 @@ function initDatabase(mysql) {
   say({ etat: "demarrage", etape: "creation" }, "Création de la base (une seule fois)…");
   const log = path.join(layout.logs, "mysql-creation.log");
   rmSync(log, { force: true });
-  const r = spawnSync(mysql.binary, mysqlInitArgs({ basedir: mysql.basedir, datadir: layout.databaseDraft, log }), { stdio: "ignore", timeout: 300_000, env: inheritedEnv(process.env) });
+  const r = spawnSync(mysql.binary, mysqlInitArgs({ basedir: mysql.basedir, datadir: layout.databaseDraft, log }), { stdio: "ignore", timeout: 300_000, env: inheritedEnv(process.env), windowsHide: true });
   if (r.status !== 0) {
     rmSync(layout.databaseDraft, { recursive: true, force: true });
+    if (lacksLibrary(r.status)) throw runtimeStop();
     throw new Stop(`La base n'a pas pu être créée${r.error ? ` : ${r.error.message}` : ""}.\n${tail(log)}`, `le détail est dans ${log}`);
   }
-  renameSync(layout.databaseDraft, layout.database);
+  replace(layout.databaseDraft, layout.database);
   note("base créée");
   return true;
 }
@@ -412,13 +552,13 @@ async function startDatabase(mysql) {
   rotate(log);
   say({ etat: "demarrage", etape: "base" }, "Démarrage de la base…");
   // Dans son propre groupe : un Ctrl-C du terminal n'arrive qu'au superviseur, qui arrête le serveur puis la base, dans cet ordre.
-  const child = spawn(mysql.binary, mysqlArgs({ basedir: mysql.basedir, datadir: layout.database, socket, log }), { stdio: "ignore", detached: true, env: inheritedEnv(process.env) });
+  const child = spawn(mysql.binary, mysqlArgs({ basedir: mysql.basedir, datadir: layout.database, socket, log }), { stdio: "ignore", detached: true, env: inheritedEnv(process.env), windowsHide: true });
   children.mysql = child;
   let exited = null;
   child.once("exit", (code, signal) => {
     exited = { code, signal };
     children.mysql = null;
-    if (!stopping) void fail(new Stop(`La base s'est arrêtée (${signal ?? `code ${code}`}).\n${tail(log)}`, `le détail est dans ${log}`));
+    if (!stopping) void fail(lacksLibrary(code) ? runtimeStop() : new Stop(`La base s'est arrêtée (${signal ?? `code ${code}`}).\n${tail(log)}`, `le détail est dans ${log}`));
   });
   child.once("error", (e) => {
     exited = { code: null, signal: e.message };
@@ -431,13 +571,14 @@ async function startDatabase(mysql) {
   const deadline = Date.now() + 300_000;
   let last = "";
   while (Date.now() < deadline) {
+    if (exited && lacksLibrary(exited.code)) throw runtimeStop();
     if (exited) throw new Stop(`La base ne démarre pas (${exited.signal ?? `code ${exited.code}`}).\n${tail(log)}`, `le détail est dans ${log}`);
     if (stopping) return;
     // L'administrateur de la base : son mot de passe gardé, ou aucun si la création vient de se faire.
     for (const password of [settings.DB_ROOT_PASSWORD, ""]) {
       let connection;
       try {
-        connection = await mysql2.createConnection({ socketPath: socket, user: "root", password, connectTimeout: 4000 });
+        connection = await mysql2.createConnection({ ...bySocket(socket), user: "root", password, connectTimeout: 4000 });
         for (const statement of provisionSql({ DB_PASSWORD: settings.DB_PASSWORD, DEMO_DB_PASSWORD: settings.DEMO_DB_PASSWORD, DB_ROOT_PASSWORD: settings.DB_ROOT_PASSWORD })) await connection.query(statement);
         const [[row]] = await connection.query("SELECT VERSION() AS version");
         note(`base prête (MySQL ${row.version})`);
@@ -472,6 +613,7 @@ function startServer() {
     // Un canal relie le serveur à son superviseur : il y annonce son écoute, et s'arrête de lui-même si le canal se rompt.
     stdio: ["ignore", "pipe", "pipe", "ipc"],
     detached: true,
+    windowsHide: true,
   });
   // Ce que dit le serveur est gardé au journal, chaque ligne à son heure : c'est ce qui permet de rapprocher une
   // erreur du moment où elle s'est produite.
@@ -550,7 +692,7 @@ function openInBrowser(url) {
     target = page;
   }
   const [command, args] = process.platform === "darwin" ? ["open", [target]] : process.platform === "win32" ? ["cmd", ["/c", "start", "", target]] : ["xdg-open", [target]];
-  spawn(command, args, { stdio: "ignore", detached: true }).on("error", () => undefined).unref();
+  spawn(command, args, { stdio: "ignore", detached: true, windowsHide: true }).on("error", () => undefined).unref();
 }
 
 // ---------- Arrêt ----------
@@ -559,11 +701,12 @@ let stopped = null;
 function shutdown(code = 0) {
   stopped ??= (async () => {
     stopping = true;
-    const server = children.server?.pid;
+    const server = children.server;
     const mysql = children.mysql?.pid;
-    if (server) await terminate(server, 10_000);
+    // Sous Windows, le serveur s'arrête quand son canal se ferme, la base sur une requête : un signal les tuerait.
+    if (server?.pid) await terminate(server.pid, 10_000, WINDOWS ? () => server.disconnect() : undefined);
     // MySQL écrit ce qu'il a en mémoire avant de rendre la main : on lui laisse une minute.
-    if (mysql) await terminate(mysql, 60_000);
+    if (mysql) await terminate(mysql, 60_000, WINDOWS ? () => askDatabaseStop(socket) : undefined);
     rmSync(path.join(dataDir, "ouvrir.html"), { force: true });
     // Seul notre propre verrou se retire : celui d'un autre lancement reste.
     if (lockHeld && ownsLock())
@@ -619,6 +762,27 @@ async function entryLink(member) {
   }
 }
 
+/**
+ * Sous Windows, « --arreter » ne peut prévenir par aucun signal : il dépose sa demande dans le dossier des données,
+ * que seul ce compte peut écrire, et le superviseur la lit. Une demande restée d'un lancement précédent est retirée.
+ */
+function watchStop() {
+  if (!WINDOWS) return;
+  rmSync(layout.stop, { force: true });
+  setInterval(() => {
+    if (!existsSync(layout.stop)) return;
+    let ask = null;
+    try {
+      ask = JSON.parse(readFileSync(layout.stop, "utf8"));
+    } catch {
+      // Écrite à moitié : relue au tour suivant.
+      return;
+    }
+    rmSync(layout.stop, { force: true });
+    if (ask?.pid === process.pid) void shutdown(0);
+  }, 400).unref();
+}
+
 // ---------- Ce que la coque demande en cours de route (une ligne JSON par demande, sur l'entrée) ----------
 function listen() {
   if (!flag("attache")) return;
@@ -644,6 +808,8 @@ try {
   rotate(path.join(layout.logs, "serveur.log"));
   if (!(await takeLock())) process.exit(0);
   note(`démarrage (Pécule ${version}, Node ${process.versions.node})`);
+  if (unclosed) note(`droits du dossier des données : pas resserrés (${unclosed})`);
+  watchStop();
   listen();
   say({ etat: "demarrage", etape: "reglages" });
   const mysql = findMysql();
@@ -654,9 +820,13 @@ try {
   port = await choosePort();
   settings.PORT = String(port);
   keepSettings();
-  const choice = chooseSocket(dataDir, { tmp: os.tmpdir(), uid: typeof process.getuid === "function" ? process.getuid() : "u", hash: createHash("sha256").update(dataDir).digest("hex"), bytes: (text) => Buffer.byteLength(text) });
-  if (choice.privateDir) privateDir(choice.privateDir);
-  socket = choice.path;
+  const hash = createHash("sha256").update(dataDir).digest("hex");
+  if (WINDOWS) socket = pipePath(pipeName(hash, randomBytes(16).toString("hex")));
+  else {
+    const choice = chooseSocket(dataDir, { tmp: os.tmpdir(), uid: process.getuid(), hash, bytes: (text) => Buffer.byteLength(text) });
+    if (choice.privateDir) privateDir(choice.privateDir);
+    socket = choice.path;
+  }
   writeLock();
 
   // Dernier contrôle avant de lancer quoi que ce soit : ce dossier de données est toujours à nous.

@@ -47,7 +47,7 @@ describe("question posée avant un geste", () => {
 
 describe("écrans de l'appli", () => {
   it("posent leurs questions par ask(), jamais par la fenêtre du navigateur", () => {
-    const files = (readdirSync("src/client", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f)).map((f) => `src/client/${f}`);
+    const files = (readdirSync("src/client", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f)).map((f) => `src/client/${f.replaceAll("\\", "/")}`);
     expect(files.length).toBeGreaterThan(150);
     // `window.confirm` ne reste qu'à un endroit : le filet de `ask()` quand la feuille n'est pas montée.
     const asks = (f: string) => /(^|[^\w.])(confirm|alert|prompt)\(/.test(readFileSync(f, "utf8"));

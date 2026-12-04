@@ -1,4 +1,6 @@
 // Parler à la coque de l'appli de bureau lancée en recette (« --recette <socket> ») : une demande par ligne JSON.
+// Sous Windows, ce chemin n'est pas un socket : la coque y écrit le port de la machine où elle écoute et le jeton
+// qu'une connexion doit lui rendre d'abord (bureau/src-tauri/src/recette.rs).
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import net from "node:net";
@@ -62,13 +64,28 @@ export async function until(test, ms, what) {
   throw new Error(`délai dépassé : ${what}${last instanceof Error ? ` (${last.message})` : ""}`);
 }
 
+/** Ouvre une connexion vers la coque : son socket ; sous Windows, son port, où le jeton part en premier. */
+export function reach(socket) {
+  if (process.platform !== "win32") return net.connect(socket);
+  // Tant que la coque n'a pas écrit son fichier, il n'y a personne : l'erreur est celle d'un socket absent.
+  const { port, jeton } = JSON.parse(readFileSync(socket, "utf8"));
+  const connection = net.connect(port, "127.0.0.1");
+  connection.write(`${JSON.stringify({ jeton })}\n`);
+  return connection;
+}
+
 /** Les gestes de la recette, sur le socket d'une coque. */
 export function recette(socket) {
   let sent = 0;
   const ask = (request) =>
     new Promise((resolve, reject) => {
       const id = ++sent;
-      const connection = net.connect(socket);
+      let connection;
+      try {
+        connection = reach(socket);
+      } catch (e) {
+        return void reject(e);
+      }
       let buffer = "";
       const timer = setTimeout(() => (connection.destroy(), reject(new Error("la coque ne répond pas"))), 25_000);
       connection.on("error", (e) => (clearTimeout(timer), reject(e)));

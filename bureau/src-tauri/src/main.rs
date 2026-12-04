@@ -34,6 +34,11 @@ use tauri_plugin_updater::UpdaterExt;
 const PRINCIPALE: &str = "main";
 /// Fenêtre où se fait l'accord chez la banque, puis qui se referme.
 const BANQUE: &str = "banque";
+/// Sous Windows, un programme sans fenêtre lancé par l'appli (Node, un outil du système) ouvrirait la sienne, une
+/// console noire : ce drapeau de lancement l'en empêche (« CREATE_NO_WINDOW »).
+#[cfg(windows)]
+pub const SANS_FENETRE: u32 = 0x0800_0000;
+
 /// Magasin de données web de la recette (macOS) : à part de celui de l'appli.
 const MAGASIN_RECETTE: [u8; 16] = *b"pecule-recette-1";
 /// Magasin de données web de la fenêtre de la banque : elle n'a jamais le témoin de session de Pécule, où qu'on l'emmène.
@@ -572,6 +577,11 @@ fn lancer_superviseur(app: &AppHandle) {
         commande.arg("--donnees").arg(d);
     }
     commande.current_dir(&coque.pecule).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        commande.creation_flags(SANS_FENETRE);
+    }
     let mut enfant = match commande.spawn() {
         Ok(e) => e,
         Err(e) => {
@@ -1395,8 +1405,9 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
         constructeur = constructeur.data_store_identifier(MAGASIN_RECETTE);
     }
     // La fenêtre s'annonce : un Pécule en ligne n'a pas d'autre moyen de savoir qu'il est dans l'appli (`isShellAgent`,
-    // src/lib/desktop.ts). Le début est celui de toute fenêtre WebKit du Mac.
-    let annonce = format!("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) {AGENT}/{}", app.package_info().version);
+    // src/lib/desktop.ts). Le début est celui de toute fenêtre du système (`apparence::annonce`).
+    let moteur = if cfg!(target_os = "windows") { tauri::webview_version().ok() } else { None };
+    let annonce = apparence::annonce(cfg!(target_os = "windows"), moteur.as_deref(), AGENT, &app.package_info().version.to_string());
     // La largeur de l'écran, en points : la fenêtre s'ouvre à celle qu'il permet (`apparence::ouverture`).
     let ecran = app.primary_monitor().ok().flatten().map(|m| f64::from(m.size().width) / m.scale_factor());
     let (largeur, hauteur) = apparence::ouverture(ecran);
@@ -1449,9 +1460,14 @@ fn main() {
         .on_menu_event(|app, evenement| action_menu(app, evenement.id().as_ref()))
         .on_window_event(|window, evenement| {
             // Fermer la fenêtre de Pécule ne quitte pas : elle se cache, et le Dock la ramène. La base tourne toujours.
+            // Hors du Mac, rien ne ramènerait une fenêtre cachée : la fermer quitte l'appli, qui arrête tout proprement.
             if let (PRINCIPALE, WindowEvent::CloseRequested { api, .. }) = (window.label(), evenement) {
                 api.prevent_close();
-                let _ = window.hide();
+                if cfg!(target_os = "macos") {
+                    let _ = window.hide();
+                } else {
+                    quitter(window.app_handle());
+                }
             }
             // La fenêtre revient au premier plan — peut-être des réglages du Mac : la page réapprend où en sont les
             // notifications de cet ordinateur.
@@ -1475,7 +1491,8 @@ fn main() {
             app.manage(Coque {
                 textes,
                 langue,
-                node: chemin("PECULE_COQUE_NODE", ressources.join("node").join("bin").join("node")),
+                // Node pour Windows est à la racine de son dossier, pas dans « bin ».
+                node: chemin("PECULE_COQUE_NODE", if cfg!(windows) { ressources.join("node").join("node.exe") } else { ressources.join("node").join("bin").join("node") }),
                 mysql: chemin("PECULE_COQUE_MYSQL", ressources.join("mysql")),
                 pecule: chemin("PECULE_COQUE_PECULE", ressources.join("appli")),
                 donnees: option("--donnees").map(PathBuf::from),

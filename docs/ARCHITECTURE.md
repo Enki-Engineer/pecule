@@ -19,7 +19,7 @@ navigateur (React)  ──  /api  ──  serveur Express  ──  MySQL / Maria
 | `src/i18n/` | Dictionnaires (le texte français est la clé) |
 | `drizzle/` | Migrations et schéma de départ d'une installation neuve (`initial/schema.sql`) |
 | `scripts/` | `setup`, `lien` (lien du premier démarrage), `doctor`, `maj` (mise à jour), `importer`, `paquet` (pièces jointes d'une version), sauvegarde et restauration, notes de version, base locale, outils de traduction |
-| `bureau/` | L'appli de bureau pour Mac : la coque Tauri (`src-tauri/`), sa fabrication (`fabriquer.mjs`, `pieces.json`), son installation par une commande (`pecule-mac.sh`), ses essais (`essais/`) |
+| `bureau/` | L'appli de bureau, pour Mac — et pour Windows, en cours de portage : la coque Tauri (`src-tauri/`), sa fabrication (`fabriquer.mjs`, `pieces.json` : une liste de pièces par système), son installation par une commande (`pecule-mac.sh`), ses essais (`essais/`) |
 | `skills/` | La compétence « pecule » pour un agent IA (installer, vérifier, mettre à jour), telle que la distribuent `npx skills`, `gh skill` et le catalogue de plugins de Claude Code ; `.claude/skills/pecule` en est la copie lue dans le dépôt |
 | `public/` | Fichiers statiques : icônes, service worker, script de thème |
 | `docs/` | Guides d'installation, d'import et de connexion des banques |
@@ -574,6 +574,27 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   des mots à lui (`desktop`, dans `/auth/me` et `/auth/access`), la règle « clé d'accès exigée » ignorée, les
   lectures de `/api/auth` hors du compteur d'essais (tout arrive de la même adresse).
 
+- **Sous Windows** (portage en cours : le superviseur, les pièces et la recette de la coque ; la fenêtre et
+  l'installateur suivent). Le superviseur y fait la même chose par d'autres moyens, gardés par
+  `process.platform === "win32"`. MySQL n'a toujours aucun port : il écoute sur un canal nommé dont le nom est tiré
+  à chaque lancement (`pipeName` ; `--enable-named-pipe`, `--skip-networking`, et `--no-monitor` pour un seul
+  processus). Le pilote y est joint par un flux ouvert sur ce canal (`bySocket` ; côté serveur `pipeTarget`,
+  `src/lib/db-connection.ts`) et non par `socketPath` : il prendrait le canal pour un socket et y enverrait le mot
+  de passe en clair, que MySQL, qui ne tient pas un canal nommé pour un transport sûr, refuse — par le flux, le mot
+  de passe part chiffré avec la clé de la base. Rien ne s'arrête par un signal, qui sous Windows tue sans prévenir :
+  la base reçoit une requête `SHUTDOWN`, le serveur voit son canal se rompre, et un superviseur resté lit un fichier
+  de demande (`bureau.arret`) posé par `--arreter`. Un processus se reconnaît à ce que Windows en dit
+  (`Get-CimInstance`, `parseWindowsProcess`), le dossier des données est fermé aux autres comptes par ses droits
+  (`closedAclArgs`, par `icacls`), et un fichier se remplace avec quelques reprises (un antivirus peut le tenir un
+  instant). Deux limites sont dites avant de lancer la base plutôt que subies : un dossier dont le nom porte une
+  lettre hors de la page de codes du système, que MySQL ne lit pas ; et les bibliothèques de l'outillage C++ de
+  Microsoft (`VC_RUNTIME`), que MySQL attend de Windows. L'appli ne les porte pas : la licence de MySQL (GPL) ne
+  permet de s'appuyer sur une bibliothèque du système que si elle n'accompagne pas le programme. La coque en recette
+  n'a pas de socket Unix : elle écoute sur un port de la machine choisi par le système, et écrit dans le fichier
+  donné à `--recette` ce port et un jeton tiré au hasard, que toute connexion rend d'abord (`recette.rs`). Elle
+  annonce le système où elle tourne (`apparence::annonce` : l'annonce d'Edge sous Windows, pour que la page y lise
+  « Ctrl » et non « ⌘ »), et fermer sa fenêtre y quitte l'appli — il n'y a pas de Dock pour la rappeler.
+
 Fabrication : `node bureau/fabriquer.mjs` télécharge les pièces et contrôle leur empreinte, y joint l'archive de la
 version (`scripts/paquet.mjs`), compile la coque, signe l'appli sans certificat et écrit `Pecule-mac.zip`,
 `Pecule-mac.app.tar.gz` et `pecule-mac.sh` ; `--signer`, seule étape à voir la clé, signe l'archive de mise à jour
@@ -590,6 +611,16 @@ d'installer, par `PECULE_RECETTE_MAJ=installer`, depuis une adresse de la machin
 `mcp.mjs` (un assistant de l'ordinateur qui se branche au serveur MCP : métadonnées, accord dans le navigateur,
 jetons, appels d'outils, accès retiré) et `enligne.mjs` (l'appli ouverte sur un Pécule en ligne). Le flux « Appli de
 bureau » joue `cycle.mjs`, `fenetre.mjs` et `enligne.mjs` sur une machine Mac avant toute publication.
+
+Sous Windows, la fabrication s'arrête aux pièces (`--preparer`) : celles de `win32-x64` dans `bureau/pieces.json`,
+dépliées par le `tar` de Windows, puis contrôlées — la fabrication lit dans les programmes de MySQL ce qu'ils
+chargent (`peImports`, `src/lib/pe-file.ts`, ce qu'`otool -L` dit sur Mac) : rien ne manque à côté d'eux, et ils
+n'attendent de Microsoft que `VC_RUNTIME`. Le flux « Appli de bureau (Windows) », lancé par une branche `bureau/…`
+à côté de celui du Mac, joue sur une machine Windows de GitHub `pnpm test`, cette préparation, `cycle.mjs`,
+`parcours.mjs` et `mcp.mjs` (dans Edge, le moteur de la fenêtre), compile la coque, joue ses essais (`cargo test`)
+et l'ouvre en recette sur les pièces préparées (`fenetre.mjs --ressources … --seulement ouverture,quitter`). Les
+essais lisent le système par `bureau/essais/lib/systeme.mjs` (processus, ports, droits d'un dossier, canal de la
+base), les mêmes contrôles sur Mac et sous Windows. Le flux « Publication » ne l'appelle pas encore.
 
 ## Démarrage
 

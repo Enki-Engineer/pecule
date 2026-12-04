@@ -2,7 +2,7 @@
 // Essai du serveur MCP de l'appli de bureau, tel qu'un assistant installé sur le même ordinateur s'y branche : le
 // superviseur (scripts/bureau.mjs) sur un dossier de données jetable, un faux assistant qui suit le parcours d'un vrai
 // (401, métadonnées, enregistrement, accord dans le navigateur, échange du code, appels d'outils, renouvellement), et
-// le navigateur de la personne (WebKit), qui n'a pas la session de la fenêtre : elle s'y connecte par son mot de passe.
+// le navigateur de la personne (WebKit ; Edge sous Windows), qui n'a pas la session de la fenêtre : elle s'y connecte par son mot de passe.
 //
 //   node bureau/essais/mcp.mjs --mysql <dossier de MySQL> [--port 47930] [--captures <dossier>] [--chromium]
 import { spawn } from "node:child_process";
@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright-core";
+import { browserChoice } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -69,7 +70,10 @@ async function event(test, ms = 120_000) {
 // ---------- Le faux assistant : un programme de l'ordinateur, qui attend le retour sur une boucle locale ----------
 const returns = [];
 const assistant = http.createServer((req, res) => {
-  returns.push(new URL(req.url, "http://127.0.0.1"));
+  const asked = new URL(req.url, "http://127.0.0.1");
+  // Un navigateur demande aussi l'icône du site (Edge et Chrome le font, pas WebKit) : ce n'est pas un retour.
+  if (asked.pathname !== "/callback") return void res.writeHead(404).end();
+  returns.push(asked);
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><title>Assistant</title><p>Retour reçu par l'assistant.</p>");
 });
 await new Promise((resolve) => assistant.listen(0, "127.0.0.1", resolve));
@@ -93,8 +97,8 @@ try {
   const ready = await event((e) => e.etat === "pret" || e.etat === "erreur");
   if (ready.etat !== "pret") throw new Error(`le superviseur n'a pas démarré : ${ready.message}`);
   const url = ready.url;
-  const engine = argv.includes("--chromium") ? chromium : webkit;
-  browser = await engine.launch(argv.includes("--chromium") ? { channel: "chrome" } : {});
+  const choice = browserChoice(argv, { chromium, webkit });
+  browser = await choice.engine.launch(choice.options);
   let n = 0;
   const shot = async (page, name) => {
     if (!shots) return;

@@ -165,10 +165,30 @@ pub fn installation_locale(dossier: &Path) -> bool {
 /// base et son serveur. Un fichier resté d'un arrêt brutal ne compte pas : ses processus ne répondent plus.
 pub fn en_marche(dossier: &Path) -> bool {
     let Some(verrou) = std::fs::read_to_string(dossier.join("bureau.json")).ok().and_then(|texte| serde_json::from_str::<Value>(&texte).ok()) else { return false };
-    ["pid", "mysql", "server"].iter().filter_map(|nom| verrou.get(*nom).and_then(Value::as_u64)).any(|pid| {
-        // Le signal 0 ne fait rien : il dit seulement si le processus existe et s'il est à nous.
-        std::process::Command::new("/bin/kill").args(["-0", &pid.to_string()]).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
-    })
+    ["pid", "mysql", "server"].iter().filter_map(|nom| verrou.get(*nom).and_then(Value::as_u64)).any(existe)
+}
+
+/// Ce processus existe-t-il ? Le signal 0 ne fait rien : il dit seulement si le processus existe et s'il est à nous.
+#[cfg(unix)]
+fn existe(pid: u64) -> bool {
+    std::process::Command::new("/bin/kill").args(["-0", &pid.to_string()]).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
+/// Ce processus existe-t-il ? Windows n'a pas de signal : la liste de ses tâches, réduite à ce numéro, le dit — et,
+/// faute de réponse, on le tient pour vivant : mieux vaut refuser de déplacer une base que la déplacer en marche.
+#[cfg(not(unix))]
+fn existe(pid: u64) -> bool {
+    use std::os::windows::process::CommandExt;
+    let systeme = std::env::var_os("SystemRoot").map(std::path::PathBuf::from).unwrap_or_else(|| "C:\\Windows".into());
+    let liste = std::process::Command::new(systeme.join("System32").join("tasklist.exe"))
+        .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+        .creation_flags(crate::SANS_FENETRE)
+        .stderr(std::process::Stdio::null())
+        .output();
+    match liste {
+        Ok(sortie) if sortie.status.success() => String::from_utf8_lossy(&sortie.stdout).contains(&format!("\"{pid}\"")),
+        _ => true,
+    }
 }
 
 /// Le dossier des journaux, où la fenêtre tient le sien (`coque.log`) à côté de ceux du Pécule de l'ordinateur.
@@ -239,19 +259,30 @@ pub fn jeter(_: &Path) -> bool {
 /// Le dossier des données de l'appli quand on ne lui en donne pas : celui que choisit aussi le superviseur
 /// (`defaultDataDir`, src/lib/desktop.ts).
 pub fn dossier_par_defaut() -> Option<PathBuf> {
-    let maison = PathBuf::from(std::env::var_os("HOME")?);
+    // Une variable vide ne dit rien : elle donnerait un chemin relatif.
+    let lue = |nom: &str| std::env::var_os(nom).filter(|v| !v.is_empty()).map(PathBuf::from);
+    // La maison du compte. Windows ne connaît pas « HOME » : la sienne est « USERPROFILE ».
+    let maison = || lue(if cfg!(target_os = "windows") { "USERPROFILE" } else { "HOME" });
     if cfg!(target_os = "macos") {
-        Some(maison.join("Library").join("Application Support").join("Pecule"))
+        Some(maison()?.join("Library").join("Application Support").join("Pecule"))
     } else if cfg!(target_os = "windows") {
-        Some(std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| maison.join("AppData").join("Roaming")).join("Pecule"))
+        Some(lue("APPDATA").or_else(|| maison().map(|m| m.join("AppData").join("Roaming")))?.join("Pecule"))
     } else {
-        Some(std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| maison.join(".local").join("share")).join("pecule"))
+        Some(lue("XDG_DATA_HOME").or_else(|| maison().map(|m| m.join(".local").join("share")))?.join("pecule"))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn le_dossier_par_defaut_est_celui_du_compte() {
+        // Lancée d'un double-clic, l'appli n'a que les variables du système : sous Windows, pas de « HOME ».
+        let d = dossier_par_defaut().expect("un compte a toujours un dossier pour ses données");
+        assert!(d.is_absolute(), "{}", d.display());
+        assert_eq!(d.file_name().and_then(|n| n.to_str()).map(str::to_lowercase).as_deref(), Some("pecule"));
+    }
 
     /// Un dossier d'essai neuf, dans le dossier temporaire.
     fn dossier_d_essai(nom: &str) -> PathBuf {

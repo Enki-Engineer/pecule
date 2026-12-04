@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { addressInfo } from "./address.ts";
 import {
   chooseSocket,
+  closedAclArgs,
   defaultDataDir,
   DESKTOP_FLAG,
   DESKTOP_HOST,
@@ -22,18 +24,28 @@ import {
   shellAtLeast,
   shellVersion,
   keptPort,
+  lacksLibrary,
   mayRestart,
   mysqlArgs,
   mysqlInitArgs,
   parseLock,
+  parseSid,
+  parseWindowsProcess,
+  pipeName,
+  pipeOf,
+  pipeOfCommand,
+  pipePath,
   portCandidates,
   provisionSql,
   RESTART_LIMIT,
   RESTART_WINDOW_MS,
   shownZoom,
   SOCKET_PATH_MAX,
+  VC_RUNTIME,
+  VC_RUNTIME_URL,
   ZOOM_LEVELS,
 } from "./desktop.ts";
+import { isVcRuntime } from "./pe-file.ts";
 
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
 const paths = { basedir: "/appli/mysql", datadir: "/donnees/base", socket: "/donnees/base.sock", log: "/donnees/journaux/mysql.log" };
@@ -69,7 +81,9 @@ describe("dossier des données", () => {
 
   it("range réglages, base, sauvegardes et journaux à part", () => {
     const l = desktopLayout("/donnees");
-    expect(l).toEqual({ root: "/donnees", settingsDir: "/donnees/reglages", database: "/donnees/base", databaseDraft: "/donnees/base.partiel", backups: "/donnees/sauvegardes", logs: "/donnees/journaux", lock: "/donnees/bureau.json" });
+    expect(l).toEqual({ root: "/donnees", settingsDir: "/donnees/reglages", database: "/donnees/base", databaseDraft: "/donnees/base.partiel", backups: "/donnees/sauvegardes", logs: "/donnees/journaux", lock: "/donnees/bureau.json", stop: "/donnees/bureau.arret" });
+    // Sous Windows, avec son séparateur.
+    expect(desktopLayout("C:\\Users\\alex\\AppData\\Roaming\\Pecule", "\\").database).toBe("C:\\Users\\alex\\AppData\\Roaming\\Pecule\\base");
   });
 });
 
@@ -91,6 +105,50 @@ describe("socket de la base", () => {
     const root = `/Users/${"é".repeat(30)}/Library/Application Support/Pecule`;
     expect(`${root}/base.sock`.length).toBeLessThanOrEqual(SOCKET_PATH_MAX);
     expect(chooseSocket(root, c).privateDir).not.toBeNull();
+  });
+});
+
+describe("canal nommé de la base, sous Windows", () => {
+  const name = pipeName("0123456789abcdef0123", "aa11bb22");
+  const windows = { basedir: "C:\\appli\\mysql", datadir: "C:\\donnees\\base", socket: pipePath(name), log: "C:\\donnees\\journaux\\mysql.log" };
+
+  it("porte un nom tiré à chaque démarrage, que personne ne peut occuper d'avance", () => {
+    expect(name).toBe("pecule-0123456789ab-aa11bb22");
+    expect(pipeName("0123456789abcdef0123", "cc33dd44")).not.toBe(name);
+    expect(pipePath(name)).toBe("\\\\.\\pipe\\pecule-0123456789ab-aa11bb22");
+  });
+
+  it("se distingue d'un socket", () => {
+    expect(pipeOf(pipePath(name))).toBe(name);
+    expect(pipeOf("/donnees/base.sock")).toBeNull();
+    expect(pipeOf("\\\\.\\pipe\\")).toBeNull();
+  });
+
+  it("se donne à MySQL par son nom, sans ouvrir de port pour autant", () => {
+    const args = mysqlArgs(windows);
+    expect(args).toContain(`--socket=${name}`);
+    expect(args).toContain("--enable-named-pipe");
+    // Un seul processus : sans cela, MySQL pour Windows en lance deux, et celui qu'on a lancé n'est pas la base.
+    expect(args).toContain("--no-monitor");
+    expect(args).toContain("--skip-networking");
+    expect(args.some((a) => /^--(port|bind-address|shared-memory)/.test(a))).toBe(false);
+    // Hors de Windows, rien ne change : un socket, et aucun canal demandé.
+    expect(mysqlArgs(paths)).not.toContain("--enable-named-pipe");
+    expect(mysqlArgs(windows).filter((a) => !/^--(socket|enable-named-pipe|no-monitor|basedir|datadir|lc-messages-dir|log-error|pid-file)/.test(a))).toEqual(mysqlArgs(paths).filter((a) => !/^--(socket|basedir|datadir|lc-messages-dir|log-error|pid-file)/.test(a)));
+  });
+
+  it("entre dans l'adresse des deux bases comme un socket", () => {
+    const urls = desktopDatabaseUrls(pipePath(name), { DB_PASSWORD: "aa11", DEMO_DB_PASSWORD: "bb22" });
+    expect(new URL(urls.DATABASE_URL).searchParams.get("socketPath")).toBe(pipePath(name));
+    expect(new URL(urls.DEMO_DATABASE_URL).searchParams.get("socketPath")).toBe(pipePath(name));
+  });
+
+  it("se relit sur la ligne de commande d'une base restée seule, pour lui demander de s'arrêter", () => {
+    expect(pipeOfCommand(`C:\\appli\\mysql\\bin\\mysqld.exe --no-defaults --basedir=C:\\appli\\mysql --socket=${name} --enable-named-pipe --skip-networking`)).toBe(pipePath(name));
+    expect(pipeOfCommand(`"C:\\appli de bureau\\mysql\\bin\\mysqld.exe" --no-defaults "--datadir=C:\\Users\\Alex Martin\\base" --socket=${name}`)).toBe(pipePath(name));
+    expect(pipeOfCommand("mysqld --no-defaults --datadir=C:\\d\\base")).toBeNull();
+    // Un chemin qui porte « --socket= » en son milieu n'est pas l'argument.
+    expect(pipeOfCommand("mysqld --datadir=C:\\d\\x--socket=y")).toBeNull();
   });
 });
 
@@ -254,6 +312,32 @@ describe("processus du superviseur", () => {
     expect(hasArgument("mysqld --datadir=/d/base.partiel --x", "--datadir=/d/base")).toBe(false);
   });
 
+  it("le reconnaît aussi entre les guillemets que Windows met à un argument qui porte une espace", () => {
+    const command = '"C:\\appli\\node.exe" C:\\appli\\dist\\server.mjs "--bureau=C:\\Users\\Alex Martin\\AppData\\Roaming\\Pecule"';
+    expect(hasArgument(command, "--bureau=C:\\Users\\Alex Martin\\AppData\\Roaming\\Pecule")).toBe(true);
+    expect(hasArgument(command.replace('Pecule"', 'Pecule-voisin"'), "--bureau=C:\\Users\\Alex Martin\\AppData\\Roaming\\Pecule")).toBe(false);
+    expect(hasArgument('mysqld.exe "--datadir=C:\\Users\\Alex Martin\\base.partiel" --x', "--datadir=C:\\Users\\Alex Martin\\base")).toBe(false);
+  });
+
+  it("lit ce que Windows dit d'un processus : son heure de lancement, puis sa ligne de commande", () => {
+    expect(parseWindowsProcess("2026-12-04T21:19:28.1871020Z\r\nC:\\appli\\node.exe C:\\appli\\scripts\\bureau.mjs --attache\r\n")).toEqual({ started: "2026-12-04T21:19:28.1871020Z", command: "C:\\appli\\node.exe C:\\appli\\scripts\\bureau.mjs --attache" });
+    // Un processus disparu, ou celui d'un autre compte : rien, donc ni le nôtre ni un reste à arrêter.
+    expect(parseWindowsProcess("")).toEqual({ started: "", command: "" });
+    expect(parseWindowsProcess("2026-12-04T21:19:28.1871020Z\r\n")).toEqual({ started: "2026-12-04T21:19:28.1871020Z", command: "" });
+  });
+
+  it("ferme le dossier des données de Windows aux autres comptes de l'ordinateur", () => {
+    expect(parseSid('"poste\\alex","S-1-5-21-1111111111-2222222222-3333333333-1001"\r\n')).toBe("S-1-5-21-1111111111-2222222222-3333333333-1001");
+    expect(parseSid("")).toBeNull();
+    expect(parseSid("whoami : commande introuvable")).toBeNull();
+    const args = closedAclArgs("C:\\Users\\alex\\AppData\\Roaming\\Pecule", "S-1-5-21-1-2-3-1001");
+    expect(args[0]).toBe("C:\\Users\\alex\\AppData\\Roaming\\Pecule");
+    // Plus rien d'hérité, et trois entrées seulement : le compte, le système, les administrateurs.
+    expect(args).toContain("/inheritance:r");
+    expect(args.filter((a) => a.startsWith("*"))).toEqual(["*S-1-5-21-1-2-3-1001:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"]);
+    expect(args.some((a) => /S-1-1-0|S-1-5-11|S-1-5-32-545/.test(a))).toBe(false);
+  });
+
   it("donne à chaque compte de l'ordinateur son premier port", () => {
     expect(firstPort(501)).not.toBe(firstPort(502));
     expect(firstPort(undefined)).toBe(DESKTOP_PORT);
@@ -262,6 +346,9 @@ describe("processus du superviseur", () => {
 
   it("ne passe à la base et au serveur que ce qu'il faut pour tourner", () => {
     expect(inheritedEnv({ PATH: "/usr/bin", HOME: "/Users/alex", MYSQL_PWD: "x", NODE_OPTIONS: "--inspect", LD_PRELOAD: "x", DYLD_INSERT_LIBRARIES: "x" })).toEqual({ PATH: "/usr/bin", HOME: "/Users/alex" });
+    // Sous Windows : le système, le dossier du compte et le dossier temporaire — pas davantage.
+    const windows = { SystemRoot: "C:\\Windows", USERPROFILE: "C:\\Users\\alex", APPDATA: "C:\\Users\\alex\\AppData\\Roaming", LOCALAPPDATA: "C:\\Users\\alex\\AppData\\Local", TEMP: "C:\\Temp", TMP: "C:\\Temp" };
+    expect(inheritedEnv({ ...windows, MYSQL_PWD: "x", NODE_OPTIONS: "--inspect", MYSQL_HOME: "C:\\x", PSModulePath: "C:\\x" })).toEqual(windows);
   });
 });
 
@@ -280,25 +367,54 @@ describe("superviseur", () => {
 });
 
 describe("fabrication de l'appli", () => {
-  const pieces = JSON.parse(read("bureau/pieces.json")) as Record<string, { version: string; url: string; sha256: string; racine: string; fichiers: string[] }>;
+  type Piece = { version: string; url: string; sha256: string; racine: string; programme: string; fichiers: string[] };
+  const platforms = JSON.parse(read("bureau/pieces.json")) as Record<string, Record<string, Piece>>;
   const conf = JSON.parse(read("bureau/src-tauri/tauri.conf.json")) as { identifier: string; app: { withGlobalTauri?: boolean; security: { csp: string; capabilities?: unknown[] } }; bundle: { resources: Record<string, string>; macOS: { signingIdentity: string } }; plugins: { updater: { pubkey: string; endpoints: string[]; dangerousInsecureTransportProtocol?: boolean; requireSignedVersion?: boolean } } };
 
   it("n'embarque que des pièces prises chez leur éditeur, en https, épinglées par leur empreinte", () => {
-    expect(Object.keys(pieces).sort()).toEqual(["mysql", "node"]);
-    expect(new URL(pieces.node.url).origin).toBe("https://nodejs.org");
-    expect(new URL(pieces.mysql.url).origin).toBe("https://cdn.mysql.com");
-    for (const [name, p] of Object.entries(pieces)) {
-      expect(p.sha256, name).toMatch(/^[0-9a-f]{64}$/);
-      expect(p.url, name).toContain(p.version);
-      expect(p.url, name).toContain("arm64");
-      for (const f of p.fichiers) expect(f.startsWith("/") || f.includes(".."), `${name} ${f}`).toBe(false);
-    }
-    // Le Node de l'appli suffit à Pécule, et MySQL reste une version que Pécule annonce (8 ou plus récent).
+    // Une liste par système où l'appli tourne, nommée comme Node nomme la machine qui fabrique.
+    expect(Object.keys(platforms).sort()).toEqual(["darwin-arm64", "win32-x64"]);
     const need = Number(/(\d+)/.exec((JSON.parse(read("package.json")) as { engines: { node: string } }).engines.node)?.[1]);
-    expect(Number(pieces.node.version.split(".")[0])).toBeGreaterThanOrEqual(need);
-    expect(Number(pieces.mysql.version.split(".")[0])).toBeGreaterThanOrEqual(8);
-    expect(pieces.mysql.fichiers).toContain("bin/mysqld");
-    expect(pieces.mysql.fichiers).toContain("LICENSE");
+    for (const [platform, pieces] of Object.entries(platforms)) {
+      expect(Object.keys(pieces).sort(), platform).toEqual(["mysql", "node"]);
+      expect(new URL(pieces.node!.url).origin, platform).toBe("https://nodejs.org");
+      expect(new URL(pieces.mysql!.url).origin, platform).toBe("https://cdn.mysql.com");
+      for (const [name, p] of Object.entries(pieces)) {
+        expect(p.sha256, `${platform} ${name}`).toMatch(/^[0-9a-f]{64}$/);
+        expect(p.url, `${platform} ${name}`).toContain(p.version);
+        expect(p.url, `${platform} ${name}`).toContain(platform.split("-")[1]!);
+        expect(path.posix.basename(new URL(p.url).pathname).startsWith(p.racine), `${platform} ${name}`).toBe(true);
+        for (const f of p.fichiers) expect(f.startsWith("/") || f.includes("..") || f.includes("\\"), `${platform} ${name} ${f}`).toBe(false);
+        // Le programme que la fabrication lance pour le contrôler est de ceux qu'elle garde.
+        expect(p.fichiers, `${platform} ${name}`).toContain(p.programme);
+      }
+      // Le Node de l'appli suffit à Pécule, et MySQL reste une version que Pécule annonce (8 ou plus récent).
+      expect(Number(pieces.node!.version.split(".")[0]), platform).toBeGreaterThanOrEqual(need);
+      expect(Number(pieces.mysql!.version.split(".")[0]), platform).toBeGreaterThanOrEqual(8);
+      expect(pieces.mysql!.programme, platform).toMatch(/^bin\/mysqld(\.exe)?$/);
+      expect(pieces.mysql!.fichiers, platform).toContain("LICENSE");
+      expect(pieces.node!.fichiers, platform).toContain("LICENSE");
+    }
+  });
+
+  it("embarque les mêmes versions sur Mac et sous Windows", () => {
+    for (const name of ["node", "mysql"]) expect(platforms["win32-x64"]![name]!.version, name).toBe(platforms["darwin-arm64"]![name]!.version);
+  });
+
+  it("sous Windows, n'embarque aucune bibliothèque de l'outillage C++ de Microsoft : le superviseur les attend de Windows", () => {
+    for (const p of Object.values(platforms["win32-x64"]!)) for (const f of p.fichiers) expect(isVcRuntime(path.posix.basename(f)), f).toBe(false);
+    expect(VC_RUNTIME.length).toBeGreaterThan(0);
+    for (const dll of VC_RUNTIME) expect(isVcRuntime(dll), dll).toBe(true);
+    expect(new URL(VC_RUNTIME_URL).protocol).toBe("https:");
+    // La fabrication compare ce que MySQL demande à cette liste, et le superviseur la contrôle avant de le lancer.
+    expect(read("bureau/fabriquer.mjs")).toContain("VC_RUNTIME");
+    expect(read("scripts/bureau.mjs")).toMatch(/VC_RUNTIME\.filter\(/);
+  });
+
+  it("reconnaît le code par lequel Windows dit qu'un programme n'a pas trouvé ses bibliothèques", () => {
+    expect(lacksLibrary(3221225781)).toBe(true);
+    expect(lacksLibrary(3221225785)).toBe(true);
+    for (const code of [0, 1, null, undefined, 3221225477]) expect(lacksLibrary(code), String(code)).toBe(false);
   });
 
   it("garde l'identité de l'appli : en changer orphelinerait la session et les réglages gardés par la fenêtre", () => {

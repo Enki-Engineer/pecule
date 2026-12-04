@@ -1,0 +1,3 @@
+# Fins de ligne d'Unix partout, y compris dans un dépôt cloné sous Windows : des essais comparent des fichiers à
+# l'octet près, et les scripts de l'installation se lancent tels quels.
+* text=auto eol=lf

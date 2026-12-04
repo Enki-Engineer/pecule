@@ -5,7 +5,8 @@
  *
  * Ce qui tient l'ensemble :
  *   - rien ne sort de la machine : le serveur ne s'attache qu'à la boucle locale, et la base n'a aucun port — le
- *     serveur la joint par un socket du dossier des données, que seul le compte de la personne peut ouvrir ;
+ *     serveur la joint par un socket du dossier des données, que seul le compte de la personne peut ouvrir ; sous
+ *     Windows, où MySQL n'a pas de socket, par un canal nommé (`pipeName`) ;
  *   - l'adresse est `http://127.0.0.1:<port>` : pas de clé d'accès à cette adresse (`src/lib/address.ts`), on y entre
  *     par mot de passe ; le port est choisi une fois et gardé, ce que l'appareil retient (thème, agencement) en dépend ;
  *   - la base est réglée pour un foyer, pas pour un serveur : environ 165 Mo de mémoire au lieu de 500.
@@ -81,12 +82,14 @@ export type DesktopLayout = {
   logs: string;
   /** Ce que l'instance en marche dit d'elle (processus, adresse) : il n'y en a qu'une par dossier de données. */
   lock: string;
+  /** Demande d'arrêt déposée par « --arreter » sous Windows, où aucun signal ne prévient un processus. */
+  stop: string;
 };
 
 /** Ce que porte le dossier des données. */
 export function desktopLayout(root: string, sep: "/" | "\\" = "/"): DesktopLayout {
   const at = (name: string) => `${root}${sep}${name}`;
-  return { root, settingsDir: at("reglages"), database: at("base"), databaseDraft: at("base.partiel"), backups: at("sauvegardes"), logs: at("journaux"), lock: at("bureau.json") };
+  return { root, settingsDir: at("reglages"), database: at("base"), databaseDraft: at("base.partiel"), backups: at("sauvegardes"), logs: at("journaux"), lock: at("bureau.json"), stop: at("bureau.arret") };
 }
 
 /**
@@ -114,10 +117,28 @@ export function chooseSocket(root: string, c: { tmp: string; uid: number | strin
   return { path: `${privateDir}/${c.hash.slice(0, 12)}.sock`, privateDir };
 }
 
+/** Là où Windows range ses canaux nommés. */
+export const PIPE_PREFIX = "\\\\.\\pipe\\";
+
+/**
+ * Sous Windows, MySQL n'a pas de socket : la base est jointe par un canal nommé — toujours aucun port. Tout compte de
+ * l'ordinateur peut s'y présenter : c'est le mot de passe de la base qui la garde. Le nom est tiré à chaque démarrage
+ * (`random`) : personne ne peut l'occuper d'avance pour se faire passer pour la base ; `hash`, tiré du dossier des
+ * données, dit seulement à qui il est.
+ */
+export const pipeName = (hash: string, random: string): string => `pecule-${hash.slice(0, 12)}-${random}`;
+
+/** Le chemin par lequel un programme joint ce canal. */
+export const pipePath = (name: string): string => `${PIPE_PREFIX}${name}`;
+
+/** Le nom du canal que désigne ce chemin ; `null` si c'est un socket. */
+export const pipeOf = (socket: string): string | null => (socket.startsWith(PIPE_PREFIX) && socket.length > PIPE_PREFIX.length ? socket.slice(PIPE_PREFIX.length) : null);
+
 export type MysqlPaths = {
   /** Dossier de MySQL (celui qui porte `bin/mysqld`). */
   basedir: string;
   datadir: string;
+  /** Chemin du socket ; sous Windows, celui du canal nommé (`pipePath`). */
   socket: string;
   /** Journal des erreurs de MySQL. */
   log: string;
@@ -134,9 +155,13 @@ export const mysqlInitArgs = (p: Pick<MysqlPaths, "basedir" | "datadir" | "log">
  * prépare à servir des centaines de connexions et prend un demi-gigaoctet.
  */
 export function mysqlArgs(p: MysqlPaths): string[] {
+  const pipe = pipeOf(p.socket);
   return [
     ...mysqlCommon(p),
-    `--socket=${p.socket}`,
+    // Un canal nommé se donne à MySQL par son nom seul, et se demande : il n'en ouvre pas de lui-même. Sous Windows,
+    // MySQL se dédouble aussi (un processus en surveille un second, pour sa commande RESTART) : un seul ici — celui
+    // qu'on lance est la base, c'est lui qu'on reconnaît et qu'on arrête.
+    ...(pipe ? [`--socket=${pipe}`, "--enable-named-pipe", "--no-monitor"] : [`--socket=${p.socket}`]),
     `--pid-file=${p.datadir}/mysqld.pid`,
     // Aucun port : ni celui de MySQL, ni celui de son protocole X.
     "--skip-networking",
@@ -183,7 +208,7 @@ export function provisionSql(p: DatabasePasswords): string[] {
   return [`ALTER USER 'root'@'localhost' IDENTIFIED BY ${sqlString(p.DB_ROOT_PASSWORD)}`, ...account("pecule", "pecule", p.DB_PASSWORD), ...account("pecule_demo", "pecule_demo", p.DEMO_DB_PASSWORD)];
 }
 
-/** Adresse d'une base jointe par socket, telle que la lit le pilote du serveur. */
+/** Adresse d'une base jointe par socket (ou par canal nommé, `src/lib/db-connection.ts`), telle que la lit le serveur. */
 const socketUrl = (user: string, password: string, database: string, socket: string) => `mysql://${user}:${encodeURIComponent(password)}@localhost/${database}?socketPath=${encodeURIComponent(socket)}`;
 
 /** Adresses des deux bases de l'appli de bureau (la base, celle de la démo). */
@@ -271,8 +296,14 @@ export type ServerEnvContext = {
   shell?: boolean;
 };
 
-/** Variables que tout processus reprend de son parent ; rien d'autre ne passe. */
-const INHERITED = ["PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "TZ", "SystemRoot", "APPDATA", "TEMP"];
+/**
+ * Variables que tout processus reprend de son parent ; rien d'autre ne passe. La seconde ligne est celle de Windows :
+ * sans elles, un programme n'y trouve ni son dossier temporaire, ni le dossier du compte, ni le système lui-même.
+ */
+const INHERITED = [
+  ...["PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "TZ"],
+  ...["SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "APPDATA", "LOCALAPPDATA", "ProgramData", "USERPROFILE", "USERNAME", "TEMP", "TMP"],
+];
 
 /** L'environnement réduit d'un processus lancé par le superviseur (la base, le serveur) : ce qu'il lui faut pour tourner, rien du terminal. */
 export function inheritedEnv(parent: Record<string, string | undefined>): Record<string, string> {
@@ -339,9 +370,54 @@ export function parseLock(text: string): DesktopLock | null {
 
 /**
  * La ligne de commande d'un processus porte-t-elle cet argument, en entier ? « --bureau=/donnees » ne reconnaît pas
- * « --bureau=/donnees-voisin » : c'est à cela qu'on reconnaît la base et le serveur d'un dossier de données.
+ * « --bureau=/donnees-voisin » : c'est à cela qu'on reconnaît la base et le serveur d'un dossier de données. Windows
+ * met entre guillemets un argument qui porte une espace : le guillemet le termine alors.
  */
-export const hasArgument = (command: string, argument: string): boolean => command.endsWith(argument) || command.includes(`${argument} `);
+export const hasArgument = (command: string, argument: string): boolean => command.endsWith(argument) || command.includes(`${argument} `) || command.includes(`${argument}"`);
+
+/**
+ * Ce que Windows dit d'un processus, tel que le superviseur le lui demande : sur la première ligne son heure de
+ * lancement, sur les suivantes sa ligne de commande. Rien de lisible (il n'existe plus, il est à un autre compte) :
+ * deux textes vides.
+ */
+export function parseWindowsProcess(output: string): { started: string; command: string } {
+  const [started = "", ...rest] = output.split(/\r?\n/);
+  return { started: started.trim(), command: rest.join(" ").trim() };
+}
+
+/** Le canal nommé d'une base, lu sur sa ligne de commande (`--socket=…`) : c'est par lui qu'on lui demande de s'arrêter. */
+export function pipeOfCommand(command: string): string | null {
+  const found = /(?:^|[\s"])--socket=([^\s"]+)/.exec(command);
+  return found ? pipePath(found[1]!) : null;
+}
+
+/** L'identifiant du compte (« S-1-5-21-… ») dans ce que répond `whoami /user /fo csv /nh` ; `null` s'il n'y est pas. */
+export function parseSid(output: string): string | null {
+  return /"(S-1-[0-9-]+)"\s*$/.exec(output.trim())?.[1] ?? null;
+}
+
+/**
+ * Ce qui ferme un dossier de Windows aux autres comptes (`icacls`) : il n'hérite plus rien du dossier qui le porte,
+ * et seuls y entrent le compte, le système et les administrateurs de l'ordinateur — ce qu'il contient en hérite.
+ */
+export const closedAclArgs = (dir: string, sid: string): string[] => [dir, "/inheritance:r", "/grant:r", `*${sid}:(OI)(CI)F`, "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "/q"];
+
+/**
+ * Ce que le MySQL pour Windows attend de Windows : les bibliothèques de l'outillage C++ de Microsoft (« Visual C++
+ * Redistributable »). L'appli ne les porte pas — la licence de MySQL ne permet de s'appuyer sur elles que si elles
+ * n'accompagnent pas le programme (src/lib/pe-file.ts) — ; Microsoft les installe dans Windows, où presque tout
+ * ordinateur les a déjà. La fabrication vérifie que MySQL n'en demande pas d'autre (bureau/fabriquer.mjs).
+ */
+export const VC_RUNTIME: readonly string[] = ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
+
+/** L'adresse où Microsoft les donne. */
+export const VC_RUNTIME_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe";
+
+/**
+ * Le code par lequel Windows dit qu'un programme n'a pas pu se charger : une bibliothèque introuvable, ou qui n'a
+ * pas ce qu'il y cherche (trop ancienne). Le programme n'a alors rien écrit, pas même son journal.
+ */
+export const lacksLibrary = (code: number | null | undefined): boolean => code === 0xc0000135 || code === 0xc0000139;
 
 /** Le port gardé dans les réglages ; `null` s'il n'y en a pas, ou s'il n'est pas un port. */
 export function keptPort(settings: Record<string, string | undefined>): number | null {

@@ -19,7 +19,7 @@ import { createInterface } from "node:readline/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
-import { ARCHIVE, SUMS, download, expectedSum, releaseBase, sha256, untar } from "./lib/archive.mjs";
+import { ARCHIVE, SUMS, TAR, download, expectedSum, releaseBase, sha256, untar } from "./lib/archive.mjs";
 import { loadSettings, localPort } from "./lib/reglages.mjs";
 import { cleanVersion, compareVersions, DEFAULT_REPO, DOCKER_IMAGE, updateState } from "../src/lib/version.ts";
 
@@ -335,7 +335,7 @@ const LABEL ={ docker: "Docker", archive: "archive prête à l'emploi", depot: "
 const now = await running();
 // Une archive donnée dit elle-même sa version (son package.json) : c'est elle qui s'installe.
 const named = given ? cleanVersion((() => {
-  const r = spawnSync("tar", ["-xzOf", given, "pecule/package.json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const r = spawnSync(TAR, ["-xzOf", given, "pecule/package.json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   try {
     return r.status === 0 ? JSON.parse(r.stdout).version : null;
   } catch {
@@ -376,7 +376,7 @@ const git = existsSync(".git") && has("git");
 if (git && output("git", ["status", "--porcelain", "--untracked-files=no"])) fail("Des fichiers du dépôt sont modifiés (git status) : range ou annule ces modifications avant de mettre à jour.");
 if (docker && !has("docker")) fail("Docker est introuvable sur cette machine.");
 if (mode === "depot" && !has("pnpm")) fail("pnpm est introuvable (corepack enable, ou npm install -g pnpm).");
-if (mode === "archive" && !has("tar")) fail("tar est introuvable sur cette machine : il déplie l'archive de la version.");
+if (mode === "archive" && !has(TAR)) fail("tar est introuvable sur cette machine : il déplie l'archive de la version.");
 if (mode === "archive" && !given && !latest.version) fail(`La version à télécharger est inconnue (${latest.reason}) : donne-la par --version, ou une archive déjà téléchargée par --archive.`);
 
 if (!(await confirm(`\nMettre à jour maintenant ? Pécule sera indisponible le temps du redémarrage.`))) {

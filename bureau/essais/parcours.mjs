@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Essai du premier usage de l'appli de bureau, sans sa fenêtre : le superviseur (scripts/bureau.mjs) sur un dossier de
-// données jetable, et l'écran dans WebKit (le moteur de la fenêtre sur Mac). Premier démarrage par le lien, mots de
+// données jetable, et l'écran dans le moteur de la fenêtre (WebKit sur Mac, Edge sous Windows). Premier démarrage
+// par le lien, mots de
 // l'appli de bureau, mot de passe, déconnexion, retour par mot de passe, « mot de passe oublié » par le superviseur,
 // et ce que le serveur refuse (autre nom d'hôte, clé d'accès exigée).
 //
@@ -12,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright-core";
+import { browserChoice, bySocket, socketOf } from "./lib/systeme.mjs";
 import mysql2 from "mysql2/promise";
 
 const argv = process.argv.slice(2);
@@ -95,8 +97,8 @@ try {
   check(access.desktop === true && access.address === url && access.password === true, "le serveur se dit appli de bureau, à son adresse, mot de passe admis", JSON.stringify(access));
 
   // ---------- L'écran ----------
-  const engine = argv.includes("--chromium") ? chromium : webkit;
-  browser = await engine.launch(argv.includes("--chromium") ? { channel: "chrome" } : {});
+  const choice = browserChoice(argv, { chromium, webkit });
+  browser = await choice.engine.launch(choice.options);
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "fr-FR" });
   context.setDefaultTimeout(15_000);
   const page = await context.newPage();
@@ -121,6 +123,8 @@ try {
   await page.waitForURL(/\/inscription/);
   await page.getByText("Protège ton accès").waitFor();
   await page.getByPlaceholder("Nouveau mot de passe").waitFor();
+  // « Plus tard » et sa phrase n'arrivent qu'avec le membre, lu à part de l'adresse : on les attend avant de lire l'écran.
+  await page.getByRole("button", { name: "Plus tard" }).waitFor();
   let body = await text();
   check(body.includes("Dans l'appli de bureau, ton accès se protège par un mot de passe.") && !/adresse IP|clé d'accès|serveur/.test(body), "« Protège ton accès » parle de l'appli de bureau, ni d'adresse IP ni de serveur", body.replace(/\n+/g, " | ").slice(0, 300));
   check(body.includes("Pécule s'ouvre sur cet ordinateur sans rien demander"), "« Plus tard » dit ce que cela veut dire sur cet ordinateur");
@@ -235,7 +239,7 @@ try {
   // Elles sont posées telles qu'une sauvegarde les apporte : chiffrées, par un secret qui n'est pas celui d'ici.
   const elsewhere = "v1:YWlsbGV1cnM=:YXV0cmUgc2VjcmV0:Y2xlIGZlcm1lZQ==";
   const password = /^DB_PASSWORD=(.+)$/m.exec(readFileSync(path.join(data, "reglages", "pecule.env"), "utf8"))[1];
-  const base = await mysql2.createConnection({ socketPath: JSON.parse(readFileSync(path.join(data, "bureau.json"), "utf8")).socket ?? path.join(data, "base.sock"), user: "pecule", password, database: "pecule" });
+  const base = await mysql2.createConnection({ ...bySocket(socketOf(data)), user: "pecule", password, database: "pecule" });
   try {
     const members = (await base.query("SELECT id, name FROM users ORDER BY id"))[0];
     const idOf = (name) => members.find((m) => m.name === name).id;

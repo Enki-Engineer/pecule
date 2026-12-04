@@ -202,7 +202,7 @@ describe("colonnes d'un écran selon la place de la page", () => {
     // de bienvenue, qui prend tout l'écran. Un écran écrit `page-lg:`, `page-xl:`, `page-2xl:` ; ce qui dépend de la
     // place d'une carte s'écrit par une requête de conteneur (`@container`).
     const WINDOW = ["src/client/components/Layout.tsx", "src/client/pages/Onboarding.tsx"];
-    const files = (readdirSync("src/client", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `src/client/${f}`).filter((f) => !WINDOW.includes(f));
+    const files = (readdirSync("src/client", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `src/client/${f.replaceAll("\\", "/")}`).filter((f) => !WINDOW.includes(f));
     const found = files.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/(?<![\w@:\-[/])(?:max-)?(?:lg|xl|2xl):[a-z[!-][^\s"'`]*/g)].map((m) => `${f} : ${m[0]}`));
     expect(found).toEqual([]);
   });
@@ -211,7 +211,7 @@ describe("colonnes d'un écran selon la place de la page", () => {
     // Quand la page est zoomée, Safari déplace le seuil qu'une requête de conteneur écrit en points (à 75 % : 700
     // points ne jouent qu'à 933, 960 qu'à 1280) et laisse juste celui qui est écrit en rem. Dans une classe :
     // `@[17rem]:` ; dans la feuille de style : `@container (min-width: 28.125rem)`.
-    const screens = (readdirSync("src/client", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `src/client/${f}`);
+    const screens = (readdirSync("src/client", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `src/client/${f.replaceAll("\\", "/")}`);
     const inClasses = screens.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/@(?:min-|max-)?\[[^\]\s]*\dpx[^\]\s]*\]:[^\s"'`]*/g)].map((m) => `${f} : ${m[0]}`));
     const sheets = readdirSync("src/styles").filter((f) => f.endsWith(".css")).map((f) => `src/styles/${f}`);
     const rules = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");

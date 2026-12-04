@@ -10,7 +10,7 @@
 // En recette, personne n'est là pour répondre à la question du système, et aucune vraie notification ne doit sortir :
 // l'autorisation est celle que la recette a réglée, et chaque notification est notée au journal.
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -323,8 +323,9 @@ pub fn dire_a(app: &AppHandle, fenetre: &tauri::WebviewWindow) {
 }
 
 /// Garde un rappel à usage unique pour un bloc du système, qui peut être appelé d'un autre fil.
+#[cfg(target_os = "macos")]
 fn une_fois<T: Send + 'static>(rendre: impl FnOnce(T) + Send + 'static) -> impl Fn(T) + Send + Sync + 'static {
-    let gardee = Mutex::new(Some(rendre));
+    let gardee = std::sync::Mutex::new(Some(rendre));
     move |valeur| {
         if let Some(rendre) = gardee.lock().unwrap().take() {
             rendre(valeur);

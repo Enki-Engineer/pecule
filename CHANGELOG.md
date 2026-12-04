@@ -3,6 +3,52 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.102.1
+
+Rien ne change pour le foyer : l'appli de bureau se prépare à tourner aussi sous Windows, et c'est son socle — ce qui
+lance et arrête Pécule sur l'ordinateur — qui est porté. L'appli pour Windows n'est pas encore publiée. Aucune
+migration, aucun réglage nouveau.
+
+- **Installer ou mettre à jour depuis un terminal Git Bash, sous Windows.** `npm create pecule` et
+  `node scripts/maj.mjs` y répondaient « L'archive n'a pas pu être dépliée » : ce terminal met en tête du chemin un
+  `tar` qui prend « C: » pour le nom d'une machine. Les scripts prennent maintenant le `tar` de Windows, livré avec
+  le système. Le paquet npm « create-pecule » portera ce correctif à sa prochaine publication ; d'ici là, lancer la
+  commande depuis PowerShell ou l'invite de commandes suffit.
+- **Appli pour Mac : rien ne change.** Le superviseur est le même fichier pour les deux systèmes ; ce qui est propre à
+  Windows y est gardé à part, et les essais de l'appli pour Mac sont rejoués à chaque passage.
+
+Pour qui modifie le code — le socle de l'appli de bureau pour Windows :
+
+- **Le superviseur** (`scripts/bureau.mjs`, règles pures dans `src/lib/desktop.ts`) tourne sous Windows. La base n'a
+  toujours aucun port : MySQL écoute sur un canal nommé, au nom tiré à chaque lancement, que le serveur joint par un
+  flux (`pipeTarget`, `src/lib/db-connection.ts`) — par `socketPath`, le pilote y enverrait le mot de passe en clair
+  là où MySQL l'attend chiffré, et la connexion est refusée. Rien ne s'arrête par un signal : la base par une
+  requête, le serveur par son canal rompu, un superviseur resté par un fichier de demande. Le dossier des données
+  est fermé aux autres comptes par ses droits (`icacls`), les processus sont reconnus par ce que Windows en dit, et
+  un dossier dont le nom sort de la page de codes du système est refusé avant de lancer MySQL, qui s'y arrêterait
+  sans un mot.
+- **Les pièces** (`bureau/pieces.json`) sont rangées par système, à la même version sur tous : Node 24.22.3 et
+  MySQL 8.4.13 pour Windows, épinglés par leur empreinte, MySQL réduit à ce que Pécule en lance (65 Mo).
+  `node bureau/fabriquer.mjs --preparer` les prépare aussi sous Windows ; `scripts/paquet.mjs --dossier` assemble
+  Pécule sans `tar` ni `zip`.
+- **Les bibliothèques C++ de Microsoft ne sont pas embarquées.** MySQL en attend trois (`VC_RUNTIME`), et sa licence
+  ne permet de s'appuyer sur elles que si elles n'accompagnent pas le programme. Le superviseur contrôle leur
+  présence avant de lancer la base et dit, sinon, quoi installer et où Microsoft le donne ; la fabrication lit dans
+  les fichiers de MySQL qu'il n'attend rien d'autre (`peImports`, `src/lib/pe-file.ts`, avec ses essais).
+- **La coque** compile sous Windows et y ouvre sa fenêtre : dossier des données du compte, annonce de la fenêtre
+  (celle d'Edge, suivie de « PeculeBureau » — celle du Mac ne change pas d'un octet), programmes lancés sans console.
+  En recette, elle écoute sur un port de la machine et demande un jeton, là où le Mac a un socket de fichier.
+- **Les essais** ne supposent plus le Mac (`bureau/essais/lib/systeme.mjs`, `reach` dans `lib/coque.mjs`), et un
+  flux « Appli de bureau (Windows) » les joue sur une machine Windows de GitHub, à côté de celui du Mac, pour toute
+  branche `bureau/…` : les essais de Pécule, la préparation des pièces, le superviseur, le premier usage et le
+  serveur MCP dans Edge, la compilation de la coque, ses règles, puis la fenêtre ouverte en recette jusqu'à Pécule
+  et l'arrêt de tout quand on quitte. Il ne publie rien.
+- `.gitattributes` : fins de ligne d'Unix dans un dépôt cloné sous Windows (des essais comparent des fichiers à
+  l'octet près).
+
+Restent à faire avant une appli pour Windows : sa fenêtre (questions, menu, corbeille, retour du navigateur), son
+installateur et sa mise à jour, ses notifications, sa publication.
+
 ## 1.102.0
 
 Un tableau passé en fiches se trie, les onglets d'un écran restent tous en vue sur ordinateur, et l'appli pour Mac

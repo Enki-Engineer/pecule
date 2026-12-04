@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // La recette de l'appli de bureau, jouée dans sa vraie fenêtre (la WKWebView du Mac) et sans personne devant l'écran.
+// Sous Windows (WebView2), seul le scénario « ouverture » est joué pour l'instant : --seulement ouverture.
 // La coque est lancée avec « --recette <socket> » : ce script lui envoie ses demandes (JavaScript à exécuter dans la
 // page, élément de menu à jouer, état des fenêtres) et contrôle ce qui se passe. Dans ce mode, la coque garde ses
 // données web à part, ne dérange pas une appli déjà ouverte, et n'ouvre rien hors d'elle (elle le note).
@@ -7,17 +8,19 @@
 //   node bureau/essais/fenetre.mjs --appli <Pécule.app ou binaire>            l'appli fabriquée, telle qu'elle est livrée
 //   node bureau/essais/fenetre.mjs --appli bureau/src-tauri/target/debug/pecule --mysql <dossier de MySQL>
 //                                                                             la coque en développement, sur ce dépôt
+//   node bureau/essais/fenetre.mjs --appli <binaire de la coque> --ressources bureau/src-tauri/ressources
+//                                                                             la coque compilée, sur les pièces préparées
+//                                                                             (node bureau/fabriquer.mjs --preparer)
 //
 // Options : --captures <dossier> (une image de la fenêtre à chaque étape), --garder (laisse le dossier de données),
 // --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »).
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import http from "node:http";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { forgetApp, keptWhen, SPY, SPY_READ } from "./lib/coque.mjs";
+import { forgetApp, keptWhen, reach, SPY, SPY_READ } from "./lib/coque.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -34,9 +37,11 @@ if (!existsSync(binary)) {
   process.exit(1);
 }
 const bundled = asked.endsWith(".app");
-const mysql = value("mysql") ?? process.env.PECULE_MYSQL;
+/** Les pièces préparées pour l'appli (Node, MySQL, Pécule) : la coque compilée tourne alors sur ce qu'elle embarquera. */
+const prepared = value("ressources") ? path.resolve(value("ressources")) : null;
+const mysql = prepared ? path.join(prepared, "mysql") : (value("mysql") ?? process.env.PECULE_MYSQL);
 if (!bundled && !mysql) {
-  console.error("✗ hors d'un « .app », la coque a besoin de --mysql <dossier de MySQL>.");
+  console.error("✗ hors d'un « .app », la coque a besoin de --mysql <dossier de MySQL>, ou de --ressources <pièces préparées>.");
   process.exit(1);
 }
 // Chemin résolu : le dossier temporaire du Mac passe par un lien, que l\'appli et sa mise à jour n\'aiment pas.
@@ -83,7 +88,8 @@ async function launch(env = {}) {
   // Une coque restée d'un scénario qui a échoué laisse la place.
   if (shell && shell.exitCode === null) await quit();
   rmSync(socket, { force: true });
-  const dev = bundled ? {} : { PECULE_COQUE_NODE: process.execPath, PECULE_COQUE_MYSQL: path.resolve(mysql), PECULE_COQUE_PECULE: root };
+  const node = prepared ? path.join(prepared, "node", process.platform === "win32" ? "node.exe" : path.join("bin", "node")) : process.execPath;
+  const dev = bundled ? {} : { PECULE_COQUE_NODE: node, PECULE_COQUE_MYSQL: path.resolve(mysql), PECULE_COQUE_PECULE: prepared ? path.join(prepared, "pecule") : root };
   // Les mots de la coque suivent la langue du système : la recette les lit en français, où qu'elle soit jouée.
   shell = spawn(binary, ["--recette", socket, "--donnees", data], { env: { ...process.env, PECULE_COQUE_LANGUE: "fr", ...dev, ...env }, stdio: "ignore" });
   shell.exited = new Promise((resolve) => shell.once("exit", (code) => resolve(code)));
@@ -94,7 +100,8 @@ let sent = 0;
 function ask(request) {
   return new Promise((resolve, reject) => {
     const id = ++sent;
-    const connection = net.connect(socket);
+    // Par le socket de la coque ; sous Windows, par son port (lib/coque.mjs).
+    const connection = reach(socket);
     let buffer = "";
     const timer = setTimeout(() => (connection.destroy(), reject(new Error("la coque ne répond pas"))), 25_000);
     connection.on("error", (e) => (clearTimeout(timer), reject(e)));
@@ -796,6 +803,20 @@ try {
     check(true, "« Ouvrir les journaux » ouvre le dossier des journaux");
     await quit();
   });
+
+  // ---------- 13. Quitter sitôt ouverte ----------
+  // Seulement quand il est demandé (« --seulement ouverture,quitter ») : là où les autres scénarios ne sont pas encore
+  // joués, il dit que quitter l'appli arrête tout ce qu'elle a lancé. La recette entière le contrôle au scénario 10.
+  if (only)
+    await scenario("quitter", async () => {
+      const lock = lockOf();
+      check(alive(lock.pid) && alive(lock.mysql) && alive(lock.server), "le superviseur, la base et le serveur tournent");
+      const t0 = Date.now();
+      await quit();
+      const gone = await until(() => !alive(lock.pid) && !alive(lock.mysql) && !alive(lock.server), 20_000, "tout n'est pas arrêté").catch(() => false);
+      check(gone && !existsSync(path.join(data, "bureau.json")), `quitter arrête le serveur et la base (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+      check(shell.exitCode === 0, "l'appli s'en va d'elle-même", String(shell.exitCode));
+    });
 } catch (e) {
   failures++;
   console.error(`✗ ${e instanceof Error ? e.message : e}`);

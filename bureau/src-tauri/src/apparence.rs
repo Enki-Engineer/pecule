@@ -29,6 +29,23 @@ pub fn dire_zoom(zoom: f64) -> String {
     format!("document.documentElement.dataset.peculeZoom = '{}'; window.dispatchEvent(new Event('pecule-zoom'));", (zoom * 100.0).round())
 }
 
+/// La fenêtre à son ouverture, en points : la largeur que l'écran permet, entre celle d'avant (1 280) et 1 440.
+/// À 1 280 points, le panneau de l'assistant ouvert (400 points, proposé à partir de cette largeur) ne laissait à
+/// la page que 578 points — la mise en page d'une fenêtre étroite : chiffres clés par deux, réglages en une
+/// colonne. À 1 440, elle en garde 738 et ses écrans restent ceux d'un ordinateur.
+pub const LARGEUR: f64 = 1280.0;
+pub const LARGEUR_AISEE: f64 = 1440.0;
+pub const HAUTEUR: f64 = 860.0;
+
+/// La taille de la fenêtre à son ouverture, d'après la largeur de l'écran (en points) quand elle est connue : toute
+/// sa largeur s'il a entre 1 280 et 1 440 points, 1 440 au-delà. Un écran plus étroit, ou inconnu : la taille d'avant.
+pub fn ouverture(ecran: Option<f64>) -> (f64, f64) {
+    match ecran {
+        Some(largeur) if largeur.is_finite() => (largeur.clamp(LARGEUR, LARGEUR_AISEE), HAUTEUR),
+        _ => (LARGEUR, HAUTEUR),
+    }
+}
+
 const FICHIER: &str = "fenetre.json";
 
 /// Taille au-delà de laquelle une réponse du serveur n'est pas lue comme un logo.
@@ -186,6 +203,21 @@ mod tests {
         assert_eq!(logo_de_la_page("http://127.0.0.1:47800/icons/coffre/sable-180.png").as_deref(), Some("sable"));
         assert_eq!(logo_de_la_page("/apple-touch-icon.png"), None);
         assert_eq!(logo_de_la_page("/ailleurs/sable-180.png"), None);
+    }
+
+    #[test]
+    fn s_ouvre_a_la_largeur_que_l_ecran_permet() {
+        // Un écran de 13 pouces d'aujourd'hui (1 470 points), un grand écran : 1 440 points.
+        assert_eq!(ouverture(Some(1470.0)), (1440.0, 860.0));
+        assert_eq!(ouverture(Some(2560.0)), (1440.0, 860.0));
+        // Entre les deux, toute la largeur de l'écran.
+        assert_eq!(ouverture(Some(1440.0)), (1440.0, 860.0));
+        assert_eq!(ouverture(Some(1366.0)), (1366.0, 860.0));
+        // Un écran plus étroit, inconnu ou illisible : la taille d'avant.
+        assert_eq!(ouverture(Some(1280.0)), (1280.0, 860.0));
+        assert_eq!(ouverture(Some(1024.0)), (1280.0, 860.0));
+        assert_eq!(ouverture(None), (1280.0, 860.0));
+        assert_eq!(ouverture(Some(f64::NAN)), (1280.0, 860.0));
     }
 
     #[test]

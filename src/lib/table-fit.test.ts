@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { COLUMN_RANKS, STACKED, nextTableFit, widerFit, type ColumnRank, type TableFit } from "./table-fit.ts";
+import { COLUMN_RANKS, STACKED, cycleSort, flipSort, nextTableFit, pickSort, widerFit, type ColumnRank, type TableFit } from "./table-fit.ts";
 
 /**
  * Un tableau fictif : la largeur qu'il demande à chaque palier, et celle de sa carte. Rejoue ce que fait l'écran —
@@ -109,9 +109,58 @@ describe("ce que la feuille de style et les écrans doivent garder", () => {
     expect(found).toEqual([]);
   });
 
+  it("en fiches, le tri se choisit au-dessus : une colonne s'y nomme par son en-tête, qui est un texte", () => {
+    const table = readFileSync("src/client/components/DataTable.tsx", "utf8");
+    expect(table).toContain("stacked && choices.length > 0");
+    expect(table).toContain("pickSort(s, e.target.value)");
+    expect(table).toContain("setSort(flipSort)");
+    // Un en-tête écrit en balises ne pourrait pas être proposé dans la liste : la colonne ne se trierait plus en fiches.
+    const found = screens.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/\bheader:\s*[<(]/g)].map((m) => `${f} : ${m[0]}`));
+    expect(found).toEqual([]);
+  });
+
+  it("les onglets d'un écran passent à la ligne sur ordinateur, et défilent sur téléphone", () => {
+    const ui = readFileSync("src/client/components/ui.tsx", "utf8");
+    const tabs = /className="([^"]*)" role="tablist"/.exec(ui)?.[1].split(" ") ?? [];
+    expect(tabs).toEqual(expect.arrayContaining(["overflow-x-auto", "md:flex-wrap", "md:overflow-visible", "pointer-fine:flex-wrap", "pointer-fine:overflow-visible"]));
+  });
+
   it("le tableau porte sa règle de mesure, et sa carte peut rétrécir", () => {
     const table = readFileSync("src/client/components/DataTable.tsx", "utf8");
     expect(table).toContain('className="card data-table min-w-0 overflow-clip"');
     expect(table).toContain("<div ref={rule} aria-hidden");
+  });
+});
+
+describe("le tri d'un tableau", () => {
+  it("un clic sur un en-tête : du plus grand au plus petit, l'inverse, puis l'ordre de l'écran", () => {
+    const one = cycleSort(null, "valeur");
+    expect(one).toEqual({ key: "valeur", dir: "desc" });
+    const two = cycleSort(one, "valeur");
+    expect(two).toEqual({ key: "valeur", dir: "asc" });
+    expect(cycleSort(two, "valeur")).toBeNull();
+    // Une autre colonne repart du plus grand.
+    expect(cycleSort(two, "part")).toEqual({ key: "part", dir: "desc" });
+  });
+
+  it("en fiches, la liste choisit la colonne : du plus grand au plus petit, comme un premier clic", () => {
+    expect(pickSort(null, "valeur")).toEqual({ key: "valeur", dir: "desc" });
+    expect(pickSort({ key: "part", dir: "asc" }, "valeur")).toEqual({ key: "valeur", dir: "desc" });
+    // La colonne déjà retenue garde son sens ; « Sans tri » rend l'ordre de l'écran.
+    expect(pickSort({ key: "valeur", dir: "asc" }, "valeur")).toEqual({ key: "valeur", dir: "asc" });
+    expect(pickSort({ key: "valeur", dir: "asc" }, "")).toBeNull();
+  });
+
+  it("le bouton inverse le sens ; rien à inverser dans l'ordre de l'écran", () => {
+    expect(flipSort({ key: "valeur", dir: "desc" })).toEqual({ key: "valeur", dir: "asc" });
+    expect(flipSort({ key: "valeur", dir: "asc" })).toEqual({ key: "valeur", dir: "desc" });
+    expect(flipSort(null)).toBeNull();
+  });
+
+  it("le tableau propose ce tri au-dessus de ses fiches, où il n'y a plus d'en-tête à cliquer", () => {
+    const table = readFileSync("src/client/components/DataTable.tsx", "utf8");
+    expect(table).toContain("stacked && choices.length > 0 && rows.length > 1");
+    expect(table).toContain("setSort((s) => pickSort(s, e.target.value))");
+    expect(table).toContain("onClick={() => setSort(flipSort)}");
   });
 });

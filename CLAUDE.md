@@ -260,7 +260,8 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   cette épaisseur et cette teinte par `scrollbar-width` et `scrollbar-color`, jamais par `::-webkit-scrollbar` :
   celui-ci pose une barre pour de bon sous chaque rangée chez qui le système les efface. Un seuil qui doit valoir pour une
   largeur de fenêtre précise en tient compte : le panneau de l'assistant s'ouvre à `PANEL_MEDIA`
-  (`src/client/assistantBus.ts`, 1270 points de requête pour une fenêtre de 1280, celle de l'appli pour Mac),
+  (`src/client/assistantBus.ts`, 1270 points de requête pour une fenêtre de 1280, la plus étroite à laquelle
+  s'ouvre l'appli pour Mac — elle prend la largeur que l'écran permet jusqu'à 1440, `apparence::ouverture`),
   écrit en rem comme les seuils de Tailwind — une variante `min-[…px]` est rangée avant `md:` dans la
   feuille de style et perd. Un observateur de taille (`ResizeObserver`) ne suit jamais un élément dont la hauteur
   change quand l'écran se range autrement (la page, une carte) : la coquille mesure la place de la page sur une
@@ -279,6 +280,12 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   regarde aussi ce qu'une carte coupe, et ce qui dépasse d'elle sans que sa propre boîte déborde (une rangée trop
   longue pour une carte trop étroite). Dans un tableau, une valeur qui ne doit pas passer à la ligne (une période,
   une date) le dit (`whitespace-nowrap`) : c'est ce qui fait descendre le tableau d'un palier au lieu de la plier.
+  En fiches, il n'y a plus d'en-tête à cliquer : le tri se choisit dans la liste posée au-dessus (« Trier par » —
+  les colonnes triables, nommées par leur en-tête, qui est donc un texte — et le bouton qui inverse l'ordre ; règles
+  pures `cycleSort`, `pickSort`, `flipSort`). C'est le même tri : il est gardé quand le tableau reprend ses colonnes.
+- Les onglets d'un écran passent par `Tabs` (`components/ui.tsx`). Quand ils ne tiennent pas sur une ligne, la
+  rangée défile de côté sur un téléphone, sous le pouce ; sur un ordinateur — sa coquille, ou une souris dans une
+  fenêtre étroite — ils passent à la ligne, tous en vue. Rien à régler là où on les pose.
 - Une requête dont la clé change avec un réglage de l'écran porte `placeholderData: keepPreviousData` ; l'écran ne
   montre le squelette qu'au premier chargement.
 - Rien ne bouge sous le curseur dans la barre du haut : ce qui s'y montre par moments vit dans sa zone souple, au

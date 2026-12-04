@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState, type ReactNode, type KeyboardEvent } from 
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { cn } from "../cn.ts";
 import { locale, t } from "../../lib/i18n.ts";
-import { COLUMN_RANKS } from "../../lib/table-fit.ts";
+import { COLUMN_RANKS, cycleSort, flipSort, pickSort, type TableSort } from "../../lib/table-fit.ts";
 import { useTableFit } from "../useTableFit.ts";
 
 /*
@@ -18,6 +18,11 @@ import { useTableFit } from "../useTableFit.ts";
  * place revient. Là où il tenait, rien ne change. Les paliers sont des règles de la feuille de style (`.data-table`,
  * `data-fit`, src/styles/index.css) : une cellule de pied posée sous une colonne masquable porte la même classe
  * qu'elle (`col-lg`, `col-xl`, `col-2xl`) et se masque avec elle.
+ *
+ * En fiches, il n'y a plus d'en-tête à cliquer : le tri se choisit dans une liste posée au-dessus — les colonnes
+ * triables dont l'en-tête est un texte, et « Sans tri », l'ordre que l'écran donne à ses lignes (le troisième clic
+ * sur un en-tête) —, avec le bouton qui inverse l'ordre. C'est le même tri : il est gardé quand le tableau reprend
+ * ses colonnes, et un tableau qui s'ouvre trié (`initialSort`) le dit dans la liste.
  */
 
 export type Column<T> = {
@@ -35,8 +40,6 @@ export type Column<T> = {
    */
   hideBelow?: "lg" | "xl" | "2xl";
 };
-
-type Sort = { key: string; dir: "asc" | "desc" } | null;
 
 const HIDE = { lg: "col-lg", xl: "col-xl", "2xl": "col-2xl" } as const;
 
@@ -58,7 +61,7 @@ export function DataTable<T>({
   rowKey: (row: T) => string;
   onRowClick?: (row: T) => void;
   selectedKey?: string | null;
-  initialSort?: Sort;
+  initialSort?: TableSort;
   empty?: ReactNode;
   footer?: ReactNode;
   rowClassName?: (row: T) => string | undefined;
@@ -69,7 +72,7 @@ export function DataTable<T>({
    */
   group?: { when: string; by: (row: T) => string; band: (key: string) => ReactNode };
 }) {
-  const [sort, setSort] = useState<Sort>(initialSort);
+  const [sort, setSort] = useState<TableSort>(initialSort);
   const sorted = useMemo(() => {
     if (!sort) return rows;
     const col = columns.find((c) => c.key === sort.key);
@@ -88,8 +91,10 @@ export function DataTable<T>({
 
   const toggle = (c: Column<T>) => {
     if (!c.sort) return;
-    setSort((s) => (s?.key !== c.key ? { key: c.key, dir: "desc" } : s.dir === "desc" ? { key: c.key, dir: "asc" } : null));
+    setSort((s) => cycleSort(s, c.key));
   };
+  // Ce que la liste du tri propose en fiches : une colonne triable s'y nomme par son en-tête, s'il est un texte.
+  const choices = columns.filter((c) => c.sort && typeof c.header === "string" && c.header);
 
   // La place du tableau : palier par palier, à la mesure, avant la première image. D'autres colonnes, un autre
   // nombre de lignes : la mesure reprend.
@@ -108,6 +113,24 @@ export function DataTable<T>({
   return (
     <div className="card data-table min-w-0 overflow-clip" data-fit={fit || undefined}>
       <div ref={rule} aria-hidden className="h-0" />
+      {stacked && choices.length > 0 && rows.length > 1 && (
+        <div className="flex items-center gap-2 border-b border-line px-3.5 py-2 text-[13px]">
+          <label className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="whitespace-nowrap text-muted">{t("Trier par")}</span>
+            <select value={choices.some((c) => c.key === sort?.key) ? sort!.key : ""} onChange={(e) => setSort((s) => pickSort(s, e.target.value))} className="h-8 min-w-0 flex-1 rounded-lg bg-bg px-2 text-[13px] font-medium ring-1 ring-line">
+              <option value="">{t("Sans tri")}</option>
+              {choices.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.header}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" disabled={!sort} onClick={() => setSort(flipSort)} title={t("Inverser l'ordre")} aria-label={t("Inverser l'ordre")} className="press grid size-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-bg hover:text-ink disabled:opacity-40">
+            {sort?.dir === "asc" ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
+          </button>
+        </div>
+      )}
       <table ref={table} className="w-full border-collapse text-[13px]" tabIndex={onRowClick ? 0 : undefined} onKeyDown={onKey}>
         <thead className="sticky top-[var(--shell-top)] z-10 bg-card">
           <tr className="border-b border-line">

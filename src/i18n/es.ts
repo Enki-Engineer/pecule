@@ -4732,4 +4732,7 @@ export const es: Dict = {
   "{n} tâche supprimée": ["{n} tarea eliminada", "{n} tareas eliminadas"],
   "{n} tâche choisie": ["{n} tarea elegida", "{n} tareas elegidas"],
   "Supprimer {n} ligne de l'échéancier": ["Eliminar {n} línea de los vencimientos", "Eliminar {n} líneas de los vencimientos"],
+  "Trier par": "Ordenar por",
+  "Sans tri": "Sin ordenar",
+  "Inverser l'ordre": "Invertir el orden",
 };

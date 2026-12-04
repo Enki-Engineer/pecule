@@ -45,3 +45,23 @@ export function widerFit(fit: TableFit, room: number, needs: readonly (number | 
   }
   return fit;
 }
+
+/** Le tri d'un tableau : la colonne et le sens. `null` : l'ordre dans lequel l'écran donne ses lignes. */
+export type TableSort = { key: string; dir: "asc" | "desc" } | null;
+
+/**
+ * Le tri après un clic sur l'en-tête d'une colonne : du plus grand au plus petit d'abord, puis l'inverse, puis
+ * l'ordre de l'écran. Une autre colonne repart du plus grand.
+ */
+export const cycleSort = (sort: TableSort, key: string): TableSort => (sort?.key !== key ? { key, dir: "desc" } : sort.dir === "desc" ? { key, dir: "asc" } : null);
+
+/**
+ * Le tri choisi au-dessus des fiches, où il n'y a plus d'en-tête à cliquer : la colonne retenue dans la liste —
+ * du plus grand au plus petit, comme un premier clic sur son en-tête —, ou l'ordre de l'écran (`""`). Choisir la
+ * colonne déjà retenue garde son sens.
+ */
+export const pickSort = (sort: TableSort, key: string): TableSort => (!key ? null : sort?.key === key ? sort : { key, dir: "desc" });
+
+/** L'autre sens du même tri (le bouton à côté de la liste) ; rien à inverser dans l'ordre de l'écran. */
+export const flipSort = (sort: TableSort): TableSort => sort && { key: sort.key, dir: sort.dir === "desc" ? "asc" : "desc" };
+

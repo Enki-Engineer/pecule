@@ -4732,4 +4732,7 @@ export const de: Dict = {
   "{n} tâche supprimée": ["{n} Aufgabe gelöscht", "{n} Aufgaben gelöscht"],
   "{n} tâche choisie": ["{n} Aufgabe gewählt", "{n} Aufgaben gewählt"],
   "Supprimer {n} ligne de l'échéancier": ["{n} Zeile des Terminplans löschen", "{n} Zeilen des Terminplans löschen"],
+  "Trier par": "Sortieren nach",
+  "Sans tri": "Unsortiert",
+  "Inverser l'ordre": "Reihenfolge umkehren",
 };

@@ -476,10 +476,15 @@ export function ActionRow({ icon, label, hint, onClick, accent, href, download }
   );
 }
 
-/** Onglets d'une page (ordinateur et iPhone) ; la valeur vit dans l'adresse (?onglet=…) pour le retour arrière. */
+/**
+ * Onglets d'une page (ordinateur et iPhone) ; la valeur vit dans l'adresse (?onglet=…) pour le retour arrière.
+ * Quand ils ne tiennent pas sur une ligne : sur téléphone, la rangée défile de côté, sous le pouce ; sur ordinateur —
+ * la coquille de l'ordinateur, ou une souris dans une fenêtre étroite —, ils passent à la ligne, tous en vue : une
+ * rangée qui défile s'y mène mal à la souris et cache ses derniers onglets.
+ */
 export function Tabs<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string; count?: number }[]; onChange: (v: T) => void }) {
   return (
-    <div className="mb-5 flex gap-1 overflow-x-auto" role="tablist">
+    <div className="mb-5 flex gap-1 overflow-x-auto md:flex-wrap md:overflow-visible pointer-fine:flex-wrap pointer-fine:overflow-visible" role="tablist">
       {options.map((o) => (
         <button
           key={o.value}

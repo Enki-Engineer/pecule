@@ -8,7 +8,7 @@ import { t } from "../lib/i18n.ts";
 
 /**
  * Largeur à partir de laquelle l'assistant s'ouvre en panneau, à côté de l'écran ; en dessous, il prend tout l'écran.
- * Une fenêtre de 1280 points — celle de l'appli pour Mac à son ouverture — doit l'avoir ; or Safari et l'appli pour
+ * Une fenêtre de 1280 points — celle de l'appli pour Mac à son ouverture sur un écran étroit — doit l'avoir ; or Safari et l'appli pour
  * Mac (WebKit) retirent de la largeur d'une requête média la barre de défilement de la page, dix points, que Chrome
  * et Firefox y laissent : le seuil est donc 1270 points, soit 79,375 rem. La coquille écrit le même dans ses classes
  * (`min-[79.375rem]:`, components/Layout.tsx).

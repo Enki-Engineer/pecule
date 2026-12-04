@@ -1397,10 +1397,13 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
     // La fenêtre s'annonce : un Pécule en ligne n'a pas d'autre moyen de savoir qu'il est dans l'appli (`isShellAgent`,
     // src/lib/desktop.ts). Le début est celui de toute fenêtre WebKit du Mac.
     let annonce = format!("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) {AGENT}/{}", app.package_info().version);
+    // La largeur de l'écran, en points : la fenêtre s'ouvre à celle qu'il permet (`apparence::ouverture`).
+    let ecran = app.primary_monitor().ok().flatten().map(|m| f64::from(m.size().width) / m.scale_factor());
+    let (largeur, hauteur) = apparence::ouverture(ecran);
     let principale = constructeur
         .user_agent(&annonce)
         .title("Pécule")
-        .inner_size(1280.0, 860.0)
+        .inner_size(largeur, hauteur)
         .min_inner_size(380.0, 560.0)
         .on_navigation(move |url| naviguer_principale(&a, url))
         .on_new_window(move |url, _| {

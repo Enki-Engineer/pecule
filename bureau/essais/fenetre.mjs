@@ -246,6 +246,11 @@ try {
     check((await held((k) => k.lieu === "local")).lieu === "local" && (await windowOf("main")).titre === "Pécule — sur cet ordinateur", "le choix est gardé, et le titre de la fenêtre dit où sont les données", (await windowOf("main")).titre);
     check(true, `la fenêtre s'ouvre sur le premier démarrage en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     check(/^http:\/\/127\.0\.0\.1:\d+$/.test(origin), "Pécule est servi sur la machine seule", origin);
+    // La fenêtre s'ouvre à la largeur que l'écran permet : 1 440 points, toute sa largeur s'il en a moins, jamais
+    // moins que les 1 280 d'avant (`apparence::ouverture`). La taille de l'affichage est encore celle d'origine.
+    const size = await js("({ dedans: window.innerWidth, ecran: window.screen.width })");
+    const wanted = Math.min(1440, Math.max(1280, size.ecran));
+    check(Math.abs(size.dedans - wanted) <= 2 || (size.ecran < 1280 && size.dedans <= 1280), `la fenêtre s'ouvre à la largeur que l'écran permet (${size.dedans} points sur un écran de ${size.ecran})`, JSON.stringify(size));
     check((await text()).includes("Code d'installation reçu avec le lien"), "le code d'installation est venu avec le lien : seul le prénom est demandé");
     await capture("premier-demarrage");
     const facts = await js("({ sur: window.isSecureContext, ipc: typeof window.__TAURI_INTERNALS__, tauri: typeof window.__TAURI__ })");

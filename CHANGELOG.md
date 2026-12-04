@@ -3,6 +3,31 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.102.0
+
+Un tableau passé en fiches se trie, les onglets d'un écran restent tous en vue sur ordinateur, et l'appli pour Mac
+s'ouvre plus large. Aucune migration, aucun réglage nouveau.
+
+- **Trier un tableau passé en fiches.** Quand un tableau n'a pas la place de ses colonnes, chaque ligne devient une
+  fiche — et il n'y avait plus d'en-tête à cliquer pour le trier. Une liste « Trier par » est posée au-dessus des
+  fiches : elle propose les colonnes qui se trient, « Sans tri » rend l'ordre que l'écran donne à ses lignes, et le
+  bouton à sa droite inverse le sens. C'est le même tri : un tableau qui s'ouvre trié le dit dans la liste, et le
+  tri choisi est gardé quand le tableau reprend ses colonnes. Partout où un tableau d'ordinateur se trie :
+  « Patrimoine », « Impôts », « Retraite », « Revenus », « Projections », un crédit, « Crypto »…
+- **Des onglets sur deux lignes plutôt qu'une rangée qui défile.** Sur ordinateur, quand la page n'a pas la largeur
+  de ses onglets — « Analyse » dans une fenêtre étroite, ou panneau de l'assistant ouvert —, ils passent à la ligne
+  et restent tous en vue, au lieu de défiler de côté comme sur téléphone. Sur téléphone, rien ne change.
+- **Appli pour Mac : une fenêtre plus large à l'ouverture.** Elle s'ouvrait à 1 280 points, juste assez pour proposer
+  le panneau de l'assistant — qui, ouvert, ne laissait à la page que la mise en page d'une fenêtre étroite. Elle
+  s'ouvre maintenant à 1 440 points quand l'écran les a, à toute sa largeur s'il est plus étroit, et comme avant sur
+  un écran de 1 280 points ou moins.
+- Le manuel (« Se repérer sur ordinateur ») dit le tri en fiches et les onglets.
+
+Pour qui modifie le code : `cycleSort`, `pickSort` et `flipSort` (`src/lib/table-fit.ts`) portent le tri d'un
+`DataTable` ; un en-tête de colonne est un texte (un essai le vérifie), puisque la liste le reprend. `Tabs`
+(`components/ui.tsx`) défile au tactile et passe à la ligne sur ordinateur. La taille d'ouverture de la fenêtre est
+une règle pure de la coque (`apparence::ouverture`, `bureau/src-tauri/src/apparence.rs`), avec son essai.
+
 ## 1.101.1
 
 Les écrans se rangent d'après la place qu'ils ont vraiment, quel que soit le zoom du navigateur ; une fenêtre

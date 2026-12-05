@@ -85,6 +85,11 @@ const FICHIER: &str = "fenetre.json";
 pub const VERROU: &str = "instance.verrou";
 pub const ANNONCE: &str = "instance.json";
 
+/// Qui complète `fenetre.json` le relit d'abord en entier : une écriture à la fois dans l'appli, ou deux fils qui
+/// gardent chacun leur réglage au même instant (le choix du lieu, la taille de la fenêtre, la dernière notification
+/// relevée) se le feraient perdre.
+pub static ECRITURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn retenu(dossier: &Path) -> serde_json::Map<String, Value> {
     std::fs::read_to_string(dossier.join(FICHIER)).ok().and_then(|texte| serde_json::from_str::<Value>(&texte).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
 }
@@ -100,6 +105,7 @@ pub fn lieu_garde(dossier: &Path) -> Option<Lieu> {
 }
 
 pub fn garder_lieu(dossier: &Path, lieu: Option<&Lieu>) {
+    let _une_a_la_fois = ECRITURE.lock().unwrap_or_else(|e| e.into_inner());
     let mut tout = retenu(dossier);
     match lieu {
         Some(Lieu::Local) => {

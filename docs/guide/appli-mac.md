@@ -39,7 +39,7 @@ Au premier lancement, l'appli demande **où vivront vos données** :
   (`~/Library/Application Support/Pecule`), nulle part ailleurs, et rien ne sort de la machine.
 - **Mon Pécule en ligne** — vous avez déjà un Pécule installé sur un serveur : donnez son adresse
   (`pecule.exemple.fr`), l'appli en devient la fenêtre. Elle ne lance alors ni base ni serveur, et ne garde sur le
-  Mac que ce choix et la taille de l'affichage. Les données restent sur le serveur ; ce que vous faites dans l'appli
+  Mac que ce choix, la taille de l'affichage et celle de la fenêtre. Les données restent sur le serveur ; ce que vous faites dans l'appli
   se voit aussitôt dans le navigateur et sur le téléphone, puisque c'est le même Pécule.
 
 Il n'y a **ni copie ni synchronisation** entre les deux : une appli montre soit le Pécule de l'ordinateur, soit
@@ -96,6 +96,12 @@ Fermer la fenêtre ne quitte pas l'appli : elle reste dans le Dock et continue d
 (⌘+, ⌘−, ⌘0 pour la taille réelle) : l'appli la retient d'une ouverture à l'autre. **L'icône du Dock** se choisit au
 même endroit, « Icône dans le Dock » : elle change aussitôt et reste tant que Pécule est ouvert ; une fois l'appli
 quittée, le Dock montre de nouveau le coffre d'origine (macOS ne laisse pas une appli changer son icône au repos).
+
+**La fenêtre garde la taille que vous lui donnez** : à la prochaine ouverture, elle est comme vous l'avez laissée.
+La première fois, elle prend la largeur que l'écran permet (1 440 points au plus). Une taille choisie sur un grand
+écran est ramenée à l'écran du moment s'il est plus petit, et revient quand le grand écran revient. Le plein écran
+n'est pas retenu : l'appli se rouvre en fenêtre, à la taille qu'elle avait avant. Sa place à l'écran n'est pas
+gardée : c'est macOS qui la pose.
 
 ## Notifications
 
@@ -166,7 +172,7 @@ cet ordinateur, après votre accord ; le serveur se met à jour de son côté, p
 | `…/Pecule/reglages/pecule.env` | les secrets de l'installation, tirés à la première ouverture — à ne jamais publier |
 | `…/Pecule/sauvegardes` | les sauvegardes écrites par Pécule |
 | `…/Pecule/journaux` | ce que disent l'appli, le serveur et la base, chaque ligne à son heure (menu Aide → « Ouvrir les journaux ») ; `coque.log` : ce que le Mac a répondu pour les notifications |
-| `…/Pecule/fenetre.json` | la taille de l'affichage choisie |
+| `…/Pecule/fenetre.json` | ce que la fenêtre retient : où vivent les données, la taille de l'affichage, la taille de la fenêtre |
 
 Rien ne sort de la machine : Pécule n'écoute que sur `127.0.0.1`, et sa base n'a aucun port. Un assistant installé
 sur le même Mac (Claude Code, Cursor…) peut se brancher au serveur MCP de Pécule, à l'adresse que donne Réglages →

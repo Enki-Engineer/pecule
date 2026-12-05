@@ -780,6 +780,32 @@ try {
 
   // ---------- 10. Fermer la fenêtre ne quitte pas ; quitter arrête tout ; la session revient ----------
   await scenario("fermeture et retour", async () => {
+    // La fenêtre garde la taille qu'on lui donne. Tant qu'on n'y a pas touché, rien n'est retenu : elle s'ouvrira
+    // comme la première fois, à la largeur que l'écran permet.
+    const sameSize = (a, b) => Array.isArray(a) && Array.isArray(b) && Math.abs(a[0] - b[0]) <= 1 && Math.abs(a[1] - b[1]) <= 1;
+    const sizeNow = async () => (await windowOf("main"))?.taille;
+    const opened = await sizeNow();
+    const untouched = await held();
+    check(Array.isArray(opened) && !("taille" in untouched), "tant qu'on ne touche pas à la fenêtre, sa taille n'est pas retenue", JSON.stringify({ opened, taille: untouched.taille }));
+    // Une taille qui tient sur le plus petit écran des machines d'essai (1 024 × 768 points).
+    const chosen = [900, 620];
+    // Tirer sur le bord d'une fenêtre, c'est une rafale de tailles : seule la dernière est gardée, le geste fini.
+    const told = (await journal("taille")).length;
+    let slowest = 0;
+    for (const size of [[820, 600], [840, 604], [860, 608], [880, 614], chosen]) {
+      const t0 = Date.now();
+      await ask({ taille: size });
+      await sleep(30);
+      slowest = Math.max(slowest, Date.now() - t0);
+    }
+    const sized = await held((k) => sameSize(k.taille, chosen));
+    check(sameSize(sized.taille, chosen) && sameSize(await sizeNow(), chosen), "une taille donnée à la fenêtre est gardée dans le dossier des données", JSON.stringify({ sized, fenetre: await sizeNow() }));
+    check(sized.zoom === untouched.zoom && sized.appareil === untouched.appareil && sized.lieu === untouched.lieu && sized.notifications_vues === untouched.notifications_vues, "… à côté de ce qui y était, sans rien en effacer", JSON.stringify(sized));
+    await sleep(900);
+    const writes = (await journal("taille")).slice(told);
+    // Sur une machine qui a traîné entre deux tailles, la rafale n'en était plus une : le compte ne dit rien.
+    if (slowest < 300) check(writes.length === 1 && sameSize(writes[0].taille, chosen), "… en une écriture, pas une par changement", JSON.stringify(writes));
+    else console.log(`  (rafale trop lente pour compter les écritures : ${slowest} ms entre deux tailles, ${writes.length} écriture(s))`);
     if (WINDOWS) {
       // Sous Windows, rien ne ramènerait une fenêtre cachée : la fermer quitte l'appli, qui arrête tout.
       const lock = lockOf();
@@ -804,6 +830,34 @@ try {
     check(me.user?.name === "Alex", "à la réouverture, la session est toujours là : Pécule s'ouvre sans rien demander", JSON.stringify(me).slice(0, 120));
     const back = await state();
     check(back.zoom === 0.75 && (await until(async () => (await journal("icone")).at(-1), 15_000, "le logo ne revient pas")).icone === "noel", `à la réouverture, la taille de l'affichage et le logo ${WINDOWS ? "de la barre des tâches" : "du Dock"} sont ceux qu'on avait choisis`, JSON.stringify({ zoom: back.zoom, icone: back.icone }));
+    check(sameSize(await sizeNow(), chosen), "à la réouverture, la fenêtre a la taille qu'on lui avait donnée", JSON.stringify(await sizeNow()));
+    // Réduite, en plein écran ou — sous Windows — agrandie, la fenêtre a la taille de l'écran, ou aucune : ce n'est
+    // pas un choix, et la taille gardée reste celle d'avant. Chaque état est joué à part : un échec dit ce qu'il voit
+    // et n'empêche pas d'essayer les suivants.
+    const stillChosen = async () => (await sleep(1_200), sameSize((await held()).taille, chosen));
+    const larger = async () => ((await sizeNow())?.[0] > chosen[0] + 1 ? sizeNow() : null);
+    const aside = async (name, enter, leave, entered) => {
+      try {
+        await ask(enter);
+        const seen = entered ? await until(entered, 20_000, "la fenêtre n'y passe pas") : null;
+        check(await stillChosen(), `${name}${seen ? ` (${seen.join(" × ")} points)` : ""}, la fenêtre ne change rien à la taille gardée`, JSON.stringify(await held()));
+        await ask(leave);
+        await until(async () => sameSize(await sizeNow(), chosen), 20_000, "la fenêtre ne reprend pas sa taille");
+      } catch (e) {
+        check(false, `${name} : ${e instanceof Error ? e.message.split("\n")[0] : e}`, JSON.stringify({ fenetre: await sizeNow().catch(() => null), gardee: (await held()).taille }));
+      }
+    };
+    await aside(`réduite dans ${WINDOWS ? "la barre des tâches" : "le Dock"}`, { reduire: true }, { reduire: false });
+    await aside("en plein écran", { menu: "plein-ecran" }, { menu: "plein-ecran" }, larger);
+    if (WINDOWS) await aside("agrandie", { agrandir: true }, { agrandir: false }, larger);
+    check((await stillChosen()) && sameSize(await sizeNow(), chosen), "revenue à elle, la fenêtre a toujours la taille choisie, et rien d'autre n'a été gardé", JSON.stringify({ gardee: (await held()).taille, fenetre: await sizeNow() }));
+    // La suite se joue dans la fenêtre du départ.
+    await ask({ taille: opened });
+    const restored = await until(async () => {
+      const now = await sizeNow();
+      return !sameSize(now, chosen) && sameSize((await held()).taille, now) ? now : null;
+    }, 20_000, "la fenêtre ne reprend pas la taille de son ouverture").catch(() => null);
+    check(sameSize(restored, opened), "la fenêtre reprend la taille de son ouverture, pour la suite", JSON.stringify({ opened, restored, fenetre: await sizeNow(), gardee: (await held()).taille }));
     if (!WINDOWS) return void (await quit());
     // Ce que l'installateur demande avant de toucher aux fichiers de l'appli (« --quitter », src-tauri/windows/accroches.nsh) :
     // qu'elle se ferme d'elle-même, son serveur et sa base arrêtés, et qu'on ne lui rende la main qu'après.

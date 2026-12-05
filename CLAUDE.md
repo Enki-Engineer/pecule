@@ -184,7 +184,17 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   aucune mise à jour : ce qu'elle trouve est noté (seul `maj.mjs` le lui demande, par `PECULE_RECETTE_MAJ`). Ce que
   la coque garde sur l'ordinateur s'écrit d'une pièce (`ecrire_prive`, `lieu.rs` : un fichier voisin, puis mis à sa
   place), et un essai qui le relit attend ce qu'il doit y trouver (`keptWhen`, `bureau/essais/lib/coque.mjs`), jamais
-  une lecture faite une fois aussitôt le geste. La même appli s'ouvre aussi sur un Pécule en ligne (`bureau/src-tauri/src/lieu.rs`) :
+  une lecture faite une fois aussitôt le geste. Ce qu'elle retient de plus est une clé de `fenetre.json`, jamais un
+  fichier de plus dans le dossier des données, et qui complète ce fichier le relit sous `lieu::ECRITURE` : deux fils
+  s'y feraient perdre leur réglage. La fenêtre garde ainsi la taille qu'on lui donne (`taille`, en points, pas en
+  pixels : la même d'un écran à l'autre) : écrite une fois le geste fini (`taille_changee`, `main.rs` — jamais à
+  chaque évènement de taille, il en vient des dizaines par seconde, ni seulement à la sortie, qu'une mise à jour ou
+  un installateur ne laissent pas passer), jamais celle d'un plein écran, d'une fenêtre réduite ni, sous Windows,
+  agrandie ; elle s'y rouvre (`apparence::ouverture`), ramenée à l'écran principal sous Windows, où elle s'ouvre —
+  sur Mac, c'est macOS qui la ramène à l'écran où l'on travaille, qui n'est pas toujours le principal : l'y borner
+  rétrécissait la fenêtre agrandie sur un grand écran. Sous Windows, la barre de menus se pose après la création de
+  la fenêtre et prend sa hauteur : la taille gardée lui est redonnée ensuite. Tant qu'on ne l'a pas retaillée, rien
+  n'est retenu. La même appli s'ouvre aussi sur un Pécule en ligne (`bureau/src-tauri/src/lieu.rs`) :
   elle n'en est alors que la fenêtre — ni base ni serveur lancés, ni copie ni synchronisation, et le titre de la
   fenêtre dit toujours où sont les données. Un serveur ne sait qu'il est dans cette fenêtre que parce qu'elle
   s'annonce (`isShellAgent`) : cela ne donne aucun droit. On y entre par sa clé d'accès en passant par le
@@ -335,7 +345,8 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   celui-ci pose une barre pour de bon sous chaque rangée chez qui le système les efface. Un seuil qui doit valoir pour une
   largeur de fenêtre précise en tient compte : le panneau de l'assistant s'ouvre à `PANEL_MEDIA`
   (`src/client/assistantBus.ts`, 1270 points de requête pour une fenêtre de 1280, la plus étroite à laquelle
-  s'ouvre l'appli pour Mac — elle prend la largeur que l'écran permet jusqu'à 1440, `apparence::ouverture`),
+  l'appli pour Mac s'ouvre d'elle-même — elle prend la largeur que l'écran permet jusqu'à 1440, puis la taille qu'on
+  lui a donnée, `apparence::ouverture`),
   écrit en rem comme les seuils de Tailwind — une variante `min-[…px]` est rangée avant `md:` dans la
   feuille de style et perd. Un observateur de taille (`ResizeObserver`) ne suit jamais un élément dont la hauteur
   change quand l'écran se range autrement (la page, une carte) : la coquille mesure la place de la page sur une

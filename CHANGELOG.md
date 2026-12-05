@@ -3,6 +3,50 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.103.0
+
+L'appli pour Mac garde la taille de sa fenêtre : elle se rouvre comme tu l'as laissée. Dans un navigateur et sur un
+téléphone, rien ne change. Aucune migration, aucun réglage nouveau.
+
+- **La fenêtre garde la taille que tu lui donnes.** Jusqu'ici, l'appli s'ouvrait à chaque lancement à la même
+  taille — la largeur que l'écran permet, 1 440 points au plus —, quelle que soit celle qu'on lui avait donnée la
+  fois d'avant. Elle retient maintenant la taille choisie et s'y rouvre. Tant que tu n'as pas retaillé la fenêtre,
+  rien ne change : elle s'ouvre comme avant.
+- **Sur un écran plus petit**, la fenêtre prend la place qu'il a, sans oublier sa taille : un portable débranché de
+  son grand écran, puis rebranché, retrouve la fenêtre telle qu'elle était sur le grand.
+- **Le plein écran n'est pas retenu** : l'appli se rouvre en fenêtre, à la taille qu'elle avait avant. Sa place à
+  l'écran n'est pas gardée non plus — c'est le Mac qui la pose.
+
+Pour qui modifie le code :
+
+- **Une clé de plus dans `fenetre.json`**, pas un fichier de plus : `taille`, largeur et hauteur en points — pas en
+  pixels, la même fenêtre garde sa taille d'un écran à l'autre, quelle que soit leur échelle. Règles pures et leurs
+  essais dans `bureau/src-tauri/src/apparence.rs` : `taille_valable` (lisible, pas plus petite que la fenêtre ne
+  peut l'être), `taille_gardee`, `garder_taille`, et `ouverture(écran, taille gardée)`.
+- **Écrite une fois le geste fini** (`taille_changee`, `garder_la_taille`, `main.rs`) : tirer sur le bord d'une
+  fenêtre annonce des dizaines de tailles par seconde ; un seul fil attend que la taille ne bouge plus (0,4 s), et
+  n'écrit que si elle n'est ni celle de l'ouverture ni la dernière gardée. Elle est écrite encore au moment de
+  quitter, mais pas seulement là : une mise à jour ou un installateur ferment l'appli sans y passer.
+- **Ce qui n'est pas un choix n'est pas retenu** : la taille d'un plein écran, d'une fenêtre réduite (zéro point
+  sous Windows) ou, sous Windows, agrandie — celle d'avant reste. Sur Mac, une fenêtre agrandie par son bouton vert
+  est une taille comme une autre.
+- **Ramenée à l'écran à l'ouverture**, sans être récrite. Sous Windows, à l'écran principal, où la fenêtre s'ouvre.
+  Sur Mac, la coque ne borne rien : la fenêtre s'ouvre sur l'écran où l'on travaille, qui n'est pas toujours le
+  principal, et macOS ramène de lui-même à cet écran une fenêtre qui n'y tient pas — la borner à l'écran principal
+  rendait rétrécie, sur un grand écran, la fenêtre qu'on y avait agrandie (relevé en l'essayant, un portable branché
+  à son écran de bureau).
+- **Sous Windows, la barre de menus se pose une fois la fenêtre créée** et prend sa hauteur dans celle qu'on vient
+  de demander : rouverte à la taille gardée, la fenêtre avait vingt points de moins (relevé par les essais sur la
+  machine de GitHub). La taille gardée lui est redonnée, menus posés.
+- **Une écriture à la fois** dans `fenetre.json` (`lieu::ECRITURE`) : qui le complète le relit d'abord, et deux fils
+  — le choix du lieu, la taille de la fenêtre, la dernière notification relevée — s'y seraient fait perdre leur
+  réglage.
+- **Les essais** de la vraie fenêtre (`bureau/essais/fenetre.mjs`, « fermeture et retour ») : rien n'est retenu
+  tant qu'on ne touche pas à la fenêtre ; une rafale de tailles n'écrit que la dernière, une fois, à côté de ce que
+  le fichier portait ; à la réouverture, la fenêtre a cette taille ; réduite, en plein écran ou agrandie sous
+  Windows, elle ne change rien à la taille gardée. La recette de la coque reçoit trois demandes (`taille`,
+  `agrandir`, `reduire`) et dit la taille de chaque fenêtre dans son état.
+
 ## 1.102.5
 
 Dans l'Analyse, les catégories d'un poste déplié montrent qu'elles se cliquent. Aucune migration, aucun réglage

@@ -100,6 +100,12 @@ pub struct Coque {
     attentes: Mutex<HashMap<u64, Sender<Value>>>,
     numero: AtomicU64,
     zoom: Mutex<f64>,
+    /// La taille de la fenêtre de Pécule, en points : celle qu'elle avait en s'ouvrant, puis la dernière gardée. La
+    /// retrouver n'écrit rien (`garder_la_taille`).
+    taille: Mutex<Option<(f64, f64)>>,
+    /// La fenêtre change de taille : l'instant du dernier changement, tant qu'un fil attend la fin du geste
+    /// (`taille_changee`).
+    retaille: Mutex<Option<Instant>>,
     /// Où vit le Pécule que montre la fenêtre (`lieu.rs`) ; rien tant que le choix n'est pas fait.
     lieu: Mutex<Option<lieu::Lieu>>,
     /// En ligne : le serveur a répondu comme un Pécule. Avant cela, la page n'obtient rien de la coque.
@@ -1370,6 +1376,65 @@ fn regler_zoom(app: &AppHandle, voulu: f64) {
     coque.noter(json!({ "zoom": zoom }));
 }
 
+// ---------- Taille de la fenêtre ----------
+
+/// La taille d'une fenêtre, en points : celle qu'elle dit d'elle-même, et qu'on lui redonne telle quelle en
+/// l'ouvrant (sur Mac, la page en a 32 de moins en hauteur). En points et pas en pixels : la même fenêtre garde sa
+/// taille d'un écran à l'autre, quelle que soit leur échelle.
+pub fn taille_de(f: &WebviewWindow) -> Option<(f64, f64)> {
+    let (pixels, echelle) = (f.inner_size().ok()?, f.scale_factor().ok()?);
+    (echelle.is_finite() && echelle > 0.0).then(|| ((f64::from(pixels.width) / echelle).round(), (f64::from(pixels.height) / echelle).round()))
+}
+
+/// Garde la taille que la fenêtre de Pécule a maintenant, si ce n'est plus celle de son ouverture ni la dernière
+/// gardée : c'est celle de sa prochaine ouverture (`apparence::ouverture`). En plein écran, réduite, ou — sous
+/// Windows — agrandie, sa taille est celle de l'écran, pas un choix : celle d'avant reste.
+fn garder_la_taille(app: &AppHandle) {
+    let coque = app.state::<Coque>();
+    let Some(principale) = fenetre(app, PRINCIPALE) else { return };
+    let hors_d_elle = principale.is_fullscreen().unwrap_or(true) || principale.is_minimized().unwrap_or(true) || (cfg!(windows) && principale.is_maximized().unwrap_or(true));
+    if hors_d_elle {
+        return;
+    }
+    let Some(taille) = taille_de(&principale).and_then(apparence::taille_valable) else { return };
+    let mut posee = coque.taille.lock().unwrap();
+    if *posee == Some(taille) {
+        return;
+    }
+    let Some(dossier) = dossier_des_donnees(app) else { return };
+    if apparence::garder_taille(&dossier, taille).is_some() {
+        *posee = Some(taille);
+        coque.noter(json!({ "taille": [taille.0, taille.1] }));
+    }
+}
+
+/// La fenêtre de Pécule change de taille. Tirer sur son bord l'annonce des dizaines de fois par seconde : rien
+/// n'est lu ni écrit à chaque fois — un seul fil attend que la taille ne bouge plus (`apparence::REPOS`), et garde
+/// alors celle qu'elle a. Elle est donc gardée dès le geste fini, sans attendre que l'appli quitte : une mise à
+/// jour, un installateur ou une extinction la ferment sans revenir par ici.
+fn taille_changee(app: &AppHandle) {
+    let deja = app.state::<Coque>().retaille.lock().unwrap().replace(Instant::now()).is_some();
+    if deja {
+        return;
+    }
+    let app = app.clone();
+    plus_tard(move || {
+        let coque = app.state::<Coque>();
+        loop {
+            let mut dernier = coque.retaille.lock().unwrap();
+            let reste = dernier.map_or(Duration::ZERO, |quand| apparence::REPOS.saturating_sub(quand.elapsed()));
+            if reste.is_zero() {
+                // Un changement qui arrive maintenant lance son propre fil.
+                *dernier = None;
+                break;
+            }
+            drop(dernier);
+            std::thread::sleep(reste);
+        }
+        garder_la_taille(&app);
+    });
+}
+
 // ---------- Menu ----------
 
 fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
@@ -1648,6 +1713,8 @@ fn mise_a_jour(app: &AppHandle, accord_donne: bool) {
 
 /// Quitter : les fenêtres disparaissent tout de suite, la base est arrêtée proprement, puis l'appli s'en va.
 pub fn quitter(app: &AppHandle) {
+    // Une taille donnée à l'instant, que son fil n'a pas encore gardée.
+    garder_la_taille(app);
     for w in app.webview_windows().into_values() {
         let _ = w.hide();
     }
@@ -1662,6 +1729,19 @@ pub fn quitter(app: &AppHandle) {
 
 // ---------- Lancement ----------
 
+/// L'écran dont dépend la taille de la fenêtre à son ouverture, en points (`apparence::ouverture`). Sans taille
+/// gardée, l'écran principal : elle prend la largeur qu'il permet. Avec une taille gardée, l'écran qui la borne —
+/// sous Windows, le principal encore : c'est là que la fenêtre s'ouvre, et rien ne l'y ramènerait. Sur Mac, aucun :
+/// la fenêtre s'ouvre sur l'écran où l'on travaille, qui n'est pas toujours le principal, et macOS ramène de
+/// lui-même à cet écran une fenêtre qui n'y tient pas. La borner au principal rendait rétrécie, sur un grand écran,
+/// la fenêtre qu'on y avait agrandie — un portable branché à son écran de bureau (relevé le 05/12/2026).
+fn ecran_d_ouverture(app: &AppHandle, gardee: bool) -> Option<(f64, f64)> {
+    if gardee && !cfg!(windows) {
+        return None;
+    }
+    app.primary_monitor().ok().flatten().map(|m| (f64::from(m.size().width) / m.scale_factor(), f64::from(m.size().height) / m.scale_factor()))
+}
+
 fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
     let (a, b, c, d, e) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let mut constructeur = WebviewWindowBuilder::new(app, PRINCIPALE, WebviewUrl::App("index.html".into()));
@@ -1673,14 +1753,15 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
     // src/lib/desktop.ts). Le début est celui de toute fenêtre du système (`apparence::annonce`).
     let moteur = if cfg!(target_os = "windows") { tauri::webview_version().ok() } else { None };
     let annonce = apparence::annonce(cfg!(target_os = "windows"), moteur.as_deref(), AGENT, &app.package_info().version.to_string());
-    // La largeur de l'écran, en points : la fenêtre s'ouvre à celle qu'il permet (`apparence::ouverture`).
-    let ecran = app.primary_monitor().ok().flatten().map(|m| f64::from(m.size().width) / m.scale_factor());
-    let (largeur, hauteur) = apparence::ouverture(ecran);
+    // La fenêtre s'ouvre à la taille qu'on lui a donnée la dernière fois, ramenée à l'écran, sinon à la largeur qu'il
+    // permet (`apparence::ouverture`). Le dossier des données est connu avant que rien ne soit lancé.
+    let gardee = dossier_des_donnees(app).and_then(|d| apparence::taille_gardee(&d));
+    let (largeur, hauteur) = apparence::ouverture(ecran_d_ouverture(app, gardee.is_some()), gardee);
     let constructeur = constructeur
         .user_agent(&annonce)
         .title("Pécule")
         .inner_size(largeur, hauteur)
-        .min_inner_size(380.0, 560.0)
+        .min_inner_size(apparence::LARGEUR_MIN, apparence::HAUTEUR_MIN)
         .on_navigation(move |url| naviguer_principale(&a, url));
     // Une page qui demande une nouvelle fenêtre n'en obtient pas : la coque décide où va l'adresse. Sous Windows, la
     // demande se lit à même la fenêtre, une fois créée (`sans_fenetre_de_plus`).
@@ -1729,6 +1810,15 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
     if app.state::<Coque>().recette {
         recette::fenetres_sans_geste(&principale);
     }
+    // Sous Windows, la barre de menus se pose une fois la fenêtre créée, et prend sa hauteur dans celle qu'on vient de
+    // demander : rouverte à la taille gardée, la fenêtre avait vingt points de moins (relevé le 05/12/2026 sur la
+    // machine de GitHub). La taille gardée lui est redonnée, menus posés. Sur Mac, une fenêtre plus petite que
+    // demandé l'est parce que l'écran n'a pas la place : on n'y revient pas.
+    if cfg!(windows) && gardee.is_some() && taille_de(&principale) != Some((largeur, hauteur)) {
+        let _ = principale.set_size(tauri::LogicalSize::new(largeur, hauteur));
+    }
+    // La taille qu'elle a en s'ouvrant — celle demandée, ou ce que l'écran en laisse — : seule une autre sera gardée.
+    *app.state::<Coque>().taille.lock().unwrap() = taille_de(&principale);
     // L'adresse de l'écran de démarrage, pour y revenir (« Changer de Pécule… », un serveur qui ne répond plus). Sous
     // Windows, la fenêtre ne la dit pas encore à sa création — elle est sur une page vide tant que rien n'est
     // chargé — : c'est son premier chargement qui la donne (`page_chargee`).
@@ -1779,6 +1869,10 @@ fn main() {
                     quitter(window.app_handle());
                 }
             }
+            // La fenêtre de Pécule change de taille : celle qu'on lui donne est gardée pour sa prochaine ouverture.
+            if let (PRINCIPALE, WindowEvent::Resized(_)) = (window.label(), evenement) {
+                taille_changee(window.app_handle());
+            }
             // La fenêtre revient au premier plan — peut-être des réglages du Mac : la page réapprend où en sont les
             // notifications de cet ordinateur.
             if let (PRINCIPALE, WindowEvent::Focused(true)) = (window.label(), evenement) {
@@ -1823,6 +1917,8 @@ fn main() {
                 attentes: Mutex::new(HashMap::new()),
                 numero: AtomicU64::new(0),
                 zoom: Mutex::new(1.0),
+                taille: Mutex::new(None),
+                retaille: Mutex::new(None),
                 lieu: Mutex::new(None),
                 reconnu: AtomicBool::new(false),
                 entree: Mutex::new(None),

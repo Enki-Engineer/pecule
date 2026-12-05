@@ -1,7 +1,7 @@
 // La recette de l'appli de bureau, rejouable sans personne devant l'écran. Lancée avec « --recette <socket> », la
 // coque écoute sur ce socket (un fichier que seul le compte peut ouvrir) et fait ce qu'on lui demande, une ligne JSON
 // par demande : exécuter du JavaScript dans une fenêtre et rendre sa valeur, dire où en sont ses fenêtres, jouer un
-// élément de menu, naviguer, quitter. Dans ce mode, rien ne sort de l'appli : un lien extérieur ou un dossier à
+// élément de menu, naviguer, retailler une fenêtre, quitter. Dans ce mode, rien ne sort de l'appli : un lien extérieur ou un dossier à
 // ouvrir sont notés (`journal`), pas ouverts.
 //
 // Sans cette option, rien de tout cela n'existe : la coque n'écoute nulle part.
@@ -112,7 +112,10 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         let fenetres: Vec<Value> = app
             .webview_windows()
             .into_iter()
-            .map(|(label, f)| json!({ "label": label, "url": f.url().map(|u| u.to_string()).unwrap_or_default(), "titre": f.title().unwrap_or_default(), "visible": f.is_visible().unwrap_or(false) }))
+            .map(|(label, f)| {
+                let taille = crate::taille_de(&f).map(|(largeur, hauteur)| json!([largeur, hauteur]));
+                json!({ "label": label, "url": f.url().map(|u| u.to_string()).unwrap_or_default(), "titre": f.title().unwrap_or_default(), "visible": f.is_visible().unwrap_or(false), "taille": taille })
+            })
             .collect();
         return json!({ "version": app.package_info().version.to_string(), "origine": coque.origine().map(|o| o.to_string()), "statut": coque.statut(), "zoom": *coque.zoom.lock().unwrap(), "icone": coque.icone.lock().unwrap().clone(), "fenetres": fenetres, "journal": coque.journal.lock().unwrap().clone() });
     }
@@ -134,6 +137,26 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
     if demande["fermer"] == json!(true) {
         let Some(fenetre) = app.get_webview_window(label) else { return json!({ "erreur": format!("pas de fenêtre « {label} »") }) };
         return json!({ "ok": fenetre.close().is_ok() });
+    }
+
+    // { "taille": [1100, 720] } : la fenêtre prend cette taille, en points, comme si on avait tiré sur son bord.
+    if let Some(taille) = demande["taille"].as_array() {
+        let (Some(fenetre), Some(largeur), Some(hauteur)) = (app.get_webview_window(label), taille.first().and_then(Value::as_f64), taille.get(1).and_then(Value::as_f64)) else {
+            return json!({ "erreur": "fenêtre ou taille illisible" });
+        };
+        return json!({ "ok": fenetre.set_size(tauri::LogicalSize::new(largeur, hauteur)).is_ok() });
+    }
+
+    // { "agrandir": true } : la fenêtre prend tout l'écran, comme par son bouton ; false : elle reprend sa taille.
+    if let Some(oui) = demande["agrandir"].as_bool() {
+        let Some(fenetre) = app.get_webview_window(label) else { return json!({ "erreur": format!("pas de fenêtre « {label} »") }) };
+        return json!({ "ok": if oui { fenetre.maximize() } else { fenetre.unmaximize() }.is_ok() });
+    }
+
+    // { "reduire": true } : la fenêtre se range dans le Dock (sous Windows : dans la barre des tâches) ; false : elle en revient.
+    if let Some(oui) = demande["reduire"].as_bool() {
+        let Some(fenetre) = app.get_webview_window(label) else { return json!({ "erreur": format!("pas de fenêtre « {label} »") }) };
+        return json!({ "ok": if oui { fenetre.minimize() } else { fenetre.unminimize() }.is_ok() });
     }
 
     // { "capture": "/chemin.png" } : l'image de la page, telle que la fenêtre la montre.

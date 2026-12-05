@@ -37,6 +37,17 @@ pub const LARGEUR: f64 = 1280.0;
 pub const LARGEUR_AISEE: f64 = 1440.0;
 pub const HAUTEUR: f64 = 860.0;
 
+/// La plus petite taille que la fenêtre accepte : celle d'un téléphone étroit, où Pécule tient encore.
+pub const LARGEUR_MIN: f64 = 380.0;
+pub const HAUTEUR_MIN: f64 = 560.0;
+
+/// Au-delà, ce n'est pas une taille de fenêtre : un fichier abîmé, pas un choix.
+const TAILLE_MAX: f64 = 20_000.0;
+
+/// Le temps sans changement après lequel une taille est tenue pour choisie : tirer sur le bord d'une fenêtre en
+/// annonce des dizaines par seconde, et seule la dernière compte.
+pub const REPOS: std::time::Duration = std::time::Duration::from_millis(400);
+
 /// Ce que la fenêtre annonce d'elle-même aux pages et au serveur (« User-Agent »). Le début est celui de toute
 /// fenêtre du système — WebKit sur Mac ; sous Windows celui d'Edge, dont `moteur` est la version (WebView2) —, pour
 /// que la page y lise le bon système : ses touches (« ⌘K » ou « Ctrl K »), le nom de l'appareil. La fin est à elle :
@@ -50,12 +61,25 @@ pub fn annonce(windows: bool, moteur: Option<&str>, agent: &str, version: &str) 
     format!("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{majeur}.0.0.0 Safari/537.36 Edg/{majeur}.0.0.0 {agent}/{version}")
 }
 
-/// La taille de la fenêtre à son ouverture, d'après la largeur de l'écran (en points) quand elle est connue : toute
-/// sa largeur s'il a entre 1 280 et 1 440 points, 1 440 au-delà. Un écran plus étroit, ou inconnu : la taille d'avant.
-pub fn ouverture(ecran: Option<f64>) -> (f64, f64) {
-    match ecran {
-        Some(largeur) if largeur.is_finite() => (largeur.clamp(LARGEUR, LARGEUR_AISEE), HAUTEUR),
-        _ => (LARGEUR, HAUTEUR),
+/// Une taille de fenêtre qui vaut d'être gardée, en points entiers : lisible, et pas plus petite que la fenêtre ne
+/// peut l'être — une fenêtre réduite dans la barre des tâches s'annonce à zéro point sous Windows.
+pub fn taille_valable((largeur, hauteur): (f64, f64)) -> Option<(f64, f64)> {
+    let (largeur, hauteur) = (largeur.round(), hauteur.round());
+    let lisible = largeur.is_finite() && hauteur.is_finite();
+    (lisible && (LARGEUR_MIN..=TAILLE_MAX).contains(&largeur) && (HAUTEUR_MIN..=TAILLE_MAX).contains(&hauteur)).then_some((largeur, hauteur))
+}
+
+/// La taille de la fenêtre à son ouverture, en points. Celle que la personne lui a donnée la dernière fois
+/// (`taille_gardee`), ramenée à l'écran quand on en donne un — elle l'a peut-être choisie sur un autre, plus grand ;
+/// sans écran, telle quelle. Sans taille gardée, d'après la largeur de l'écran quand elle est connue : toute sa
+/// largeur s'il a entre 1 280 et 1 440 points, 1 440 au-delà ; un écran plus étroit, ou inconnu : la taille d'avant.
+pub fn ouverture(ecran: Option<(f64, f64)>, gardee: Option<(f64, f64)>) -> (f64, f64) {
+    let ecran = ecran.filter(|(largeur, hauteur)| largeur.is_finite() && hauteur.is_finite() && *largeur > 0.0 && *hauteur > 0.0);
+    match (gardee.and_then(taille_valable), ecran) {
+        (Some((largeur, hauteur)), Some((ecran_l, ecran_h))) => (largeur.min(ecran_l).max(LARGEUR_MIN), hauteur.min(ecran_h).max(HAUTEUR_MIN)),
+        (Some(taille), None) => taille,
+        (None, Some((ecran_l, _))) => (ecran_l.clamp(LARGEUR, LARGEUR_AISEE), HAUTEUR),
+        (None, None) => (LARGEUR, HAUTEUR),
     }
 }
 
@@ -73,6 +97,8 @@ fn retenu(dossier: &Path) -> serde_json::Map<String, Value> {
 }
 
 fn retenir(dossier: &Path, cle: &str, valeur: Value) {
+    // Le fichier est relu, complété, puis récrit : une écriture à la fois, ou celle d'un autre fil y perdrait sa clé.
+    let _une_a_la_fois = crate::lieu::ECRITURE.lock().unwrap_or_else(|e| e.into_inner());
     let mut tout = retenu(dossier);
     tout.insert(cle.to_string(), valeur);
     crate::lieu::ecrire_prive(dossier, FICHIER, &format!("{}\n", Value::Object(tout)));
@@ -85,6 +111,25 @@ pub fn zoom_garde(dossier: &Path) -> f64 {
 
 pub fn garder_zoom(dossier: &Path, zoom: f64) {
     retenir(dossier, "zoom", json!(zoom));
+}
+
+/// La taille que la personne a donnée à la fenêtre, en points ; rien tant qu'elle ne l'a pas changée, ou si ce qui
+/// est écrit n'est pas une taille.
+pub fn taille_gardee(dossier: &Path) -> Option<(f64, f64)> {
+    let tout = retenu(dossier);
+    let taille = tout.get("taille").and_then(Value::as_array).filter(|t| t.len() == 2)?;
+    taille_valable((taille[0].as_f64()?, taille[1].as_f64()?))
+}
+
+/// Garde la taille de la fenêtre pour la prochaine ouverture. Rend ce qui est gardé ; rien si ce n'est pas une
+/// taille, et le fichier n'est pas récrit pour celle qu'il porte déjà.
+pub fn garder_taille(dossier: &Path, taille: (f64, f64)) -> Option<(f64, f64)> {
+    let (largeur, hauteur) = taille_valable(taille)?;
+    if taille_gardee(dossier) != Some((largeur, hauteur)) {
+        // En points entiers : ce que relit `taille_gardee`, et rien qui change d'un écran à l'autre.
+        retenir(dossier, "taille", json!([largeur as u32, hauteur as u32]));
+    }
+    Some((largeur, hauteur))
 }
 
 /// Des octets tirés au sort, sans paquet de plus : ceux du système sur Mac et Linux ; ailleurs (Windows), ce que la
@@ -494,17 +539,88 @@ mod tests {
 
     #[test]
     fn s_ouvre_a_la_largeur_que_l_ecran_permet() {
+        let sur = |largeur: f64| ouverture(Some((largeur, 1000.0)), None);
         // Un écran de 13 pouces d'aujourd'hui (1 470 points), un grand écran : 1 440 points.
-        assert_eq!(ouverture(Some(1470.0)), (1440.0, 860.0));
-        assert_eq!(ouverture(Some(2560.0)), (1440.0, 860.0));
+        assert_eq!(sur(1470.0), (1440.0, 860.0));
+        assert_eq!(sur(2560.0), (1440.0, 860.0));
         // Entre les deux, toute la largeur de l'écran.
-        assert_eq!(ouverture(Some(1440.0)), (1440.0, 860.0));
-        assert_eq!(ouverture(Some(1366.0)), (1366.0, 860.0));
+        assert_eq!(sur(1440.0), (1440.0, 860.0));
+        assert_eq!(sur(1366.0), (1366.0, 860.0));
         // Un écran plus étroit, inconnu ou illisible : la taille d'avant.
-        assert_eq!(ouverture(Some(1280.0)), (1280.0, 860.0));
-        assert_eq!(ouverture(Some(1024.0)), (1280.0, 860.0));
-        assert_eq!(ouverture(None), (1280.0, 860.0));
-        assert_eq!(ouverture(Some(f64::NAN)), (1280.0, 860.0));
+        assert_eq!(sur(1280.0), (1280.0, 860.0));
+        assert_eq!(sur(1024.0), (1280.0, 860.0));
+        assert_eq!(ouverture(None, None), (1280.0, 860.0));
+        assert_eq!(sur(f64::NAN), (1280.0, 860.0));
+        assert_eq!(ouverture(Some((1470.0, f64::NAN)), None), (1280.0, 860.0));
+        assert_eq!(ouverture(Some((0.0, 0.0)), None), (1280.0, 860.0));
+        // La hauteur de l'écran ne change rien à une première ouverture : c'est le système qui y ramène la fenêtre.
+        assert_eq!(ouverture(Some((1470.0, 700.0)), None), (1440.0, 860.0));
+    }
+
+    #[test]
+    fn s_ouvre_a_la_taille_gardee() {
+        let grand = Some((2560.0, 1440.0));
+        // La taille choisie la dernière fois, plus étroite ou plus large que celle d'une première ouverture.
+        assert_eq!(ouverture(grand, Some((1100.0, 720.0))), (1100.0, 720.0));
+        assert_eq!(ouverture(grand, Some((1900.0, 1200.0))), (1900.0, 1200.0));
+        assert_eq!(ouverture(grand, Some((380.0, 560.0))), (380.0, 560.0));
+        // Choisie sur un écran plus grand que celui du moment : ramenée à lui, en largeur comme en hauteur.
+        assert_eq!(ouverture(Some((1470.0, 956.0)), Some((1900.0, 1200.0))), (1470.0, 956.0));
+        assert_eq!(ouverture(Some((1470.0, 956.0)), Some((1100.0, 1200.0))), (1100.0, 956.0));
+        // Un écran plus petit que la fenêtre ne peut l'être : elle garde sa plus petite taille.
+        assert_eq!(ouverture(Some((320.0, 480.0)), Some((1100.0, 720.0))), (380.0, 560.0));
+        // Sans écran qui la borne (sur Mac, c'est le système qui ramène la fenêtre à son écran) : telle quelle.
+        assert_eq!(ouverture(None, Some((2000.0, 1200.0))), (2000.0, 1200.0));
+        assert_eq!(ouverture(None, Some((1100.0, 720.0))), (1100.0, 720.0));
+        assert_eq!(ouverture(Some((f64::NAN, 900.0)), Some((1100.0, 720.0))), (1100.0, 720.0));
+        // Ce qui n'est pas une taille ne compte pas : la fenêtre s'ouvre comme la première fois.
+        for fausse in [(0.0, 0.0), (379.0, 720.0), (1100.0, 559.0), (f64::NAN, 720.0), (1100.0, f64::INFINITY), (-1100.0, 720.0), (30_000.0, 720.0)] {
+            assert_eq!(ouverture(grand, Some(fausse)), (1440.0, 860.0), "{fausse:?}");
+        }
+    }
+
+    #[test]
+    fn ne_retient_qu_une_taille_de_fenetre() {
+        assert_eq!(taille_valable((1100.0, 720.0)), Some((1100.0, 720.0)));
+        // En points entiers : une taille lue sur un écran à 125 ou 150 % ne tombe pas juste.
+        assert_eq!(taille_valable((1100.4, 719.6)), Some((1100.0, 720.0)));
+        assert_eq!(taille_valable((379.6, 559.5)), Some((380.0, 560.0)));
+        // Une fenêtre réduite (zéro point sous Windows), plus petite qu'elle ne peut l'être, ou illisible.
+        for fausse in [(0.0, 0.0), (379.4, 720.0), (1100.0, 559.4), (f64::NAN, 720.0), (f64::INFINITY, 720.0), (1100.0, -720.0), (1100.0, 20_001.0)] {
+            assert_eq!(taille_valable(fausse), None, "{fausse:?}");
+        }
+    }
+
+    #[test]
+    fn garde_la_taille_de_la_fenetre() {
+        let dossier = std::env::temp_dir().join(format!("pecule-essai-taille-{}", std::process::id()));
+        std::fs::create_dir_all(&dossier).unwrap();
+        // Rien n'est gardé tant que la fenêtre n'a pas changé de taille.
+        assert_eq!(taille_gardee(&dossier), None);
+        assert_eq!(garder_taille(&dossier, (1100.4, 719.6)), Some((1100.0, 720.0)));
+        assert_eq!(taille_gardee(&dossier), Some((1100.0, 720.0)));
+        assert_eq!(std::fs::read_to_string(dossier.join(FICHIER)).unwrap(), "{\"taille\":[1100,720]}\n");
+        // Ce qui n'est pas une taille n'est pas écrit : celle d'avant reste.
+        assert_eq!(garder_taille(&dossier, (0.0, 0.0)), None);
+        assert_eq!(garder_taille(&dossier, (f64::NAN, 720.0)), None);
+        assert_eq!(taille_gardee(&dossier), Some((1100.0, 720.0)));
+        // La même taille ne récrit pas le fichier.
+        let avant = std::fs::metadata(dossier.join(FICHIER)).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert_eq!(garder_taille(&dossier, (1100.0, 720.0)), Some((1100.0, 720.0)));
+        assert_eq!(std::fs::metadata(dossier.join(FICHIER)).unwrap().modified().unwrap(), avant);
+        // Elle vit à côté du reste, sans rien en effacer — et le reste ne l'efface pas.
+        garder_zoom(&dossier, 0.75);
+        let identifiant = appareil(&dossier);
+        garder_vues(&dossier, 12);
+        assert_eq!(garder_taille(&dossier, (1500.0, 900.0)), Some((1500.0, 900.0)));
+        assert_eq!((zoom_garde(&dossier), appareil(&dossier), vues(&dossier), taille_gardee(&dossier)), (0.75, identifiant, Some(12), Some((1500.0, 900.0))));
+        // Un fichier qui dit autre chose qu'une taille : rien, comme une première ouverture.
+        for abime in ["{\"taille\": 1100}", "{\"taille\": [1100]}", "{\"taille\": [1100, 720, 3]}", "{\"taille\": [\"1100\", \"720\"]}", "{\"taille\": [200, 100]}", "{\"taille\": null}", "pas du JSON"] {
+            std::fs::write(dossier.join(FICHIER), abime).unwrap();
+            assert_eq!(taille_gardee(&dossier), None, "{abime}");
+        }
+        std::fs::remove_dir_all(&dossier).unwrap();
     }
 
     #[test]

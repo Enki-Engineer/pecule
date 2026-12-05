@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { homeIconId, LOGO_FONDS, LOGO_THEMES, logoSrc, type LogoId } from "../../lib/logo.ts";
 import { SEASONS } from "../../lib/seasons.ts";
 import { useAppearance, useLogo, useSeason } from "../theme.ts";
-import { shellAction, useShell } from "../desktop.ts";
+import { shellAction, shellOnWindows, useShell } from "../desktop.ts";
 import { Card } from "./ui.tsx";
 import { Disclosure, Section, SettingRow } from "./SettingsSection.tsx";
 import { t } from "../../lib/i18n.ts";
@@ -17,14 +17,16 @@ function Choice({ id, label, selected, onSelect }: { id: LogoId; label: string; 
   );
 }
 
-/** Logo (réglages de l'appareil) : fond du coffre de tous les jours, et icône de l'appli installée — figée à l'installation, sur l'iPhone comme dans le Dock du Mac. */
+/** Logo (réglages de l'appareil) : fond du coffre de tous les jours, et icône de l'appli installée — figée à l'installation, sur l'iPhone comme dans le Dock du Mac ; dans l'appli de bureau, celle que sa fenêtre pose. */
 export function LogoSettings() {
   const { fond, setFond, home, setHome } = useLogo();
   const season = useSeason();
   const { seasons } = useAppearance();
   const installed = window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
-  // Dans l'appli de bureau, l'icône choisie est celle du Dock : sa fenêtre la pose dès qu'elle change.
+  // Dans l'appli de bureau, l'icône choisie est celle du Dock — sous Windows, celle de la barre des tâches : sa
+  // fenêtre la pose dès qu'elle change.
   const shell = useShell();
+  const windows = shell && shellOnWindows();
   const dock = homeIconId(home, fond);
   useEffect(() => {
     if (shell) shellAction("icone", { id: dock });
@@ -50,7 +52,7 @@ export function LogoSettings() {
           </div>
         </SettingRow>
         {/* L'icône de l'appli installée : dix-sept choix, qu'on ne change presque jamais — ils se déplient. */}
-        <SettingRow stacked label={shell ? t("Icône dans le Dock") : t("Icône sur l'écran d'accueil")} hint={home === null ? t("Comme le logo") : SEASONS[home].label}>
+        <SettingRow stacked label={shell ? (windows ? t("Icône dans la barre des tâches") : t("Icône dans le Dock")) : t("Icône sur l'écran d'accueil")} hint={home === null ? t("Comme le logo") : SEASONS[home].label}>
           <Disclosure show={t("Choisir une icône")} hide={t("Masquer les icônes")}>
             <div className="grid grid-cols-5 gap-x-2 gap-y-3 md:flex md:flex-wrap">
               <Choice id={fond} label={t("Comme le logo")} selected={home === null} onSelect={() => setHome(null)} />
@@ -59,7 +61,11 @@ export function LogoSettings() {
               ))}
             </div>
             {shell ? (
-              <p className="mt-3 text-xs text-muted">{t("L'icône change dans le Dock tant que Pécule est ouvert ; une fois quitté, il y reprend son coffre d'origine.")}</p>
+              <p className="mt-3 text-xs text-muted">
+                {windows
+                  ? t("L'icône change dans la barre des tâches tant que Pécule est ouvert ; une fois fermé, il reprend son coffre d'origine.")
+                  : t("L'icône change dans le Dock tant que Pécule est ouvert ; une fois quitté, il y reprend son coffre d'origine.")}
+              </p>
             ) : (
               <>
                 <p className="mt-3 text-xs text-muted">

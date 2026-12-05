@@ -19,10 +19,11 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { forgetApp, keptWhen, recette, sleep, SPY, SPY_READ, until } from "./lib/coque.mjs";
+import { again, forgetApp, keptWhen, recette, sleep, socketOpen, SPY, SPY_READ, until } from "./lib/coque.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import mysql2 from "mysql2/promise";
-import { desktopDatabaseUrls } from "../../src/lib/desktop.ts";
+import { bySocket, socketOf, WINDOWS } from "./lib/systeme.mjs";
+import { desktopDatabaseUrls, inheritedEnv } from "../../src/lib/desktop.ts";
 import { base64Url, returnLink, shownCode, shownCodeInput } from "../../src/lib/window-login.ts";
 import { parseSettings } from "../../src/lib/settings-file.ts";
 import { DEFAULT_REPO } from "../../src/lib/version.ts";
@@ -93,16 +94,16 @@ const publish = (latest) => base.query("REPLACE INTO app_kv (`key`, value) VALUE
 const r = recette(socket);
 
 /** Lance la coque ; rien ne lui dit où est Pécule : c'est la personne qui le dira. */
+// Les mots de la coque suivent la langue du système : l'essai les lit en français, où qu'il soit joué.
+const shellEnv = () => ({ ...process.env, PECULE_COQUE_LANGUE: "fr", ...(bundled ? {} : { PECULE_COQUE_NODE: process.execPath, PECULE_COQUE_MYSQL: mysql, PECULE_COQUE_PECULE: root }) });
 async function launch() {
   rmSync(socket, { force: true });
-  const dev = bundled ? {} : { PECULE_COQUE_NODE: process.execPath, PECULE_COQUE_MYSQL: mysql, PECULE_COQUE_PECULE: root };
-  // Les mots de la coque suivent la langue du système : l'essai les lit en français, où qu'il soit joué.
   shell = bySystem
     ? // Ouverte par le système, comme depuis le Dock : c'est à cette appli-là qu'il remettra les adresses à son schéma.
       spawn("/usr/bin/open", ["-n", "-W", "-a", path.resolve(asked), "--env", "PECULE_COQUE_LANGUE=fr", "--args", "--recette", socket, "--donnees", data], { stdio: "ignore" })
-    : spawn(binary, ["--recette", socket, "--donnees", data], { env: { ...process.env, PECULE_COQUE_LANGUE: "fr", ...dev }, stdio: "ignore" });
+    : spawn(binary, ["--recette", socket, "--donnees", data], { env: shellEnv(), stdio: "ignore" });
   shell.exited = new Promise((resolve) => shell.once("exit", (code) => resolve(code)));
-  await until(() => existsSync(socket), 20_000, "la coque n'a pas ouvert son socket de recette");
+  await socketOpen(socket, shell);
 }
 const quit = async () => {
   await r.ask({ quitter: true }).catch(() => undefined);
@@ -167,11 +168,12 @@ try {
   if (ready.etat !== "pret") throw new Error(`la base du serveur d'essai n'a pas démarré : ${ready.message}`);
   // … et un serveur ordinaire sur cette base : ni appli de bureau, ni fenêtre annoncée par son environnement.
   const settings = parseSettings(readFileSync(path.join(remoteData, "reglages", "pecule.env"), "utf8"));
-  const lock = JSON.parse(readFileSync(path.join(remoteData, "bureau.json"), "utf8"));
-  const env = { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: "production", PORT: String(PORT), LISTEN_HOST: "127.0.0.1", APP_URL: remote, TRUST_PROXY: "0", BACKUP_DIR: path.join(remoteData, "sauvegardes"), DOTENV_CONFIG_PATH: "/dev/null" };
+  // Ce qu'il faut à un processus pour tourner sur ce système (sous Windows, bien plus que « PATH »), rien du terminal.
+  const env = { ...inheritedEnv(process.env), NODE_ENV: "production", PORT: String(PORT), LISTEN_HOST: "127.0.0.1", APP_URL: remote, TRUST_PROXY: "0", BACKUP_DIR: path.join(remoteData, "sauvegardes"), DOTENV_CONFIG_PATH: os.devNull };
   for (const name of ["API_TOKEN", "SETUP_CODE", "SYNC_TOKEN", "SECRET_KEY"]) env[name] = settings[name];
-  // Le socket de la base, tel que le superviseur l'a choisi (un chemin trop long le fait ranger ailleurs).
-  const dbSocket = /--socket=(\S+)/.exec(spawnSync("ps", ["-o", "command=", "-p", String(lock.mysql)], { encoding: "utf8" }).stdout)?.[1] ?? path.join(remoteData, "base.sock");
+  // Par où joindre la base, tel que le superviseur l'a choisi et noté : un socket (un chemin trop long le fait
+  // ranger ailleurs) ; sous Windows, un canal nommé.
+  const dbSocket = socketOf(remoteData);
   Object.assign(env, desktopDatabaseUrls(dbSocket, { DB_PASSWORD: settings.DB_PASSWORD, DEMO_DB_PASSWORD: settings.DEMO_DB_PASSWORD }));
   const said = [];
   server = spawn(process.execPath, [path.join(root, "dist", "server.mjs")], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -183,7 +185,7 @@ try {
   // Le serveur d'essai tient la question des versions pour posée à l'instant : il ne la posera pas à GitHub pendant
   // l'essai (il la pose de lui-même une minute et demie après son démarrage), et ce qu'on lui fait croire plus bas
   // d'une version publiée ne sera pas remplacé en chemin.
-  base = await mysql2.createConnection({ socketPath: dbSocket, user: "pecule", password: settings.DB_PASSWORD, database: "pecule" });
+  base = await mysql2.createConnection({ ...bySocket(dbSocket), user: "pecule", password: settings.DB_PASSWORD, database: "pecule" });
   await publish(null);
   const facts = await (await fetch(`${remote}/api/auth/access`)).json();
   check(facts.desktop === undefined && facts.shell === undefined, "le serveur d'essai est un Pécule ordinaire : ni appli de bureau, ni fenêtre, pour un navigateur", JSON.stringify(facts));
@@ -258,7 +260,7 @@ try {
   const sized = await kept((k) => k.zoom === 0.75 && k.lieu === "en-ligne");
   check(sized.zoom === 0.75 && sized.lieu === "en-ligne", "la taille est gardée sur cet ordinateur, à côté du choix", JSON.stringify(sized));
   const text = await r.text();
-  check(text.includes("Icône dans le Dock"), "l'icône du Dock se choisit");
+  check(text.includes(WINDOWS ? "Icône dans la barre des tâches" : "Icône dans le Dock"), WINDOWS ? "l'icône de la barre des tâches se choisit" : "l'icône du Dock se choisit");
   await go("/reglages/notifications", "Activer sur cet ordinateur");
   await r.ask({ notifications: "a-demander" });
   await r.ask({ dialogues: true });
@@ -366,7 +368,10 @@ try {
   const stolen = await post("/auth/window/code", { challenge: second.challenge });
   check((await post("/auth/window/session", { code: stolen.body.code, verifier: random() }, "")).status === 401, "un code présenté sans la preuve de la fenêtre est refusé");
   // Le retour : par la recette, ou — « --par-le-systeme » — par macOS, qui remet l'adresse à l'appli qui a déclaré le schéma.
+  // Sous Windows, le système la remet en lançant l'appli une seconde fois, l'adresse en argument : ce second programme
+  // la passe à la fenêtre ouverte, qui garde la demande, et s'arrête (bureau/src-tauri/src/instance.rs).
   if (bySystem) check(spawnSync("/usr/bin/open", [returnLink(granted.body.code, second.state)]).status === 0, "macOS connaît une appli pour le schéma « pecule:// »");
+  else if (WINDOWS) check((await again(binary, ["--donnees", data, returnLink(granted.body.code, second.state)], shellEnv())) === 0, "lancée une seconde fois avec l'adresse de retour, l'appli la remet à la fenêtre ouverte et s'arrête");
   else await r.ask({ ouvrir: returnLink(granted.body.code, second.state) });
   const entered = await until(async () => {
     const me = await r.jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000);
@@ -397,8 +402,8 @@ try {
   await quit();
   await launch();
   await until(async () => (await r.journal("reconnu")).length > 0, 40_000, "le serveur n'est pas retrouvé à la réouverture");
-  const again = await until(() => r.jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 40_000, "la page ne répond pas");
-  check(again.user?.name === "Alex" && (await windowTitle()) === `Pécule — 127.0.0.1:${PORT}` && (await r.state()).zoom === 0.75, "à la réouverture : le même serveur, la session, la taille choisie — sans rien redemander", JSON.stringify(again).slice(0, 120));
+  const reopened = await until(() => r.jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 40_000, "la page ne répond pas");
+  check(reopened.user?.name === "Alex" && (await windowTitle()) === `Pécule — 127.0.0.1:${PORT}` && (await r.state()).zoom === 0.75, "à la réouverture : le même serveur, la session, la taille choisie — sans rien redemander", JSON.stringify(reopened).slice(0, 120));
 
   // ---------- 6. « Changer de Pécule… » : la question revient, rien n'est effacé ----------
   console.log("\n— changer de Pécule");
@@ -469,7 +474,7 @@ try {
   sup.stdin.end();
   await Promise.race([supExit, sleep(90_000)]);
   if (argv.includes("--garder")) console.log(`\nDossier gardé : ${work}`);
-  else rmSync(work, { recursive: true, force: true });
+  else rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 console.log(failures ? `\n${failures} contrôle(s) en échec` : "\nTout est bon.");
 process.exit(failures ? 1 : 0);

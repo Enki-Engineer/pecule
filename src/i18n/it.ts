@@ -4735,4 +4735,9 @@ export const it: Dict = {
   "Trier par": "Ordina per",
   "Sans tri": "Nessun ordinamento",
   "Inverser l'ordre": "Inverti l'ordine",
+  "Affichage##menu": "Visualizza",
+  "Le Pécule de cet ordinateur part à la corbeille de Windows, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché.": "Il Pécule di questo computer finisce nel Cestino di Windows, con tutto ciò che contiene: conti, operazioni, documenti, impostazioni e i backup conservati qui. Finché il Cestino non viene svuotato, puoi ancora riprenderlo. Un Pécule online non viene toccato.",
+  "Icône dans la barre des tâches": "Icona nella barra delle applicazioni",
+  "L'icône change dans la barre des tâches tant que Pécule est ouvert ; une fois fermé, il reprend son coffre d'origine.": "L'icona cambia nella barra delle applicazioni finché Pécule è aperto; una volta chiuso, torna al suo forziere originale.",
+  "Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Affichage de l'appli (Ctrl + et Ctrl −).": "Tutto Pécule più piccolo o più grande, su questo computer. Anche dal menu Visualizza dell'app (Ctrl + e Ctrl −).",
 };

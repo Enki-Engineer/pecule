@@ -12,7 +12,7 @@ import { AccessPolicy, PasswordSettings } from "../components/PasswordSettings.t
 import { BackLink, Card, PageHeader, Segmented } from "../components/ui.tsx";
 import { AccentChoice, DensityChoice, SeasonChoice, StyleChoice, ThemeChoice } from "../components/LookChoice.tsx";
 import { useAppearance, useTheme } from "../theme.ts";
-import { shellAction, useDesktop, useShell, useZoom } from "../desktop.ts";
+import { shellAction, shellOnWindows, useDesktop, useShell, useZoom } from "../desktop.ts";
 import { useDevicePush } from "../push-device.ts";
 import { ZOOM_LEVELS } from "../../lib/desktop.ts";
 import { SHELL_TEXTS } from "../../lib/desktop-texts.ts";
@@ -969,7 +969,16 @@ function LookSettings() {
           </SettingRow>
         )}
         {shell && (
-          <SettingRow wide label={t("Taille de l'affichage")} hint={t("Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Présentation de l'appli (⌘+ et ⌘−).")}>
+          <SettingRow
+            wide
+            label={t("Taille de l'affichage")}
+            hint={
+              // Le menu de l'appli et ses touches ne portent pas le même nom sur un Mac et sous Windows.
+              shellOnWindows()
+                ? t("Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Affichage de l'appli (Ctrl + et Ctrl −).")
+                : t("Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Présentation de l'appli (⌘+ et ⌘−).")
+            }
+          >
             <Segmented<string> value={String(zoom)} onChange={(v) => shellAction("zoom", { niveau: v })} options={levels.map((level) => ({ value: String(level), label: `${level} %` }))} />
           </SettingRow>
         )}

@@ -3,6 +3,47 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.102.2
+
+Rien ne change pour le foyer : la fenêtre de l'appli de bureau est portée sous Windows, après son socle (1.102.1).
+L'appli pour Windows n'est pas encore publiée — il lui manque son installateur. Aucune migration, aucun réglage
+nouveau.
+
+- **Appli pour Mac : rien ne change**, à un texte près : dans la fenêtre d'une appli pour Windows, le réglage du logo
+  parle de la barre des tâches et celui de la taille de l'affichage du menu « Affichage » et de « Ctrl » ; sur Mac,
+  ils disent toujours le Dock, le menu « Présentation » et « ⌘ ».
+
+Pour qui modifie le code — la fenêtre de l'appli de bureau sous Windows :
+
+- **Les questions et les gestes de la fenêtre** : une question de la coque est une boîte de Windows (`TaskDialog`),
+  `confirm` et `alert` d'une page passent par la coque comme sur Mac, un lien extérieur part dans le navigateur, un
+  téléchargement va dans le dossier « Téléchargements », le menu porte les mêmes gestes (« Affichage » pour la taille
+  de l'affichage), et « Effacer ce Pécule… » l'envoie à la corbeille de Windows — là où un dossier ne pourrait
+  qu'être détruit (un disque du réseau), rien ne part et l'écran le dit.
+- **L'icône de la barre des tâches suit le logo choisi** tant que Pécule est ouvert, comme celle du Dock : la coque
+  fabrique les deux icônes de la fenêtre d'après le logo de l'écran et rend celles d'origine au logo de départ. Les
+  icônes de l'appli pour Windows vont bord à bord, coins arrondis, sans la marge que demande le Dock.
+- **Une seule appli par dossier de données** (`bureau/src-tauri/src/instance.rs`). Windows rend la main à l'appli,
+  après une connexion dans le navigateur, en la lançant une seconde fois avec l'adresse « pecule://… » : ce second
+  programme la remet à la fenêtre déjà ouverte, qui garde la demande, et s'arrête ; rouvrir l'appli ramène de même
+  sa fenêtre devant. Le premier se reconnaît à un verrou du dossier des données et se joint sur la machine seule,
+  par deux mots tirés au sort que seul ce dossier connaît ; l'adresse, qui porte un code, ne part qu'une fois le
+  second mot rendu. Deux fichiers de plus dans le dossier des données (`instance.json`, `instance.verrou`), que le
+  superviseur admet et qu'un effacement laisse à la fenêtre.
+- **Ce que le moteur de Windows fait autrement** est pris en compte : l'adresse d'une fenêtre tout juste créée est
+  une page vide (l'écran de démarrage se retient à son premier chargement), une adresse injoignable remplace la page
+  par une page d'erreur (la fenêtre de la banque refuse d'elle-même un retour sans suite vers Pécule), et les
+  données des pages vivent dans le dossier de l'appli, à part pour la banque. Une navigation refusée y est tout de
+  même dite « finie » : seule une page qui a commencé à s'afficher compte pour chargée — sans quoi la relève des
+  notifications se redemandait sans fin. Et une navigation refusée n'empêche pas sa demande de partir : ce que la
+  règle d'une fenêtre refuse est refusé aussi à ses demandes de page, auxquelles la coque répond elle-même — un
+  lien extérieur suivi dans la fenêtre de Pécule n'est demandé que par le navigateur, jamais par la fenêtre avec ce
+  qu'elle garde, et le retour d'une banque n'est demandé qu'une fois.
+- **Fermer la fenêtre quitte l'appli** sous Windows : il n'y a pas de Dock pour la rappeler, et le serveur comme la
+  base s'arrêtent avec elle.
+- **Les essais de la fenêtre** (`bureau/essais/fenetre.mjs`, `enligne.mjs`) sont joués en entier sur la machine
+  Windows de GitHub, à côté de ceux du Mac, par toute branche `bureau/…`.
+
 ## 1.102.1
 
 Rien ne change pour le foyer : l'appli de bureau se prépare à tourner aussi sous Windows, et c'est son socle — ce qui

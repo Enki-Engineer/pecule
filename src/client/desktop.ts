@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMe } from "./api.ts";
-import { shownZoom, ZOOM_DATASET, ZOOM_EVENT } from "../lib/desktop.ts";
+import { shellSystem, shownZoom, ZOOM_DATASET, ZOOM_EVENT } from "../lib/desktop.ts";
 import { t } from "../lib/i18n.ts";
 import { asDesktopDevice } from "../lib/desktop-push.ts";
 
@@ -13,6 +13,9 @@ export const useDesktop = (): boolean => useMe().data?.desktop === true;
 
 /** La fenêtre de l'appli de bureau est là (et pas un navigateur ouvert sur l'appli lancée à la main). */
 export const useShell = (): boolean => useMe().data?.shell === true;
+
+/** La fenêtre de l'appli de bureau est celle de Windows : l'écran y parle de la barre des tâches, pas du Dock. À ne lire que si `useShell()`. */
+export const shellOnWindows = (): boolean => shellSystem(navigator.userAgent) === "windows";
 
 /**
  * Demande quelque chose à la fenêtre de l'appli de bureau : la taille de l'affichage, l'icône du Dock, sa mise à jour,

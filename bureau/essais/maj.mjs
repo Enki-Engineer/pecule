@@ -16,7 +16,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { forgetApp, recette, sleep, until } from "./lib/coque.mjs";
+import { forgetApp, recette, sleep, socketOpen, until } from "./lib/coque.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -72,7 +72,7 @@ try {
   spawnSync("ditto", ["-x", "-k", path.join(older, "Pecule-mac.zip"), work]);
   check(versionOnDisk() === "0.9.0", "l'appli de départ est l'ancienne (0.9.0)", versionOnDisk());
   shell = spawn(path.join(app, "Contents", "MacOS", "pecule"), ["--recette", socket, "--donnees", data], { env: { ...process.env, PECULE_COQUE_LANGUE: "fr", PECULE_RECETTE_MAJ: "installer" }, stdio: "ignore" });
-  await until(() => existsSync(socket), 20_000, "la coque n'a pas ouvert son socket de recette");
+  await socketOpen(socket, shell);
   // Dossier neuf : l'appli demande d'abord où vivront les données.
   await until(async () => (await r.state()).statut.choix, 30_000, "la question du premier lancement n'est pas posée");
   await until(async () => (await r.js(`!!document.getElementById("ici-bouton") && !document.getElementById("choix").hidden`)) === true, 30_000, "l'écran de démarrage ne montre pas la question");

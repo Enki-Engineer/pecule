@@ -11,6 +11,8 @@
 mod apparence;
 mod connexion;
 mod dialogues;
+#[cfg(any(windows, test))]
+mod instance;
 mod lieu;
 mod notifications;
 mod recette;
@@ -26,7 +28,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tauri::menu::{AboutMetadata, Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
+#[cfg(not(windows))]
+use tauri::webview::NewWindowResponse;
+use tauri::webview::{DownloadEvent, PageLoadEvent, PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_updater::UpdaterExt;
 
@@ -39,10 +43,11 @@ const BANQUE: &str = "banque";
 #[cfg(windows)]
 pub const SANS_FENETRE: u32 = 0x0800_0000;
 
-/// Magasin de données web de la recette (macOS) : à part de celui de l'appli.
-const MAGASIN_RECETTE: [u8; 16] = *b"pecule-recette-1";
+/// Magasin de données web de la recette : à part de celui de l'appli. Sur Mac, un identifiant que WebKit range
+/// lui-même ; sous Windows, un dossier (`a_part`).
+const MAGASIN_RECETTE: ([u8; 16], &str) = (*b"pecule-recette-1", "web");
 /// Magasin de données web de la fenêtre de la banque : elle n'a jamais le témoin de session de Pécule, où qu'on l'emmène.
-const MAGASIN_BANQUE: [u8; 16] = *b"pecule-banque-01";
+const MAGASIN_BANQUE: ([u8; 16], &str) = (*b"pecule-banque-01", "web-banque");
 /// Le seul chemin de Pécule où une banque ramène (`ebRedirectUrl`, src/server/enable-banking.ts).
 const RETOUR_BANQUE: &str = "/reglages/comptes";
 /// Ce par quoi Pécule demande à la coque d'ouvrir l'accord d'une banque (`bankAuthLink`, src/lib/desktop.ts).
@@ -86,6 +91,11 @@ pub struct Coque {
     /// Adresse de l'écran de démarrage, et ce qu'il montre.
     accueil: Mutex<Option<Url>>,
     statut: Mutex<Value>,
+    /// Le serveur où aller une fois l'écran de démarrage chargé : sous Windows, au lancement, la fenêtre n'a encore
+    /// rien chargé quand la coque sait déjà où elle va (`ouvrir_en_ligne`).
+    depart: Mutex<Option<Url>>,
+    /// La fenêtre principale a commencé à afficher une page, et n'a pas encore dit l'avoir finie (`on_page_load`).
+    commencee: AtomicBool,
     /// Demandes faites au superviseur, en attente de leur réponse.
     attentes: Mutex<HashMap<u64, Sender<Value>>>,
     numero: AtomicU64,
@@ -227,6 +237,7 @@ fn proposer_le_choix_avec(app: &AppHandle, erreur: Option<String>, info: Option<
     // Une connexion demandée au Pécule qu'on quitte n'attend plus son retour, et il n'y a plus d'écran où revenir.
     *coque.entree.lock().unwrap() = None;
     *coque.retour.lock().unwrap() = None;
+    *coque.depart.lock().unwrap() = None;
     coque.reconnu.store(false, Ordering::SeqCst);
     coque.tentative.fetch_add(1, Ordering::SeqCst);
     if let Some(principale) = fenetre(app, PRINCIPALE) {
@@ -372,7 +383,15 @@ fn ouvrir_en_ligne(app: &AppHandle, adresse: Url) {
     dire(app, &coque.texte("onlineConnecting").replace("{serveur}", &serveur), None, false);
     montrer_demarrage(app);
     let Some(principale) = fenetre(app, PRINCIPALE) else { return };
-    let _ = principale.navigate(adresse.clone());
+    // Sous Windows, au lancement, la fenêtre n'a encore rien chargé — elle se dit sur une page vide. L'emmener au
+    // serveur à cet instant couperait le chargement de l'écran de démarrage : il n'y aurait rien à l'écran le temps
+    // que le serveur réponde, ni d'écran où revenir s'il ne répond pas. Elle y va dès cet écran chargé (`page_chargee`).
+    if principale.url().is_ok_and(|ici| ici.scheme() == "about") {
+        *coque.depart.lock().unwrap() = Some(adresse.clone());
+    } else {
+        *coque.depart.lock().unwrap() = None;
+        let _ = principale.navigate(adresse.clone());
+    }
     // Un serveur qui ne répond pas ne charge aucune page : au bout du délai, la question revient, avec la raison.
     let tentative = coque.tentative.fetch_add(1, Ordering::SeqCst) + 1;
     let (app, attendue) = (app.clone(), adresse);
@@ -468,6 +487,24 @@ pub(crate) fn retour_du_navigateur(app: &AppHandle, adresse: &Url) {
     coque.noter(json!({ "retour-rendu": true }));
 }
 
+/// L'appli lancée une seconde fois, sous Windows (`instance.rs`) : la fenêtre déjà ouverte revient devant, et l'adresse
+/// que ce lancement portait — le navigateur qui rend la main — est traitée comme celle que macOS remet.
+#[cfg(windows)]
+fn second_lancement(app: &AppHandle, adresse: Option<Url>) {
+    if let Some(coque) = app.try_state::<Coque>() {
+        // Jamais l'adresse au journal de la recette : seulement qu'un lancement est arrivé, avec ou sans elle.
+        coque.noter(json!({ "second-lancement": adresse.is_some() }));
+    }
+    if let Some(principale) = fenetre(app, PRINCIPALE) {
+        let _ = principale.show();
+        let _ = principale.unminimize();
+        let _ = principale.set_focus();
+    }
+    if let Some(adresse) = adresse {
+        retour_du_navigateur(app, &adresse);
+    }
+}
+
 /// La fenêtre principale, si elle montre un Pécule reconnu : c'est à cette page-là, et à elle seule, que la coque écrit.
 pub(crate) fn fenetre_sur_pecule(app: &AppHandle) -> Option<WebviewWindow> {
     let principale = fenetre(app, PRINCIPALE)?;
@@ -490,14 +527,27 @@ fn changer_de_pecule(app: &AppHandle) {
     montrer_le_choix(app, None, None);
 }
 
+/// Le jour et l'heure de l'ordinateur, tels qu'ils s'écrivent dans un nom de dossier (« 2026-12-04 21h07 ») ; rien si
+/// l'ordinateur ne les donne pas.
+#[cfg(not(windows))]
+fn maintenant() -> String {
+    Command::new("/bin/date").arg("+%Y-%m-%d %Hh%M").output().ok().filter(|s| s.status.success()).map(|s| String::from_utf8_lossy(&s.stdout).trim().to_string()).unwrap_or_default()
+}
+#[cfg(windows)]
+fn maintenant() -> String {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    format!("{:04}-{:02}-{:02} {:02}h{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute)
+}
+
 /// « Effacer ce Pécule… », sur la question du lieu : le Pécule de cet ordinateur — base, réglages, sauvegardes gardées
-/// ici, journaux — part à la corbeille du Mac, d'où il peut encore être repris tant qu'elle n'est pas vidée. La
+/// ici, journaux — part à la corbeille de l'ordinateur, d'où il peut encore être repris tant qu'elle n'est pas vidée. La
 /// fenêtre garde ce qui est à elle (taille de l'affichage, identifiant de l'ordinateur), et oublie ce qu'elle avait
 /// retenu des pages (session, réponses gardées pour s'ouvrir vite). Rien ne part sans la question, qui dit ce qui part.
 fn effacer_le_pecule(app: &AppHandle) {
     let coque = app.state::<Coque>();
     let Some(dossier) = dossier_des_donnees(app).filter(|d| lieu::installation_locale(d)) else { return };
-    if !dialogues::demander_depuis(app, coque.texte("eraseTitle"), coque.texte("eraseAsk"), coque.texte("eraseConfirm"), Some(coque.texte("cancel"))) {
+    let question = coque.texte(if cfg!(target_os = "macos") { "eraseAsk" } else { "eraseAskPc" });
+    if !dialogues::demander_depuis(app, coque.texte("eraseTitle"), question, coque.texte("eraseConfirm"), Some(coque.texte("cancel"))) {
         return;
     }
     // C'est peut-être le Pécule ouvert qu'on efface : la fenêtre n'y est alors plus reliée, et ne le rouvrira pas.
@@ -518,8 +568,7 @@ fn effacer_le_pecule(app: &AppHandle) {
         return redire(Some(coque.texte("eraseRunning")), None);
     }
     // L'heure de l'ordinateur, pour le nom du dossier dans la corbeille ; à défaut, le nom seul.
-    let quand = Command::new("/bin/date").arg("+%Y-%m-%d %Hh%M").output().ok().filter(|s| s.status.success()).map(|s| String::from_utf8_lossy(&s.stdout).trim().to_string()).unwrap_or_default();
-    let nom = coque.texte("erasedFolder").replace("{date}", &quand).trim().to_string();
+    let nom = coque.texte("erasedFolder").replace("{date}", &maintenant()).trim().to_string();
     let cote = match lieu::mettre_de_cote(&dossier, &nom) {
         Ok(Some(cote)) => cote,
         Ok(None) => return redire(None, None),
@@ -741,6 +790,15 @@ fn retour_banque(app: &AppHandle, url: &Url) -> Option<Url> {
     Some(local)
 }
 
+/// Une adresse sous celle du retour de la banque (« https://localhost:<port de Pécule> ») qui n'est pas ce retour :
+/// personne ne la sert. Quand Pécule est en ligne, il n'y a pas d'adresse de ce genre : le retour est la sienne.
+fn retour_sans_suite(app: &AppHandle, url: &Url) -> bool {
+    let coque = app.state::<Coque>();
+    let Some(origine) = coque.origine() else { return false };
+    let en_ligne = matches!(&*coque.lieu.lock().unwrap(), Some(lieu::Lieu::EnLigne(_)));
+    !en_ligne && url.scheme() == "https" && url.host_str() == Some("localhost") && url.port() == origine.port() && url.path() != RETOUR_BANQUE
+}
+
 /// Ouvre une adresse hors de l'appli, dans le navigateur ou l'appli que le système lui associe.
 /// Une adresse du Web ou un courriel, rien d'autre : une page ne fait pas lancer par la coque l'appli de son choix
 /// (partage réseau, prise en main à distance, raccourci) par un lien à son schéma.
@@ -765,6 +823,24 @@ fn ouvrir_dossier(app: &AppHandle, sous_dossier: Option<&str>) {
     coque.noter(json!({ "dossier": dossier }));
     if !coque.recette {
         let _ = tauri_plugin_opener::open_path(dossier.to_string_lossy().to_string(), None::<&str>);
+    }
+}
+
+/// Sous Windows, le dossier où une fenêtre range ce que ses pages retiennent quand il doit être à part : celui de la
+/// recette en recette, sinon à côté de celui de l'appli (« AppData\Local », jamais copié d'un ordinateur à l'autre).
+fn dossier_web(app: &AppHandle, nom: &str) -> Option<PathBuf> {
+    app.state::<Coque>().dossier_recette.clone().or_else(|| app.path().app_local_data_dir().ok()).map(|racine| racine.join(nom))
+}
+
+/// Garde à part ce que les pages d'une fenêtre retiennent (témoins, réponses gardées) : sur Mac, un magasin de WebKit
+/// sous son identifiant ; ailleurs, un dossier de données à elle.
+fn a_part<'a, M: Manager<tauri::Wry>>(app: &AppHandle, constructeur: WebviewWindowBuilder<'a, tauri::Wry, M>, magasin: ([u8; 16], &str)) -> WebviewWindowBuilder<'a, tauri::Wry, M> {
+    if cfg!(target_os = "macos") {
+        return constructeur.data_store_identifier(magasin.0);
+    }
+    match dossier_web(app, magasin.1) {
+        Some(dossier) => constructeur.data_directory(dossier),
+        None => constructeur,
     }
 }
 
@@ -865,7 +941,7 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                     // L'appli vient d'être inscrite comme appareil du membre : sa file est neuve, elle la relève du début.
                     ("notifications", _, _) if geste == "inscrit" => {
                         if let Some(dossier) = app.state::<Coque>().dossier.lock().unwrap().clone() {
-                            apparence::garder_vues(&dossier, 0);
+                            notifications::file_neuve(&dossier);
                         }
                         notifications::relever(&app);
                     }
@@ -913,6 +989,12 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
 /// Un lien qui demande une nouvelle fenêtre : un fichier de Pécule (document, facture) s'ouvre dans une fenêtre de
 /// l'appli, tout le reste dans le navigateur.
 fn nouvelle_fenetre(app: &AppHandle, url: Url) {
+    // Ce que la page rend à la coque sans toucher à ce que fait la fenêtre (la relève des notifications, sous
+    // Windows) : lu comme la navigation qui porterait la même adresse. Rien d'autre ne se demande ainsi.
+    if notifications::est_un_rendu(&url) {
+        naviguer_principale(app, &url);
+        return;
+    }
     if !meme_origine(app, &url) {
         // En principe déjà parti dans le navigateur (`naviguer_principale`).
         ouvrir_dehors(app, &url);
@@ -923,9 +1005,11 @@ fn nouvelle_fenetre(app: &AppHandle, url: Url) {
         let coque = app.state::<Coque>();
         let label = format!("document-{}", coque.numero.fetch_add(1, Ordering::SeqCst) + 1);
         let (pour_navigation, pour_telechargement) = (app.clone(), app.clone());
+        #[cfg(windows)]
+        let pour_demandes = app.clone();
         let mut constructeur = WebviewWindowBuilder::new(&app, label, WebviewUrl::External(url));
         if coque.recette {
-            constructeur = constructeur.data_store_identifier(MAGASIN_RECETTE);
+            constructeur = a_part(&app, constructeur, MAGASIN_RECETTE);
         }
         let document = constructeur
             .title("Pécule")
@@ -942,6 +1026,9 @@ fn nouvelle_fenetre(app: &AppHandle, url: Url) {
             .on_permission_request(|_, _| PermissionResponse::Deny)
             .build();
         if let Ok(document) = document {
+            // Un document de Pécule ne demande rien d'autre que Pécule.
+            #[cfg(windows)]
+            sans_demande_refusee(&document, move |u| hors_du_web(u) || meme_origine(&pour_demandes, u));
             dialogues::pour_les_pages(&document);
             let _ = document.set_zoom(*coque.zoom.lock().unwrap());
         }
@@ -957,10 +1044,14 @@ fn ouvrir_banque(app: &AppHandle, url: Url) {
         let _ = deja.set_focus();
         return;
     }
+    // Sans dossier où ranger à part ce que la banque dépose, sa fenêtre partagerait les témoins de Pécule : elle ne s'ouvre pas.
+    if !cfg!(target_os = "macos") && dossier_web(app, MAGASIN_BANQUE.1).is_none() {
+        app.state::<Coque>().noter(json!({ "refuse": url.as_str() }));
+        return;
+    }
     let (pour_navigation, pour_fenetres, pour_titre) = (app.clone(), app.clone(), app.clone());
     let recette = app.state::<Coque>().recette;
-    let banque = WebviewWindowBuilder::new(app, BANQUE, WebviewUrl::External(url))
-        .data_store_identifier(MAGASIN_BANQUE)
+    let banque = a_part(app, WebviewWindowBuilder::new(app, BANQUE, WebviewUrl::External(url)), MAGASIN_BANQUE)
         .title(app.state::<Coque>().texte("bank"))
         .inner_size(980.0, 820.0)
         .on_navigation(move |u| {
@@ -974,6 +1065,13 @@ fn ouvrir_banque(app: &AppHandle, url: Url) {
             if meme_origine(&app, u) {
                 return false;
             }
+            // L'adresse de retour ne vaut que pour son chemin : ailleurs sous « https://localhost:<port de Pécule> »,
+            // personne ne répond. La fenêtre n'y va pas — sous Windows, elle y perdrait la page de la banque pour une
+            // page d'erreur.
+            if retour_sans_suite(&app, u) {
+                app.state::<Coque>().noter(json!({ "refuse": u.as_str() }));
+                return false;
+            }
             match u.scheme() {
                 // Une banque se joint en https. (La fausse banque de la recette est sur la machine, en http.)
                 "https" | "about" | "blob" | "data" => true,
@@ -984,17 +1082,22 @@ fn ouvrir_banque(app: &AppHandle, url: Url) {
                     false
                 }
             }
-        })
-        // Une banque qui ouvre une fenêtre de plus : elle continue dans celle-ci.
-        .on_new_window(move |u, _| {
-            let app = pour_fenetres.clone();
-            plus_tard(move || {
-                if let Some(banque) = fenetre(&app, BANQUE) {
-                    let _ = banque.navigate(u);
-                }
-            });
-            NewWindowResponse::Deny
-        })
+        });
+    // Une banque qui ouvre une fenêtre de plus : elle continue dans celle-ci.
+    let dans_la_meme = move |u: Url| {
+        let app = pour_fenetres.clone();
+        plus_tard(move || {
+            if let Some(banque) = fenetre(&app, BANQUE) {
+                let _ = banque.navigate(u);
+            }
+        });
+    };
+    #[cfg(not(windows))]
+    let banque = banque.on_new_window(move |u, _| {
+        dans_la_meme(u);
+        NewWindowResponse::Deny
+    });
+    let banque = banque
         // Ni micro, ni caméra, ni position pour le site d'une banque.
         .on_permission_request(|_, _| PermissionResponse::Deny)
         // Le titre suit la fenêtre dès qu'elle change d'adresse, sans attendre la fin du chargement.
@@ -1004,8 +1107,93 @@ fn ouvrir_banque(app: &AppHandle, url: Url) {
         })
         .build();
     if let Ok(banque) = banque {
+        #[cfg(windows)]
+        {
+            sans_fenetre_de_plus(&banque, dans_la_meme);
+            // Rien de Pécule ne se demande depuis la fenêtre d'une banque : ni son retour, que reprend la fenêtre
+            // qui porte la session, ni une autre de ses adresses — la règle de navigation ci-dessus.
+            let pour_demandes = app.clone();
+            sans_demande_refusee(&banque, move |u| {
+                let chez_pecule = retour_banque(&pour_demandes, u).is_some() || meme_origine(&pour_demandes, u) || retour_sans_suite(&pour_demandes, u);
+                hors_du_web(u) || (!chez_pecule && (u.scheme() == "https" || recette))
+            });
+        }
         dialogues::pour_les_pages(&banque);
     }
+}
+
+/// Sous Windows, ce qu'une fenêtre fait d'une demande de nouvelle fenêtre se décide ici, à même WebView2, dans l'appel
+/// qui l'annonce : aucune fenêtre ne s'ouvre, et l'adresse demandée est rendue à `a_la_demande`. Par Tauri
+/// (`on_new_window`), le refus ne tomberait qu'au tour suivant de la boucle de la fenêtre, la demande laissée en
+/// suspens d'ici là : rien ne dit ce que WebView2 fait pendant ce temps d'une fenêtre demandée sans lien avec celle
+/// qui l'ouvre (« noopener », « noreferrer »). Refusée dans l'appel, il n'y a rien à attendre.
+#[cfg(windows)]
+fn sans_fenetre_de_plus<F: Fn(Url) + Send + Sync + 'static>(fenetre: &WebviewWindow, a_la_demande: F) {
+    use webview2_com::{take_pwstr, NewWindowRequestedEventHandler};
+    use windows::core::PWSTR;
+
+    let a_la_demande = std::sync::Arc::new(a_la_demande);
+    let _ = fenetre.with_webview(move |webview| {
+        let Ok(vue) = (unsafe { webview.controller().CoreWebView2() }) else { return };
+        let ecoute = NewWindowRequestedEventHandler::create(Box::new(move |_, demande| {
+            let Some(demande) = demande else { return Ok(()) };
+            unsafe { demande.SetHandled(true) }?;
+            let mut adresse = PWSTR::null();
+            unsafe { demande.Uri(&mut adresse) }?;
+            if let Ok(adresse) = Url::parse(&take_pwstr(adresse)) {
+                // Hors de cet appel : WebView2 ne veut rien d'ouvert depuis l'intérieur de son événement.
+                let rendre = a_la_demande.clone();
+                plus_tard(move || rendre(adresse));
+            }
+            Ok(())
+        }));
+        let mut jeton = 0i64;
+        let _ = unsafe { vue.add_NewWindowRequested(&ecoute, &mut jeton) };
+    });
+}
+
+/// Sous Windows, refuser une navigation ne retient pas la demande : WebView2 peut l'avoir envoyée au serveur pendant
+/// que la coque tranchait — sa documentation le dit (« for performance reasons, GET HTTP requests may happen, while
+/// the host is responding »), et la recette l'a relevé le 05/12/2026 : l'adresse d'un lien extérieur suivi dans la
+/// fenêtre de Pécule était demandée par la fenêtre elle-même, avec ce qu'elle garde pour cet hôte, avant de partir
+/// dans le navigateur ; et le retour d'une banque, que la fenêtre de la banque rend à celle de Pécule, pouvait être
+/// demandé deux fois. Ce que la règle d'une fenêtre refuse est donc refusé aussi là où partent ses demandes de
+/// page : la coque y répond elle-même, par un refus vide, et rien ne va au réseau. `admise` ne fait que répondre —
+/// elle est appelée pour chaque page et chaque cadre que la fenêtre demande, en plus de sa règle de navigation.
+#[cfg(windows)]
+fn sans_demande_refusee<F: Fn(&Url) -> bool + Send + 'static>(fenetre: &WebviewWindow, admise: F) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT;
+    use webview2_com::{take_pwstr, WebResourceRequestedEventHandler};
+    use windows::core::{HSTRING, PWSTR};
+
+    let _ = fenetre.with_webview(move |webview| {
+        let environnement = webview.environment();
+        let Ok(vue) = (unsafe { webview.controller().CoreWebView2() }) else { return };
+        // Les pages et les cadres seulement : pas ce qu'une page admise charge ensuite (images, scripts, appels).
+        if unsafe { vue.AddWebResourceRequestedFilter(&HSTRING::from("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT) }.is_err() {
+            return;
+        }
+        let ecoute = WebResourceRequestedEventHandler::create(Box::new(move |_, demande| {
+            let Some(demande) = demande else { return Ok(()) };
+            let mut adresse = PWSTR::null();
+            unsafe { demande.Request()?.Uri(&mut adresse) }?;
+            // Une adresse illisible n'est admise par aucune règle.
+            if !Url::parse(&take_pwstr(adresse)).is_ok_and(|adresse| admise(&adresse)) {
+                let refus = unsafe { environnement.CreateWebResourceResponse(None, 403, &HSTRING::from("Forbidden"), &HSTRING::new()) }?;
+                unsafe { demande.SetResponse(&refus) }?;
+            }
+            Ok(())
+        }));
+        let mut jeton = 0i64;
+        let _ = unsafe { vue.add_WebResourceRequested(&ecoute, &mut jeton) };
+    });
+}
+
+/// Ce qui n'est pas une adresse du Web ne demande rien à un serveur : une page fabriquée sur place (aperçu d'un
+/// fichier, cadre vide), ou un schéma que la règle de navigation de la fenêtre traite seule.
+#[cfg(windows)]
+fn hors_du_web(url: &Url) -> bool {
+    !matches!(url.scheme(), "http" | "https")
 }
 
 /// La banque a rendu la main : la fenêtre principale reprend à l'adresse du retour, celle de la banque se ferme.
@@ -1057,6 +1245,12 @@ fn page_chargee(app: &AppHandle, window: &WebviewWindow, url: &Url) {
         // Une page qui n'est pas du Web (page vide ou d'erreur que la fenêtre montre quand rien ne répond, selon la
         // version du système) : le serveur n'a pas répondu. On le dit tout de suite, sans attendre le délai.
         if !matches!(url.scheme(), "http" | "https") {
+            // Sous Windows, une page vide ne dit rien de tel : c'est ce que la fenêtre annonce d'un chargement qu'un
+            // autre a remplacé, ou de ce qu'elle était avant d'avoir rien chargé. Un serveur qui ne répond pas y donne
+            // une page d'erreur à son adresse, et c'est la sonde, posée sur elle, qui le dira.
+            if cfg!(windows) {
+                return;
+            }
             let raison = coque.texte("onlineUnreachable").replace("{serveur}", &donnee.as_ref().map(lieu::nom_du_serveur).unwrap_or_default());
             return proposer_le_choix(app, Some(raison));
         }
@@ -1082,6 +1276,14 @@ fn page_chargee(app: &AppHandle, window: &WebviewWindow, url: &Url) {
     }
     if est_accueil(url) {
         let _ = window.eval(format!("window.afficher && window.afficher({})", coque.statut()));
+        if window.label() == PRINCIPALE {
+            coque.accueil.lock().unwrap().get_or_insert_with(|| url.clone());
+            // Le serveur où la fenêtre attendait d'aller (`ouvrir_en_ligne`) : l'écran dit qu'on s'y connecte, elle part.
+            let depart = coque.depart.lock().unwrap().take();
+            if let Some(vers) = depart.filter(|vers| en_attente_de_reconnaissance(app) && coque.origine().as_ref() == Some(vers)) {
+                let _ = window.navigate(vers);
+            }
+        }
     }
     if meme_origine(app, url) && en_attente_de_reconnaissance(app) {
         // La page vient d'un serveur donné à la main : est-ce un Pécule ? Elle le dira par sa route de santé.
@@ -1164,6 +1366,46 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         e.build(app)
     };
     let a_propos = AboutMetadata { name: Some("Pécule".into()), version: Some(app.package_info().version.to_string()), website: Some(SITE.into()), ..Default::default() };
+    // Hors du Mac, le menu est la barre de la fenêtre, rangée comme Windows range les siennes : pas de menu au nom de
+    // l'appli ni de menu « Fenêtre » — « Fichier » porte ce qui ouvre et ce qui quitte, « Aide » la mise à jour et
+    // l'« À propos ». Les éléments sont les mêmes, sous les mêmes noms (`action_menu`) ; seuls changent les
+    // raccourcis qui ne sont pas ceux de Windows, et le plein écran, que Windows laisse à l'appli.
+    if !cfg!(target_os = "macos") {
+        let fichier = SubmenuBuilder::new(app, t("file")).item(&element("changer", t("switch"), None)?).separator().item(&element("quitter", t("quit"), Some("CmdOrCtrl+Q"))?).build()?;
+        let edition = SubmenuBuilder::new(app, t("edit"))
+            .undo_with_text(t("undo"))
+            .redo_with_text(t("redo"))
+            .separator()
+            .cut_with_text(t("cut"))
+            .copy_with_text(t("copy"))
+            .paste_with_text(t("paste"))
+            .select_all_with_text(t("selectAll"))
+            .build()?;
+        let affichage = SubmenuBuilder::new(app, t("viewPc"))
+            .item(&element("recharger", t("reload"), Some("CmdOrCtrl+R"))?)
+            .item(&element("precedente", t("back"), Some("Alt+Left"))?)
+            .item(&element("suivante", t("forward"), Some("Alt+Right"))?)
+            .separator()
+            .item(&element("zoom-reel", t("zoomReset"), Some("CmdOrCtrl+0"))?)
+            .item(&element("zoom-plus", t("zoomIn"), Some("CmdOrCtrl+="))?)
+            .item(&element("zoom-moins", t("zoomOut"), Some("CmdOrCtrl+-"))?)
+            .separator()
+            .item(&element("plein-ecran", t("fullscreen"), Some("F11"))?)
+            .build()?;
+        let aide = SubmenuBuilder::new(app, t("help"))
+            .item(&element("manuel", t("manual"), None)?)
+            .item(&element("oubli", t("forgot"), None)?)
+            .separator()
+            .item(&element("donnees", t("dataFolder"), None)?)
+            .item(&element("journaux", t("logs"), None)?)
+            .separator()
+            .item(&element("site", t("site"), None)?)
+            .item(&element("maj", t("update"), None)?)
+            .separator()
+            .about_with_text(t("about"), Some(a_propos))
+            .build()?;
+        return MenuBuilder::new(app).items(&[&fichier, &edition, &affichage, &aide]).build();
+    }
     let appli = SubmenuBuilder::new(app, "Pécule")
         .about_with_text(t("about"), Some(a_propos))
         .separator()
@@ -1292,6 +1534,12 @@ pub fn action_menu(app: &AppHandle, id: &str) {
         "zoom-reel" => zoomer(None),
         "zoom-plus" => zoomer(Some(true)),
         "zoom-moins" => zoomer(Some(false)),
+        // Sur Mac, le plein écran est un élément du système ; ailleurs, c'est la coque qui le met et le retire.
+        "plein-ecran" => {
+            if let Some(w) = fenetre_active(app) {
+                let _ = w.set_fullscreen(!w.is_fullscreen().unwrap_or(false));
+            }
+        }
         "manuel" => aller(app, "/manuel"),
         "oubli" if matches!(&*coque.lieu.lock().unwrap(), Some(lieu::Lieu::EnLigne(_))) => {
             // En ligne, la coque n'a pas la main sur le serveur : c'est son administrateur qui redonne un accès.
@@ -1402,7 +1650,7 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
     let mut constructeur = WebviewWindowBuilder::new(app, PRINCIPALE, WebviewUrl::App("index.html".into()));
     // En recette, la fenêtre garde ses témoins et ses réglages à part : ceux de la vraie appli ne sont ni lus ni touchés.
     if app.state::<Coque>().recette {
-        constructeur = constructeur.data_store_identifier(MAGASIN_RECETTE);
+        constructeur = a_part(app, constructeur, MAGASIN_RECETTE);
     }
     // La fenêtre s'annonce : un Pécule en ligne n'a pas d'autre moyen de savoir qu'il est dans l'appli (`isShellAgent`,
     // src/lib/desktop.ts). Le début est celui de toute fenêtre du système (`apparence::annonce`).
@@ -1411,16 +1659,20 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
     // La largeur de l'écran, en points : la fenêtre s'ouvre à celle qu'il permet (`apparence::ouverture`).
     let ecran = app.primary_monitor().ok().flatten().map(|m| f64::from(m.size().width) / m.scale_factor());
     let (largeur, hauteur) = apparence::ouverture(ecran);
-    let principale = constructeur
+    let constructeur = constructeur
         .user_agent(&annonce)
         .title("Pécule")
         .inner_size(largeur, hauteur)
         .min_inner_size(380.0, 560.0)
-        .on_navigation(move |url| naviguer_principale(&a, url))
-        .on_new_window(move |url, _| {
-            nouvelle_fenetre(&b, url);
-            NewWindowResponse::Deny
-        })
+        .on_navigation(move |url| naviguer_principale(&a, url));
+    // Une page qui demande une nouvelle fenêtre n'en obtient pas : la coque décide où va l'adresse. Sous Windows, la
+    // demande se lit à même la fenêtre, une fois créée (`sans_fenetre_de_plus`).
+    #[cfg(not(windows))]
+    let constructeur = constructeur.on_new_window(move |url, _| {
+        nouvelle_fenetre(&b, url);
+        NewWindowResponse::Deny
+    });
+    let principale = constructeur
         .on_download(move |_, evenement| telechargement(&c, evenement))
         // Le micro, pour le mode vocal de Pécule, et pour lui seul : ni caméra, ni position, ni rien pour une autre page.
         .on_permission_request(move |webview, quoi| {
@@ -1433,27 +1685,61 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .on_page_load(move |window, charge| {
-            if charge.event() == PageLoadEvent::Finished {
-                page_chargee(&d, &window, charge.url());
+            let coque = d.state::<Coque>();
+            match charge.event() {
+                PageLoadEvent::Started => coque.commencee.store(true, Ordering::SeqCst),
+                PageLoadEvent::Finished => {
+                    // Sous Windows, « fini » est dit de toute navigation, même de celle que la coque vient de refuser —
+                    // et c'est par une navigation refusée (« pecule-action://… ») que la page lui parle : y voir une
+                    // page chargée ferait redemander ce qu'elle vient de rendre, sans fin (la relève des
+                    // notifications). Seule une page qui a commencé à s'afficher finit de se charger.
+                    let commencee = coque.commencee.swap(false, Ordering::SeqCst);
+                    if commencee || !cfg!(windows) {
+                        page_chargee(&d, &window, charge.url());
+                    }
+                }
             }
         })
         .build()?;
+    #[cfg(windows)]
+    {
+        sans_fenetre_de_plus(&principale, move |url| nouvelle_fenetre(&b, url));
+        // La fenêtre de Pécule ne demande que son écran de démarrage et Pécule (`naviguer_principale`).
+        let pour_demandes = app.clone();
+        sans_demande_refusee(&principale, move |url| hors_du_web(url) || est_accueil(url) || meme_origine(&pour_demandes, url));
+    }
     dialogues::pour_les_pages(&principale);
     if app.state::<Coque>().recette {
         recette::fenetres_sans_geste(&principale);
     }
+    // L'adresse de l'écran de démarrage, pour y revenir (« Changer de Pécule… », un serveur qui ne répond plus). Sous
+    // Windows, la fenêtre ne la dit pas encore à sa création — elle est sur une page vide tant que rien n'est
+    // chargé — : c'est son premier chargement qui la donne (`page_chargee`).
     *app.state::<Coque>().accueil.lock().unwrap() = principale.url().ok().filter(est_accueil);
     Ok(())
 }
 
 fn main() {
+    // Sous Windows, une seule appli par dossier de données (`instance.rs`) : un second lancement — un double clic de
+    // trop, ou le navigateur qui rend la main par « pecule://… » — remet ce qu'il porte à la fenêtre déjà ouverte et
+    // s'arrête ici, avant d'avoir rien ouvert.
+    #[cfg(windows)]
+    let garde = match option("--donnees").map(PathBuf::from).or_else(lieu::dossier_par_defaut) {
+        Some(dossier) => match instance::prendre(&dossier, instance::adresse_portee(std::env::args().skip(1)).as_ref()) {
+            instance::Prise::Seconde => return,
+            instance::Prise::Premiere(garde) => garde,
+        },
+        None => None,
+    };
+
     let (langue, textes) = charger_textes();
     let recette = option("--recette");
     let pour_recette = recette.clone();
 
-    // Pas d'« instance unique » par un socket du dossier temporaire, que tout compte de la machine peut prendre :
-    // macOS ramène de lui-même l'appli déjà ouverte, et un second lancement à la main trouve le superviseur du
-    // premier (« déjà en marche ») et se branche sur lui, sans rien lancer.
+    // Sur Mac, pas d'« instance unique » : macOS ramène de lui-même l'appli déjà ouverte et lui remet les adresses à
+    // son schéma, et un second lancement à la main trouve le superviseur du premier (« déjà en marche ») et se
+    // branche sur lui, sans rien lancer. Et nulle part par un socket du dossier temporaire, que tout compte de la
+    // machine peut prendre : sous Windows, elle tient au dossier des données, fermé aux autres comptes.
     let constructeur = tauri::Builder::default();
     let application = constructeur
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -1503,6 +1789,8 @@ fn main() {
                 dossier: Mutex::new(None),
                 accueil: Mutex::new(None),
                 statut: Mutex::new(json!({})),
+                depart: Mutex::new(None),
+                commencee: AtomicBool::new(false),
                 attentes: Mutex::new(HashMap::new()),
                 numero: AtomicU64::new(0),
                 zoom: Mutex::new(1.0),
@@ -1524,6 +1812,12 @@ fn main() {
             creer_fenetre(&app)?;
             if let Some(socket) = &pour_recette {
                 recette::ecouter(&app, PathBuf::from(socket));
+            }
+            // La fenêtre est là : les lancements suivants peuvent la ramener.
+            #[cfg(windows)]
+            if let Some(garde) = garde {
+                let premiere = app.clone();
+                instance::ecouter(garde, move |adresse| second_lancement(&premiere, adresse));
             }
             demarrer(&app);
             Ok(())

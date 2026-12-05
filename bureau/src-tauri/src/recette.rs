@@ -145,11 +145,13 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         };
     }
 
-    // { "dock": "/chemin.png" } : l'icône que l'appli montre dans le Dock, telle qu'elle la donne au système.
+    // { "dock": "/chemin.png" } : l'icône que l'appli montre dans le Dock (sous Windows : dans la barre des tâches),
+    // telle qu'elle la donne au système.
     if let Some(fichier) = demande["dock"].as_str() {
         let (envoi, reception) = channel::<Result<Vec<u8>, String>>();
+        let pour_icone = app.clone();
         let _ = app.run_on_main_thread(move || {
-            let _ = envoi.send(icone_du_dock());
+            let _ = envoi.send(icone_du_dock(&pour_icone));
         });
         let rendu = reception.recv_timeout(Duration::from_secs(10)).map_err(|_| "l'appli ne rend pas son icône".to_string()).and_then(|r| r);
         return match rendu.and_then(|png| std::fs::write(fichier, png).map_err(|e| e.to_string())) {
@@ -221,14 +223,19 @@ fn en_png(image: &objc2_app_kit::NSImage) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(target_os = "macos")]
-fn icone_du_dock() -> Result<Vec<u8>, String> {
+fn icone_du_dock(_: &AppHandle) -> Result<Vec<u8>, String> {
     let fil = objc2::MainThreadMarker::new().ok_or("hors du fil principal")?;
     let image = objc2_app_kit::NSApplication::sharedApplication(fil).applicationIconImage().ok_or("pas d'icône")?;
     en_png(&image)
 }
-#[cfg(not(target_os = "macos"))]
-fn icone_du_dock() -> Result<Vec<u8>, String> {
-    Err("icône du Dock : sur Mac seulement".into())
+/// Sous Windows, c'est l'icône de la fenêtre que la barre des tâches montre.
+#[cfg(windows)]
+fn icone_du_dock(app: &AppHandle) -> Result<Vec<u8>, String> {
+    crate::apparence::icone_posee(app)
+}
+#[cfg(not(any(target_os = "macos", windows)))]
+fn icone_du_dock(_: &AppHandle) -> Result<Vec<u8>, String> {
+    Err("icône de l'appli : sur Mac et sous Windows seulement".into())
 }
 
 /// L'image de la page, écrite en PNG : c'est WebKit qui la rend, sans capture d'écran (aucune autorisation à demander).
@@ -252,7 +259,51 @@ fn capturer(fenetre: &WebviewWindow, fichier: PathBuf) -> Result<(), String> {
     let png = reception.recv_timeout(Duration::from_secs(10)).map_err(|_| "la page ne s'est pas laissé capturer".to_string())??;
     std::fs::write(fichier, png).map_err(|e| e.to_string())
 }
-#[cfg(not(target_os = "macos"))]
+/// Sous Windows, c'est WebView2 qui rend l'image de la page, dans un flux en mémoire : pas de capture d'écran non plus.
+#[cfg(windows)]
+fn capturer(fenetre: &WebviewWindow, fichier: PathBuf) -> Result<(), String> {
+    use webview2_com::CapturePreviewCompletedHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG;
+    use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
+    use windows::Win32::UI::Shell::SHCreateMemStream;
+
+    fn lire(flux: &IStream) -> Result<Vec<u8>, String> {
+        let mut etat = STATSTG::default();
+        unsafe { flux.Stat(&mut etat, STATFLAG_NONAME) }.map_err(|e| e.to_string())?;
+        let taille = u32::try_from(etat.cbSize).map_err(|_| "image trop grande".to_string())?;
+        unsafe { flux.Seek(0, STREAM_SEEK_SET, None) }.map_err(|e| e.to_string())?;
+        let mut octets = vec![0u8; taille as usize];
+        let mut lus = 0u32;
+        unsafe { flux.Read(octets.as_mut_ptr().cast(), taille, Some(&mut lus)) }.ok().map_err(|e| e.to_string())?;
+        octets.truncate(lus as usize);
+        if octets.is_empty() {
+            return Err("WebView2 n'a pas rendu d'image".into());
+        }
+        Ok(octets)
+    }
+
+    let (envoi, reception) = channel::<Result<Vec<u8>, String>>();
+    fenetre
+        .with_webview(move |webview| {
+            let Some(flux) = (unsafe { SHCreateMemStream(None) }) else {
+                let _ = envoi.send(Err("pas de mémoire pour l'image".into()));
+                return;
+            };
+            let (pour_la_fin, a_lire) = (envoi.clone(), flux.clone());
+            let fin = CapturePreviewCompletedHandler::create(Box::new(move |rendu| {
+                let _ = pour_la_fin.send(rendu.map_err(|e| e.to_string()).and_then(|()| lire(&a_lire)));
+                Ok(())
+            }));
+            let lance = unsafe { webview.controller().CoreWebView2().and_then(|vue| vue.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &flux, &fin)) };
+            if let Err(e) = lance {
+                let _ = envoi.send(Err(e.to_string()));
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    let png = reception.recv_timeout(Duration::from_secs(10)).map_err(|_| "la page ne s'est pas laissé capturer".to_string())??;
+    std::fs::write(fichier, png).map_err(|e| e.to_string())
+}
+#[cfg(not(any(target_os = "macos", windows)))]
 fn capturer(_: &WebviewWindow, _: PathBuf) -> Result<(), String> {
-    Err("capture : sur Mac seulement".into())
+    Err("capture : sur Mac et sous Windows seulement".into())
 }

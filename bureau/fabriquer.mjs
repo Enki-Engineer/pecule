@@ -238,6 +238,13 @@ function prepareShell() {
     writeFileSync(padded, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><g transform="translate(100 100) scale(1.609375)">${inner}</g></svg>\n`);
     runTauri(["icon", padded, "--output", path.join(tauri, "icons")], { cwd: tauri });
     for (const extra of ["android", "ios"]) rmSync(path.join(tauri, "icons", extra), { recursive: true, force: true });
+    // Sous Windows, une icône va d'un bord à l'autre : celle de l'appli web telle quelle, coins ronds compris. C'est
+    // elle que portent le programme, sa fenêtre et la barre des tâches — et les logos choisis à l'écran y sont
+    // dessinés de même (`dessiner`, src-tauri/src/apparence.rs).
+    const plain = path.join(work, "windows");
+    mkdirSync(plain);
+    runTauri(["icon", path.join(root, "public", "icons", "icon.svg"), "--output", plain], { cwd: tauri });
+    cpSync(path.join(plain, "icon.ico"), path.join(tauri, "icons", "icon.ico"));
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

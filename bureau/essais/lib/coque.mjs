@@ -1,7 +1,7 @@
 // Parler à la coque de l'appli de bureau lancée en recette (« --recette <socket> ») : une demande par ligne JSON.
 // Sous Windows, ce chemin n'est pas un socket : la coque y écrit le port de la machine où elle écoute et le jeton
 // qu'une connexion doit lui rendre d'abord (bureau/src-tauri/src/recette.rs).
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -18,6 +18,20 @@ const LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks
  */
 export function forgetApp(app) {
   if (app.endsWith(".app") && existsSync(LSREGISTER)) spawnSync(LSREGISTER, ["-u", app], { stdio: "ignore" });
+}
+
+/**
+ * L'appli lancée une seconde fois sur un dossier de données où elle est déjà ouverte — ce que fait Windows quand la
+ * personne la rouvre, ou qu'un navigateur ouvre une adresse à son schéma (`bureau/src-tauri/src/instance.rs`). Rend
+ * son code de sortie ; `null` si elle ne s'est pas arrêtée d'elle-même dans le délai — elle est alors arrêtée ici.
+ */
+export function again(binary, args, env, limit = 30_000) {
+  return new Promise((resolve) => {
+    const second = spawn(binary, args, { env, stdio: "ignore" });
+    const timer = setTimeout(() => second.kill("SIGKILL"), limit);
+    second.once("error", () => (clearTimeout(timer), resolve(null)));
+    second.once("exit", (code, signal) => (clearTimeout(timer), resolve(signal ? null : code)));
+  });
 }
 
 /**
@@ -62,6 +76,24 @@ export async function until(test, ms, what) {
     await sleep(200);
   }
   throw new Error(`délai dépassé : ${what}${last instanceof Error ? ` (${last.message})` : ""}`);
+}
+
+/**
+ * Attend que la coque lancée ait ouvert son socket de recette. Trois secondes d'ordinaire ; bien plus quand la
+ * machine d'essai lance pour la première fois le programme qu'elle vient de compiler (relevé le 05/12/2026 sur la
+ * machine Windows de GitHub : plus de vingt secondes à un passage sur quatre, et tous les scénarios qui suivaient
+ * échouaient sur une coque qui n'était pas encore là). Un lancement lent est dit ; une coque qui s'est arrêtée
+ * n'est pas attendue.
+ */
+export async function socketOpen(socket, shell) {
+  const start = Date.now();
+  while (!existsSync(socket)) {
+    if (shell && shell.exitCode !== null) throw new Error(`la coque s'est arrêtée (code ${shell.exitCode}) avant d'ouvrir son socket de recette`);
+    if (Date.now() - start > 90_000) throw new Error("délai dépassé : la coque n'a pas ouvert son socket de recette");
+    await sleep(200);
+  }
+  const took = Date.now() - start;
+  if (took > 15_000) console.log(`  (la coque a mis ${Math.round(took / 1000)} s à ouvrir son socket de recette)`);
 }
 
 /** Ouvre une connexion vers la coque : son socket ; sous Windows, son port, où le jeton part en premier. */

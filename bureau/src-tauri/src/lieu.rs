@@ -80,6 +80,10 @@ pub fn est_un_pecule(sante: &str) -> bool {
 }
 
 const FICHIER: &str = "fenetre.json";
+/// Ce que la fenêtre garde encore dans le dossier des données sous Windows, tant qu'elle est ouverte : son verrou et
+/// l'annonce qui permet à un second lancement de la joindre (`instance.rs`).
+pub const VERROU: &str = "instance.verrou";
+pub const ANNONCE: &str = "instance.json";
 
 fn retenu(dossier: &Path) -> serde_json::Map<String, Value> {
     std::fs::read_to_string(dossier.join(FICHIER)).ok().and_then(|texte| serde_json::from_str::<Value>(&texte).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
@@ -196,7 +200,7 @@ const JOURNAUX: &str = "journaux";
 const JOURNAL_DE_LA_FENETRE: &str = "coque.log";
 
 /// Met de côté le Pécule de cet ordinateur : tout ce que le dossier des données porte, hors ce que la fenêtre y garde
-/// pour elle (`fenetre.json`, son journal), part dans un dossier `nom` posé à côté de lui — même disque, rien n'est
+/// pour elle (`fenetre.json`, son journal, son verrou et son annonce sous Windows), part dans un dossier `nom` posé à côté de lui — même disque, rien n'est
 /// copié. Rend ce dossier, que l'appelant met à la corbeille ; rien s'il n'y avait rien à mettre de côté. Un
 /// déplacement qui échoue en route est défait : le Pécule reste entier, d'un côté ou de l'autre.
 pub fn mettre_de_cote(dossier: &Path, nom: &str) -> std::io::Result<Option<PathBuf>> {
@@ -210,7 +214,8 @@ pub fn mettre_de_cote(dossier: &Path, nom: &str) -> std::io::Result<Option<PathB
     for entree in std::fs::read_dir(dossier)? {
         let entree = entree?;
         let nom_entree = entree.file_name();
-        if nom_entree == FICHIER {
+        // Ce qui est à la fenêtre reste — et son verrou, tenu ouvert, ne se laisserait de toute façon pas déplacer.
+        if [FICHIER, VERROU, ANNONCE].iter().any(|a_elle| nom_entree == *a_elle) {
             continue;
         }
         if nom_entree == JOURNAUX && entree.path().is_dir() {
@@ -244,14 +249,29 @@ pub fn mettre_de_cote(dossier: &Path, nom: &str) -> std::io::Result<Option<PathB
     Ok(Some(cote))
 }
 
-/// Met un dossier à la corbeille du Mac : il peut en être repris tant qu'elle n'est pas vidée.
+/// Met un dossier à la corbeille de l'ordinateur : il peut en être repris tant qu'elle n'est pas vidée.
 #[cfg(target_os = "macos")]
 pub fn jeter(chemin: &Path) -> bool {
     use objc2_foundation::{NSFileManager, NSString, NSURL};
     let adresse = NSURL::fileURLWithPath(&NSString::from_str(&chemin.to_string_lossy()));
     NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&adresse, None).is_ok()
 }
-#[cfg(not(target_os = "macos"))]
+/// Sous Windows, la corbeille n'existe pas partout (un disque du réseau, une clé) : là où un dossier ne pourrait
+/// qu'être détruit, Windows demanderait de le confirmer — et, comme rien ne lui permet ici de poser une question, il
+/// renonce. Le dossier reste alors où il est, et l'écran le dit : rien ne part au néant.
+#[cfg(windows)]
+pub fn jeter(chemin: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NO_UI, FOF_WANTNUKEWARNING, FO_DELETE, SHFILEOPSTRUCTW};
+
+    // La liste des chemins se finit par deux zéros ; il n'y en a qu'un.
+    let source: Vec<u16> = chemin.as_os_str().encode_wide().chain([0, 0]).collect();
+    let mut geste = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(source.as_ptr()), fFlags: (FOF_ALLOWUNDO.0 | FOF_NO_UI.0 | FOF_WANTNUKEWARNING.0) as u16, ..Default::default() };
+    let rendu = unsafe { SHFileOperationW(&mut geste) };
+    rendu == 0 && !geste.fAnyOperationsAborted.as_bool() && !chemin.exists()
+}
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn jeter(_: &Path) -> bool {
     false
 }
@@ -330,7 +350,7 @@ mod tests {
         for dossier in ["reglages", "base", "sauvegardes", "journaux"] {
             std::fs::create_dir_all(donnees.join(dossier)).unwrap();
         }
-        for fichier in ["fenetre.json", "bureau.json", "reglages/pecule.env", "base/ibdata1", "journaux/coque.log", "journaux/serveur.log"] {
+        for fichier in ["fenetre.json", "instance.json", "instance.verrou", "bureau.json", "reglages/pecule.env", "base/ibdata1", "journaux/coque.log", "journaux/serveur.log"] {
             std::fs::write(donnees.join(fichier), fichier).unwrap();
         }
         assert!(installation_locale(&donnees));
@@ -341,10 +361,10 @@ mod tests {
             assert!(cote.join(parti).exists(), "{parti} devait partir");
             assert!(!donnees.join(parti).exists(), "{parti} devait quitter le dossier des données");
         }
-        // … et la fenêtre garde ce qui est à elle : ses réglages et son journal.
+        // … et la fenêtre garde ce qui est à elle : ses réglages, son journal, et ce par quoi un second lancement la joint.
         let mut reste: Vec<String> = std::fs::read_dir(&donnees).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
         reste.sort();
-        assert_eq!(reste, ["fenetre.json", "journaux"]);
+        assert_eq!(reste, ["fenetre.json", "instance.json", "instance.verrou", "journaux"]);
         assert!(donnees.join("journaux").join("coque.log").is_file() && !cote.join("journaux").join("coque.log").exists());
         assert!(!installation_locale(&donnees));
         // Plus rien à effacer : rien n'est créé. Un second effacement prend un autre nom.
@@ -354,10 +374,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&racine);
     }
 
-    /// À la main seulement (`cargo test -- --ignored`) : il laisse un petit dossier dans la vraie corbeille du Mac.
+    /// À la main seulement (`cargo test -- --ignored`) : il laisse un petit dossier dans la vraie corbeille de
+    /// l'ordinateur. Le flux de Windows le joue, sur une machine jetée ensuite, et relit la corbeille.
     #[test]
     #[ignore]
-    fn met_un_dossier_a_la_corbeille_du_mac() {
+    fn met_un_dossier_a_la_corbeille_de_l_ordinateur() {
         let racine = dossier_d_essai("corbeille");
         let jetable = racine.join("Essai de corbeille de Pécule");
         std::fs::create_dir_all(&jetable).unwrap();

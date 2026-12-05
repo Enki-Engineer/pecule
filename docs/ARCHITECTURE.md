@@ -574,8 +574,8 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   des mots à lui (`desktop`, dans `/auth/me` et `/auth/access`), la règle « clé d'accès exigée » ignorée, les
   lectures de `/api/auth` hors du compteur d'essais (tout arrive de la même adresse).
 
-- **Sous Windows** (portage en cours : le superviseur, les pièces et la recette de la coque ; la fenêtre et
-  l'installateur suivent). Le superviseur y fait la même chose par d'autres moyens, gardés par
+- **Sous Windows** (portage en cours : le superviseur, les pièces et la fenêtre ; l'installateur et les
+  notifications suivent). Le superviseur y fait la même chose par d'autres moyens, gardés par
   `process.platform === "win32"`. MySQL n'a toujours aucun port : il écoute sur un canal nommé dont le nom est tiré
   à chaque lancement (`pipeName` ; `--enable-named-pipe`, `--skip-networking`, et `--no-monitor` pour un seul
   processus). Le pilote y est joint par un flux ouvert sur ce canal (`bySocket` ; côté serveur `pipeTarget`,
@@ -594,6 +594,29 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   donné à `--recette` ce port et un jeton tiré au hasard, que toute connexion rend d'abord (`recette.rs`). Elle
   annonce le système où elle tourne (`apparence::annonce` : l'annonce d'Edge sous Windows, pour que la page y lise
   « Ctrl » et non « ⌘ »), et fermer sa fenêtre y quitte l'appli — il n'y a pas de Dock pour la rappeler.
+  La fenêtre y est celle de WebView2 (Edge) : les questions de la coque sont des boîtes de Windows (`TaskDialog`,
+  `dialogues.rs`), `confirm` et `alert` d'une page passent par la coque comme sur Mac (`ScriptDialogOpening`), une
+  capture est celle que rend le moteur (`CapturePreview`), un Pécule effacé part à la corbeille de Windows
+  (`SHFileOperationW`, qui renonce là où il ne pourrait que détruire), et ce que les pages retiennent vit dans le
+  dossier de l'appli (`%LOCALAPPDATA%`), à part pour la banque et pour la recette (`a_part`). Trois choses que
+  WebView2 fait autrement que WKWebView y sont tenues : « fini » est dit de toute navigation, même refusée — seule
+  une page qui a commencé à s'afficher compte pour chargée (`commencee`) ; une navigation refusée n'empêche pas sa
+  demande de partir pendant que la coque tranche — les pages et les cadres qu'une fenêtre demande passent donc aussi
+  par sa règle, et la coque répond elle-même, par un refus vide, à ce qu'elle n'admet pas (`sans_demande_refusee`,
+  un filtre `WebResourceRequested` sur les documents) ; et une navigation, même refusée, chasse celle qui était en
+  cours — la relève des notifications est rendue à la coque par une demande de fenêtre (`window.open`), refusée à
+  même WebView2 dans l'appel qui l'annonce (`sans_fenetre_de_plus`), comme toute demande de fenêtre. L'icône de la barre
+  des tâches suit le logo choisi tant que l'appli est ouverte : la coque en fait les deux icônes de la fenêtre
+  (`apparence.rs` : lecture du PNG, coins arrondis, réduction — règles essayées sur Mac —, puis `CreateIcon` et
+  `WM_SETICON`) et rend celles d'origine quand le logo redevient celui de départ. Une seule appli s'ouvre par dossier
+  de données (`instance.rs`) : le premier lancement tient un verrou du dossier (`instance.verrou`, ouvert sans
+  partage, que le système rend à la fin du programme), écoute sur la machine seule et l'annonce dans le dossier
+  (`instance.json` : son port et deux mots tirés au sort) ; un lancement suivant dit le premier mot, attend l'autre
+  en réponse, remet alors l'adresse « pecule://… » qu'il portait — c'est ainsi que Windows rend la main à l'appli
+  après une connexion dans le navigateur — et s'arrête ; la fenêtre ouverte revient devant et traite l'adresse comme
+  celle que macOS remet (`retour_du_navigateur`). Faute de joindre le premier en quelques secondes, le second ouvre
+  sa propre fenêtre plutôt que de laisser la personne sans rien. L'inscription du schéma « pecule:// » auprès de
+  Windows sera faite par l'installateur.
 
 Fabrication : `node bureau/fabriquer.mjs` télécharge les pièces et contrôle leur empreinte, y joint l'archive de la
 version (`scripts/paquet.mjs`), compile la coque, signe l'appli sans certificat et écrit `Pecule-mac.zip`,
@@ -617,10 +640,13 @@ dépliées par le `tar` de Windows, puis contrôlées — la fabrication lit dan
 chargent (`peImports`, `src/lib/pe-file.ts`, ce qu'`otool -L` dit sur Mac) : rien ne manque à côté d'eux, et ils
 n'attendent de Microsoft que `VC_RUNTIME`. Le flux « Appli de bureau (Windows) », lancé par une branche `bureau/…`
 à côté de celui du Mac, joue sur une machine Windows de GitHub `pnpm test`, cette préparation, `cycle.mjs`,
-`parcours.mjs` et `mcp.mjs` (dans Edge, le moteur de la fenêtre), compile la coque, joue ses essais (`cargo test`)
-et l'ouvre en recette sur les pièces préparées (`fenetre.mjs --ressources … --seulement ouverture,quitter`). Les
-essais lisent le système par `bureau/essais/lib/systeme.mjs` (processus, ports, droits d'un dossier, canal de la
-base), les mêmes contrôles sur Mac et sous Windows. Le flux « Publication » ne l'appelle pas encore.
+`parcours.mjs` et `mcp.mjs` (dans Edge, le moteur de la fenêtre), compile la coque, joue ses essais (`cargo test`,
+puis celui de la corbeille, pour de vrai), et joue dans sa vraie fenêtre `fenetre.mjs` (sur les pièces préparées,
+`--ressources`) et `enligne.mjs` en entier — avec ce qui est propre à Windows : le second lancement, le retour du
+navigateur remis par lui, l'icône de la barre des tâches, la fenêtre fermée qui quitte. Les essais lisent le
+système par `bureau/essais/lib/systeme.mjs` (processus, ports, droits d'un dossier, canal de la base), les mêmes
+contrôles sur Mac et sous Windows, et attendent la coque par `socketOpen` (`lib/coque.mjs`) : le premier lancement
+d'un programme tout juste compilé peut y prendre plus de vingt secondes. Le flux « Publication » ne l'appelle pas encore.
 
 ## Démarrage
 

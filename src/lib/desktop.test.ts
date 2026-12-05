@@ -22,6 +22,7 @@ import {
   inheritedEnv,
   isShellAgent,
   shellAtLeast,
+  shellSystem,
   shellVersion,
   keptPort,
   lacksLibrary,
@@ -489,6 +490,8 @@ describe("dossier des données", () => {
   it("accepte un dossier vide, le nôtre, ou qui ne porte que ce que la fenêtre y garde", () => {
     expect(foreignEntries([])).toEqual([]);
     expect(foreignEntries([".DS_Store", "fenetre.json", "journaux"])).toEqual([]);
+    // Sous Windows, la fenêtre y pose aussi son verrou et son annonce, avant que le superviseur regarde le dossier.
+    expect(foreignEntries(["fenetre.json", "instance.json", "instance.verrou", "journaux"])).toEqual([]);
     expect(foreignEntries(["reglages", "base", "sauvegardes", "notes.txt"])).toEqual([]);
   });
   it("refuse un dossier qui porte autre chose", () => {
@@ -500,6 +503,13 @@ describe("fenêtre de l'appli ouverte sur un Pécule en ligne", () => {
   it("se reconnaît à ce qu'elle annonce, et à rien d'autre", () => {
     expect(isShellAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) PeculeBureau/1.69.0")).toBe(true);
     for (const other of [undefined, null, "", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", "NonPeculeBureau/1.0", "PeculeBureau"]) expect(isShellAgent(other)).toBe(false);
+  });
+
+  it("lit le système de la fenêtre dans ce qu'elle annonce : Windows, sinon un Mac", () => {
+    // Les deux annonces de la coque, telles que ses essais les fixent (bureau/src-tauri/src/apparence.rs).
+    expect(shellSystem("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0 PeculeBureau/1.102.0")).toBe("windows");
+    expect(shellSystem("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) PeculeBureau/1.102.0")).toBe("mac");
+    for (const other of [undefined, null, "", "PeculeBureau/1.102.0 Windows"]) expect(shellSystem(other)).toBe("mac");
   });
 
   it("lit la version de la fenêtre qui s'annonce, pour ne lui demander que ce qu'elle sait faire", () => {

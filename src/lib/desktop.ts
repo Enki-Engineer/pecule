@@ -55,10 +55,11 @@ export function defaultDataDir(c: DataDirContext): string {
 
 /**
  * Ce que la fenêtre de l'appli garde elle-même dans le dossier des données, avant même qu'un Pécule y soit créé :
- * son choix (sur cet ordinateur ou en ligne), la taille de l'affichage, son journal. Reliée à un Pécule en ligne,
- * elle n'y garde que cela.
+ * son choix (sur cet ordinateur ou en ligne), la taille de l'affichage, son journal — et, sous Windows, le verrou et
+ * l'annonce par lesquels un second lancement retrouve la fenêtre déjà ouverte (`bureau/src-tauri/src/instance.rs`).
+ * Reliée à un Pécule en ligne, elle n'y garde que cela.
  */
-export const SHELL_ENTRIES: readonly string[] = ["fenetre.json", "journaux"];
+export const SHELL_ENTRIES: readonly string[] = ["fenetre.json", "journaux", "instance.json", "instance.verrou"];
 
 /**
  * Ce qu'un dossier porte qui n'est ni à Pécule ni à sa fenêtre. On ne s'installe que dans un dossier vide, ou déjà
@@ -251,6 +252,14 @@ export const SHELL_BANK_SCHEME = "pecule-banque";
  */
 export const SHELL_AGENT = "PeculeBureau";
 export const isShellAgent = (userAgent: string | undefined | null): boolean => typeof userAgent === "string" && new RegExp(`(?:^|\\s)${SHELL_AGENT}/\\d`).test(userAgent);
+
+/**
+ * Le système de la fenêtre de l'appli de bureau, lu dans ce qu'elle annonce (`annonce`,
+ * bureau/src-tauri/src/apparence.rs) : l'écran y nomme ce que chaque ordinateur appelle à sa façon — le Dock d'un Mac,
+ * la barre des tâches de Windows. Ce qui n'est pas Windows est un Mac : la fenêtre n'existe que pour ces deux-là.
+ */
+export type ShellSystem = "mac" | "windows";
+export const shellSystem = (userAgent: string | undefined | null): ShellSystem => (typeof userAgent === "string" && /\(Windows NT /.test(userAgent) ? "windows" : "mac");
 
 /** La version de l'appli de bureau qui s'annonce (« 1.73.0 ») ; rien si ce n'est pas elle. */
 export function shellVersion(userAgent: string | undefined | null): string | null {

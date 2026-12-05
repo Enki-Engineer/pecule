@@ -198,8 +198,8 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   choisi. Un texte de la coque se déclare dans
   `src/lib/desktop-texts.ts` et se traduit comme les autres (`pnpm exec tsx scripts/bureau-textes.ts` refait son
   fichier ; un test compare).
-- **Le superviseur et la coque valent pour Mac et pour Windows** (portage en cours : le socle est là, la fenêtre et
-  l'installateur suivent). Ce qui diffère d'un système à l'autre se garde par `process.platform === "win32"` dans
+- **Le superviseur et la coque valent pour Mac et pour Windows** (portage en cours : le socle et la fenêtre sont là,
+  l'installateur et les notifications suivent). Ce qui diffère d'un système à l'autre se garde par `process.platform === "win32"` dans
   le superviseur, par `cfg(windows)` et `cfg(unix)` dans la coque ; les règles restent pures, dans
   `src/lib/desktop.ts`, essayées sur Mac comme les autres. Sous Windows rien ne s'arrête par un signal : la base par
   une requête (`SHUTDOWN`), le serveur par son canal rompu, un superviseur resté par le fichier de demande
@@ -215,6 +215,33 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   au système passe par `bureau/essais/lib/systeme.mjs`, et il joint la coque en recette par `reach`
   (`lib/coque.mjs` : un socket sur Mac, un port de la machine et un jeton sous Windows). Une branche `bureau/…` joue
   les deux flux, « Appli de bureau » (Mac) et « Appli de bureau (Windows) ».
+- **La fenêtre sous Windows** (WebView2) ne se comporte pas comme WKWebView, et la coque n'y suppose rien du Mac :
+  l'adresse d'une fenêtre qui vient d'être créée est une page vide tant que rien n'est chargé (ce qu'on veut en
+  retenir se prend à son premier chargement, `page_chargee`) ; une navigation que le réseau refuse remplace la page
+  par une page d'erreur (ce qui ne doit pas s'afficher se refuse dans `on_navigation`, `retour_sans_suite`) ; fermer
+  la fenêtre quitte l'appli, puisque rien ne la rappellerait. « Fini » y est dit de toute navigation, même de celle
+  que la coque vient de refuser : seule une page qui a commencé à s'afficher a fini de se charger (`commencee`) —
+  sans quoi ce que la page rend à la coque par une adresse refusée lui serait redemandé sans fin. Refuser une
+  navigation n'y retient pas sa demande, que WebView2 a pu envoyer au serveur pendant que la coque tranchait
+  (relevé le 05/12/2026 : un lien extérieur suivi dans la fenêtre était demandé par elle, avec ses témoins pour cet
+  hôte, avant de partir dans le navigateur) : ce que la règle d'une fenêtre refuse est refusé aussi là où partent
+  ses demandes de page (`sans_demande_refusee` : la coque y répond elle-même, rien ne va au réseau), et une règle
+  de navigation ajoutée à une fenêtre s'y reporte. Une navigation, même refusée, chasse celle que la fenêtre avait
+  en cours : ce que la page rend à la coque sans geste de la personne (la relève des notifications) passe par une
+  demande de fenêtre (`window.open`), et une demande de fenêtre se refuse à même WebView2, dans l'appel qui
+  l'annonce (`sans_fenetre_de_plus`), jamais au tour suivant. Le code propre à Windows ne se compile que sur le flux
+  « Appli de bureau (Windows) » : ce qui peut y être une règle pure l'est, sous `cfg(any(windows, test))`, et
+  s'essaie sur Mac par `cargo test` (les points d'une icône, `apparence.rs` ; le dialogue de l'instance unique,
+  `instance.rs`). Une seule appli s'ouvre par dossier de données (`instance.rs`) : Windows remet une adresse
+  « pecule://… » en lançant un second programme, qui la passe à la fenêtre ouverte — elle seule garde la demande de
+  connexion — et s'arrête ; un second lancement sans adresse ramène de même la fenêtre devant. Le premier se
+  reconnaît à un verrou du dossier des données et se joint sur la machine seule, par deux mots tirés au sort que
+  seul ce dossier, fermé aux autres comptes, connaît : jamais par un nom qu'un autre compte devinerait (canal nommé,
+  socket du dossier temporaire). Tout fichier que la coque pose dans le dossier des données s'ajoute à
+  `SHELL_ENTRIES` (`src/lib/desktop.ts` : le superviseur refuse un dossier qui porte autre chose) et à ce que
+  `mettre_de_cote` laisse en place (`lieu.rs`). À l'écran, ce qui nomme une chose du système — le Dock ou la barre
+  des tâches, un menu de l'appli, « ⌘ » ou « Ctrl » — se choisit par `shellOnWindows()` (`src/client/desktop.ts`),
+  d'après ce que la fenêtre annonce (`shellSystem`).
 
 ## Interface
 

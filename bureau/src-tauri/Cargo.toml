@@ -15,6 +15,9 @@ tauri-plugin-updater = "2"
 semver = "1"
 serde_json = "1"
 sys-locale = "0.3"
+# Lit le logo choisi à l'écran pour en faire l'icône de la fenêtre sous Windows (src/apparence.rs) — le paquet que la
+# bibliothèque des menus prend déjà sur Mac, à la même version ; ses règles s'essaient partout.
+png = "0.18"
 
 [profile.release]
 strip = true
@@ -31,3 +34,10 @@ objc2-app-kit = { version = "0.3", features = ["NSAlert", "NSApplication", "NSBe
 objc2-foundation = { version = "0.3", features = ["NSBundle", "NSData", "NSDictionary", "NSError", "NSFileManager", "NSGeometry", "NSString", "NSURL"] }
 objc2-user-notifications = { version = "0.3", features = ["UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter", "block2"] }
 objc2-web-kit = { version = "0.3", features = ["WKWebView", "WKWebViewConfiguration", "WKPreferences", "WKSnapshotConfiguration", "WKUIDelegate", "block2", "objc2-app-kit"] }
+
+# Sous Windows, la coque parle à Windows et à WebView2 eux-mêmes : questions de la coque et des pages
+# (src/dialogues.rs), corbeille (src/lieu.rs), heure de l'ordinateur (src/main.rs) ; en recette, capture de la page
+# (src/recette.rs). Ce sont les paquets que la bibliothèque de la fenêtre prend déjà, aux mêmes versions.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_SystemInformation", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

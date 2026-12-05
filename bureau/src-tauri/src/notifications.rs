@@ -270,13 +270,27 @@ pub fn ouvrir(vers: &str) {
     });
 }
 
+/// L'adresse par laquelle la page rend à la coque ce que le serveur gardait pour cet ordinateur : la réponse la suit.
+const RENDU: &str = "pecule-action://notifications?geste=recues&d=";
+
+/// Cette adresse est-elle celle d'une réponse rendue ?
+pub fn est_un_rendu(adresse: &tauri::Url) -> bool {
+    adresse.as_str().starts_with(RENDU)
+}
+
+/// Comment la page rend sa réponse. Sur Mac, par une navigation, que la coque refuse après l'avoir lue. Sous Windows,
+/// une navigation — même refusée — chasse celle que la fenêtre avait en cours : un lien suivi à l'instant où tombe la
+/// relève ne mènerait nulle part. La page y demande donc une nouvelle fenêtre, refusée de même après lecture
+/// (`nouvelle_fenetre`), qui ne touche pas à ce que la fenêtre faisait.
+const RENDRE: &str = if cfg!(windows) { "window.open" } else { "window.location.assign" };
+
 /// Ce que la coque fait exécuter à la page pour relever : la demande au serveur, puis la réponse rendue telle quelle
 /// à la coque. `apres` : la dernière notification déjà relevée.
 pub fn demande_de_releve(appareil: &str, apres: Option<u64>) -> String {
     let appareil: String = appareil.chars().filter(|c| c.is_ascii_hexdigit()).collect();
     let apres = apres.map(|n| format!("&apres={n}")).unwrap_or_default();
     format!(
-        "(function () {{ fetch('/api/push/desktop?appareil={appareil}{apres}', {{ credentials: 'same-origin', headers: {{ Accept: 'application/json' }} }}).then(function (r) {{ return r.ok ? r.text() : null; }}).then(function (t) {{ if (t) window.location.assign('pecule-action://notifications?geste=recues&d=' + encodeURIComponent(t)); }}).catch(function () {{}}); }})();"
+        "(function () {{ fetch('/api/push/desktop?appareil={appareil}{apres}', {{ credentials: 'same-origin', headers: {{ Accept: 'application/json' }} }}).then(function (r) {{ return r.ok ? r.text() : null; }}).then(function (t) {{ if (t) {RENDRE}('{RENDU}' + encodeURIComponent(t)); }}).catch(function () {{}}); }})();"
     )
 }
 
@@ -296,17 +310,34 @@ pub fn relever(app: &AppHandle) {
     });
 }
 
+/// Le dernier numéro montré depuis le lancement, à côté de celui que garde le dossier : une écriture manquée (un
+/// fichier tenu un instant par un autre programme) ne fait pas remontrer une notification.
+static MONTRE: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
+
+/// L'appli vient d'être inscrite comme appareil du membre : sa file est neuve, elle se relève du début.
+pub fn file_neuve(dossier: &std::path::Path) {
+    let mut montre = MONTRE.lock().unwrap();
+    crate::apparence::garder_vues(dossier, 0);
+    *montre = None;
+}
+
 /// La réponse du serveur, rendue par la page : ce qui n'a pas encore été montré l'est, une seule fois.
 pub fn recues(app: &AppHandle, reponse: &str) {
     let coque = app.state::<Coque>();
     let Some(dossier) = coque.dossier.lock().unwrap().clone() else { return };
     let (recues, dernier) = lire(reponse.as_bytes());
-    let vues = crate::apparence::vues(&dossier);
-    // Le numéro est gardé avant d'afficher : deux relèves rapprochées ne montrent pas deux fois la même notification.
+    // Chaque réponse arrive par son propre fil : elles passent l'une après l'autre, de la lecture du numéro gardé à
+    // son écriture — deux relèves rapprochées ne montrent pas deux fois la même notification.
+    let mut montre = MONTRE.lock().unwrap();
+    let vues = match (crate::apparence::vues(&dossier), *montre) {
+        (Some(garde), Some(montre)) => Some(garde.max(montre)),
+        (garde, montre) => garde.or(montre),
+    };
     if let Some(dernier) = dernier {
         crate::apparence::garder_vues(&dossier, dernier);
+        *montre = Some(dernier);
     }
-    coque.noter(json!({ "releve": recues.len(), "dernier": dernier }));
+    coque.noter(json!({ "releve": recues.len(), "dernier": dernier, "apres": vues }));
     for n in recues.iter().filter(|n| vues.is_none_or(|v| n.numero > v) && dernier.is_none_or(|d| n.numero <= d)) {
         montrer(app, n);
     }
@@ -504,5 +535,12 @@ mod tests {
         let releve = demande_de_releve("0a1b');alert(1);//", Some(12));
         assert!(releve.contains("/api/push/desktop?appareil=0a1bae1&apres=12'"), "{releve}");
         assert!(!demande_de_releve("0a1b", None).contains("apres"));
+        // La réponse revient par l'adresse que la coque reconnaît, et par elle seule.
+        assert!(releve.contains(&format!("{RENDRE}('pecule-action://notifications?geste=recues&d=' + encodeURIComponent(t))")), "{releve}");
+        let rendu = |adresse: &str| est_un_rendu(&tauri::Url::parse(adresse).unwrap());
+        assert!(rendu("pecule-action://notifications?geste=recues&d=%7B%22notifications%22%3A%5B%5D%7D"));
+        for autre in ["pecule-action://notifications?geste=demander", "pecule-action://maj", "pecule-action://notifications/?geste=recues&d=", "https://exemple.org/?geste=recues&d="] {
+            assert!(!rendu(autre), "{autre}");
+        }
     }
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// La recette de l'appli de bureau, jouée dans sa vraie fenêtre (la WKWebView du Mac) et sans personne devant l'écran.
-// Sous Windows (WebView2), seul le scénario « ouverture » est joué pour l'instant : --seulement ouverture.
+// La recette de l'appli de bureau, jouée dans sa vraie fenêtre (la WKWebView du Mac, WebView2 sous Windows) et sans
+// personne devant l'écran.
 // La coque est lancée avec « --recette <socket> » : ce script lui envoie ses demandes (JavaScript à exécuter dans la
 // page, élément de menu à jouer, état des fenêtres) et contrôle ce qui se passe. Dans ce mode, la coque garde ses
 // données web à part, ne dérange pas une appli déjà ouverte, et n'ouvre rien hors d'elle (elle le note).
@@ -20,7 +20,8 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { forgetApp, keptWhen, reach, SPY, SPY_READ } from "./lib/coque.mjs";
+import { again, forgetApp, keptWhen, reach, socketOpen, SPY, SPY_READ } from "./lib/coque.mjs";
+import { WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -84,16 +85,20 @@ for (const owner of ["pecule", "org.pecule.bureau"]) rmSync(path.join(os.homedir
 
 let shell = null;
 /** Lance la coque ; `env` : ce qui change pour ce lancement (un MySQL introuvable, par exemple). */
+/** Ce que la coque reçoit de l'essai par son environnement : la langue, et où sont Node, MySQL et Pécule. */
+function shellEnv(env = {}) {
+  const node = prepared ? path.join(prepared, "node", process.platform === "win32" ? "node.exe" : path.join("bin", "node")) : process.execPath;
+  const dev = bundled ? {} : { PECULE_COQUE_NODE: node, PECULE_COQUE_MYSQL: path.resolve(mysql), PECULE_COQUE_PECULE: prepared ? path.join(prepared, "pecule") : root };
+  // Les mots de la coque suivent la langue du système : la recette les lit en français, où qu'elle soit jouée.
+  return { ...process.env, PECULE_COQUE_LANGUE: "fr", ...dev, ...env };
+}
 async function launch(env = {}) {
   // Une coque restée d'un scénario qui a échoué laisse la place.
   if (shell && shell.exitCode === null) await quit();
   rmSync(socket, { force: true });
-  const node = prepared ? path.join(prepared, "node", process.platform === "win32" ? "node.exe" : path.join("bin", "node")) : process.execPath;
-  const dev = bundled ? {} : { PECULE_COQUE_NODE: node, PECULE_COQUE_MYSQL: path.resolve(mysql), PECULE_COQUE_PECULE: prepared ? path.join(prepared, "pecule") : root };
-  // Les mots de la coque suivent la langue du système : la recette les lit en français, où qu'elle soit jouée.
-  shell = spawn(binary, ["--recette", socket, "--donnees", data], { env: { ...process.env, PECULE_COQUE_LANGUE: "fr", ...dev, ...env }, stdio: "ignore" });
+  shell = spawn(binary, ["--recette", socket, "--donnees", data], { env: shellEnv(env), stdio: "ignore" });
   shell.exited = new Promise((resolve) => shell.once("exit", (code) => resolve(code)));
-  return until(() => existsSync(socket), 20_000, "la coque n'a pas ouvert son socket de recette");
+  return socketOpen(socket, shell);
 }
 let sent = 0;
 /** Une demande à la coque, et sa réponse. */
@@ -192,11 +197,15 @@ async function quit() {
 
 // ---------- Une fausse banque : elle renvoie vers l'adresse de retour, comme Enable Banking ----------
 let bankReturn = "";
-/** Les témoins que la fausse banque a reçus : elle est sur la machine, comme Pécule — et ne doit pourtant pas voir les siens. */
-const bankCookies = [];
+/**
+ * Ce que la fausse banque a reçu : chaque demande, les témoins qu'elle portait — la banque est sur la machine, comme
+ * Pécule, et ne doit pourtant pas voir les siens — et ce que le navigateur dit de la demande (page, image, d'où).
+ */
+const bankSeen = [];
 const bank = http.createServer((req, res) => {
   const url = new URL(req.url, "http://banque");
-  if (req.headers.cookie) bankCookies.push(req.headers.cookie);
+  // Des témoins, seulement leurs noms : leur valeur n'a rien à faire dans le journal d'un essai.
+  bankSeen.push({ chemin: url.pathname, temoins: (req.headers.cookie ?? "").split(";").map((c) => c.split("=")[0].trim()).filter(Boolean).join(", "), genre: ["sec-fetch-dest", "sec-fetch-mode", "sec-fetch-site", "sec-purpose"].map((h) => req.headers[h]).filter(Boolean).join(" ") });
   if (url.pathname === "/accord") {
     // L'écran de la banque : un bouton, puis le retour par une redirection du serveur (302), comme la vraie.
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Banque d'essai</title><h1>Banque d'essai</h1><a id="ok" href="/valide?mode=${url.searchParams.get("mode") ?? "302"}">Donner mon accord</a>`);
@@ -278,8 +287,9 @@ try {
     await capture("proteger");
     // Ce que la page fait de son adresse jusqu'à la sortie de la présentation est relevé (voir enligne.mjs).
     await js(SPY);
-    await click("Plus tard");
-    await waitPath((p) => p.startsWith("/bienvenue"), "la présentation de bienvenue ne s'ouvre pas");
+    // Sur une machine lente, le bouton est à l'écran avant d'être prêt : un seul geste s'y perdait, et tout le reste
+    // de la recette restait derrière la présentation.
+    await press("Plus tard", async () => ((await mainPath()) ?? "").startsWith("/bienvenue"), "la présentation de bienvenue ne s'ouvre pas");
     await waitText("Tes données vivent sur cet ordinateur");
     await capture("presentation");
     await press("Passer", async () => !((await mainPath()) ?? "").startsWith("/bienvenue"), "la présentation ne se ferme pas");
@@ -291,15 +301,20 @@ try {
     await js(`(location.assign(${JSON.stringify("__ORIGINE__/bienvenue")}.replace("__ORIGINE__", location.origin)), 1)`);
     await waitPath((p) => p.startsWith("/bienvenue"), "la présentation ne se rouvre pas");
     await waitText("Tes données vivent sur cet ordinateur");
-    const refused = await js(`(() => { let faits = 0, refus = null; for (let i = 0; i < 400 && !refus; i++) { try { history.replaceState(history.state, "", location.href); faits++; } catch (e) { refus = String(e); } } return { faits, refus }; })()`);
-    check(/SecurityError/.test(refused.refus ?? ""), "le navigateur de la fenêtre refuse un changement d'adresse de trop", JSON.stringify(refused));
+    // Sous Windows, la fenêtre (WebView2) ne lève pas d'erreur : au-delà de sa limite — deux cents en dix secondes —,
+    // elle laisse tomber tout changement d'adresse, chargement de page compris, sans rien dire. Il n'y a là rien à
+    // rattraper, et une page qui n'y arrive pas n'est pas celle de Pécule (trois changements pour sortir de la
+    // présentation) : la limite n'y est pas provoquée, la présentation rouverte se ferme, sans plus.
+    const refused = WINDOWS ? { faits: 0, refus: null } : await js(`(() => { let faits = 0, refus = null; for (let i = 0; i < 400 && !refus; i++) { try { history.replaceState(history.state, "", location.href); faits++; } catch (e) { refus = String(e); } } return { faits, refus }; })()`);
+    if (WINDOWS) console.log("  (sous Windows, le navigateur de la fenêtre ne refuse pas un changement d'adresse par une erreur : la sortie de secours n'est pas jouée)");
+    else check(/SecurityError/.test(refused.refus ?? ""), "le navigateur de la fenêtre refuse un changement d'adresse de trop", JSON.stringify(refused));
     // Où est la fenêtre avant le geste, et où sont la page et la fenêtre après : un échec dit ce qu'il a vu.
     const before = (await windowOf("main"))?.url;
     await press("Fermer", async () => !((await mainPath()) ?? "").startsWith("/bienvenue"), "la présentation ne se ferme pas quand le navigateur refuse de changer d'adresse", 30_000);
     const leaving = (await windowOf("main"))?.url;
     await waitApp();
     const closed = await js("location.pathname + location.search");
-    check(closed === "/", "la présentation se ferme même quand le navigateur refuse de changer d'adresse", `page : ${closed} · fenêtre avant le geste : ${before}, au départ : ${leaving}, à l'arrivée : ${(await windowOf("main"))?.url} · ${JSON.stringify(refused)}`);
+    check(closed === "/", WINDOWS ? "la présentation rouverte se ferme" : "la présentation se ferme même quand le navigateur refuse de changer d'adresse", `page : ${closed} · fenêtre avant le geste : ${before}, au départ : ${leaving}, à l'arrivée : ${(await windowOf("main"))?.url} · ${JSON.stringify(refused)}`);
     const me = await jsAsync(`return (await fetch("/api/auth/me")).json()`);
     check(me.user?.name === "Alex" && me.desktop === true, "session ouverte dans la fenêtre", JSON.stringify(me).slice(0, 160));
     const eb = await jsAsync(`const r = await fetch("/api/bank/enable-banking"); return r.ok ? (await r.json()).redirectUrl : r.status`);
@@ -332,6 +347,34 @@ try {
     check(access.hasPassword === true, "mot de passe enregistré");
   });
 
+  // ---------- 3 bis. Sous Windows : l'appli lancée une seconde fois ----------
+  // Windows n'a pas de Dock qui ramène l'appli ouverte : la rouvrir lance un second programme, et c'est aussi par
+  // là qu'un navigateur lui remet une adresse à son schéma. Ce second programme retrouve le premier par le dossier
+  // des données, lui remet ce qu'il porte et s'arrête, sans rien ouvrir (bureau/src-tauri/src/instance.rs).
+  if (WINDOWS)
+    await scenario("second lancement", async () => {
+      const first = lockOf();
+      const told = (await journal("second-lancement")).length;
+      const reopened = await again(binary, ["--donnees", data], shellEnv());
+      check(reopened === 0, "lancée une seconde fois, l'appli s'arrête d'elle-même", String(reopened));
+      await until(async () => (await journal("second-lancement")).length === told + 1, 10_000, "la fenêtre ouverte n'apprend pas le second lancement");
+      const kept = lockOf();
+      const windows = (await state()).fenetres.filter((f) => f.label === "main");
+      check((await journal("second-lancement")).at(-1)["second-lancement"] === false && windows.length === 1 && kept.pid === first.pid && kept.server === first.server && kept.mysql === first.mysql && alive(kept.server), "la fenêtre déjà ouverte reste la seule, sur le même Pécule : rien d'autre n'est lancé", JSON.stringify({ first, kept }));
+      // Une adresse au schéma de l'appli, comme un navigateur la remet : elle arrive à la fenêtre ouverte — qui, sans
+      // demande de connexion partie d'elle, n'en fait rien (n'importe quel site peut en proposer une).
+      const returns = (await journal("retour")).length;
+      const carried = await again(binary, ["--donnees", data, `pecule://connexion?code=${"c".repeat(43)}&etat=${"e".repeat(43)}`], shellEnv());
+      await until(async () => (await journal("retour")).length === returns + 1, 10_000, "l'adresse portée par le second lancement n'arrive pas à la fenêtre ouverte");
+      check(carried === 0 && (await journal("second-lancement")).at(-1)["second-lancement"] === true && (await journal("retour")).at(-1).retour === "connexion" && (await journal("retour-rendu")).length === 0, "une adresse « pecule:// » portée par un second lancement arrive à la fenêtre ouverte, qui n'en fait rien sans demande en cours", String(carried));
+      // Une adresse d'un autre schéma n'est pas remise : seulement le lancement.
+      const other = await again(binary, ["--donnees", data, "https://exemple.org/connexion?code=x"], shellEnv());
+      await until(async () => (await journal("second-lancement")).length === told + 3, 10_000, "le troisième lancement n'arrive pas");
+      check(other === 0 && (await journal("second-lancement")).at(-1)["second-lancement"] === false && (await journal("retour")).length === returns + 1, "une adresse d'un autre schéma n'est pas remise à la fenêtre");
+      // Le dossier des données ne porte, pour cela, que deux fichiers de la fenêtre — que le superviseur admet.
+      check(existsSync(path.join(data, "instance.json")) && existsSync(path.join(data, "instance.verrou")), "la fenêtre tient son verrou et son annonce dans le dossier des données");
+    });
+
   // ---------- 4. Liens : la fenêtre de Pécule ne quitte jamais Pécule ----------
   await scenario("liens", async () => {
     // « Dehors », c'est tout ce qui n'est pas l'adresse de Pécule : ici la fausse banque, jamais un vrai site.
@@ -354,9 +397,12 @@ try {
       return ["ouvert", "lien", "meme-fenetre"].every((n) => seen.includes(out(n))) && seen.includes("mailto:alex@exemple.invalid") ? seen : null;
     }, 10_000, "les liens extérieurs ne sont pas rendus au navigateur").catch(async () => null);
     check(!!gone, "un lien extérieur part vers le navigateur : nouvelle fenêtre, même fenêtre ou autre schéma", JSON.stringify((await journal("dehors")).map((x) => x.dehors)));
+    // La fenêtre, elle, n'a rien demandé à ces adresses : ni la page, ni rien de ce qu'elle garde pour cet hôte.
+    await sleep(500);
+    check(!bankSeen.some((d) => d.chemin.startsWith("/dehors-")), "… et la fenêtre de Pécule ne demande rien elle-même à cette adresse", JSON.stringify(bankSeen.filter((d) => d.chemin.startsWith("/dehors-"))));
     await until(async () => (await journal("refuse")).length >= 2, 10_000, "les schémas d'autres applis ne sont pas refusés").catch(() => undefined);
     const refused = (await journal("refuse")).map((x) => x.refuse);
-    check(refused.some((u) => u.startsWith("vnc:")) && refused.some((u) => u.startsWith("smb:")) && !(await journal("dehors")).some((x) => /^(vnc|smb):/.test(x.dehors)), "un lien vers une autre appli du Mac (vnc, smb) est refusé, pas remis au système", JSON.stringify(refused));
+    check(refused.some((u) => u.startsWith("vnc:")) && refused.some((u) => u.startsWith("smb:")) && !(await journal("dehors")).some((x) => /^(vnc|smb):/.test(x.dehors)), "un lien vers une autre appli de l'ordinateur (vnc, smb) est refusé, pas remis au système", JSON.stringify(refused));
     // Les boutons de l'écran de démarrage ne valent rien depuis une page de Pécule.
     await js(`(window.location.assign("pecule-action://reessayer"), 1)`);
     await sleep(500);
@@ -390,7 +436,8 @@ try {
       const before = (await journal("retour")).length;
       // Ce que le serveur rend à l'écran dans l'appli de bureau : l'adresse de la banque, emballée pour la coque.
       await js(`(window.location.assign(${JSON.stringify(`pecule-banque://ouvrir?vers=${encodeURIComponent(`${bankUrl}/accord?mode=${mode}`)}`)}), 1)`);
-      const opened = await until(() => windowOf("banque"), 10_000, "la fenêtre de la banque ne s'ouvre pas");
+      // Sous Windows, une fenêtre qui vient de naître est encore sur une page vide : on attend qu'elle dise où elle va.
+      const opened = await until(async () => { const w = await windowOf("banque"); return w && w.url !== "about:blank" ? w : null; }, 10_000, "la fenêtre de la banque ne s'ouvre pas");
       check(opened.url.startsWith(bankUrl), "l'accord s'ouvre dans la fenêtre de la banque", opened.url);
       check((await windowOf("main")).url.startsWith(origin), "la fenêtre de Pécule ne quitte pas Pécule");
       await waitText("Banque d'essai", "banque");
@@ -413,7 +460,7 @@ try {
       await waitPath((p) => p === "/reglages/connexions", "le serveur ne reçoit pas le retour");
       check(true, "la fenêtre de la banque se referme, Pécule reprend aux connexions");
       // La fenêtre de la banque n'a jamais eu le témoin de session de Pécule.
-      check(!bankCookies.some((c) => c.includes("pecule_session")), "la banque n'a pas reçu le témoin de session de Pécule", bankCookies.join(" | "));
+      check(!bankSeen.some((d) => d.temoins.includes("pecule_session")), "la banque n'a pas reçu le témoin de session de Pécule", JSON.stringify(bankSeen.filter((d) => d.temoins)));
     });
 
   // ---------- 6. Téléchargement ----------
@@ -427,15 +474,19 @@ try {
     check(done.ok === true && existsSync(file) && readFileSync(file, "utf8") === "essai de la recette", "un fichier fabriqué par la page se télécharge", JSON.stringify(done));
   });
 
-  // ---------- 7. Taille de l'affichage et icône du Dock ----------
+  // ---------- 7. Taille de l'affichage et icône du Dock (sous Windows : de la barre des tâches) ----------
   await scenario("taille de l'affichage et icône du Dock", async () => {
+    // Où l'ordinateur montre l'icône de l'appli, et le nom que le réglage lui donne.
+    const shelf = WINDOWS
+      ? { setting: "Icône dans la barre des tâches", takes: "la barre des tâches prend", into: "dans la barre des tâches", says: "le réglage parle de la barre des tâches, pas du Dock", given: "l'appli donne à sa fenêtre, pour la barre des tâches, une image du logo choisi" }
+      : { setting: "Icône dans le Dock", takes: "le Dock prend", into: "dans le Dock", says: "le réglage parle du Dock", given: "l'appli donne au Dock une image du logo choisi" };
     const widths = () => js("({ dedans: window.innerWidth, dehors: window.outerWidth })");
     await js(`(location.assign(${JSON.stringify(`${origin}/reglages/apparence`)}), 1)`);
     await waitPath((p) => p === "/reglages/apparence", "les réglages de l'apparence ne s'ouvrent pas");
     await waitText("Taille de l'affichage");
     // Au chargement, la fenêtre a posé dans le Dock le logo que la page annonce.
-    const first = await until(async () => (await journal("icone")).at(-1), 15_000, "le logo de la page n'arrive pas au Dock");
-    check(first.icone === "sable" && first.ok === true, "à l'ouverture, le Dock prend le logo choisi dans Pécule", JSON.stringify(first));
+    const first = await until(async () => (await journal("icone")).at(-1), 15_000, "le logo de la page n'arrive pas à la fenêtre");
+    check(first.icone === "sable" && first.ok === true, `à l'ouverture, ${shelf.takes} le logo choisi dans Pécule`, JSON.stringify(first));
     const before = await widths();
     check(await click("75 %"), "« Taille de l'affichage » propose 75 %");
     await until(async () => (await state()).zoom === 0.75, 10_000, "la fenêtre ne passe pas à 75 %");
@@ -456,18 +507,23 @@ try {
     // Le logo : celui d'une fête, choisi à l'écran. Les icônes sont repliées (on n'en change presque jamais) : la
     // ligne dit celle qui sert, et se déplie pour en choisir une autre.
     const christmas = `[...document.querySelectorAll("button")].filter((x) => x.innerText.trim() === "Noël").at(-1)`;
-    check((await js(`!${christmas}`)) && (await click("Choisir une icône")), "« Icône dans le Dock » replie ses icônes, et les déplie");
+    check((await js(`!${christmas}`)) && (await click("Choisir une icône")), `« ${shelf.setting} » replie ses icônes, et les déplie`);
     await until(() => js(`!!${christmas}`), 10_000, "les icônes ne se déplient pas");
-    check(await js(`(() => { const b = ${christmas}; if (!b) return false; b.click(); return true; })()`), "« Icône dans le Dock » propose le coffre de Noël");
-    const posed = await until(async () => (await journal("icone")).find((x) => x.icone === "noel"), 15_000, "le logo choisi n'arrive pas au Dock");
+    check(await js(`(() => { const b = ${christmas}; if (!b) return false; b.click(); return true; })()`), `« ${shelf.setting} » propose le coffre de Noël`);
+    const posed = await until(async () => (await journal("icone")).find((x) => x.icone === "noel"), 15_000, "le logo choisi n'arrive pas à la fenêtre");
     const dock = await state();
-    check(posed.ok === true && dock.icone === "noel", "un logo choisi à l'écran passe dans le Dock", JSON.stringify({ posed, icone: dock.icone, journal: dock.journal.filter((x) => "icone" in x), lien: await js(`(document.querySelector('link[rel="apple-touch-icon"]') || {}).href`), garde: await js(`Object.entries(localStorage).filter(([k]) => /logo|icone|home/.test(k)).map(([k, v]) => k + "=" + v).join(",")`) }));
-    check((await text()).includes("Icône dans le Dock"), "le réglage parle du Dock");
+    check(posed.ok === true && dock.icone === "noel", `un logo choisi à l'écran passe ${shelf.into}`, JSON.stringify({ posed, icone: dock.icone, journal: dock.journal.filter((x) => "icone" in x), lien: await js(`(document.querySelector('link[rel="apple-touch-icon"]') || {}).href`), garde: await js(`Object.entries(localStorage).filter(([k]) => /logo|icone|home/.test(k)).map(([k, v]) => k + "=" + v).join(",")`) }));
+    const words = await text();
+    check(words.includes(shelf.setting) && words.includes("Icône dans le Dock") === !WINDOWS, shelf.says);
     await capture("icone-dock");
-    // L'image que l'appli donne au Dock : le logo, avec la marge et l'arrondi d'une icône de Mac.
+    // L'image que l'appli donne au Dock : le logo, avec la marge et l'arrondi d'une icône de Mac (1 024 points). Sous
+    // Windows, celle que porte la fenêtre — la barre des tâches la lui prend — : le logo d'un bord à l'autre, coins
+    // arrondis, à la taille que Windows demande (32 points, davantage sur un écran dense).
     const drawn = path.join(shots ?? work, "icone-donnee-au-dock.png");
     const given = await ask({ dock: drawn });
-    check(given.ok === true && statSync(drawn).size > 20_000, "l'appli donne au Dock une image du logo choisi", JSON.stringify(given));
+    const png = given.ok === true ? readFileSync(drawn) : Buffer.alloc(0);
+    const side = png.length > 24 && png.subarray(1, 4).toString("latin1") === "PNG" ? png.readUInt32BE(16) : 0;
+    check(given.ok === true && (WINDOWS ? png.length > 800 && side >= 32 && side <= 256 : png.length > 20_000), shelf.given, JSON.stringify({ given, octets: png.length, cote: side }));
     // Une adresse qui n'est pas un logo de Pécule ne va nulle part.
     await js(`(location.assign("pecule-action://icone?id=..%2F..%2Fapi%2Fhealth"), 1)`);
     await sleep(500);
@@ -601,7 +657,7 @@ try {
     const asked = () => js(`(() => { const d = document.querySelector("[data-ask] [role=alertdialog]"); return d ? { titre: d.querySelector("h2").innerText.trim(), boutons: [...d.querySelectorAll("button")].map((b) => b.innerText.trim()) } : null; })()`);
     await press("Déconnecter mes autres appareils", async () => !!(await asked()), "la question n'est pas posée");
     const sheet = await asked();
-    check(sheet.titre === "Fermer toutes tes autres sessions ?" && sheet.boutons.join(" | ") === "Annuler | Déconnecter mes autres appareils" && (await journal("dialogue")).length === natives, "la question est posée par une feuille de Pécule, pas par une fenêtre du Mac", JSON.stringify(sheet));
+    check(sheet.titre === "Fermer toutes tes autres sessions ?" && sheet.boutons.join(" | ") === "Annuler | Déconnecter mes autres appareils" && (await journal("dialogue")).length === natives, "la question est posée par une feuille de Pécule, pas par une fenêtre du système", JSON.stringify(sheet));
     await capture("reglages-question");
     await press("Annuler", async () => !(await asked()), "la feuille ne se referme pas");
     check(true, "« Annuler » referme la feuille");
@@ -638,13 +694,14 @@ try {
     // Relevée une fois : une nouvelle relève ne la remontre pas, ni un redémarrage (le numéro est gardé).
     await ask({ relever: true });
     await sleep(1500);
-    check((await journal("notification")).length === before + 1, "une notification n'est montrée qu'une fois");
+    check((await journal("notification")).length === before + 1, "une notification n'est montrée qu'une fois", JSON.stringify((await state()).journal.filter((x) => "releve" in x || "notification" in x).slice(-8)));
     check((await held((k) => k.notifications_vues === 1)).notifications_vues === 1, "l'appli retient la dernière notification relevée");
     // Le clic sur une notification : la fenêtre revient, sur l'écran dont elle parle — et nulle part ailleurs.
-    await ask({ fermer: true });
+    // (Sous Windows, fermer la fenêtre quitte l'appli : la notification la trouve ouverte, et l'y mène.)
+    if (!WINDOWS) await ask({ fermer: true });
     await ask({ "notification-ouverte": "/echeancier" });
     await waitPath((p) => p === "/echeancier", "le clic sur une notification n'ouvre pas son écran");
-    check((await windowOf("main")).visible === true, "le clic sur une notification rouvre la fenêtre sur son écran");
+    check((await windowOf("main")).visible === true, WINDOWS ? "le clic sur une notification mène la fenêtre à son écran" : "le clic sur une notification rouvre la fenêtre sur son écran");
     await ask({ "notification-ouverte": "https://exemple.invalid/ailleurs" });
     await sleep(500);
     check((await mainPath()) === "/echeancier" && (await windowOf("main")).url.startsWith(origin), "une notification ne mène jamais hors de Pécule");
@@ -693,21 +750,30 @@ try {
 
   // ---------- 10. Fermer la fenêtre ne quitte pas ; quitter arrête tout ; la session revient ----------
   await scenario("fermeture et retour", async () => {
-    await ask({ fermer: true });
-    await sleep(600);
-    const hidden = await windowOf("main");
-    check(hidden && hidden.visible === false && alive(lockOf().mysql), "fermer la fenêtre la cache : Pécule tourne toujours");
-    const lock = lockOf();
-    const t0 = Date.now();
-    await quit();
-    check(!alive(lock.pid) && !alive(lock.mysql) && !alive(lock.server) && !existsSync(path.join(data, "bureau.json")), `quitter arrête le serveur et la base (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    if (WINDOWS) {
+      // Sous Windows, rien ne ramènerait une fenêtre cachée : la fermer quitte l'appli, qui arrête tout.
+      const lock = lockOf();
+      const t0 = Date.now();
+      await ask({ fermer: true });
+      const code = await Promise.race([shell.exited, sleep(100_000).then(() => "toujours là")]);
+      check(code === 0 && !alive(lock.pid) && !alive(lock.mysql) && !alive(lock.server) && !existsSync(path.join(data, "bureau.json")), `fermer la fenêtre quitte l'appli : le serveur et la base s'arrêtent (${((Date.now() - t0) / 1000).toFixed(1)} s)`, String(code));
+    } else {
+      await ask({ fermer: true });
+      await sleep(600);
+      const hidden = await windowOf("main");
+      check(hidden && hidden.visible === false && alive(lockOf().mysql), "fermer la fenêtre la cache : Pécule tourne toujours");
+      const lock = lockOf();
+      const t0 = Date.now();
+      await quit();
+      check(!alive(lock.pid) && !alive(lock.mysql) && !alive(lock.server) && !existsSync(path.join(data, "bureau.json")), `quitter arrête le serveur et la base (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    }
     await launch();
     await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
     await waitApp();
     const me = await until(() => jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 60_000, "la page ne répond pas");
     check(me.user?.name === "Alex", "à la réouverture, la session est toujours là : Pécule s'ouvre sans rien demander", JSON.stringify(me).slice(0, 120));
     const back = await state();
-    check(back.zoom === 0.75 && (await until(async () => (await journal("icone")).at(-1), 15_000, "le logo ne revient pas")).icone === "noel", "à la réouverture, la taille de l'affichage et le logo du Dock sont ceux qu'on avait choisis", JSON.stringify({ zoom: back.zoom, icone: back.icone }));
+    check(back.zoom === 0.75 && (await until(async () => (await journal("icone")).at(-1), 15_000, "le logo ne revient pas")).icone === "noel", `à la réouverture, la taille de l'affichage et le logo ${WINDOWS ? "de la barre des tâches" : "du Dock"} sont ceux qu'on avait choisis`, JSON.stringify({ zoom: back.zoom, icone: back.icone }));
     await quit();
   });
 
@@ -764,14 +830,16 @@ try {
     await ask({ dialogues: false });
     await press("Effacer ce Pécule…", async () => (await journal("dialogue")).some((x) => x.titre === "Effacer le Pécule de cet ordinateur"), "l'effacement ne pose pas sa question");
     const said = (await journal("dialogue")).find((x) => x.titre === "Effacer le Pécule de cet ordinateur");
-    check(said.dialogue.includes("part à la corbeille du Mac") && said.dialogue.includes("sauvegardes") && said.dialogue.includes("tu peux encore le reprendre") && existsSync(path.join(data, "reglages", "pecule.env")) && alive(lockOf().mysql), "la question dit ce qui part et jusqu'à quand il peut être repris, et un refus ne touche à rien", said.dialogue.slice(0, 300));
+    check(said.dialogue.includes(WINDOWS ? "part à la corbeille de Windows" : "part à la corbeille du Mac") && said.dialogue.includes("sauvegardes") && said.dialogue.includes("tu peux encore le reprendre") && existsSync(path.join(data, "reglages", "pecule.env")) && alive(lockOf().mysql), "la question dit ce qui part et jusqu'à quand il peut être repris, et un refus ne touche à rien", said.dialogue.slice(0, 300));
     await ask({ dialogues: true });
     await press("Effacer ce Pécule…", async () => (await text()).includes("est dans la corbeille"), "le Pécule de l'ordinateur ne part pas à la corbeille");
     const left = readdirSync(data).filter((n) => n !== ".DS_Store").sort();
     const bin = path.join(work, "corbeille");
     const thrown = existsSync(bin) ? readdirSync(bin) : [];
     const erased = thrown.length === 1 ? path.join(bin, thrown[0]) : "";
-    check(JSON.stringify(left) === JSON.stringify(["fenetre.json", "journaux"]) && JSON.stringify(readdirSync(path.join(data, "journaux"))) === JSON.stringify(["coque.log"]), "le dossier des données ne garde que ce qui est à la fenêtre", JSON.stringify(left));
+    // Sous Windows, la fenêtre y tient aussi son verrou et son annonce, tant qu'elle est ouverte.
+    const hers = WINDOWS ? ["fenetre.json", "instance.json", "instance.verrou", "journaux"] : ["fenetre.json", "journaux"];
+    check(JSON.stringify(left) === JSON.stringify(hers) && JSON.stringify(readdirSync(path.join(data, "journaux"))) === JSON.stringify(["coque.log"]), "le dossier des données ne garde que ce qui est à la fenêtre", JSON.stringify(left));
     check(/^Pécule effacé le \d{4}-\d{2}-\d{2} \d{2}h\d{2}$/.test(thrown[0] ?? "") && existsSync(path.join(erased, "reglages", "pecule.env")) && existsSync(path.join(erased, "base")) && existsSync(path.join(erased, "journaux", "serveur.log")), "le Pécule de l'ordinateur part entier, dans un dossier à son nom", JSON.stringify(thrown));
     const kept = await held((k) => k.zoom === 0.75 && !("lieu" in k));
     check(kept.zoom === 0.75 && /^[0-9a-f]{32}$/.test(kept.appareil ?? "") && !("lieu" in kept), "la fenêtre garde sa taille d'affichage et son identifiant, pas le lieu", JSON.stringify(kept));
@@ -827,7 +895,7 @@ try {
   forgetApp(path.resolve(asked));
   bank.close();
   if (argv.includes("--garder")) console.log(`\nDossier gardé : ${work}`);
-  else rmSync(work, { recursive: true, force: true });
+  else rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 console.log(failures ? `\n${failures} contrôle(s) en échec` : "\nTout est bon.");
 process.exit(failures ? 1 : 0);

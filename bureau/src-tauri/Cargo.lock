@@ -2762,6 +2762,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-user-notifications",
  "objc2-web-kit",
+ "png",
  "semver",
  "serde_json",
  "sys-locale",
@@ -2769,6 +2770,8 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-opener",
  "tauri-plugin-updater",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

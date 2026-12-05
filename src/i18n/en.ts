@@ -4735,4 +4735,9 @@ export const en: Dict = {
   "Trier par": "Sort by",
   "Sans tri": "Unsorted",
   "Inverser l'ordre": "Reverse the order",
+  "Affichage##menu": "View",
+  "Le Pécule de cet ordinateur part à la corbeille de Windows, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché.": "This computer's Pécule goes to the Windows Recycle Bin, with everything it holds: accounts, transactions, documents, settings and the backups kept here. Until the Recycle Bin is emptied, you can still take it back. A Pécule online is not touched.",
+  "Icône dans la barre des tâches": "Icon in the taskbar",
+  "L'icône change dans la barre des tâches tant que Pécule est ouvert ; une fois fermé, il reprend son coffre d'origine.": "The icon changes in the taskbar while Pécule is open; once closed, it goes back to its original chest.",
+  "Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Affichage de l'appli (Ctrl + et Ctrl −).": "All of Pécule smaller or larger, on this computer. Also from the app's View menu (Ctrl + and Ctrl −).",
 };

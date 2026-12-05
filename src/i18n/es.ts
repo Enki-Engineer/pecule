@@ -4735,4 +4735,9 @@ export const es: Dict = {
   "Trier par": "Ordenar por",
   "Sans tri": "Sin ordenar",
   "Inverser l'ordre": "Invertir el orden",
+  "Affichage##menu": "Ver",
+  "Le Pécule de cet ordinateur part à la corbeille de Windows, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché.": "El Pécule de este ordenador va a la Papelera de reciclaje de Windows, con todo lo que contiene: cuentas, operaciones, documentos, ajustes y las copias de seguridad guardadas aquí. Mientras no se vacíe la Papelera, aún puedes recuperarlo. Un Pécule en línea no se toca.",
+  "Icône dans la barre des tâches": "Icono en la barra de tareas",
+  "L'icône change dans la barre des tâches tant que Pécule est ouvert ; une fois fermé, il reprend son coffre d'origine.": "El icono cambia en la barra de tareas mientras Pécule está abierto; al cerrarlo, vuelve a su cofre original.",
+  "Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Affichage de l'appli (Ctrl + et Ctrl −).": "Todo Pécule más pequeño o más grande, en este ordenador. También desde el menú Ver de la app (Ctrl + y Ctrl −).",
 };

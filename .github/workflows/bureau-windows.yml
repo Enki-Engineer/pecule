@@ -82,15 +82,37 @@ jobs:
         if: ${{ steps.coque.outcome == 'success' }}
         continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
         run: cargo test --locked --manifest-path bureau/src-tauri/Cargo.toml
-      - name: Coque — ouverte en recette, sur les pièces préparées
+      # La corbeille de Windows, pour de vrai : l'essai, mis de côté ailleurs, y laisse un petit dossier — cette machine
+      # est jetée après le flux. Puis ce que la corbeille en dit : le dossier y est, il n'a pas été détruit.
+      - name: Coque — un dossier part à la corbeille de Windows
+        id: corbeille
+        if: ${{ steps.coque.outcome == 'success' }}
+        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        run: |
+          cargo test --locked --manifest-path bureau/src-tauri/Cargo.toml -- --ignored corbeille
+          powershell -NoProfile -Command '$dedans = @((New-Object -ComObject Shell.Application).NameSpace(10).Items() | Where-Object { $_.Name -like "Essai de corbeille de P*" }); Write-Output ("dans la corbeille : " + $dedans.Count); if ($dedans.Count -lt 1) { exit 1 }'
+      - name: Coque — recette dans sa fenêtre, sur les pièces préparées
         id: fenetre
         if: ${{ steps.coque.outcome == 'success' }}
         continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
-        run: node bureau/essais/fenetre.mjs --appli bureau/src-tauri/target/debug/pecule.exe --ressources bureau/src-tauri/ressources --seulement ouverture,quitter
+        run: node bureau/essais/fenetre.mjs --appli bureau/src-tauri/target/debug/pecule.exe --ressources bureau/src-tauri/ressources --captures "$RUNNER_TEMP/captures"
+      - name: Coque — ouverte sur un Pécule en ligne
+        id: enligne
+        if: ${{ steps.coque.outcome == 'success' }}
+        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        run: node bureau/essais/enligne.mjs --appli bureau/src-tauri/target/debug/pecule.exe --mysql bureau/src-tauri/ressources/mysql --captures "$RUNNER_TEMP/captures/en-ligne"
       - name: Bilan des essais
         if: ${{ always() }}
         env:
-          BILAN: "windows — essais de Pécule : ${{ steps.essais.outcome }} · préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · coque : ${{ steps.coque.outcome }} · règles de la coque : ${{ steps.regles.outcome }} · fenêtre : ${{ steps.fenetre.outcome }}"
+          BILAN: "windows — essais de Pécule : ${{ steps.essais.outcome }} · préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · coque : ${{ steps.coque.outcome }} · règles de la coque : ${{ steps.regles.outcome }} · corbeille : ${{ steps.corbeille.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · en ligne : ${{ steps.enligne.outcome }}"
         run: |
           echo "$BILAN" | tee -a "$GITHUB_STEP_SUMMARY"
           case "$BILAN" in *failure*|*cancelled*|*skipped*) echo "::warning::Une étape n'est pas passée sous Windows — $BILAN" ;; esac
+      - name: Captures de la recette
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recette-bureau-windows
+          path: ${{ runner.temp }}/captures
+          if-no-files-found: ignore
+          retention-days: 7

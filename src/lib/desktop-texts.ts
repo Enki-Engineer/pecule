@@ -14,6 +14,9 @@ export const SHELL_TEXTS = {
   hideOthers: tk("Masquer les autres"),
   showAll: tk("Tout afficher"),
   quit: tk("Quitter Pécule"),
+  // Sous Windows, la barre de menus de la fenêtre : « Fichier » à la place du menu « Pécule », « Affichage » à celle de « Présentation »
+  file: tk("Fichier"),
+  viewPc: tk("Affichage##menu"),
   // Menu « Édition »
   edit: tk("Édition"),
   undo: tk("Annuler##défaire"),
@@ -104,6 +107,7 @@ export const SHELL_TEXTS = {
   hereErase: tk("Effacer ce Pécule…"),
   eraseTitle: tk("Effacer le Pécule de cet ordinateur"),
   eraseAsk: tk("Le Pécule de cet ordinateur part à la corbeille du Mac, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché."),
+  eraseAskPc: tk("Le Pécule de cet ordinateur part à la corbeille de Windows, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché."),
   eraseConfirm: tk("Mettre à la corbeille"),
   erased: tk("Le Pécule de cet ordinateur est dans la corbeille."),
   erasedFolder: tk("Pécule effacé le {date}"),

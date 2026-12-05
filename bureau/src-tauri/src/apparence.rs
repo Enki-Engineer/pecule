@@ -1,5 +1,6 @@
 // Ce que la fenêtre retient et montre d'elle-même : la taille de l'affichage, gardée d'une ouverture à l'autre dans
-// le dossier des données, et l'icône du Dock, que l'écran de Pécule laisse choisir. L'écran n'a aucune API de la
+// le dossier des données, et l'icône du Dock — sous Windows, celle de la barre des tâches —, que l'écran de Pécule
+// laisse choisir. L'écran n'a aucune API de la
 // coque : il demande par une adresse à elle (« pecule-action://zoom », « pecule-action://icone »), depuis une page
 // de Pécule seulement.
 use std::path::Path;
@@ -147,8 +148,8 @@ fn lire_logo(pecule: &Path, logo: &str) -> Option<Vec<u8>> {
     (taille > 0 && taille < LOGO_MAX).then(|| std::fs::read(&fichier).ok()).flatten()
 }
 
-/// Pose dans le Dock le logo choisi à l'écran. Il y reste tant que l'appli est ouverte : quittée, le Dock montre
-/// l'icône de l'appli elle-même — celle du logo d'origine.
+/// Pose dans le Dock (sous Windows : dans la barre des tâches) le logo choisi à l'écran. Il y reste tant que l'appli
+/// est ouverte : quittée, l'ordinateur montre l'icône de l'appli elle-même — celle du logo d'origine.
 pub fn poser_icone(app: &AppHandle, logo: String) {
     let coque = app.state::<Coque>();
     {
@@ -161,7 +162,8 @@ pub fn poser_icone(app: &AppHandle, logo: String) {
     let app = app.clone();
     if logo == LOGO_D_ORIGINE {
         // Rien à dessiner : le Dock reprend l'icône de l'appli.
-        let rendue = app.run_on_main_thread(|| dessiner(None)).is_ok();
+        let pour_dessin = app.clone();
+        let rendue = app.run_on_main_thread(move || dessiner(&pour_dessin, None)).is_ok();
         coque.noter(json!({ "icone": logo, "ok": rendue }));
         return;
     }
@@ -170,7 +172,8 @@ pub fn poser_icone(app: &AppHandle, logo: String) {
         let image = lire_logo(&pecule, &logo);
         let trouvee = image.is_some();
         if let Some(octets) = image {
-            let _ = app.run_on_main_thread(move || dessiner(Some(&octets)));
+            let pour_dessin = app.clone();
+            let _ = app.run_on_main_thread(move || dessiner(&pour_dessin, Some(&octets)));
         }
         app.state::<Coque>().noter(json!({ "icone": logo, "ok": trouvee }));
     });
@@ -180,7 +183,7 @@ pub fn poser_icone(app: &AppHandle, logo: String) {
 /// plein, d'un bord à l'autre. Il est redessiné avec la marge et l'arrondi de l'icône de l'appli
 /// (`bureau/fabriquer.mjs`, et le « rx » de `public/icons/icon.svg`).
 #[cfg(target_os = "macos")]
-fn dessiner(octets: Option<&[u8]>) {
+fn dessiner(_: &AppHandle, octets: Option<&[u8]>) {
     use objc2::{AnyThread, MainThreadMarker};
     use objc2_app_kit::{NSApplication, NSBezierPath, NSCompositingOperation, NSImage};
     use objc2_foundation::{NSData, NSPoint, NSRect, NSSize};
@@ -205,8 +208,213 @@ fn dessiner(octets: Option<&[u8]>) {
         NSApplication::sharedApplication(fil).setApplicationIconImage(Some(&icone));
     }
 }
-#[cfg(not(target_os = "macos"))]
-fn dessiner(_: Option<&[u8]>) {}
+
+/// Les points d'un logo de Pécule — un PNG carré —, en rouge, vert, bleu et opacité, et son côté. Rien si ce n'est
+/// pas une image carrée lisible.
+#[cfg(any(windows, test))]
+fn points_du_logo(octets: &[u8]) -> Option<(Vec<u8>, usize)> {
+    let mut lecteur = png::Decoder::new(std::io::Cursor::new(octets));
+    lecteur.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut lecteur = lecteur.read_info().ok()?;
+    let mut points = vec![0u8; lecteur.output_buffer_size()?];
+    let image = lecteur.next_frame(&mut points).ok()?;
+    let (largeur, hauteur) = (image.width as usize, image.height as usize);
+    if largeur != hauteur || !(16..=2048).contains(&largeur) || image.bit_depth != png::BitDepth::Eight {
+        return None;
+    }
+    let points = match image.color_type {
+        png::ColorType::Rgba => points.get(..largeur * hauteur * 4)?.to_vec(),
+        png::ColorType::GrayscaleAlpha => points.get(..largeur * hauteur * 2)?.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
+        _ => return None,
+    };
+    Some((points, largeur))
+}
+
+/// Des points (rouge, vert, bleu, opacité) écrits en PNG.
+#[cfg(any(windows, test))]
+fn en_png(points: &[u8], cote: usize) -> Result<Vec<u8>, String> {
+    let mut fichier = Vec::new();
+    let mut ecrivain = png::Encoder::new(&mut fichier, cote as u32, cote as u32);
+    ecrivain.set_color(png::ColorType::Rgba);
+    ecrivain.set_depth(png::BitDepth::Eight);
+    let mut ecrivain = ecrivain.write_header().map_err(|e| e.to_string())?;
+    ecrivain.write_image_data(points).map_err(|e| e.to_string())?;
+    ecrivain.finish().map_err(|e| e.to_string())?;
+    Ok(fichier)
+}
+
+/// Arrondit les coins d'une image carrée comme ceux de l'icône de l'appli (le « rx » de `public/icons/icon.svg` :
+/// 114 pour 512). Hors de l'arrondi un point devient transparent ; sur son bord, il l'est pour la part qui dépasse.
+#[cfg(any(windows, test))]
+fn arrondir(points: &mut [u8], cote: usize) {
+    if cote < 8 || points.len() != cote * cote * 4 {
+        return;
+    }
+    let rayon = cote as f64 * 114.0 / 512.0;
+    let coin = rayon.ceil() as usize;
+    for y in 0..cote {
+        for x in 0..cote {
+            let (a_gauche, a_droite, en_haut, en_bas) = (x < coin, x >= cote - coin, y < coin, y >= cote - coin);
+            if !((a_gauche || a_droite) && (en_haut || en_bas)) {
+                continue;
+            }
+            // Le centre de l'arrondi de ce coin ; seize sondes par point, pour un bord sans escalier.
+            let (cx, cy) = (if a_gauche { rayon } else { cote as f64 - rayon }, if en_haut { rayon } else { cote as f64 - rayon });
+            let mut dedans = 0u32;
+            for sonde in 0..16 {
+                let (px, py) = (x as f64 + ((sonde % 4) as f64 + 0.5) / 4.0, y as f64 + ((sonde / 4) as f64 + 0.5) / 4.0);
+                let (dx, dy) = (px - cx, py - cy);
+                let vers_le_coin = (if a_gauche { dx < 0.0 } else { dx > 0.0 }) && (if en_haut { dy < 0.0 } else { dy > 0.0 });
+                if !vers_le_coin || dx * dx + dy * dy <= rayon * rayon {
+                    dedans += 1;
+                }
+            }
+            let opacite = (y * cote + x) * 4 + 3;
+            points[opacite] = ((points[opacite] as u32 * dedans + 8) / 16) as u8;
+        }
+    }
+}
+
+/// Réduit une image carrée à un côté plus petit : chaque point est la moyenne de ceux qu'il recouvre, les couleurs
+/// pesées par leur opacité — un bord transparent ne les ternit pas.
+#[cfg(any(windows, test))]
+fn reduire(points: &[u8], cote: usize, vers: usize) -> Vec<u8> {
+    if vers == 0 || vers >= cote || points.len() != cote * cote * 4 {
+        return points.to_vec();
+    }
+    let mut rendu = Vec::with_capacity(vers * vers * 4);
+    for y in 0..vers {
+        let (y0, y1) = (y * cote / vers, ((y + 1) * cote).div_ceil(vers).min(cote));
+        for x in 0..vers {
+            let (x0, x1) = (x * cote / vers, ((x + 1) * cote).div_ceil(vers).min(cote));
+            let (mut rouge, mut vert, mut bleu, mut opacite, mut nombre) = (0u64, 0u64, 0u64, 0u64, 0u64);
+            for sy in y0..y1 {
+                for sx in x0..x1 {
+                    let p = &points[(sy * cote + sx) * 4..][..4];
+                    let poids = p[3] as u64;
+                    rouge += p[0] as u64 * poids;
+                    vert += p[1] as u64 * poids;
+                    bleu += p[2] as u64 * poids;
+                    opacite += poids;
+                    nombre += 1;
+                }
+            }
+            if opacite == 0 {
+                rendu.extend_from_slice(&[0, 0, 0, 0]);
+            } else {
+                let moyenne = |somme: u64| ((somme + opacite / 2) / opacite) as u8;
+                rendu.extend_from_slice(&[moyenne(rouge), moyenne(vert), moyenne(bleu), ((opacite + nombre / 2) / nombre) as u8]);
+            }
+        }
+    }
+    rendu
+}
+
+/// Les icônes que la coque a données à sa fenêtre sous Windows, qui ne les copie pas : elles vivent tant qu'elles
+/// servent. `origine` : celles que la fenêtre portait avant le premier choix (l'icône de l'appli) ; `posees` : les
+/// nôtres, la petite et la grande ; `image` : les points de la grande et son côté, que la recette relit.
+#[cfg(windows)]
+struct Icones {
+    origine: Option<(isize, isize)>,
+    posees: Option<(isize, isize)>,
+    image: Option<(Vec<u8>, usize)>,
+}
+#[cfg(windows)]
+static ICONES: std::sync::Mutex<Icones> = std::sync::Mutex::new(Icones { origine: None, posees: None, image: None });
+
+/// Une icône de Windows faite de ces points : bleu, vert, rouge et opacité, de haut en bas, et le masque d'un bit
+/// par point (1 : transparent), aux rangées alignées sur seize bits.
+#[cfg(windows)]
+fn icone_de(points: &[u8], cote: usize) -> Option<isize> {
+    use windows::Win32::UI::WindowsAndMessaging::CreateIcon;
+    let couleurs: Vec<u8> = points.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
+    let rangee = cote.div_ceil(16) * 2;
+    let mut masque = vec![0u8; rangee * cote];
+    for (i, p) in points.chunks_exact(4).enumerate() {
+        if p[3] == 0 {
+            masque[(i / cote) * rangee + (i % cote) / 8] |= 0x80 >> ((i % cote) % 8);
+        }
+    }
+    unsafe { CreateIcon(None, cote as i32, cote as i32, 1, 32, masque.as_ptr(), couleurs.as_ptr()) }.ok().map(|icone| icone.0 as isize)
+}
+
+#[cfg(windows)]
+fn detruire(icones: (isize, isize)) {
+    use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
+    for icone in [icones.0, icones.1] {
+        unsafe {
+            let _ = DestroyIcon(HICON(icone as *mut core::ffi::c_void));
+        }
+    }
+}
+
+/// Sous Windows, l'icône de la barre des tâches est celle de la fenêtre : la petite (sa barre de titre) et la grande
+/// (la barre des tâches, le passage d'une fenêtre à l'autre). Le logo y va d'un bord à l'autre, les coins arrondis
+/// comme l'icône de l'appli, réduit aux tailles que Windows demande. Sans image, la fenêtre reprend les icônes
+/// qu'elle portait : celles de l'appli.
+#[cfg(windows)]
+fn dessiner(app: &AppHandle, octets: Option<&[u8]>) {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SendMessageW, ICON_BIG, ICON_SMALL, SM_CXICON, SM_CXSMICON, WM_SETICON};
+
+    let Some(fenetre) = app.get_webview_window(crate::PRINCIPALE).and_then(|f| f.hwnd().ok()) else { return };
+    // Rend l'icône que la fenêtre portait jusque-là.
+    let poser = |genre: u32, icone: isize| unsafe { SendMessageW(fenetre, WM_SETICON, Some(WPARAM(genre as usize)), Some(LPARAM(icone))).0 };
+    let nouvelles = octets.and_then(points_du_logo).and_then(|(mut points, cote)| {
+        arrondir(&mut points, cote);
+        let taille = |mesure| (unsafe { GetSystemMetrics(mesure) }.max(16) as usize).min(cote);
+        let (petit, grand) = (taille(SM_CXSMICON), taille(SM_CXICON));
+        let image = reduire(&points, cote, grand);
+        let petite = icone_de(&reduire(&points, cote, petit), petit)?;
+        let Some(grande) = icone_de(&image, grand) else {
+            detruire((petite, 0));
+            return None;
+        };
+        Some((petite, grande, image, grand))
+    });
+    let mut icones = ICONES.lock().unwrap();
+    match nouvelles {
+        Some((petite, grande, image, cote)) => {
+            let avant = (poser(ICON_SMALL, petite), poser(ICON_BIG, grande));
+            if icones.origine.is_none() {
+                icones.origine = Some(avant);
+            }
+            if let Some(anciennes) = icones.posees.replace((petite, grande)) {
+                detruire(anciennes);
+            }
+            icones.image = Some((image, cote));
+        }
+        None => {
+            if let Some((petite, grande)) = icones.origine {
+                poser(ICON_SMALL, petite);
+                poser(ICON_BIG, grande);
+            }
+            if let Some(anciennes) = icones.posees.take() {
+                detruire(anciennes);
+            }
+            icones.image = None;
+        }
+    }
+}
+
+/// Pour la recette : l'image de la grande icône donnée à la fenêtre, en PNG — si c'est bien elle que la fenêtre porte.
+#[cfg(windows)]
+pub fn icone_posee(app: &AppHandle) -> Result<Vec<u8>, String> {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, ICON_BIG, WM_GETICON};
+
+    let fenetre = app.get_webview_window(crate::PRINCIPALE).and_then(|f| f.hwnd().ok()).ok_or("pas de fenêtre")?;
+    let icones = ICONES.lock().unwrap();
+    let (Some((_, grande)), Some((points, cote))) = (icones.posees, icones.image.as_ref()) else { return Err("la fenêtre porte l'icône de l'appli".into()) };
+    let portee = unsafe { SendMessageW(fenetre, WM_GETICON, Some(WPARAM(ICON_BIG as usize)), Some(LPARAM(0))) }.0;
+    if portee != grande {
+        return Err("la fenêtre ne porte pas l'icône que l'appli lui a donnée".into());
+    }
+    en_png(points, *cote)
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn dessiner(_: &AppHandle, _: Option<&[u8]>) {}
 
 #[cfg(test)]
 mod tests {
@@ -243,6 +451,45 @@ mod tests {
         assert_eq!(logo_de_la_page("http://127.0.0.1:47800/icons/coffre/sable-180.png").as_deref(), Some("sable"));
         assert_eq!(logo_de_la_page("/apple-touch-icon.png"), None);
         assert_eq!(logo_de_la_page("/ailleurs/sable-180.png"), None);
+    }
+
+    #[test]
+    fn fait_d_un_logo_une_icone_de_fenetre() {
+        // Un vrai logo de Pécule : un carré plein de 512 points, sans transparence.
+        let logo = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/icons/coffre/noel-512.png")).unwrap();
+        let (mut points, cote) = points_du_logo(&logo).unwrap();
+        assert_eq!((cote, points.len()), (512, 512 * 512 * 4));
+        assert!(points.chunks_exact(4).all(|p| p[3] == 255));
+        // Les coins s'arrondissent : le coin lui-même devient transparent, le centre et le milieu des bords restent pleins.
+        arrondir(&mut points, cote);
+        let opacite = |points: &[u8], cote: usize, x: usize, y: usize| points[(y * cote + x) * 4 + 3];
+        for (x, y) in [(0, 0), (511, 0), (0, 511), (511, 511), (20, 20), (491, 491)] {
+            assert_eq!(opacite(&points, cote, x, y), 0, "{x},{y}");
+        }
+        for (x, y) in [(256, 256), (256, 0), (0, 256), (511, 256), (256, 511), (114, 114), (40, 40)] {
+            assert_eq!(opacite(&points, cote, x, y), 255, "{x},{y}");
+        }
+        // Le bord de l'arrondi est adouci : des points ni pleins ni vides.
+        assert!(points.chunks_exact(4).any(|p| p[3] > 0 && p[3] < 255));
+        // Réduite aux tailles de Windows, l'image garde ses coins.
+        for vers in [16, 20, 24, 32, 40, 48, 64] {
+            let petite = reduire(&points, cote, vers);
+            assert_eq!(petite.len(), vers * vers * 4);
+            assert_eq!(opacite(&petite, vers, 0, 0), 0, "{vers}");
+            assert_eq!(opacite(&petite, vers, vers / 2, vers / 2), 255, "{vers}");
+        }
+        // Une couleur unie reste la même, et un bord transparent ne la ternit pas.
+        let mut uni = [200u8, 100, 50, 255].repeat(64 * 64);
+        arrondir(&mut uni, 64);
+        assert!(reduire(&uni, 64, 16).chunks_exact(4).filter(|p| p[3] > 0).all(|p| p[..3] == [200, 100, 50]));
+        // Écrite en PNG, elle se relit telle quelle.
+        let grande = reduire(&points, cote, 32);
+        assert_eq!(points_du_logo(&en_png(&grande, 32).unwrap()), Some((grande, 32)));
+        // Ce qui n'est pas un logo n'est pas lu.
+        assert_eq!(points_du_logo(b"pas une image"), None);
+        assert_eq!(points_du_logo(&en_png(&[0u8; 8 * 8 * 4], 8).unwrap()), None);
+        // Rien à réduire : l'image est rendue telle quelle.
+        assert_eq!(reduire(&uni, 64, 64), uni);
     }
 
     #[test]

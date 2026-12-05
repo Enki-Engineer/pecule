@@ -4735,4 +4735,9 @@ export const de: Dict = {
   "Trier par": "Sortieren nach",
   "Sans tri": "Unsortiert",
   "Inverser l'ordre": "Reihenfolge umkehren",
+  "Affichage##menu": "Ansicht",
+  "Le Pécule de cet ordinateur part à la corbeille de Windows, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché.": "Das Pécule dieses Computers wandert in den Papierkorb von Windows, mit allem, was es enthält: Konten, Buchungen, Dokumente, Einstellungen und die hier aufbewahrten Sicherungen. Solange der Papierkorb nicht geleert ist, kannst du es noch zurückholen. Ein Pécule online bleibt unberührt.",
+  "Icône dans la barre des tâches": "Symbol in der Taskleiste",
+  "L'icône change dans la barre des tâches tant que Pécule est ouvert ; une fois fermé, il reprend son coffre d'origine.": "Das Symbol ändert sich in der Taskleiste, solange Pécule geöffnet ist; nach dem Schließen zeigt es wieder seine ursprüngliche Truhe.",
+  "Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Affichage de l'appli (Ctrl + et Ctrl −).": "Ganz Pécule kleiner oder größer, auf diesem Computer. Auch über das Menü „Ansicht“ der App (Strg + und Strg −).",
 };

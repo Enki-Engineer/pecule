@@ -187,14 +187,18 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   une lecture faite une fois aussitôt le geste. Ce qu'elle retient de plus est une clé de `fenetre.json`, jamais un
   fichier de plus dans le dossier des données, et qui complète ce fichier le relit sous `lieu::ECRITURE` : deux fils
   s'y feraient perdre leur réglage. La fenêtre garde ainsi la taille qu'on lui donne (`taille`, en points, pas en
-  pixels : la même d'un écran à l'autre) : écrite une fois le geste fini (`taille_changee`, `main.rs` — jamais à
+  pixels : la même d'un écran à l'autre) : écrite une fois le geste fini (`fenetre_changee`, `main.rs` — jamais à
   chaque évènement de taille, il en vient des dizaines par seconde, ni seulement à la sortie, qu'une mise à jour ou
   un installateur ne laissent pas passer), jamais celle d'un plein écran, d'une fenêtre réduite ni, sous Windows,
   agrandie ; elle s'y rouvre (`apparence::ouverture`), ramenée à l'écran principal sous Windows, où elle s'ouvre —
   sur Mac, c'est macOS qui la ramène à l'écran où l'on travaille, qui n'est pas toujours le principal : l'y borner
   rétrécissait la fenêtre agrandie sur un grand écran. Sous Windows, la barre de menus se pose après la création de
   la fenêtre et prend sa hauteur : la taille gardée lui est redonnée ensuite. Tant qu'on ne l'a pas retaillée, rien
-  n'est retenu. La même appli s'ouvre aussi sur un Pécule en ligne (`bureau/src-tauri/src/lieu.rs`) :
+  n'est retenu. Sa place suit le même chemin (`place` : son coin haut gauche, `coin_de`, dans les unités du bureau
+  du système — des points sur Mac, des pixels sous Windows, où deux écrans n'ont pas toujours la même échelle :
+  jamais comparée à une taille) : gardée une fois la fenêtre posée, et rendue seulement si un écran branché montre
+  encore sa barre de titre (`apparence::en_vue`) — une fenêtre rouverte hors de vue ne se rattrape pas ; sans écran
+  à lire, ou l'écran parti, le système la pose et la place gardée n'est pas récrite. La même appli s'ouvre aussi sur un Pécule en ligne (`bureau/src-tauri/src/lieu.rs`) :
   elle n'en est alors que la fenêtre — ni base ni serveur lancés, ni copie ni synchronisation, et le titre de la
   fenêtre dit toujours où sont les données. Un serveur ne sait qu'il est dans cette fenêtre que parce qu'elle
   s'annonce (`isShellAgent`) : cela ne donne aucun droit. On y entre par sa clé d'accès en passant par le

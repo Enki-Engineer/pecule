@@ -15,7 +15,7 @@
 // Options : --captures <dossier> (une image de la fenêtre à chaque étape), --garder (laisse le dossier de données),
 // --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »).
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -787,6 +787,14 @@ try {
     const opened = await sizeNow();
     const untouched = await held();
     check(Array.isArray(opened) && !("taille" in untouched), "tant qu'on ne touche pas à la fenêtre, sa taille n'est pas retenue", JSON.stringify({ opened, taille: untouched.taille }));
+    // Elle garde aussi sa place : le coin où on la pose en la tirant par sa barre de titre. Il se lit, comme les
+    // écrans, dans les unités du bureau du système — des points sur Mac, des pixels sous Windows — : jamais comparé
+    // à une taille, qui est toujours en points.
+    const samePlace = (a, b) => Array.isArray(a) && Array.isArray(b) && Math.abs(a[0] - b[0]) <= 1 && Math.abs(a[1] - b[1]) <= 1;
+    const cornerNow = async () => (await windowOf("main"))?.coin;
+    const onScreen = (coin, screens) => Array.isArray(coin) && (screens ?? []).some(([x, y, w, h]) => coin[0] >= x - 16 && coin[0] < x + w && coin[1] >= y - 16 && coin[1] < y + h);
+    const cornerOpened = await cornerNow();
+    check(Array.isArray(cornerOpened) && !("place" in untouched), "… ni sa place", JSON.stringify({ cornerOpened, place: untouched.place }));
     // Une taille qui tient sur le plus petit écran des machines d'essai (1 024 × 768 points).
     const chosen = [900, 620];
     // Tirer sur le bord d'une fenêtre, c'est une rafale de tailles : seule la dernière est gardée, le geste fini.
@@ -806,6 +814,24 @@ try {
     // Sur une machine qui a traîné entre deux tailles, la rafale n'en était plus une : le compte ne dit rien.
     if (slowest < 300) check(writes.length === 1 && sameSize(writes[0].taille, chosen), "… en une écriture, pas une par changement", JSON.stringify(writes));
     else console.log(`  (rafale trop lente pour compter les écritures : ${slowest} ms entre deux tailles, ${writes.length} écriture(s))`);
+    // Une place bien à l'intérieur de l'écran où la fenêtre s'est ouverte : avec la taille choisie, elle y tient sur
+    // le plus petit écran des machines d'essai comme sur un grand.
+    const screens = (await state()).ecrans ?? [];
+    const screen = screens.find((one) => onScreen(cornerOpened, [one])) ?? screens[0];
+    const spot = screen ? [screen[0] + Math.round(screen[2] * 0.04), screen[1] + Math.round(screen[3] * 0.04)] : null;
+    let corner = null;
+    if (!spot) check(false, "la coque ne dit aucun écran : la place de la fenêtre ne peut pas être essayée", JSON.stringify({ screens, cornerOpened }));
+    else {
+      // La tirer par sa barre de titre, c'est une rafale de places : seule la dernière est gardée, le geste fini.
+      for (const step of [4, 3, 2, 1, 0]) {
+        await ask({ place: [spot[0] + step * 10, spot[1] + step * 6] });
+        await sleep(30);
+      }
+      corner = await until(async () => (samePlace(await cornerNow(), spot) ? cornerNow() : null), 10_000, "la fenêtre ne va pas où on la pose").catch(() => cornerNow());
+      const placed = await held((k) => samePlace(k.place, corner));
+      check(samePlace(corner, spot) && samePlace(placed.place, corner), "une place donnée à la fenêtre est gardée dans le dossier des données", JSON.stringify({ spot, corner, placed }));
+      check(sameSize(placed.taille, chosen) && placed.zoom === untouched.zoom && placed.appareil === untouched.appareil && placed.lieu === untouched.lieu, "… à côté de sa taille et du reste, sans rien en effacer", JSON.stringify(placed));
+    }
     if (WINDOWS) {
       // Sous Windows, rien ne ramènerait une fenêtre cachée : la fermer quitte l'appli, qui arrête tout.
       const lock = lockOf();
@@ -831,6 +857,7 @@ try {
     const back = await state();
     check(back.zoom === 0.75 && (await until(async () => (await journal("icone")).at(-1), 15_000, "le logo ne revient pas")).icone === "noel", `à la réouverture, la taille de l'affichage et le logo ${WINDOWS ? "de la barre des tâches" : "du Dock"} sont ceux qu'on avait choisis`, JSON.stringify({ zoom: back.zoom, icone: back.icone }));
     check(sameSize(await sizeNow(), chosen), "à la réouverture, la fenêtre a la taille qu'on lui avait donnée", JSON.stringify(await sizeNow()));
+    if (corner) check(samePlace(await cornerNow(), corner), "… et elle est à la place où on l'avait posée", JSON.stringify({ corner, fenetre: await cornerNow(), gardee: (await held()).place }));
     // Réduite, en plein écran ou — sous Windows — agrandie, la fenêtre a la taille de l'écran, ou aucune : ce n'est
     // pas un choix, et la taille gardée reste celle d'avant. Chaque état est joué à part : un échec dit ce qu'il voit
     // et n'empêche pas d'essayer les suivants.
@@ -851,6 +878,10 @@ try {
     await aside("en plein écran", { menu: "plein-ecran" }, { menu: "plein-ecran" }, larger);
     if (WINDOWS) await aside("agrandie", { agrandir: true }, { agrandir: false }, larger);
     check((await stillChosen()) && sameSize(await sizeNow(), chosen), "revenue à elle, la fenêtre a toujours la taille choisie, et rien d'autre n'a été gardé", JSON.stringify({ gardee: (await held()).taille, fenetre: await sizeNow() }));
+    if (corner) {
+      const back = await until(async () => samePlace(await cornerNow(), corner), 10_000, "la fenêtre ne revient pas à sa place").catch(() => false);
+      check(back === true && samePlace((await held()).place, corner), "… ni d'autre place : elle est revenue où on l'avait posée", JSON.stringify({ corner, fenetre: await cornerNow(), gardee: (await held()).place }));
+    }
     // La suite se joue dans la fenêtre du départ.
     await ask({ taille: opened });
     const restored = await until(async () => {
@@ -858,6 +889,10 @@ try {
       return !sameSize(now, chosen) && sameSize((await held()).taille, now) ? now : null;
     }, 20_000, "la fenêtre ne reprend pas la taille de son ouverture").catch(() => null);
     check(sameSize(restored, opened), "la fenêtre reprend la taille de son ouverture, pour la suite", JSON.stringify({ opened, restored, fenetre: await sizeNow(), gardee: (await held()).taille }));
+    if (corner) {
+      await ask({ place: cornerOpened });
+      await held((k) => samePlace(k.place, cornerOpened));
+    }
     if (!WINDOWS) return void (await quit());
     // Ce que l'installateur demande avant de toucher aux fichiers de l'appli (« --quitter », src-tauri/windows/accroches.nsh) :
     // qu'elle se ferme d'elle-même, son serveur et sa base arrêtés, et qu'on ne lui rende la main qu'après.
@@ -880,9 +915,22 @@ try {
 
   // ---------- 11. « Changer de Pécule… » depuis les réglages, puis effacer le Pécule de cet ordinateur ----------
   await scenario("changer et effacer", async () => {
+    // Une place gardée que plus aucun écran ne montre — celui où vivait la fenêtre a été débranché — n'est pas
+    // rendue : la fenêtre s'ouvre où le système la pose, et la place gardée attend que son écran revienne. L'appli
+    // est arrêtée : le fichier se complète ici comme elle le ferait.
+    const gone = [50_000, 50_000];
+    writeFileSync(path.join(data, "fenetre.json"), `${JSON.stringify({ ...(await held()), place: gone })}\n`);
     await launch();
     await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
     await waitApp();
+    {
+      const now = await state();
+      const coin = now.fenetres.find((f) => f.label === "main")?.coin;
+      const shown = Array.isArray(coin) && (now.ecrans ?? []).some(([x, y, w, h]) => coin[0] >= x - 16 && coin[0] < x + w && coin[1] >= y - 16 && coin[1] < y + h);
+      await sleep(1_200);
+      const kept = (await held()).place;
+      check(shown && Array.isArray(kept) && kept[0] === gone[0] && kept[1] === gone[1], "une place gardée que plus aucun écran ne montre n'est pas rendue : la fenêtre s'ouvre à l'écran, et la place gardée n'est pas récrite", JSON.stringify({ coin, ecrans: now.ecrans, kept }));
+    }
     // Sur une machine lente, l'appli qui finit de s'ouvrir sur l'accueil reprend la main sur un écran demandé trop
     // tôt : on le redemande, jamais tant que la demande d'avant peut encore aboutir.
     for (let attempt = 1; ; attempt++) {

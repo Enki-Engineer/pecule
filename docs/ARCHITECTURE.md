@@ -517,11 +517,14 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   `ecrire_prive`, `lieu.rs` : qui le relit n'y voit jamais un fichier vidé), reposée à chaque ouverture, et écrite sur la page (`data-pecule-zoom`) pour
   que les réglages la montrent ; la taille de la fenêtre l'est aussi (`taille`, en points : la même d'un écran à
   l'autre) — non pas à chaque évènement de taille, il en vient des dizaines par seconde quand on tire sur son bord,
-  mais une fois le geste fini (`taille_changee`, `garder_la_taille`, `main.rs` : un seul fil attend que la taille
+  mais une fois le geste fini (`fenetre_changee`, `garder_la_fenetre`, `main.rs` : un seul fil attend que la fenêtre
   ne bouge plus), et encore au moment de quitter ; jamais celle d'un plein écran, d'une fenêtre réduite ou, sous
   Windows, agrandie. La fenêtre s'ouvre à cette taille (`apparence::ouverture`), ramenée à l'écran principal sous
   Windows, par macOS à l'écran où l'on travaille sur Mac (`ecran_d_ouverture`), et tant qu'on ne l'a pas retaillée,
-  rien n'est retenu : elle prend la largeur que l'écran permet. Qui complète `fenetre.json` le relit d'abord : une
+  rien n'est retenu : elle prend la largeur que l'écran permet. Sa place est gardée par le même chemin (`place` : le
+  coin haut gauche, dans les unités du bureau du système — des points sur Mac, des pixels sous Windows, `coin_de`) et
+  ne lui est rendue que si un écran branché montre encore sa barre de titre (`apparence::en_vue`) : sinon le système
+  la pose, et la place gardée attend son écran. Qui complète `fenetre.json` le relit d'abord : une
   écriture à la fois (`lieu::ECRITURE`) ; le logo choisi est lu sur le serveur local et posé dans le Dock, avec la marge et
   l'arrondi d'une icône de Mac, le temps que l'appli est ouverte (`bureau/src-tauri/src/apparence.rs`). Le serveur
   dit à l'écran que la fenêtre est là (`shell`, dans `/auth/me`).

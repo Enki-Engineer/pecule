@@ -3,6 +3,40 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.104.0
+
+L'appli pour Mac garde aussi la place de sa fenêtre : elle se rouvre là où tu l'as laissée. Dans un navigateur et
+sur un téléphone, rien ne change. Aucune migration, aucun réglage nouveau.
+
+- **La fenêtre se rouvre là où tu l'as posée**, à la taille que tu lui as donnée (gardée depuis la 1.103.0) — sur le
+  même écran, si tu en as plusieurs. Tant que tu ne l'as pas déplacée, rien ne change : c'est le Mac qui la pose,
+  comme avant.
+- **Si l'écran où elle était n'est plus branché**, elle s'ouvre sur celui que tu as, au lieu de rester hors de vue,
+  et retrouve sa place quand l'écran revient — tant que tu ne l'as pas déplacée entre-temps.
+- **Le plein écran n'est toujours pas retenu** : l'appli se rouvre en fenêtre, à la taille et à la place d'avant.
+
+Pour qui modifie le code :
+
+- **Une clé de plus dans `fenetre.json`** : `place`, le coin haut gauche de la fenêtre dans les unités du bureau du
+  système — des points sur Mac, où tous les écrans partagent un même plan ; des pixels sous Windows, où chaque
+  écran a son échelle (`coin_de`, `main.rs`). C'est ce que le système dit de la fenêtre et ce qu'on lui redonne tel
+  quel (`poser_a`) ; une place ne se compare jamais à une taille, qui reste en points. Règles pures et leurs essais
+  dans `bureau/src-tauri/src/apparence.rs` : `place_valable`, `place_gardee`, `garder_place`, `en_vue`.
+- **Gardée par le chemin de la taille** : `WindowEvent::Moved` rejoint `Resized` dans le même fil d'attente
+  (`fenetre_changee`, qui remplace `taille_changee`), et `garder_la_fenetre` écrit ce qui a changé, taille ou
+  place, une fois la fenêtre immobile depuis 0,4 s — et au moment de quitter. Rien en plein écran, fenêtre réduite
+  ou, sous Windows, agrandie.
+- **Rendue seulement si elle se laisse reprendre** (`en_vue`) : un écran branché doit montrer la barre de titre de
+  la fenêtre — sa hauteur, et 120 unités de sa largeur. Sinon — l'écran débranché, une place presque sortie de
+  l'écran, des écrans qui dorment et que le système ne dit plus — la fenêtre s'ouvre où le système la pose, et la
+  place gardée n'est pas récrite : elle attend son écran.
+- **Sur Mac, la fenêtre naît à sa place** (`position` de son constructeur : sur le bon écran d'emblée, sans saut).
+  Sous Windows, elle y est posée une fois créée, quand sa largeur se lit en pixels (`poser_a`).
+- **Les essais** : le scénario « fermeture et retour » de `bureau/essais/fenetre.mjs` pose la fenêtre à une place,
+  la retrouve à la réouverture et après un passage dans le Dock, en plein écran ou agrandie ; « changer et
+  effacer » s'ouvre sur une place qu'aucun écran ne montre. La recette de la coque dit le coin de chaque fenêtre
+  (`coin`) et les écrans branchés (`ecrans`), et reçoit la demande `place`.
+
 ## 1.103.0
 
 L'appli pour Mac garde la taille de sa fenêtre : elle se rouvre comme tu l'as laissée. Dans un navigateur et sur un

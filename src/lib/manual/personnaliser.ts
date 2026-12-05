@@ -262,7 +262,7 @@ export const personnaliser: ManualTheme = {
             tk("Quand une version plus récente est publiée, l'accueil l'annonce : [[Mettre à jour]] l'installe — l'appli la télécharge, vérifie sa signature et se rouvre. Le même bouton est dans [[Réglages]] → [[Mises à jour]], et le menu Pécule, « [[Rechercher une mise à jour…]] », pose la question à tout moment."),
             tk("Quand tu relies ta banque, l'accord se donne dans une fenêtre à part, qui se referme d'elle-même."),
             tk("Pour voir tout Pécule en plus petit ou en plus grand : [[Réglages]] → [[Langue et apparence]], [[Taille de l'affichage]], ou le menu Présentation de l'appli (⌘+ et ⌘−). L'appli retient ton choix d'une ouverture à l'autre."),
-            tk("La fenêtre garde la taille que tu lui donnes : à la prochaine ouverture, elle est comme tu l'as laissée. Sur un écran plus petit, elle prend la place qu'il a."),
+            tk("La fenêtre garde sa taille et l'endroit où tu la poses : à la prochaine ouverture, elle est là où tu l'as laissée, comme tu l'as laissée. Sur un écran plus petit, elle se fait à sa mesure ; si l'écran où elle était n'est plus branché, elle s'ouvre sur celui que tu as."),
           ],
         },
         { warning: tk("Tes données ne sont que sur ce Mac : active les sauvegardes dans [[Réglages]] → [[Sauvegardes]], et la copie hors de l'ordinateur si tu le peux — c'est la seule qui protège de la perte du Mac.") },

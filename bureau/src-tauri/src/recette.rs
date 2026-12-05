@@ -1,7 +1,7 @@
 // La recette de l'appli de bureau, rejouable sans personne devant l'écran. Lancée avec « --recette <socket> », la
 // coque écoute sur ce socket (un fichier que seul le compte peut ouvrir) et fait ce qu'on lui demande, une ligne JSON
 // par demande : exécuter du JavaScript dans une fenêtre et rendre sa valeur, dire où en sont ses fenêtres, jouer un
-// élément de menu, naviguer, retailler une fenêtre, quitter. Dans ce mode, rien ne sort de l'appli : un lien extérieur ou un dossier à
+// élément de menu, naviguer, retailler ou déplacer une fenêtre, quitter. Dans ce mode, rien ne sort de l'appli : un lien extérieur ou un dossier à
 // ouvrir sont notés (`journal`), pas ouverts.
 //
 // Sans cette option, rien de tout cela n'existe : la coque n'écoute nulle part.
@@ -114,10 +114,15 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
             .into_iter()
             .map(|(label, f)| {
                 let taille = crate::taille_de(&f).map(|(largeur, hauteur)| json!([largeur, hauteur]));
-                json!({ "label": label, "url": f.url().map(|u| u.to_string()).unwrap_or_default(), "titre": f.title().unwrap_or_default(), "visible": f.is_visible().unwrap_or(false), "taille": taille })
+                // Son coin haut gauche, dans les unités du bureau du système (`coin_de`) : des points sur Mac, des
+                // pixels sous Windows — pas celles de `taille`, qui est toujours en points.
+                let coin = crate::coin_de(&f).map(|(x, y)| json!([x, y]));
+                json!({ "label": label, "url": f.url().map(|u| u.to_string()).unwrap_or_default(), "titre": f.title().unwrap_or_default(), "visible": f.is_visible().unwrap_or(false), "taille": taille, "coin": coin })
             })
             .collect();
-        return json!({ "version": app.package_info().version.to_string(), "origine": coque.origine().map(|o| o.to_string()), "statut": coque.statut(), "zoom": *coque.zoom.lock().unwrap(), "icone": coque.icone.lock().unwrap().clone(), "fenetres": fenetres, "journal": coque.journal.lock().unwrap().clone() });
+        // Les écrans branchés, coin et taille de chacun, dans les unités de `coin`.
+        let ecrans: Vec<Value> = crate::ecrans(app).into_iter().map(|(x, y, largeur, hauteur)| json!([x, y, largeur, hauteur])).collect();
+        return json!({ "version": app.package_info().version.to_string(), "origine": coque.origine().map(|o| o.to_string()), "statut": coque.statut(), "zoom": *coque.zoom.lock().unwrap(), "icone": coque.icone.lock().unwrap().clone(), "fenetres": fenetres, "ecrans": ecrans, "journal": coque.journal.lock().unwrap().clone() });
     }
 
     // { "menu": "oubli" } : l'élément de menu, comme si on l'avait choisi.
@@ -145,6 +150,16 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
             return json!({ "erreur": "fenêtre ou taille illisible" });
         };
         return json!({ "ok": fenetre.set_size(tauri::LogicalSize::new(largeur, hauteur)).is_ok() });
+    }
+
+    // { "place": [60, 80] } : la fenêtre va à cette place, dans les unités de `coin`, comme si on l'avait tirée par
+    // sa barre de titre.
+    if let Some(place) = demande["place"].as_array() {
+        let (Some(fenetre), Some(x), Some(y)) = (app.get_webview_window(label), place.first().and_then(Value::as_f64), place.get(1).and_then(Value::as_f64)) else {
+            return json!({ "erreur": "fenêtre ou place illisible" });
+        };
+        crate::poser_a(&fenetre, (x, y));
+        return json!({ "ok": true });
     }
 
     // { "agrandir": true } : la fenêtre prend tout l'écran, comme par son bouton ; false : elle reprend sa taille.

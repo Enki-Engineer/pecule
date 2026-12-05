@@ -83,6 +83,43 @@ pub fn ouverture(ecran: Option<(f64, f64)>, gardee: Option<(f64, f64)>) -> (f64,
     }
 }
 
+/// Au-delà, ce n'est pas le coin d'une fenêtre : un fichier abîmé, pas une place.
+const PLACE_MAX: f64 = 100_000.0;
+
+/// Ce qu'un écran doit montrer de la barre de titre d'une fenêtre pour qu'on puisse la reprendre : sa hauteur, et
+/// de quoi la saisir en largeur. `BORD` : ce dont le haut d'une fenêtre de Windows dépasse de son écran quand elle
+/// le touche (ses bords invisibles).
+const BARRE: f64 = 28.0;
+const PRISE: f64 = 120.0;
+const BORD: f64 = 8.0;
+
+/// La place d'une fenêtre qui vaut d'être gardée : son coin haut gauche, en unités entières du bureau du système —
+/// des points sur Mac, des pixels sous Windows, où deux écrans n'ont pas toujours la même échelle : c'est ce que le
+/// système dit de la fenêtre, et ce qu'on lui redonne tel quel. Un écran à gauche du principal, ou au-dessus, a des
+/// coordonnées négatives.
+pub fn place_valable((x, y): (f64, f64)) -> Option<(f64, f64)> {
+    let (x, y) = (x.round(), y.round());
+    (x.is_finite() && y.is_finite() && x.abs() <= PLACE_MAX && y.abs() <= PLACE_MAX).then_some((x, y))
+}
+
+/// Une fenêtre large de `largeur`, posée à cette place, se laisse-t-elle reprendre ? Il faut qu'un des écrans
+/// branchés (`ecrans` : coin et taille de chacun, mêmes unités) montre sa barre de titre : toute sa hauteur, et de
+/// quoi la saisir. Sinon la place n'est pas rendue — l'écran où la fenêtre vivait n'est plus là, ou a changé de
+/// côté —, et le système la pose où il veut. Sans écran à lire, rien n'est rendu non plus : une fenêtre posée hors
+/// de vue ne se rattrape pas.
+pub fn en_vue(place: (f64, f64), largeur: f64, ecrans: &[(f64, f64, f64, f64)]) -> bool {
+    let Some((x, y)) = place_valable(place) else { return false };
+    if !(largeur.is_finite() && largeur > 0.0) {
+        return false;
+    }
+    ecrans.iter().any(|&(ecran_x, ecran_y, ecran_l, ecran_h)| {
+        let lisible = [ecran_x, ecran_y, ecran_l, ecran_h].iter().all(|mesure| mesure.is_finite()) && ecran_l > 0.0 && ecran_h > 0.0;
+        // Ce que cet écran montre de la barre de titre, en largeur.
+        let montre = (x + largeur).min(ecran_x + ecran_l) - x.max(ecran_x);
+        lisible && montre >= PRISE.min(largeur) && y >= ecran_y - BORD && y + BARRE <= ecran_y + ecran_h
+    })
+}
+
 const FICHIER: &str = "fenetre.json";
 
 /// Taille au-delà de laquelle une réponse du serveur n'est pas lue comme un logo.
@@ -130,6 +167,24 @@ pub fn garder_taille(dossier: &Path, taille: (f64, f64)) -> Option<(f64, f64)> {
         retenir(dossier, "taille", json!([largeur as u32, hauteur as u32]));
     }
     Some((largeur, hauteur))
+}
+
+/// La place que la personne a donnée à la fenêtre (`place_valable`) ; rien tant qu'elle ne l'a pas déplacée, ou si
+/// ce qui est écrit n'est pas une place.
+pub fn place_gardee(dossier: &Path) -> Option<(f64, f64)> {
+    let tout = retenu(dossier);
+    let place = tout.get("place").and_then(Value::as_array).filter(|p| p.len() == 2)?;
+    place_valable((place[0].as_f64()?, place[1].as_f64()?))
+}
+
+/// Garde la place de la fenêtre pour la prochaine ouverture. Rend ce qui est gardé ; rien si ce n'est pas une
+/// place, et le fichier n'est pas récrit pour celle qu'il porte déjà.
+pub fn garder_place(dossier: &Path, place: (f64, f64)) -> Option<(f64, f64)> {
+    let (x, y) = place_valable(place)?;
+    if place_gardee(dossier) != Some((x, y)) {
+        retenir(dossier, "place", json!([x as i64, y as i64]));
+    }
+    Some((x, y))
 }
 
 /// Des octets tirés au sort, sans paquet de plus : ceux du système sur Mac et Linux ; ailleurs (Windows), ce que la
@@ -632,6 +687,75 @@ mod tests {
         assert_eq!(palier_voisin(2.0, true), 2.0);
         assert_eq!(palier_voisin(0.5, false), 0.5);
         assert_eq!(dire_zoom(0.75), "document.documentElement.dataset.peculeZoom = '75'; window.dispatchEvent(new Event('pecule-zoom'));");
+    }
+
+    #[test]
+    fn ne_rend_sa_place_qu_a_une_fenetre_en_vue() {
+        // Un portable (1 512 × 982) et, à sa droite, un écran de bureau (2 880 × 1 620).
+        let portable = (0.0, 0.0, 1512.0, 982.0);
+        let bureau = (1512.0, -300.0, 2880.0, 1620.0);
+        let deux = [portable, bureau];
+        // Sur l'un ou sur l'autre, la fenêtre retrouve sa place.
+        assert!(en_vue((200.0, 120.0), 1100.0, &deux));
+        assert!(en_vue((2400.0, 40.0), 1440.0, &deux));
+        // … sur un écran à gauche du principal aussi, dont les coordonnées sont négatives.
+        assert!(en_vue((-1500.0, 200.0), 1100.0, &[portable, (-1920.0, 0.0, 1920.0, 1080.0)]));
+        // À cheval sur deux écrans : l'un des deux montre de quoi la saisir.
+        assert!(en_vue((1000.0, 100.0), 1100.0, &deux));
+        // L'écran de bureau débranché : la place qu'elle y avait n'est plus à l'écran, elle n'est pas rendue.
+        assert!(!en_vue((2400.0, 40.0), 1440.0, &[portable]));
+        // Presque sortie par la droite : il reste 100 points de sa barre de titre, pas de quoi la saisir ; 120 suffisent.
+        assert!(!en_vue((1412.0, 100.0), 1100.0, &[portable]));
+        assert!(en_vue((1392.0, 100.0), 1100.0, &[portable]));
+        // Sortie par la gauche : c'est la fin de sa barre de titre qui compte.
+        assert!(en_vue((-980.0, 100.0), 1100.0, &[portable]));
+        assert!(!en_vue((-1000.0, 100.0), 1100.0, &[portable]));
+        // Trop bas : sa barre de titre ne tient plus dans l'écran ; juste au-dessus du bas, elle y est.
+        assert!(!en_vue((200.0, 960.0), 1100.0, &[portable]));
+        assert!(en_vue((200.0, 954.0), 1100.0, &[portable]));
+        // Au-dessus de l'écran : pas rendue — sauf des bords invisibles d'une fenêtre de Windows collée en haut.
+        assert!(!en_vue((200.0, -40.0), 1100.0, &[portable]));
+        assert!(en_vue((-7.0, -7.0), 1100.0, &[portable]));
+        // Aucun écran à lire (ils dorment), un écran illisible, une largeur ou une place qui n'en sont pas : rien.
+        assert!(!en_vue((200.0, 120.0), 1100.0, &[]));
+        assert!(!en_vue((200.0, 120.0), 1100.0, &[(0.0, 0.0, f64::NAN, 982.0), (0.0, 0.0, 0.0, 0.0)]));
+        assert!(!en_vue((200.0, 120.0), 0.0, &[portable]));
+        assert!(!en_vue((f64::NAN, 120.0), 1100.0, &[portable]));
+        assert!(!en_vue((200.0, 1e9), 1100.0, &[portable]));
+    }
+
+    #[test]
+    fn garde_la_place_de_la_fenetre() {
+        let dossier = std::env::temp_dir().join(format!("pecule-essai-place-{}", std::process::id()));
+        std::fs::create_dir_all(&dossier).unwrap();
+        // Rien n'est gardé tant que la fenêtre n'a pas été déplacée.
+        assert_eq!(place_gardee(&dossier), None);
+        // Des unités entières, négatives à gauche ou au-dessus de l'écran principal.
+        assert_eq!(garder_place(&dossier, (-1499.6, 200.4)), Some((-1500.0, 200.0)));
+        assert_eq!(place_gardee(&dossier), Some((-1500.0, 200.0)));
+        assert_eq!(std::fs::read_to_string(dossier.join(FICHIER)).unwrap(), "{\"place\":[-1500,200]}\n");
+        // Ce qui n'est pas une place n'est pas écrit : celle d'avant reste.
+        assert_eq!(garder_place(&dossier, (f64::NAN, 200.0)), None);
+        assert_eq!(garder_place(&dossier, (200.0, f64::INFINITY)), None);
+        assert_eq!(garder_place(&dossier, (1e9, 0.0)), None);
+        assert_eq!(place_gardee(&dossier), Some((-1500.0, 200.0)));
+        // La même place ne récrit pas le fichier.
+        let avant = std::fs::metadata(dossier.join(FICHIER)).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert_eq!(garder_place(&dossier, (-1500.0, 200.0)), Some((-1500.0, 200.0)));
+        assert_eq!(std::fs::metadata(dossier.join(FICHIER)).unwrap().modified().unwrap(), avant);
+        // Elle vit à côté de la taille et du reste, sans rien en effacer — et le reste ne l'efface pas.
+        garder_zoom(&dossier, 0.75);
+        assert_eq!(garder_taille(&dossier, (1100.0, 720.0)), Some((1100.0, 720.0)));
+        assert_eq!(garder_place(&dossier, (60.0, 80.0)), Some((60.0, 80.0)));
+        garder_vues(&dossier, 12);
+        assert_eq!((zoom_garde(&dossier), vues(&dossier), taille_gardee(&dossier), place_gardee(&dossier)), (0.75, Some(12), Some((1100.0, 720.0)), Some((60.0, 80.0))));
+        // Un fichier qui dit autre chose qu'une place : rien, et la fenêtre s'ouvre où le système la pose.
+        for abime in ["{\"place\": 60}", "{\"place\": [60]}", "{\"place\": [60, 80, 3]}", "{\"place\": [\"60\", \"80\"]}", "{\"place\": [1e9, 80]}", "{\"place\": null}", "pas du JSON"] {
+            std::fs::write(dossier.join(FICHIER), abime).unwrap();
+            assert_eq!(place_gardee(&dossier), None, "{abime}");
+        }
+        std::fs::remove_dir_all(&dossier).unwrap();
     }
 
     #[test]

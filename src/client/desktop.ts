@@ -21,11 +21,11 @@ export const shellOnWindows = (): boolean => shellSystem(navigator.userAgent) ==
  * Demande quelque chose à la fenêtre de l'appli de bureau : la taille de l'affichage, l'icône du Dock, sa mise à jour,
  * les notifications de cet ordinateur (la question du système, une relève, ses réglages), « Changer de Pécule… »
  * (la fenêtre pose alors sa propre question avant de quitter ce Pécule), l'ouverture du navigateur pour s'y connecter
- * (`src/client/window-login.ts`). La page n'a
+ * (`src/client/window-login.ts`), les écrans que le foyer a retirés, pour son menu (`src/client/shellMenu.ts`). La page n'a
  * aucune API de la fenêtre ; elle part vers une adresse à elle (« pecule-action://… »), que la fenêtre reconnaît et
  * n'ouvre pas — rien ne bouge à l'écran. À n'appeler que si `useShell()` : un navigateur n'en ferait rien.
  */
-export function shellAction(action: "zoom" | "icone" | "maj" | "notifications" | "changer" | "connexion", params: Record<string, string | number> = {}): void {
+export function shellAction(action: "zoom" | "icone" | "maj" | "notifications" | "changer" | "connexion" | "menu", params: Record<string, string | number> = {}): void {
   const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
   window.location.assign(`pecule-action://${action}?${query}`);
 }

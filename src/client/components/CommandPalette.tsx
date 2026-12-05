@@ -9,6 +9,7 @@ import { txTitle } from "../../lib/labels.ts";
 import { askAssistant } from "../assistantBus.ts";
 import { t } from "../../lib/i18n.ts";
 import { useEnabled } from "../modules.ts";
+import { useShellMenu } from "../shellMenu.ts";
 import { loadManualDict } from "../i18n.ts";
 import { startTour, TOUR_LINK } from "../tour.ts";
 
@@ -147,6 +148,8 @@ export function CommandPalette() {
       window.removeEventListener("keydown", onKey);
     };
   }, []);
+  // « Rechercher… », dans le menu de l'appli de bureau.
+  useShellMenu({ recherche: () => setOpen(true) });
   useEffect(() => {
     if (open) {
       setText("");

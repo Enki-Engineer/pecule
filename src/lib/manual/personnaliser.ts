@@ -262,6 +262,7 @@ export const personnaliser: ManualTheme = {
             tk("Quand une version plus récente est publiée, l'accueil l'annonce : [[Mettre à jour]] l'installe — l'appli la télécharge, vérifie sa signature et se rouvre. Le même bouton est dans [[Réglages]] → [[Mises à jour]], et le menu Pécule, « [[Rechercher une mise à jour…]] », pose la question à tout moment."),
             tk("Quand tu relies ta banque, l'accord se donne dans une fenêtre à part, qui se referme d'elle-même."),
             tk("Pour voir tout Pécule en plus petit ou en plus grand : [[Réglages]] → [[Langue et apparence]], [[Taille de l'affichage]], ou le menu Présentation de l'appli (⌘+ et ⌘−). L'appli retient ton choix d'une ouverture à l'autre."),
+            tk("La barre des menus du Mac, en haut de l'écran, mène partout. [[Aller##menu]] ouvre chaque écran de Pécule, les plus courants par un raccourci, de ⌘1 à ⌘9 — le menu les écrit pour ton clavier : sur un clavier français, ce sont les touches des chiffres, sans Maj. « [[Réglages…]] » (⌘,) est dans le menu Pécule, « [[Rechercher…]] » dans [[Édition]] ; l'assistant, le menu replié et les montants masqués dans [[Présentation##menu]] ; le manuel et les [[Raccourcis clavier]] dans [[Aide]]. Un écran que ton foyer a retiré y est grisé."),
             tk("La fenêtre garde sa taille et l'endroit où tu la poses : à la prochaine ouverture, elle est là où tu l'as laissée, comme tu l'as laissée. Sur un écran plus petit, elle se fait à sa mesure ; si l'écran où elle était n'est plus branché, elle s'ouvre sur celui que tu as."),
           ],
         },
@@ -276,7 +277,7 @@ export const personnaliser: ManualTheme = {
         { to: "/reglages/sauvegardes", label: ["Réglages", "Sauvegardes"] },
         { to: "/reglages/appareil#lieu", label: ["Réglages", "Cet appareil"] },
       ],
-      words: tk("mac macos bureau desktop ordinateur appli de bureau application dock quitter fenêtre mise à jour de l'appli zoom zoomer dézoomer taille de l'affichage plus petit plus grand notifications alertes centre de notifications changer de pécule réinitialiser remise à zéro effacer supprimer corbeille passer en ligne clé d'accès passkey se connecter avec le navigateur"),
+      words: tk("mac macos bureau desktop ordinateur appli de bureau application dock quitter fenêtre mise à jour de l'appli barre des menus menu aller zoom zoomer dézoomer taille de l'affichage plus petit plus grand notifications alertes centre de notifications changer de pécule réinitialiser remise à zéro effacer supprimer corbeille passer en ligne clé d'accès passkey se connecter avec le navigateur"),
     },
   ],
 };

@@ -1,4 +1,5 @@
 import { DEFAULT_LANG, LANG_IDS, translate, tk, type Lang } from "./i18n.ts";
+import { moduleOfPath } from "./modules.ts";
 
 /*
  * Les mots de la coque de l'appli de bureau (`bureau/src-tauri`) : son menu, son écran de démarrage, ses fenêtres.
@@ -10,6 +11,8 @@ export const SHELL_TEXTS = {
   // Menu « Pécule »
   about: tk("À propos de Pécule"),
   update: tk("Rechercher une mise à jour…"),
+  settings: tk("Réglages…"),
+  services: tk("Services"),
   hide: tk("Masquer Pécule"),
   hideOthers: tk("Masquer les autres"),
   showAll: tk("Tout afficher"),
@@ -25,6 +28,7 @@ export const SHELL_TEXTS = {
   copy: tk("Copier"),
   paste: tk("Coller"),
   selectAll: tk("Tout sélectionner"),
+  find: tk("Rechercher…"),
   // Menu « Présentation »
   view: tk("Présentation##menu"),
   reload: tk("Recharger"),
@@ -34,13 +38,38 @@ export const SHELL_TEXTS = {
   zoomOut: tk("Rétrécir"),
   zoomReset: tk("Taille réelle"),
   fullscreen: tk("Plein écran"),
+  assistant: tk("Assistant"),
+  assistantFull: tk("Assistant en plein écran"),
+  rail: tk("Replier le menu"),
+  discreet: tk("Masquer ou afficher les montants"),
+  // Menu « Aller » : les écrans de Pécule (`SHELL_SCREENS`)
+  go: tk("Aller##menu"),
+  goDashboard: tk("Tableau de bord"),
+  goOperations: tk("Opérations"),
+  goAnalysis: tk("Analyse"),
+  goBudget: tk("Budget"),
+  goBalances: tk("Soldes à venir"),
+  goInvoices: tk("Factures"),
+  goWealth: tk("Patrimoine"),
+  goProperty: tk("Immobilier"),
+  goCrypto: tk("Crypto"),
+  goGoals: tk("Objectifs"),
+  goProjections: tk("Projections"),
+  goIncome: tk("Revenus"),
+  goTaxes: tk("Impôts"),
+  goRetirement: tk("Retraite"),
+  goVault: tk("Coffre"),
+  goSchedule: tk("Échéancier"),
   // Menu « Fenêtre »
   window: tk("Fenêtre"),
   minimize: tk("Placer dans le Dock"),
+  zoomWindow: tk("Réduire/agrandir"),
   close: tk("Fermer la fenêtre"),
+  front: tk("Tout ramener au premier plan"),
   // Menu « Aide »
   help: tk("Aide"),
   manual: tk("Manuel de Pécule"),
+  shortcuts: tk("Raccourcis clavier"),
   forgot: tk("Mot de passe oublié…"),
   dataFolder: tk("Ouvrir le dossier des données"),
   logs: tk("Ouvrir les journaux"),
@@ -118,6 +147,40 @@ export const SHELL_TEXTS = {
 } as const;
 
 export type ShellTextId = keyof typeof SHELL_TEXTS;
+
+/**
+ * Les écrans du menu « Aller » de l'appli de bureau, dans l'ordre du menu de l'appli (`NAV`, src/client/nav.ts : un
+ * test compare) : le texte de la coque qui nomme l'écran, son adresse, sa famille — un filet sépare deux familles —
+ * et, pour les écrans de tous les jours, le chiffre de son raccourci (« ⌘1 »). La coque les lit dans un fichier,
+ * `bureau/src-tauri/ecrans.json`, fabriqué d'ici avec ses textes : un écran ajouté au menu de l'appli s'ajoute ici.
+ */
+export const SHELL_SCREENS: readonly { text: ShellTextId; to: string; group: string; key?: string }[] = [
+  { text: "goDashboard", to: "/", group: "accueil", key: "1" },
+  { text: "goOperations", to: "/operations", group: "quotidien", key: "2" },
+  { text: "goAnalysis", to: "/mois", group: "quotidien", key: "3" },
+  { text: "goBudget", to: "/budget", group: "quotidien", key: "4" },
+  { text: "goBalances", to: "/soldes", group: "quotidien", key: "5" },
+  { text: "goInvoices", to: "/factures", group: "quotidien", key: "6" },
+  { text: "goWealth", to: "/patrimoine", group: "patrimoine", key: "7" },
+  { text: "goProperty", to: "/immobilier", group: "patrimoine" },
+  { text: "goCrypto", to: "/patrimoine/crypto", group: "patrimoine" },
+  { text: "goGoals", to: "/objectifs", group: "patrimoine" },
+  { text: "goProjections", to: "/projections", group: "patrimoine" },
+  { text: "goIncome", to: "/revenus", group: "situation" },
+  { text: "goTaxes", to: "/impots", group: "situation" },
+  { text: "goRetirement", to: "/retraite", group: "situation" },
+  { text: "goVault", to: "/documents", group: "documents", key: "8" },
+  { text: "goSchedule", to: "/echeancier", group: "documents", key: "9" },
+];
+
+/**
+ * Le fichier des écrans que la coque embarque. `module` : l'écran facultatif dont l'adresse dépend — le menu grise
+ * celui que le foyer a retiré, que l'écran lui nomme (`shellAction("menu")`).
+ */
+export function shellScreensFile(): string {
+  const screens = SHELL_SCREENS.map((s) => ({ texte: s.text, vers: s.to, famille: s.group, touche: s.key ?? null, module: moduleOfPath(s.to) }));
+  return `${JSON.stringify(screens, null, 2)}\n`;
+}
 
 /** Les mots de la coque dans une langue. */
 export function shellTexts(lang: Lang): Record<ShellTextId, string> {

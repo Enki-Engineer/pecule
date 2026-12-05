@@ -509,9 +509,10 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   (`bankReturnOrigin`), que personne ne sert —, qu'elle rend au serveur local en http. Ses mots viennent des
   dictionnaires de l'appli (`src/lib/desktop-texts.ts` → `textes.json`, un test compare). Fermer la fenêtre la
   cache ; quitter arrête le superviseur, qui s'arrêterait de toute façon en voyant son entrée se fermer.
-  Quatre choses sont à elle seule, que l'écran lui demande sans API : la page part vers une adresse de la coque
+  Cinq choses sont à elle seule, que l'écran lui demande sans API : la page part vers une adresse de la coque
   (`shellAction`, `src/client/desktop.ts` : `pecule-action://zoom?niveau=75`, `pecule-action://icone?id=noel`,
-  `pecule-action://maj` pour le bouton « Mettre à jour » des réglages, `pecule-action://notifications?geste=…`),
+  `pecule-action://maj` pour le bouton « Mettre à jour » des réglages, `pecule-action://notifications?geste=…`,
+  `pecule-action://menu?sans=crypto,impots` pour les écrans que le foyer a retirés),
   que la coque n'ouvre pas et n'écoute que venue d'une page de Pécule. La taille de l'affichage est gardée dans le
   dossier des données (`fenetre.json`, écrit d'une pièce — dans un fichier voisin, puis mis à sa place — par
   `ecrire_prive`, `lieu.rs` : qui le relit n'y voit jamais un fichier vidé), reposée à chaque ouverture, et écrite sur la page (`data-pecule-zoom`) pour
@@ -528,6 +529,22 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   écriture à la fois (`lieu::ECRITURE`) ; le logo choisi est lu sur le serveur local et posé dans le Dock, avec la marge et
   l'arrondi d'une icône de Mac, le temps que l'appli est ouverte (`bureau/src-tauri/src/apparence.rs`). Le serveur
   dit à l'écran que la fenêtre est là (`shell`, dans `/auth/me`).
+  La barre des menus : sur Mac, l'appli porte les menus qu'une appli y a — Pécule, Édition, Présentation, Aller,
+  Fenêtre, Aide (`menu`, `main.rs`) —, et macOS reconnaît les deux derniers à leur identifiant : il y pose la liste
+  des fenêtres et la recherche du menu Aide. Un élément qui parle à l'écran — un écran du menu « Aller », la
+  recherche, l'assistant — ne donne aucune API à la page : la coque lui fait jouer un évènement (`pecule-menu`,
+  annulable, qui ne porte qu'un nom de geste ou un chemin de Pécule ; règles pures dans
+  `bureau/src-tauri/src/menus.rs` et `shellMenuCommand`, `src/lib/desktop.ts`), que retient le composant qui sait
+  faire le geste (`useShellMenu`, `src/client/shellMenu.ts`) : l'écran s'ouvre sans recharger la page. Personne ne
+  l'a retenu — la page d'un Pécule en ligne d'avant ces menus, un écran sans coquille — : la fenêtre va à l'écran
+  par son adresse, et un geste reste sans effet. Les écrans du menu « Aller » sont ceux du menu de l'appli, dans
+  son ordre (`SHELL_SCREENS`, `src/lib/desktop-texts.ts` → `ecrans.json` ; un test compare à `NAV`). Hors d'une page
+  de Pécule — l'écran de démarrage, celui du lieu —, ce qui parle à l'écran est grisé (`regler_le_menu`) ; devant
+  un Pécule, seuls le sont les écrans facultatifs que son foyer a retirés : la page les dit à la coque
+  (`useShellScreens`), qui ne retient que ceux qu'elle connaît, pour ce Pécule seulement. Un raccourci que la page
+  écoute déjà (⌘K, ⌘J) n'est qu'annoncé par le menu : la page reçoit la touche d'abord. L'appli déclare ses langues
+  à macOS (`CFBundleLocalizations`, `Info.plist`) : sans elles, ce qu'il ajoute de lui-même aux menus reste en
+  anglais. Sous Windows, la barre de menus de la fenêtre garde ses trois menus.
   Les notifications : la fenêtre embarquée ne reçoit pas les notifications web. L'appli s'inscrit comme un appareil
   du membre, sous une adresse à elle (`pecule-bureau://<identifiant>`, `src/lib/desktop-push.ts`) ; le serveur ne lui
   envoie rien et garde pour elle une courte file (`notify`, `pendingDesktop`, `src/server/notify.ts`). Toutes les

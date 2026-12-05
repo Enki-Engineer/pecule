@@ -24,6 +24,7 @@ import { setPageWidth, useCurrentCrumb, useRail, useScope } from "../shell.ts";
 import { pageSteps } from "../../lib/page-room.ts";
 import { COUNT_LINKS, menuSignals, type Counts, type NavCounts } from "../nav.ts";
 import { useModulesOff, useNav } from "../modules.ts";
+import { useShellMenu, useShellScreens } from "../shellMenu.ts";
 import { pathEnabled } from "../../lib/modules.ts";
 import { scopeKind } from "../../lib/scope.ts";
 import { BAR_SHEDS, barShed } from "../../lib/top-bar.ts";
@@ -219,14 +220,26 @@ export function Layout() {
     navigate("/assistant");
   };
 
+  /** ⌘⇧J : plein écran ; ⌘J : panneau (ou plein écran quand la fenêtre est trop étroite pour le panneau). */
+  const toggleAssistant = (wide: boolean) => {
+    if (full) leaveFull(true);
+    else if (wide || !xl) enterFull();
+    else togglePanel();
+  };
+  // Le menu de l'appli de bureau : ses écrans, l'assistant, le menu replié — les gestes des touches, par le même chemin.
+  useShellMenu({
+    aller: (to) => navigate(to, { viewTransition: true }),
+    assistant: () => toggleAssistant(false),
+    "assistant-plein": () => toggleAssistant(true),
+    replier: () => column && setRail(!rail),
+  });
+  useShellScreens();
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
         e.preventDefault();
-        // ⌘⇧J : plein écran ; ⌘J : panneau (ou plein écran quand la fenêtre est trop étroite pour le panneau).
-        if (full) leaveFull(true);
-        else if (e.shiftKey || !xl) enterFull();
-        else togglePanel();
+        toggleAssistant(e.shiftKey);
       }
       // Replier le menu n'a de sens que pour un menu en colonne.
       if ((e.metaKey || e.ctrlKey) && e.key === "\\" && column) {

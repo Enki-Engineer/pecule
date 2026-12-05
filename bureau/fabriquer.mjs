@@ -311,6 +311,12 @@ const UPDATES = [
 ];
 
 async function publish(app) {
+  // L'appli fabriquée déclare à macOS les langues de Pécule (src-tauri/Info.plist) : sans elles, il la tient pour
+  // anglaise et écrit en anglais ce qu'il ajoute lui-même à ses menus et à ses fenêtres.
+  const plist = path.join(app, "Contents", "Info.plist");
+  const declared = JSON.parse(run("plutil", ["-extract", "CFBundleLocalizations", "json", "-o", "-", plist]));
+  const region = run("plutil", ["-extract", "CFBundleDevelopmentRegion", "raw", plist]).trim();
+  if (!Array.isArray(declared) || declared[0] !== "fr" || declared.length < 5 || region !== "fr") fail(`L'appli fabriquée ne déclare pas ses langues à macOS (langues : ${JSON.stringify(declared)}, langue d'origine : ${region}).`);
   mkdirSync(out, { recursive: true });
   for (const f of [ZIP, UPDATE, `${UPDATE}.sig`, "pecule-mac.json", "SHA256SUMS-mac"]) rmSync(path.join(out, f), { force: true });
   // « ditto » garde les signatures et les droits des fichiers, qu'un zip ordinaire abîmerait.

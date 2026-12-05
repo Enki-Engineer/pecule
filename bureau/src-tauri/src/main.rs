@@ -14,6 +14,7 @@ mod dialogues;
 #[cfg(any(windows, test))]
 mod instance;
 mod lieu;
+mod menus;
 mod notifications;
 mod recette;
 
@@ -27,7 +28,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use tauri::menu::{AboutMetadata, Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::menu::{AboutMetadata, Menu, MenuBuilder, MenuItemBuilder, MenuItemKind, SubmenuBuilder, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID};
 #[cfg(not(windows))]
 use tauri::webview::NewWindowResponse;
 use tauri::webview::{DownloadEvent, PageLoadEvent, PermissionKind, PermissionResponse};
@@ -121,6 +122,9 @@ pub struct Coque {
     tentative: AtomicU64,
     /// Le logo posé dans le Dock (identifiant de Pécule), pour ne le redessiner que s'il change.
     icone: Mutex<String>,
+    /// Les écrans facultatifs que le foyer a retirés, tels que sa page les a nommés, et le Pécule où elle l'a dit :
+    /// ils ne valent que pour lui (`ecrans_retires`). Le menu « Aller » les grise.
+    sans: Mutex<(Option<Url>, Vec<String>)>,
     quitte: AtomicBool,
     /// Un Pécule tournait déjà sur ce dossier de données (lancé à la main) : la fenêtre s'y est branchée, il n'est pas à elle.
     adopte: AtomicBool,
@@ -439,6 +443,7 @@ fn serveur_reconnu(app: &AppHandle, sante: &str) {
         lieu::garder_lieu(&d, Some(&ici));
     }
     coque.noter(json!({ "reconnu": adresse.as_str() }));
+    regler_le_menu(app);
     if let Some(principale) = fenetre(app, PRINCIPALE) {
         let _ = principale.set_title(&format!("Pécule — {}", lieu::nom_du_serveur(&adresse)));
         let _ = principale.set_zoom(*coque.zoom.lock().unwrap());
@@ -947,6 +952,7 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                 let geste = demande("geste").unwrap_or_default();
                 let donnees = demande("d").unwrap_or_default();
                 let (defi, etat) = (demande("defi").unwrap_or_default(), demande("etat").unwrap_or_default());
+                let sans = demande("sans").unwrap_or_default();
                 plus_tard(move || match (quoi.as_str(), niveau, logo) {
                     // « Activer sur cet ordinateur » : la question du système, puis la page apprend la réponse.
                     ("notifications", _, _) if geste == "demander" => {
@@ -977,6 +983,8 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                     }
                     // « Changer de Pécule… », dans les réglages : le même geste que dans le menu, avec sa question.
                     ("changer", _, _) => changer_de_pecule(&app),
+                    // Les écrans que le foyer a retirés : le menu « Aller » les grise.
+                    ("menu", _, _) => ecrans_retires(&app, &sans),
                     // « Se connecter avec le navigateur », sur l'écran de connexion d'un Pécule en ligne.
                     ("connexion", _, _) => entrer_par_le_navigateur(&app, &defi, &etat),
                     ("zoom", Some(n), _) => regler_zoom(&app, n / 100.0),
@@ -1261,6 +1269,8 @@ fn telechargement(app: &AppHandle, evenement: DownloadEvent<'_>) -> bool {
 
 fn page_chargee(app: &AppHandle, window: &WebviewWindow, url: &Url) {
     let coque = app.state::<Coque>();
+    // Le menu suit ce que la fenêtre montre : un Pécule, ou l'écran de démarrage.
+    regler_le_menu(app);
     // Ni l'écran de démarrage, ni Pécule : la fenêtre principale n'a rien à faire là (une adresse que la coque n'a
     // pas su lire, par exemple). Elle revient.
     // En ligne, avant d'être reconnu : un serveur peut renvoyer vers son nom définitif (« www. », le https). C'est là
@@ -1523,11 +1533,19 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             .build()?;
         return MenuBuilder::new(app).items(&[&fichier, &edition, &affichage, &aide]).build();
     }
+    // Sur Mac, la barre des menus du système, rangée comme macOS range les siennes : le menu de l'appli (ses
+    // réglages, « ⌘, »), « Édition », « Présentation » (ce qui change l'allure de l'écran), « Aller » (les écrans de
+    // Pécule, dans l'ordre et par familles de son menu — `ecrans.json`), « Fenêtre » et « Aide », que macOS
+    // complète de lui-même : la liste des fenêtres, la recherche dans les menus. Un raccourci écrit ici est celui de
+    // l'écran (src/client/components/Shortcuts.tsx) : la page le reçoit d'abord, le menu n'en fait que l'annonce.
     let appli = SubmenuBuilder::new(app, "Pécule")
         .about_with_text(t("about"), Some(a_propos))
-        .separator()
         .item(&element("maj", t("update"), None)?)
+        .separator()
+        .item(&element("reglages", t("settings"), Some("CmdOrCtrl+,"))?)
         .item(&element("changer", t("switch"), None)?)
+        .separator()
+        .services_with_text(t("services"))
         .separator()
         .hide_with_text(t("hide"))
         .hide_others_with_text(t("hideOthers"))
@@ -1544,21 +1562,50 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .copy_with_text(t("copy"))
         .paste_with_text(t("paste"))
         .select_all_with_text(t("selectAll"))
+        .separator()
+        .item(&element("recherche", t("find"), Some("CmdOrCtrl+K"))?)
         .build()?;
     let presentation = SubmenuBuilder::new(app, t("view"))
         .item(&element("recharger", t("reload"), Some("CmdOrCtrl+R"))?)
-        .item(&element("precedente", t("back"), Some("CmdOrCtrl+["))?)
-        .item(&element("suivante", t("forward"), Some("CmdOrCtrl+]"))?)
         .separator()
         .item(&element("zoom-reel", t("zoomReset"), Some("CmdOrCtrl+0"))?)
         .item(&element("zoom-plus", t("zoomIn"), Some("CmdOrCtrl+="))?)
         .item(&element("zoom-moins", t("zoomOut"), Some("CmdOrCtrl+-"))?)
         .separator()
+        .item(&element("assistant", t("assistant"), Some("CmdOrCtrl+J"))?)
+        .item(&element("assistant-plein", t("assistantFull"), Some("CmdOrCtrl+Shift+J"))?)
+        // Sans raccourci annoncé : la page écoute « ⌘\ », que macOS récrirait « ⌘` » pour un clavier français — le
+        // raccourci par lequel il passe d'une fenêtre de l'appli à l'autre.
+        .item(&element("replier", t("rail"), None)?)
+        .item(&element("montants", t("discreet"), None)?)
+        .separator()
         .fullscreen_with_text(t("fullscreen"))
         .build()?;
-    let fenetres = SubmenuBuilder::new(app, t("window")).minimize_with_text(t("minimize")).close_window_with_text(t("close")).build()?;
-    let aide = SubmenuBuilder::new(app, t("help"))
+    let mut aller = SubmenuBuilder::new(app, t("go")).item(&element("precedente", t("back"), Some("CmdOrCtrl+["))?).item(&element("suivante", t("forward"), Some("CmdOrCtrl+]"))?);
+    let mut famille = String::new();
+    for ecran in menus::ecrans() {
+        // Un filet entre deux familles, comme les titres du menu de l'appli.
+        if ecran.famille != famille {
+            aller = aller.separator();
+            famille.clone_from(&ecran.famille);
+        }
+        let raccourci = ecran.touche.as_ref().map(|chiffre| format!("CmdOrCtrl+{chiffre}"));
+        aller = aller.item(&element(&menus::element_d_ecran(&ecran.vers), t(&ecran.texte), raccourci.as_deref())?);
+    }
+    let aller = aller.build()?;
+    // Sous ces deux noms, macOS reconnaît ses menus « Fenêtre » et « Aide » : il y range les fenêtres ouvertes, et
+    // y pose le champ qui cherche dans tous les menus.
+    let fenetres = SubmenuBuilder::with_id(app, WINDOW_SUBMENU_ID, t("window"))
+        .minimize_with_text(t("minimize"))
+        .maximize_with_text(t("zoomWindow"))
+        .close_window_with_text(t("close"))
+        .separator()
+        .bring_all_to_front_with_text(t("front"))
+        .build()?;
+    let aide = SubmenuBuilder::with_id(app, HELP_SUBMENU_ID, t("help"))
         .item(&element("manuel", t("manual"), None)?)
+        .item(&element("raccourcis", t("shortcuts"), None)?)
+        .separator()
         .item(&element("oubli", t("forgot"), None)?)
         .separator()
         .item(&element("donnees", t("dataFolder"), None)?)
@@ -1566,7 +1613,67 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .separator()
         .item(&element("site", t("site"), None)?)
         .build()?;
-    MenuBuilder::new(app).items(&[&appli, &edition, &presentation, &fenetres, &aide]).build()
+    MenuBuilder::new(app).items(&[&appli, &edition, &presentation, &aller, &fenetres, &aide]).build()
+}
+
+/// Le menu suit ce que la fenêtre montre : devant un Pécule, ses écrans et ses gestes ; sur l'écran de démarrage
+/// ou celui du lieu, ils sont grisés — comme l'écran que le foyer a retiré (`menus::offert`). Sur Mac seulement :
+/// la barre de menus de la fenêtre de Windows ne porte pas ces éléments.
+fn regler_le_menu(app: &AppHandle) {
+    if !cfg!(target_os = "macos") {
+        return;
+    }
+    let Some(barre) = app.menu() else { return };
+    let coque = app.state::<Coque>();
+    let sur_pecule = fenetre_sur_pecule(app).is_some();
+    // Ce qu'une page a dit d'un autre Pécule ne vaut pas pour celui-ci.
+    let retires = {
+        let (ou, retires) = &*coque.sans.lock().unwrap();
+        if *ou == coque.origine() { retires.clone() } else { Vec::new() }
+    };
+    let ecrans = menus::ecrans();
+    for menu in barre.items().unwrap_or_default() {
+        let MenuItemKind::Submenu(menu) = menu else { continue };
+        for element in menu.items().unwrap_or_default() {
+            let MenuItemKind::MenuItem(element) = element else { continue };
+            if let Some(offert) = menus::offert(element.id().as_ref(), sur_pecule, &retires, &ecrans) {
+                let _ = element.set_enabled(offert);
+            }
+        }
+    }
+}
+
+/// Les écrans que le foyer a retirés, tels que sa page les nomme (`shellAction("menu")`) : seuls comptent ceux que
+/// le menu connaît, et ils ne valent que pour le Pécule ouvert.
+fn ecrans_retires(app: &AppHandle, sans: &str) {
+    let coque = app.state::<Coque>();
+    let dit = (coque.origine(), menus::retires(sans, &menus::ecrans()));
+    {
+        let mut garde = coque.sans.lock().unwrap();
+        if *garde == dit {
+            return;
+        }
+        coque.noter(json!({ "menu-sans": dit.1 }));
+        *garde = dit;
+    }
+    let pour_fil = app.clone();
+    let _ = app.run_on_main_thread(move || regler_le_menu(&pour_fil));
+}
+
+/// Dit à la page de Pécule ce que le menu lui demande (`menus::script`) : ouvrir un écran sans recharger la page,
+/// la recherche, l'assistant… La fenêtre revient devant. Hors d'une page de Pécule, seul un écran peut encore
+/// s'ouvrir : par son adresse.
+fn demander_a_la_page(app: &AppHandle, demande: &str) {
+    let Some(principale) = fenetre_sur_pecule(app) else {
+        if let Some(vers) = demande.strip_prefix("aller:") {
+            aller(app, vers);
+        }
+        return;
+    };
+    let _ = principale.unminimize();
+    let _ = principale.show();
+    let _ = principale.set_focus();
+    let _ = principale.eval(menus::script(demande));
 }
 
 /// La fenêtre que la personne regarde (celle de Pécule, à défaut).
@@ -1631,6 +1738,10 @@ fn mot_de_passe_oublie(app: &AppHandle, membre: Option<String>) {
 pub fn action_menu(app: &AppHandle, id: &str) {
     let coque = app.state::<Coque>();
     coque.noter(json!({ "menu": id }));
+    // Ce que la page sait faire — ouvrir un écran, la recherche, l'assistant : la coque le lui demande.
+    if let Some(demande) = menus::demande(id) {
+        return demander_a_la_page(app, &demande);
+    }
     let zoomer = |plus_grand: Option<bool>| {
         let voulu = plus_grand.map_or(1.0, |sens| apparence::palier_voisin(*coque.zoom.lock().unwrap(), sens));
         regler_zoom(app, voulu);
@@ -1657,7 +1768,6 @@ pub fn action_menu(app: &AppHandle, id: &str) {
                 let _ = w.set_fullscreen(!w.is_fullscreen().unwrap_or(false));
             }
         }
-        "manuel" => aller(app, "/manuel"),
         "oubli" if matches!(&*coque.lieu.lock().unwrap(), Some(lieu::Lieu::EnLigne(_))) => {
             // En ligne, la coque n'a pas la main sur le serveur : c'est son administrateur qui redonne un accès.
             annoncer(app, "oubli-en-ligne", coque.texte("forgotOnline"));
@@ -1981,6 +2091,7 @@ fn main() {
                 retour: Mutex::new(None),
                 tentative: AtomicU64::new(0),
                 icone: Mutex::new(String::new()),
+                sans: Mutex::new((None, Vec::new())),
                 quitte: AtomicBool::new(false),
                 adopte: AtomicBool::new(false),
                 journal: Mutex::new(Vec::new()),
@@ -1990,6 +2101,8 @@ fn main() {
             dialogues::preparer(&app);
             notifications::preparer(&app);
             app.set_menu(menu(&app)?)?;
+            // Rien n'est encore ouvert : ce qui demande une page de Pécule attend qu'elle soit là.
+            regler_le_menu(&app);
             creer_fenetre(&app)?;
             if let Some(socket) = &pour_recette {
                 recette::ecouter(&app, PathBuf::from(socket));

@@ -280,6 +280,37 @@ export function shellAtLeast(userAgent: string | undefined | null, version: stri
 }
 
 /**
+ * Ce que la barre des menus de l'appli de bureau demande à l'écran : ouvrir un écran, la recherche, l'assistant…
+ * La coque le dit à la page par un évènement, comme elle lui dit la taille de l'affichage : la page n'y gagne aucun
+ * droit, rien qu'elle ne fasse déjà d'un clic ou d'une touche. Le composant qui sait faire le geste retient
+ * l'évènement (`preventDefault`, `useShellMenu`) ; pour une demande que personne n'a prise — la page d'un Pécule
+ * d'avant ce menu, un écran sans coquille —, la coque fait ce qu'elle peut seule : ouvrir l'adresse.
+ */
+export const SHELL_MENU_EVENT = "pecule-menu";
+export const SHELL_MENU_COMMANDS = ["aller", "recherche", "assistant", "assistant-plein", "replier", "montants", "raccourcis"] as const;
+export type ShellMenuCommand = (typeof SHELL_MENU_COMMANDS)[number];
+
+/**
+ * La première version de l'appli de bureau dont le menu suit les écrans du foyer (`shellAtLeast`) : l'écran lui dit
+ * ceux que le foyer a retirés, et le menu « Aller » les grise.
+ */
+export const SHELL_MENU_SINCE = "1.105.0";
+
+/** Un chemin de Pécule et rien d'autre : ni une autre adresse, ni ce qu'un navigateur lirait comme telle (« //hôte »). */
+const ownPath = (path: string): boolean => /^\/(?![/\\])[^\s\\]*$/.test(path);
+
+/** Lit ce que le menu demande — « recherche », « aller:/budget ». Rien si la demande n'est pas de celles-là. */
+export function shellMenuCommand(detail: unknown): { name: ShellMenuCommand; path: string } | null {
+  if (typeof detail !== "string") return null;
+  const cut = detail.indexOf(":");
+  const [name, path] = cut < 0 ? [detail, ""] : [detail.slice(0, cut), detail.slice(cut + 1)];
+  const known = SHELL_MENU_COMMANDS.find((c) => c === name);
+  // Seul « aller » porte un chemin, et il en porte toujours un.
+  if (!known || (known === "aller") !== (path !== "") || (path !== "" && !ownPath(path))) return null;
+  return { name: known, path };
+}
+
+/**
  * L'adresse où l'écran part donner l'accord chez la banque. Partout, celle de la banque. Dans la fenêtre de l'appli
  * de bureau, la même, emballée : la coque ne laisse jamais la fenêtre de Pécule quitter Pécule — tout autre lien
  * extérieur part dans le navigateur —, et ouvre celle-ci dans une fenêtre à part, qui se referme au retour.

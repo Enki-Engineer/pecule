@@ -3,6 +3,62 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.105.0
+
+L'appli pour Mac reçoit une vraie barre des menus : tout Pécule s'y atteint, rangé comme macOS range les menus
+d'une appli. Dans un navigateur, sur un téléphone et dans l'appli pour Windows, rien ne change. Aucune migration,
+aucun réglage nouveau.
+
+- **Un menu « Aller »** ouvre chaque écran de Pécule, dans l'ordre et par familles du menu de l'appli, sans
+  recharger la page. Les neuf plus courants ont un raccourci, de ⌘1 à ⌘9 — Tableau de bord, Opérations, Analyse,
+  Budget, Soldes à venir, Factures, Patrimoine, Coffre, Échéancier. macOS écrit ces raccourcis pour ton clavier :
+  sur un clavier français, ce sont les touches des chiffres sans Maj, et le menu affiche « ⌘& » pour la première.
+  « Page précédente » et « Page suivante » y sont aussi, venues du menu Présentation.
+- **« Réglages… » (⌘,)** est dans le menu Pécule, là où chaque appli du Mac met les siens.
+- **Ce que l'écran sait faire est aussi dans les menus** : « Rechercher… » (⌘K) dans Édition ; « Assistant » (⌘J),
+  « Assistant en plein écran » (⇧⌘J), « Replier le menu » et « Masquer ou afficher les montants » dans
+  Présentation ; « Raccourcis clavier » dans Aide, à côté du manuel. Ce sont les mêmes gestes que les touches de
+  l'appli, qui ne changent pas.
+- **Les menus Fenêtre et Aide sont ceux que macOS attend** : il range dans le premier les fenêtres ouvertes, avec
+  « Réduire/agrandir » et « Tout ramener au premier plan », et pose dans le second son champ de recherche, qui
+  retrouve n'importe quel élément des menus. Le menu Pécule porte les services du Mac.
+- **Rien n'est proposé qui ne mène nulle part** : sur l'écran de démarrage et sur celui où l'on choisit son Pécule,
+  les écrans et les gestes de Pécule sont grisés ; un écran que ton foyer a retiré (« Écrans affichés ») l'est
+  aussi, et revient dès qu'il est remis.
+- **Ce que macOS ajoute de lui-même est en français** — ou dans ta langue, si Pécule la parle : « Tout fermer »,
+  la recherche du menu Aide. L'appli ne déclarait pas ses langues, et macOS la tenait pour anglaise.
+
+Pour qui modifie le code :
+
+- **La page ne reçoit toujours aucune API** : pour un élément qui parle à l'écran, la coque fait jouer à la page
+  un évènement (`pecule-menu`, annulable), qui ne porte qu'un nom de geste ou un chemin de Pécule
+  (`shellMenuCommand`, `src/lib/desktop.ts` ; `bureau/src-tauri/src/menus.rs` : `demande`, `script`). Le composant
+  qui sait faire le geste le retient (`useShellMenu`, `src/client/shellMenu.ts` : la coquille pour les écrans,
+  l'assistant et le menu replié ; la palette pour la recherche ; `Shortcuts` pour l'aide et les montants).
+  Personne ne l'a retenu — un Pécule en ligne d'avant ces menus, l'écran de connexion — : un écran s'ouvre par son
+  adresse, un geste reste sans effet.
+- **Les écrans du menu « Aller »** sont une liste, `SHELL_SCREENS` (`src/lib/desktop-texts.ts`), que
+  `scripts/bureau-textes.ts` écrit pour la coque (`ecrans.json`). Un test la compare à `NAV` : mêmes écrans, même
+  ordre, mêmes familles. Un écran facultatif n'y porte pas de raccourci.
+- **Ce qui se grise** est une règle pure (`offert`, `menus.rs`), appliquée à chaque page chargée et à chaque
+  serveur reconnu (`regler_le_menu`, `main.rs`). Les écrans que le foyer a retirés, c'est la page qui les dit
+  (`shellAction("menu")`, `useShellScreens`) : la coque ne retient que ceux qu'elle connaît, et pour le Pécule
+  ouvert seulement — une liste dite pour un autre Pécule ne vaut pas. Une fenêtre d'avant cette version ne reçoit
+  pas la demande (`SHELL_MENU_SINCE`).
+- **Un raccourci que la page écoute déjà n'est qu'annoncé** par le menu : la page reçoit la touche d'abord, comme
+  avant. ⌘1 à ⌘9 et ⌘, sont au menu seul. « Replier le menu » n'y annonce pas le sien : macOS récrirait « ⌘\ »
+  en « ⌘` » pour un clavier français — le raccourci par lequel il passe d'une fenêtre de l'appli à l'autre.
+- **`Info.plist`** : `CFBundleDevelopmentRegion` passe à `fr`, `CFBundleLocalizations` porte les cinq langues de
+  Pécule. Un test les compare à celles de l'appli, et la fabrication relit l'`Info.plist` de l'appli fabriquée.
+- **La recette de la coque lit la barre des menus telle que macOS la tient** (`{ barre: true }`, `recette.rs` :
+  titres, éléments grisés ou non, raccourcis, menus reconnus par le système) et frappe le raccourci d'un élément
+  (`{ frappe: [menu, élément] }`) : une touche fabriquée — celle qui écrit ce signe sur le clavier de la machine —,
+  remise à l'appli comme le système lui remet les siennes. Le scénario « menu » de `bureau/essais/fenetre.mjs` joue
+  sur Mac chaque élément nouveau, puis ses raccourcis au clavier : celui que la page écoute déjà ne joue qu'une
+  fois, et le journal de la coque dit que le menu ne l'a pas rejoué.
+- **Sous Windows**, la barre de menus de la fenêtre garde ses trois menus ; « Manuel de Pécule » y ouvre
+  désormais le manuel sans recharger la page, par le même chemin.
+
 ## 1.104.0
 
 L'appli pour Mac garde aussi la place de sa fenêtre : elle se rouvre là où tu l'as laissée. Dans un navigateur et

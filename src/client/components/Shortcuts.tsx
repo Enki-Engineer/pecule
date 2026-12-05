@@ -7,6 +7,7 @@ import { tourActive } from "../tour.ts";
 import { t } from "../../lib/i18n.ts";
 import { keys } from "../keys.ts";
 import { useEnabled } from "../modules.ts";
+import { useShellMenu } from "../shellMenu.ts";
 
 /*
  * Raccourcis clavier (ordinateur) : « ? » affiche l'aide, « g » puis une lettre ouvre un écran
@@ -99,6 +100,12 @@ export function Shortcuts() {
       window.removeEventListener("keydown", onKey, true);
     };
   }, [help, pending, navigate, shown]);
+  // Le menu de l'appli de bureau : « Raccourcis clavier » et « Masquer ou afficher les montants ». L'aide ne tient
+  // que sur un écran d'ordinateur ; dans une fenêtre étroite, c'est la page du manuel qui les dit.
+  useShellMenu({
+    raccourcis: () => (window.matchMedia("(min-width: 768px)").matches ? setHelp(true) : navigate("/manuel/raccourcis-clavier")),
+    montants: toggleDiscreet,
+  });
 
   return (
     <>

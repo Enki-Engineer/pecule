@@ -125,6 +125,33 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         return json!({ "version": app.package_info().version.to_string(), "origine": coque.origine().map(|o| o.to_string()), "statut": coque.statut(), "zoom": *coque.zoom.lock().unwrap(), "icone": coque.icone.lock().unwrap().clone(), "fenetres": fenetres, "ecrans": ecrans, "journal": coque.journal.lock().unwrap().clone() });
     }
 
+    // { "barre": true } : la barre des menus telle que le système la tient — ses menus, leurs éléments, ceux qui
+    // sont grisés, leurs raccourcis, et ce que macOS reconnaît pour ses menus « Fenêtre » et « Aide ».
+    if demande["barre"] == json!(true) {
+        let (envoi, reception) = channel();
+        let lance = app.run_on_main_thread(move || {
+            let _ = envoi.send(barre());
+        });
+        if let Err(e) = lance {
+            return json!({ "erreur": e.to_string() });
+        }
+        return reception.recv_timeout(Duration::from_secs(15)).unwrap_or_else(|_| json!({ "erreur": "la coque n'a pas répondu" }));
+    }
+
+    // { "frappe": ["Édition", "Rechercher…"] } : le raccourci de cet élément, frappé au clavier — la touche part
+    // par le chemin qu'AppKit donne à une vraie touche, où la page la reçoit avant le menu. Sur Mac seulement.
+    if let (Some(menu), Some(element)) = (demande["frappe"][0].as_str(), demande["frappe"][1].as_str()) {
+        let (menu, element) = (menu.to_string(), element.to_string());
+        let (envoi, reception) = channel();
+        let lance = app.run_on_main_thread(move || {
+            let _ = envoi.send(frappe(&menu, &element));
+        });
+        if let Err(e) = lance {
+            return json!({ "erreur": e.to_string() });
+        }
+        return reception.recv_timeout(Duration::from_secs(15)).unwrap_or_else(|_| json!({ "erreur": "la coque n'a pas répondu" }));
+    }
+
     // { "menu": "oubli" } : l'élément de menu, comme si on l'avait choisi.
     if let Some(id) = demande["menu"].as_str() {
         let (pour_menu, id) = (app.clone(), id.to_string());
@@ -247,6 +274,107 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         return json!({ "ok": true });
     }
     json!({ "erreur": "demande inconnue" })
+}
+
+/// La barre des menus du Mac, lue là où le système la tient : ce que la personne voit, les éléments que macOS y
+/// ajoute de lui-même compris. Sur le fil principal.
+#[cfg(target_os = "macos")]
+fn barre() -> Value {
+    use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu};
+    let Some(fil) = objc2::MainThreadMarker::new() else { return json!({ "erreur": "hors du fil principal" }) };
+    let appli = NSApplication::sharedApplication(fil);
+    let elements = |menu: &NSMenu| -> Vec<Value> {
+        menu.itemArray()
+            .iter()
+            .map(|element| {
+                let masque = element.keyEquivalentModifierMask();
+                let signes: String = [(NSEventModifierFlags::Control, "⌃"), (NSEventModifierFlags::Option, "⌥"), (NSEventModifierFlags::Shift, "⇧"), (NSEventModifierFlags::Command, "⌘")]
+                    .iter()
+                    .filter(|(drapeau, _)| masque.contains(*drapeau))
+                    .map(|(_, signe)| *signe)
+                    .collect();
+                let touche = element.keyEquivalent().to_string();
+                let raccourci = if touche.is_empty() { String::new() } else { format!("{signes}{}", touche.to_uppercase()) };
+                json!({ "titre": element.title().to_string(), "actif": element.isEnabled(), "touche": raccourci, "filet": element.isSeparatorItem(), "sous_menu": element.hasSubmenu() })
+            })
+            .collect()
+    };
+    let titre = |menu: Option<objc2::rc::Retained<NSMenu>>| menu.map(|m| m.title().to_string());
+    let menus: Vec<Value> = appli
+        .mainMenu()
+        .map(|principal| principal.itemArray().iter().filter_map(|entree| entree.submenu()).map(|sous| json!({ "titre": sous.title().to_string(), "elements": elements(&sous) })).collect())
+        .unwrap_or_default();
+    json!({ "menus": menus, "aide": titre(appli.helpMenu()), "fenetres": titre(appli.windowsMenu()), "services": appli.servicesMenu().is_some() })
+}
+/// Hors du Mac, la barre de menus est celle de la fenêtre : rien n'en est lu ici.
+#[cfg(not(target_os = "macos"))]
+fn barre() -> Value {
+    Value::Null
+}
+
+/// Frappe le raccourci d'un élément de la barre des menus, tel que macOS l'a écrit pour le clavier de la machine :
+/// une touche fabriquée, remise à l'appli comme le système lui remet les siennes (`sendEvent`). AppKit la propose
+/// d'abord à la fenêtre qui a le clavier — la page de Pécule, qui la retient si elle l'écoute —, puis à la barre des
+/// menus : c'est cet ordre que l'essai joue, et un raccourci écouté des deux côtés ne doit jouer qu'une fois.
+/// Quand l'appli n'est pas devant — sur l'ordinateur de quelqu'un qui travaille à autre chose, l'essai ne lui prend
+/// pas son clavier —, aucune fenêtre n'a le clavier et AppKit irait droit au menu : l'ordre est alors suivi ici, la
+/// fenêtre d'abord, la barre des menus si elle n'en a pas voulu. La réponse dit lequel des deux chemins a servi.
+#[cfg(target_os = "macos")]
+fn frappe(menu: &str, element: &str) -> Value {
+    use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
+    use objc2_foundation::{NSPoint, NSProcessInfo, NSString};
+    let Some(fil) = objc2::MainThreadMarker::new() else { return json!({ "erreur": "hors du fil principal" }) };
+    let appli = NSApplication::sharedApplication(fil);
+    let Some(principal) = appli.mainMenu() else { return json!({ "erreur": "l'appli n'a pas de barre des menus" }) };
+    let trouve = principal.itemArray().iter().filter_map(|entree| entree.submenu()).find(|sous| sous.title().to_string() == menu).and_then(|sous| sous.itemArray().iter().find(|e| e.title().to_string() == element));
+    let Some(trouve) = trouve else { return json!({ "erreur": "cet élément n'est pas dans la barre des menus" }) };
+    let touche = trouve.keyEquivalent();
+    if touche.is_empty() {
+        return json!({ "erreur": "cet élément n'a pas de raccourci" });
+    }
+    // La fenêtre de Pécule prend le clavier, comme sous la main de quelqu'un qui s'en sert.
+    let Some(fenetre) = appli.mainWindow().or_else(|| appli.keyWindow()).or_else(|| appli.windows().iter().find(|f| f.isVisible())) else {
+        return json!({ "erreur": "aucune fenêtre n'est ouverte" });
+    };
+    fenetre.makeKeyAndOrderFront(None);
+    let fabriquee = |code: u16, signes: &NSString, masque: NSEventModifierFlags| {
+        NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            NSEventType::KeyDown,
+            NSPoint::new(0.0, 0.0),
+            masque,
+            NSProcessInfo::processInfo().systemUptime(),
+            fenetre.windowNumber(),
+            None,
+            signes,
+            signes,
+            false,
+            code,
+        )
+    };
+    // La touche du clavier qui écrit ce signe : une touche n'est pas que son signe, et macOS reconnaît aussi un
+    // raccourci à la place de sa touche — sans elle, la frappe serait prise pour celle d'une autre (la première du
+    // clavier : « Q » sur un clavier français, donc « Quitter »).
+    let (voulu, aucun) = (touche.to_string().to_lowercase(), NSString::from_str(""));
+    let ecrit = |code: u16| fabriquee(code, &aucun, NSEventModifierFlags::empty()).and_then(|e| e.charactersByApplyingModifiers(NSEventModifierFlags::empty())).map(|signes| signes.to_string().to_lowercase());
+    let Some(code) = (0u16..128).find(|code| ecrit(*code).as_deref() == Some(voulu.as_str())) else {
+        return json!({ "erreur": "aucune touche de ce clavier n'écrit ce raccourci", "touche": touche.to_string() });
+    };
+    let Some(evenement) = fabriquee(code, &touche, trouve.keyEquivalentModifierMask()) else { return json!({ "erreur": "la touche n'a pas pu être fabriquée" }) };
+    let chemin = if appli.isActive() && fenetre.isKeyWindow() {
+        appli.sendEvent(&evenement);
+        "celui d'AppKit"
+    } else {
+        if !fenetre.performKeyEquivalent(&evenement) {
+            principal.performKeyEquivalent(&evenement);
+        }
+        "l'ordre d'AppKit, suivi par la recette"
+    };
+    json!({ "ok": true, "touche": touche.to_string(), "code": code, "chemin": chemin, "fenetre": fenetre.title().to_string() })
+}
+/// Hors du Mac, les raccourcis de la barre de menus sont à la fenêtre : rien n'est frappé ici.
+#[cfg(not(target_os = "macos"))]
+fn frappe(_menu: &str, _element: &str) -> Value {
+    Value::Null
 }
 
 /// Une page évaluée par la recette n'a fait aucun geste : sans cela, WebKit refuserait qu'elle ouvre une fenêtre

@@ -92,6 +92,15 @@ dans la fenêtre. Chacun se connecte ensuite avec son prénom et son mot de pass
 Fermer la fenêtre ne quitte pas l'appli : elle reste dans le Dock et continue de synchroniser. « Quitter Pécule »
 (⌘Q) arrête tout, base comprise. **Pécule ne synchronise que lorsqu'il est ouvert.**
 
+**La barre des menus** porte tout Pécule, rangé comme macOS range les menus d'une appli. « Aller » ouvre chaque
+écran, les plus courants par un raccourci, de ⌘1 à ⌘9 — macOS écrit ces raccourcis pour votre clavier : sur un
+clavier français, ce sont les touches des chiffres sans Maj, et le menu affiche « ⌘& » pour la première.
+« Réglages… » (⌘,) est dans le menu Pécule, « Rechercher… » (⌘K) dans Édition ; l'assistant (⌘J), le menu replié
+et les montants masqués dans Présentation ; le manuel et les raccourcis clavier dans Aide, où le champ de
+recherche de macOS retrouve aussi n'importe quel élément des menus. Un écran que le foyer a retiré (« Écrans
+affichés », dans les réglages du foyer) y est grisé, et tous le sont tant que la fenêtre n'est pas sur Pécule —
+sur l'écran de démarrage, ou sur celui où l'on choisit son Pécule.
+
 **La taille de l'affichage** se règle dans Réglages → Langue et apparence (de 75 % à 125 %), ou par le menu Présentation
 (⌘+, ⌘−, ⌘0 pour la taille réelle) : l'appli la retient d'une ouverture à l'autre. **L'icône du Dock** se choisit au
 même endroit, « Icône dans le Dock » : elle change aussitôt et reste tant que Pécule est ouvert ; une fois l'appli

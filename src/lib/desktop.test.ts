@@ -22,6 +22,7 @@ import {
   inheritedEnv,
   isShellAgent,
   shellAtLeast,
+  shellMenuCommand,
   shellSystem,
   shellVersion,
   keptPort,
@@ -595,6 +596,18 @@ describe("fenêtre de l'appli ouverte sur un Pécule en ligne", () => {
     expect(shellAtLeast("Mozilla/5.0 Safari/605.1.15", "1.73.0")).toBe(false);
     expect(shellAtLeast(agent("1.73.0"), "1.73")).toBe(false);
   });
+  it("lit ce que le menu de l'appli de bureau demande, et rien d'autre", () => {
+    expect(shellMenuCommand("recherche")).toEqual({ name: "recherche", path: "" });
+    expect(shellMenuCommand("assistant-plein")).toEqual({ name: "assistant-plein", path: "" });
+    expect(shellMenuCommand("aller:/budget")).toEqual({ name: "aller", path: "/budget" });
+    expect(shellMenuCommand("aller:/reglages/comptes?c=banque#x")).toEqual({ name: "aller", path: "/reglages/comptes?c=banque#x" });
+    expect(shellMenuCommand("aller:/")).toEqual({ name: "aller", path: "/" });
+    // Seul « aller » porte un chemin, toujours ; et un chemin de Pécule, pas une autre adresse.
+    for (const other of ["aller", "aller:", "recherche:/budget", "aller:budget", "aller://ailleurs.exemple", "aller:/\\ailleurs.exemple", "aller:https://ailleurs.exemple", "aller:/a b", "quitter", "", "Recherche"])
+      expect(shellMenuCommand(other), other).toBeNull();
+    for (const other of [undefined, null, 3, { name: "recherche" }, ["recherche"]]) expect(shellMenuCommand(other)).toBeNull();
+  });
+
   it("fait emballer le lien de la banque, comme dans l'appli de bureau elle-même", () => {
     const bank = "https://banque.exemple.invalid/accord?x=1";
     expect(bankAuthLink({}, bank)).toBe(bank);

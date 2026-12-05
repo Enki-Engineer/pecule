@@ -4744,4 +4744,9 @@ export const it: Dict = {
   "Année suivante ({touche})": "Anno successivo ({touche})",
   "Les notifications de Pécule sont coupées dans les paramètres de Windows. Rétablis-les dans Paramètres → Système → Notifications — en haut de la page pour toutes les applis, ou à la ligne « Pécule » —, puis reviens ici.": "Le notifiche di Pécule sono disattivate nelle impostazioni di Windows. Riattivale in Impostazioni → Sistema → Notifiche — in cima alla pagina per tutte le app, oppure alla riga «Pécule» —, poi torna qui.",
   "Reçois sur cet ordinateur les alertes utiles : opérations à classer, prélèvement nouveau ou inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, et le résumé de la semaine. Elles arrivent tant que Pécule est ouvert ; une fois sa fenêtre fermée, plus rien n'arrive.": "Ricevi su questo computer gli avvisi utili: movimenti da classificare, addebito diretto nuovo o insolito, saldo basso, affitto non ricevuto, scadenze, garanzie, buste e il riepilogo della settimana. Arrivano finché Pécule è aperto; una volta chiusa la sua finestra, non arriva più nulla.",
+  "Réglages…": "Impostazioni…",
+  "Services": "Servizi",
+  "Aller##menu": "Vai",
+  "Réduire/agrandir": "Ridimensiona",
+  "Tout ramener au premier plan": "Porta tutto in primo piano",
 };

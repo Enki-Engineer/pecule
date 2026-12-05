@@ -1,0 +1,114 @@
+[
+  {
+    "texte": "goDashboard",
+    "vers": "/",
+    "famille": "accueil",
+    "touche": "1",
+    "module": null
+  },
+  {
+    "texte": "goOperations",
+    "vers": "/operations",
+    "famille": "quotidien",
+    "touche": "2",
+    "module": null
+  },
+  {
+    "texte": "goAnalysis",
+    "vers": "/mois",
+    "famille": "quotidien",
+    "touche": "3",
+    "module": null
+  },
+  {
+    "texte": "goBudget",
+    "vers": "/budget",
+    "famille": "quotidien",
+    "touche": "4",
+    "module": null
+  },
+  {
+    "texte": "goBalances",
+    "vers": "/soldes",
+    "famille": "quotidien",
+    "touche": "5",
+    "module": null
+  },
+  {
+    "texte": "goInvoices",
+    "vers": "/factures",
+    "famille": "quotidien",
+    "touche": "6",
+    "module": null
+  },
+  {
+    "texte": "goWealth",
+    "vers": "/patrimoine",
+    "famille": "patrimoine",
+    "touche": "7",
+    "module": null
+  },
+  {
+    "texte": "goProperty",
+    "vers": "/immobilier",
+    "famille": "patrimoine",
+    "touche": null,
+    "module": "immobilier"
+  },
+  {
+    "texte": "goCrypto",
+    "vers": "/patrimoine/crypto",
+    "famille": "patrimoine",
+    "touche": null,
+    "module": "crypto"
+  },
+  {
+    "texte": "goGoals",
+    "vers": "/objectifs",
+    "famille": "patrimoine",
+    "touche": null,
+    "module": null
+  },
+  {
+    "texte": "goProjections",
+    "vers": "/projections",
+    "famille": "patrimoine",
+    "touche": null,
+    "module": "projections"
+  },
+  {
+    "texte": "goIncome",
+    "vers": "/revenus",
+    "famille": "situation",
+    "touche": null,
+    "module": "revenus"
+  },
+  {
+    "texte": "goTaxes",
+    "vers": "/impots",
+    "famille": "situation",
+    "touche": null,
+    "module": "impots"
+  },
+  {
+    "texte": "goRetirement",
+    "vers": "/retraite",
+    "famille": "situation",
+    "touche": null,
+    "module": "retraite"
+  },
+  {
+    "texte": "goVault",
+    "vers": "/documents",
+    "famille": "documents",
+    "touche": "8",
+    "module": null
+  },
+  {
+    "texte": "goSchedule",
+    "vers": "/echeancier",
+    "famille": "documents",
+    "touche": "9",
+    "module": null
+  }
+]

@@ -162,6 +162,169 @@ const waitPath = (test, what) => until(async () => test((await mainPath()) ?? ""
 const waitApp = () =>
   until(async () => (await windowOf("main"))?.url.startsWith(origin) && (await js("document.readyState === 'complete' && location.origin")) === origin, 120_000, "la fenêtre ne revient pas sur Pécule");
 const journal = async (kind) => (await state()).journal.filter((j) => kind in j);
+// La barre des menus du Mac, telle que macOS la tient (la recette la lit dans `NSApplication.mainMenu`).
+const bar = () => ask({ barre: true });
+const menuOf = (b, title) => b.menus.find((m) => m.titre === title);
+const itemOf = (b, menu, title) => menuOf(b, menu)?.elements.find((e) => e.titre === title);
+/** Un raccourci, sous ces modificateurs. Son signe dépend du clavier de la machine : seul compte qu'il y en ait un. */
+const keyed = (e, signs = "⌘") => !!e && e.touche.startsWith(signs) && [...e.touche].length === [...signs].length + 1;
+/** Ce qui demande un geste à la page de Pécule, hors des écrans de « Aller » : grisé hors d'elle. */
+const PAGE_BOUND = [
+  ["Pécule", "Réglages…", "⌘"],
+  ["Édition", "Rechercher…", "⌘"],
+  ["Présentation", "Assistant", "⌘"],
+  ["Présentation", "Assistant en plein écran", "⇧⌘"],
+  ["Présentation", "Replier le menu", ""],
+  ["Présentation", "Masquer ou afficher les montants", ""],
+  ["Aide", "Manuel de Pécule", ""],
+  ["Aide", "Raccourcis clavier", ""],
+];
+/** Les écrans du menu « Aller » : tout, sauf ses filets et les deux sens de l'historique, qui sont à la coque. */
+const screensOf = (b) => (menuOf(b, "Aller")?.elements ?? []).filter((e) => !e.filet && !e.titre.startsWith("Page "));
+const greyed = async () => screensOf(await bar()).filter((e) => !e.actif).map((e) => e.titre);
+
+/**
+ * La barre des menus du Mac : ce qu'elle porte, ce que ses éléments demandent à l'écran, ses raccourcis frappés au
+ * clavier, et ce qui s'y grise. La fenêtre est sur Pécule, session ouverte ; elle y revient, sur l'accueil.
+ */
+async function menuBar() {
+  // La barre des menus du Mac : ce qu'elle porte. Le signe d'un raccourci dépend du clavier de la machine (macOS
+  // écrit « ⌘& » pour « ⌘1 » sur un clavier français) : seul compte qu'il y en ait un.
+  const b = await bar();
+  check(JSON.stringify(b.menus.map((m) => m.titre)) === JSON.stringify(["Pécule", "Édition", "Présentation", "Aller", "Fenêtre", "Aide"]), "la barre des menus porte six menus, rangés comme macOS range les siens", JSON.stringify(b.menus?.map((m) => m.titre) ?? b));
+  check(b.aide === "Aide" && b.fenetres === "Fenêtre" && b.services === true, "macOS reconnaît les menus « Aide » et « Fenêtre » — il y pose sa recherche et la liste des fenêtres — et celui des services", JSON.stringify({ aide: b.aide, fenetres: b.fenetres, services: b.services }));
+  const go = menuOf(b, "Aller")?.elements.filter((e) => !e.filet) ?? [];
+  const keys = go.map((e) => e.touche).filter(Boolean);
+  check(go.length === 18 && go[0].titre === "Page précédente" && go[2].titre === "Tableau de bord" && go.at(-1).titre === "Échéancier" && keys.length === 11 && go.every((e) => !e.touche || keyed(e)) && new Set(keys).size === 11, "« Aller » porte les deux sens de l'historique puis les seize écrans de Pécule, dans l'ordre de son menu, neuf avec leur raccourci", JSON.stringify(go.map((e) => [e.titre, e.touche])));
+  check(menuOf(b, "Aller")?.elements.filter((e) => e.filet).length === 5, "… un filet sépare l'historique et chaque famille d'écrans");
+  check(go.every((e) => e.actif) && PAGE_BOUND.every(([m, t, k]) => itemOf(b, m, t)?.actif === true && (k ? keyed(itemOf(b, m, t), k) : itemOf(b, m, t)?.touche === "")), "devant Pécule, ses écrans et ses gestes sont offerts, chacun avec son raccourci", JSON.stringify([go.filter((e) => !e.actif).map((e) => e.titre), PAGE_BOUND.map(([m, t]) => [t, itemOf(b, m, t)?.actif, itemOf(b, m, t)?.touche])]));
+  check(menuOf(b, "Fenêtre")?.elements.some((e) => e.titre.startsWith("Pécule")) && itemOf(b, "Pécule", "Services")?.sous_menu === true, "macOS range la fenêtre de Pécule dans « Fenêtre », et le menu de l'appli porte les services du Mac", JSON.stringify(menuOf(b, "Fenêtre")?.elements.map((e) => e.titre)));
+
+  // Ce que le menu demande à l'écran. Une marque posée sur la page ne survit pas à un rechargement : les écrans
+  // s'ouvrent sans recharger, comme d'un clic dans le menu de l'appli.
+  const screen = () => js("location.pathname");
+  const waitScreen = (test, what) => until(async () => test(await screen()), 20_000, what);
+  const marked = () => js("window.__essaiMenu === 1");
+  await js("(window.__essaiMenu = 1, 1)");
+  await ask({ menu: "aller:/budget" });
+  await waitScreen((p) => p === "/budget", "« Aller → Budget » n'ouvre pas le budget");
+  await ask({ menu: "aller:/patrimoine" });
+  await waitScreen((p) => p === "/patrimoine", "« Aller → Patrimoine » n'ouvre pas le patrimoine");
+  check(await marked(), "Aller → « Budget », puis « Patrimoine » : chaque écran s'ouvre, sans recharger la page");
+  await ask({ menu: "reglages" });
+  await waitScreen((p) => p.startsWith("/reglages"), "« Réglages… » n'ouvre pas les réglages");
+  await ask({ menu: "precedente" });
+  await waitScreen((p) => p === "/patrimoine", "« Page précédente » ne revient pas au patrimoine");
+  await ask({ menu: "suivante" });
+  await waitScreen((p) => p.startsWith("/reglages"), "« Page suivante » ne retourne pas aux réglages");
+  check(await marked(), "Pécule → « Réglages… » ouvre les réglages ; « Page précédente » et « Page suivante » suivent l'historique de ces écrans");
+  await ask({ menu: "aller:/" });
+  await waitScreen((p) => p === "/", "« Aller → Tableau de bord » ne ramène pas à l'accueil");
+
+  const palette = () => js(`!!document.querySelector('[role="dialog"][aria-label="Rechercher"]')`);
+  await ask({ menu: "recherche" });
+  await until(palette, 15_000, "« Rechercher… » n'ouvre pas la recherche");
+  await ask({ menu: "recherche" });
+  await sleep(400);
+  check(await palette(), "Édition → « Rechercher… » ouvre la recherche, et la laisse ouverte si elle l'est déjà");
+  await js(`(document.querySelector('[role="dialog"][aria-label="Rechercher"]').parentElement.click(), 1)`);
+  await until(async () => !(await palette()), 10_000, "la recherche ne se referme pas");
+
+  const shortcuts = () => js(`!!document.querySelector('[role="dialog"][aria-label="Raccourcis clavier"]')`);
+  await ask({ menu: "raccourcis" });
+  await until(shortcuts, 15_000, "« Raccourcis clavier » n'ouvre pas l'aide des raccourcis");
+  check(true, "Aide → « Raccourcis clavier » ouvre l'aide des raccourcis");
+  await js(`(document.querySelector('[role="dialog"][aria-label="Raccourcis clavier"] button[aria-label="Fermer"]').click(), 1)`);
+  await until(async () => !(await shortcuts()), 10_000, "l'aide des raccourcis ne se referme pas");
+
+  const kept = (key) => js(`localStorage.getItem(${JSON.stringify(key)})`);
+  await ask({ menu: "montants" });
+  await until(async () => (await kept("pecule.discret")) === "1", 10_000, "« Masquer ou afficher les montants » ne masque rien");
+  await ask({ menu: "montants" });
+  await until(async () => (await kept("pecule.discret")) === null, 10_000, "« Masquer ou afficher les montants » ne remontre rien");
+  // Le menu replié se lit à l'écran, pas seulement dans ce que l'appareil garde : le geste suivant part de l'écran
+  // rendu, et le réglage est écrit avant lui.
+  const folded = () => js(`document.querySelector("[data-menu]").className.includes("grid-cols-[60px_")`);
+  const [rail, wasFolded] = [await kept("pecule.menu.replie"), await folded()];
+  await ask({ menu: "replier" });
+  await until(async () => (await folded()) !== wasFolded && (await kept("pecule.menu.replie")) !== rail, 10_000, "« Replier le menu » ne replie rien");
+  await ask({ menu: "replier" });
+  await until(async () => (await folded()) === wasFolded && ((await kept("pecule.menu.replie")) ?? "false") === (rail ?? "false"), 10_000, "« Replier le menu » ne le déplie pas");
+  check(true, "Présentation → « Masquer ou afficher les montants » et « Replier le menu » font le geste, puis le défont");
+
+  // L'assistant : à côté de l'écran si la fenêtre en a la place, en plein écran sinon — comme par ses touches.
+  const panel = () => js(`getComputedStyle(document.documentElement).getPropertyValue("--assistant-panel").trim()`);
+  const full = () => js(`location.pathname === "/assistant" && document.documentElement.style.overflow === "hidden"`);
+  // L'assistant a quitté l'écran pour de bon : l'adresse change avant que l'écran soit rendu, et c'est une fois
+  // rendu qu'il rend son défilement à la page. Une demande envoyée entre les deux trouverait encore l'écran d'avant
+  // — ce qu'une main ne fait pas, et qu'un essai fait sans peine.
+  const left = async () => (await screen()) === "/" && (await js("document.documentElement.style.overflow")) !== "hidden";
+  const closed = await panel();
+  await ask({ menu: "assistant" });
+  const opened = await until(async () => ((await full()) ? "plein écran" : (await panel()) !== closed ? "panneau" : null), 15_000, "« Assistant » n'ouvre pas l'assistant");
+  await ask({ menu: "assistant" });
+  await until(async () => (await left()) && (await panel()) === closed, 15_000, "« Assistant » ne referme pas l'assistant");
+  check(true, `Présentation → « Assistant » l'ouvre (${opened}), puis le referme`);
+  await ask({ menu: "assistant-plein" });
+  await until(full, 15_000, "« Assistant en plein écran » n'ouvre pas l'assistant");
+  await ask({ menu: "assistant-plein" });
+  await until(left, 20_000, "« Assistant en plein écran » ne rend pas l'écran d'avant");
+  check(await marked(), "Présentation → « Assistant en plein écran » l'ouvre, puis rend l'écran d'où l'on venait — toujours sans recharger");
+  // En le quittant, l'assistant reste à portée dans son panneau si la fenêtre en a la place : il est refermé.
+  if ((await panel()) !== closed) await ask({ menu: "assistant" });
+  await until(async () => (await panel()) === closed, 10_000, "le panneau de l'assistant ne se referme pas");
+
+  // Les raccourcis, frappés au clavier : la recette fabrique la touche d'un élément, telle que macOS l'écrit pour
+  // ce clavier, et la remet à l'appli. La page la reçoit avant le menu : un raccourci qu'elle écoute déjà — la
+  // recherche, l'assistant — ne joue qu'une fois, et le journal de la coque dit que le menu ne l'a pas rejoué.
+  const strike = async (menu, title) => {
+    const r = await ask({ frappe: [menu, title] });
+    if (!r?.ok) throw new Error(`le raccourci de « ${title} » n'a pas pu être frappé : ${JSON.stringify(r)}`);
+    return r;
+  };
+  const played = async (id) => (await journal("menu")).filter((j) => j.menu === id).length;
+  await ask({ menu: "aller:/budget" });
+  await waitScreen((p) => p === "/budget", "le budget ne s'ouvre pas");
+  let n = await played("aller:/");
+  const first = await strike("Aller", "Tableau de bord");
+  await waitScreen((p) => p === "/", "le raccourci de « Tableau de bord » ne l'ouvre pas");
+  check((await marked()) && (await played("aller:/")) === n + 1, `le raccourci du premier écran de « Aller », frappé au clavier, l'ouvre sans recharger (touche « ${first.touche} » sur ce clavier, par ${first.chemin})`);
+  n = await played("reglages");
+  await strike("Pécule", "Réglages…");
+  await waitScreen((p) => p.startsWith("/reglages"), "le raccourci de « Réglages… » ne les ouvre pas");
+  await strike("Aller", "Page précédente");
+  await waitScreen((p) => p === "/", "le raccourci de « Page précédente » ne revient pas");
+  check((await played("reglages")) === n + 1, "ceux de « Réglages… » et de « Page précédente » aussi");
+  n = await played("recherche");
+  await strike("Édition", "Rechercher…");
+  await until(palette, 15_000, "le raccourci de la recherche ne l'ouvre pas");
+  await sleep(700);
+  check((await palette()) && (await played("recherche")) === n, "le raccourci de la recherche l'ouvre : la page a pris la touche, le menu ne l'a pas rejouée", `menu joué ${(await played("recherche")) - n} fois`);
+  await strike("Édition", "Rechercher…");
+  const shut = await until(async () => !(await palette()), 10_000, "le raccourci de la recherche ne la referme pas").catch((e) => e);
+  check(shut === true && (await played("recherche")) === n, "… frappé de nouveau, il la referme, comme avant ces menus", shut instanceof Error ? shut.message : "");
+  if (await palette()) await js(`(document.querySelector('[role="dialog"][aria-label="Rechercher"]').parentElement.click(), 1)`);
+  n = await played("assistant");
+  await strike("Présentation", "Assistant");
+  await until(async () => (await full()) || (await panel()) !== closed, 15_000, "le raccourci de l'assistant ne l'ouvre pas");
+  await sleep(1_000);
+  check(((await full()) || (await panel()) !== closed) && (await played("assistant")) === n, "le raccourci de l'assistant l'ouvre et le laisse ouvert : une seule bascule, celle de la page", `menu joué ${(await played("assistant")) - n} fois`);
+  await strike("Présentation", "Assistant");
+  await until(async () => (await left()) && (await panel()) === closed, 15_000, "le raccourci de l'assistant ne le referme pas");
+
+  // Un écran que le foyer retire est grisé dans « Aller » : c'est sa page qui le dit à la fenêtre, à son chargement.
+  const household = (modulesOff) =>
+    jsAsync(`const r = await fetch("/api/household", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ modulesOff: ${JSON.stringify(modulesOff)} }) }); return r.status`);
+  check((await household(["crypto", "retraite"])) === 200, "le foyer retire deux écrans (Crypto, Retraite)");
+  await ask({ menu: "recharger" });
+  const grey = await until(async () => ((await greyed()).join() === "Crypto,Retraite" ? true : null), 40_000, "les écrans retirés ne sont pas grisés").catch((e) => e);
+  check(grey === true, "… ils sont grisés dans « Aller », et eux seuls", grey instanceof Error ? `${grey.message} — grisés : ${JSON.stringify(await greyed())}` : "");
+  check((await household([])) === 200, "le foyer les remet");
+  await ask({ menu: "recharger" });
+  const back = await until(async () => ((await greyed()).length === 0 ? true : null), 40_000, "les écrans remis ne reviennent pas").catch((e) => e);
+  check(back === true, "… ils reviennent dans « Aller »", back instanceof Error ? `${back.message} — grisés : ${JSON.stringify(await greyed())}` : "");
+  await waitApp();
+}
 /**
  * Touche un bouton jusqu'à ce que son effet se voie. Sur une machine lente, un bouton peut être à l'écran avant
  * d'être prêt (encore grisé, page qui finit de se charger) : le geste est refait, mais jamais tant que le précédent
@@ -323,11 +486,16 @@ try {
 
   // ---------- 3. Menu ----------
   await scenario("menu", async () => {
+    // Une marque posée sur la page ne survit pas à un rechargement : le menu demande l'écran à la page, qui l'ouvre
+    // comme d'un clic dans l'appli.
+    await js("(window.__essaiMenu = 1, 1)");
     await ask({ menu: "manuel" });
     await waitPath((p) => p.startsWith("/manuel"), "« Manuel de Pécule » n'ouvre pas le manuel");
     // La page du manuel finit de s'ouvrir avant le geste suivant, comme pour une personne.
     await until(async () => (await js("document.readyState === 'complete' && location.pathname")) === "/manuel", 30_000, "le manuel ne s'affiche pas");
-    check(true, "Aide → « Manuel de Pécule » ouvre le manuel");
+    check((await js("window.__essaiMenu === 1")) === true, "Aide → « Manuel de Pécule » ouvre le manuel, sans recharger la page");
+
+    if (!WINDOWS) await menuBar();
     await ask({ menu: "site" });
     await ask({ menu: "donnees" });
     await ask({ menu: "journaux" });
@@ -957,6 +1125,16 @@ try {
     const where = await text();
     check(where.includes("Où veux-tu ouvrir Pécule ?") && where.includes("En ce moment") && where.includes("Effacer ce Pécule…") && (await journal("dialogue")).length === asking, "« Changer de Pécule… » ouvre l'écran du lieu, qui dit lequel est ouvert en ce moment — sans fenêtre de question", where.replace(/\n+/g, " | ").slice(0, 300));
     check(alive(lockOf().mysql) && (await held((k) => k.lieu === "local")).lieu === "local", "rien ne s'arrête ni ne s'oublie tant qu'un autre Pécule n'est pas choisi");
+    // Sur cet écran, qui est à la coque, la barre des menus ne propose rien de ce qui parle à une page de Pécule.
+    const offered = async () => {
+      const b = await bar();
+      return [...screensOf(b), ...PAGE_BOUND.map(([m, t]) => itemOf(b, m, t))].map((e) => e?.actif);
+    };
+    if (!WINDOWS) {
+      const off = await until(async () => ((await offered()).every((a) => a === false) ? true : null), 15_000, "les écrans de Pécule restent offerts").catch((e) => e);
+      const b = await bar();
+      check(off === true && itemOf(b, "Aller", "Page précédente")?.actif === true && itemOf(b, "Pécule", "Changer de Pécule…")?.actif === true, "hors d'une page de Pécule, la barre des menus grise ses écrans et ses gestes ; ce qui est à l'appli reste offert", off instanceof Error ? `${off.message} — ${JSON.stringify(await offered())}` : "");
+    }
     const now = await drawn();
     check(now.ici === "actuel" && now.ligne === "repos" && now.legende.includes("l'appli ouvre le Pécule de cet ordinateur"), "le schéma montre où l'appli est reliée en ce moment", JSON.stringify(now));
     // On désigne l'autre lieu : le schéma montre ce que ce serait, et dit ce que devient le Pécule d'ici.
@@ -972,6 +1150,10 @@ try {
     await waitApp();
     const still = await until(() => jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 30_000, "la page ne répond pas");
     check(still.user?.name === "Alex" && alive(lockOf().mysql), "« Y rester » ramène à l'écran d'où l'on venait : même Pécule, même session", JSON.stringify(still).slice(0, 120));
+    if (!WINDOWS) {
+      const on = await until(async () => ((await offered()).every((a) => a === true) ? true : null), 15_000, "les écrans de Pécule restent grisés").catch((e) => e);
+      check(on === true, "… et la barre des menus propose de nouveau ses écrans", on instanceof Error ? `${on.message} — ${JSON.stringify(await offered())}` : "");
+    }
     // De nouveau sur l'écran du lieu, pour effacer le Pécule de l'ordinateur.
     await until(async () => (await text()).includes("Changer de Pécule…"), 20_000, "les réglages ne reviennent pas");
     await press("Changer de Pécule…", async () => (await place_())?.courant === "ici" && (await text()).includes("Effacer ce Pécule…"), "l'écran du lieu ne se rouvre pas");

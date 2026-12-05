@@ -2,6 +2,20 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Les langues de Pécule : sans elles, macOS tient l'appli pour anglaise, et écrit en anglais tout ce qu'il
+	     ajoute de lui-même — la recherche du menu « Aide », les éléments du menu « Fenêtre », le menu d'un clic droit,
+	     la fenêtre où l'on choisit un fichier. Le français d'abord : c'est aussi la langue de repli de la coque
+	     (les langues de src/lib/i18n.ts ; un test compare). -->
+	<key>CFBundleDevelopmentRegion</key>
+	<string>fr</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>fr</string>
+		<string>en</string>
+		<string>de</string>
+		<string>it</string>
+		<string>es</string>
+	</array>
 	<!-- Le schéma d'adresse de l'appli : le navigateur lui rend la main par lui, après une connexion (src/connexion.rs). -->
 	<key>CFBundleURLTypes</key>
 	<array>

@@ -14,7 +14,7 @@ export const HORS_SONDE = {
 const SIMPLES = `/accounts /agenda /ai/config /ai/voice /alerts /assistant/memories /assistant/status /assistant/threads /assistant/usage /attention /attention/prefs /audit /auth/access /auth/me /auth/users
 /backup/info /backup/remote /balance-alert /balance-series /bank-logos /bank/cards /bank/enable-banking /bank/enable-banking/banks
 /bank/enable-banking/compare /birthdays /brands /budget /calendar-link /cards /categories /categories/update /connections /connections/admin-tokens /crypto /crypto/events
-/dashboard /dashboard/layout /documents /documents/topics /envelopes /fun /goals /household /household/date-basis /imports /invoices /loans
+/dashboard /dashboard/layout /documents /documents/topics /envelopes /fun /goals /holds /household /household/date-basis /imports /invoices /loans
 /nav-counts /oauth/grants /payslips /payslips/reread /projections /properties /push/key /push/recent /reconnect /retirement /rules /sharing /status /summary
 /sync/connections /sync/runs /taxes /tokens /transactions /transactions/months /trend /updates /updates/notice /voice/status /wealth /weekly-summary`
   .split(/\s+/)

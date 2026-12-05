@@ -1,6 +1,7 @@
 import { exec, one, q } from "./db.ts";
 import { userAccountsSql } from "./actions.ts";
 import { ebCards } from "./enable-banking.ts";
+import { accountHolds, cardHolds, memberHolds, type Hold } from "./holds.ts";
 import { cardStatements, purchaseCategories, upcomingPurchases, type StatementDetail } from "./card-statements.ts";
 import { dateBasis, type DateBasis } from "./stat-dates.ts";
 import { recurringRow } from "./flows.ts";
@@ -10,14 +11,18 @@ import { addMonths } from "../lib/periods.ts";
 import { expectedIn, recurringSeries } from "../lib/recurring.ts";
 import { accountRule, addDays, CARD_STATEMENT, cardDebitTargets, cleanBalanceRule, DEFAULT_BALANCE_RULE, firstLow, lowestPoint, MAX_BALANCE_DAYS, projectBalance, type BalancePoint, type BalanceRule, type CardStatement, type CardTotal, type LowPoint, type Movement } from "../lib/balance.ts";
 import { cardName } from "../lib/card-statements.ts";
+import type { CardOutstanding } from "../lib/enable-banking.ts";
+import { heldTotal } from "../lib/holds.ts";
 import { t } from "../lib/i18n.ts";
+import { labelKey } from "../lib/labels.ts";
 
 /*
  * Solde bas : la règle de chaque membre (app_kv, « solde:regle:<membre> ») et la prévision de ses comptes.
  * La prévision part du solde connu de chaque compte et y ajoute ce qui est attendu sur ce compte-là : ce qui y revient
  * chaque mois — reconnu dans ses cinq derniers mois, mouvements entre comptes compris (un virement mensuel vers le
- * compte commun compte autant qu'un prélèvement) — et le prélèvement des cartes à débit différé, lu à la banque. Les
- * achats du quotidien ne sont pas devinés : la prévision dit où mènent les engagements connus, pas plus.
+ * compte commun compte autant qu'un prélèvement) —, le prélèvement des cartes à débit différé, lu à la banque, et ce
+ * que la banque a déjà autorisé sur le compte sans l'avoir écrit (`bank_holds`). Les achats du quotidien ne sont pas
+ * devinés : la prévision dit où mènent les engagements connus, pas plus.
  */
 
 const key = (userId: number) => `solde:regle:${userId}`;
@@ -86,6 +91,7 @@ export async function balanceForecast(userId: number, horizon = MAX_BALANCE_DAYS
     [`${addMonths(current, -5)}-01`],
   );
   const cards = await cardDebits(A, today, horizon);
+  const unwritten = await accountHolds(userId);
   const months = [current, addMonths(current, 1), addMonths(current, 2)];
   const end = addDays(today, horizon);
   // Ce qu'une catégorie dit d'un mouvement attendu : de quoi le montrer comme une opération (icône, poste).
@@ -100,13 +106,22 @@ export async function balanceForecast(userId: number, horizon = MAX_BALANCE_DAYS
         // Le relevé d'une carte à débit différé change de montant chaque mois : c'est son encours, lu à la banque, qui le donne.
         .filter((r) => r.account_id === acc.id && !CARD_STATEMENT.test(r.label))
         .map((r) => recurringRow({ ...r, amount: Number(r.amount), kind: Number(r.amount) < 0 ? "depense" : "revenu" }));
-      const expected: Movement[] = expectedIn(recurringSeries(own, current), own, months)
+      // Ce que la banque a autorisé sur ce compte sans l'avoir écrit (une carte à débit immédiat) : son solde ne le compte
+      // pas encore, et l'écriture suit d'un jour à l'autre — une sortie d'aujourd'hui, en une ligne.
+      const here = unwritten.filter((h) => h.accountId === acc.id);
+      // Ce que le solde du compte porte déjà n'en est pas retiré une seconde fois.
+      const held = heldTotal(here.filter((h) => !h.counted));
+      // Un abonnement payé par carte que la banque vient d'autoriser est passé pour ce mois : sa série ne l'attend plus
+      // (reconnu à son enseigne, écrite comme le sera l'achat — au mieux : la banque peut la couper en l'écrivant).
+      const authorized = here.map((h) => recurringRow({ date: h.bought ?? today, amount: h.amount, label: `Carte ${h.label}`, merchant: null, bank_label: null, label_key: labelKey(h.label), category: null, kind: h.amount < 0 ? "depense" : "revenu" }));
+      const expected: Movement[] = expectedIn(recurringSeries(own, current), [...own, ...authorized], months)
         .map((e) => ({ date: `${e.month}-${String(e.day).padStart(2, "0")}`, amount: e.amount, name: e.name, source: "recurrence" as const, category: e.category, poste: categories.get(e.category ?? "")?.poste ?? null, kind: categories.get(e.category ?? "")?.kind ?? null, nature: e.nature }))
         // En retard : une sortie reste attendue quelques jours (elle peut tomber d'un moment à l'autre) ; une entrée
         // qui n'est pas arrivée n'est pas comptée — on ne prévoit pas avec de l'argent qui manque.
         .filter((m) => (m.date >= today ? m.date <= end : m.amount < 0 && m.date >= addDays(today, -LATE_DAYS)))
         .map((m) => (m.date < today ? { ...m, late: true } : m));
-      const movements = [...expected, ...cards.filter((c) => c.accountId === acc.id).map((c) => c.movement)].sort((a, b) => a.date.localeCompare(b.date) || a.amount - b.amount);
+      const authorizations: Movement[] = held.count && held.amount ? [{ date: today, amount: held.amount, name: t("Autorisations en cours"), source: "autorisation", count: held.count }] : [];
+      const movements = [...expected, ...authorizations, ...cards.filter((c) => c.accountId === acc.id).map((c) => c.movement)].sort((a, b) => a.date.localeCompare(b.date) || a.amount - b.amount);
       const { watched, threshold } = accountRule(rule, acc.id);
       const balance = Number(acc.balance);
       const points = projectBalance(balance, movements, today, horizon);
@@ -151,12 +166,20 @@ export async function cardDebitAccounts(A: string, today: string, cards: { accou
 }
 
 /**
+ * Une carte à débit différé et son encours. `held` : la part que la banque a autorisée sans l'avoir encore écrite —
+ * comprise dans `amount` et dans `count`, comme dans l'encours que montre la banque ; `sum` et `consistent` ne parlent
+ * que des achats écrits.
+ */
+export type DeferredCard = { accountId: string; name: string; tail: string | null; outstanding: CardOutstanding & { at: string; held?: { amount: number; count: number } } };
+
+/**
  * Cartes à débit différé du foyer et leur encours — ce qui sera prélevé à la prochaine échéance. Lu à la banque
  * quand une connexion le donne (Enable Banking) ; sinon fait des achats en attente écrits sur le compte de la carte
- * (une source qui annonce les achats sans donner l'encours, la démo). Le nom est celui du compte, tel que le foyer
- * l'a nommé.
+ * (une source qui annonce les achats sans donner l'encours, la démo). S'y ajoutent les autorisations en cours de la
+ * carte : des achats faits, que la banque écrira d'un jour à l'autre. Le nom est celui du compte, tel que le foyer l'a
+ * nommé.
  */
-export async function deferredCards(): Promise<Awaited<ReturnType<typeof ebCards>>> {
+export async function deferredCards(): Promise<DeferredCard[]> {
   const today = householdDay();
   const read = await ebCards();
   const names = new Map((await q<{ id: string; name: string }>("SELECT id, COALESCE(display_name, name) AS name FROM accounts WHERE kind = 'carte'")).map((a) => [a.id, a.name]));
@@ -165,14 +188,24 @@ export async function deferredCards(): Promise<Awaited<ReturnType<typeof ebCards
      FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE a.kind = 'carte' AND t.status = 'pending' AND t.date >= ? GROUP BY t.account_id`,
     [today],
   );
+  const held = await cardHolds();
   const known = new Set(read.map((c) => c.accountId));
   const at = new Date().toISOString();
-  return [
+  const written: DeferredCard[] = [
     ...read.map((c) => ({ ...c, name: names.get(c.accountId) ?? c.name })),
     ...pending
       .filter((p) => !known.has(p.accountId))
       .map((p) => ({ accountId: p.accountId, name: names.get(p.accountId) ?? "", tail: null, outstanding: { amount: Number(p.total), realtime: null, debitDate: p.debitDate, count: Number(p.n), sum: Number(p.total), consistent: true, at } })),
   ];
+  // Une carte dont rien n'est encore écrit depuis son dernier relevé, mais qui a des autorisations : elle a un encours.
+  const listed = new Set(written.map((c) => c.accountId));
+  const fresh: DeferredCard[] = [...held.keys()]
+    .filter((id) => !listed.has(id) && names.has(id))
+    .map((id) => ({ accountId: id, name: names.get(id)!, tail: null, outstanding: { amount: 0, realtime: null, debitDate: null, count: 0, sum: 0, consistent: true, at } }));
+  return [...written, ...fresh].map((c) => {
+    const h = held.get(c.accountId);
+    return h ? { ...c, outstanding: { ...c.outstanding, amount: Math.round((c.outstanding.amount + h.amount) * 100) / 100, count: c.outstanding.count + h.count, held: h } } : c;
+  });
 }
 
 /** Encours des cartes à débit différé du membre, chacune avec le compte qui sera prélevé (tableau de bord, accueil, opérations). */
@@ -186,9 +219,11 @@ export async function cardsWithAccounts(userId: number) {
 
 export type UpcomingStatement = {
   card: { id: string; name: string; /** Faux : la carte est hors des statistiques du membre. */ counted: boolean };
-  /** Jour du prochain prélèvement, et ce qu'il prélèvera (l'encours, négatif). */
+  /** Jour du prochain prélèvement, et ce qu'il prélèvera (l'encours, négatif) — autorisations en cours comprises. */
   date: string | null;
   amount: number;
+  /** Les autorisations en cours de la carte : des achats faits, que la banque n'a pas encore écrits. Ni classés, ni comptés ci-dessous. */
+  holds: Hold[];
   /** Achats en attente connus de Pécule, premier et dernier jour d'achat. */
   count: number;
   from: string | null;
@@ -210,6 +245,7 @@ export async function upcomingStatement(userId: number, cardId: string): Promise
     card: { id: cardId, name: card.name, counted: !seen?.excluded },
     date: card.outstanding.debitDate,
     amount: card.outstanding.amount,
+    holds: await memberHolds(userId, cardId),
     count: purchases.length,
     from: purchases[0]?.bought ?? null,
     to: purchases.at(-1)?.bought ?? null,

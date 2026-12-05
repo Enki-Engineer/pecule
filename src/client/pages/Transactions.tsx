@@ -30,6 +30,7 @@ import { OpsTabs, useListSearch, useTabParams, useTabState } from "../components
 import { dateFr, dateShort, dayLabel, money, moneyIn, monthLabel, plainMoney } from "../format.ts";
 import { operationEntity, statementHint, txDateHint, txHeading, txSubline } from "../txInfo.ts";
 import { InStatement, StatementBlock, UpcomingStatements } from "../components/CardStatement.tsx";
+import { PendingHolds } from "../components/Holds.tsx";
 import { Equivalence } from "../components/Equivalence.tsx";
 import { txTitle } from "../../lib/labels.ts";
 import { balanceOf, defaultSince, groupByMonth, isInternal, olderYear, posteSlot, sumMonths, type DayGroup, type MonthTotals } from "../../lib/tx-groups.ts";
@@ -202,6 +203,8 @@ export function Transactions() {
       {list.error && <ErrorBox error={list.error} />}
       {/* Le prochain relevé de chaque carte à débit différé : annoncé en tête, tant que la liste n'est pas filtrée. */}
       {!filtered && !list.isLoading && <UpcomingStatements open={cards.open} onToggle={cards.toggle} onOpen={cards.openPurchase} />}
+      {/* Puis ce que la banque a autorisé sans l'avoir encore écrit : à part, jamais mêlé aux opérations. */}
+      {!filtered && !list.isLoading && <PendingHolds />}
       {list.isLoading ? (
         <Spinner />
       ) : rows.length === 0 ? (
@@ -1030,6 +1033,7 @@ function DesktopOperations({ rows, list, search, setSearch, params, setParam, fi
         </div>
 
         {!filtered && <UpcomingStatements open={cards.open} onToggle={cards.toggle} onOpen={cards.openPurchase} />}
+        {!filtered && <PendingHolds />}
 
         {(rows.length > 0 || groups.length > 0) && <ListTotals totals={overall && filtered && (monthly!.length > 1 || !grouped) ? overall : null} onCollapseAll={groups.some((g) => g.open) ? collapseAll : undefined} />}
 

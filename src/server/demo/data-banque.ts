@@ -103,6 +103,34 @@ export function accountRows(defs: Record<TxAcc, AccountDef>, final: Record<AccKe
   });
 }
 
+const dayBefore = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Autorisations en cours : des paiements du jour et de la veille que la banque a autorisés sans les avoir encore
+ * écrits — trois sur la carte à débit différé (ils rejoignent son encours), un sur le compte commun, payé avec une
+ * carte à débit immédiat (il sortira du compte d'un jour à l'autre). Ce ne sont pas des opérations, et aucune ne
+ * redit un achat déjà écrit (même enseigne, même montant) : à l'écran, on les prendrait l'une pour l'autre.
+ */
+export function holdRows(defs: Record<TxAcc, AccountDef>, T: string): Insert<typeof schema.bankHolds>[] {
+  const rows: readonly (readonly [acc: TxAcc, label: string, place: string, daysAgo: number, amount: number])[] = [
+    ["carte", "Picard", "Nantes", 0, 27.35],
+    ["carte", "Boulangerie Du Port", "Nantes", 0, 6.4],
+    ["carte", "Cafe Du Quai", "Angers", 1, 4.8],
+    ["joint", "Marche De Talensac", "Nantes", 0, 18.6],
+  ];
+  return rows.map(([acc, label, place, daysAgo, amount], i) => ({
+    id: `demo:autorisation:${i + 1}`,
+    accountId: defs[acc].id,
+    bankRef: `avis-demo-${i + 1}`,
+    bought: dayBefore(T, daysAgo),
+    amount: -amount,
+    label,
+    place,
+    origin: "demo",
+    checkedAt: `${T} 07:00:00`,
+  }));
+}
+
 /**
  * Motifs de règles (contenus dans la clé de libellé, comme `guessCategory`). Un motif n'est gardé que
  * si toutes les opérations dont il est le motif le plus long ont sa catégorie.

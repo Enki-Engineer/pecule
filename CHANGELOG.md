@@ -3,6 +3,47 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.106.0
+
+Un achat par carte du jour se voit dans Pécule avant que la banque l'ait écrit : il attend dans un encart
+« Autorisations en cours », à part des opérations. Une migration (une table de plus, `bank_holds`), appliquée seule
+au démarrage ; aucun réglage nouveau.
+
+- **Un encart « Autorisations en cours », en tête des opérations.** Quand tu paies par carte, ta banque autorise le
+  paiement aussitôt et ne l'écrit sur ton compte qu'un à trois jours plus tard ; entre-temps son appli le montre
+  comme une opération qui n'est « pas encore débitée ». Pécule ne gardait rien de ces paiements avant leur
+  écriture. Il les montre maintenant sous « À venir », dans un encart en pointillé, au sablier : l'enseigne, le
+  jour, le lieu quand la banque le donne, le compte ou la carte, et leur somme. Il faut une banque reliée par
+  Enable Banking qui transmet ses autorisations ; elles apparaissent à la lecture suivante.
+- **Ce ne sont pas encore des opérations**, et l'encart le dit : une autorisation n'a ni catégorie ni fiche, ne
+  compte ni dans tes dépenses, ni dans l'Analyse, ni dans le Budget, et son montant peut encore changer. Le jour où
+  la banque écrit l'achat, l'autorisation quitte l'encart et l'achat arrive dans la liste, classé comme les autres.
+  Rien de ce que Pécule comptait ne change.
+- **L'encours d'une carte à débit différé les comprend**, comme celui que montre ta banque : sur le tableau de
+  bord, sur l'accueil, dans « À venir » (« dont 3 en cours d'autorisation ») et dans « Soldes à venir », où le
+  relevé de la carte est attendu pour ce qu'il prélèvera vraiment. La fiche « Prochain relevé » montre les
+  autorisations de la carte et dit ce qu'elles pèsent dans le relevé.
+- **Sur un compte courant** — une carte à débit immédiat —, « Soldes à venir » compte les autorisations dès
+  aujourd'hui, en une ligne : l'argent est déjà réservé, l'écriture suit. Un prélèvement habituel payé par carte
+  et déjà autorisé n'est pas attendu une seconde fois.
+- **L'assistant les connaît** (`get_pending_authorizations`, aussi par le serveur MCP) : « pourquoi je ne vois pas
+  mon achat d'aujourd'hui ? », « combien sera prélevé sur ma carte ? ».
+- Le manuel a son article, « Autorisations en cours », que l'encart ouvre par « En savoir plus » ; la démo en
+  montre quatre.
+
+Pour qui modifie le code :
+
+- **Une autorisation en cours n'est pas une opération** : elle vit dans `bank_holds`, jamais dans `transactions`
+  ni dans `tx_lines`. `ebHold` (`src/lib/enable-banking.ts`) reconnaît ce que la banque annonce sans date
+  d'écriture ; la lecture refait la liste de chaque compte lu (`saveHolds`, `src/server/holds.ts`) et efface ce
+  qui n'est plus annoncé. La banque recopie sur le compte courant l'annonce d'un achat fait avec une carte à débit
+  différé : la copie n'est pas gardée (`ownHolds`, `src/lib/holds.ts`).
+- Elles se lisent par les comptes du membre (`memberHolds`, `GET /holds`), tant qu'une lecture de moins de sept
+  jours les annonce. `deferredCards` les ajoute à l'encours d'une carte et dit leur part (`held`) ; la prévision
+  des soldes les compte pour un compte courant dont le solde gardé est un solde comptable (`counted`).
+- À l'écran : `HoldsBox` (`src/client/components/Holds.tsx`). La règle est dans `CLAUDE.md`, le relevé de ce que
+  la banque transmet dans `docs/connecteurs/enable-banking.md`.
+
 ## 1.105.0
 
 L'appli pour Mac reçoit une vraie barre des menus : tout Pécule s'y atteint, rangé comme macOS range les menus

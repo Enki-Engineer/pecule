@@ -51,12 +51,15 @@ export const accountRule = (rule: BalanceRule, accountId: string): { watched: bo
   threshold: rule.accounts[accountId]?.threshold ?? rule.threshold,
 });
 
-/** Mouvement attendu sur un compte : une récurrence, ou le prélèvement d'une carte à débit différé. */
+/**
+ * Mouvement attendu sur un compte : une récurrence, le prélèvement d'une carte à débit différé, ou — « autorisation » —
+ * ce que la banque a déjà autorisé sur le compte sans l'avoir écrit, en une ligne datée d'aujourd'hui.
+ */
 export type Movement = {
   date: string;
   amount: number;
   name: string;
-  source: "recurrence" | "carte";
+  source: "recurrence" | "carte" | "autorisation";
   /** Jour habituel déjà passé : compté comme imminent. */
   late?: boolean;
   /** Ce que la série porte d'habitude : sa catégorie (son nom, son poste, son genre) et son moyen de paiement. */
@@ -64,7 +67,7 @@ export type Movement = {
   poste?: string | null;
   kind?: string | null;
   nature?: string;
-  /** Relevé d'une carte : le nombre d'achats en attente. */
+  /** Relevé d'une carte : le nombre d'achats en attente. Autorisations en cours : leur nombre. */
   count?: number;
 };
 export type BalancePoint = { date: string; balance: number };

@@ -155,6 +155,13 @@
       "when": 1796224228925,
       "tag": "0046_type_de_placement",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "5",
+      "when": 1796504357765,
+      "tag": "0047_autorisations_en_cours",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Area, AreaChart, CartesianGrid, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, ArrowDownLeft, CalendarCheck, Clock, CreditCard, Repeat, Settings2, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, CalendarCheck, Clock, CreditCard, Hourglass, Repeat, Settings2, ShieldCheck } from "lucide-react";
 import { Card, ErrorBox, PageHeader, Spinner } from "../components/ui.tsx";
 import { categoryIcon, LogoImg, Tile } from "../components/Logo.tsx";
 import { NoAccounts } from "../components/NoAccounts.tsx";
@@ -283,6 +283,8 @@ function movementHint(m: Movement): { text: string; more?: string } {
   if (m.late) return { text: t("en retard, attendu d'un jour à l'autre") };
   // Le nom dit déjà « Relevé de la carte… » : ce qu'il prélève passe d'abord.
   if (m.source === "carte") return m.count ? { text: tn("{n} achat en attente", "{n} achats en attente", m.count), more: t("Carte à débit différé") } : { text: t("Carte à débit différé") };
+  // Ce que la banque a autorisé sur le compte sans l'avoir écrit : compté dès aujourd'hui, l'écriture suit.
+  if (m.source === "autorisation") return { text: tn("{n} paiement autorisé, pas encore écrit", "{n} paiements autorisés, pas encore écrits", m.count ?? 1) };
   const nature = m.kind !== "interne" && m.nature && SAID_NATURES.includes(m.nature) ? t(NATURE_SHORT[m.nature as Nature]) : undefined;
   return m.category ? { text: td(m.category), more: nature } : { text: nature ?? "" };
 }
@@ -313,9 +315,10 @@ function MovementRow({ m }: { m: Movement }) {
 /** La marque d'un mouvement attendu quand son nom en porte une ; sinon l'icône de sa catégorie, ou de son moyen de paiement. */
 function MovementLogo({ m }: { m: Movement }) {
   useBrandsVersion();
-  const Icon = m.source === "carte" ? CreditCard : m.category ? categoryIcon(m.poste, m.category, m.kind) : m.nature && m.nature in NATURE_ICONS ? NATURE_ICONS[m.nature as Nature] : m.amount > 0 ? ArrowDownLeft : Repeat;
-  // Un relevé de carte ou un mouvement entre comptes du foyer n'a pas de marque : son nom peut en citer une sans que ce soit elle.
-  const brand = m.source === "carte" || m.kind === "interne" ? null : brandOf(m.name);
+  const Icon =
+    m.source === "carte" ? CreditCard : m.source === "autorisation" ? Hourglass : m.category ? categoryIcon(m.poste, m.category, m.kind) : m.nature && m.nature in NATURE_ICONS ? NATURE_ICONS[m.nature as Nature] : m.amount > 0 ? ArrowDownLeft : Repeat;
+  // Un relevé de carte, des autorisations ou un mouvement entre comptes du foyer n'ont pas de marque : leur nom peut en citer une sans que ce soit elle.
+  const brand = m.source !== "recurrence" || m.kind === "interne" ? null : brandOf(m.name);
   // Sur le fond d'un jour, la pastille prend celui de la carte : elle s'en détache comme un logo.
   const fallback = (
     <Tile size="md" tone={brand?.custom ? "accent" : m.amount > 0 ? "pos" : "neutral"} className={brand?.custom || m.amount > 0 ? "bg-card" : "bg-card text-ink"}>

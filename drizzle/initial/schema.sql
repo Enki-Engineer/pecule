@@ -1,5 +1,5 @@
 -- Pécule — schéma de départ d'une installation neuve. Écrit par `pnpm db:initial`, ne pas modifier à la main.
--- inclut-jusqu-a: drizzle/0046_type_de_placement.sql
+-- inclut-jusqu-a: drizzle/0047_autorisations_en_cours.sql
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 SET UNIQUE_CHECKS = 0;
@@ -230,6 +230,25 @@ CREATE TABLE `balances` (
   `date` date NOT NULL,
   `balance` decimal(14,2) NOT NULL,
   PRIMARY KEY (`account_id`,`date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- § table bank_holds
+CREATE TABLE `bank_holds` (
+  `id` varchar(160) NOT NULL,
+  `account_id` varchar(64) NOT NULL,
+  `bank_ref` varchar(160) NOT NULL,
+  `bought` date DEFAULT NULL,
+  `amount` decimal(14,2) NOT NULL,
+  `original_amount` decimal(14,2) DEFAULT NULL,
+  `original_currency` char(3) DEFAULT NULL,
+  `label` varchar(255) NOT NULL,
+  `place` varchar(120) DEFAULT NULL,
+  `counted` tinyint(4) NOT NULL DEFAULT 0,
+  `origin` varchar(16) NOT NULL DEFAULT 'enablebanking',
+  `checked_at` datetime NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_holds_account` (`account_id`),
+  KEY `idx_holds_ref` (`bank_ref`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 -- § table career_periods
 CREATE TABLE `career_periods` (

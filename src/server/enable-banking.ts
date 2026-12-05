@@ -13,8 +13,10 @@ import {
   ebAccountKind,
   ebAccountTail,
   ebBalance,
+  ebBookedBalance,
   ebCardOutstanding,
   ebDeferredCard,
+  ebHold,
   ebHolding,
   ebTransaction,
   isoCurrency,
@@ -24,6 +26,8 @@ import {
   type EbTransaction,
 } from "../lib/enable-banking.ts";
 import { historyLabel } from "../lib/bank-history.ts";
+import { placeName } from "../lib/holds.ts";
+import { pruneHolds, saveHolds, type HeldRead } from "./holds.ts";
 import { purchaseDay, reconcile, summarize, type RecTx } from "../lib/bank-reconcile.ts";
 import { t } from "../lib/i18n.ts";
 import { bankHeadline, classifyAccount, labelKey, type AccountKind } from "../lib/labels.ts";
@@ -171,6 +175,8 @@ const identityOf = (a: Pick<StoredAccount, "kind" | "tail" | "name">, aspsp: str
 const immediateCard = (a: Pick<StoredAccount, "kind" | "deferred">) => a.kind === "carte" && !a.deferred;
 /** Comptes lus, chacun une seule fois (le premier accord qui le porte). */
 const uniqueAccounts = (s: Stored): StoredAccount[] => [...new Map((s.sessions ?? []).flatMap((x) => x.accounts).map((a) => [a.key, a] as const).reverse()).values()].reverse();
+/** Les comptes de Pécule que les accords en cours alimentent (le compte en service après la bascule, sinon le compte d'observation). */
+const readAccountIds = (s: Stored): string[] => uniqueAccounts(s).map((a) => s.adopted?.[a.key] ?? accountIdOf(a.key));
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 const daysLeft = (until: string) => Math.floor((Date.parse(until) - Date.now()) / 86400_000);
 
@@ -275,6 +281,7 @@ export async function ebForget(userId?: number): Promise<void> {
     const { [String(userId)]: _m, ...members } = f.members ?? {};
     return { ...f, members, sessions };
   });
+  await dropUnreadHolds();
 }
 
 const banks = new Map<string, { at: number; list: { name: string; country: string; personal: boolean; consentDays: number; logo: string | null }[] }>();
@@ -380,11 +387,19 @@ export async function ebRemoveSession(id: string): Promise<void> {
     ?.del(`/sessions/${id}`)
     .catch(() => {});
   await mutate((f) => ({ ...f, sessions: (f.sessions ?? []).filter((x) => x.id !== id) }));
+  await dropUnreadHolds();
+}
+
+/** Après le retrait d'un accord : les autorisations en cours d'un compte que plus rien ne lit ne seraient jamais effacées. */
+async function dropUnreadHolds(): Promise<void> {
+  const ids = readAccountIds(await load());
+  await runReal(() => pruneHolds(ids)).catch((e) => console.error("[autorisations en cours] ménage", e));
 }
 
 /* ---------- Synchronisation ---------- */
 
-export type EbSyncResult = { accounts: number; seen: number; inserted: number; attached: number; pending: number; cards: number; errors: string[] };
+/** `holds` : autorisations en cours gardées (paiements que la banque annonce sans les avoir écrits). */
+export type EbSyncResult = { accounts: number; seen: number; inserted: number; attached: number; pending: number; cards: number; holds: number; errors: string[] };
 
 async function allTransactions(client: EbClient, uid: string, from: string): Promise<EbTransaction[]> {
   const out: EbTransaction[] = [];
@@ -448,8 +463,10 @@ export async function syncEnableBanking(opts: { force?: boolean; client?: EbClie
   // Même à la demande, pas deux lectures coup sur coup : les banques comptent chaque lecture.
   if (opts.force && !opts.client && first.lastSyncAt && Date.now() - Date.parse(first.lastSyncAt) < MIN_MINUTES_BETWEEN_FORCED * 60_000) return null;
   return withLock("pecule:sync-enablebanking", async () => {
-    const result: EbSyncResult = { accounts: 0, seen: 0, inserted: 0, attached: 0, pending: 0, cards: 0, errors: [] };
+    const result: EbSyncResult = { accounts: 0, seen: 0, inserted: 0, attached: 0, pending: 0, cards: 0, holds: 0, errors: [] };
     const cards: NonNullable<Stored["cards"]> = {};
+    // Ce que la banque annonce sans l'avoir écrit, compte par compte : gardé à part, une fois tous les comptes lus.
+    const unwritten: HeldRead[] = [];
     const household = await accountHousehold();
     const today = isoDay(new Date());
     // Observation : tant qu'une autre source en direct (Finta) alimente des comptes qui n'ont pas été rattachés,
@@ -506,6 +523,8 @@ export async function syncEnableBanking(opts: { force?: boolean; client?: EbClie
           // compterait deux fois : la carte ne garde que son solde, et ce qui aurait été lu auparavant est retiré.
           if (immediateCard(a)) {
             await exec("DELETE FROM transactions WHERE account_id = ? AND origin = 'enablebanking' AND bank_ref LIKE ?", [id, `${prefix}%`]);
+            // Ses autorisations aussi sont annoncées sur le compte courant, où elles sont gardées : la carte n'en porte aucune.
+            unwritten.push({ accountId: id, prefix, card: true, counted: false, holds: [] });
             read.add(a.key);
             continue;
           }
@@ -585,11 +604,35 @@ export async function syncEnableBanking(opts: { force?: boolean; client?: EbClie
               result.cards++;
             }
           }
+          // Les paiements autorisés que la banque n'a pas encore écrits (sans date d'écriture) : jamais des opérations.
+          unwritten.push({
+            accountId: id,
+            prefix,
+            card: a.kind === "carte",
+            // Un solde « attendu », gardé faute de solde comptable, compte déjà ce qui est autorisé.
+            counted: a.kind !== "carte" && !ebBookedBalance(balances ?? []),
+            holds: txs
+              .map(ebHold)
+              .filter((h): h is NonNullable<typeof h> => !!h)
+              .map((h) => {
+                const c = convert(h.amount, currency, h.bought ?? today);
+                const key = h.reference ?? `h${createHash("sha1").update(`${h.bought}|${h.amount}|${h.label}`).digest("hex").slice(0, 16)}`;
+                return { key, bought: h.bought, amount: c.amount, originalAmount: c.originalAmount, originalCurrency: c.originalCurrency, label: historyLabel(h.name), place: h.place ? placeName(h.place) : null };
+              }),
+          });
           read.add(a.key);
         } catch (e) {
           result.errors.push(`${session.aspsp} · ${a.kind}${a.tail ? ` •••• ${a.tail}` : ""} : ${e instanceof Error ? e.message : String(e)}`);
         }
       }
+    }
+    // Les autorisations en cours des comptes lus, puis le ménage de celles d'un compte que plus aucun accord ne lit.
+    // Un échec ici ne retire rien à la lecture : les opérations sont déjà écrites.
+    try {
+      result.holds = await saveHolds(unwritten);
+      await pruneHolds(readAccountIds(first));
+    } catch (e) {
+      result.errors.push(`Autorisations en cours : ${e instanceof Error ? e.message : String(e)}`);
     }
     // L'encours est rangé sous le compte du moment : après une adoption, celui du compte en service.
     await mutate((f) => ({ ...f, lastSyncAt: new Date().toISOString(), cards }));
@@ -647,6 +690,7 @@ export async function ebAdopt(opts: { apply?: boolean; map?: Record<string, stri
         if (!forced) continue;
         await conn.query("DELETE FROM transactions WHERE account_id = ?", [obs]);
         await conn.query("DELETE FROM balances WHERE account_id = ?", [obs]);
+        await conn.query("UPDATE bank_holds SET account_id = ? WHERE account_id = ?", [target.id, obs]);
         await conn.query("DELETE FROM accounts WHERE id = ? AND source = 'enablebanking'", [obs]);
         adopted[a.key] = target.id;
         log.push({ account: obs, target: target.id, changes: [], added: [] });
@@ -674,6 +718,8 @@ export async function ebAdopt(opts: { apply?: boolean; map?: Record<string, stri
       entry.kept = r.onlyExisting.filter((t) => t.status !== "duplicate").length;
       await conn.query("DELETE FROM transactions WHERE account_id = ?", [obs]);
       await conn.query("DELETE FROM balances WHERE account_id = ?", [obs]);
+      // Les autorisations en cours suivent le compte : la prochaine lecture les écrira sous le compte en service.
+      await conn.query("UPDATE bank_holds SET account_id = ? WHERE account_id = ?", [target.id, obs]);
       await conn.query("DELETE FROM accounts WHERE id = ? AND source = 'enablebanking'", [obs]);
       adopted[a.key] = target.id;
       log.push({ account: obs, target: target.id, changes, added: r.onlyIncoming.map((t) => t.id) });

@@ -37,6 +37,15 @@ contrôle qui rejoue dans une copie neuve le commit qui part sur `main` (`script
   revenu (« Apports de … ») ou en dépense (« Versements à … ») (`src/lib/transfers.ts`, table `transfer_peers`).
 - **Toute requête sur les opérations passe par les comptes du membre** (`userAccounts(req)`) : masquer un compte ou le
   sortir des statistiques est un réglage par membre.
+- **Une autorisation en cours n'est pas une opération** : ce que la banque a autorisé sans l'avoir encore écrit (un
+  achat par carte du jour) vit dans `bank_holds`, jamais dans `transactions` ni dans `tx_lines` — ni catégorie, ni
+  statistique, ni budget, ni rapprochement. La lecture de la banque refait la liste de chaque compte qu'elle a lu
+  (`saveHolds`, `src/server/holds.ts` ; règles pures `src/lib/holds.ts`) : une autorisation qui n'est plus annoncée
+  s'efface, l'achat écrit arrive comme une opération. Elle se lit par les comptes du membre (`memberHolds`) et ne
+  compte que là où la banque la compte : dans l'encours d'une carte à débit différé (`deferredCards`, qui dit sa
+  part, `held`), et dans la prévision d'un compte courant dont le solde ne la porte pas encore (`counted`). À
+  l'écran elle a son encart (`HoldsBox`, `components/Holds.tsx` : pointillé, sablier), jamais une ligne mêlée aux
+  opérations.
 - **Le mode démo ne touche jamais la vraie base** : `src/server/demo-context.ts` aiguille chaque requête ; toute route
   qui appelle un service extérieur ou donne un accès s'ajoute à `BLOCKED` (`src/server/demo.ts`) ou se garde par
   `isDemo()`.

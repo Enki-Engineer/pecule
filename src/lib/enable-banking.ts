@@ -133,7 +133,8 @@ export type EbMapped = {
 /**
  * Une opération de l'API dans les termes de Pécule, ou null si elle n'est pas à garder :
  * rejetée ou annulée, ou **sans date d'écriture** — un achat du jour, que la banque annonce sous une
- * référence provisoire (et recopie sur le compte courant) avant de l'écrire pour de bon.
+ * référence provisoire (et recopie sur le compte courant) avant de l'écrire pour de bon. Celui-là n'est pas une
+ * opération : c'est une autorisation en cours (`ebHold`), gardée à part.
  */
 export function ebTransaction(t: EbTransaction): EbMapped | null {
   if (t.status === "RJCT" || t.status === "CNCL") return null;
@@ -153,6 +154,64 @@ export function ebTransaction(t: EbTransaction): EbMapped | null {
     status: t.status === "BOOK" ? "posted" : "pending",
   };
 }
+
+/** Une autorisation en cours, telle que la banque l'annonce : un paiement autorisé, pas encore écrit. */
+export type EbHold = {
+  /**
+   * Référence provisoire de la banque (« avis-… »), ou null si elle n'en donne pas. C'est la même sur la carte et sur
+   * le compte où la banque recopie l'annonce ; elle change le jour où l'achat est écrit.
+   */
+  reference: string | null;
+  /** Jour du paiement, quand la banque le donne. */
+  bought: string | null;
+  amount: number;
+  currency: string | null;
+  /** Libellé entier sur une ligne : sert à reconnaître l'autorisation d'une lecture à l'autre, jamais à l'affichage. */
+  label: string;
+  /** L'enseigne, et son lieu quand la banque les sépare (« ENSEIGNE\VILLE\PAYS ») : ce que Pécule montre. */
+  name: string;
+  place: string | null;
+};
+
+/**
+ * États d'une opération que la banque annonce sans l'avoir écrite : « autre » (ce que rend une banque française pour
+ * un achat par carte du jour), « en attente » — comptée dans son solde instantané — et « retenue sur le compte ».
+ * Une opération programmée (`SCHD`) n'en est pas une : rien n'a encore été autorisé.
+ */
+const HELD = new Set(["OTHR", "PDNG", "HOLD"]);
+
+/**
+ * Une opération de l'API lue comme une autorisation en cours, ou null si elle n'en est pas une : il faut qu'elle
+ * n'ait **pas de date d'écriture** — avec une date, c'est une opération (`ebTransaction`) — et un montant : une
+ * banque annonce aussi à zéro la simple vérification d'une carte.
+ */
+export function ebHold(t: EbTransaction): EbHold | null {
+  if (t.booking_date || !HELD.has(t.status)) return null;
+  const amount = Math.round(Number(t.transaction_amount.amount) * (t.credit_debit_indicator === "DBIT" ? -1 : 1) * 100) / 100;
+  if (!Number.isFinite(amount) || amount === 0) return null;
+  // « ENSEIGNE\VILLE\PAYS » : l'enseigne d'abord, puis la ville ; le pays n'est pas gardé.
+  const parts = (t.remittance_information?.[0] ?? "")
+    .split("\\")
+    .map((p) => p.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  const split = parts.length > 1 && /\p{L}{2}/u.test(parts[0]);
+  return {
+    reference: t.entry_reference?.trim() || null,
+    bought: /^\d{4}-\d{2}-\d{2}$/.test(t.transaction_date ?? "") ? t.transaction_date! : null,
+    amount,
+    currency: isoCurrency(t.transaction_amount.currency),
+    label: ebLabel(t) || "(sans libellé)",
+    name: ((split ? parts[0] : ebHeadline(t)) || "(sans libellé)").slice(0, 255),
+    place: split && /\p{L}{2}/u.test(parts[1]) ? parts[1].slice(0, 120) : null,
+  };
+}
+
+/**
+ * Le solde gardé pour un compte courant est-il un solde comptable (`CLBD`, `ITBD`) ? Un solde comptable ne compte
+ * pas ce que la banque n'a pas encore écrit : ses autorisations en cours restent à en déduire. Un solde « attendu »
+ * ou « disponible », pris à défaut, les compte déjà.
+ */
+export const ebBookedBalance = (balances: EbBalance[]): boolean => balances.some((b) => (b.balance_type === "CLBD" || b.balance_type === "ITBD") && Number.isFinite(num(b)));
 
 export type CardOutstanding = {
   /** Ce qui sera prélevé à la prochaine échéance (négatif), d'après le solde de la carte. */

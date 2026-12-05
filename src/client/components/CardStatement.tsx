@@ -6,9 +6,11 @@ import { api, queryClient, useTransactionDetails, type CardStatement, type Trans
 import { Amount, Card, Sheet, TxAmount } from "./ui.tsx";
 import { Tile, TxLogo } from "./Logo.tsx";
 import { useCardOutstanding, type CardRow } from "./CardOutstanding.tsx";
+import { HoldsBox } from "./Holds.tsx";
 import { cn } from "../cn.ts";
 import { dateFr, dateLong, dateShort, money } from "../format.ts";
 import { cardName } from "../../lib/card-statements.ts";
+import { heldTotal } from "../../lib/holds.ts";
 import { txTitle } from "../../lib/labels.ts";
 import { t as tr, td, tn } from "../../lib/i18n.ts";
 
@@ -16,8 +18,9 @@ import { t as tr, td, tn } from "../../lib/i18n.ts";
  * La carte à débit différé dans « Opérations ». Le relevé déjà prélevé, dans la fiche de sa ligne : ce qu'il prélève
  * (combien d'achats, de quand à quand, dans quelles catégories, lesquels), et pourquoi il ne compte pas dans les
  * dépenses — ses achats y sont déjà, un par un. Dans la fiche d'un achat : le relevé avec lequel il est parti. En tête
- * de la liste : le prochain relevé de chaque carte, avec ses achats en attente. Le serveur fait les liens
- * (src/server/card-statements.ts, src/server/balance.ts) ; ici, rien n'est calculé.
+ * de la liste : le prochain relevé de chaque carte, avec ses achats en attente — et, à part, ce que la banque a
+ * autorisé sans l'avoir encore écrit (components/Holds.tsx). Le serveur fait les liens (src/server/card-statements.ts,
+ * src/server/balance.ts) ; ici, rien n'est calculé.
  */
 
 /** Catégories montrées avant « autres ». */
@@ -314,11 +317,16 @@ export function InStatement({ t, onOpen }: { t: Transaction; onOpen: (statement:
   );
 }
 
-/** Ce qui attend le prochain prélèvement d'une carte, sous son nom : « le 04/01/2027 · 5 achats en attente · compte » (le jour d'abord : c'est lui qui reste quand la ligne est coupée). */
+/**
+ * Ce qui attend le prochain prélèvement d'une carte, sous son nom : « le 04/01/2027 · 5 achats en attente · compte »
+ * (le jour d'abord : c'est lui qui reste quand la ligne est coupée). Les achats que la banque n'a encore qu'autorisés
+ * sont comptés, et dits à part.
+ */
 const upcomingHint = (c: CardRow) =>
   [
     c.outstanding.debitDate ? tr("le {jour}", { jour: dateFr(c.outstanding.debitDate) }) : null,
     c.outstanding.count ? tn("{n} achat en attente", "{n} achats en attente", c.outstanding.count) : null,
+    c.outstanding.held?.count ? tr("dont {n} en cours d'autorisation", { n: c.outstanding.held.count }) : null,
     c.debitAccountName,
   ]
     .filter(Boolean)
@@ -366,11 +374,16 @@ const whyUpcoming = (s: UpcomingStatement) => {
     : tr("Ces achats compteront dans tes dépenses le {date}, jour du prélèvement, chacun dans sa catégorie. Ce jour-là, la banque les prélèvera en une fois sur {compte} : le relevé lui-même ne comptera pas.", where);
 };
 
-/** Fiche du prochain relevé d'une carte : ce qu'il prélèvera, ses achats en attente par catégorie, puis un à un. */
+/**
+ * Fiche du prochain relevé d'une carte : ce qu'il prélèvera, ce que la banque n'a encore qu'autorisé — à part, dans son
+ * encart —, puis ses achats en attente par catégorie et un à un.
+ */
 function UpcomingSheet({ cardId, onClose, onOpen }: { cardId: string; onClose: () => void; onOpen: (purchase: Transaction) => void }) {
   // Sous la clé du détail d'une opération : la répartition suit le classement d'un de ses achats.
   const detail = useQuery({ queryKey: ["transaction-details", "prochain", cardId], queryFn: () => api<UpcomingStatement>(`/cards/${encodeURIComponent(cardId)}/upcoming`) });
   const s = detail.data;
+  const holds = s?.holds ?? [];
+  const held = heldTotal(holds);
   return (
     <Sheet open onClose={onClose} title={tr("Prochain relevé")}>
       {!s ? (
@@ -386,7 +399,13 @@ function UpcomingSheet({ cardId, onClose, onOpen }: { cardId: string; onClose: (
               </div>
               <span className="chip chip-dashed tnum text-lg font-bold">{money(s.amount)}</span>
             </div>
+            {held.count > 0 && (
+              <p className="mt-2 text-right text-xs leading-snug text-muted" data-held>
+                {tn("dont {montant} que ta banque a autorisé sans l'avoir encore écrit ({n} achat)", "dont {montant} que ta banque a autorisés sans les avoir encore écrits ({n} achats)", held.count, { montant: money(held.amount) })}
+              </p>
+            )}
           </Card>
+          <HoldsBox holds={holds} account={false} className="mb-3" />
           <Card>
             <div className="p-4">
               <div className="text-[12.5px] font-medium text-muted">{tr("Ce que prélèvera ce relevé")}</div>

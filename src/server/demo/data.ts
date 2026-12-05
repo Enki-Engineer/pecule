@@ -8,7 +8,7 @@ import { getTableName, is } from "drizzle-orm";
 import { MySqlTable } from "drizzle-orm/mysql-core";
 import * as schema from "../db/schema/index.ts";
 import { Ops, monthsOf } from "./context.ts";
-import { accountDefs, accountRows, categoryRows } from "./data-banque.ts";
+import { accountDefs, accountRows, categoryRows, holdRows } from "./data-banque.ts";
 import { balanceRows, brandRows, classify, ruleRows, transactionRows } from "./data-classement.ts";
 import { buildDocuments } from "./data-documents.ts";
 import { buildAiUsage } from "./data-ia.ts";
@@ -29,6 +29,7 @@ export const DEMO_TABLES = [
   "categories",
   "accounts",
   "transactions",
+  "bankHolds",
   "balances",
   "rules",
   "customBrands",
@@ -116,6 +117,7 @@ export function buildDemoData(today: Date, users: DemoUser[]): DemoData {
     categories: categoryRows(),
     accounts: accountRows(defs, final, outstanding, s.T),
     transactions: tx.rows,
+    bankHolds: holdRows(defs, s.T),
     balances: balanceRows(daily, defs),
     rules: ruleRows(rules),
     customBrands: brandRows(),

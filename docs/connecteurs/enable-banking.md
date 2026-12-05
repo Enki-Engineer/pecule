@@ -128,6 +128,10 @@ fois toutes les six heures (les banques limitent le nombre de lectures), et à l
 maintenant ». L'encours de tes cartes à débit différé apparaît sur l'accueil et le tableau de bord ; les achats
 pas encore prélevés figurent dans les opérations, « en attente », à la date du prochain prélèvement.
 
+Un achat par carte du jour n'est pas encore une opération : ta banque l'a autorisé, elle ne l'écrira que d'ici un
+à trois jours. Quand elle le transmet, Pécule le montre à part, dans l'encart « Autorisations en cours » en tête
+des opérations — compté dans l'encours de la carte comme chez ta banque, pas encore dans tes dépenses.
+
 ## Deux adultes, deux applications
 
 L'usage gratuit ne couvre que les comptes de la personne inscrite. Dans un foyer de deux adultes :
@@ -216,9 +220,13 @@ Référence : <https://enablebanking.com/docs/api/reference/>. Ce qui suit a ét
     `transaction_date` = jour de l'achat.
   - Carte à débit différé, achat **pas encore prélevé** : `status: OTHR`, `booking_date` = date du prochain
     prélèvement. La somme de ces opérations égale le solde `OTHR` de la carte, au centime.
-  - Achat **du jour** : `status: OTHR` sans `booking_date`, sous une référence provisoire (« avis-… ») ; il
-    apparaît à la fois sur le compte courant et sur la carte. Pécule ne le garde pas : il attend que la
-    banque l'écrive (le solde `XPCD` en tient déjà compte).
+  - Achat **du jour** : `status: OTHR` sans `booking_date`, sous une référence provisoire (« avis-… »), le libellé
+    en une ligne (« ENSEIGNE\VILLE\PAYS ») ; il apparaît à la fois sur le compte courant et sur la carte. Ce n'est
+    pas une opération : Pécule le garde à part, comme une **autorisation en cours** (`ebHold`, table `bank_holds`,
+    refaite à chaque lecture) — sur la carte seule quand elle le porte, la copie du compte courant n'étant pas
+    gardée (`ownHolds`, `src/lib/holds.ts`). Relevé le 05/12/2026 : le solde `XPCD` d'une carte égale son solde
+    `OTHR` plus la somme de ces autorisations, au centime. Quand la banque écrit l'achat, il prend sa date et sa
+    référence définitive, l'autorisation n'est plus annoncée et s'efface.
   - **Lire l'encours sur une période courte.** Sur une demande de 900 jours, des achats en attente manquent
     (leur somme ne retombe plus sur le solde `OTHR`) ; sur 45 ou 120 jours, tout y est. La synchronisation
     courante lit donc une fenêtre courte ; la longue période ne sert qu'à reprendre l'historique, une fois,
@@ -232,7 +240,8 @@ Référence : <https://enablebanking.com/docs/api/reference/>. Ce qui suit a ét
   - `transaction_date` (jour de l'achat ou de l'ordre) est gardé dans `purchase_date` quand il précède
     `booking_date` : c'est le jour retenu si le foyer compte ses achats au jour de l'achat.
 - **Règles pures** : `src/lib/enable-banking.ts` (nature d'un compte, solde à garder, opération dans les
-  termes de Pécule, encours d'une carte recoupé avec ses achats en attente, lecture du fichier de la clé), testées.
+  termes de Pécule, autorisation en cours, encours d'une carte recoupé avec ses achats en attente, lecture du
+  fichier de la clé), testées.
 - **Guide à l'écran** : `src/client/components/BankGuide.tsx`, le même dans Réglages et dans la présentation de
   bienvenue. L'état de ses quatre temps vient de `bankGuide` (`src/lib/onboarding.ts`) : tant que Pécule n'a pas la
   clé, il croit ce que le membre déclare avoir fait dans la console ; ensuite c'est `GET /application` qui parle.

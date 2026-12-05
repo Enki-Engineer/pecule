@@ -212,6 +212,21 @@ describe("données de démo", () => {
     expect(new Set(statements.map((s) => natureOf(s.label, s.amount)))).toEqual(new Set(["interne"]));
   });
 
+  it("laissent des autorisations en cours, hors des opérations : sur la carte à débit différé et sur le compte commun", () => {
+    const card = d.accounts.find((a) => a.kind === "carte")!;
+    const onCard = d.bankHolds.filter((h) => h.accountId === card.id);
+    expect(onCard.length).toBe(3);
+    expect(d.bankHolds.filter((h) => h.accountId !== card.id).map((h) => d.accounts.find((a) => a.id === h.accountId)?.owner)).toEqual(["joint"]);
+    for (const h of d.bankHolds) {
+      expect(h.amount < 0 && h.bought! <= T && h.bought! >= daysBefore(1) && h.checkedAt.startsWith(T), h.label).toBe(true);
+      // Ni dans les opérations, ni dans le solde de la carte : l'encours écrit ne les compte pas.
+      expect(d.transactions.some((t) => t.id === h.id || t.bankRef === h.bankRef)).toBe(false);
+      // Aucune ne redit un achat déjà écrit : même enseigne, même montant.
+      expect(d.transactions.some((t) => t.amount === h.amount && t.label.toLowerCase().includes(h.label.toLowerCase())), h.label).toBe(false);
+    }
+    expect(new Set(d.bankHolds.map((h) => h.id)).size).toBe(d.bankHolds.length);
+  });
+
   it("écrivent les libellés comme la banque : clé, nature, logo", () => {
     for (const t of d.transactions) expect(t.labelKey).toBe(labelKey(t.label, t.merchant));
     const nat = (re: RegExp) => d.transactions.filter((t) => re.test(t.label)).map((t) => natureOf(t.label, t.amount));

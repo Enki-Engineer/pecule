@@ -154,6 +154,7 @@ export const comptes: ManualTheme = {
             tk("Le chiffre [[Disponible]] n'en est pas diminué : ces achats ne sont pas encore sortis du compte."),
             tk("[[Soldes à venir]] compte le prochain relevé de la carte dans le solde prévu du compte."),
             tk("Dans [[Opérations]], en tête de liste, [[À venir]] annonce le prochain relevé de chaque carte : ce qu'elle prélèvera, quand et sur quel compte. Un clic ouvre [[Prochain relevé]] : ses achats en attente, par catégorie puis un à un. Un achat s'ouvre comme une opération ; la flèche de sa fiche ramène au relevé."),
+            tk("Les achats que ta banque vient d'autoriser sans les avoir encore écrits sont comptés dans l'encours, comme dans celui que montre ta banque, et montrés à part : voir [Autorisations en cours](/manuel/autorisations-en-cours)."),
           ],
         },
         tk("Le jour du prélèvement, la banque écrit sur le compte une seule ligne : le relevé de la carte. Dans [[Opérations]], cette ligne porte le nom de la carte et dit combien d'achats elle prélève. Elle ne compte pas dans tes dépenses : ses achats y sont déjà, un par un, chacun dans sa catégorie. C'est pourquoi un gros relevé peut partir du compte un mois où tu as peu dépensé."),
@@ -176,6 +177,31 @@ export const comptes: ManualTheme = {
         { to: "/soldes", label: ["Soldes à venir"] },
       ],
       words: tk("carte bancaire différé encours prélèvement fin de mois en attente visa relevé différé relevé de carte détail du relevé composition achats du relevé compté deux fois arrêté prochain relevé à venir"),
+    },
+    {
+      id: "autorisations-en-cours",
+      title: tk("Autorisations en cours"),
+      summary: tk("Les paiements par carte que ta banque a autorisés sans les avoir encore écrits : où les voir, et pourquoi ils ne comptent pas encore."),
+      body: [
+        tk("Quand tu paies par carte, ta banque autorise le paiement aussitôt, mais ne l'écrit sur ton compte qu'un à trois jours plus tard. Entre-temps, son appli le montre à part, comme une opération qui n'est pas encore débitée. Pécule fait de même : quand la banque les transmet, ces paiements sont réunis dans l'encart [[Autorisations en cours]], en pointillé, avec son sablier."),
+        {
+          list: [
+            tk("Dans [[Opérations]], l'encart est en tête de liste, sous [[À venir]], tant que la liste n'est pas filtrée : chaque paiement avec son enseigne, son jour, son lieu quand la banque le donne, et le compte ou la carte qui le porte."),
+            tk("Dans [[Prochain relevé]], la fiche d'une carte à débit différé montre les siens, et dit ce qu'ils pèsent dans ce que le relevé prélèvera."),
+            tk("L'encours d'une carte à débit différé les comprend, comme celui que montre ta banque : sur le tableau de bord, sur l'accueil et dans [[Soldes à venir]]."),
+            tk("Sur un compte courant, [[Soldes à venir]] les compte dès aujourd'hui, en une ligne [[Autorisations en cours]] : l'argent est déjà réservé, l'écriture suit."),
+          ],
+        },
+        tk("Ce ne sont pas encore des opérations. Une autorisation n'a ni catégorie ni fiche ; elle ne compte ni dans tes dépenses, ni dans l'Analyse, ni dans le Budget, et la recherche ne la trouve pas. Le jour où la banque écrit l'achat, l'autorisation quitte l'encart et l'achat arrive dans la liste comme une opération, classée comme les autres."),
+        { note: tk("Le montant d'une autorisation peut changer : une station-service ou un hôtel réservent souvent plus que ce qu'ils prélèvent, et un commerçant peut renoncer au paiement. Une autorisation que la banque n'annonce plus est retirée à la lecture suivante.") },
+        { tip: tk("L'assistant les connaît : « pourquoi je ne vois pas mon achat d'aujourd'hui ? », « combien sera prélevé sur ma carte ? ».") },
+        tk("Toutes les banques ne transmettent pas leurs autorisations : sans elles, un achat n'apparaît qu'une fois écrit. Un compte importé d'un fichier ou tenu à la main n'en a pas."),
+      ],
+      links: [
+        { to: "/operations", label: ["Opérations"] },
+        { to: "/soldes", label: ["Soldes à venir"] },
+      ],
+      words: tk("autorisation paiement en cours pas encore débité en attente achat du jour introuvable manquant absent carte solde disponible provisoire temporaire sablier pointillé"),
     },
     {
       id: "devises",

@@ -3,7 +3,8 @@ import { one } from "../db.ts";
 import { userAccountsSql } from "../actions.ts";
 import { listEnvelopes, listGoals, saveEnvelope, saveGoal } from "../planning.ts";
 import { ToolError, change, day, money, field, longDate, readTool, today, writeTool, type Tool } from "./registry.ts";
-import { balanceForecast, saveBalanceRule } from "../balance.ts";
+import { balanceForecast, cardsWithAccounts, saveBalanceRule } from "../balance.ts";
+import { memberHolds } from "../holds.ts";
 import { MAX_BALANCE_DAYS } from "../../lib/balance.ts";
 import { attention, attentionPrefs, hiddenLines, hideAttention, memberOf, saveAttentionPrefs, showAttention } from "../attention.ts";
 import { runInLang } from "../lang.ts";
@@ -102,12 +103,42 @@ const getBalanceAlert = readTool({
   name: "get_balance_alert",
   progress: tk("Lecture des soldes prévus…"),
   description:
-    "Alerte de solde bas du membre et prévision de ses comptes. Règle : active ou non, seuil (devise du foyer), nombre de jours de prévenance, réglages propres à un compte (non surveillé, seuil à lui). Par compte (hors cartes) : solde du jour, s'il est surveillé et à quel seuil, `low` = premier jour où le solde prévu passerait sous le seuil dans le délai de prévenance (avec le mouvement en cause), `min` = point le plus bas des 31 jours à venir, et `movements` = ce qui est attendu sur ce compte (récurrences reconnues dans ses cinq derniers mois, mouvements entre comptes compris, chacune avec sa catégorie et son moyen de paiement quand ils sont connus ; relevé des cartes à débit différé, avec son nombre d'achats en attente). Les achats du quotidien ne sont pas devinés : c'est une estimation des engagements connus. Pour répondre à « est-ce que je vais être à découvert ? », « quel compte faut-il alimenter ? ».",
+    "Alerte de solde bas du membre et prévision de ses comptes. Règle : active ou non, seuil (devise du foyer), nombre de jours de prévenance, réglages propres à un compte (non surveillé, seuil à lui). Par compte (hors cartes) : solde du jour, s'il est surveillé et à quel seuil, `low` = premier jour où le solde prévu passerait sous le seuil dans le délai de prévenance (avec le mouvement en cause), `min` = point le plus bas des 31 jours à venir, et `movements` = ce qui est attendu sur ce compte (récurrences reconnues dans ses cinq derniers mois, mouvements entre comptes compris, chacune avec sa catégorie et son moyen de paiement quand ils sont connus ; relevé des cartes à débit différé, avec son nombre d'achats en attente ; « Autorisations en cours » : ce que la banque a déjà autorisé sur le compte sans l'avoir écrit, compté dès aujourd'hui — détail par get_pending_authorizations). Les achats du quotidien ne sont pas devinés : c'est une estimation des engagements connus. Pour répondre à « est-ce que je vais être à découvert ? », « quel compte faut-il alimenter ? ».",
   input: z.object({}),
   async run({ userId }) {
     const f = await balanceForecast(userId);
     // Le jour par jour (`points`) ne sert pas à l'assistant : la règle, les points marquants et les mouvements suffisent.
     return { rule: f.rule, today: f.today, horizon_days: f.horizon, accounts: f.accounts.map(({ points: _points, ...a }) => a) };
+  },
+});
+
+const getPendingAuthorizations = readTool({
+  name: "get_pending_authorizations",
+  progress: tk("Lecture des autorisations en cours…"),
+  description:
+    "Autorisations en cours : les paiements que la banque a autorisés sans les avoir encore écrits — d'ordinaire un achat par carte du jour ou de la veille. " +
+    "Par autorisation : le compte ou la carte, le jour du paiement, l'enseigne, le lieu quand la banque le donne, le montant (négatif = paiement ; il peut encore changer). " +
+    "Ce ne sont pas des opérations : elles n'ont ni catégorie ni date d'écriture, ne comptent pas dans les dépenses, n'apparaissent pas dans search_transactions, et s'effacent quand la banque écrit l'achat (un à trois jours), qui arrive alors comme une opération. " +
+    "`cards` : l'encours de chaque carte à débit différé — ce que prélèvera son prochain relevé (`outstanding`, autorisations comprises), la part déjà écrite (`written`), la part seulement autorisée (`authorized`), le jour du prélèvement et le compte prélevé. " +
+    "Pour répondre à « pourquoi je ne vois pas mon achat d'aujourd'hui ? », « combien sera prélevé sur ma carte ? ».",
+  input: z.object({}),
+  async run({ userId }) {
+    const [holds, cards] = await Promise.all([memberHolds(userId), cardsWithAccounts(userId)]);
+    return {
+      count: holds.length,
+      total: Math.round(holds.reduce((sum, h) => sum + h.amount, 0) * 100) / 100,
+      authorizations: holds.map((h) => ({ account_id: h.accountId, account: h.account, on_card: h.card, date: h.bought, merchant: h.label, place: h.place, amount: h.amount, ...(h.original ? { original_amount: h.original.amount, original_currency: h.original.currency } : {}) })),
+      cards: cards.map((c) => ({
+        account_id: c.accountId,
+        name: c.name,
+        debit_date: c.outstanding.debitDate,
+        debit_account: c.debitAccountName,
+        outstanding: c.outstanding.amount,
+        written: Math.round((c.outstanding.amount - (c.outstanding.held?.amount ?? 0)) * 100) / 100,
+        authorized: c.outstanding.held?.amount ?? 0,
+        authorizations: c.outstanding.held?.count ?? 0,
+      })),
+    };
   },
 });
 
@@ -235,4 +266,4 @@ const setAttention = writeTool({
   },
 });
 
-export const pilotageTools: Tool[] = [getPlans, setEnvelope, setGoal, getBalanceAlert, setBalanceAlert, getAttention, setAttention];
+export const pilotageTools: Tool[] = [getPlans, setEnvelope, setGoal, getBalanceAlert, getPendingAuthorizations, setBalanceAlert, getAttention, setAttention];

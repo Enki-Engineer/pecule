@@ -71,7 +71,21 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   `src/server/balance.ts`). Sa seule écriture : après chaque arrivée d'opérations, un relevé sans catégorie dont les
   achats sont retrouvés au centime est rangé en mouvement entre comptes (`fileCardStatements`). L'encours d'une carte
   — son prochain relevé — est lu à la banque quand une connexion le donne, sinon fait de ses achats en attente
-  (`deferredCards`, `GET /cards` ; la démo en a une).
+  (`deferredCards`, `GET /cards` ; la démo en a une). Il comprend les autorisations en cours de la carte, dites à
+  part (`held`).
+- **Autorisations en cours** — ce que la banque a autorisé sans l'avoir encore écrit (un achat par carte du jour)
+  n'est pas une opération : ni date d'écriture, ni référence définitive, un montant qui peut changer. Ces paiements
+  vivent dans leur table, `bank_holds`, jamais dans `transactions` ni dans `tx_lines` : aucune statistique ne les
+  voit. La lecture de la banque les reconnaît (`ebHold`, `src/lib/enable-banking.ts`) et refait la liste de chaque
+  compte qu'elle a lu (`saveHolds`, `src/server/holds.ts`) : une autorisation qui n'est plus annoncée s'efface —
+  l'achat vient d'être écrit et arrive comme une opération. La banque recopie sur le compte courant l'annonce d'un
+  achat fait avec une carte dont elle montre aussi le compte : la copie n'est pas gardée (`ownHolds`,
+  `src/lib/holds.ts`). Elles se lisent par les comptes du membre (`memberHolds`, `GET /holds`), tant qu'une lecture
+  récente les annonce (`HOLD_FRESH_DAYS`), et ne comptent que là où la banque les compte : dans l'encours d'une
+  carte à débit différé, et dans la prévision d'un compte courant dont le solde gardé est un solde comptable
+  (`counted` : un solde « attendu » les porte déjà). À l'écran, un encart en pointillé, au sablier
+  (`components/Holds.tsx`) : en tête des opérations sous « À venir », et dans la fiche du prochain relevé d'une
+  carte. L'assistant les lit par `get_pending_authorizations`.
 - **Prévision** — ce qui revient chaque mois (prélèvements, abonnements, salaire) est reconnu dans l'historique
   (`src/lib/recurring.ts`) : au même libellé, d'un montant stable, ou à défaut au même montant au centime (une
   mensualité dont le libellé a changé). C'est attendu sur le mois en cours et les trois suivants (`forecast`,
@@ -79,7 +93,8 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
 - **Solde bas** — chaque membre a sa règle (seuil, délai de prévenance, comptes surveillés ; ligne
   `solde:regle:<membre>` d'`app_kv`, `src/lib/balance.ts`). La prévision d'un compte (`src/server/balance.ts`) part de
   son solde et y ajoute ce qui est attendu sur ce compte-là : ses récurrences des cinq derniers mois, mouvements entre
-  comptes compris, et le relevé d'une carte à débit différé lu à la banque. Elle nourrit la notification « Solde bas »,
+  comptes compris, le relevé d'une carte à débit différé lu à la banque, et — au jour même, en une ligne — les
+  autorisations en cours que le solde du compte ne porte pas encore. Elle nourrit la notification « Solde bas »,
   l'écran « Soldes à venir » (`pages/Balances.tsx`), le bandeau du calendrier du mois et du tableau de bord du téléphone, Réglages →
   Notifications, et deux outils de
   l'assistant (`get_balance_alert`, `set_balance_alert`). À l'écran, les mouvements attendus d'un compte forment un

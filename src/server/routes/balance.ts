@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { ActionError } from "../actions.ts";
 import { balanceForecast, cardsWithAccounts, saveBalanceRule, upcomingStatement } from "../balance.ts";
+import { memberHolds } from "../holds.ts";
 import { t as tr } from "../../lib/i18n.ts";
 import { MAX_BALANCE_DAYS } from "../../lib/balance.ts";
 
@@ -41,4 +42,12 @@ balanceApi.get("/cards/:id/upcoming", async (req, res) => {
   const statement = await upcomingStatement(req.user!.id, String(req.params.id));
   if (!statement) throw new ActionError(404, tr("Carte introuvable"));
   res.json(statement);
+});
+
+/**
+ * Autorisations en cours des comptes et des cartes du membre : les paiements que la banque a autorisés sans les avoir
+ * encore écrits (achats par carte du jour). Lu dans la base, comme les cartes : ouvert en démo.
+ */
+balanceApi.get("/holds", async (req, res) => {
+  res.json({ holds: await memberHolds(req.user!.id) });
 });

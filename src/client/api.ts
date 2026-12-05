@@ -517,11 +517,30 @@ export type TransactionDetails = {
   inStatement?: { id: string | null; date: string; total: number | null; card: string } | null;
 };
 
+/**
+ * Une autorisation en cours (`GET /holds`) : un paiement que la banque a autorisé sans l'avoir encore écrit. Ce n'est
+ * pas une opération : ni catégorie, ni date d'écriture ; elle s'efface quand la banque écrit l'achat.
+ */
+export type Hold = {
+  id: string;
+  accountId: string;
+  /** Le compte ou la carte qui la porte ; `card` : c'est une carte. */
+  account: string;
+  card: boolean;
+  bought: string | null;
+  amount: number;
+  label: string;
+  place: string | null;
+  original: { amount: number; currency: string } | null;
+};
+
 /** Le prochain relevé d'une carte à débit différé : son encours, ses achats en attente (`GET /cards/:id/upcoming`). */
 export type UpcomingStatement = {
   card: { id: string; name: string; counted: boolean };
   date: string | null;
+  /** Ce que prélèvera le relevé, autorisations en cours comprises (`holds`). */
   amount: number;
+  holds?: Hold[];
   count: number;
   from: string | null;
   to: string | null;

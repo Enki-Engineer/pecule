@@ -21,6 +21,7 @@ export const operations: ManualTheme = {
             tk("Une opération à classer porte un liseré orangé à gauche."),
             tk("Un mouvement entre tes comptes est écrit en gris : il ne compte ni dans les revenus ni dans les dépenses."),
             tk("Le relevé d'une carte à débit différé porte le nom de sa carte et le nombre d'achats qu'il prélève ; sa fiche les détaille. En tête de liste, [[À venir]] annonce celui qui vient. Voir [Cartes à débit différé](/manuel/carte-debit-differe)."),
+            tk("Un achat par carte du jour n'est pas encore dans la liste : tant que ta banque ne l'a pas écrit, il attend dans l'encart [[Autorisations en cours]], en tête de liste. Voir [Autorisations en cours](/manuel/autorisations-en-cours)."),
             tk("Devant la catégorie d'une dépense, une pastille prend la couleur de son poste, la même que sur l'anneau des dépenses de l'Analyse ; grise, le poste n'a pas de couleur à lui."),
             tk("Sur ordinateur, la date n'est écrite qu'à la première opération du jour ; elle réapparaît au survol d'une ligne."),
           ],

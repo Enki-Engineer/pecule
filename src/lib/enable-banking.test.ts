@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ebAccountKind, ebAccountTail, ebBalance, ebBankLabel, ebCardOutstanding, ebDeferredCard, ebHeadline, ebHolding, ebKeyFile, ebLabel, ebTransaction, type EbBalance, type EbTransaction } from "./enable-banking.ts";
+import { historyLabel } from "./bank-history.ts";
+import { labelKey } from "./labels.ts";
+import { ebAccountKind, ebAccountTail, ebBalance, ebBankLabel, ebBookedBalance, ebCardOutstanding, ebDeferredCard, ebHeadline, ebHold, ebHolding, ebKeyFile, ebLabel, ebTransaction, type EbBalance, type EbTransaction } from "./enable-banking.ts";
 
 const bal = (type: string, amount: string, date = "2026-11-12"): EbBalance => ({ balance_type: type, balance_amount: { amount, currency: "EUR" }, reference_date: date });
 const tx = (status: string, amount: string, booking: string | null, purchase: string, label: string, ref = "1234567890"): EbTransaction => ({
@@ -43,6 +45,12 @@ describe("soldes", () => {
     expect(ebBalance("carte", [bal("XPCD", "-603.09"), bal("OTHR", "-563.69")])).toEqual({ balance: -563.69, date: "2026-11-12", currency: "EUR" });
     expect(ebBalance("courant", [])).toBeNull();
   });
+  it("dit si le solde gardé est comptable : il ne compte alors pas les autorisations en cours", () => {
+    expect(ebBookedBalance([bal("XPCD", "-330.00"), bal("CLBD", "-332.05")])).toBe(true);
+    expect(ebBookedBalance([bal("ITBD", "40.00")])).toBe(true);
+    expect(ebBookedBalance([bal("XPCD", "12.50"), bal("CLAV", "12.50")])).toBe(false);
+    expect(ebBookedBalance([])).toBe(false);
+  });
 });
 
 describe("opérations", () => {
@@ -72,6 +80,50 @@ describe("opérations", () => {
     expect(ebTransaction(credit)).toMatchObject({ amount: 1500, purchaseDate: null, status: "posted" });
     expect(ebLabel({ remittance_information: ["CAFE DU QUAI\\NANTES\\              FR"] })).toBe("CAFE DU QUAI NANTES FR");
     expect(ebTransaction({ ...credit, remittance_information: [] })?.label).toBe("(sans libellé)");
+  });
+});
+
+describe("autorisations en cours", () => {
+  const today = tx("OTHR", "16.40", null, "2026-11-12", "CAFE DU QUAI\\NANTES\\    FR", "avis-2026-xyz");
+  it("lit un achat du jour, sans date d'écriture, comme une autorisation : enseigne, ville, référence provisoire", () => {
+    expect(ebHold(today)).toEqual({ reference: "avis-2026-xyz", bought: "2026-11-12", amount: -16.4, currency: "EUR", label: "CAFE DU QUAI NANTES FR", name: "CAFE DU QUAI", place: "NANTES" });
+    // Ce n'est pas une opération : les deux lectures ne gardent jamais la même ligne.
+    expect(ebTransaction(today)).toBeNull();
+  });
+  it("garde l'intitulé entier d'une banque qui ne sépare pas l'enseigne de la ville", () => {
+    expect(ebHold({ ...today, remittance_information: ["PAIEMENT CARTE LIBRAIRIE DU PORT", "REF 0001"] })).toMatchObject({ name: "PAIEMENT CARTE LIBRAIRIE DU PORT", place: null });
+    expect(ebHold({ ...today, remittance_information: ["LIBRAIRIE DU PORT\\44000\\FR"] })).toMatchObject({ name: "LIBRAIRIE DU PORT", place: null });
+    expect(ebHold({ ...today, remittance_information: [] })).toMatchObject({ name: "(sans libellé)", place: null, label: "(sans libellé)" });
+  });
+  it("reconnaît une opération « en attente » ou « retenue », et un remboursement annoncé", () => {
+    expect(ebHold({ ...today, status: "PDNG" })?.amount).toBe(-16.4);
+    expect(ebHold({ ...today, status: "HOLD" })?.amount).toBe(-16.4);
+    expect(ebHold({ ...today, credit_debit_indicator: "CRDT" })?.amount).toBe(16.4);
+  });
+  it("écarte ce qui n'est pas une autorisation : une opération datée, programmée, rejetée, ou la vérification d'une carte à zéro", () => {
+    expect(ebHold(tx("OTHR", "158.80", "2026-12-01", "2026-11-05", "CARTE 05/11/26 CANTINE"))).toBeNull();
+    expect(ebHold(tx("BOOK", "19.32", "2026-11-02", "2026-10-26", "CARTE 26/10/26 BOULANGERIE DU PORT"))).toBeNull();
+    expect(ebHold(tx("BOOK", "19.32", null, "2026-10-26", "CARTE 26/10/26 BOULANGERIE DU PORT"))).toBeNull();
+    expect(ebHold(tx("SCHD", "50.00", null, "2026-11-20", "VIR SEPA LOYER"))).toBeNull();
+    expect(ebHold(tx("RJCT", "50.00", null, "2026-11-10", "PRLV SEPA SALLE DE SPORT"))).toBeNull();
+    expect(ebHold(tx("OTHR", "0.00", null, "2026-11-12", "PARKING DU CENTRE\\ANGERS\\FR", "avis-0"))).toBeNull();
+  });
+  it("porte la clé de libellé de l'achat que la banque écrira : un abonnement payé par carte n'est pas attendu deux fois", () => {
+    const key = (text: string) => labelKey(historyLabel(text));
+    for (const [written, announced] of [
+      ["CARTE 12/11/26 CAFE DU QUAI CB*0001", "CAFE DU QUAI\\NANTES\\    FR"],
+      ["CARTE 12/11/26 SALLE DE SPORT.COM CB*0001", "SALLE DE SPORT.COM\\ANGERS\\FR"],
+    ]) {
+      const booked = ebTransaction(tx("BOOK", "16.40", "2026-11-14", "2026-11-12", written))!;
+      const held = ebHold(tx("OTHR", "16.40", null, "2026-11-12", announced, "avis-1"))!;
+      expect(key(held.name)).toBe(key(booked.headline));
+      // La prévision des soldes la lit comme un achat par carte (src/server/balance.ts).
+      expect(labelKey(`Carte ${historyLabel(held.name)}`)).toBe(key(booked.headline));
+    }
+  });
+  it("laisse sans jour un paiement dont la banque ne donne pas la date", () => {
+    expect(ebHold({ ...today, transaction_date: null })?.bought).toBeNull();
+    expect(ebHold({ ...today, entry_reference: "  " })?.reference).toBeNull();
   });
 });
 

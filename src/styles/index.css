@@ -497,6 +497,18 @@ input:is([type="date"], [type="month"], [type="time"]) {
   outline: 1px dashed color-mix(in srgb, var(--color-muted) 55%, transparent);
   outline-offset: -1px;
 }
+/* Autorisations en cours : un encart en pointillé, sans fond de carte — ce qu'il porte n'est pas encore écrit par la
+   banque. Le même trait que le montant attendu (`.chip-dashed`), dans tous les styles ; sa pastille porte l'icône qui
+   dit l'attente. */
+.hold-box {
+  border: 1px dashed color-mix(in srgb, var(--color-muted) 55%, transparent);
+  border-radius: var(--radius-card);
+  overflow: clip;
+}
+.hold-tile {
+  outline: 1px dashed color-mix(in srgb, var(--color-muted) 55%, transparent);
+  outline-offset: -1px;
+}
 /* Bulle d'un graphique (survol d'une courbe, d'une barre) : une petite carte, la même partout. Elle reste claire —
    elle porte les pastilles de couleur des séries ; la bulle sombre est réservée aux infobulles d'une ligne. */
 .chart-tip,

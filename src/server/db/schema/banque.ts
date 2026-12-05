@@ -132,6 +132,39 @@ export const balances = mysqlTable(
   (t) => [primaryKey({ columns: [t.accountId, t.date] })],
 );
 
+/**
+ * Autorisations en cours : les paiements que la banque a autorisés sans les avoir encore écrits (un achat par carte du
+ * jour). Ce ne sont pas des opérations — ni date d'écriture, ni catégorie, rien dans `tx_lines` ni dans les
+ * statistiques. La table est refaite à chaque lecture de la banque (`src/server/holds.ts`) : une autorisation s'efface
+ * quand la banque écrit l'achat, qui arrive alors dans `transactions`.
+ */
+export const bankHolds = mysqlTable(
+  "bank_holds",
+  {
+    id: varchar("id", { length: 160 }).primaryKey(),
+    accountId: varchar("account_id", { length: 64 }).notNull(),
+    /** Ce qui désigne l'autorisation chez la banque (sa référence provisoire) : la même sur la carte et sur le compte où la banque la recopie. */
+    bankRef: varchar("bank_ref", { length: 160 }).notNull(),
+    /** Jour du paiement, quand la banque le donne. */
+    bought: date("bought", { mode: "string" }),
+    /** Montant dans la devise du foyer (négatif : un paiement). Il peut encore changer. */
+    amount: decimal("amount", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    /** Montant et devise d'origine quand le compte n'est pas dans la devise du foyer (NULL sinon). */
+    originalAmount: decimal("original_amount", { precision: 14, scale: 2, mode: "number" }),
+    originalCurrency: char("original_currency", { length: 3 }),
+    /** L'enseigne, écrite comme le libellé d'une opération ; et son lieu, quand la banque le donne à part. */
+    label: varchar("label", { length: 255 }).notNull(),
+    place: varchar("place", { length: 120 }),
+    /** 1 : le solde gardé pour le compte la compte déjà (solde « attendu » d'une banque qui ne donne pas son solde comptable). */
+    counted: tinyint("counted").notNull().default(0),
+    origin: varchar("origin", { length: 16 }).notNull().default("enablebanking"),
+    /** Dernière lecture de la banque qui l'annonçait encore. */
+    checkedAt: datetime("checked_at", { mode: "string" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("idx_holds_account").on(t.accountId), index("idx_holds_ref").on(t.bankRef)],
+);
+
 /** Règles de classement : libellé normalisé → catégorie. */
 export const rules = mysqlTable(
   "rules",

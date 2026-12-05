@@ -387,7 +387,7 @@ export function Dashboard() {
     differe: outstanding
       ? {
           label: kpiLabel("differe"),
-          info: t("Achats déjà faits avec une carte à débit différé : la banque les prélèvera en une fois, à la date indiquée."),
+          info: t("Achats déjà faits avec une carte à débit différé : la banque les prélèvera en une fois, à la date indiquée. Ceux qu'elle vient d'autoriser sans les avoir encore écrits y sont comptés."),
           value: money(outstanding.total, true),
           source: [
             outstanding.debitDate ? t("prélevé le {date}", { date: dateFr(outstanding.debitDate) }) : null,

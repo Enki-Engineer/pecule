@@ -7,7 +7,7 @@ import { LogoImg, type LogoSize } from "./Logo.tsx";
 import { useBankLogoKey, useBrandsVersion } from "../api-brands.ts";
 import { brandOf } from "../../lib/brands.ts";
 import { Link } from "react-router";
-import { ArrowLeft, ChevronLeft, Info, Plus, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Info, Plus, X } from "lucide-react";
 import { money, moneyIn } from "../format.ts";
 import { useMedia } from "../useMedia.ts";
 import { isDiscreet } from "../discret.ts";
@@ -60,6 +60,15 @@ export function BackLink({ to, label }: { to: string; label: string }) {
       <ChevronLeft size={15} /> {label}
     </Link>
   );
+}
+
+/**
+ * Le chevron au bout d'une ligne qui ouvre ses opérations, une fiche ou un écran : il dit, sans survol, que la ligne
+ * se clique — un nom et un montant seuls se lisent comme un texte. La ligne porte `group` : survolée ou atteinte au
+ * clavier, le chevron prend la couleur de l'appli et avance d'un pas. Ce qui se déplie garde son chevron vers le bas.
+ */
+export function RowChevron({ size = 16, className }: { size?: number; className?: string }) {
+  return <ChevronRight size={size} aria-hidden className={cn("shrink-0 text-muted transition-[color,translate] duration-150 group-hover:translate-x-0.5 group-hover:text-accent group-focus-visible:text-accent motion-reduce:transition-none", className)} />;
 }
 
 /**

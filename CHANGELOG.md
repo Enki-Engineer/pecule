@@ -3,6 +3,24 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.102.5
+
+Dans l'Analyse, les catégories d'un poste déplié montrent qu'elles se cliquent. Aucune migration, aucun réglage
+nouveau.
+
+- **Analyse → Vue d'ensemble.** Sous un poste déplié, une catégorie ouvrait déjà ses opérations d'un clic, mais rien
+  ne le disait : un nom et un montant, sans effet sous la souris. Chaque catégorie porte maintenant un chevron au
+  bout de sa ligne, rangé sous celui du poste, et son montant sous celui du poste ; sous la souris, la ligne
+  s'éclaire, son chevron prend la couleur de l'appli et avance d'un pas — au clavier aussi. « Toutes les opérations
+  du poste », sous les catégories, ouvre celles du poste entier, comme dans « Répartition ».
+- **Sur téléphone**, dans la liste sous l'anneau, chaque catégorie d'un poste déplié porte le même chevron ; menée à
+  la souris dans une fenêtre étroite, sa ligne s'éclaire de même.
+- **Analyse → Répartition** : le chevron de ses lignes est le même — plus lisible qu'avant, et il s'anime de même.
+- Le manuel (« Analyser un mois ou une année ») dit le geste.
+
+Pour qui modifie le code : une ligne qui ouvre ses opérations, une fiche ou un écran porte `group` et finit par
+`RowChevron` (`components/ui.tsx`) ; un essai garde les catégories des trois listes de la répartition.
+
 ## 1.102.4
 
 Rien ne change pour le foyer : l'appli de bureau pour Windows reçoit son installateur, sa mise à jour et ses

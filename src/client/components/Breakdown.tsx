@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { ArrowLeftRight, BadgeEuro, Building2, ChevronDown, ChevronRight, CircleHelp, Gift, Tag, TrendingUp, Undo2, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, BadgeEuro, Building2, ChevronDown, CircleHelp, Gift, Tag, TrendingUp, Undo2, type LucideIcon } from "lucide-react";
 import { Link } from "react-router";
-import { Card, Segmented } from "./ui.tsx";
+import { Card, RowChevron, Segmented } from "./ui.tsx";
 import { Donut } from "./Donut.tsx";
 import { Tile, categoryIcon } from "./Logo.tsx";
 import { openDrill } from "./DrillDrawer.tsx";
@@ -67,7 +67,7 @@ function PartRow({ kind, month, part, total, active, open, onActive, onToggle }:
         onMouseEnter={() => onActive(part.arc)}
         onMouseLeave={() => onActive(null)}
         onClick={() => (expandable ? onToggle() : openPart(kind, month, part))}
-        className={cn("press flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors", active && "bg-bg")}
+        className={cn("group press flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors", active && "bg-bg")}
       >
         <span aria-hidden className="size-2.5 shrink-0 rounded-sm" style={{ background: part.unclassified ? HATCH : colorOf(part.slot) }} />
         <Tile size="sm" tone={part.unclassified ? "warn" : "neutral"}>
@@ -84,7 +84,7 @@ function PartRow({ kind, month, part, total, active, open, onActive, onToggle }:
           <span className="tnum block text-[14px] font-semibold">{money(part.total)}</span>
           <span className="tnum block text-[11px] text-muted">{part.prev ? t("mois préc. {montant}", { montant: money(part.prev, true) }) : t("rien le mois préc.")}</span>
         </span>
-        {expandable ? <ChevronDown size={16} className={cn("shrink-0 text-muted transition-transform", open && "rotate-180")} /> : <ChevronRight size={16} className="shrink-0 text-muted" />}
+        {expandable ? <ChevronDown size={16} className={cn("shrink-0 text-muted transition-transform", open && "rotate-180")} /> : <RowChevron />}
       </button>
       {expandable && open && (
         <div className="mb-1 ml-[22px] border-l border-line pl-3">
@@ -93,15 +93,17 @@ function PartRow({ kind, month, part, total, active, open, onActive, onToggle }:
               key={c.id ?? "none"}
               type="button"
               onClick={() => openDrill(td(c.name), c.id ? { month, category: c.id } : { month, uncategorized: true, debits: true }, periodLabel(month))}
-              className="press flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-[13px]"
+              // Une catégorie ouvre ses opérations : son chevron le dit, sous celui du poste (et, sous une souris, la ligne s'éclaire).
+              className="group press flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-bg"
             >
-              <span className="min-w-0 truncate">
+              <span className="min-w-0 flex-1 truncate">
                 {td(c.name)} <span className="text-[12px] text-muted">· {c.count}</span>
               </span>
               <span className="tnum shrink-0">{money(c.total)}</span>
+              <RowChevron size={14} className="mx-px" />
             </button>
           ))}
-          <button type="button" onClick={() => openPart(kind, month, part)} className="press w-full rounded-md px-2 py-1.5 text-left text-[12.5px] font-medium text-accent">
+          <button type="button" onClick={() => openPart(kind, month, part)} className="press w-full rounded-md px-2 py-1.5 text-left text-[12.5px] font-medium text-accent underline-offset-2 hover:underline">
             {t("Toutes les opérations du poste")}
           </button>
         </div>

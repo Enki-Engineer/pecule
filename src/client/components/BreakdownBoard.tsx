@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, PiggyBank } from "lucide-react";
-import { Card, InfoTip, Segmented } from "./ui.tsx";
+import { ChevronDown, PiggyBank } from "lucide-react";
+import { Card, InfoTip, RowChevron, Segmented } from "./ui.tsx";
 import { Donut } from "./Donut.tsx";
 import { Tile } from "./Logo.tsx";
 import { openDrill } from "./DrillDrawer.tsx";
@@ -338,7 +338,7 @@ function BoardRow({
         onMouseEnter={() => onActive(part.arc)}
         onMouseLeave={() => onActive(null)}
         onClick={() => (expandable ? onToggle() : openOf(kind, month, part))}
-        className={cn(GRID, "-mx-2 w-[calc(100%+1rem)] rounded-xl px-2 py-2.5 text-left transition-colors", active && "bg-bg")}
+        className={cn(GRID, "group -mx-2 w-[calc(100%+1rem)] rounded-xl px-2 py-2.5 text-left transition-colors", active && "bg-bg")}
       >
         <span className="flex min-w-0 items-center gap-3">
           <Tile size="sm" tone={part.unclassified ? "warn" : "neutral"}>
@@ -359,7 +359,7 @@ function BoardRow({
         <span className="hidden justify-self-end @3xl:block">
           <Compare kind={kind} part={part} current={current} year={year} reference={reference} />
         </span>
-        {expandable ? <ChevronDown size={16} className={cn("text-muted transition-transform", open && "rotate-180")} /> : <ChevronRight size={16} className="text-muted" />}
+        {expandable ? <ChevronDown size={16} className={cn("text-muted transition-transform", open && "rotate-180")} /> : <RowChevron />}
       </button>
       {expandable && open && (
         <div className="sel-in mb-3 ml-[2.75rem]">
@@ -368,7 +368,7 @@ function BoardRow({
               key={c.id ?? "none"}
               type="button"
               onClick={() => openDrill(td(c.name), c.id ? { month, category: c.id } : { month, uncategorized: true, debits: true }, periodLabel(month))}
-              className={cn(GRID, "rounded-lg py-1.5 text-left hover:bg-bg/70 @3xl:grid-cols-[minmax(0,14.25rem)_minmax(0,1fr)_3.25rem_7rem_9rem_1.25rem]")}
+              className={cn(GRID, "group rounded-lg py-1.5 text-left transition-colors hover:bg-bg/70 @3xl:grid-cols-[minmax(0,14.25rem)_minmax(0,1fr)_3.25rem_7rem_9rem_1.25rem]")}
             >
               <span className="min-w-0 truncate text-[13.5px]">
                 {td(c.name)} <span className="text-[12.5px] text-muted">· {c.count}</span>
@@ -377,10 +377,10 @@ function BoardRow({
               <span className="tnum hidden text-right text-[12.5px] text-muted @3xl:block">{share(c.total, part.total) ?? "—"}</span>
               <span className="tnum text-right text-[13.5px]">{money(c.total)}</span>
               <span className="hidden @3xl:block" />
-              <ChevronRight size={14} className="text-muted/60" />
+              <RowChevron size={14} className="mx-px" />
             </button>
           ))}
-          <button type="button" onClick={() => openOf(kind, month, part)} className="mt-1 rounded-md py-1 text-left text-[13px] font-medium text-accent">
+          <button type="button" onClick={() => openOf(kind, month, part)} className="mt-1 rounded-md py-1 text-left text-[13px] font-medium text-accent underline-offset-2 hover:underline">
             {t("Toutes les opérations du poste")}
           </button>
         </div>

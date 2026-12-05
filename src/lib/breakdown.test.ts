@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { arcsOf, averageRows, incomeParts, pickColored, savingsParts, spendingParts, type BreakdownRow } from "./breakdown.ts";
 
@@ -144,5 +145,18 @@ describe("virements qui franchissent la vue du membre", () => {
     expect(part).toMatchObject({ label: "Versements au compte commun", total: 600, count: 2, category: "virement:verse:joint" });
     expect(part.poste).toBeUndefined();
     expect(spendingParts(rows, [], ["Logement"]).find((p) => p.label === "Logement")!.poste).toBe("Logement");
+  });
+});
+
+describe("listes de la répartition à l'écran", () => {
+  // Sous un poste déplié, une catégorie ouvre ses opérations : un nom et un montant seuls ne le disaient pas.
+  it("une catégorie qui ouvre ses opérations le montre : sa ligne porte `group` et finit par `RowChevron`", () => {
+    for (const file of ["src/client/pages/Month.tsx", "src/client/components/Breakdown.tsx", "src/client/components/BreakdownBoard.tsx"]) {
+      // Les boutons dont le geste ouvre les opérations d'une catégorie.
+      const rows = readFileSync(file, "utf8").split("<button").filter((b) => b.includes("category: c.id")).map((b) => b.slice(0, b.indexOf("</button>")));
+      expect(rows.length, file).toBe(1);
+      expect(rows[0], file).toMatch(/"group /);
+      expect(rows[0], file).toContain("<RowChevron");
+    }
   });
 });

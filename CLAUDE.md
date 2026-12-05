@@ -404,6 +404,12 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   commande se décide par une requête de conteneur (`@container`, `@xl:`), pas par la largeur de la fenêtre (`md:`) :
   à côté du menu des réglages, une ligne n'a parfois que la largeur d'un téléphone — `SettingRow wide` pose sa
   commande à droite quand la ligne en a la place, dessous sinon.
+- Une ligne qui ouvre ses opérations, une fiche ou un écran le montre avant qu'on la survole : elle porte `group` et
+  finit par `RowChevron` (`components/ui.tsx`) — le chevron prend la couleur de l'appli et avance d'un pas sous la
+  souris ou au clavier —, et son fond s'éclaire au survol (`hover:bg-bg` sur une carte ; sur un fond déjà teinté,
+  `hover:bg-card` et son filet). Un nom et un montant seuls se lisent comme un texte : les catégories d'un poste
+  déplié, dans l'Analyse, s'ouvraient sans que rien le dise (un essai les garde). Ce qui se déplie porte, lui, un
+  chevron vers le bas.
 - Infobulle : un `title` (ou `data-tip`) suffit, la bulle de l'appli le remplace partout (`components/Tooltip.tsx`) ;
   un raccourci écrit entre parenthèses à la fin (« Rechercher (⌘K) ») est rendu comme une touche. Pour expliquer un
   chiffre : une pastille `<span data-tip={…} tabIndex={0}>` (elle s'ouvre aussi au toucher).

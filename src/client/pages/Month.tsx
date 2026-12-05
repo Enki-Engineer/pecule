@@ -9,7 +9,7 @@ import { useMedia } from "../useMedia.ts";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from "recharts";
 import { monthQuery, useMonth, useTrend, type MonthStats } from "../api.ts";
 import { useForecast, type ForecastMonth } from "../api-analysis.ts";
-import { Card, ErrorBox, PageHeader, Sheet, Spinner, InfoTip } from "../components/ui.tsx";
+import { Card, ErrorBox, PageHeader, RowChevron, Sheet, Spinner, InfoTip } from "../components/ui.tsx";
 import { PeriodGrid } from "../components/PeriodGrid.tsx";
 import { currentMonth, money, monthLabel, monthShort, periodLabel, kAxis } from "../format.ts";
 import { cumulative, monthTotals } from "../../lib/month.ts";
@@ -201,21 +201,35 @@ export function Month({ bare = false }: { bare?: boolean }) {
                   <div className="tnum mt-1 text-xs text-muted">{year ? t("Année précédente : {montant}", { montant: money(x.prev) }) : t("Mois précédent : {montant}", { montant: money(x.prev) })}</div>
                 </button>
                 {open === x.poste && (
-                  <div className="bg-bg/60 px-4 py-2">
+                  <div className="bg-bg/60 px-2 py-2">
                     {x.items
                       .sort((a, b) => a.total - b.total)
                       .map((c) => (
-                        // Les opérations de la catégorie s'ouvrent dans le tiroir, sans quitter l'écran.
+                        // Les opérations de la catégorie s'ouvrent dans le tiroir, sans quitter l'écran. La ligne le dit :
+                        // son chevron, et le fond qui s'éclaire sous la souris — un nom et un montant seuls se lisaient
+                        // comme un texte. Le montant et son chevron se rangent sous ceux du poste.
                         <button
                           key={c.id ?? "none"}
                           type="button"
                           onClick={() => openDrill(td(c.name ?? tk("Sans catégorie")), c.id ? { month: p, category: c.id } : { month: p, uncategorized: true, debits: true }, periodLabel(p))}
-                          className="press flex w-full items-center justify-between py-2 text-left text-[15px]"
+                          className="group press flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-[15px] transition-[background-color,box-shadow] hover:bg-card hover:ring-1 hover:ring-line"
                         >
-                          <span>{td(c.name ?? tk("Sans catégorie"))} <span className="text-xs text-muted">· {c.count}</span></span>
-                          <span className="tnum">{money(-c.total)}</span>
+                          <span className="min-w-0">{td(c.name ?? tk("Sans catégorie"))} <span className="text-xs text-muted">· {c.count}</span></span>
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            <span className="tnum">{money(-c.total)}</span>
+                            <RowChevron />
+                          </span>
                         </button>
                       ))}
+                    {x.items.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => openDrill(td(x.poste), x.poste === tk("À classer") ? { month: p, uncategorized: true, debits: true } : { month: p, poste: x.poste }, periodLabel(p))}
+                        className="press mt-0.5 rounded-lg px-2 py-1.5 text-left text-[13.5px] font-medium text-accent underline-offset-2 hover:underline"
+                      >
+                        {t("Toutes les opérations du poste")}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

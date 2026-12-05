@@ -15,6 +15,11 @@
 //
 // Ce que l'adresse vaut n'est pas décidé ici : elle est traitée comme celle que macOS remet (`retour_du_navigateur`),
 // c'est-à-dire comme ce que n'importe quel site peut fabriquer.
+//
+// Le même chemin sert à l'installateur (« pecule.exe --quitter ») : avant de remplacer ou de retirer les fichiers de
+// l'appli, il lui demande de se fermer — la base arrêtée proprement, comme par son menu — et attend qu'elle l'ait
+// fait. Tuée, l'appli laisserait un instant derrière elle Node et MySQL, dont les fichiers ne se remplacent pas tant
+// qu'ils tournent.
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
@@ -35,8 +40,43 @@ const PATIENCE: Duration = Duration::from_secs(8);
 const PAS: Duration = Duration::from_millis(200);
 /// La plus longue ligne lue : une adresse de retour tient en quelques centaines de signes.
 const LIGNE: u64 = 4096;
-/// Ce que le premier répond une fois l'adresse reçue.
+/// Ce que le premier répond une fois le message reçu.
 const RECU: &str = "recu";
+/// La ligne qui demande à l'appli de se fermer. Ce n'est pas une adresse : aucune ne s'écrit ainsi.
+const QUITTER: &str = "quitter";
+/// Combien de temps on laisse à l'appli pour se fermer : elle en laisse 80 secondes à sa base (`arreter_superviseur`).
+#[cfg(windows)]
+const FERMETURE: Duration = Duration::from_secs(100);
+
+/// Ce qu'un lancement de plus porte à l'appli déjà ouverte.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Message {
+    /// Rien : sa fenêtre revient devant.
+    Devant,
+    /// L'adresse au schéma de l'appli qu'un navigateur vient d'ouvrir.
+    Adresse(Url),
+    /// Se fermer, comme par son menu : l'installateur va toucher à ses fichiers.
+    Quitter,
+}
+
+impl Message {
+    fn ligne(&self) -> &str {
+        match self {
+            Message::Devant => "",
+            Message::Adresse(adresse) => adresse.as_str(),
+            Message::Quitter => QUITTER,
+        }
+    }
+
+    /// Ce que dit une ligne reçue : ce qui n'est ni la demande de fermeture ni une adresse au schéma de l'appli ne
+    /// vaut qu'un lancement.
+    fn lu(ligne: &str) -> Message {
+        if ligne == QUITTER {
+            return Message::Quitter;
+        }
+        Url::parse(ligne).ok().filter(|a| a.scheme() == crate::connexion::SCHEMA).map_or(Message::Devant, Message::Adresse)
+    }
+}
 
 /// Ce que tient le premier lancement tant qu'il vit : le verrou du dossier, son écoute, et les deux mots de l'annonce.
 pub struct Garde {
@@ -95,14 +135,16 @@ fn ligne<R: BufRead>(lecture: &mut R) -> std::io::Result<String> {
     Ok(lue.trim_end_matches(['\r', '\n']).to_string())
 }
 
-/// Remet au premier lancement l'adresse que porte celui-ci (ou rien : il ramène alors seulement sa fenêtre). Vrai
-/// s'il l'a reçue.
-fn remettre(dossier: &Path, adresse: Option<&Url>) -> bool {
+/// Remet au premier lancement ce que porte celui-ci. Vrai s'il l'a reçu.
+fn remettre(dossier: &Path, message: &Message) -> bool {
     let Some(annonce) = std::fs::read_to_string(dossier.join(ANNONCE)).ok().and_then(|texte| serde_json::from_str::<Value>(&texte).ok()) else { return false };
     let Some(port) = annonce.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0) else { return false };
     let mot_de = |nom: &str| annonce.get(nom).and_then(Value::as_str).filter(|m| est_un_mot(m)).map(str::to_string);
     let (Some(appel), Some(reponse)) = (mot_de("appel"), mot_de("reponse")) else { return false };
-    ceder_le_premier_plan(annonce.get("pid").and_then(Value::as_u64));
+    // Une appli qui se ferme n'a pas à passer devant.
+    if *message != Message::Quitter {
+        ceder_le_premier_plan(annonce.get("pid").and_then(Value::as_u64));
+    }
     let dire = || -> std::io::Result<bool> {
         let mut flux = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), DELAI)?;
         flux.set_read_timeout(Some(DELAI))?;
@@ -113,7 +155,7 @@ fn remettre(dossier: &Path, adresse: Option<&Url>) -> bool {
         if ligne(&mut lecture)? != reponse {
             return Ok(false);
         }
-        writeln!(flux, "{}", adresse.map(Url::as_str).unwrap_or_default())?;
+        writeln!(flux, "{}", message.ligne())?;
         Ok(ligne(&mut lecture)? == RECU)
     };
     dire().unwrap_or(false)
@@ -130,9 +172,8 @@ fn ceder_le_premier_plan(pid: Option<u64>) {
 #[cfg(not(windows))]
 fn ceder_le_premier_plan(_: Option<u64>) {}
 
-/// Ce qu'un second lancement dit au premier : `None`, il n'avait pas le mot ; sinon l'adresse qu'il portait, s'il en
-/// portait une au schéma de l'appli.
-fn recevoir(flux: TcpStream, garde: &Garde) -> std::io::Result<Option<Option<Url>>> {
+/// Ce qu'un second lancement dit au premier : `None`, il n'avait pas le mot ; sinon ce qu'il portait.
+fn recevoir(flux: TcpStream, garde: &Garde) -> std::io::Result<Option<Message>> {
     flux.set_read_timeout(Some(DELAI))?;
     flux.set_write_timeout(Some(DELAI))?;
     let mut lecture = BufReader::new(flux.try_clone()?);
@@ -141,18 +182,18 @@ fn recevoir(flux: TcpStream, garde: &Garde) -> std::io::Result<Option<Option<Url
         return Ok(None);
     }
     writeln!(flux, "{}", garde.reponse)?;
-    let adresse = Url::parse(&ligne(&mut lecture)?).ok().filter(|a| a.scheme() == crate::connexion::SCHEMA);
+    let message = Message::lu(&ligne(&mut lecture)?);
     writeln!(flux, "{RECU}")?;
-    Ok(Some(adresse))
+    Ok(Some(message))
 }
 
-/// Écoute les lancements suivants, tant que l'appli vit : chacun est rendu à `a_l_arrivee`, avec l'adresse qu'il
-/// portait. Un à la fois — et qui n'a pas le mot, ou se tait, est laissé là.
-pub fn ecouter<F: Fn(Option<Url>) + Send + 'static>(garde: Garde, a_l_arrivee: F) {
+/// Écoute les lancements suivants, tant que l'appli vit : chacun est rendu à `a_l_arrivee`, avec ce qu'il portait.
+/// Un à la fois — et qui n'a pas le mot, ou se tait, est laissé là.
+pub fn ecouter<F: Fn(Message) + Send + 'static>(garde: Garde, a_l_arrivee: F) {
     std::thread::spawn(move || {
         for flux in garde.ecoute.incoming() {
-            if let Some(adresse) = flux.and_then(|flux| recevoir(flux, &garde)).ok().flatten() {
-                a_l_arrivee(adresse);
+            if let Some(message) = flux.and_then(|flux| recevoir(flux, &garde)).ok().flatten() {
+                a_l_arrivee(message);
             }
         }
     });
@@ -165,11 +206,14 @@ fn verrouiller(dossier: &Path) -> std::io::Result<std::fs::File> {
     std::fs::OpenOptions::new().write(true).create(true).truncate(false).share_mode(0).open(dossier.join(crate::lieu::VERROU))
 }
 
+/// « Le fichier est utilisé par un autre processus » (ERROR_SHARING_VIOLATION) : le verrou est tenu.
+#[cfg(windows)]
+const TENU: i32 = 32;
+
 /// Ce lancement est-il le premier sur ce dossier de données ? Sinon, ce qu'il portait est remis à celui qui l'est.
 #[cfg(windows)]
-pub fn prendre(dossier: &Path, adresse: Option<&Url>) -> Prise {
-    /// « Le fichier est utilisé par un autre processus » (ERROR_SHARING_VIOLATION) : le verrou est tenu.
-    const TENU: i32 = 32;
+pub fn prendre(dossier: &Path, adresse: Option<Url>) -> Prise {
+    let message = adresse.map_or(Message::Devant, Message::Adresse);
     crate::lieu::dossier_prive(dossier);
     let debut = std::time::Instant::now();
     loop {
@@ -178,7 +222,7 @@ pub fn prendre(dossier: &Path, adresse: Option<&Url>) -> Prise {
             // Tenu : par l'appli déjà ouverte — qui, si elle s'ouvre à peine, n'écoute pas encore : on y revient —,
             // ou un instant par un autre programme (un antivirus qui le lit) : le verrou se reprend au tour suivant.
             Err(erreur) if erreur.raw_os_error() == Some(TENU) => {
-                if remettre(dossier, adresse) {
+                if remettre(dossier, &message) {
                     return Prise::Seconde;
                 }
             }
@@ -187,6 +231,29 @@ pub fn prendre(dossier: &Path, adresse: Option<&Url>) -> Prise {
         }
         if debut.elapsed() >= PATIENCE {
             return Prise::Premiere(None);
+        }
+        std::thread::sleep(PAS);
+    }
+}
+
+/// Demande à l'appli ouverte sur ce dossier de se fermer, et attend qu'elle l'ait fait : vrai quand plus personne ne
+/// tient le dossier — elle s'est fermée, ou aucune n'était ouverte. Rien n'est créé : un dossier qui n'existe pas, ou
+/// qui n'a jamais servi, n'a pas d'appli à fermer.
+#[cfg(windows)]
+pub fn faire_quitter(dossier: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    let debut = std::time::Instant::now();
+    let mut dit = false;
+    loop {
+        match std::fs::OpenOptions::new().write(true).share_mode(0).open(dossier.join(crate::lieu::VERROU)) {
+            Ok(_) => return true,
+            Err(erreur) if erreur.kind() == std::io::ErrorKind::NotFound => return true,
+            // Tenu : tant que l'appli n'a pas entendu la demande — elle s'ouvre peut-être à peine —, on la redit.
+            Err(erreur) if erreur.raw_os_error() == Some(TENU) => dit = dit || remettre(dossier, &Message::Quitter),
+            Err(_) => return false,
+        }
+        if debut.elapsed() >= FERMETURE {
+            return false;
         }
         std::thread::sleep(PAS);
     }
@@ -215,6 +282,22 @@ mod tests {
     }
 
     #[test]
+    fn une_ligne_recue_ne_vaut_que_ce_qu_elle_dit() {
+        assert_eq!(Message::lu(""), Message::Devant);
+        assert_eq!(Message::lu("quitter"), Message::Quitter);
+        assert_eq!(Message::lu("pecule://connexion?code=abc").ligne(), "pecule://connexion?code=abc");
+        // Ni une autre casse, ni la demande glissée dans une adresse, ni un autre schéma : un simple lancement.
+        for ligne in ["Quitter", "quitter ", "https://exemple.org/quitter", "fichier.txt", "--quitter"] {
+            assert_eq!(Message::lu(ligne), Message::Devant, "{ligne}");
+        }
+        // Une adresse de l'appli reste une adresse, quoi qu'elle porte : elle n'est jamais lue comme une demande.
+        assert!(matches!(Message::lu("pecule://quitter"), Message::Adresse(_)));
+        for message in [Message::Devant, Message::Quitter, Message::Adresse(Url::parse("pecule://connexion?code=abc&etat=def").unwrap())] {
+            assert_eq!(Message::lu(message.ligne()), message);
+        }
+    }
+
+    #[test]
     fn un_second_lancement_remet_son_adresse_au_premier() {
         let dossier = dossier("remise");
         let garde = annoncer(&dossier, None).expect("une écoute sur la machine");
@@ -227,17 +310,20 @@ mod tests {
             assert_eq!(std::fs::metadata(dossier.join(ANNONCE)).unwrap().permissions().mode() & 0o777, 0o600);
         }
         let (dit, entendu) = channel();
-        ecouter(garde, move |adresse| dit.send(adresse).unwrap());
+        ecouter(garde, move |message| dit.send(message).unwrap());
         // Avec une adresse : elle arrive telle quelle.
         let retour = Url::parse("pecule://connexion?code=abc&etat=def").unwrap();
-        assert!(remettre(&dossier, Some(&retour)));
-        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), Some(retour));
+        assert!(remettre(&dossier, &Message::Adresse(retour.clone())));
+        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), Message::Adresse(retour));
         // Sans adresse : le premier est prévenu, pour ramener sa fenêtre.
-        assert!(remettre(&dossier, None));
-        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), None);
+        assert!(remettre(&dossier, &Message::Devant));
+        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), Message::Devant);
         // Une adresse qui n'est pas au schéma de l'appli n'est pas rendue : seulement le lancement.
-        assert!(remettre(&dossier, Some(&Url::parse("https://exemple.org/").unwrap())));
-        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), None);
+        assert!(remettre(&dossier, &Message::Adresse(Url::parse("https://exemple.org/").unwrap())));
+        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), Message::Devant);
+        // La demande de l'installateur : se fermer.
+        assert!(remettre(&dossier, &Message::Quitter));
+        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), Message::Quitter);
         let _ = std::fs::remove_dir_all(&dossier);
     }
 
@@ -247,15 +333,18 @@ mod tests {
         let garde = annoncer(&dossier, None).expect("une écoute sur la machine");
         let port = garde.ecoute.local_addr().unwrap().port();
         let (dit, entendu) = channel();
-        ecouter(garde, move |adresse| dit.send(adresse).unwrap());
-        // Un programme qui trouve le port sans connaître le mot : pas de réponse, et rien n'arrive à la fenêtre.
-        let mut intrus = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
-        intrus.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        writeln!(intrus, "{}\npecule://connexion?code=abc&etat=def", "0".repeat(32)).unwrap();
-        let mut rendu = String::new();
-        let _ = BufReader::new(&intrus).read_line(&mut rendu);
-        assert_eq!(rendu, "");
-        assert!(entendu.recv_timeout(Duration::from_millis(300)).is_err());
+        ecouter(garde, move |message| dit.send(message).unwrap());
+        // Un programme qui trouve le port sans connaître le mot : pas de réponse, et rien n'arrive à la fenêtre —
+        // ni une adresse, ni la demande de se fermer.
+        for glisse in ["pecule://connexion?code=abc&etat=def", QUITTER] {
+            let mut intrus = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+            intrus.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            writeln!(intrus, "{}\n{glisse}", "0".repeat(32)).unwrap();
+            let mut rendu = String::new();
+            let _ = BufReader::new(&intrus).read_line(&mut rendu);
+            assert_eq!(rendu, "");
+            assert!(entendu.recv_timeout(Duration::from_millis(300)).is_err());
+        }
         // Un lancement qui dit le mot puis s'en va sans attendre (la fenêtre s'ouvrait encore, il a renoncé et
         // reviendra) : il n'est pas compté comme arrivé.
         let mut presse = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
@@ -265,7 +354,7 @@ mod tests {
         assert!(entendu.recv_timeout(Duration::from_millis(300)).is_err());
         // Une annonce dont le mot n'est pas le bon (celle d'une appli fermée, recopiée) : rien non plus.
         crate::lieu::ecrire_prive(&dossier, ANNONCE, &json!({ "port": port, "pid": 1, "appel": "1".repeat(32), "reponse": annonce["reponse"] }).to_string());
-        assert!(!remettre(&dossier, None));
+        assert!(!remettre(&dossier, &Message::Quitter));
         assert!(entendu.recv_timeout(Duration::from_millis(300)).is_err());
         let _ = std::fs::remove_dir_all(&dossier);
     }
@@ -290,17 +379,17 @@ mod tests {
             let _ = lecture.read_line(&mut suite);
             dit.send((premier, suite)).unwrap();
         });
-        assert!(!remettre(&dossier, Some(&Url::parse("pecule://connexion?code=abc&etat=def").unwrap())));
+        assert!(!remettre(&dossier, &Message::Adresse(Url::parse("pecule://connexion?code=abc&etat=def").unwrap())));
         let (premier, suite) = entendu.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!((premier.trim_end(), suite.as_str()), ("a".repeat(32).as_str(), ""));
         // Pas d'annonce, une annonce abîmée, un port où personne n'écoute : rien n'est remis.
         std::fs::write(dossier.join(ANNONCE), "{").unwrap();
-        assert!(!remettre(&dossier, None));
+        assert!(!remettre(&dossier, &Message::Devant));
         std::fs::remove_file(dossier.join(ANNONCE)).unwrap();
-        assert!(!remettre(&dossier, None));
+        assert!(!remettre(&dossier, &Message::Devant));
         let libre = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port();
         crate::lieu::ecrire_prive(&dossier, ANNONCE, &json!({ "port": libre, "pid": 1, "appel": "a".repeat(32), "reponse": "b".repeat(32) }).to_string());
-        assert!(!remettre(&dossier, None));
+        assert!(!remettre(&dossier, &Message::Devant));
         let _ = std::fs::remove_dir_all(&dossier);
     }
 }

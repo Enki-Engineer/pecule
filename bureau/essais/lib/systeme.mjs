@@ -77,6 +77,132 @@ export const socketOf = (dataDir) => JSON.parse(readFileSync(path.join(dataDir, 
 /** Ce qu'on dit au pilote pour joindre la base par là — comme le superviseur (`bySocket`, scripts/bureau.mjs). */
 export const bySocket = (target) => (pipeOf(target) ? { stream: () => connect(target), allowPublicKeyRetrieval: true } : { socketPath: target });
 
+// ---------- Windows : ce que l'installateur laisse dans le compte ----------
+
+/**
+ * Le Pécule installé dans ce compte, tel que Windows le connaît (« Applications installées ») : son nom, sa version
+ * et son dossier. `null` s'il n'y en a pas.
+ */
+export function installedApp() {
+  const found = powershell(
+    "$a = Get-ItemProperty -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Pécule' -ErrorAction SilentlyContinue; if ($a) { @{ nom = $a.DisplayName; version = $a.DisplayVersion; dossier = $a.InstallLocation } | ConvertTo-Json -Compress }",
+  );
+  if (!found) return null;
+  const app = JSON.parse(found);
+  // L'installateur écrit le dossier entre guillemets.
+  return { ...app, dossier: String(app.dossier ?? "").replace(/^"|"$/g, "") };
+}
+
+/** La commande que Windows lance pour une adresse « pecule://… » ; vide si aucun programme n'y répond. */
+export const schemeCommand = () => powershell("(Get-ItemProperty -LiteralPath 'HKCU:\\Software\\Classes\\pecule\\shell\\open\\command' -ErrorAction SilentlyContinue).'(default)'");
+
+/** Fait ouvrir une adresse par Windows, comme un navigateur qui rend la main à l'appli. */
+export const openBySystem = (address) => void powershell("Start-Process -FilePath $env:PECULE_ADRESSE", { PECULE_ADRESSE: address });
+
+/**
+ * Ce que ce compte porte déjà de Pécule : une appli installée, son dossier, les données d'un foyer. Vide s'il n'y a
+ * rien — la seule machine où un essai qui installe pour de vrai a le droit de se jouer.
+ */
+export function peculeFound() {
+  const dirs = [path.join(process.env.LOCALAPPDATA ?? "", "Pecule"), path.join(process.env.LOCALAPPDATA ?? "", "Pécule"), path.join(process.env.APPDATA ?? "", "Pecule")];
+  return [...(installedApp() ? ["un Pécule est installé dans ce compte"] : []), ...dirs.filter((dir) => existsSync(dir)).map((dir) => `${dir} existe`)];
+}
+
+/**
+ * Windows range-t-il une appli, sous cet identifiant, parmi celles de l'ordinateur — le dossier des applis, que montre
+ * le menu Démarrer ? C'est la question que l'appli pose pour se savoir installée (`en_paquet`, notifications.rs),
+ * posée ici de l'extérieur, par la même fonction de Windows. `true` s'il la range ; sinon le code qu'il rend.
+ */
+export function knownApp(identifier) {
+  const said = powershell(
+    "Add-Type -Namespace Pecule -Name Applis -MemberDefinition ('[DllImport(' + [char]34 + 'shell32.dll' + [char]34 + ', CharSet = CharSet.Unicode)] public static extern int SHCreateItemInKnownFolder(ref Guid dossier, uint options, string nom, ref Guid genre, out IntPtr rendu);'); " +
+      "$dossier = [Guid]'1e87508d-89c2-42f0-8a7e-645a0f50ca58'; $genre = [Guid]'43826d1e-e718-42ee-bc55-a1e261c37bfe'; $rendu = [IntPtr]::Zero; " +
+      "$code = [Pecule.Applis]::SHCreateItemInKnownFolder([ref]$dossier, 0, $env:PECULE_IDENTIFIANT, [ref]$genre, [ref]$rendu); " +
+      "if ($rendu -ne [IntPtr]::Zero) { [void][Runtime.InteropServices.Marshal]::Release($rendu) }; '0x{0:X8}' -f $code",
+    { PECULE_IDENTIFIANT: identifier },
+  );
+  return said === "0x00000000" ? true : said || "sans réponse";
+}
+
+/** La version qu'un programme de Windows porte dans ses propriétés. */
+export const fileVersion = (file) => powershell("(Get-Item -LiteralPath $env:PECULE_CHEMIN).VersionInfo.ProductVersion", { PECULE_CHEMIN: file });
+
+/**
+ * Ce que le centre de notifications de Windows garde pour une appli, désignée par l'identifiant que son installateur
+ * a donné à son raccourci : le contenu de chaque notification, tel que l'appli l'a remis.
+ */
+export const toastsOf = (identifier) =>
+  lines(
+    powershell(
+      "[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]; [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($env:PECULE_IDENTIFIANT) | ForEach-Object { $_.Content.GetXml() -replace '\\s+', ' ' }",
+      { PECULE_IDENTIFIANT: identifier },
+    ),
+  );
+
+/**
+ * Ce que Windows dit des notifications, pour comprendre un contrôle qui échoue : le réglage qu'il rend pour l'appli,
+ * celui qu'il rend pour un programme qu'il connaît toujours (PowerShell), le nom sous lequel le menu Démarrer connaît
+ * l'identifiant de l'appli, ce qui tient le bureau de la session, et où en sont ses services de notifications.
+ */
+export const notificationFacts = (identifier) =>
+  lines(
+    powershell(
+      "[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; " +
+        "function Dit($nom, $id) { try { $n = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id); " +
+        "if ($null -eq $n) { $nom + ' : aucun notifieur' } else { $r = $n.Setting; if ($null -eq $r) { $nom + ' : aucun reglage' } else { $nom + ' : ' + [string]$r + ' (' + [int]$r + ')' } } } " +
+        "catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; $nom + ' : erreur ' + ('0x{0:X8}' -f $e.HResult) + ' ' + ([string]$e.Message).Trim() } }; " +
+        "Dit 'appli' $env:PECULE_IDENTIFIANT; " +
+        "Dit 'powershell' '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe'; " +
+        "'menu : ' + ((Get-StartApps | Where-Object { $_.AppID -eq $env:PECULE_IDENTIFIANT } | ForEach-Object { $_.Name }) -join ', '); " +
+        "'session : ' + (Get-Process -Id $PID).SessionId; " +
+        "'bureau : ' + ((Get-Process explorer, sihost, ShellExperienceHost, StartMenuExperienceHost -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + '/' + $_.SessionId }) -join ', '); " +
+        "'services : ' + ((Get-Service WpnService, 'WpnUserService*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + '=' + $_.Status }) -join ', '); " +
+        "'reglage du compte : ToastEnabled=' + (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications' -ErrorAction SilentlyContinue).ToastEnabled; " +
+        "try { [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]; $x = New-Object Windows.Data.Xml.Dom.XmlDocument; " +
+        "$x.LoadXml('<toast><visual><binding template=' + [char]39 + 'ToastGeneric' + [char]39 + '><text>Essai du diagnostic</text></binding></visual></toast>'); " +
+        "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:PECULE_IDENTIFIANT).Show([Windows.UI.Notifications.ToastNotification]::new($x)); Start-Sleep -Seconds 2; " +
+        "'montree par PowerShell : oui ; gardees : ' + @([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($env:PECULE_IDENTIFIANT)).Count } " +
+        "catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; 'montree par PowerShell : erreur ' + ('0x{0:X8}' -f $e.HResult) + ' ' + ([string]$e.Message).Trim() }; " +
+        "'systeme : ' + (Get-CimInstance Win32_OperatingSystem).Caption",
+      { PECULE_IDENTIFIANT: identifier },
+    ),
+  );
+
+/** Les dossiers du compte où un installateur pose ses raccourcis : le menu Démarrer et le bureau. */
+export function shortcutFolders() {
+  const [menu, desk] = lines(powershell("[Environment]::GetFolderPath('Programs'); [Environment]::GetFolderPath('DesktopDirectory')"));
+  return { menu, desk };
+}
+
+// Le dossier lui-même, pas un voisin dont le nom commence pareil. Windows rend le chemin d'un programme tel qu'il a
+// été lancé : sous sa forme longue (« \\?\C:\… ») s'il l'a été ainsi — relevé le 05/12/2026 sur la machine de GitHub,
+// où la base de l'appli installée manquait pour cela à cette liste. La forme longue est ramenée à la forme courante.
+const FROM =
+  "$d = $env:PECULE_CHEMIN.TrimEnd('\\') + '\\'; Get-CimInstance Win32_Process | ForEach-Object { $c = [string]$_.ExecutablePath; if ($c.StartsWith('\\\\?\\')) { $c = $c.Substring(4) }; " +
+  "if ($c -and $c.StartsWith($d, [StringComparison]::OrdinalIgnoreCase)) { Add-Member -InputObject $_ -NotePropertyName Programme -NotePropertyValue $c -PassThru } }";
+/** Les programmes en service lancés depuis ce dossier. */
+export const runningFrom = (dir) => lines(powershell(`${FROM} | ForEach-Object { $_.Programme }`, { PECULE_CHEMIN: dir }));
+/**
+ * Ce que Windows dit de ces programmes, pour comprendre un contrôle qui échoue : leur nom, le chemin qu'il leur
+ * connaît, celui que rend une autre lecture, et le début de leur ligne de commande.
+ */
+export const programsOf = (pids) =>
+  lines(
+    powershell(
+      "$env:PECULE_PIDS -split ',' | ForEach-Object { $p = Get-CimInstance Win32_Process -Filter ('ProcessId = ' + [int]$_); if ($p) { $l = [string]$p.CommandLine; " +
+        "[pscustomobject]@{ pid = $p.ProcessId; nom = $p.Name; chemin = $p.ExecutablePath; autre = (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue).Path; commande = $l.Substring(0, [Math]::Min(160, $l.Length)) } | ConvertTo-Json -Compress } }",
+      { PECULE_PIDS: pids.filter(Boolean).join(",") },
+    ),
+  ).flatMap((line) => {
+    try {
+      return [JSON.parse(line)];
+    } catch {
+      return [];
+    }
+  });
+/** Arrête ce qui tourne encore depuis ce dossier (la fin d'un essai qui a échoué en route). */
+export const stopFrom = (dir) => void powershell(`${FROM} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`, { PECULE_CHEMIN: dir });
+
 /**
  * Le navigateur des essais d'écran : le moteur de la fenêtre de l'appli — WebKit sur Mac, celui d'Edge sous Windows
  * (WebView2) ; « --chromium » demande Chrome. `engines` : ce que donne playwright-core.

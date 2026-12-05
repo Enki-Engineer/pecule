@@ -167,6 +167,18 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         return json!({ "ok": true });
     }
 
+    // { "notification": { "title": "…", "body": "…", "url": "/chemin" } } : une notification montrée comme si le
+    // serveur venait de la rendre — lue par le même chemin, qui n'en retient qu'un titre, un texte et un chemin de Pécule.
+    if demande["notification"].is_object() {
+        let mut rendue = demande["notification"].clone();
+        rendue["id"] = json!(0);
+        let (lues, _) = crate::notifications::lire(json!({ "notifications": [rendue] }).to_string().as_bytes());
+        for n in &lues {
+            crate::notifications::montrer(app, n);
+        }
+        return json!({ "ok": !lues.is_empty() });
+    }
+
     // { "notification-ouverte": "/chemin" } : le clic sur une notification qui mène à cet écran.
     if let Some(vers) = demande["notification-ouverte"].as_str() {
         crate::notifications::ouvrir(vers);

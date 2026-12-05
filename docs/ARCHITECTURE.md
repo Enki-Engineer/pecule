@@ -574,8 +574,8 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   des mots à lui (`desktop`, dans `/auth/me` et `/auth/access`), la règle « clé d'accès exigée » ignorée, les
   lectures de `/api/auth` hors du compteur d'essais (tout arrive de la même adresse).
 
-- **Sous Windows** (portage en cours : le superviseur, les pièces et la fenêtre ; l'installateur et les
-  notifications suivent). Le superviseur y fait la même chose par d'autres moyens, gardés par
+- **Sous Windows** (portage en cours : le superviseur, les pièces, la fenêtre, l'installateur et les
+  notifications ; la publication suit). Le superviseur y fait la même chose par d'autres moyens, gardés par
   `process.platform === "win32"`. MySQL n'a toujours aucun port : il écoute sur un canal nommé dont le nom est tiré
   à chaque lancement (`pipeName` ; `--enable-named-pipe`, `--skip-networking`, et `--no-monitor` pour un seul
   processus). Le pilote y est joint par un flux ouvert sur ce canal (`bySocket` ; côté serveur `pipeTarget`,
@@ -615,14 +615,46 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   en réponse, remet alors l'adresse « pecule://… » qu'il portait — c'est ainsi que Windows rend la main à l'appli
   après une connexion dans le navigateur — et s'arrête ; la fenêtre ouverte revient devant et traite l'adresse comme
   celle que macOS remet (`retour_du_navigateur`). Faute de joindre le premier en quelques secondes, le second ouvre
-  sa propre fenêtre plutôt que de laisser la personne sans rien. L'inscription du schéma « pecule:// » auprès de
-  Windows sera faite par l'installateur.
+  sa propre fenêtre plutôt que de laisser la personne sans rien.
+  L'appli s'y installe par un installateur (`Pecule-windows-setup.exe`, fabriqué par Tauri sur son modèle NSIS ;
+  réglages dans `bureau/src-tauri/tauri.windows.conf.json`), dans le compte de la personne et sans droits
+  d'administrateur. Il pose l'appli et ses pièces dans `%LOCALAPPDATA%\Pecule`, l'inscrit auprès de Windows — ses
+  applications, le schéma « pecule:// », un raccourci dans le menu Démarrer et sur le bureau — et pose son
+  désinstallateur. Ce que le modèle ne fait pas vit dans les accroches de Pécule
+  (`bureau/src-tauri/windows/accroches.nsh`) : le dossier s'écrit sans accent, comme celui des données (MySQL ne
+  lit un chemin que dans les lettres que connaît le système) ; avant de toucher à un fichier, l'installateur
+  demande à l'appli ouverte de se fermer (`pecule.exe --quitter`, qui passe par le chemin de l'instance unique :
+  l'appli arrête son serveur et sa base comme par son menu, et le second programme ne rend la main que le verrou
+  rendu), ne l'arrête d'office qu'à défaut, puis attend que Node et MySQL aient rendu leurs fichiers ; et la
+  version en place est retirée par son propre désinstallateur (en mode « mise à jour », qui garde les raccourcis)
+  avant que la nouvelle soit posée — le modèle écrirait par-dessus et laisserait ce qui ne sert plus. Rien, dans
+  l'installateur ni dans le désinstallateur, ne touche aux données du foyer (`%APPDATA%\Pecule`) : elles ne
+  s'effacent que depuis l'appli. Une mise à jour y est l'installateur de la nouvelle version : l'appli le
+  télécharge, vérifie sa signature, le lance et s'en va aussitôt — c'est lui qui la rouvre, avec les arguments
+  qu'elle avait.
+  Les notifications y passent par le centre de notifications de Windows (`notifications.rs`, module `systeme` de
+  Windows), sous l'identifiant de l'appli — celui que l'installateur donne à son raccourci du menu Démarrer : c'est
+  par lui que Windows sait de qui vient une notification, et une appli qui n'a pas été installée n'en affiche pas
+  (« indisponibles »). Elle se sait installée parce que Windows la range, sous cet identifiant, parmi les applis de
+  l'ordinateur (`en_paquet` : le dossier des applis, celui du menu Démarrer) — pas d'après le réglage de ses
+  notifications : relevé le 05/12/2026, Windows Server n'en tient pour aucune appli (« Element not found ») et garde
+  pourtant ce qu'on lui remet ; pour une appli qu'il connaît, un réglage absent vaut donc « permises », et le journal
+  de la coque le note. Windows ne pose pas de question : elles sont permises tant qu'on ne les a pas coupées dans ses
+  paramètres, où l'écran renvoie alors. Le clic ne revient pas à l'appli elle-même mais par une adresse à son schéma
+  (« pecule://ouvrir?vers=…&mot=… »), que Windows ouvre comme le retour d'une connexion — en lançant un second
+  programme, qui la remet à la fenêtre ouverte. N'importe quel site pouvant écrire une telle adresse, celle d'une
+  notification porte un mot tiré à ce lancement, gardé en mémoire : sans lui, ou vers autre chose qu'un chemin de
+  Pécule, la fenêtre revient devant et ne change pas d'écran (`clic`). Ce que la notification dit est écrit pour
+  Windows par une règle pure (`toast` : signes réservés, caractères que XML refuse), essayée sur Mac. Fermer la
+  fenêtre y quittant l'appli, les notifications n'arrivent que fenêtre ouverte, et l'écran le dit.
 
 Fabrication : `node bureau/fabriquer.mjs` télécharge les pièces et contrôle leur empreinte, y joint l'archive de la
 version (`scripts/paquet.mjs`), compile la coque, signe l'appli sans certificat et écrit `Pecule-mac.zip`,
-`Pecule-mac.app.tar.gz` et `pecule-mac.sh` ; `--signer`, seule étape à voir la clé, signe l'archive de mise à jour
-et écrit `pecule-mac.json`, que l'appli lit pour se mettre à jour (`tauri-plugin-updater` ; `depuis` y dit la
-version palier).
+`Pecule-mac.app.tar.gz` et `pecule-mac.sh` — sous Windows, l'installateur `Pecule-windows-setup.exe` et son
+empreinte (`SHA256SUMS-windows`) ; `--signer`, seule étape à voir la clé, signe ce que l'appli télécharge pour se
+mettre à jour — l'archive du Mac, l'installateur de Windows, ou les deux si le dossier les réunit — et écrit pour
+chacun ce qu'elle lit pour le savoir (`pecule-mac.json`, `pecule-windows.json` ; `tauri-plugin-updater` ; `depuis`
+y dit la version palier).
 
 Essais, tous rejouables sans personne devant l'écran (`bureau/essais/`) : `cycle.mjs` (le superviseur : création,
 arrêts, plantages, deux lancements, port pris ou usurpé), `parcours.mjs` (le premier usage, dans WebKit),
@@ -635,18 +667,30 @@ d'installer, par `PECULE_RECETTE_MAJ=installer`, depuis une adresse de la machin
 jetons, appels d'outils, accès retiré) et `enligne.mjs` (l'appli ouverte sur un Pécule en ligne). Le flux « Appli de
 bureau » joue `cycle.mjs`, `fenetre.mjs` et `enligne.mjs` sur une machine Mac avant toute publication.
 
-Sous Windows, la fabrication s'arrête aux pièces (`--preparer`) : celles de `win32-x64` dans `bureau/pieces.json`,
-dépliées par le `tar` de Windows, puis contrôlées — la fabrication lit dans les programmes de MySQL ce qu'ils
-chargent (`peImports`, `src/lib/pe-file.ts`, ce qu'`otool -L` dit sur Mac) : rien ne manque à côté d'eux, et ils
-n'attendent de Microsoft que `VC_RUNTIME`. Le flux « Appli de bureau (Windows) », lancé par une branche `bureau/…`
-à côté de celui du Mac, joue sur une machine Windows de GitHub `pnpm test`, cette préparation, `cycle.mjs`,
-`parcours.mjs` et `mcp.mjs` (dans Edge, le moteur de la fenêtre), compile la coque, joue ses essais (`cargo test`,
-puis celui de la corbeille, pour de vrai), et joue dans sa vraie fenêtre `fenetre.mjs` (sur les pièces préparées,
-`--ressources`) et `enligne.mjs` en entier — avec ce qui est propre à Windows : le second lancement, le retour du
-navigateur remis par lui, l'icône de la barre des tâches, la fenêtre fermée qui quitte. Les essais lisent le
-système par `bureau/essais/lib/systeme.mjs` (processus, ports, droits d'un dossier, canal de la base), les mêmes
-contrôles sur Mac et sous Windows, et attendent la coque par `socketOpen` (`lib/coque.mjs`) : le premier lancement
-d'un programme tout juste compilé peut y prendre plus de vingt secondes. Le flux « Publication » ne l'appelle pas encore.
+Sous Windows, les pièces sont celles de `win32-x64` dans `bureau/pieces.json`, dépliées par le `tar` de Windows,
+puis contrôlées — la fabrication lit dans les programmes de MySQL ce qu'ils chargent (`peImports`,
+`src/lib/pe-file.ts`, ce qu'`otool -L` dit sur Mac) : rien ne manque à côté d'eux, et ils n'attendent de Microsoft
+que `VC_RUNTIME`. Le flux « Appli de bureau (Windows) », lancé par une branche `bureau/…` à côté de celui du Mac,
+joue sur une machine Windows de GitHub `pnpm test`, cette préparation, `cycle.mjs`, `parcours.mjs` et `mcp.mjs`
+(dans Edge, le moteur de la fenêtre), les essais de la coque (`cargo test`, puis celui de la corbeille, pour de
+vrai), fabrique la coque et son installateur tels qu'ils seraient livrés, et joue sur eux : dans sa vraie fenêtre,
+`fenetre.mjs` (sur les pièces préparées, `--ressources`) et `enligne.mjs` en entier — avec ce qui est propre à
+Windows : le second lancement, le retour du navigateur remis par lui, l'icône de la barre des tâches, la fenêtre
+fermée qui quitte, la demande de fermeture de l'installateur, le clic d'une notification rejoué par un second
+lancement — ; `installateur.mjs` (l'installateur pour de vrai, dans le compte de la machine : installer sans
+fenêtre, ouvrir l'appli installée sur ses pièces et y créer un foyer, une adresse « pecule://… » ouverte par
+Windows, de vraies notifications — ce que Windows en garde, et leur clic ouvert par lui —, réinstaller par-dessus
+l'appli ouverte, désinstaller — l'appli se ferme d'elle-même, les données du foyer restent) ; et `maj.mjs`, qui y installe une ancienne version et
+la fait passer à la nouvelle par son installateur. Ces deux essais installent : ils ne se jouent que sur une
+machine jetable, à qui on le dit (`--machine-jetable`), refusent un compte qui porte déjà Pécule ou ses données
+(`peculeFound`, `lib/systeme.mjs`) et retirent ce qu'ils ont posé. L'essai des mises à jour n'a pas la clé de
+Pécule : `maj.mjs --fabriquer` tire une clé pour lui, signe avec elle une copie de l'installateur fabriqué,
+détruit sa moitié privée, et compile l'ancienne version (0.9.0) avec sa moitié publique et l'adresse de la machine
+— ce qui remplace le programme de `target/release` : ce qui s'essaie sur lui passe avant. Les essais lisent le
+système par `bureau/essais/lib/systeme.mjs` (processus, ports, droits d'un dossier, canal de la base, et ce qu'un
+installateur laisse dans le compte), les mêmes contrôles sur Mac et sous Windows, et attendent la coque par
+`socketOpen` (`lib/coque.mjs`) : le premier lancement d'un programme tout juste compilé peut y prendre plus de
+vingt secondes. Le flux « Publication » ne l'appelle pas encore.
 
 ## Démarrage
 

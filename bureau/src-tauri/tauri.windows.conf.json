@@ -1,0 +1,22 @@
+{
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/Enki-Engineer/pecule/releases/latest/download/pecule-windows.json"]
+    },
+    "deep-link": {
+      "desktop": { "schemes": ["pecule"] }
+    }
+  },
+  "bundle": {
+    "targets": ["nsis"],
+    "publisher": "Pécule",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["French", "English", "German", "Italian", "Spanish"],
+        "displayLanguageSelector": false,
+        "installerHooks": "windows/accroches.nsh"
+      }
+    }
+  }
+}

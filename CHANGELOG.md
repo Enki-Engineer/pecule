@@ -3,6 +3,46 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.102.4
+
+Rien ne change pour le foyer : l'appli de bureau pour Windows reçoit son installateur, sa mise à jour et ses
+notifications, après son socle (1.102.1) et sa fenêtre (1.102.2). Elle n'est pas encore publiée. Aucune migration,
+aucun réglage nouveau.
+
+- **Appli pour Mac : rien ne change.** Dans la fenêtre d'une appli pour Windows, le réglage des notifications dit ce
+  qui vaut pour Windows — elles n'arrivent que fenêtre ouverte, et se rétablissent dans les paramètres de Windows.
+
+Pour qui modifie le code — l'installateur, la mise à jour et les notifications de l'appli pour Windows :
+
+- **L'installateur** (`Pecule-windows-setup.exe`, fabriqué par Tauri sur son modèle NSIS ; réglages dans
+  `bureau/src-tauri/tauri.windows.conf.json`) pose l'appli dans le compte de la personne, sans droits
+  d'administrateur, dans `%LOCALAPPDATA%\Pecule` — sans accent, comme le dossier des données : MySQL ne lit un chemin
+  que dans les lettres que connaît le système. Il l'inscrit auprès de Windows (ses applications, l'adresse
+  « pecule:// », un raccourci dans le menu Démarrer et sur le bureau). Ce que le modèle ne fait pas vit dans les
+  accroches de Pécule (`bureau/src-tauri/windows/accroches.nsh`) : avant de toucher à un fichier, l'installateur
+  demande à l'appli ouverte de se fermer (`pecule.exe --quitter`, par le chemin de l'instance unique : l'appli arrête
+  son serveur et sa base comme par son menu), et la version en place est retirée par son propre désinstallateur
+  avant que la nouvelle soit posée. Rien, dans l'installateur ni dans le désinstallateur, ne touche aux données du
+  foyer (`%APPDATA%\Pecule`).
+- **La mise à jour** est l'installateur de la nouvelle version : l'appli le télécharge, vérifie sa signature, le
+  lance et s'en va — c'est lui qui la rouvre. `bureau/fabriquer.mjs --signer` signe ce que le dossier réunit,
+  l'archive du Mac, l'installateur de Windows, ou les deux.
+- **La fenêtre remet à ses pièces leur chemin courant** : sous Windows, Tauri rend le dossier de ses ressources sous
+  sa forme longue (« `\\?\C:\…` »), que le superviseur puis MySQL recevaient telle quelle — relevé sur l'appli
+  installée, où Windows désignait le programme de la base par ce chemin.
+- **Les notifications** passent par le centre de notifications de Windows, sous l'identifiant de l'appli — celui que
+  l'installateur donne à son raccourci : une appli qui n'a pas été installée n'en affiche pas. Elle se sait installée
+  parce que Windows la range parmi les applis de l'ordinateur, pas d'après le réglage de ses notifications — Windows
+  Server n'en tient pour aucune appli : un réglage absent ne coupe rien. Windows ne pose pas de question. Le clic
+  revient par une adresse « pecule://ouvrir?… », que Windows ouvre en lançant un second programme ; elle porte un mot
+  tiré à chaque lancement, sans lequel la fenêtre revient seulement devant — n'importe quel site peut écrire une telle
+  adresse. Fermer la fenêtre quittant l'appli, elles n'arrivent que fenêtre ouverte.
+- **Les essais** : `bureau/essais/installateur.mjs` (installer sans fenêtre, ouvrir, de vraies notifications,
+  réinstaller par-dessus l'appli ouverte, désinstaller, données gardées, rien laissé) et `maj.mjs` (une ancienne
+  version installée passe à la nouvelle, signée par une clé tirée pour l'essai) installent pour de vrai : ils ne se
+  jouent que sur une machine jetable (`--machine-jetable`) et refusent là où un Pécule est installé. Le flux « Appli
+  de bureau (Windows) » les joue sur la coque et l'installateur tels qu'ils seraient livrés.
+
 ## 1.102.3
 
 Les raccourcis du clavier sont dits pour le clavier de la personne. Aucune migration, aucun réglage nouveau.

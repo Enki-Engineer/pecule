@@ -3,8 +3,9 @@
 // son serveur, et l'archive prête à l'emploi de la version. Node seul pour ce script ; la machine qui fabrique a
 // besoin de pnpm (l'outil de Tauri est une dépendance de développement du dépôt) et de Rust.
 //
-// Sous Windows (64 bits), il prépare ce que la coque embarque — les mêmes pièces, prises pour Windows, l'appli et
-// les icônes — et s'arrête là : la coque se compile et s'essaie, son installateur n'est pas encore fabriqué.
+// Sous Windows (64 bits), il fabrique l'installateur : « Pecule-windows-setup.exe », qui pose la même appli — les
+// mêmes pièces, prises pour Windows — dans le dossier du compte, sans droits d'administrateur. C'est aussi le fichier
+// que l'appli installée télécharge pour se mettre à jour.
 //
 //   node bureau/fabriquer.mjs [--sortie dist/bureau] [--preparer] [--sans-construire] [--sans-preparer] [--config <json>]
 //   node bureau/fabriquer.mjs --signer [--sortie dist/bureau]     signe l'archive de mise à jour déjà fabriquée
@@ -17,8 +18,9 @@
 // Écrit dans le dossier de sortie : Pecule-mac.zip (l'appli), Pecule-mac.app.tar.gz (la même, pour la mise à jour
 // par l'appli), leurs empreintes, pecule-mac.sh (l'installation par une commande) et — si la clé qui signe les mises
 // à jour est donnée (TAURI_SIGNING_PRIVATE_KEY : la clé, ou son fichier) — pecule-mac.json, que l'appli lit pour se
-// mettre à jour. La clé ne sert qu'à cette dernière étape, que « --signer » joue seule : dans un flux automatique,
-// rien de ce qui se télécharge ou se compile ne tourne avec elle.
+// mettre à jour. Sous Windows : Pecule-windows-setup.exe, son empreinte (SHA256SUMS-windows) et pecule-windows.json.
+// La clé ne sert qu'à cette dernière étape, que « --signer » joue seule, sur n'importe quel système, pour ce qui a
+// été fabriqué : dans un flux automatique, rien de ce qui se télécharge ou se compile ne tourne avec elle.
 //
 // Les pièces viennent de leurs éditeurs, épinglées par leur empreinte (`bureau/pieces.json`) : une pièce qui ne la
 // porte pas n'entre pas dans l'appli. Leurs licences sont jointes ; MySQL est distribué sous GPL version 2, tel que
@@ -35,7 +37,7 @@ import { fileURLToPath } from "node:url";
 import { VC_RUNTIME } from "../src/lib/desktop.ts";
 import { looseImports, peImports } from "../src/lib/pe-file.ts";
 
-const HELP = `Fabrique l'appli de bureau de Pécule pour Mac (puce Apple). Sous Windows : prépare ce que la coque embarque.
+const HELP = `Fabrique l'appli de bureau de Pécule : pour Mac (puce Apple) sur un Mac, son installateur pour Windows sur un Windows.
 
   node bureau/fabriquer.mjs [--sortie dist/bureau] [--preparer] [--sans-construire] [--sans-preparer] [--config <json>]
   node bureau/fabriquer.mjs --signer [--sortie dist/bureau]
@@ -44,7 +46,7 @@ const HELP = `Fabrique l'appli de bureau de Pécule pour Mac (puce Apple). Sous 
   --sans-construire   reprend dist/ tel qu'il est, sans relancer « pnpm build »
   --sans-preparer     reprend les pièces, l'appli et les icônes déjà en place
   --config <json>     réglages de Tauri posés par-dessus les siens
-  --signer            signe l'archive de mise à jour déjà fabriquée (TAURI_SIGNING_PRIVATE_KEY), et rien d'autre
+  --signer            signe ce qui a été fabriqué pour les mises à jour (TAURI_SIGNING_PRIVATE_KEY), et rien d'autre
 
 Il faut pnpm et Rust (l'outil de Tauri vient avec les dépendances de développement : pnpm install).`;
 const argv = process.argv.slice(2);
@@ -73,7 +75,7 @@ const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 /** Les pièces de cette machine : celles de son système et de son processeur. */
 const pieces = JSON.parse(readFileSync(path.join(here, "pieces.json"), "utf8"))[`${process.platform}-${process.arch}`];
 // La signature seule se fait n'importe où : elle ne lit que l'archive déjà fabriquée.
-if (!argv.includes("--signer") && !pieces) fail(`L'appli de bureau se fabrique sur un Mac à puce Apple, ou se prépare sur un Windows 64 bits (ici : ${process.platform} ${process.arch}).`);
+if (!argv.includes("--signer") && !pieces) fail(`L'appli de bureau se fabrique sur un Mac à puce Apple ou sur un Windows 64 bits (ici : ${process.platform} ${process.arch}).`);
 const say = (line) => console.log(line);
 /**
  * L'outil de Tauri : celui des dépendances de développement du dépôt, à défaut celui de Cargo. Sous Windows, pnpm
@@ -273,15 +275,44 @@ function build() {
   return app;
 }
 
+/**
+ * Sous Windows : la coque, puis son installateur, que Tauri fabrique sur son modèle NSIS avec les accroches de
+ * Pécule (src-tauri/windows/accroches.nsh ; réglages : src-tauri/tauri.windows.conf.json).
+ */
+function buildWindows() {
+  say("Coque (Rust, Tauri) et installateur :");
+  const config = ["--config", JSON.stringify({ bundle: { createUpdaterArtifacts: false } })];
+  if (argv.includes("--config")) config.push("--config", argv[argv.indexOf("--config") + 1]);
+  // L'installateur d'une autre fabrication (une autre version, des réglages d'essai) ne passe pas pour celui-ci.
+  const made = path.join(tauri, "target", "release", "bundle", "nsis");
+  rmSync(made, { recursive: true, force: true });
+  runTauri(["build", "--bundles", "nsis", ...config, "--", "--locked"], { cwd: tauri, stdio: ["ignore", "inherit", "inherit"], encoding: undefined });
+  const setups = existsSync(made) ? readdirSync(made).filter((f) => f.endsWith("-setup.exe")) : [];
+  if (setups.length !== 1) fail(`L'installateur n'a pas été fabriqué (${made} : ${setups.join(", ") || "rien"}).`);
+  const setup = path.join(made, setups[0]);
+  // Il porte tout : plus petit que ses pièces réunies, il lui en manquerait.
+  if (statSync(setup).size < 40 * 1_048_576) fail(`${setups[0]} ne pèse que ${mo(statSync(setup).size)} : il ne porte pas l'appli.`);
+  say(`  ✓ ${setups[0]} (${mo(statSync(setup).size)})`);
+  return setup;
+}
+
 /** Le registre des applis de macOS. */
 const LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 const ZIP = "Pecule-mac.zip";
 const UPDATE = "Pecule-mac.app.tar.gz";
-const MANIFEST = "pecule-mac.json";
+const SETUP = "Pecule-windows-setup.exe";
+/**
+ * Ce que l'appli télécharge pour se mettre à jour, par système : le fichier, ce qui l'annonce, et le nom que
+ * l'appli donne à sa machine quand elle cherche sa version.
+ */
+const UPDATES = [
+  { archive: UPDATE, manifest: "pecule-mac.json", platform: "darwin-aarch64" },
+  { archive: SETUP, manifest: "pecule-windows.json", platform: "windows-x86_64" },
+];
 
 async function publish(app) {
   mkdirSync(out, { recursive: true });
-  for (const f of [ZIP, UPDATE, `${UPDATE}.sig`, MANIFEST, "SHA256SUMS-mac"]) rmSync(path.join(out, f), { force: true });
+  for (const f of [ZIP, UPDATE, `${UPDATE}.sig`, "pecule-mac.json", "SHA256SUMS-mac"]) rmSync(path.join(out, f), { force: true });
   // « ditto » garde les signatures et les droits des fichiers, qu'un zip ordinaire abîmerait.
   run("ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", app, path.join(out, ZIP)]);
   // La même appli, dans la forme que l'appli sait déplier sur elle-même pour se mettre à jour.
@@ -298,21 +329,33 @@ async function publish(app) {
   for (const f of [ZIP, UPDATE]) say(`  ${f.padEnd(24)} ${mo(statSync(path.join(out, f)).size)}`);
 }
 
+/** Sous Windows : l'installateur, sous le nom qu'il porte à la page des versions, et son empreinte. */
+async function publishWindows(setup) {
+  mkdirSync(out, { recursive: true });
+  for (const f of [SETUP, `${SETUP}.sig`, "pecule-windows.json", "SHA256SUMS-windows"]) rmSync(path.join(out, f), { force: true });
+  cpSync(setup, path.join(out, SETUP));
+  writeFileSync(path.join(out, "SHA256SUMS-windows"), `${await sha256(path.join(out, SETUP))}  ${SETUP}\n`);
+  // La version que porte l'installateur : celle du dépôt, sauf réglage d'essai — Tauri l'écrit dans son nom.
+  const version = /_(\d+\.\d+\.\d+[^_]*)_x64-setup\.exe$/.exec(path.basename(setup))?.[1] ?? "?";
+  say(`✓ Pécule ${version} pour Windows — dans ${path.relative(root, out) || out}`);
+  say(`  ${SETUP.padEnd(24)} ${mo(statSync(path.join(out, SETUP)).size)}`);
+}
+
 /** La version que porte l'appli fabriquée (celle du dépôt, sauf réglage d'essai). */
 const versionOf = (app) => run("plutil", ["-extract", "CFBundleShortVersionString", "raw", path.join(app, "Contents", "Info.plist")]).trim();
 
-// ---------- 5. La signature de l'archive de mise à jour ----------
+// ---------- 5. La signature de ce que l'appli télécharge pour se mettre à jour ----------
 /**
- * Signe l'archive de mise à jour et écrit `pecule-mac.json`, que l'appli lit pour savoir si une version plus récente
- * est publiée, où la prendre, et quelle signature elle doit porter. Sans la clé : rien, et l'appli fabriquée ne
- * peut pas servir de mise à jour.
+ * Signe ce qui a été fabriqué — l'archive du Mac, l'installateur de Windows, ou les deux si le dossier de sortie les
+ * réunit — et écrit pour chacun ce que l'appli lit pour savoir si une version plus récente est publiée, où la
+ * prendre, et quelle signature elle doit porter (`pecule-mac.json`, `pecule-windows.json`). Sans la clé : rien, et
+ * l'appli fabriquée ne peut pas servir de mise à jour.
  */
 function sign() {
   const key = process.env.TAURI_SIGNING_PRIVATE_KEY?.trim();
-  const archive = path.join(out, UPDATE);
-  if (!key) return void say("  (pas de pecule-mac.json : la clé qui signe les mises à jour, TAURI_SIGNING_PRIVATE_KEY, n'est pas donnée)");
-  if (!existsSync(archive)) fail(`${archive} manque : fabrique d'abord l'appli.`);
-  rmSync(`${archive}.sig`, { force: true });
+  const made = UPDATES.filter((u) => existsSync(path.join(out, u.archive)));
+  if (!key) return void say(`  (pas de ${(made.length ? made : UPDATES.filter((u) => u.platform.startsWith(WINDOWS ? "windows" : "darwin"))).map((u) => u.manifest).join(" ni de ")} : la clé qui signe les mises à jour, TAURI_SIGNING_PRIVATE_KEY, n'est pas donnée)`);
+  if (!made.length) fail(`${UPDATES.map((u) => path.join(out, u.archive)).join(" et ")} manquent : fabrique d'abord l'appli.`);
   // La clé elle-même, ou le chemin de son fichier : jamais sur la ligne de commande, que d'autres comptes liraient.
   const env = { ...process.env, TAURI_SIGNING_PRIVATE_KEY: key };
   if (existsSync(key)) {
@@ -320,16 +363,20 @@ function sign() {
     env.TAURI_SIGNING_PRIVATE_KEY_PATH = key;
   }
   if (env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD !== undefined) env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD = env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD.trim();
-  // La signature couvre aussi la version : l'appli refuse une archive ancienne qu'on lui annoncerait comme nouvelle.
-  runTauri(["signer", "sign", "--app-version", pkg.version, archive], { cwd: tauri, env });
-  if (!existsSync(`${archive}.sig`)) fail("L'archive de mise à jour n'a pas été signée.");
   // La version est celle du dépôt ; `depuis` : celle à partir de laquelle on vient droit à elle (plus ancienne, il
   // faut un palier, et l'appli le dit).
   const repo = /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(pkg.repository?.url ?? pkg.repository ?? "")?.[1] ?? "Enki-Engineer/pecule";
-  const manifest = { version: pkg.version, depuis: pkg.pecule?.depuis ?? null, pub_date: new Date().toISOString(), platforms: { "darwin-aarch64": { url: `https://github.com/${repo}/releases/download/v${pkg.version}/${UPDATE}`, signature: readFileSync(`${archive}.sig`, "utf8").trim() } } };
-  writeFileSync(path.join(out, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
-  rmSync(`${archive}.sig`, { force: true });
-  say(`  ✓ ${MANIFEST} (archive de mise à jour signée)`);
+  for (const { archive: name, manifest: announced, platform } of made) {
+    const archive = path.join(out, name);
+    rmSync(`${archive}.sig`, { force: true });
+    // La signature couvre aussi la version : l'appli refuse une archive ancienne qu'on lui annoncerait comme nouvelle.
+    runTauri(["signer", "sign", "--app-version", pkg.version, archive], { cwd: tauri, env });
+    if (!existsSync(`${archive}.sig`)) fail(`${name} n'a pas été signé.`);
+    const manifest = { version: pkg.version, depuis: pkg.pecule?.depuis ?? null, pub_date: new Date().toISOString(), platforms: { [platform]: { url: `https://github.com/${repo}/releases/download/v${pkg.version}/${name}`, signature: readFileSync(`${archive}.sig`, "utf8").trim() } } };
+    writeFileSync(path.join(out, announced), `${JSON.stringify(manifest, null, 2)}\n`);
+    rmSync(`${archive}.sig`, { force: true });
+    say(`  ✓ ${announced} (${name} signé)`);
+  }
 }
 
 if (argv.includes("--signer")) {
@@ -345,9 +392,6 @@ if (argv.includes("--preparer")) {
   say(`✓ Prêt pour compiler la coque (cd bureau/src-tauri && pnpm exec tauri build).`);
   process.exit(0);
 }
-if (WINDOWS) {
-  say("✓ Pièces, appli et icônes en place. Sous Windows, la fabrication s'arrête ici : la coque se compile (cd bureau/src-tauri && cargo build --release --locked), son installateur n'est pas encore fabriqué.");
-  process.exit(0);
-}
-await publish(build());
+if (WINDOWS) await publishWindows(buildWindows());
+else await publish(build());
 sign();

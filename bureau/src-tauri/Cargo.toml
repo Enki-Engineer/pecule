@@ -12,6 +12,8 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2.12", features = [] }
 tauri-plugin-opener = "2"
 tauri-plugin-updater = "2"
+# Rend un chemin de Windows sous sa forme courante (« C:\… », pas « \\?\C:\… ») : le paquet que Tauri prend déjà.
+dunce = "1"
 semver = "1"
 serde_json = "1"
 sys-locale = "0.3"
@@ -37,7 +39,8 @@ objc2-web-kit = { version = "0.3", features = ["WKWebView", "WKWebViewConfigurat
 
 # Sous Windows, la coque parle à Windows et à WebView2 eux-mêmes : questions de la coque et des pages
 # (src/dialogues.rs), corbeille (src/lieu.rs), heure de l'ordinateur (src/main.rs) ; en recette, capture de la page
-# (src/recette.rs). Ce sont les paquets que la bibliothèque de la fenêtre prend déjà, aux mêmes versions.
+# (src/recette.rs), notifications de l'ordinateur (src/notifications.rs). Ce sont les paquets que la bibliothèque de
+# la fenêtre prend déjà, aux mêmes versions.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_SystemInformation", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Data_Xml_Dom", "UI_Notifications", "Win32_Foundation", "Win32_System_Com", "Win32_System_SystemInformation", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

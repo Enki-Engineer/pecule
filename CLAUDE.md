@@ -198,23 +198,23 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   choisi. Un texte de la coque se déclare dans
   `src/lib/desktop-texts.ts` et se traduit comme les autres (`pnpm exec tsx scripts/bureau-textes.ts` refait son
   fichier ; un test compare).
-- **Le superviseur et la coque valent pour Mac et pour Windows** (portage en cours : le socle et la fenêtre sont là,
-  l'installateur et les notifications suivent). Ce qui diffère d'un système à l'autre se garde par `process.platform === "win32"` dans
-  le superviseur, par `cfg(windows)` et `cfg(unix)` dans la coque ; les règles restent pures, dans
-  `src/lib/desktop.ts`, essayées sur Mac comme les autres. Sous Windows rien ne s'arrête par un signal : la base par
-  une requête (`SHUTDOWN`), le serveur par son canal rompu, un superviseur resté par le fichier de demande
-  (`bureau.arret`). La base n'a toujours aucun port : un canal nommé, au nom tiré à chaque lancement (`pipeName`),
-  que le pilote joint par un flux (`bySocket`, `pipeTarget`, `src/lib/db-connection.ts`), jamais par `socketPath` —
-  il y enverrait le mot de passe en clair là où MySQL l'attend chiffré. Un programme lancé l'est sans fenêtre
-  (`windowsHide`, `SANS_FENETRE`), un outil du système par son chemin dans `System32`. L'appli n'embarque aucune
-  bibliothèque de l'outillage C++ de Microsoft (`VC_RUNTIME`) : la licence de MySQL ne permet de s'appuyer sur elles
-  que si elles n'accompagnent pas le programme ; le superviseur contrôle leur présence avant de lancer la base, et
-  la fabrication lit dans les fichiers de MySQL qu'il n'attend rien d'autre (`peImports`, `src/lib/pe-file.ts`). Ce
-  que MySQL pour Windows ne sait pas faire se dit avant de le lancer (un dossier dont le nom sort de la page de
-  codes du système), jamais par un arrêt sans un mot. Un essai de l'appli ne suppose pas le Mac : ce qu'il demande
-  au système passe par `bureau/essais/lib/systeme.mjs`, et il joint la coque en recette par `reach`
-  (`lib/coque.mjs` : un socket sur Mac, un port de la machine et un jeton sous Windows). Une branche `bureau/…` joue
-  les deux flux, « Appli de bureau » (Mac) et « Appli de bureau (Windows) ».
+- **Le superviseur et la coque valent pour Mac et pour Windows** (portage en cours : le socle, la fenêtre,
+  l'installateur et les notifications sont là ; la publication suit). Ce qui diffère d'un système à l'autre se garde
+  par `process.platform === "win32"` dans le superviseur, par `cfg(windows)` et `cfg(unix)` dans la coque ; les règles
+  restent pures, dans `src/lib/desktop.ts`, essayées sur Mac comme les autres. Sous Windows rien ne s'arrête par un
+  signal : la base par une requête (`SHUTDOWN`), le serveur par son canal rompu, un superviseur resté par le fichier
+  de demande (`bureau.arret`). La base n'a toujours aucun port : un canal nommé, au nom tiré à chaque lancement
+  (`pipeName`), que le pilote joint par un flux (`bySocket`, `pipeTarget`, `src/lib/db-connection.ts`), jamais par
+  `socketPath` — il y enverrait le mot de passe en clair là où MySQL l'attend chiffré. Un programme lancé l'est sans
+  fenêtre (`windowsHide`, `SANS_FENETRE`), un outil du système par son chemin dans `System32`. L'appli n'embarque
+  aucune bibliothèque de l'outillage C++ de Microsoft (`VC_RUNTIME`) : la licence de MySQL ne permet de s'appuyer sur
+  elles que si elles n'accompagnent pas le programme ; le superviseur contrôle leur présence avant de lancer la base,
+  et la fabrication lit dans les fichiers de MySQL qu'il n'attend rien d'autre (`peImports`, `src/lib/pe-file.ts`). Ce
+  que MySQL pour Windows ne sait pas faire se dit avant de le lancer (un dossier dont le nom sort de la page de codes
+  du système), jamais par un arrêt sans un mot. Un essai de l'appli ne suppose pas le Mac : ce qu'il demande au
+  système passe par `bureau/essais/lib/systeme.mjs`, et il joint la coque en recette par `reach` (`lib/coque.mjs` : un
+  socket sur Mac, un port de la machine et un jeton sous Windows). Une branche `bureau/…` joue les deux flux, « Appli
+  de bureau » (Mac) et « Appli de bureau (Windows) ».
 - **La fenêtre sous Windows** (WebView2) ne se comporte pas comme WKWebView, et la coque n'y suppose rien du Mac :
   l'adresse d'une fenêtre qui vient d'être créée est une page vide tant que rien n'est chargé (ce qu'on veut en
   retenir se prend à son premier chargement, `page_chargee`) ; une navigation que le réseau refuse remplace la page
@@ -242,6 +242,36 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   `mettre_de_cote` laisse en place (`lieu.rs`). À l'écran, ce qui nomme une chose du système — le Dock ou la barre
   des tâches, un menu de l'appli, « ⌘ » ou « Ctrl » — se choisit par `shellOnWindows()` (`src/client/desktop.ts`),
   d'après ce que la fenêtre annonce (`shellSystem`).
+- **L'installateur de Windows ne touche qu'à l'appli, jamais aux données.** Il est fabriqué par Tauri sur son
+  modèle NSIS (`bureau/src-tauri/tauri.windows.conf.json`) et pose l'appli dans le compte, sans droits
+  d'administrateur. Ce que le modèle ne fait pas vit dans les accroches de Pécule
+  (`bureau/src-tauri/windows/accroches.nsh`), et ce qu'il fait se lit dans son modèle avant d'être supposé : le
+  dossier de l'appli s'écrit sans accent, comme celui des données (`PECULE_DOSSIER`, `lieu.rs`) ; l'appli ouverte
+  est fermée par elle-même avant qu'un fichier soit touché (`pecule.exe --quitter`, par le chemin de l'instance
+  unique : serveur et base arrêtés comme par son menu), arrêtée d'office seulement à défaut, et l'installateur
+  attend que ses programmes aient rendu leurs fichiers — un programme de plus que l'appli lance s'ajoute à ce qu'il
+  attend ; une version en place est retirée par son propre désinstallateur avant que la nouvelle soit posée. Rien
+  n'y nomme le dossier des données ni n'efface un dossier entier (un essai le garde) : le Pécule de l'ordinateur
+  ne s'efface que depuis l'appli. Sous Windows, une mise à jour est l'installateur de la nouvelle version, que
+  l'appli lance avant de s'en aller : `download_and_install` n'y revient pas — ce qui doit être fait avant
+  d'installer l'est avant de l'appeler, et c'est l'installateur qui rouvre l'appli. Les réglages de Windows ne
+  portent ni clé ni adresse d'essai : ce que l'appli installée lit pour se mettre à jour est ce que la fabrication
+  signe (`pecule-windows.json`), sous la clé du projet, qui reste dans la seule tâche « signature » de la
+  publication. Un essai qui installe pour de vrai (`bureau/essais/installateur.mjs`, `maj.mjs` sous Windows) ne se
+  joue que sur une machine jetable, à qui on le dit (`--machine-jetable`), refuse un compte qui porte Pécule ou ses
+  données (`peculeFound`) et retire ce qu'il a posé ; l'essai des mises à jour tire sa propre clé
+  (`maj.mjs --fabriquer`), qui ne signe que pour lui et ne quitte pas la machine.
+- **Une adresse au schéma de l'appli ne vaut que ce que la coque peut vérifier.** N'importe quel site peut faire
+  ouvrir « pecule://… » : le retour d'une connexion n'est rendu à la page que s'il répond à la demande partie d'elle
+  (`connexion.rs`), et le clic d'une notification de Windows — qui revient par une telle adresse, faute de revenir à
+  l'appli elle-même comme sur Mac — ne mène à son écran que s'il porte le mot tiré à ce lancement et un chemin de
+  Pécule (`clic`, `notifications.rs`). Une adresse de plus au schéma de l'appli se donne de même de quoi la
+  reconnaître, et son essai joue celle qu'un site écrirait. Sous Windows, les notifications passent par le centre de
+  notifications sous l'identifiant de l'appli, que seul l'installateur fait connaître : elles s'essaient donc sur
+  l'appli installée (`installateur.mjs`, `PECULE_NOTIFICATIONS_REELLES`), qui se sait installée parce que Windows la
+  range parmi les applis de l'ordinateur (`en_paquet`) — jamais d'après le réglage de ses notifications, que Windows
+  Server ne tient pour aucune appli : un réglage absent ne coupe rien ; ce qu'une notification dit s'écrit par la
+  règle qui l'échappe (`toast`), jamais par un texte collé dans du XML.
 
 ## Interface
 

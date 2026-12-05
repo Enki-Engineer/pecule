@@ -469,6 +469,12 @@ pub(crate) fn retour_du_navigateur(app: &AppHandle, adresse: &Url) {
     let Some(coque) = app.try_state::<Coque>() else { return };
     // Jamais le code au journal de la recette : seulement qu'une adresse est arrivée.
     coque.noter(json!({ "retour": adresse.host_str().unwrap_or_default() }));
+    // Le clic sur une notification de Windows revient par ce chemin : son adresse porte le mot de ce lancement, que
+    // seule une notification montrée par cette appli connaît, et ne mène qu'à un écran de Pécule.
+    #[cfg(windows)]
+    if let Some(vers) = notifications::clic(adresse) {
+        return notifications::ouvrir(&vers);
+    }
     let Some((code, etat)) = connexion::retour(adresse) else { return };
     let Some(principale) = fenetre_sur_pecule(app) else { return };
     let Some(ici) = principale.url().ok() else { return };
@@ -488,13 +494,24 @@ pub(crate) fn retour_du_navigateur(app: &AppHandle, adresse: &Url) {
 }
 
 /// L'appli lancée une seconde fois, sous Windows (`instance.rs`) : la fenêtre déjà ouverte revient devant, et l'adresse
-/// que ce lancement portait — le navigateur qui rend la main — est traitée comme celle que macOS remet.
+/// que ce lancement portait — le navigateur qui rend la main — est traitée comme celle que macOS remet. Lancée par
+/// l'installateur (« --quitter »), elle se ferme comme par son menu : il va toucher à ses fichiers.
 #[cfg(windows)]
-fn second_lancement(app: &AppHandle, adresse: Option<Url>) {
+fn second_lancement(app: &AppHandle, message: instance::Message) {
     if let Some(coque) = app.try_state::<Coque>() {
-        // Jamais l'adresse au journal de la recette : seulement qu'un lancement est arrivé, avec ou sans elle.
-        coque.noter(json!({ "second-lancement": adresse.is_some() }));
+        // Jamais l'adresse au journal de la recette : seulement qu'un lancement est arrivé, et ce qu'il portait.
+        let porte = match &message {
+            instance::Message::Devant => json!(false),
+            instance::Message::Adresse(_) => json!(true),
+            instance::Message::Quitter => json!("quitter"),
+        };
+        coque.noter(json!({ "second-lancement": porte }));
     }
+    let adresse = match message {
+        instance::Message::Quitter => return quitter(app),
+        instance::Message::Adresse(adresse) => Some(adresse),
+        instance::Message::Devant => None,
+    };
     if let Some(principale) = fenetre(app, PRINCIPALE) {
         let _ = principale.show();
         let _ = principale.unminimize();
@@ -945,7 +962,7 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                         }
                         notifications::relever(&app);
                     }
-                    // Notifications refusées : c'est dans les réglages du Mac qu'elles se rétablissent.
+                    // Notifications refusées : c'est dans les réglages de l'ordinateur qu'elles se rétablissent.
                     ("notifications", _, _) if geste == "reglages" => {
                         notifications::ouvrir_reglages(&app);
                         notifications::veiller(&app, notifications::Etat::Refusees);
@@ -1723,9 +1740,16 @@ fn main() {
     // Sous Windows, une seule appli par dossier de données (`instance.rs`) : un second lancement — un double clic de
     // trop, ou le navigateur qui rend la main par « pecule://… » — remet ce qu'il porte à la fenêtre déjà ouverte et
     // s'arrête ici, avant d'avoir rien ouvert.
+    // « --quitter » : l'installateur, avant de remplacer ou de retirer les fichiers de l'appli, lui demande de se
+    // fermer et attend qu'elle l'ait fait. Ce lancement-là n'ouvre jamais rien.
+    #[cfg(windows)]
+    if std::env::args().any(|a| a == "--quitter") {
+        let fermee = option("--donnees").map(PathBuf::from).or_else(lieu::dossier_par_defaut).is_none_or(|dossier| instance::faire_quitter(&dossier));
+        std::process::exit(if fermee { 0 } else { 1 });
+    }
     #[cfg(windows)]
     let garde = match option("--donnees").map(PathBuf::from).or_else(lieu::dossier_par_defaut) {
-        Some(dossier) => match instance::prendre(&dossier, instance::adresse_portee(std::env::args().skip(1)).as_ref()) {
+        Some(dossier) => match instance::prendre(&dossier, instance::adresse_portee(std::env::args().skip(1))) {
             instance::Prise::Seconde => return,
             instance::Prise::Premiere(garde) => garde,
         },
@@ -1773,6 +1797,11 @@ fn main() {
                 .ok()
                 .or_else(|| std::env::current_exe().ok()?.canonicalize().ok()?.parent()?.parent().map(|contenu| contenu.join("Resources")))
                 .unwrap_or_default();
+            // Sous Windows, Tauri rend ce dossier sous sa forme longue (« \\?\C:\… ») : le superviseur, puis MySQL, la
+            // recevaient telle quelle, et Windows la rendait pour le chemin du programme de la base (relevé le
+            // 05/12/2026 sur l'appli installée). Ils reçoivent le chemin courant, celui qu'on lit dans un journal et
+            // qu'un message d'erreur peut montrer — quand il dit la même chose, ce que `dunce` vérifie.
+            let ressources = dunce::simplified(&ressources).to_path_buf();
             let chemin = |variable: &str, defaut: PathBuf| std::env::var_os(variable).map(PathBuf::from).unwrap_or(defaut);
             app.manage(Coque {
                 textes,
@@ -1817,7 +1846,7 @@ fn main() {
             #[cfg(windows)]
             if let Some(garde) = garde {
                 let premiere = app.clone();
-                instance::ecouter(garde, move |adresse| second_lancement(&premiere, adresse));
+                instance::ecouter(garde, move |message| second_lancement(&premiere, message));
             }
             demarrer(&app);
             Ok(())

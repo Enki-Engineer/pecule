@@ -4742,4 +4742,6 @@ export const en: Dict = {
   "Mois suivant ({touche})": "Next month ({touche})",
   "Année précédente ({touche})": "Previous year ({touche})",
   "Année suivante ({touche})": "Next year ({touche})",
+  "Les notifications de Pécule sont coupées dans les paramètres de Windows. Rétablis-les dans Paramètres → Système → Notifications — en haut de la page pour toutes les applis, ou à la ligne « Pécule » —, puis reviens ici.": "Pécule's notifications are turned off in Windows settings. Turn them back on in Settings → System → Notifications — at the top of the page for all apps, or on the “Pécule” line — then come back here.",
+  "Reçois sur cet ordinateur les alertes utiles : opérations à classer, prélèvement nouveau ou inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, et le résumé de la semaine. Elles arrivent tant que Pécule est ouvert ; une fois sa fenêtre fermée, plus rien n'arrive.": "Get the useful alerts on this computer: transactions to categorise, new or unusual direct debit, low balance, rent not received, due dates, warranties, envelopes, and the weekly summary. They arrive as long as Pécule is open; once its window is closed, nothing arrives any more.",
 };

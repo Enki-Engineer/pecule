@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Bell, BellOff, Send } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../api.ts";
-import { shellAction, useDesktop, useShell, useShellNotifications } from "../desktop.ts";
+import { shellAction, shellOnWindows, useDesktop, useShell, useShellNotifications } from "../desktop.ts";
 import { desktopEndpoint } from "../../lib/desktop-push.ts";
 import { Card } from "./ui.tsx";
 import { dateFr } from "../format.ts";
@@ -38,6 +38,8 @@ export function NotificationsSettings() {
   // notifications de l'ordinateur, et qui s'inscrit comme appareil sous une adresse à elle.
   const shell = useShell();
   const mac = useShellNotifications();
+  // Sous Windows, l'appli ne pose pas de question, fermer sa fenêtre la quitte, et un refus se lève dans ses paramètres.
+  const windows = shell && shellOnWindows();
 
   // L'appli de bureau est-elle déjà un appareil du membre ?
   useEffect(() => {
@@ -176,7 +178,9 @@ export function NotificationsSettings() {
       {shell && mac.state === "refusees" ? (
         <div className="space-y-3 px-4 py-3" data-notifications="refusees">
           <p className="text-sm text-muted">
-            {t("Les notifications de Pécule sont coupées dans les réglages de cet ordinateur — une question du système restée sans réponse y vaut un refus. Rétablis-les dans Réglages Système → Notifications → Pécule, puis reviens ici.")}
+            {windows
+              ? t("Les notifications de Pécule sont coupées dans les paramètres de Windows. Rétablis-les dans Paramètres → Système → Notifications — en haut de la page pour toutes les applis, ou à la ligne « Pécule » —, puis reviens ici.")
+              : t("Les notifications de Pécule sont coupées dans les réglages de cet ordinateur — une question du système restée sans réponse y vaut un refus. Rétablis-les dans Réglages Système → Notifications → Pécule, puis reviens ici.")}
           </p>
           <button
             type="button"
@@ -193,9 +197,11 @@ export function NotificationsSettings() {
       ) : !endpoint ? (
         <div className="space-y-3 px-4 py-3">
           <p className="text-sm text-muted">
-            {shell
-              ? t("Reçois sur cet ordinateur les alertes utiles : opérations à classer, prélèvement nouveau ou inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, et le résumé de la semaine. Elles arrivent tant que Pécule est ouvert, fenêtre fermée comprise ; une fois l'appli quittée, plus rien n'arrive.")
-              : t("Reçois sur cet appareil les alertes utiles : opérations à classer, prélèvement nouveau ou inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, et le résumé de la semaine.")}
+            {windows
+              ? t("Reçois sur cet ordinateur les alertes utiles : opérations à classer, prélèvement nouveau ou inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, et le résumé de la semaine. Elles arrivent tant que Pécule est ouvert ; une fois sa fenêtre fermée, plus rien n'arrive.")
+              : shell
+                ? t("Reçois sur cet ordinateur les alertes utiles : opérations à classer, prélèvement nouveau ou inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, et le résumé de la semaine. Elles arrivent tant que Pécule est ouvert, fenêtre fermée comprise ; une fois l'appli quittée, plus rien n'arrive.")
+                : t("Reçois sur cet appareil les alertes utiles : opérations à classer, prélèvement nouveau ou inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, et le résumé de la semaine.")}
           </p>
           <button
             type="button"

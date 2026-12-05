@@ -1,11 +1,18 @@
-// Les notifications du Mac. Celles de Pécule sont des notifications web : c'est un navigateur qui les reçoit, et la
-// fenêtre embarquée de l'appli n'en est pas un. L'appli les affiche donc elle-même, par le centre de notifications du
-// système : toutes les minutes, tant qu'elle tourne (fenêtre fermée comprise), elle fait demander au serveur, par la
-// page elle-même, ce qui attend cet ordinateur — donc avec la session de la fenêtre, pour le membre qui y est
-// connecté — et le montre. La coque ne lit ni les témoins de la fenêtre ni le réseau : la page rend la réponse du
-// serveur par une adresse de la coque (« pecule-action://notifications?geste=recues »), et celle-ci n'en retient que
-// des textes, un chemin de Pécule, et ce qu'elle n'a pas déjà montré. Appli quittée, rien n'arrive : réveiller une
-// appli fermée passe par le service de push d'Apple, qu'elle n'a pas.
+// Les notifications de l'ordinateur. Celles de Pécule sont des notifications web : c'est un navigateur qui les
+// reçoit, et la fenêtre embarquée de l'appli n'en est pas un. L'appli les affiche donc elle-même, par le centre de
+// notifications du système : toutes les minutes, tant qu'elle tourne (sur Mac, fenêtre fermée comprise), elle fait
+// demander au serveur, par la page elle-même, ce qui attend cet ordinateur — donc avec la session de la fenêtre,
+// pour le membre qui y est connecté — et le montre. La coque ne lit ni les témoins de la fenêtre ni le réseau : la
+// page rend la réponse du serveur par une adresse de la coque (« pecule-action://notifications?geste=recues »), et
+// celle-ci n'en retient que des textes, un chemin de Pécule, et ce qu'elle n'a pas déjà montré. Appli quittée, rien
+// n'arrive : réveiller une appli fermée passe par le service de push du système, qu'elle n'a pas.
+//
+// Sur Mac, le système pose une question avant la première notification, et rend le clic à l'appli elle-même. Sous
+// Windows, il ne demande rien — les notifications d'une appli installée sont permises tant qu'on ne les a pas
+// coupées dans ses paramètres — et il ne connaît l'appli que par le raccourci que son installateur a posé : lancée
+// d'ailleurs, elle n'en affiche pas. Le clic y revient par une adresse au schéma de l'appli, que Windows ouvre comme
+// il ouvre le retour d'une connexion (`instance.rs`) ; n'importe quel site peut en écrire une, celle d'une
+// notification porte donc un mot tiré à ce lancement, sans lequel elle ne mène nulle part (`clic`).
 //
 // En recette, personne n'est là pour répondre à la question du système, et aucune vraie notification ne doit sortir :
 // l'autorisation est celle que la recette a réglée, et chaque notification est notée au journal.
@@ -22,15 +29,15 @@ static APPLI: OnceLock<AppHandle> = OnceLock::new();
 /// L'autorisation que rend la recette (voir `Etat::de`).
 pub static ETAT_RECETTE: AtomicU8 = AtomicU8::new(0);
 
-/// Ce que le Mac dit des notifications de l'appli.
+/// Ce que l'ordinateur dit des notifications de l'appli.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Etat {
-    /// La question n'a pas encore été posée.
+    /// La question n'a pas encore été posée (sur Mac : Windows n'en pose pas).
     ADemander,
     Accordees,
-    /// Refusées par la personne : elles se rétablissent dans les réglages du Mac.
+    /// Refusées par la personne : elles se rétablissent dans les réglages de l'ordinateur.
     Refusees,
-    /// L'appli n'est pas en mesure d'en afficher (lancée hors de son paquet).
+    /// L'appli n'est pas en mesure d'en afficher (lancée hors de son paquet, ou sans avoir été installée).
     Indisponibles,
 }
 
@@ -148,6 +155,22 @@ pub fn consigner_sous(sujet: &str, texte: &str) {
     }
 }
 
+/// Note au journal ce que Windows répond des notifications de l'appli quand ce n'est pas un réglage. La même phrase
+/// n'y est pas redite, et rien n'est retenu tant que le dossier des données, où vit le journal, n'est pas connu.
+#[cfg(windows)]
+fn consigner_une_fois(texte: &str) {
+    static DITES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let Some(app) = APPLI.get() else { return };
+    if app.state::<Coque>().dossier.lock().unwrap().is_none() {
+        return;
+    }
+    let mut dites = DITES.lock().unwrap();
+    if !dites.iter().any(|dite| dite == texte) {
+        dites.push(texte.to_string());
+        consigner(texte);
+    }
+}
+
 pub fn preparer(app: &AppHandle) {
     let _ = APPLI.set(app.clone());
     if reelles(app) {
@@ -155,8 +178,8 @@ pub fn preparer(app: &AppHandle) {
     }
 }
 
-/// Vrai si l'appli passe par le centre de notifications du Mac : hors recette, et lancée depuis son paquet (le
-/// système ne connaît une appli que par lui). `PECULE_NOTIFICATIONS_REELLES=1` le force pour un essai à la main.
+/// Vrai si l'appli passe par le centre de notifications de l'ordinateur : hors recette, et connue du système — sur
+/// Mac, lancée depuis son paquet ; sous Windows, installée. `PECULE_NOTIFICATIONS_REELLES=1` le force pour un essai.
 fn reelles(app: &AppHandle) -> bool {
     let forcees = std::env::var("PECULE_NOTIFICATIONS_REELLES").is_ok_and(|v| v == "1");
     (forcees || !app.state::<Coque>().recette) && systeme::en_paquet()
@@ -232,23 +255,94 @@ pub fn veiller(app: &AppHandle, connu: Etat) {
     });
 }
 
-/// Ouvre les réglages du Mac, à la page des notifications : c'est là qu'un refus se lève.
+/// Ouvre les réglages de l'ordinateur, à la page des notifications : c'est là qu'un refus se lève.
 pub fn ouvrir_reglages(app: &AppHandle) {
     let coque = app.state::<Coque>();
     coque.noter(json!({ "notifications": "reglages" }));
     if !coque.recette {
+        #[cfg(target_os = "macos")]
         let _ = std::process::Command::new("/usr/bin/open").arg("x-apple.systempreferences:com.apple.Notifications-Settings.extension").spawn();
+        #[cfg(windows)]
+        let _ = tauri_plugin_opener::open_url("ms-settings:notifications", None::<&str>);
     }
 }
 
 /// Affiche une notification. En recette, elle est notée, pas affichée.
 pub fn montrer(app: &AppHandle, n: &Notification) {
     let coque = app.state::<Coque>();
+    #[cfg(not(windows))]
     coque.noter(json!({ "notification": { "titre": n.titre, "texte": n.texte, "vers": n.vers } }));
+    // Sous Windows, le clic revient par une adresse : la recette la lit, pour la faire ouvrir comme Windows le ferait.
+    #[cfg(windows)]
+    coque.noter(json!({ "notification": { "titre": n.titre, "texte": n.texte, "vers": n.vers }, "clic": adresse_du_clic(&n.vers) }));
     if reelles(app) {
         consigner(&format!("notification n° {} remise au système", n.numero));
         systeme::montrer(n);
     }
+}
+
+/// L'adresse que porte une notification de Windows, sans ce qu'elle dit : son clic la fait ouvrir par le système.
+#[cfg(any(windows, test))]
+const CLIC: &str = "pecule://ouvrir";
+
+/// Le mot de ce lancement : seules les notifications que cette appli montre le portent.
+#[cfg(any(windows, test))]
+fn mot() -> &'static str {
+    static MOT: OnceLock<String> = OnceLock::new();
+    MOT.get_or_init(|| {
+        let mut octets = [0u8; 16];
+        crate::apparence::hasard(&mut octets);
+        octets.iter().map(|o| format!("{o:02x}")).collect()
+    })
+}
+
+/// L'adresse que le clic sur une notification fait ouvrir à Windows : l'écran où elle mène, et le mot de ce lancement.
+#[cfg(any(windows, test))]
+pub fn adresse_du_clic(vers: &str) -> String {
+    tauri::Url::parse_with_params(CLIC, [("vers", vers), ("mot", mot())]).map(String::from).unwrap_or_default()
+}
+
+/// Ce qu'une adresse au schéma de l'appli dit d'un clic sur une notification : le chemin de Pécule où il mène. Rien
+/// si elle n'en est pas une, si elle ne porte pas le mot de ce lancement — écrite par un site, ou restée d'un
+/// lancement d'avant : la fenêtre revient devant, sans changer d'écran — ou si elle mènerait hors de Pécule.
+#[cfg(any(windows, test))]
+pub fn clic(adresse: &tauri::Url) -> Option<String> {
+    if adresse.scheme() != crate::connexion::SCHEMA || adresse.host_str() != Some("ouvrir") {
+        return None;
+    }
+    let lu = |nom: &str| adresse.query_pairs().find(|(n, _)| n == nom).map(|(_, valeur)| valeur.into_owned());
+    let (vers, dit) = (lu("vers")?, lu("mot")?);
+    // Comparé d'un bout à l'autre : le temps de la réponse ne dit pas où le mot diffère.
+    let meme = dit.len() == mot().len() && dit.bytes().zip(mot().bytes()).fold(0u8, |ecart, (a, b)| ecart | (a ^ b)) == 0;
+    (meme && chemin_de_pecule(&vers)).then_some(vers)
+}
+
+/// Un texte tel que XML l'admet : ses signes réservés sont écrits autrement, et ce qu'il n'admet pas du tout — qui
+/// ferait refuser la notification entière — est retiré.
+#[cfg(any(windows, test))]
+fn xml(texte: &str) -> String {
+    let mut ecrit = String::with_capacity(texte.len());
+    for signe in texte.chars() {
+        match signe {
+            '&' => ecrit.push_str("&amp;"),
+            '<' => ecrit.push_str("&lt;"),
+            '>' => ecrit.push_str("&gt;"),
+            '"' => ecrit.push_str("&quot;"),
+            '\'' => ecrit.push_str("&apos;"),
+            '\t' | '\n' | '\r' => ecrit.push(signe),
+            signe if signe.is_control() || matches!(signe, '\u{fffe}' | '\u{ffff}') => {}
+            signe => ecrit.push(signe),
+        }
+    }
+    ecrit
+}
+
+/// Ce que Windows reçoit pour afficher une notification : son titre, son texte s'il y en a un, et l'adresse que son
+/// clic fait ouvrir — par le système, comme une adresse de l'appli, sans que celle-ci ait à être encore là.
+#[cfg(any(windows, test))]
+pub fn toast(n: &Notification, adresse: &str) -> String {
+    let texte = if n.texte.trim().is_empty() { String::new() } else { format!("<text>{}</text>", xml(&n.texte)) };
+    format!(r#"<toast activationType="protocol" launch="{}"><visual><binding template="ToastGeneric"><text>{}</text>{texte}</binding></visual></toast>"#, xml(adresse), xml(&n.titre))
 }
 
 /// Le clic sur une notification : la fenêtre revient, sur l'écran dont elle parle.
@@ -263,6 +357,7 @@ pub fn ouvrir(vers: &str) {
         coque.noter(json!({ "notification-ouverte": vers }));
         let (Some(origine), Some(fenetre)) = (coque.origine(), app.get_webview_window(crate::PRINCIPALE)) else { return };
         let _ = fenetre.show();
+        let _ = fenetre.unminimize();
         let _ = fenetre.set_focus();
         if let Ok(adresse) = origine.join(&vers) {
             let _ = fenetre.navigate(adresse);
@@ -470,7 +565,99 @@ mod systeme {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+mod systeme {
+    use super::{Etat, Notification};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tauri::Manager;
+    use windows::core::{HRESULT, HSTRING};
+    use windows::Data::Xml::Dom::XmlDocument;
+    use windows::Win32::Foundation::ERROR_NOT_FOUND;
+    use windows::Win32::System::Com::CoIncrementMTAUsage;
+    use windows::Win32::UI::Shell::{FOLDERID_AppsFolder, IShellItem, SHCreateItemInKnownFolder, KF_FLAG_DEFAULT};
+    use windows::UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager, ToastNotifier};
+
+    /// L'identifiant que l'installateur a donné au raccourci du menu Démarrer : c'est par lui que Windows sait de qui
+    /// vient une notification, son nom, son icône.
+    fn identifiant() -> HSTRING {
+        HSTRING::from(super::APPLI.get().map(|app| app.config().identifier.clone()).unwrap_or_default())
+    }
+
+    /// Ce par quoi l'appli parle au centre de notifications, sous cet identifiant.
+    fn notifieur() -> windows::core::Result<ToastNotifier> {
+        ToastNotificationManager::CreateToastNotifierWithId(&identifiant())
+    }
+
+    /// Ce que Windows répond quand il ne tient pas de réglage pour une appli (« Element not found »).
+    const SANS_REGLAGE: HRESULT = HRESULT::from_win32(ERROR_NOT_FOUND.0);
+
+    /// Windows connaît-il l'appli ? Il la connaît installée : son raccourci du menu Démarrer la range, sous son
+    /// identifiant, parmi les applis de l'ordinateur — et c'est là qu'on le lui demande. Pas au réglage de ses
+    /// notifications : relevé le 05/12/2026 sur Windows Server 2025, il n'en tient pour aucune appli (« Element not
+    /// found », pour PowerShell comme pour Pécule installé), et affiche pourtant ce qu'on lui remet.
+    pub fn en_paquet() -> bool {
+        // Une fois connue, elle le reste jusqu'à la fin : la désinstaller commence par la fermer. Tant qu'elle ne
+        // l'est pas, on redemande — le menu Démarrer met un instant à ranger une appli qui vient d'être installée.
+        static CONNUE: AtomicBool = AtomicBool::new(false);
+        if CONNUE.load(Ordering::Relaxed) {
+            return true;
+        }
+        // Le dossier des applis se lit par COM, que le fil qui pose la question n'a pas forcément préparé.
+        static COM: std::sync::Once = std::sync::Once::new();
+        COM.call_once(|| {
+            let _ = unsafe { CoIncrementMTAUsage() };
+        });
+        let rangee: windows::core::Result<IShellItem> = unsafe { SHCreateItemInKnownFolder(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, &identifiant()) };
+        match rangee {
+            Ok(_) => {
+                CONNUE.store(true, Ordering::Relaxed);
+                true
+            }
+            Err(erreur) => {
+                super::consigner_une_fois(&format!("Windows ne range pas l'appli parmi celles de l'ordinateur (elle n'y est pas installée) : pas de notifications — {erreur}"));
+                false
+            }
+        }
+    }
+
+    /// Rien à écouter : le clic revient par une adresse de l'appli (`super::clic`).
+    pub fn ecouter() {}
+
+    pub fn etat(rendre: impl FnOnce(Etat) + Send + 'static) {
+        rendre(match notifieur().and_then(|n| n.Setting()) {
+            Ok(reglage) if reglage == NotificationSetting::Enabled => Etat::Accordees,
+            // Coupées pour l'appli, pour tout le compte, ou par une règle de l'organisation.
+            Ok(_) => Etat::Refusees,
+            // Pas de réglage tenu pour une appli que Windows connaît : rien ne coupe ses notifications.
+            Err(erreur) if erreur.code() == SANS_REGLAGE => {
+                super::consigner_une_fois(&format!("Windows ne tient pas de réglage pour les notifications de l'appli, que rien ne coupe donc — {erreur}"));
+                Etat::Accordees
+            }
+            Err(erreur) => {
+                super::consigner_une_fois(&format!("Windows ne dit pas où en sont les notifications de l'appli : {erreur}"));
+                Etat::Indisponibles
+            }
+        });
+    }
+
+    /// Windows ne pose pas de question : ce qu'il répond est ce qui est réglé.
+    pub fn demander(rendre: impl FnOnce(Etat) + Send + 'static) {
+        etat(rendre);
+    }
+
+    pub fn montrer(n: &Notification) {
+        let montree = (|| -> windows::core::Result<()> {
+            let contenu = XmlDocument::new()?;
+            contenu.LoadXml(&HSTRING::from(super::toast(n, &super::adresse_du_clic(&n.vers))))?;
+            notifieur()?.Show(&ToastNotification::CreateToastNotification(&contenu)?)
+        })();
+        if let Err(erreur) = montree {
+            super::consigner(&format!("le système n'a pas affiché la notification : {erreur}"));
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod systeme {
     use super::{Etat, Notification};
     pub fn en_paquet() -> bool {
@@ -542,5 +729,57 @@ mod tests {
         for autre in ["pecule-action://notifications?geste=demander", "pecule-action://maj", "pecule-action://notifications/?geste=recues&d=", "https://exemple.org/?geste=recues&d="] {
             assert!(!rendu(autre), "{autre}");
         }
+    }
+
+    #[test]
+    fn le_clic_d_une_notification_de_windows_ne_mene_que_la_ou_elle_le_dit() {
+        let lu = |adresse: &str| clic(&tauri::Url::parse(adresse).unwrap());
+        // L'adresse d'une notification rend son chemin, quels que soient ses signes.
+        for vers in ["/", "/echeancier", "/operations?nature=prelevement&mois=2026-11", "/reglages/compte#sauvegarde", "/recherche?q=caf%C3%A9+cr%C3%A8me"] {
+            let adresse = adresse_du_clic(vers);
+            assert!(adresse.starts_with("pecule://ouvrir?vers=") && !adresse["pecule://ouvrir?".len()..].contains('/') && !adresse.contains('#'), "{adresse}");
+            assert_eq!(lu(&adresse).as_deref(), Some(vers), "{adresse}");
+            // Windows peut la rendre avec une barre après « ouvrir » : c'est la même.
+            assert_eq!(lu(&adresse.replace("pecule://ouvrir?", "pecule://ouvrir/?")).as_deref(), Some(vers));
+        }
+        let bon = mot();
+        assert!(bon.len() == 32 && bon.bytes().all(|b| b.is_ascii_hexdigit()) && bon == mot());
+        // Sans le mot de ce lancement, avec un autre, ou un mot tronqué : rien — c'est ce qu'un site peut écrire.
+        let faux = if bon.starts_with('0') { bon.replacen('0', "1", 1) } else { format!("0{}", &bon[1..]) };
+        for adresse in [
+            "pecule://ouvrir?vers=%2Fecheancier".to_string(),
+            format!("pecule://ouvrir?vers=%2Fecheancier&mot={faux}"),
+            format!("pecule://ouvrir?vers=%2Fecheancier&mot={}", &bon[..31]),
+            format!("pecule://ouvrir?vers=%2Fecheancier&mot={bon}0"),
+            "pecule://ouvrir?vers=%2Fecheancier&mot=".to_string(),
+        ] {
+            assert_eq!(lu(&adresse), None, "{adresse}");
+        }
+        // Avec le mot, mais ailleurs que dans Pécule, sous un autre nom ou un autre schéma : rien non plus.
+        for adresse in [
+            format!("pecule://ouvrir?vers=https%3A%2F%2Failleurs.exemple%2F&mot={bon}"),
+            format!("pecule://ouvrir?vers=%2F%2Failleurs.exemple%2F&mot={bon}"),
+            format!("pecule://ouvrir?vers=%2Fa%2F..%2Fb&mot={bon}"),
+            format!("pecule://ouvrir?mot={bon}"),
+            format!("pecule://connexion?vers=%2Fecheancier&mot={bon}"),
+            format!("pecule-action://ouvrir?vers=%2Fecheancier&mot={bon}"),
+            format!("https://ouvrir/?vers=%2Fecheancier&mot={bon}"),
+        ] {
+            assert_eq!(lu(&adresse), None, "{adresse}");
+        }
+    }
+
+    #[test]
+    fn ecrit_pour_windows_une_notification_que_son_texte_ne_peut_pas_casser() {
+        let n = Notification { numero: 1, titre: "Solde bas : 12,00 € <b>&\"'".into(), texte: "Compte « commun »\u{0007}\nligne 2".into(), vers: "/soldes?a=1&b=2".into() };
+        let ecrit = toast(&n, &adresse_du_clic(&n.vers));
+        assert!(ecrit.starts_with(r#"<toast activationType="protocol" launch="pecule://ouvrir?vers=%2Fsoldes%3Fa%3D1%26b%3D2&amp;mot="#), "{ecrit}");
+        assert!(ecrit.contains("<text>Solde bas : 12,00 € &lt;b&gt;&amp;&quot;&apos;</text><text>Compte « commun »\nligne 2</text>"), "{ecrit}");
+        assert!(ecrit.ends_with("</binding></visual></toast>"));
+        // Un seul texte quand la notification n'a qu'un titre ; rien de ce qu'elle dit ne sort de ses balises.
+        let seul = toast(&Notification { numero: 2, titre: "</text></binding><actions/>".into(), texte: "  ".into(), vers: "/".into() }, "pecule://ouvrir?vers=%2F&mot=00");
+        assert_eq!(seul.matches("<text>").count(), 1, "{seul}");
+        assert!(!seul.contains("<actions") && seul.contains("&lt;/text&gt;&lt;/binding&gt;&lt;actions/&gt;"), "{seul}");
+        assert_eq!(xml("a\u{0000}b\u{001f}c\u{fffe}d\te"), "abcd\te");
     }
 }

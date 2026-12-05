@@ -4742,4 +4742,6 @@ export const de: Dict = {
   "Mois suivant ({touche})": "Nächster Monat ({touche})",
   "Année précédente ({touche})": "Vorjahr ({touche})",
   "Année suivante ({touche})": "Nächstes Jahr ({touche})",
+  "Les notifications de Pécule sont coupées dans les paramètres de Windows. Rétablis-les dans Paramètres → Système → Notifications — en haut de la page pour toutes les applis, ou à la ligne « Pécule » —, puis reviens ici.": "Die Benachrichtigungen von Pécule sind in den Windows-Einstellungen ausgeschaltet. Schalte sie unter Einstellungen → System → Benachrichtigungen wieder ein — oben auf der Seite für alle Apps oder in der Zeile „Pécule“ — und komm dann hierher zurück.",
+  "Reçois sur cet ordinateur les alertes utiles : opérations à classer, prélèvement nouveau ou inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, et le résumé de la semaine. Elles arrivent tant que Pécule est ouvert ; une fois sa fenêtre fermée, plus rien n'arrive.": "Erhalte auf diesem Computer die nützlichen Hinweise: zu kategorisierende Buchungen, neue oder ungewöhnliche Lastschrift, niedriger Saldo, nicht eingegangene Miete, Fälligkeiten, Garantien, Umschläge und die Wochenübersicht. Sie kommen an, solange Pécule geöffnet ist; sobald sein Fenster geschlossen ist, kommt nichts mehr an.",
 };

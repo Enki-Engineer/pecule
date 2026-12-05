@@ -1,0 +1,279 @@
+#!/usr/bin/env node
+// L'installateur de l'appli pour Windows, joué pour de vrai et sans personne devant l'écran : il installe l'appli
+// dans le compte, l'ouvre telle qu'elle est installée, la réinstalle par-dessus pendant qu'elle tourne, puis la
+// désinstalle pendant qu'elle tourne — et regarde à chaque fois ce que le compte en garde : le dossier de l'appli,
+// ses raccourcis, ce que Windows en sait, les données du foyer.
+//
+// Il installe et désinstalle réellement : il ne se joue que sur une machine jetable, et on le lui dit
+// (« --machine-jetable »). Il refuse un compte où un Pécule est installé, ou qui en porte les données : ce qu'il
+// crée ne peut alors être pris pour rien d'autre, et il le retire en partant.
+//
+//   node bureau/fabriquer.mjs                                       fabrique dist/bureau/Pecule-windows-setup.exe
+//   node bureau/essais/installateur.mjs --machine-jetable [--installateur <Pecule-windows-setup.exe>] [--garder]
+//
+// Ce qui n'est pas joué ici : l'installateur avec sa fenêtre (ses pages, la question posée quand Pécule est ouvert),
+// qui demande quelqu'un devant l'écran ; la mise à jour par l'appli elle-même (bureau/essais/maj.mjs).
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { again, recette, sleep, socketOpen, until } from "./lib/coque.mjs";
+import { fileVersion, installedApp, knownApp, notificationFacts, openBySystem, peculeFound, programsOf, runningFrom, schemeCommand, shortcutFolders, stopFrom, toastsOf, WINDOWS } from "./lib/systeme.mjs";
+
+const argv = process.argv.slice(2);
+const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
+const root = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
+const refuse = (message) => {
+  console.error(`✗ ${message}`);
+  process.exit(1);
+};
+if (!WINDOWS) refuse("Cet essai joue l'installateur de l'appli pour Windows : il ne se lance que sous Windows.");
+const setup = path.resolve(root, value("installateur") ?? "dist/bureau/Pecule-windows-setup.exe");
+if (!existsSync(setup)) refuse(`${setup} manque : « node bureau/fabriquer.mjs » le fabrique.`);
+if (!argv.includes("--machine-jetable")) refuse("Cet essai installe Pécule dans ce compte, puis le désinstalle, pour de vrai : il ne se joue que sur une machine jetable. Si c'en est une, dis-le : --machine-jetable.");
+const found = peculeFound();
+if (found.length) refuse(`Ce compte porte déjà Pécule (${found.join(" ; ")}) : l'essai n'y touche pas.`);
+
+const version = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version;
+/** L'identifiant sous lequel Windows connaît l'appli : celui que l'installateur donne à ses raccourcis. */
+const identifier = JSON.parse(readFileSync(path.join(root, "bureau", "src-tauri", "tauri.conf.json"), "utf8")).identifier;
+/** Où l'appli doit aller : le dossier du compte, sous un nom sans accent — et pas sous le nom du produit. */
+const expected = path.join(process.env.LOCALAPPDATA, "Pecule");
+const accented = path.join(process.env.LOCALAPPDATA, "Pécule");
+/** Les données du foyer, là où l'appli les range quand on ne lui dit rien (lieu.rs). */
+const household = path.join(process.env.APPDATA, "Pecule");
+/** Ce que porte l'appli installée. */
+const PIECES = ["pecule.exe", "node\\node.exe", "mysql\\bin\\mysqld.exe", "appli\\scripts\\bureau.mjs", "appli\\dist\\server.mjs", "LICENCES.txt", "uninstall.exe"];
+const SHORTCUT = "Pécule.lnk";
+
+let failures = 0;
+const check = (ok, what, detail = "") => {
+  if (!ok) failures++;
+  console.log(`${ok ? "✓" : "✗"} ${what}${!ok && detail ? ` — ${detail}` : ""}`);
+};
+const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+const seconds = (since) => `${((Date.now() - since) / 1000).toFixed(0)} s`;
+/** Lance un programme et rend son code de sortie ; `null` s'il n'a pas fini dans le délai — il est alors arrêté. */
+const run = (file, args, limit) => again(file, args, process.env, limit);
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+/** Ce qui reste dans un dossier, dit en quelques noms. */
+const leftIn = (dir) => {
+  try {
+    return readdirSync(dir, { recursive: true }).slice(0, 12).join(", ") || "un dossier vide";
+  } catch {
+    return "";
+  }
+};
+const shortcuts = () => {
+  const { menu, desk } = shortcutFolders();
+  return { menu: existsSync(path.join(menu, SHORTCUT)), desk: existsSync(path.join(desk, SHORTCUT)) };
+};
+
+// ---------- L'appli installée, ouverte en recette ----------
+const work = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pecule-recette-installateur-")));
+const socket = path.join(work, "recette.sock");
+const r = recette(socket);
+let shell = null;
+// L'appli installée tourne sur ses propres pièces : rien, dans son environnement, ne lui en désigne d'autres. Ses
+// notifications, elles, sont de vraies notifications de Windows — c'est l'appli installée qu'il connaît, et c'est
+// ici seulement qu'elles peuvent s'essayer (en recette, la coque ne fait d'ordinaire que les noter).
+const plain = { ...process.env, PECULE_COQUE_LANGUE: "fr", PECULE_NOTIFICATIONS_REELLES: "1" };
+for (const name of ["PECULE_COQUE_NODE", "PECULE_COQUE_MYSQL", "PECULE_COQUE_PECULE"]) delete plain[name];
+async function launch(exe) {
+  rmSync(socket, { force: true });
+  // Sans « --donnees » : sur le dossier du compte, comme d'un double clic.
+  shell = spawn(exe, ["--recette", socket], { env: plain, stdio: "ignore" });
+  shell.exited = new Promise((resolve) => shell.once("exit", (code) => resolve(code)));
+  await socketOpen(socket, shell);
+}
+const lockOf = () => JSON.parse(readFileSync(path.join(household, "bureau.json"), "utf8"));
+/** La fenêtre note la demande de se fermer, puis s'arrête : on la lit tant qu'elle répond encore. */
+async function notedQuit(ms) {
+  const deadline = Date.now() + ms;
+  let noted = false;
+  while (!noted && shell.exitCode === null && Date.now() < deadline) {
+    noted = await r.journal("second-lancement").then((all) => all.some((j) => j["second-lancement"] === "quitter"), () => false);
+    await sleep(100);
+  }
+  return noted;
+}
+const session = () => until(() => r.jsAsync(`return (await fetch("/api/auth/me")).json()`), 60_000, "la page ne répond pas");
+
+let dir = expected;
+try {
+  // ---------- 1. L'installation, sans fenêtre ----------
+  // Ce à quoi l'appli se reconnaît installée — Windows la range, sous son identifiant, parmi les applis de
+  // l'ordinateur — ne vaut que si Windows répond non pour ce qui ne l'est pas : avant l'installation, et pour un
+  // identifiant que rien ne porte.
+  const unknown = [knownApp(identifier), knownApp(`${identifier}.essai-${Date.now()}`)];
+  check(unknown.every((said) => said !== true), "avant l'installation, Windows ne range aucune appli sous l'identifiant de Pécule, ni sous un identifiant que rien ne porte", unknown.join(" ; "));
+  let t0 = Date.now();
+  const installed = await run(setup, ["/S"], 600_000);
+  const app = installedApp();
+  check(installed === 0 && !!app, `l'installateur, lancé sans fenêtre, installe l'appli (${seconds(t0)})`, `code ${installed}, ${JSON.stringify(app)}`);
+  if (!app) throw new Error("l'appli n'est pas installée : la suite ne peut pas se jouer");
+  dir = app.dossier;
+  const exe = path.join(dir, "pecule.exe");
+  check(same(dir, expected) && !existsSync(accented), "… dans le dossier du compte, sous un nom sans accent : « Pecule », pas le nom du produit", `${dir}${existsSync(accented) ? ` ; ${accented} existe` : ""}`);
+  const missing = PIECES.filter((piece) => !existsSync(path.join(dir, piece)));
+  check(missing.length === 0, "l'appli installée porte ses pièces : la fenêtre, Node, MySQL, Pécule, les licences et son désinstallateur", `manquent : ${missing.join(", ")}`);
+  check(app.nom === "Pécule" && app.version === version && fileVersion(exe).startsWith(version), `Windows la connaît sous son nom, avec son accent, et à sa version (${version})`, `${JSON.stringify(app)} ; programme : ${fileVersion(exe)}`);
+  check(schemeCommand() === `"${exe}" "%1"`, "une adresse « pecule://… » est remise à l'appli installée", schemeCommand());
+  check(shortcuts().menu && shortcuts().desk, "elle a son raccourci dans le menu Démarrer et sur le bureau", JSON.stringify(shortcuts()));
+  const ranged = await until(() => knownApp(identifier) === true, 60_000, "").catch(() => false);
+  check(ranged, "… et Windows la range, sous son identifiant, parmi les applis de l'ordinateur : c'est à cela qu'elle se sait installée", String(knownApp(identifier)));
+  check(runningFrom(dir).length === 0, "installée sans fenêtre, elle n'est pas lancée", runningFrom(dir).join(", "));
+
+  // ---------- 2. L'appli installée s'ouvre, sur ses pièces et sur le dossier du compte ----------
+  t0 = Date.now();
+  await launch(exe);
+  await until(async () => (await r.state()).statut.choix, 60_000, "la question du premier lancement n'est pas posée");
+  await r.waitText("Mon Pécule en ligne");
+  await r.press("Créer mon Pécule ici", async () => !(await r.state()).statut.choix, "le choix « sur cet ordinateur » ne se fait pas");
+  await until(async () => (await r.state()).origine, 300_000, "Pécule n'est pas prêt");
+  await r.waitText("Bienvenue dans Pécule");
+  check(true, `l'appli installée s'ouvre et lance Pécule (${seconds(t0)})`);
+  const running = runningFrom(dir).map((program) => path.relative(dir, program).toLowerCase());
+  // Ce que Windows dit des programmes que le verrou du dossier nomme : leur chemin, et la ligne qui les a lancés.
+  const told = programsOf([shell.pid, lockOf().pid, lockOf().mysql, lockOf().server]);
+  check(["pecule.exe", "node\\node.exe", "mysql\\bin\\mysqld.exe"].every((program) => running.includes(program)), "… sur ses propres pièces : sa fenêtre, son Node, son MySQL", `${running.join(", ")} ; ${JSON.stringify(told)}`);
+  // La fenêtre désigne ses pièces au superviseur, et lui à la base, par leur chemin courant (« C:\… ») : pas par la
+  // forme longue que Tauri rend pour le dossier de l'appli (« \\?\C:\… »), que tout programme ne lit pas.
+  const long = told.filter((program) => `${program.chemin} ${program.commande}`.includes("\\\\?\\"));
+  check(told.length === 4 && long.length === 0, "… désignées par leur chemin courant, pas par sa forme longue", JSON.stringify(long.length ? long : told.map((program) => program.nom)));
+  check(existsSync(path.join(household, "bureau.json")) && existsSync(path.join(household, "base")) && !existsSync(path.join(dir, "base")), "les données du foyer vont dans le dossier du compte (AppData\\Roaming\\Pecule), hors du dossier de l'appli", leftIn(household));
+  await r.js("(localStorage.clear(), 1)");
+  await r.fill("Ton prénom", "Alex");
+  await r.press("Créer le foyer", async () => (await r.mainPath()) === "/inscription", "le foyer ne se crée pas");
+  await r.press("Plus tard", async () => ((await r.mainPath()) ?? "").startsWith("/bienvenue"), "la présentation de bienvenue ne s'ouvre pas");
+  check((await session()).user?.name === "Alex", "un foyer s'y crée");
+
+  // ---------- 3. Une adresse au schéma de l'appli, ouverte par Windows ----------
+  // C'est ainsi qu'un navigateur rend la main après une connexion par clé d'accès : Windows lance le programme
+  // inscrit pour « pecule:// », qui remet l'adresse à la fenêtre ouverte et s'arrête (instance.rs).
+  const returns = (await r.journal("retour")).length;
+  openBySystem(`pecule://connexion?code=${"c".repeat(43)}&etat=${"e".repeat(43)}`);
+  await until(async () => (await r.journal("retour")).length === returns + 1, 60_000, "l'adresse ouverte par Windows n'arrive pas à l'appli");
+  const carried = (await r.journal("second-lancement")).at(-1)?.["second-lancement"];
+  const windows = (await r.state()).fenetres.filter((f) => f.label === "main").length;
+  check(carried === true && (await r.journal("retour")).at(-1).retour === "connexion" && windows === 1, "une adresse « pecule://… » ouverte par Windows arrive à l'appli installée, dans sa fenêtre déjà ouverte", JSON.stringify({ carried, windows }));
+
+  // ---------- 3 bis. Ses notifications passent par le centre de notifications de Windows ----------
+  // Windows connaît l'appli par le raccourci que l'installateur a posé, sous l'identifiant de l'appli : il ne pose pas
+  // de question, garde ce qu'elle lui remet, et rend le clic en ouvrant l'adresse que porte la notification.
+  // Un membre tout juste créé est tenu à la présentation de bienvenue : on la passe pour ouvrir un écran de réglages.
+  await r.press("Passer", async () => !((await r.mainPath()) ?? "").startsWith("/bienvenue"), "la présentation de bienvenue ne se ferme pas");
+  // « Passer » rend l'écran aussitôt et le note au serveur de son côté : on attend que ce soit noté avant de charger
+  // une page, qui sinon ramènerait à la présentation.
+  await until(async () => (await session()).user?.welcome === false, 30_000, "la présentation passée n'est pas retenue par le serveur");
+  // L'adresse de Pécule finit par une barre : la garder ferait « //reglages/… », un chemin que l'écran ne connaît pas
+  // et renvoie à l'accueil — relevé le 05/12/2026, trois passages durant.
+  const origin = (await r.state()).origine.replace(/\/$/, "");
+  await r.js(`(location.assign(${JSON.stringify(`${origin}/reglages/notifications`)}), 1)`);
+  await r.waitPath((p) => p === "/reglages/notifications", "les réglages des notifications ne s'ouvrent pas");
+  const allowed = await until(() => r.js("document.documentElement.dataset.peculeNotifications ?? null"), 30_000, "la fenêtre ne dit pas où en sont les notifications");
+  const said = () => (existsSync(path.join(household, "journaux", "coque.log")) ? readFileSync(path.join(household, "journaux", "coque.log"), "utf8").split("\n").filter((line) => line.includes("[notifications]")) : []);
+  // Le diagnostic montre lui-même une notification : il n'est demandé que si le contrôle échoue.
+  const facts = allowed === "accordees" ? [] : notificationFacts(identifier);
+  check(allowed === "accordees", "Windows connaît l'appli installée et permet ses notifications, sans poser de question", `${allowed} — ${facts.join(" | ")} — journal de la coque : ${said().slice(-3).join(" | ") || "rien"}`);
+  // Windows Server ne tient de réglage de notifications pour aucune appli : l'appli s'en tient alors à ce que Windows
+  // la connaît, et le note à son journal. Le bilan dit lequel des deux cas cette machine a joué.
+  const unset = said().find((line) => line.includes("ne tient pas de réglage"));
+  if (allowed === "accordees") console.log(`  (${unset ? "cette machine ne tient pas de réglage de notifications pour l'appli : permises parce que Windows la connaît et que rien ne les coupe" : "réglage de notifications rendu par Windows : activées"})`);
+  if (allowed === "accordees") {
+    await r.waitText("Activer sur cet ordinateur");
+    await r.press("Activer sur cet ordinateur", async () => (await r.text()).includes("Désactiver sur cet ordinateur"), "l'appli ne devient pas un appareil du membre");
+    // « Essai » : le serveur garde la notification, l'appli la relève et la remet à Windows.
+    let noted = (await r.journal("notification")).length;
+    const before = toastsOf(identifier).length;
+    await r.press("Essai", async () => (await r.journal("notification")).length > noted, "l'appli ne relève pas la notification d'essai");
+    const shown = await until(() => (toastsOf(identifier).length > before ? toastsOf(identifier) : null), 30_000, "Windows ne garde pas la notification").catch(() => toastsOf(identifier));
+    check(shown.length > before && shown.some((toast) => toast.includes("ToastGeneric") && toast.includes("Pécule")), "la notification d'essai arrive au centre de notifications de Windows, sous le nom de l'appli", `${before} avant, ${shown.length} après`);
+    // Une notification dont le titre et le chemin portent ce qui casserait un texte mal écrit, puis son clic : Windows
+    // ouvre l'adresse qu'elle porte, comme il ouvre le retour d'une connexion.
+    const where = "/operations?nature=prelevement&mois=2026-11";
+    const mark = `essai-${Date.now()}`;
+    noted = (await r.journal("notification")).length;
+    await r.ask({ notification: { title: `Prélèvement <${mark}> & « inhabituel »`, body: "Compte commun", url: where } });
+    const one = await until(async () => (await r.journal("notification"))[noted], 10_000, "la notification demandée par la recette n'est pas notée");
+    const kept = await until(() => toastsOf(identifier).find((toast) => toast.includes(mark)) ?? null, 30_000, "Windows ne garde pas la notification").catch(() => "");
+    check(kept.includes(`&lt;${mark}&gt; &amp; « inhabituel »`) && kept.includes('activationType="protocol"'), "un titre qui porte des signes réservés est remis tel quel, sans casser la notification", kept.replace(/mot=[0-9a-f]+/g, "mot=…").slice(0, 300));
+    const refused = existsSync(path.join(household, "journaux", "coque.log")) ? readFileSync(path.join(household, "journaux", "coque.log"), "utf8").split("\n").filter((line) => line.includes("n'a pas affiché")) : ["pas de journal de la coque"];
+    check(refused.length === 0, "… et Windows n'en a refusé aucune", refused.slice(-2).join(" | "));
+    const opened = (await r.journal("notification-ouverte")).length;
+    openBySystem(String(one.clic));
+    await until(async () => (await r.journal("notification-ouverte")).length === opened + 1, 60_000, "l'adresse d'une notification, ouverte par Windows, n'arrive pas à l'appli");
+    await until(async () => (await r.js("location.pathname + location.search")) === where, 30_000, "le clic sur une notification n'ouvre pas son écran");
+    check((await r.state()).fenetres.filter((f) => f.label === "main").length === 1, "son clic — l'adresse qu'elle porte, ouverte par Windows — mène la fenêtre ouverte à son écran, adresse intacte");
+  }
+
+  // ---------- 4. Réinstallée par-dessus, pendant qu'elle tourne ----------
+  // L'installateur lui demande de se fermer (« --quitter », windows/accroches.nsh) et attend que ses programmes
+  // aient rendu leurs fichiers ; la version en place est retirée par son propre désinstallateur, puis reposée.
+  let lock = lockOf();
+  t0 = Date.now();
+  const pending = run(setup, ["/S"], 600_000);
+  let noted = await notedQuit(300_000);
+  const reinstalled = await pending;
+  let ended = await Promise.race([shell.exited, sleep(10_000).then(() => "toujours là")]);
+  check(reinstalled === 0 && noted && ended === 0, `réinstallée pendant que l'appli tourne : l'installateur lui demande de se fermer, elle le note et s'arrête d'elle-même (${seconds(t0)})`, JSON.stringify({ reinstalled, noted, ended }));
+  check(!alive(lock.pid) && !alive(lock.mysql) && !alive(lock.server) && !existsSync(path.join(household, "bureau.json")), "… son serveur et sa base arrêtés par elle, avant qu'un fichier soit touché", JSON.stringify(lock));
+  const after = installedApp();
+  const gone = PIECES.filter((piece) => !existsSync(path.join(dir, piece)));
+  check(!!after && same(after.dossier, dir) && after.version === version && gone.length === 0 && schemeCommand() === `"${exe}" "%1"` && shortcuts().menu && shortcuts().desk, "l'appli est de nouveau en place, au même endroit, avec ses pièces, son schéma d'adresse et ses raccourcis", `${JSON.stringify(after)} ; manquent : ${gone.join(", ")} ; ${JSON.stringify(shortcuts())}`);
+  check(runningFrom(dir).length === 0, "… et n'est pas relancée : personne ne l'a demandé", runningFrom(dir).join(", "));
+  await launch(exe);
+  await until(async () => (await r.state()).origine, 300_000, "Pécule ne revient pas après la réinstallation");
+  check((await session()).user?.name === "Alex", "rouverte, elle retrouve le foyer et la session : les données n'ont pas été touchées");
+
+  // ---------- 5. Désinstallée pendant qu'elle tourne ----------
+  lock = lockOf();
+  t0 = Date.now();
+  // Le désinstallateur se recopie ailleurs et rend la main aussitôt : c'est sa copie qui travaille.
+  const started = await run(path.join(dir, "uninstall.exe"), ["/S"], 120_000);
+  noted = await notedQuit(300_000);
+  ended = await Promise.race([shell.exited, sleep(120_000).then(() => "toujours là")]);
+  await until(() => !installedApp() && !existsSync(exe), 300_000, "la désinstallation ne se termine pas");
+  await until(() => !existsSync(dir), 30_000, "le dossier de l'appli reste").catch(() => undefined);
+  check(noted && ended === 0 && !alive(lock.pid) && !alive(lock.mysql) && !alive(lock.server) && !existsSync(path.join(household, "bureau.json")), `désinstallée pendant qu'elle tourne : elle se ferme d'abord d'elle-même, serveur et base arrêtés (${seconds(t0)})`, JSON.stringify({ started, noted, ended, lock }));
+  check(!existsSync(dir), "le dossier de l'appli est retiré, sans rien y laisser", leftIn(dir));
+  check(!installedApp() && schemeCommand() === "" && !shortcuts().menu && !shortcuts().desk, "Windows ne la connaît plus : ni dans ses applications, ni pour « pecule:// », ni par un raccourci", `${JSON.stringify(installedApp())} ; ${schemeCommand()} ; ${JSON.stringify(shortcuts())}`);
+  const forgotten = await until(() => knownApp(identifier) !== true, 60_000, "").catch(() => false);
+  check(forgotten, "… ni parmi les applis de l'ordinateur, où elle était rangée sous son identifiant", String(knownApp(identifier)));
+  check(existsSync(path.join(household, "base")) && existsSync(path.join(household, "fenetre.json")), "les données du foyer restent : désinstaller l'appli n'efface pas le Pécule de l'ordinateur", leftIn(household));
+} catch (e) {
+  failures++;
+  console.error(`✗ ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+  // Ce que la coque a noté, pour comprendre.
+  const seen = await r.state().catch(() => null);
+  if (seen) console.error(`  page ${JSON.stringify(await r.mainPath().catch(() => null))}, statut ${JSON.stringify(seen.statut?.titre)}, journal : ${JSON.stringify(seen.journal).slice(0, 1500)}`);
+  else console.error("  la coque ne répond pas");
+} finally {
+  // L'essai ne laisse rien de lui : l'appli fermée, désinstallée si elle l'est encore, et le foyer qu'il a créé retiré.
+  if (shell && shell.exitCode === null) {
+    await r.ask({ quitter: true }).catch(() => undefined);
+    await Promise.race([shell.exited, sleep(30_000)]);
+  }
+  const left = installedApp();
+  for (const where of new Set([dir, left?.dossier].filter(Boolean))) stopFrom(where);
+  if (left && existsSync(path.join(left.dossier, "uninstall.exe"))) {
+    await run(path.join(left.dossier, "uninstall.exe"), ["/S"], 120_000);
+    await until(() => !installedApp(), 300_000, "la désinstallation de fin d'essai ne se termine pas").catch(() => undefined);
+  }
+  if (argv.includes("--garder")) console.log(`Gardés : ${work} et ${household}`);
+  else {
+    for (const created of [household, work]) rmSync(created, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+    const remains = peculeFound();
+    check(remains.length === 0, "l'essai ne laisse rien de Pécule dans ce compte", remains.join(" ; "));
+  }
+}
+console.log(failures ? `\n${failures} contrôle(s) en échec` : "\nTout est bon.");
+process.exit(failures ? 1 : 0);

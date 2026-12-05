@@ -154,11 +154,29 @@ export function recette(socket) {
   const click = (label, fenetre = "main") =>
     js(`(() => { const el = [...document.querySelectorAll("button, a")].find((b) => b.innerText.trim() === ${JSON.stringify(label)} && !b.disabled); if (!el) return false; el.click(); return true; })()`, fenetre);
   const waitText = (needle, fenetre = "main") => until(async () => (await text(fenetre)).includes(needle), 20_000, `« ${needle} » n'apparaît pas`);
+  /**
+   * Touche un bouton jusqu'à ce que son effet se voie. Sur une machine lente, un bouton peut être à l'écran avant
+   * d'être prêt : le geste est refait, mais jamais tant que le précédent peut encore aboutir.
+   */
+  async function press(label, done, what, ms = 90_000) {
+    const deadline = Date.now() + ms;
+    const seen = () => Promise.resolve(done()).catch(() => false);
+    while (Date.now() < deadline) {
+      if (await seen()) return;
+      const hit = await click(label).catch(() => false);
+      const wait = Date.now() + (hit ? 15_000 : 600);
+      while (Date.now() < wait) {
+        if (await seen()) return;
+        await sleep(250);
+      }
+    }
+    throw new Error(`délai dépassé : ${what}`);
+  }
   const mainPath = async () => {
     const main = (await state()).fenetres.find((f) => f.label === "main");
     return main ? new URL(main.url).pathname : null;
   };
   const waitPath = (test, what) => until(async () => test((await mainPath()) ?? ""), 20_000, what);
   const journal = async (kind) => (await state()).journal.filter((j) => kind in j);
-  return { ask, js, jsAsync, state, text, fill, click, waitText, mainPath, waitPath, journal };
+  return { ask, js, jsAsync, state, text, fill, click, press, waitText, mainPath, waitPath, journal };
 }

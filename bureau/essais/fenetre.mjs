@@ -484,6 +484,10 @@ try {
     await js(`(location.assign(${JSON.stringify(`${origin}/reglages/apparence`)}), 1)`);
     await waitPath((p) => p === "/reglages/apparence", "les réglages de l'apparence ne s'ouvrent pas");
     await waitText("Taille de l'affichage");
+    // La fenêtre a fini de recevoir cette page : elle lui a dit sa taille. Avant cela, un geste de l'essai arriverait
+    // pendant que la page se charge encore — relevé le 05/12/2026 sous Windows, une fois sur six : la taille choisie
+    // était notée par la fenêtre, et la page restait à 100 %.
+    await until(async () => (await js("document.documentElement.dataset.peculeZoom ?? ''")) === "100", 15_000, "la fenêtre ne dit pas sa taille à la page");
     // Au chargement, la fenêtre a posé dans le Dock le logo que la page annonce.
     const first = await until(async () => (await journal("icone")).at(-1), 15_000, "le logo de la page n'arrive pas à la fenêtre");
     check(first.icone === "sable" && first.ok === true, `à l'ouverture, ${shelf.takes} le logo choisi dans Pécule`, JSON.stringify(first));
@@ -677,7 +681,8 @@ try {
     check(told.etat === "a-demander" && /^[0-9a-f]{32}$/.test(told.appareil ?? ""), "la fenêtre dit à la page où en sont les notifications, et sous quel identifiant elle s'inscrit", JSON.stringify(told));
     check((await held((k) => k.appareil === told.appareil)).appareil === told.appareil, "cet identifiant est gardé dans le dossier des données");
     const shown = await text();
-    check(shown.includes("tant que Pécule est ouvert") && !shown.includes("pas encore de notifications"), "l'écran dit quand les notifications arrivent", shown.replace(/\n+/g, " | ").slice(-400));
+    // Sur Mac, la fenêtre fermée ne quitte pas l'appli ; sous Windows, si — l'écran le dit dans chaque cas.
+    check(shown.includes("tant que Pécule est ouvert") && shown.includes(WINDOWS ? "une fois sa fenêtre fermée" : "fenêtre fermée comprise") && !shown.includes("pas encore de notifications"), "l'écran dit quand les notifications arrivent", shown.replace(/\n+/g, " | ").slice(-400));
     await capture("notifications");
     // « Activer » : la question du système (ici : accordée), puis l'appli devient un appareil du membre.
     await ask({ dialogues: true });
@@ -705,6 +710,30 @@ try {
     await ask({ "notification-ouverte": "https://exemple.invalid/ailleurs" });
     await sleep(500);
     check((await mainPath()) === "/echeancier" && (await windowOf("main")).url.startsWith(origin), "une notification ne mène jamais hors de Pécule");
+    if (WINDOWS) {
+      // Sous Windows, le clic revient par une adresse au schéma de l'appli, que Windows ouvre en lançant un second
+      // programme (instance.rs) : rejoué ici comme lui. L'adresse porte le mot de ce lancement — la recette le lit
+      // dans ce que la coque note, un site ne le connaît pas.
+      const where = "/operations?nature=prelevement&mois=2026-11";
+      const noted = (await journal("notification")).length;
+      await ask({ notification: { title: "Prélèvement <nouveau> & « inhabituel »", body: "Compte commun", url: where } });
+      const one = await until(async () => (await journal("notification"))[noted], 10_000, "la notification demandée par la recette n'est pas notée");
+      const address = String(one.clic ?? "");
+      check(one.notification.vers === where && /^pecule:\/\/ouvrir\?vers=[^&/]+&mot=[0-9a-f]{32}$/.test(address), "une notification de Windows porte l'adresse que son clic fera ouvrir : son écran, et le mot de ce lancement", JSON.stringify(one.notification));
+      const opened = (await journal("notification-ouverte")).length;
+      const carried = await again(binary, ["--donnees", data, address], shellEnv());
+      await until(async () => (await journal("notification-ouverte")).length === opened + 1, 10_000, "le clic sur une notification de Windows n'arrive pas à la fenêtre ouverte");
+      await until(async () => (await js("location.pathname + location.search")) === where, 20_000, "le clic sur une notification de Windows n'ouvre pas son écran");
+      check(carried === 0 && (await journal("notification-ouverte")).at(-1)["notification-ouverte"] === where && (await state()).fenetres.filter((f) => f.label === "main").length === 1, "le clic sur une notification de Windows mène la fenêtre ouverte à son écran, avec ce que son adresse précise");
+      // La même adresse sans le bon mot — ce qu'un site peut écrire — ou vers ailleurs que Pécule : la fenêtre
+      // revient devant, et reste où elle est.
+      const returns = (await journal("retour")).length;
+      const forged = [`pecule://ouvrir?vers=%2Fecheancier&mot=${"0".repeat(32)}`, "pecule://ouvrir?vers=%2Fecheancier", address.replace(/vers=[^&]+/, `vers=${encodeURIComponent("https://exemple.invalid/ailleurs")}`)];
+      for (const written of forged) await again(binary, ["--donnees", data, written], shellEnv());
+      await until(async () => (await journal("retour")).length === returns + forged.length, 20_000, "les adresses écrites à la main n'arrivent pas à la fenêtre");
+      await sleep(500);
+      check((await journal("notification-ouverte")).length === opened + 1 && (await js("location.pathname + location.search")) === where && (await journal("retour")).slice(-forged.length).every((x) => x.retour === "ouvrir"), "une adresse « pecule://ouvrir » sans le mot de ce lancement, ou qui mènerait ailleurs, ne change pas l'écran");
+    }
     // Un autre type d'alerte coupé sur cet ordinateur seulement : c'est un appareil comme un autre.
     await js(`(location.assign(${JSON.stringify(`${origin}/reglages/notifications`)}), 1)`);
     await waitText("Désactiver sur cet ordinateur");
@@ -712,7 +741,8 @@ try {
     await ask({ notifications: "refusees" });
     await js(`(location.reload(), 1)`);
     await waitText("Ouvrir les réglages de l'ordinateur");
-    check(await click("Ouvrir les réglages de l'ordinateur"), "refusées sur le Mac : l'écran propose d'ouvrir ses réglages");
+    check((await text()).includes(WINDOWS ? "Paramètres → Système → Notifications" : "Réglages Système → Notifications → Pécule"), "refusées : l'écran dit où elles se rétablissent, dans les mots de ce système");
+    check(await click("Ouvrir les réglages de l'ordinateur"), "refusées sur l'ordinateur : l'écran propose d'ouvrir ses réglages");
     await until(async () => (await journal("notifications")).some((x) => x.notifications === "reglages"), 5_000, "les réglages du Mac ne sont pas demandés");
     const silent = (await journal("notification")).length;
     await jsAsync(`return (await fetch("/api/push/test", { method: "POST" })).status`);
@@ -774,7 +804,24 @@ try {
     check(me.user?.name === "Alex", "à la réouverture, la session est toujours là : Pécule s'ouvre sans rien demander", JSON.stringify(me).slice(0, 120));
     const back = await state();
     check(back.zoom === 0.75 && (await until(async () => (await journal("icone")).at(-1), 15_000, "le logo ne revient pas")).icone === "noel", `à la réouverture, la taille de l'affichage et le logo ${WINDOWS ? "de la barre des tâches" : "du Dock"} sont ceux qu'on avait choisis`, JSON.stringify({ zoom: back.zoom, icone: back.icone }));
-    await quit();
+    if (!WINDOWS) return void (await quit());
+    // Ce que l'installateur demande avant de toucher aux fichiers de l'appli (« --quitter », src-tauri/windows/accroches.nsh) :
+    // qu'elle se ferme d'elle-même, son serveur et sa base arrêtés, et qu'on ne lui rende la main qu'après.
+    const lock = lockOf();
+    const t0 = Date.now();
+    let asking = true;
+    const asked = again(binary, ["--donnees", data, "--quitter"], shellEnv(), 150_000).finally(() => (asking = false));
+    // La fenêtre note la demande, puis s'arrête : on la lit tant qu'elle répond encore.
+    let noted = false;
+    while (asking && !noted) {
+      noted = await journal("second-lancement").then((all) => all.some((j) => j["second-lancement"] === "quitter"), () => false);
+      await sleep(100);
+    }
+    const code = await asked;
+    const ended = await Promise.race([shell.exited, sleep(10_000).then(() => "toujours là")]);
+    check(code === 0 && ended === 0 && !alive(lock.pid) && !alive(lock.mysql) && !alive(lock.server) && !existsSync(path.join(data, "bureau.json")), `« --quitter » ferme l'appli ouverte, et ne rend la main qu'une fois le serveur et la base arrêtés (${((Date.now() - t0) / 1000).toFixed(1)} s)`, JSON.stringify({ code, ended }));
+    check(noted, "… par la demande d'un second lancement, que la fenêtre a notée avant de s'arrêter");
+    check((await again(binary, ["--donnees", data, "--quitter"], shellEnv())) === 0, "… et ne fait rien quand l'appli n'est pas ouverte");
   });
 
   // ---------- 11. « Changer de Pécule… » depuis les réglages, puis effacer le Pécule de cet ordinateur ----------

@@ -466,6 +466,76 @@ describe("fabrication de l'appli", () => {
     expect(publication).toMatch(/\n  publication:\n    needs: signature\n/);
     expect(publication.replace(signing, "")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
     expect(read(".github/workflows/bureau.yml")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
+    // Le flux Windows essaie les mises à jour avec une clé tirée pour l'essai (bureau/essais/maj.mjs) : aucun secret.
+    expect(read(".github/workflows/bureau-windows.yml")).not.toMatch(/TAURI_SIGNING_PRIVATE_KEY|secrets\./);
+  });
+
+  type WindowsConf = {
+    plugins: { updater: { endpoints: string[]; pubkey?: string; dangerousInsecureTransportProtocol?: boolean }; "deep-link": { desktop: { schemes: string[] } } };
+    bundle: { targets: string[]; windows: { nsis: { installMode: string; installerHooks: string } } };
+  };
+  const windowsConf = JSON.parse(read("bureau/src-tauri/tauri.windows.conf.json")) as WindowsConf;
+
+  it("sous Windows, s'installe dans le compte, sans droits d'administrateur, et se met à jour par la page des versions", () => {
+    expect(windowsConf.bundle.targets).toEqual(["nsis"]);
+    expect(windowsConf.bundle.windows.nsis.installMode).toBe("currentUser");
+    // Le schéma d'adresse que l'installateur inscrit est celui que la coque attend au retour du navigateur.
+    expect(windowsConf.plugins["deep-link"].desktop.schemes).toEqual(["pecule"]);
+    expect(read("bureau/src-tauri/src/connexion.rs")).toContain('pub const SCHEMA: &str = "pecule";');
+    // Ce que l'appli installée lit pour se mettre à jour est ce que la fabrication signe pour Windows — en https, et
+    // sous la clé du projet : ces réglages-là ne la remplacent pas.
+    expect(windowsConf.plugins.updater.endpoints).toEqual(["https://github.com/Enki-Engineer/pecule/releases/latest/download/pecule-windows.json"]);
+    expect(windowsConf.plugins.updater.pubkey).toBeUndefined();
+    expect(windowsConf.plugins.updater.dangerousInsecureTransportProtocol).toBeUndefined();
+    expect(read("bureau/fabriquer.mjs")).toContain('manifest: "pecule-windows.json", platform: "windows-x86_64"');
+  });
+
+  it("sous Windows, l'installateur ferme l'appli par elle-même, attend ses programmes et ne touche pas aux données", () => {
+    expect(windowsConf.bundle.windows.nsis.installerHooks).toBe("windows/accroches.nsh");
+    const hooks = read("bureau/src-tauri/windows/accroches.nsh");
+    // Le dossier de l'appli s'écrit sans accent, comme celui des données : MySQL pour Windows ne lit un chemin que
+    // dans les lettres que connaît le système.
+    expect(/!define PECULE_DOSSIER "([^"]+)"/.exec(hooks)?.[1]).toBe("Pecule");
+    expect(read("bureau/src-tauri/src/lieu.rs")).toContain('.join("Pecule")');
+    // Ce que l'installateur demande à l'appli ouverte est ce que la coque comprend.
+    expect(hooks).toContain("--quitter");
+    expect(read("bureau/src-tauri/src/main.rs")).toContain('a == "--quitter"');
+    // Les programmes dont il attend la fin sont ceux que l'appli porte, là où elle les range.
+    const pieces = platforms["win32-x64"]!;
+    expect(hooks).toContain(`$INSTDIR\\${conf.bundle.resources["ressources/node"]}\\${pieces.node!.programme}`);
+    expect(hooks).toContain(`$INSTDIR\\${conf.bundle.resources["ressources/mysql"]}\\${pieces.mysql!.programme.replace("/", "\\")}`);
+    // La version en place est retirée par son propre désinstallateur, en mode « mise à jour » : il garde les raccourcis.
+    expect(hooks).toContain('uninstall.exe" /S /UPDATE _?=$INSTDIR');
+    // Rien, dans ces accroches, n'efface un dossier entier ni ne nomme celui des données.
+    expect(hooks).not.toMatch(/\$APPDATA|RMDir \/r/);
+  });
+
+  it("sous Windows, le clic d'une notification revient par une adresse de l'appli, qui porte le mot de son lancement", () => {
+    const notifications = read("bureau/src-tauri/src/notifications.rs");
+    // Windows ouvre l'adresse lui-même (« protocol ») : au schéma que l'installateur inscrit, et sous un nom qui
+    // n'est pas celui du retour d'une connexion.
+    expect(notifications).toContain('activationType="protocol"');
+    expect(notifications).toContain('const CLIC: &str = "pecule://ouvrir";');
+    expect(notifications).toMatch(/parse_with_params\(CLIC, \[\("vers", vers\), \("mot", mot\(\)\)\]\)/);
+    // La coque ne suit une telle adresse que sous Windows, et avant de la prendre pour un retour de connexion.
+    const main = read("bureau/src-tauri/src/main.rs");
+    const followed = main.indexOf("#[cfg(windows)]\n    if let Some(vers) = notifications::clic(adresse) {");
+    expect(followed).toBeGreaterThan(-1);
+    expect(followed).toBeLessThan(main.indexOf("connexion::retour(adresse)"));
+    // Ce que l'appli demande à Windows pour cela est déclaré, et rien de plus.
+    const cargo = read("bureau/src-tauri/Cargo.toml");
+    expect(cargo).toMatch(/windows = \{ version = "0\.62", features = \[[^\]]*"Data_Xml_Dom", "UI_Notifications"/);
+    // L'identifiant sous lequel elle s'adresse au centre de notifications est celui que l'installateur donne au raccourci.
+    expect(notifications).toContain("app.config().identifier");
+    expect(conf.identifier).toBe("org.pecule.bureau");
+  });
+
+  it("les essais qui installent pour de vrai ne se jouent que sur une machine jetable, où rien de Pécule n'est installé", () => {
+    for (const essai of ["bureau/essais/installateur.mjs", "bureau/essais/maj.mjs"]) {
+      const text = read(essai);
+      expect(text, essai).toContain('argv.includes("--machine-jetable")');
+      expect(text, essai).toContain("peculeFound()");
+    }
   });
 
   it("montre au démarrage le logo de l'appli", () => {

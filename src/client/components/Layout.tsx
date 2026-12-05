@@ -39,6 +39,7 @@ import { useBirthdays } from "../birthdays.ts";
 import { arrived } from "../passage.ts";
 import { startTour, startTourSoon, stopTour, TOUR_PARAM, tourShell, useTourActive } from "../tour.ts";
 import { t, tn } from "../../lib/i18n.ts";
+import { keys } from "../keys.ts";
 
 /** La visite guidée n'a pas pu s'afficher (code introuvable hors ligne, erreur d'affichage) : elle s'arrête, l'appli reste là. */
 function TourFailed() {
@@ -611,7 +612,7 @@ function TopBar({ onAssistant, panelOpen, rail, onRail, brand }: { onAssistant: 
     <header ref={bar} data-shed={level} className={cn("sticky top-0 z-30 hidden h-[52px] items-center bg-bg/80 backdrop-blur-md md:flex", panelOpen ? "gap-2 px-4 2xl:gap-3 2xl:px-6" : "gap-2 px-4 xl:gap-3 xl:px-6")}>
       {/* Replier ou déplier le menu : à gauche de la barre, du côté du menu, comme dans une fenêtre de l'ordinateur. */}
       {onRail ? (
-        <button type="button" onClick={onRail} aria-label={rail ? t("Déplier") : t("Replier")} aria-pressed={rail} title={rail ? t("Déplier le menu (⌘\\)") : t("Replier le menu (⌘\\)")} className="-ml-2 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-card hover:text-ink">
+        <button type="button" onClick={onRail} aria-label={rail ? t("Déplier") : t("Replier")} aria-pressed={rail} title={rail ? t("Déplier le menu ({touche})", { touche: keys("⌘\\") }) : t("Replier le menu ({touche})", { touche: keys("⌘\\") })} className="-ml-2 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-card hover:text-ink">
           {rail ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
         </button>
       ) : brand ? (
@@ -690,9 +691,9 @@ function TopBar({ onAssistant, panelOpen, rail, onRail, brand }: { onAssistant: 
           type="button"
           onClick={openPalette}
           data-tour="recherche"
-          title={t("Rechercher (⌘K)")}
+          title={t("Rechercher ({touche})", { touche: keys("⌘K") })}
           // Le nom reprend tout ce que le bouton affiche, raccourci compris.
-          aria-label={`${t("Rechercher…")} ⌘K`}
+          aria-label={`${t("Rechercher…")} ${keys("⌘K")}`}
           className={cn(
             "flex h-8 w-8 shrink-0 items-center justify-center gap-2 rounded-full bg-card text-[13px] text-muted shadow-[0_1px_2px_rgb(20_20_19/0.08)] hover:text-ink",
             field === "2xl" && "2xl:w-48 2xl:justify-start 2xl:px-2.5",
@@ -701,7 +702,7 @@ function TopBar({ onAssistant, panelOpen, rail, onRail, brand }: { onAssistant: 
         >
           <Search size={14} className="shrink-0" />
           <span className={cn("hidden flex-1 text-left", field === "2xl" && "2xl:block", field === "lg" && "lg:block")}>{t("Rechercher…")}</span>{" "}
-          <kbd className={cn("hidden text-[11px]", field === "2xl" && "2xl:block", field === "lg" && "lg:block")}>⌘K</kbd>
+          <kbd className={cn("hidden whitespace-nowrap text-[11px]", field === "2xl" && "2xl:block", field === "lg" && "lg:block")}>{keys("⌘K")}</kbd>
         </button>
       )}
       {!shed.has("eye") && (
@@ -728,7 +729,7 @@ function TopBar({ onAssistant, panelOpen, rail, onRail, brand }: { onAssistant: 
         type="button"
         onClick={onAssistant}
         data-tour="assistant"
-        title={t("Assistant (⌘J)")}
+        title={t("Assistant ({touche})", { touche: keys("⌘J") })}
         aria-label={t("Assistant")}
         className={cn("flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold", panelOpen ? "bg-accent-soft text-ink shadow-[inset_0_0_0_1px_var(--color-line)]" : "bg-accent text-white hover:opacity-90")}
       >

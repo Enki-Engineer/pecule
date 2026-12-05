@@ -3,6 +3,28 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.102.3
+
+Les raccourcis du clavier sont dits pour le clavier de la personne. Aucune migration, aucun réglage nouveau.
+
+- **Sous Windows et Linux, Pécule écrit « Ctrl+K », plus « ⌘K ».** Le champ de recherche de la barre du haut, les
+  bulles des boutons (« Assistant », « Replier le menu », « Plein écran », « Fermer », les flèches de la période),
+  l'aide des raccourcis (« ? »), la visite guidée et la présentation de bienvenue écrivaient les signes du Mac sur
+  tous les ordinateurs — des touches qu'un clavier de PC ne porte pas. Elles disent maintenant le nom des touches de
+  ce clavier, dans la langue du membre : « Ctrl+K », « Ctrl+Maj+J », « Alt+← » (« Strg », « Umschalt » en allemand,
+  « Shift » en anglais, « Maiusc » en italien, « Mayús » en espagnol). Les raccourcis eux-mêmes ne changent pas :
+  l'appli écoutait déjà « Ctrl » comme « ⌘ ».
+- **Sur un Mac, un iPhone ou un iPad, rien ne change** : « ⌘K », « ⌘J », « ⌥← ».
+- Le manuel (« Raccourcis clavier ») dit la correspondance : il écrit les signes du Mac, Ctrl remplace ⌘, Alt
+  remplace ⌥, ⇧ est la touche Maj.
+- Dans la présentation de bienvenue, la maquette de l'écran d'ordinateur ne fait plus passer son fil d'Ariane sur
+  son champ de recherche quand la place manque.
+
+Pour qui modifie le code : un raccourci affiché s'écrit dans les signes du Mac et passe par `keys()`
+(`src/client/keys.ts` ; règles pures `keysFor` et `splitShortcut`, `src/lib/shortcut.ts`, avec leurs essais) ; un
+essai refuse un signe du Mac écrit dans un texte passé à `t()`. L'infobulle reconnaît un raccourci dit des deux
+façons.
+
 ## 1.102.2
 
 Rien ne change pour le foyer : la fenêtre de l'appli de bureau est portée sous Windows, après son socle (1.102.1).

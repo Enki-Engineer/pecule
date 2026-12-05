@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import { X } from "lucide-react";
 import { tourActive } from "../tour.ts";
 import { t } from "../../lib/i18n.ts";
+import { keys } from "../keys.ts";
 import { useEnabled } from "../modules.ts";
 
 /*
@@ -150,7 +151,8 @@ function Group({ title, rows }: { title: string; rows: [string, string][] }) {
         {rows.map(([k, label]) => (
           <div key={k} className="flex items-center justify-between gap-3">
             <span className="text-muted">{label}</span>
-            <Kbd>{k}</Kbd>
+            {/* Écrit dans les signes du Mac, dit pour le clavier de la personne. */}
+            <Kbd>{keys(k)}</Kbd>
           </div>
         ))}
       </div>
@@ -159,5 +161,5 @@ function Group({ title, rows }: { title: string; rows: [string, string][] }) {
 }
 
 function Kbd({ children }: { children: React.ReactNode }) {
-  return <kbd className="rounded border border-line bg-bg px-1.5 py-0.5 font-sans text-[11px] text-ink">{children}</kbd>;
+  return <kbd className="whitespace-nowrap rounded border border-line bg-bg px-1.5 py-0.5 font-sans text-[11px] text-ink">{children}</kbd>;
 }

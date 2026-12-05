@@ -10,6 +10,7 @@ import { NAV } from "../nav.ts";
 import { formatMoney } from "../../lib/currencies.ts";
 import { moduleOfPath, type ModuleId } from "../../lib/modules.ts";
 import { locale, t } from "../../lib/i18n.ts";
+import { keys } from "../keys.ts";
 
 /*
  * Illustrations de la présentation de bienvenue (pages/Onboarding.tsx), une par étape. Elles sont dessinées avec les
@@ -104,7 +105,9 @@ export function ArtHousehold({ modulesOff, currency }: { modulesOff: readonly Mo
 /** Zones de l'appli que la présentation montre : sur ordinateur (menu, recherche, aide, assistant) et sur téléphone. */
 export type Spot = "menu" | "recherche" | "aide" | "assistant" | "onglets" | "tout" | "outils";
 
-const bar = (width: string, strong = false) => <span className={cn("bv-bar", strong && "bv-bar-strong")} style={{ width }} />;
+// Un trait ne dépasse jamais de sa zone : là où la place manque (le fil d'Ariane, à côté du champ de recherche), il
+// raccourcit au lieu de passer sur son voisin.
+const bar = (width: string, strong = false) => <span className={cn("bv-bar", strong && "bv-bar-strong")} style={{ width, maxWidth: "100%" }} />;
 
 /** Position d'un élément dans un ancêtre, en pixels de mise en page (sans tenir compte d'une animation en cours). */
 function offsetIn(target: HTMLElement, root: HTMLElement) {
@@ -184,7 +187,7 @@ function DeskMock({ dense = false, nav = "colonne" }: { dense?: boolean; nav?: N
           <span data-zone="recherche" data-halo="recherche" className="flex h-[2.15em] w-[12.5em] items-center gap-[0.5em] rounded-full bg-bg px-[0.8em] text-muted">
             <Search className="size-[1.1em] shrink-0" strokeWidth={2.2} />
             <span className="min-w-0 flex-1 truncate text-[0.98em]">{t("Rechercher…")}</span>
-            <span className="text-[0.85em]">⌘K</span>
+            <span className="whitespace-nowrap text-[0.85em]">{keys("⌘K")}</span>
           </span>
           <span data-zone="reste" className="text-muted">
             <Eye className={icon} strokeWidth={2} />

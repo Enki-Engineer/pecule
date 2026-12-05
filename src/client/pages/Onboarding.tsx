@@ -10,6 +10,7 @@ import { useDesktop } from "../desktop.ts";
 import { consentsOf, guideFacts, takeBankOutcome, useBankState, type BankScope } from "../api-bank.ts";
 import { enterDemo } from "../demo.ts";
 import { appLang, applyLang } from "../i18n.ts";
+import { keys } from "../keys.ts";
 import { useNav } from "../modules.ts";
 import { arrived, passage } from "../passage.ts";
 import { TOUR_LINK } from "../tour.ts";
@@ -652,7 +653,6 @@ function StepLook({ desktop, back, onNext }: { desktop: boolean; back?: () => vo
 function StepLandmarks({ desktop, nav: shape, spot, onSpot, auto, back, onNext }: { desktop: boolean; nav: NavShape; spot: Spot; onSpot: (s: Spot) => void; auto: boolean; back?: () => void; onNext: () => void }) {
   const nav = useNav();
   const list = (items: string[]) => new Intl.ListFormat(locale(), { type: "conjunction" }).format(items);
-  const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
   const rows: { id: Spot; icon: LucideIcon; title: string; text: string }[] = desktop
     ? [
         // Le menu est où le style choisi l'a mis : en colonne à gauche, en dock en bas, ou en en-tête en haut.
@@ -661,7 +661,7 @@ function StepLandmarks({ desktop, nav: shape, spot, onSpot, auto, back, onNext }
           : shape === "entete"
             ? { id: "menu", icon: PanelTop, title: t("Le menu"), text: t("En haut, tous les écrans, rangés par familles : {familles}.", { familles: list(nav.flatMap((g) => (g.title ? [g.title] : []))) }) }
             : { id: "menu", icon: PanelLeft, title: t("Le menu"), text: t("À gauche, tous les écrans, rangés par familles : {familles}.", { familles: list(nav.flatMap((g) => (g.title ? [g.title] : []))) }) },
-        { id: "recherche", icon: Search, title: t("La recherche"), text: t("{touche} trouve tout : un écran, une opération, une facture, un article du manuel.", { touche: mac ? "⌘K" : "Ctrl+K" }) },
+        { id: "recherche", icon: Search, title: t("La recherche"), text: t("{touche} trouve tout : un écran, une opération, une facture, un article du manuel.", { touche: keys("⌘K") }) },
         { id: "aide", icon: CircleHelp, title: t("Le « ? »"), text: t("En haut de chaque écran, il ouvre la page du manuel qui l'explique.") },
         { id: "assistant", icon: Sparkles, title: t("L'assistant"), text: t("Pose-lui une question sur tes chiffres ou sur l'appli. Il n'écrit rien sans ta confirmation.") },
       ]

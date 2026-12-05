@@ -11,6 +11,7 @@ import { markNav } from "./MobileShell.tsx";
 import { placeBubble, spotlight, tourSteps, TOUR_GROUPS, type TourBox, type TourGroup, type TourPlacement, type TourSize, type TourStepId } from "../../lib/tour.ts";
 import { styleOf } from "../../lib/styles.ts";
 import { locale, t } from "../../lib/i18n.ts";
+import { keys } from "../keys.ts";
 import "../../styles/visite.css";
 
 /*
@@ -47,7 +48,7 @@ function words(id: TourStepId, desktop: boolean, screens: (g: TourGroup) => stri
     case "documents":
       return { title: t("Documents"), text: t("Le coffre garde tes papiers, l'échéancier te rappelle leurs dates.") };
     case "recherche":
-      return { title: t("La recherche"), text: t("{touche} trouve tout : un écran, une opération, une facture, un article du manuel.", { touche: /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl+K" }) };
+      return { title: t("La recherche"), text: t("{touche} trouve tout : un écran, une opération, une facture, un article du manuel.", { touche: keys("⌘K") }) };
     case "perimetre":
       return { title: t("Foyer ou Moi"), text: t("Tout le foyer, ou seulement tes comptes : la bascule vaut pour les écrans qui en dépendent.") };
     case "discret":

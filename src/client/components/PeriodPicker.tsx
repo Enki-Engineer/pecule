@@ -8,6 +8,7 @@ import { monthLabel, periodLabel } from "../format.ts";
 import { isYearPeriod, monthsOfPeriod, PERIOD_RE } from "../../lib/periods.ts";
 import { currentOf, stepTarget } from "../../lib/period-picker.ts";
 import { PeriodGrid } from "./PeriodGrid.tsx";
+import { keys } from "../keys.ts";
 import { t } from "../../lib/i18n.ts";
 
 /** La période de l'écran — la période globale sur Analyse, le filtre « mois » de l'adresse sur Opérations (null : « Toutes les dates ») — et de quoi la changer. */
@@ -145,7 +146,7 @@ export function PeriodPicker({ operations, unit = true, icon = true }: { operati
           if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
         }}
       >
-        <button type="button" onClick={() => step(-1)} className={arrow} aria-label={year ? t("Année précédente") : t("Mois précédent")} title={year ? t("Année précédente (⌥←)") : t("Mois précédent (⌥←)")}>
+        <button type="button" onClick={() => step(-1)} className={arrow} aria-label={year ? t("Année précédente") : t("Mois précédent")} title={year ? t("Année précédente ({touche})", { touche: keys("⌥←") }) : t("Mois précédent ({touche})", { touche: keys("⌥←") })}>
           <ChevronLeft size={16} strokeWidth={2.25} aria-hidden />
         </button>
         <button
@@ -173,7 +174,7 @@ export function PeriodPicker({ operations, unit = true, icon = true }: { operati
           disabled={!stepTarget(value, 1, now)}
           className={arrow}
           aria-label={year ? t("Année suivante") : t("Mois suivant")}
-          title={year ? t("Année suivante (⌥→)") : t("Mois suivant (⌥→)")}
+          title={year ? t("Année suivante ({touche})", { touche: keys("⌥→") }) : t("Mois suivant ({touche})", { touche: keys("⌥→") })}
         >
           <ChevronRight size={16} strokeWidth={2.25} aria-hidden />
         </button>

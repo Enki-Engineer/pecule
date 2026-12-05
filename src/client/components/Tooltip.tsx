@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { splitShortcut } from "../../lib/shortcut.ts";
 
 /*
  * Infobulles : une seule bulle pour toute l'appli, posée à la racine. Elle s'affiche au survol (après un court
  * arrêt) ou au focus du clavier de tout élément qui porte `data-tip` ou un `title` — le `title` est mis de côté
  * le temps du survol, pour que la bulle grise du navigateur ne s'y ajoute pas, puis remis en place. Un raccourci
- * écrit entre parenthèses à la fin du texte (« Rechercher (⌘K) ») est rendu comme une touche. Sur le téléphone,
+ * écrit entre parenthèses à la fin du texte (« Rechercher (⌘K) », « Rechercher (Ctrl+K) ») est rendu comme une touche. Sur le téléphone,
  * une pastille d'aide (`<span data-tip tabIndex={0}>`) s'ouvre au toucher.
  */
 
 const DELAY = 350;
-const SHORTCUT = /^(.*\S)\s+\(([^()]*[⌘⌥⇧⌃↑↓←→][^()]*|Échap|Entrée|[A-Z?/])\)$/u;
 const ACTIVE = "data-tip-active";
 
 type Tip = { text: string; rect: DOMRect; help: boolean };
@@ -115,7 +115,7 @@ export function TooltipLayer() {
   }, [tip]);
 
   if (!tip) return null;
-  const m = SHORTCUT.exec(tip.text);
+  const m = splitShortcut(tip.text);
   return (
     <div
       ref={box}
@@ -125,8 +125,8 @@ export function TooltipLayer() {
     >
       {m ? (
         <span className="flex items-center gap-2">
-          {m[1]}
-          <kbd className="rounded-[5px] bg-card/20 px-1.5 py-px font-sans text-[11.5px]">{m[2]}</kbd>
+          {m.label}
+          <kbd className="whitespace-nowrap rounded-[5px] bg-card/20 px-1.5 py-px font-sans text-[11.5px]">{m.keys}</kbd>
         </span>
       ) : (
         tip.text

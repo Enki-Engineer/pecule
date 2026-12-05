@@ -377,6 +377,11 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
 - Infobulle : un `title` (ou `data-tip`) suffit, la bulle de l'appli le remplace partout (`components/Tooltip.tsx`) ;
   un raccourci écrit entre parenthèses à la fin (« Rechercher (⌘K) ») est rendu comme une touche. Pour expliquer un
   chiffre : une pastille `<span data-tip={…} tabIndex={0}>` (elle s'ouvre aussi au toucher).
+- Un raccourci affiché se dit pour le clavier de la personne : le code l'écrit dans les signes du Mac et le passe
+  par `keys()` (`src/client/keys.ts` ; règle pure `src/lib/shortcut.ts`) — `t("Rechercher ({touche})", { touche:
+  keys("⌘K") })` —, qui rend « ⌘K » sur un appareil d'Apple et « Ctrl+K » ailleurs, le nom des touches dans la
+  langue du membre (« Strg », « Umschalt »). Jamais un signe du Mac dans un texte passé à `t()` : un test le refuse.
+  L'appli écoute les deux (`metaKey` ou `ctrlKey`).
 - Un montant affiché passe par `money()`, `moneyIn()`, `kMoney()`, `unitMoney()` ou `kAxis()` (`src/client/format.ts`) :
   ce sont eux que le mode discret masque. Un montant qui quitte l'écran (question posée à l'assistant) prend
   `plainMoney()`. Un chiffre calculé s'explique par `info` sur `Stat` ou par `<InfoTip>`. Les marges et hauteurs

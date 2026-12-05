@@ -6,6 +6,7 @@ import { openDrill } from "./DrillDrawer.tsx";
 import { DateBasisSwitch } from "./DateBasisSwitch.tsx";
 import { money, monthLabel } from "../format.ts";
 import { cn } from "../cn.ts";
+import { keys } from "../keys.ts";
 import { monthOfPeriod, usePeriod } from "../shell.ts";
 import { useFlows, useTimeline, type Expected, type Timeline } from "../api-analysis.ts";
 import { useGoals } from "../api-situation.ts";
@@ -154,10 +155,10 @@ export function CalendarTab({ period }: { period: string }) {
           <div className="mt-0.5 flex items-center gap-6">
             <h2 className="text-[40px] font-semibold leading-none tracking-[-0.03em]">{monthLabel(month)}</h2>
             <div className="flex gap-2.5">
-              <button type="button" onClick={() => step(-1)} className={round} title={t("Mois précédent (⌥←)")} aria-label={t("Mois précédent")}>
+              <button type="button" onClick={() => step(-1)} className={round} title={t("Mois précédent ({touche})", { touche: keys("⌥←") })} aria-label={t("Mois précédent")}>
                 <ChevronLeft size={18} />
               </button>
-              <button type="button" onClick={() => step(1)} className={round} title={t("Mois suivant (⌥→)")} aria-label={t("Mois suivant")}>
+              <button type="button" onClick={() => step(1)} className={round} title={t("Mois suivant ({touche})", { touche: keys("⌥→") })} aria-label={t("Mois suivant")}>
                 <ChevronRight size={18} />
               </button>
             </div>

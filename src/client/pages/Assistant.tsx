@@ -18,6 +18,7 @@ import { VoiceSession, voiceSupported } from "../voice.ts";
 import { VoiceMode } from "../components/VoiceMode.tsx";
 import { SpeechStream, spokenDecision, spokenFarewell } from "../../lib/voice.ts";
 import { t } from "../../lib/i18n.ts";
+import { keys } from "../keys.ts";
 import { chatSecret } from "../../lib/chat-secrets.ts";
 import { reviewQuestion } from "../assistantBus.ts";
 import { hideOpenMarks, plainMarkdown } from "../../lib/markdown.ts";
@@ -1144,12 +1145,12 @@ export function AssistantChat({
                 </button>
               )}
               {onExpand && (
-                <HeadButton label={t("Plein écran (⌘⇧J)")} onClick={onExpand}>
+                <HeadButton label={t("Plein écran ({touche})", { touche: keys("⌘⇧J") })} onClick={onExpand}>
                   <Maximize2 size={15} />
                 </HeadButton>
               )}
               {onClose && (
-                <HeadButton label={t("Fermer (⌘J)")} onClick={onClose}>
+                <HeadButton label={t("Fermer ({touche})", { touche: keys("⌘J") })} onClick={onClose}>
                   <X size={18} />
                 </HeadButton>
               )}

@@ -169,7 +169,7 @@ export const premiersPas: ManualTheme = {
       title: tk("Raccourcis clavier"),
       summary: tk("Aller d'un écran à l'autre et agir sans la souris, sur ordinateur."),
       body: [
-        tk("Appuie sur « ? » pour afficher la liste dans l'appli. Les raccourcis ne jouent pas pendant que tu écris dans un champ. Sur Windows, Ctrl remplace ⌘."),
+        tk("Appuie sur « ? » pour afficher la liste dans l'appli. Les raccourcis ne jouent pas pendant que tu écris dans un champ. Ils sont écrits ici dans les signes du Mac ; sur Windows et Linux, Ctrl remplace ⌘, Alt remplace ⌥ et ⇧ est la touche Maj — l'appli, elle, les écrit pour ton clavier."),
         {
           list: [
             tk("⌘K : rechercher partout."),

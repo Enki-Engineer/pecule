@@ -373,11 +373,12 @@ pub fn est_un_rendu(adresse: &tauri::Url) -> bool {
     adresse.as_str().starts_with(RENDU)
 }
 
-/// Comment la page rend sa réponse. Sur Mac, par une navigation, que la coque refuse après l'avoir lue. Sous Windows,
-/// une navigation — même refusée — chasse celle que la fenêtre avait en cours : un lien suivi à l'instant où tombe la
-/// relève ne mènerait nulle part. La page y demande donc une nouvelle fenêtre, refusée de même après lecture
-/// (`nouvelle_fenetre`), qui ne touche pas à ce que la fenêtre faisait.
-const RENDRE: &str = if cfg!(windows) { "window.open" } else { "window.location.assign" };
+/// Comment la page rend sa réponse : par une demande de fenêtre, que la coque refuse après l'avoir lue
+/// (`nouvelle_fenetre`), et qui ne touche pas à ce que la fenêtre faisait. Pas par une navigation : même refusée, elle
+/// chasse celle que la fenêtre avait en cours — un lien suivi à l'instant où tombe la relève ne mènerait nulle part.
+/// Relevé sous Windows d'abord, puis sur Mac, où la relève est longtemps passée par une navigation (jusqu'à la
+/// 1.105.0).
+const RENDRE: &str = "window.open";
 
 /// Ce que la coque fait exécuter à la page pour relever : la demande au serveur, puis la réponse rendue telle quelle
 /// à la coque. `apres` : la dernière notification déjà relevée.
@@ -722,8 +723,10 @@ mod tests {
         let releve = demande_de_releve("0a1b');alert(1);//", Some(12));
         assert!(releve.contains("/api/push/desktop?appareil=0a1bae1&apres=12'"), "{releve}");
         assert!(!demande_de_releve("0a1b", None).contains("apres"));
-        // La réponse revient par l'adresse que la coque reconnaît, et par elle seule.
-        assert!(releve.contains(&format!("{RENDRE}('pecule-action://notifications?geste=recues&d=' + encodeURIComponent(t))")), "{releve}");
+        // La réponse revient par l'adresse que la coque reconnaît, et par elle seule — par une demande de fenêtre, sur
+        // tout système : une navigation chasserait celle que la fenêtre a en cours.
+        assert!(releve.contains("window.open('pecule-action://notifications?geste=recues&d=' + encodeURIComponent(t))"), "{releve}");
+        assert!(!releve.contains("location"), "{releve}");
         let rendu = |adresse: &str| est_un_rendu(&tauri::Url::parse(adresse).unwrap());
         assert!(rendu("pecule-action://notifications?geste=recues&d=%7B%22notifications%22%3A%5B%5D%7D"));
         for autre in ["pecule-action://notifications?geste=demander", "pecule-action://maj", "pecule-action://notifications/?geste=recues&d=", "https://exemple.org/?geste=recues&d="] {

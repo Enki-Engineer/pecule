@@ -528,7 +528,10 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   (`shellAction`, `src/client/desktop.ts` : `pecule-action://zoom?niveau=75`, `pecule-action://icone?id=noel`,
   `pecule-action://maj` pour le bouton « Mettre à jour » des réglages, `pecule-action://notifications?geste=…`,
   `pecule-action://menu?sans=crypto,impots` pour les écrans que le foyer a retirés),
-  que la coque n'ouvre pas et n'écoute que venue d'une page de Pécule. La taille de l'affichage est gardée dans le
+  que la coque n'ouvre pas et n'écoute que venue d'une page de Pécule. Ce que la page dit sans geste de la personne
+  — le logo choisi, les écrans retirés, la relève des notifications qu'elle rend — ne part pas par une navigation,
+  qui chasserait celle que la fenêtre a en cours, même refusée : la page demande une fenêtre à cette adresse
+  (`shellNote`, `window.open`), que la coque lit et refuse de même (`dit_sans_geste`, `main.rs`). La taille de l'affichage est gardée dans le
   dossier des données (`fenetre.json`, écrit d'une pièce — dans un fichier voisin, puis mis à sa place — par
   `ecrire_prive`, `lieu.rs` : qui le relit n'y voit jamais un fichier vidé), reposée à chaque ouverture, et écrite sur la page (`data-pecule-zoom`) pour
   que les réglages la montrent ; la taille de la fenêtre l'est aussi (`taille`, en points : la même d'un écran à

@@ -21,6 +21,8 @@ import {
   hasArgument,
   inheritedEnv,
   isShellAgent,
+  SHELL_MENU_SINCE,
+  SHELL_NOTE_SINCE,
   shellAtLeast,
   shellMenuCommand,
   shellSystem,
@@ -606,6 +608,26 @@ describe("fenêtre de l'appli ouverte sur un Pécule en ligne", () => {
     for (const other of ["aller", "aller:", "recherche:/budget", "aller:budget", "aller://ailleurs.exemple", "aller:/\\ailleurs.exemple", "aller:https://ailleurs.exemple", "aller:/a b", "quitter", "", "Recherche"])
       expect(shellMenuCommand(other), other).toBeNull();
     for (const other of [undefined, null, 3, { name: "recherche" }, ["recherche"]]) expect(shellMenuCommand(other)).toBeNull();
+  });
+  it("ne dit rien à la fenêtre par une navigation sans geste de la personne : par une demande de fenêtre", () => {
+    // Une navigation, même refusée par la coque, chasse celle que la fenêtre a en cours : dite ainsi au montage de la
+    // coquille, la liste des écrans faisait perdre un chargement de page demandé au même instant.
+    const page = read("src/client/desktop.ts");
+    const note = /export function shellNote\([^]*?\n}\n/.exec(page)?.[0] ?? "";
+    expect(note).toContain("shellAtLeast(navigator.userAgent, SHELL_NOTE_SINCE)) window.open(address)");
+    // Ce qui se dit au montage d'un écran ou à l'arrivée d'une donnée — les écrans du foyer, le logo choisi — passe
+    // par là, et `shellAction` ne sait plus dire les écrans du foyer.
+    expect(read("src/client/shellMenu.ts")).toContain('shellNote("menu", { sans: off })');
+    expect(read("src/client/shellMenu.ts")).not.toContain("shellAction");
+    expect(read("src/client/components/LogoSettings.tsx")).toContain('shellNote("icone", { id: dock })');
+    expect(/export function shellAction\(action: ([^,]*),/.exec(page)?.[1]).not.toContain('"menu"');
+    // Le menu ne suit les écrans du foyer que dans une fenêtre qui lit une demande de fenêtre.
+    expect(shellAtLeast(`PeculeBureau/${SHELL_MENU_SINCE}`, SHELL_NOTE_SINCE)).toBe(true);
+    // La coque : elle ne lit ainsi que ce qui se dit sans geste, et la relève des notifications revient de même.
+    const shell = read("bureau/src-tauri/src/main.rs");
+    expect(shell).toContain('["menu", "icone"].into_iter().find(|nom| adresse.host_str() == Some(nom))');
+    expect(shell).toContain("if let Some(quoi) = dit_sans_geste(&url) {");
+    expect(read("bureau/src-tauri/src/notifications.rs")).toContain('const RENDRE: &str = "window.open";');
   });
 
   it("fait emballer le lien de la banque, comme dans l'appli de bureau elle-même", () => {

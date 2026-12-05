@@ -324,6 +324,28 @@ async function menuBar() {
   const back = await until(async () => ((await greyed()).length === 0 ? true : null), 40_000, "les écrans remis ne reviennent pas").catch((e) => e);
   check(back === true, "… ils reviennent dans « Aller »", back instanceof Error ? `${back.message} — grisés : ${JSON.stringify(await greyed())}` : "");
   await waitApp();
+  // Ce que la coquille dit à la fenêtre en se montant ne passe pas par une navigation.
+  check((await said("menu")) > 0, "la page dit ses écrans à la fenêtre par une demande de fenêtre, pas par une navigation", JSON.stringify((await journal("dit")).slice(-6)));
+  const told = await saidWhileLeaving("/budget", "pecule-action://menu?sans=crypto", "menu");
+  check(told.landed && told.heard >= 1, "une page demandée à l'instant où la coquille parle à la fenêtre s'ouvre quand même, et la fenêtre a lu ce qui lui était dit", JSON.stringify(told));
+  const settled = await until(async () => ((await greyed()).length === 0 ? true : null), 40_000, "la page arrivée ne redit pas les écrans du foyer").catch((e) => e);
+  check(settled === true, "… puis la page arrivée redit les écrans du foyer : aucun ne reste grisé", settled instanceof Error ? `${settled.message} — grisés : ${JSON.stringify(await greyed())}` : "");
+  await waitApp();
+}
+/** Ce que la page a dit à la fenêtre par une demande de fenêtre (`shellNote`, la relève rendue) : la coque le note. */
+const said = async (what) => (await journal("dit")).filter((x) => x.dit === what).length;
+/**
+ * Demande une page et, dans le même tour, dit quelque chose à la fenêtre comme la page le fait sans geste de la
+ * personne — par une demande de fenêtre (`window.open`). Une navigation, même refusée par la coque, chasserait le
+ * chargement demandé : c'est ce que la 1.105.0 faisait au montage de sa coquille, et sa publication s'y est prise.
+ * Ici la page doit arriver, rechargée, et la fenêtre avoir lu ce qui lui était dit.
+ */
+async function saidWhileLeaving(to, address, what) {
+  const heard = await said(what);
+  await js("(window.__essaiDit = 1, 1)");
+  await js(`(location.assign(${JSON.stringify(origin + to)}), window.open(${JSON.stringify(address)}), 1)`);
+  const landed = await until(async () => (await js("location.pathname + ' ' + (window.__essaiDit === 1)").catch(() => "")) === `${to} false`, 20_000, "la page demandée ne s'ouvre pas").catch((e) => e);
+  return { landed: landed === true, heard: (await said(what)) - heard, page: await js("location.pathname").catch(() => "?") };
 }
 /**
  * Touche un bouton jusqu'à ce que son effet se voie. Sur une machine lente, un bouton peut être à l'écran avant
@@ -476,6 +498,9 @@ try {
     await press("Fermer", async () => !((await mainPath()) ?? "").startsWith("/bienvenue"), "la présentation ne se ferme pas quand le navigateur refuse de changer d'adresse", 30_000);
     const leaving = (await windowOf("main"))?.url;
     await waitApp();
+    // La fenêtre dit sa nouvelle adresse dès qu'elle part, et la page qui s'en va répond encore un instant : c'est
+    // celle d'arrivée qu'on lit (lue trop tôt, la sortie par un chargement de page passait pour un échec).
+    await until(async () => !String(await js("location.pathname").catch(() => "/bienvenue")).startsWith("/bienvenue"), 20_000, "la page reste sur la présentation").catch(() => undefined);
     const closed = await js("location.pathname + location.search");
     check(closed === "/", WINDOWS ? "la présentation rouverte se ferme" : "la présentation se ferme même quand le navigateur refuse de changer d'adresse", `page : ${closed} · fenêtre avant le geste : ${before}, au départ : ${leaving}, à l'arrivée : ${(await windowOf("main"))?.url} · ${JSON.stringify(refused)}`);
     const me = await jsAsync(`return (await fetch("/api/auth/me")).json()`);
@@ -685,6 +710,7 @@ try {
     const posed = await until(async () => (await journal("icone")).find((x) => x.icone === "noel"), 15_000, "le logo choisi n'arrive pas à la fenêtre");
     const dock = await state();
     check(posed.ok === true && dock.icone === "noel", `un logo choisi à l'écran passe ${shelf.into}`, JSON.stringify({ posed, icone: dock.icone, journal: dock.journal.filter((x) => "icone" in x), lien: await js(`(document.querySelector('link[rel="apple-touch-icon"]') || {}).href`), garde: await js(`Object.entries(localStorage).filter(([k]) => /logo|icone|home/.test(k)).map(([k, v]) => k + "=" + v).join(",")`) }));
+    check((await said("icone")) > 0, "… dit à la fenêtre par une demande de fenêtre, pas par une navigation", JSON.stringify((await journal("dit")).slice(-6)));
     const words = await text();
     check(words.includes(shelf.setting) && words.includes("Icône dans le Dock") === !WINDOWS, shelf.says);
     await capture("icone-dock");
@@ -902,8 +928,13 @@ try {
       await sleep(500);
       check((await journal("notification-ouverte")).length === opened + 1 && (await js("location.pathname + location.search")) === where && (await journal("retour")).slice(-forged.length).every((x) => x.retour === "ouvrir"), "une adresse « pecule://ouvrir » sans le mot de ce lancement, ou qui mènerait ailleurs, ne change pas l'écran");
     }
+    // La relève est rendue à la fenêtre sans geste de la personne : par une demande de fenêtre, sur tout système —
+    // et une relève qui tombe à l'instant où une page est demandée ne la fait pas perdre.
+    check((await said("notifications")) > 0, "la relève est rendue à la fenêtre par une demande de fenêtre, pas par une navigation", JSON.stringify((await journal("dit")).slice(-6)));
+    const rendered = await saidWhileLeaving("/reglages/notifications", `pecule-action://notifications?geste=recues&d=${encodeURIComponent(JSON.stringify({ notifications: [] }))}`, "notifications");
+    check(rendered.landed && rendered.heard >= 1, "une relève rendue à l'instant où une page est demandée ne la fait pas perdre", JSON.stringify(rendered));
     // Un autre type d'alerte coupé sur cet ordinateur seulement : c'est un appareil comme un autre.
-    await js(`(location.assign(${JSON.stringify(`${origin}/reglages/notifications`)}), 1)`);
+    if (!rendered.landed) await js(`(location.assign(${JSON.stringify(`${origin}/reglages/notifications`)}), 1)`);
     await waitText("Désactiver sur cet ordinateur");
     // Notifications refusées dans les réglages du Mac : l'écran y mène.
     await ask({ notifications: "refusees" });

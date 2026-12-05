@@ -292,9 +292,21 @@ export type ShellMenuCommand = (typeof SHELL_MENU_COMMANDS)[number];
 
 /**
  * La première version de l'appli de bureau dont le menu suit les écrans du foyer (`shellAtLeast`) : l'écran lui dit
- * ceux que le foyer a retirés, et le menu « Aller » les grise.
+ * ceux que le foyer a retirés, et le menu « Aller » les grise. (La 1.105.0, qui le lui disait par une navigation, n'a
+ * pas été publiée : voir `SHELL_NOTE_SINCE`.)
  */
-export const SHELL_MENU_SINCE = "1.105.0";
+export const SHELL_MENU_SINCE = "1.106.1";
+
+/**
+ * La première version de l'appli de bureau qui lit ce que la page lui dit par une demande de fenêtre (`window.open`,
+ * refusée après lecture) : c'est par là que passe ce qui est dit sans geste de la personne — au montage d'un écran,
+ * à l'arrivée d'une donnée (`shellNote`, src/client/desktop.ts). Une navigation, même refusée par la coque, chasse
+ * celle que la fenêtre a en cours : dite ainsi au montage de la coquille, la liste des écrans faisait perdre un
+ * chargement de page demandé au même instant (relevé le 05/12/2026 dans la fenêtre du Mac, comme la veille dans
+ * celle de Windows). Une fenêtre plus ancienne ouvrirait une telle demande dans le navigateur : elle garde la
+ * navigation.
+ */
+export const SHELL_NOTE_SINCE = "1.106.1";
 
 /** Un chemin de Pécule et rien d'autre : ni une autre adresse, ni ce qu'un navigateur lirait comme telle (« //hôte »). */
 const ownPath = (path: string): boolean => /^\/(?![/\\])[^\s\\]*$/.test(path);

@@ -3,6 +3,63 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.106.1
+
+Première version publiée depuis la 1.104.0 : elle apporte aussi ce que décrivent les 1.105.0 et 1.106.0, qui n'ont
+pas été publiées — **la barre des menus de l'appli pour Mac** (1.105.0) et **l'encart « Autorisations en cours »**
+(1.106.0 : un achat par carte du jour se voit avant que la banque l'ait écrit). Leurs sections du journal des
+versions (`CHANGELOG.md`) les décrivent. La 1.105.0 n'est pas sortie parce que les essais de sa publication y ont trouvé un défaut, corrigé ici ;
+leurs contrôles en ont montré un autre, plus ancien, qui vaut partout — navigateur, téléphone, appli : c'est le
+premier point.
+
+Migrations : celle de la 1.106.0 (une table de plus, `bank_holds`), appliquée seule au démarrage ; cette version
+n'en ajoute pas. Aucun réglage nouveau.
+
+- **Une page demandée pendant qu'un écran charge encore ne te ramène plus sur place.** Quand le code d'un écran ne
+  se chargeait pas, Pécule croyait à une nouvelle version et rechargeait la page (depuis la 1.4.1). Mais ce
+  chargement est aussi coupé dès qu'une autre page est demandée — une adresse ouverte, un départ vers un autre
+  site : la page se rechargeait alors sur place, et celle qu'on demandait ne s'ouvrait pas. Pécule ne recharge
+  plus que si le serveur sert bien une autre version. Sinon — le réseau a flanché au mauvais moment — l'écran dit
+  qu'il n'a pas pu s'afficher et propose « Recharger », au lieu de recharger de lui-même.
+- **Un chargement de page ne se perd plus quand la page parle à sa fenêtre.** Dans l'appli pour Mac, l'écran dit à
+  la fenêtre, en s'ouvrant, les écrans que ton foyer a retirés, pour son menu « Aller ». La 1.105.0 le disait d'une
+  façon qui pouvait annuler un chargement de page demandé au même instant : l'écran attendu ne s'affichait pas.
+  C'est dit autrement, sans toucher à ce que fait la fenêtre.
+- **La relève des notifications de l'appli pour Mac avait la même faiblesse**, depuis qu'elle existe : quand les
+  notifications de l'ordinateur sont activées, l'appli relève chaque minute ce qui l'attend, et un chargement de
+  page demandé à l'instant précis où la réponse revenait pouvait ne mener nulle part. Il fallait jouer de
+  malchance, à quelques millièmes de seconde près ; ce n'est plus possible. Le logo choisi pour le Dock est dit à
+  la fenêtre de la même façon.
+
+Pour qui modifie le code :
+
+- **Un morceau de code qui ne se charge pas ne fait recharger la page que si le serveur sert une autre version**
+  (`loadChunk`, `src/client/reload.ts`) : la page redemande sa page d'entrée et y lit le script d'entrée, dont le
+  nom change à chaque version (`entryOf`, `anotherVersion`, `src/lib/reload.ts`). La même version, ou un serveur
+  qui ne répond pas : pas de rechargement, l'erreur remonte au garde-fou de l'écran après un court délai
+  (`LEAVING_GRACE_MS` — une page qui s'en va n'a pas à la montrer, ni à l'envoyer au suivi technique). Relevé dans
+  la fenêtre de l'appli pour Mac, derrière un relais qui fait attendre le code du tableau de bord : une page
+  demandée à ce moment coupe l'import, la page qui s'en va l'apprend (« Importing a module script failed. ») avant
+  d'avoir reçu `beforeunload` ou `pagehide`, et son rechargement annulait la navigation — elle se rechargeait sur
+  l'accueil. Un second `import()` du même morceau n'y redemande rien au serveur : il n'y a pas de second essai.
+- **Ce que la page dit à la fenêtre sans geste de la personne ne part plus par une navigation.** Une navigation
+  que la coque refuse (« pecule-action://… ») chasse celle que la fenêtre a en cours : la veille, c'était relevé
+  dans la fenêtre de Windows ; c'est vrai aussi de celle du Mac. Relevé dans la vraie fenêtre : une demande à la
+  coque partie dans les vingt millièmes de seconde qui suivent un `location.assign` le fait perdre — la page reste
+  où elle est —, la même, par une demande de fenêtre (`window.open`), le laisse aboutir et arrive à la coque.
+  `shellNote` (`src/client/desktop.ts`) dit ainsi les écrans retirés (`useShellScreens`) et le logo choisi ;
+  `shellAction`, une navigation, reste pour le geste de la personne. La coque lit ces demandes de fenêtre et les
+  refuse (`dit_sans_geste`, `nouvelle_fenetre`, `main.rs` : rien d'autre ne se demande ainsi) ; la relève des
+  notifications revient de même sur tout système (`RENDRE`, `notifications.rs`).
+- **`SHELL_MENU_SINCE` et `SHELL_NOTE_SINCE` valent « 1.106.1 »** : une fenêtre plus ancienne ne lit pas une
+  demande de fenêtre — elle l'ouvrirait dans le navigateur. Elle garde la navigation pour son logo, et ne reçoit
+  pas la liste des écrans.
+- **Les essais** (`bureau/essais/fenetre.mjs`) : la coque note ce qui lui est dit par une demande de fenêtre
+  (« dit ») ; pour les écrans du foyer, le logo et la relève, l'essai contrôle que c'est par là que c'est passé,
+  et demande une page dans le même tour que ce qui est dit — elle doit s'ouvrir, et la coque avoir lu
+  (`saidWhileLeaving`). L'essai de la sortie de la présentation lisait parfois la page qui s'en allait au lieu de
+  celle qui arrivait : il attend la seconde.
+
 ## 1.106.0
 
 Un achat par carte du jour se voit dans Pécule avant que la banque l'ait écrit : il attend dans un encart

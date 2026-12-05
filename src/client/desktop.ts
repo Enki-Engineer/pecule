@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMe } from "./api.ts";
-import { shellSystem, shownZoom, ZOOM_DATASET, ZOOM_EVENT } from "../lib/desktop.ts";
+import { SHELL_NOTE_SINCE, shellAtLeast, shellSystem, shownZoom, ZOOM_DATASET, ZOOM_EVENT } from "../lib/desktop.ts";
 import { t } from "../lib/i18n.ts";
 import { asDesktopDevice } from "../lib/desktop-push.ts";
 
@@ -21,13 +21,30 @@ export const shellOnWindows = (): boolean => shellSystem(navigator.userAgent) ==
  * Demande quelque chose à la fenêtre de l'appli de bureau : la taille de l'affichage, l'icône du Dock, sa mise à jour,
  * les notifications de cet ordinateur (la question du système, une relève, ses réglages), « Changer de Pécule… »
  * (la fenêtre pose alors sa propre question avant de quitter ce Pécule), l'ouverture du navigateur pour s'y connecter
- * (`src/client/window-login.ts`), les écrans que le foyer a retirés, pour son menu (`src/client/shellMenu.ts`). La page n'a
- * aucune API de la fenêtre ; elle part vers une adresse à elle (« pecule-action://… »), que la fenêtre reconnaît et
- * n'ouvre pas — rien ne bouge à l'écran. À n'appeler que si `useShell()` : un navigateur n'en ferait rien.
+ * (`src/client/window-login.ts`). La page n'a aucune API de la fenêtre ; elle part vers une adresse à elle
+ * (« pecule-action://… »), que la fenêtre reconnaît et n'ouvre pas — rien ne bouge à l'écran. À n'appeler que si
+ * `useShell()` : un navigateur n'en ferait rien — et que pour le geste de la personne (un bouton, un choix) : ce qui
+ * se dit sans elle passe par `shellNote`.
  */
-export function shellAction(action: "zoom" | "icone" | "maj" | "notifications" | "changer" | "connexion" | "menu", params: Record<string, string | number> = {}): void {
-  const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
-  window.location.assign(`pecule-action://${action}?${query}`);
+export function shellAction(action: "zoom" | "icone" | "maj" | "notifications" | "changer" | "connexion", params: Record<string, string | number> = {}): void {
+  window.location.assign(shellAddress(action, params));
+}
+
+const shellAddress = (action: string, params: Record<string, string | number>): string =>
+  `pecule-action://${action}?${new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString()}`;
+
+/**
+ * Dit quelque chose à la fenêtre de l'appli de bureau sans geste de la personne — au montage d'un écran, quand une
+ * donnée arrive : l'icône choisie, les écrans que le foyer a retirés (`src/client/shellMenu.ts`). Jamais par une
+ * navigation : même refusée par la fenêtre, elle chasse celle qui est en cours, et un chargement de page demandé au
+ * même instant ne mènerait nulle part. La page demande une fenêtre à cette adresse (`window.open`), que la coque lit
+ * et n'ouvre pas — ce qui ne touche à rien de ce que fait la fenêtre. Une fenêtre d'avant `SHELL_NOTE_SINCE` ne lit
+ * pas une telle demande : elle garde la navigation.
+ */
+export function shellNote(action: "icone" | "menu", params: Record<string, string | number> = {}): void {
+  const address = shellAddress(action, params);
+  if (shellAtLeast(navigator.userAgent, SHELL_NOTE_SINCE)) window.open(address);
+  else window.location.assign(address);
 }
 
 /** Où la fenêtre écrit la taille de l'affichage en cours, et l'événement par lequel elle dit qu'elle a changé. */

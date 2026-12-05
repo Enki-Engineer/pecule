@@ -1021,10 +1021,27 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
 
 /// Un lien qui demande une nouvelle fenêtre : un fichier de Pécule (document, facture) s'ouvre dans une fenêtre de
 /// l'appli, tout le reste dans le navigateur.
+/// Ce que la page dit à la coque sans geste de la personne — la relève des notifications qu'elle rend, les écrans que
+/// le foyer a retirés, le logo choisi — passe par une demande de fenêtre (`window.open`), jamais par une navigation :
+/// même refusée, une navigation chasse celle que la fenêtre a en cours, et un chargement de page demandé au même
+/// instant ne mènerait nulle part. Vrai de WebView2 comme de WKWebView (relevé le 05/12/2026 dans la fenêtre du
+/// Mac : une demande à la coque partie dans les vingt millisecondes qui suivent un `location.assign` le fait perdre ;
+/// la même, par une demande de fenêtre, le laisse aboutir). Rend le nom de ce qui est dit, pour le journal.
+fn dit_sans_geste(adresse: &Url) -> Option<&'static str> {
+    if notifications::est_un_rendu(adresse) {
+        return Some("notifications");
+    }
+    if adresse.scheme() != "pecule-action" {
+        return None;
+    }
+    ["menu", "icone"].into_iter().find(|nom| adresse.host_str() == Some(nom))
+}
+
 fn nouvelle_fenetre(app: &AppHandle, url: Url) {
-    // Ce que la page rend à la coque sans toucher à ce que fait la fenêtre (la relève des notifications, sous
-    // Windows) : lu comme la navigation qui porterait la même adresse. Rien d'autre ne se demande ainsi.
-    if notifications::est_un_rendu(&url) {
+    // Ce que la page dit à la coque sans geste de la personne, et donc sans toucher à ce que fait la fenêtre : lu
+    // comme la navigation qui porterait la même adresse. Rien d'autre ne se demande ainsi.
+    if let Some(quoi) = dit_sans_geste(&url) {
+        app.state::<Coque>().noter(json!({ "dit": quoi }));
         naviguer_principale(app, &url);
         return;
     }
@@ -2139,4 +2156,33 @@ fn main() {
         RunEvent::Exit => arreter_superviseur(app),
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ne_lit_d_une_demande_de_fenetre_que_ce_que_la_page_dit_sans_geste() {
+        let dit = |adresse: &str| dit_sans_geste(&Url::parse(adresse).unwrap());
+        assert_eq!(dit("pecule-action://menu?sans=crypto,retraite"), Some("menu"));
+        assert_eq!(dit("pecule-action://menu?sans="), Some("menu"));
+        assert_eq!(dit("pecule-action://icone?id=noel"), Some("icone"));
+        assert_eq!(dit("pecule-action://notifications?geste=recues&d=%7B%22notifications%22%3A%5B%5D%7D"), Some("notifications"));
+        // Ce qui demande un geste de la personne ne se demande pas ainsi, ni rien d'un autre schéma.
+        for autre in [
+            "pecule-action://notifications?geste=demander",
+            "pecule-action://maj",
+            "pecule-action://changer",
+            "pecule-action://zoom?niveau=75",
+            "pecule-action://connexion?defi=a&etat=b",
+            "pecule-action://choisir?lieu=ici",
+            "pecule-action://effacer",
+            "pecule-action://menus?sans=",
+            "https://menu/?sans=",
+            "pecule://menu?sans=",
+        ] {
+            assert_eq!(dit(autre), None, "{autre}");
+        }
+    }
 }

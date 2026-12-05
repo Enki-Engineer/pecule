@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { homeIconId, LOGO_FONDS, LOGO_THEMES, logoSrc, type LogoId } from "../../lib/logo.ts";
 import { SEASONS } from "../../lib/seasons.ts";
 import { useAppearance, useLogo, useSeason } from "../theme.ts";
-import { shellAction, shellOnWindows, useShell } from "../desktop.ts";
+import { shellNote, shellOnWindows, useShell } from "../desktop.ts";
 import { Card } from "./ui.tsx";
 import { Disclosure, Section, SettingRow } from "./SettingsSection.tsx";
 import { t } from "../../lib/i18n.ts";
@@ -29,7 +29,7 @@ export function LogoSettings() {
   const windows = shell && shellOnWindows();
   const dock = homeIconId(home, fond);
   useEffect(() => {
-    if (shell) shellAction("icone", { id: dock });
+    if (shell) shellNote("icone", { id: dock });
   }, [shell, dock]);
   return (
     <Section id="logo" title={t("Logo et icône")} scope="appareil">

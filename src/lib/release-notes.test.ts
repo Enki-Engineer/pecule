@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { householdChanges, INSTALL_END, INSTALL_START, installBlock, MAC_FILES, RELEASE_FILES, releaseChanges, releaseNotes } from "./release-notes.ts";
+import { householdChanges, INSTALL_END, INSTALL_START, installBlock, MAC_FILES, RELEASE_FILES, releaseChanges, releaseNotes, WINDOWS_FILES } from "./release-notes.ts";
 import { changelogSection } from "./version.ts";
 
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
@@ -44,8 +44,46 @@ describe("notes d'une version", () => {
     for (const name of [MAC_FILES.app, MAC_FILES.sums]) expect(installer).toContain(name);
     expect(read("bureau/src-tauri/tauri.conf.json")).toContain(`/releases/latest/download/${MAC_FILES.manifest}`);
     // La version n'est créée qu'une fois l'appli fabriquée : une version publiée ne reçoit plus de pièce jointe.
-    expect(publication).toMatch(/publication:\n\s+needs: signature\n/);
-    expect(publication).toMatch(/signature:\n\s+needs: bureau\n/);
+    expect(publication).toMatch(/publication:\n\s+needs: \[signature, windows\]\n/);
+    expect(publication).toMatch(/signature:\n\s+needs: \[bureau, windows\]\n/);
+    // … et elle attend l'appli pour Mac : sans elle, ni signature ni version.
+    expect(publication).toContain("if: ${{ !cancelled() && needs.bureau.result == 'success' }}");
+    expect(publication).toContain("if: ${{ !cancelled() && needs.signature.result == 'success' }}");
+  });
+
+  it("l'appli pour Windows n'est proposée que par une version qui la porte", () => {
+    const without = installBlock("1.33.0");
+    expect(without).not.toContain("Windows");
+    const block = installBlock("1.33.0", undefined, true);
+    for (const name of [WINDOWS_FILES.setup, WINDOWS_FILES.sums]) expect(block).toContain(`https://github.com/Enki-Engineer/pecule/releases/download/v1.33.0/${name}`);
+    const rows = block.split("\n").filter((l) => l.startsWith("|"));
+    expect(rows.length).toBe(7);
+    const columns = (row: string) => row.split(/(?<!\\)\|/).length;
+    for (const row of rows) expect(columns(row), row).toBe(columns(rows[0]));
+    expect(releaseNotes("1.33.0", changes, undefined, true)).toContain(WINDOWS_FILES.setup);
+    expect(releaseNotes("1.33.0", changes)).not.toContain(WINDOWS_FILES.setup);
+  });
+
+  it("l'appli pour Windows est jointe sous les noms que l'appli et les notes attendent, et seulement si elle a passé ses essais", () => {
+    const publication = read(".github/workflows/publication.yml");
+    const windows = read(".github/workflows/bureau-windows.yml");
+    const fabriquer = read("bureau/fabriquer.mjs");
+    for (const name of Object.values(WINDOWS_FILES)) {
+      expect(publication, `${name} : à joindre à la version`).toContain(`dist/bureau/${name}`);
+      expect(fabriquer, `${name} : à fabriquer`).toContain(`"${name}"`);
+    }
+    // Ce qui annonce la mise à jour est écrit à la signature, dans le flux de publication ; le reste vient de la machine Windows.
+    for (const name of [WINDOWS_FILES.setup, WINDOWS_FILES.sums]) expect(windows, `${name} : à transmettre au flux de publication`).toContain(`dist/bureau/${name}`);
+    expect(read("bureau/src-tauri/tauri.windows.conf.json")).toContain(`/releases/latest/download/${WINDOWS_FILES.manifest}`);
+    // Le flux Windows dit s'il est passé, et la publication ne prend son installateur qu'à cette condition.
+    expect(windows).toContain("passe: ${{ steps.bilan.outputs.passe }}");
+    expect(windows).toContain("value: ${{ jobs.windows.outputs.passe }}");
+    const guarded = publication.split("\n").filter((l) => l.includes("needs.windows.outputs.passe == 'true'")).length;
+    expect(guarded).toBeGreaterThanOrEqual(6);
+    expect(publication).toContain('if [ "$WINDOWS" = "true" ]; then fichiers+=(');
+    // Un essai qui ne passe pas sous Windows ne retient pas la version : ses étapes sont souples quand la publication l'appelle.
+    expect(windows).toContain("SOUPLE: ${{ startsWith(github.ref, 'refs/heads/bureau/') || inputs.publication == true }}");
+    expect(publication).toMatch(/uses: \.\/\.github\/workflows\/bureau-windows\.yml\n\s+with:\n\s+publication: true\n/);
   });
 
   it("une copie du projet annonce ses propres adresses", () => {

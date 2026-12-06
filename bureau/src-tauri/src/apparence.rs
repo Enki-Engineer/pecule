@@ -23,6 +23,31 @@ pub fn palier_voisin(zoom: f64, plus_grand: bool) -> f64 {
     voisin.copied().unwrap_or(if plus_grand { ZOOM_MAX } else { ZOOM_MIN })
 }
 
+/// La page a-t-elle pris la taille voulue ? Son échelle (`devicePixelRatio`) est celle de l'écran multipliée par la
+/// taille de l'affichage : à deux centièmes près, c'est elle — deux paliers voisins sont à plus de six centièmes
+/// l'un de l'autre. Une échelle qui ne se lit pas ne prouve rien : rien n'est alors redonné.
+#[cfg(any(windows, test))]
+pub fn zoom_pris(vue: f64, ecran: f64, voulu: f64) -> bool {
+    let attendue = ecran * voulu;
+    !(vue.is_finite() && vue > 0.0 && attendue.is_finite() && attendue > 0.0) || (vue / attendue - 1.0).abs() < 0.02
+}
+
+/// Combien de fois la fenêtre relit la taille que la page a prise, et la redonne si elle n'y est pas.
+#[cfg(any(windows, test))]
+pub const ZOOM_RELECTURES: u8 = 4;
+
+/// Le temps laissé avant de relire une taille que la page n'avait pas, en millisecondes : elle met un instant à
+/// prendre celle qu'on vient de lui donner, et ce n'est qu'à la seconde lecture de suite qu'on la lui redonne.
+#[cfg(any(windows, test))]
+pub const ZOOM_DOUTE: u64 = 250;
+
+/// Le temps laissé à la page avant de relire sa taille, en millisecondes : de plus en plus long — une page qui n'a
+/// pas fini de se charger ne prend pas mieux la taille au second coup qu'au premier.
+#[cfg(any(windows, test))]
+pub fn zoom_relu_apres(reste: u8) -> u64 {
+    250 << u32::from(ZOOM_RELECTURES.saturating_sub(reste).min(3))
+}
+
 /// Ce que la fenêtre écrit sur une page de Pécule pour lui dire la taille en cours : la page n'a pas d'autre moyen
 /// de la connaître, et ses réglages la montrent.
 pub fn dire_zoom(zoom: f64) -> String {
@@ -81,6 +106,34 @@ pub fn ouverture(ecran: Option<(f64, f64)>, gardee: Option<(f64, f64)>) -> (f64,
         (None, Some((ecran_l, _))) => (ecran_l.clamp(LARGEUR, LARGEUR_AISEE), HAUTEUR),
         (None, None) => (LARGEUR, HAUTEUR),
     }
+}
+
+/// Sous Windows, la taille et le coin d'une fenêtre pour qu'elle tienne dans la zone de travail de son écran —
+/// l'écran sans la barre des tâches. Rien ne l'y ramène d'office comme sur Mac : sur un écran de 1 024 points, elle
+/// s'ouvrait à 1 028, le bas sous la barre des tâches (relevé le 05/12/2026 sur la machine de GitHub). `zone` : le
+/// coin et la taille de cette zone ; `cadre` : ce que la fenêtre ajoute autour de sa page (titre, menus, bords) ;
+/// `voulue` : la taille demandée pour la page ; `coin` : où est la fenêtre ; `choisi` : c'est la place qu'on lui
+/// avait donnée (`place_gardee`), pas celle où Windows vient de la poser. Tout en points. La page garde la taille
+/// voulue si la zone en a la place, sinon ce que la zone en laisse — jamais moins que la plus petite fenêtre. Le
+/// coin que Windows a choisi ne bouge que s'il laissait la fenêtre dépasser ; celui qu'on a choisi ne bouge pas :
+/// `en_vue` a dit que la fenêtre s'y laisse reprendre, et c'est là qu'on l'attend. Une mesure illisible ne change
+/// rien.
+#[cfg(any(windows, test))]
+pub fn dans_la_zone(zone: (f64, f64, f64, f64), cadre: (f64, f64), voulue: (f64, f64), coin: (f64, f64), choisi: bool) -> ((f64, f64), (f64, f64)) {
+    let (zone_x, zone_y, zone_l, zone_h) = zone;
+    let lisible = [zone_x, zone_y, zone_l, zone_h, cadre.0, cadre.1, voulue.0, voulue.1, coin.0, coin.1].iter().all(|mesure| mesure.is_finite());
+    if !lisible || zone_l <= 0.0 || zone_h <= 0.0 || cadre.0 < 0.0 || cadre.1 < 0.0 {
+        return (voulue, coin);
+    }
+    let largeur = voulue.0.min(zone_l - cadre.0).max(LARGEUR_MIN).round();
+    let hauteur = voulue.1.min(zone_h - cadre.1).max(HAUTEUR_MIN).round();
+    if choisi {
+        return ((largeur, hauteur), coin);
+    }
+    // Le coin le plus loin où la fenêtre tient encore ; dans une zone plus petite qu'elle, le coin de la zone.
+    let x = coin.0.min(zone_x + zone_l - (largeur + cadre.0)).max(zone_x).round();
+    let y = coin.1.min(zone_y + zone_h - (hauteur + cadre.1)).max(zone_y).round();
+    ((largeur, hauteur), (x, y))
 }
 
 /// Au-delà, ce n'est pas le coin d'une fenêtre : un fichier abîmé, pas une place.
@@ -635,6 +688,44 @@ mod tests {
     }
 
     #[test]
+    fn tient_dans_la_zone_de_travail_de_l_ecran() {
+        // Un cadre de Windows : seize points de bords, le titre, les menus et le bord du bas.
+        let cadre = (16.0, 59.0);
+        // Un grand écran (1 920 × 1 080, barre des tâches de 40 points) : la taille voulue, là où Windows l'a posée.
+        let grand = (0.0, 0.0, 1920.0, 1040.0);
+        assert_eq!(dans_la_zone(grand, cadre, (1440.0, 860.0), (26.0, 26.0), false), ((1440.0, 860.0), (26.0, 26.0)));
+        // … ramenée dans l'écran si son coin la faisait dépasser, sans changer de taille.
+        assert_eq!(dans_la_zone(grand, cadre, (1440.0, 860.0), (600.0, 400.0), false), ((1440.0, 860.0), (464.0, 121.0)));
+        // L'écran de la machine d'essai (1 024 × 768) : ce que la zone laisse à la page, cadre déduit.
+        let petit = (0.0, 0.0, 1024.0, 728.0);
+        assert_eq!(dans_la_zone(petit, cadre, (1280.0, 860.0), (26.0, 26.0), false), ((1008.0, 669.0), (0.0, 0.0)));
+        // Un portable de 1 366 × 768 : toute la largeur moins le cadre, et la hauteur qui reste.
+        assert_eq!(dans_la_zone((0.0, 0.0, 1366.0, 728.0), cadre, (1366.0, 860.0), (52.0, 52.0), false), ((1350.0, 669.0), (0.0, 0.0)));
+        // Une taille gardée qui tient : rien ne bouge.
+        assert_eq!(dans_la_zone(petit, cadre, (900.0, 620.0), (40.0, 30.0), false), ((900.0, 620.0), (40.0, 30.0)));
+        // Une barre des tâches posée à gauche ou en haut décale la zone : le coin la suit.
+        assert_eq!(dans_la_zone((60.0, 0.0, 1860.0, 1080.0), cadre, (1440.0, 860.0), (0.0, 0.0), false), ((1440.0, 860.0), (60.0, 0.0)));
+        assert_eq!(dans_la_zone((0.0, 48.0, 1920.0, 1032.0), cadre, (1440.0, 860.0), (26.0, 0.0), false), ((1440.0, 860.0), (26.0, 48.0)));
+        // Un second écran, à gauche du principal : ses points sont négatifs.
+        assert_eq!(dans_la_zone((-1280.0, 0.0, 1280.0, 984.0), cadre, (1440.0, 860.0), (-1200.0, 300.0), false), ((1264.0, 860.0), (-1280.0, 65.0)));
+        // Une zone plus petite que la plus petite fenêtre : celle-ci, au coin de la zone.
+        assert_eq!(dans_la_zone((0.0, 0.0, 320.0, 480.0), cadre, (1280.0, 860.0), (10.0, 10.0), false), ((LARGEUR_MIN, HAUTEUR_MIN), (0.0, 0.0)));
+        // Une place qu'on lui avait donnée ne bouge pas, même si la fenêtre y dépasse : seule sa taille est bornée.
+        assert_eq!(dans_la_zone(grand, cadre, (1440.0, 860.0), (600.0, 400.0), true), ((1440.0, 860.0), (600.0, 400.0)));
+        assert_eq!(dans_la_zone(petit, cadre, (1280.0, 860.0), (41.0, 31.0), true), ((1008.0, 669.0), (41.0, 31.0)));
+        // Une télévision réglée à 300 % (1 280 × 672 points sous sa barre des tâches, cadre de 12 × 54) : 900 × 620
+        // gardés s'y rouvrent à 900 × 618, là où on avait posé la fenêtre — ou ramenés en haut, posés par Windows.
+        let tele = (0.0, 0.0, 1280.0, 672.0);
+        assert_eq!(dans_la_zone(tele, (12.0, 54.0), (900.0, 620.0), (51.0, 29.0), true), ((900.0, 618.0), (51.0, 29.0)));
+        assert_eq!(dans_la_zone(tele, (12.0, 54.0), (900.0, 620.0), (51.0, 29.0), false), ((900.0, 618.0), (51.0, 0.0)));
+        // Une mesure illisible, une zone vide : rien n'est changé.
+        for zone in [(0.0, 0.0, 0.0, 0.0), (0.0, 0.0, f64::NAN, 728.0), (0.0, f64::INFINITY, 1024.0, 728.0)] {
+            assert_eq!(dans_la_zone(zone, cadre, (1280.0, 860.0), (26.0, 26.0), false), ((1280.0, 860.0), (26.0, 26.0)));
+        }
+        assert_eq!(dans_la_zone(petit, (-1.0, 59.0), (1280.0, 860.0), (26.0, 26.0), false), ((1280.0, 860.0), (26.0, 26.0)));
+    }
+
+    #[test]
     fn ne_retient_qu_une_taille_de_fenetre() {
         assert_eq!(taille_valable((1100.0, 720.0)), Some((1100.0, 720.0)));
         // En points entiers : une taille lue sur un écran à 125 ou 150 % ne tombe pas juste.
@@ -687,6 +778,27 @@ mod tests {
         assert_eq!(palier_voisin(2.0, true), 2.0);
         assert_eq!(palier_voisin(0.5, false), 0.5);
         assert_eq!(dire_zoom(0.75), "document.documentElement.dataset.peculeZoom = '75'; window.dispatchEvent(new Event('pecule-zoom'));");
+    }
+
+    #[test]
+    fn la_taille_que_la_page_a_prise_se_lit_a_son_echelle() {
+        // Un écran à 300 % : à 75 %, la page a une échelle de 2,25 ; restée à 3, elle n'a pas pris la taille.
+        assert!(zoom_pris(2.25, 3.0, 0.75));
+        assert!(!zoom_pris(3.0, 3.0, 0.75));
+        assert!(zoom_pris(1.0, 1.0, 1.0) && zoom_pris(0.7500001, 1.0, 0.75) && zoom_pris(1.875, 1.25, 1.5));
+        // Deux paliers voisins ne se confondent jamais, à aucune échelle d'écran.
+        for ecran in [1.0, 1.25, 1.5, 2.0, 3.0] {
+            for paire in PALIERS.windows(2) {
+                assert!(!zoom_pris(ecran * paire[0], ecran, paire[1]) && !zoom_pris(ecran * paire[1], ecran, paire[0]), "{ecran} {paire:?}");
+            }
+        }
+        // Une échelle qui ne se lit pas ne fait rien redonner.
+        assert!(zoom_pris(f64::NAN, 1.0, 0.75) && zoom_pris(0.0, 1.0, 0.75) && zoom_pris(1.0, 0.0, 0.75));
+        // Quatre tailles redonnées au plus, après des lectures de plus en plus espacées, chacune confirmée par une
+        // seconde : sept secondes en tout, au plus.
+        let lectures = (0..=ZOOM_RELECTURES).rev().map(zoom_relu_apres).collect::<Vec<_>>();
+        assert_eq!(lectures, vec![250, 500, 1000, 2000, 2000]);
+        assert_eq!(lectures.iter().map(|attente| attente + ZOOM_DOUTE).sum::<u64>(), 7000);
     }
 
     #[test]

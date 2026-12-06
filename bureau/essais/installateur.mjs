@@ -10,16 +10,21 @@
 //
 //   node bureau/fabriquer.mjs                                       fabrique dist/bureau/Pecule-windows-setup.exe
 //   node bureau/essais/installateur.mjs --machine-jetable [--installateur <Pecule-windows-setup.exe>] [--garder]
+//                                       [--notifications-coupees]
 //
-// Ce qui n'est pas joué ici : l'installateur avec sa fenêtre (ses pages, la question posée quand Pécule est ouvert),
-// qui demande quelqu'un devant l'écran ; la mise à jour par l'appli elle-même (bureau/essais/maj.mjs).
+// « --notifications-coupees » : pour un compte qui a coupé ses notifications dans Windows (Paramètres → Système →
+// Notifications, ou un Windows allégé qui les coupe d'office). L'appli installée doit alors le lire et le dire, et
+// aucune notification n'est demandée à Windows.
+//
+// Ce qui n'est pas joué ici : l'installateur avec ses fenêtres — ses pages, la question posée quand Pécule est
+// ouvert (bureau/essais/pages.mjs) ; la mise à jour par l'appli elle-même (bureau/essais/maj.mjs).
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { again, recette, sleep, socketOpen, until } from "./lib/coque.mjs";
-import { fileVersion, installedApp, knownApp, notificationFacts, openBySystem, peculeFound, programsOf, runningFrom, schemeCommand, shortcutFolders, stopFrom, toastsOf, WINDOWS } from "./lib/systeme.mjs";
+import { clearToasts, fileVersion, forgetInstallerLanguage, installedApp, installerLanguage, knownApp, notificationFacts, openBySystem, peculeFound, programsOf, runningFrom, schemeCommand, shortcutFolders, stopFrom, toastsOf, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -115,6 +120,8 @@ try {
   // identifiant que rien ne porte.
   const unknown = [knownApp(identifier), knownApp(`${identifier}.essai-${Date.now()}`)];
   check(unknown.every((said) => said !== true), "avant l'installation, Windows ne range aucune appli sous l'identifiant de Pécule, ni sous un identifiant que rien ne porte", unknown.join(" ; "));
+  // Une installation d'avant a pu laisser sa langue dans le registre : retirée, pour que celle-ci la note.
+  forgetInstallerLanguage();
   let t0 = Date.now();
   const installed = await run(setup, ["/S"], 600_000);
   const app = installedApp();
@@ -131,6 +138,7 @@ try {
   const ranged = await until(() => knownApp(identifier) === true, 60_000, "").catch(() => false);
   check(ranged, "… et Windows la range, sous son identifiant, parmi les applis de l'ordinateur : c'est à cela qu'elle se sait installée", String(knownApp(identifier)));
   check(runningFrom(dir).length === 0, "installée sans fenêtre, elle n'est pas lancée", runningFrom(dir).join(", "));
+  check(/^\d+$/.test(installerLanguage()), "… et elle a noté la langue de son installation : son désinstallateur, lancé par ses fenêtres, ne la demandera pas", installerLanguage() || "rien de noté");
 
   // ---------- 2. L'appli installée s'ouvre, sur ses pièces et sur le dossier du compte ----------
   t0 = Date.now();
@@ -181,14 +189,24 @@ try {
   await r.waitPath((p) => p === "/reglages/notifications", "les réglages des notifications ne s'ouvrent pas");
   const allowed = await until(() => r.js("document.documentElement.dataset.peculeNotifications ?? null"), 30_000, "la fenêtre ne dit pas où en sont les notifications");
   const said = () => (existsSync(path.join(household, "journaux", "coque.log")) ? readFileSync(path.join(household, "journaux", "coque.log"), "utf8").split("\n").filter((line) => line.includes("[notifications]")) : []);
+  // Un compte qui a coupé ses notifications dans Windows : l'appli installée lit ce réglage — celui que Windows
+  // Server ne tient pas — et dit à l'écran où elles se rétablissent. Rien n'est demandé à Windows.
+  const cutOff = argv.includes("--notifications-coupees");
+  if (cutOff) {
+    check(allowed === "refusees", "les notifications du compte sont coupées dans Windows : l'appli installée le lit, et les dit refusées", `${allowed} — journal de la coque : ${said().slice(-3).join(" | ") || "rien"}`);
+    const told = await until(async () => ((await r.text()).includes("Ouvrir les réglages de l'ordinateur") ? r.text() : null), 30_000, "l'écran ne propose pas d'ouvrir les réglages de l'ordinateur").catch(() => "");
+    check(told.includes("Paramètres → Système → Notifications") && !told.includes("Activer sur cet ordinateur"), "… et l'écran dit où elles se rétablissent, dans les mots de Windows, sans proposer de les activer ici", told.replace(/\s+/g, " ").slice(0, 300));
+  }
   // Le diagnostic montre lui-même une notification : il n'est demandé que si le contrôle échoue.
-  const facts = allowed === "accordees" ? [] : notificationFacts(identifier);
-  check(allowed === "accordees", "Windows connaît l'appli installée et permet ses notifications, sans poser de question", `${allowed} — ${facts.join(" | ")} — journal de la coque : ${said().slice(-3).join(" | ") || "rien"}`);
+  const facts = allowed === "accordees" || cutOff ? [] : notificationFacts(identifier);
+  if (!cutOff) check(allowed === "accordees", "Windows connaît l'appli installée et permet ses notifications, sans poser de question", `${allowed} — ${facts.join(" | ")} — journal de la coque : ${said().slice(-3).join(" | ") || "rien"}`);
   // Windows Server ne tient de réglage de notifications pour aucune appli : l'appli s'en tient alors à ce que Windows
   // la connaît, et le note à son journal. Le bilan dit lequel des deux cas cette machine a joué.
   const unset = said().find((line) => line.includes("ne tient pas de réglage"));
   if (allowed === "accordees") console.log(`  (${unset ? "cette machine ne tient pas de réglage de notifications pour l'appli : permises parce que Windows la connaît et que rien ne les coupe" : "réglage de notifications rendu par Windows : activées"})`);
-  if (allowed === "accordees") {
+  // Ce que l'appli a laissé au centre de notifications : une mise à jour le garde, une désinstallation le retire.
+  let toasted = 0;
+  if (allowed === "accordees" && !cutOff) {
     await r.waitText("Activer sur cet ordinateur");
     await r.press("Activer sur cet ordinateur", async () => (await r.text()).includes("Désactiver sur cet ordinateur"), "l'appli ne devient pas un appareil du membre");
     // « Essai » : le serveur garde la notification, l'appli la relève et la remet à Windows.
@@ -213,6 +231,7 @@ try {
     await until(async () => (await r.journal("notification-ouverte")).length === opened + 1, 60_000, "l'adresse d'une notification, ouverte par Windows, n'arrive pas à l'appli");
     await until(async () => (await r.js("location.pathname + location.search")) === where, 30_000, "le clic sur une notification n'ouvre pas son écran");
     check((await r.state()).fenetres.filter((f) => f.label === "main").length === 1, "son clic — l'adresse qu'elle porte, ouverte par Windows — mène la fenêtre ouverte à son écran, adresse intacte");
+    toasted = toastsOf(identifier).length;
   }
 
   // ---------- 4. Réinstallée par-dessus, pendant qu'elle tourne ----------
@@ -230,6 +249,7 @@ try {
   const gone = PIECES.filter((piece) => !existsSync(path.join(dir, piece)));
   check(!!after && same(after.dossier, dir) && after.version === version && gone.length === 0 && schemeCommand() === `"${exe}" "%1"` && shortcuts().menu && shortcuts().desk, "l'appli est de nouveau en place, au même endroit, avec ses pièces, son schéma d'adresse et ses raccourcis", `${JSON.stringify(after)} ; manquent : ${gone.join(", ")} ; ${JSON.stringify(shortcuts())}`);
   check(runningFrom(dir).length === 0, "… et n'est pas relancée : personne ne l'a demandé", runningFrom(dir).join(", "));
+  if (toasted) check(toastsOf(identifier).length === toasted, "… et ses notifications sont restées au centre de notifications : une version remise en place ne les retire pas", `${toastsOf(identifier).length} pour ${toasted}`);
   await launch(exe);
   await until(async () => (await r.state()).origine, 300_000, "Pécule ne revient pas après la réinstallation");
   check((await session()).user?.name === "Alex", "rouverte, elle retrouve le foyer et la session : les données n'ont pas été touchées");
@@ -248,6 +268,7 @@ try {
   check(!installedApp() && schemeCommand() === "" && !shortcuts().menu && !shortcuts().desk, "Windows ne la connaît plus : ni dans ses applications, ni pour « pecule:// », ni par un raccourci", `${JSON.stringify(installedApp())} ; ${schemeCommand()} ; ${JSON.stringify(shortcuts())}`);
   const forgotten = await until(() => knownApp(identifier) !== true, 60_000, "").catch(() => false);
   check(forgotten, "… ni parmi les applis de l'ordinateur, où elle était rangée sous son identifiant", String(knownApp(identifier)));
+  if (toasted) check(toastsOf(identifier).length === 0, "… et elle a retiré ses notifications du centre de notifications : leur clic ne mènerait plus nulle part", `${toastsOf(identifier).length} sur ${toasted}`);
   check(existsSync(path.join(household, "base")) && existsSync(path.join(household, "fenetre.json")), "les données du foyer restent : désinstaller l'appli n'efface pas le Pécule de l'ordinateur", leftIn(household));
 } catch (e) {
   failures++;
@@ -271,8 +292,11 @@ try {
   if (argv.includes("--garder")) console.log(`Gardés : ${work} et ${household}`);
   else {
     for (const created of [household, work]) rmSync(created, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
-    const remains = peculeFound();
-    check(remains.length === 0, "l'essai ne laisse rien de Pécule dans ce compte", remains.join(" ; "));
+    // Les notifications de l'essai restent au centre de notifications de Windows, même l'appli désinstallée : il les
+    // retire aussi (relevé le 05/12/2026 sur un Windows 11 de bureau, deux notifications restées après l'essai).
+    clearToasts(identifier);
+    const remains = [...peculeFound(), ...(toastsOf(identifier).length ? [`${toastsOf(identifier).length} notification(s) au centre de notifications`] : [])];
+    check(remains.length === 0, "l'essai ne laisse rien de Pécule dans ce compte, ni au centre de notifications", remains.join(" ; "));
   }
 }
 console.log(failures ? `\n${failures} contrôle(s) en échec` : "\nTout est bon.");

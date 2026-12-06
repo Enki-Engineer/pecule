@@ -19,7 +19,7 @@ navigateur (React)  ──  /api  ──  serveur Express  ──  MySQL / Maria
 | `src/i18n/` | Dictionnaires (le texte français est la clé) |
 | `drizzle/` | Migrations et schéma de départ d'une installation neuve (`initial/schema.sql`) |
 | `scripts/` | `setup`, `lien` (lien du premier démarrage), `doctor`, `maj` (mise à jour), `importer`, `paquet` (pièces jointes d'une version), sauvegarde et restauration, notes de version, base locale, outils de traduction |
-| `bureau/` | L'appli de bureau, pour Mac — et pour Windows, en cours de portage : la coque Tauri (`src-tauri/`), sa fabrication (`fabriquer.mjs`, `pieces.json` : une liste de pièces par système), son installation par une commande (`pecule-mac.sh`), ses essais (`essais/`) |
+| `bureau/` | L'appli de bureau, pour Mac et pour Windows : la coque Tauri (`src-tauri/`), sa fabrication (`fabriquer.mjs`, `pieces.json` : une liste de pièces par système), son installation par une commande sur Mac (`pecule-mac.sh`) et par son installateur sous Windows, ses essais (`essais/`) |
 | `skills/` | La compétence « pecule » pour un agent IA (installer, vérifier, mettre à jour), telle que la distribuent `npx skills`, `gh skill` et le catalogue de plugins de Claude Code ; `.claude/skills/pecule` en est la copie lue dans le dépôt |
 | `public/` | Fichiers statiques : icônes, service worker, script de thème |
 | `docs/` | Guides d'installation, d'import et de connexion des banques |
@@ -297,7 +297,11 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   déposer ses papiers ; ils se lisent avec une IA, et un foyer qui n'en a pas passe par l'étape « Brancher une IA »,
   qui montre le réglage de Réglages → Intelligence artificielle (`AiSettings`) après avoir dit ce que l'IA ouvre, coûte
   et reçoit. Un membre inscrit avant cette présentation n'est pas « à accueillir » ; elle se rejoue par son adresse.
-  Jamais en démo. Le parcours ne dépend pas de l'IA : sans elle, rien n'y manque.
+  Jamais en démo. Le parcours ne dépend pas de l'IA : sans elle, rien n'y manque. Finie ou passée, l'appli s'ouvre
+  sans attendre le serveur, qui le note en arrière-plan, et l'onglet le retient (`src/lib/welcome-close.ts`) : quand
+  la présentation s'en va par un chargement de page — sa sortie de secours, si le navigateur refuse le changement
+  d'écran —, la page rechargée lisait parfois son identité avant que le serveur ait rien noté et renvoyait le membre à
+  la présentation ; elle ne l'y renvoie plus, et redit la nouvelle au serveur.
 - **Premiers pas avec l'assistant** : quand le foyer a une IA, « Une question ? » (présentation) et « Demande à
   l'assistant » (guide de la banque) joignent l'étape affichée à la question. L'écran n'envoie que la référence de
   l'étape ; ce que l'assistant en apprend est écrit sur le serveur (`stepContext`, `src/lib/step-context.ts`), avec
@@ -541,16 +545,24 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   (`shellNote`, `window.open`), que la coque lit et refuse de même (`dit_sans_geste`, `main.rs`). La taille de l'affichage est gardée dans le
   dossier des données (`fenetre.json`, écrit d'une pièce — dans un fichier voisin, puis mis à sa place — par
   `ecrire_prive`, `lieu.rs` : qui le relit n'y voit jamais un fichier vidé), reposée à chaque ouverture, et écrite sur la page (`data-pecule-zoom`) pour
-  que les réglages la montrent ; la taille de la fenêtre l'est aussi (`taille`, en points : la même d'un écran à
+  que les réglages la montrent — sous Windows, où WebView2 ne prend pas toujours la taille qu'on lui donne pendant
+  qu'une page finit de se charger, la coque relit dans la page l'échelle qu'elle a vraiment et redonne la taille tant
+  qu'elle n'y est pas (`tenir_le_zoom` ; règle pure `zoom_pris`, `apparence.rs`) ; la taille de la fenêtre est gardée
+  aussi (`taille`, en points : la même d'un écran à
   l'autre) — non pas à chaque évènement de taille, il en vient des dizaines par seconde quand on tire sur son bord,
   mais une fois le geste fini (`fenetre_changee`, `garder_la_fenetre`, `main.rs` : un seul fil attend que la fenêtre
   ne bouge plus), et encore au moment de quitter ; jamais celle d'un plein écran, d'une fenêtre réduite ou, sous
-  Windows, agrandie. La fenêtre s'ouvre à cette taille (`apparence::ouverture`), ramenée à l'écran principal sous
-  Windows, par macOS à l'écran où l'on travaille sur Mac (`ecran_d_ouverture`), et tant qu'on ne l'a pas retaillée,
-  rien n'est retenu : elle prend la largeur que l'écran permet. Sa place est gardée par le même chemin (`place` : le
-  coin haut gauche, dans les unités du bureau du système — des points sur Mac, des pixels sous Windows, `coin_de`) et
-  ne lui est rendue que si un écran branché montre encore sa barre de titre (`apparence::en_vue`) : sinon le système
-  la pose, et la place gardée attend son écran. Qui complète `fenetre.json` le relit d'abord : une
+  Windows, agrandie. La fenêtre s'ouvre à cette taille (`apparence::ouverture`), jamais bornée à l'écran principal
+  (`ecran_d_ouverture` : elle s'ouvre sur l'écran où l'on travaille, ou sur celui où on l'avait posée) — macOS la
+  ramène de lui-même à son écran, la coque le fait sous Windows —, et tant qu'on ne l'a pas retaillée, rien n'est
+  retenu : elle prend la largeur que l'écran permet. Sous Windows, où rien ne ramène à l'écran une fenêtre
+  qui n'y tient pas, la coque la borne à la zone de travail de son écran — sans la barre des tâches —, cadre de la
+  fenêtre déduit, et l'y ramène (`tenir_dans_l_ecran`, règle pure `apparence::dans_la_zone`) ; elle lui redonne aussi
+  la hauteur que la barre de menus, posée après la création, lui avait prise. Sa place est gardée par le même chemin
+  (`place` : le coin haut gauche, dans les unités du bureau du système — des points sur Mac, des pixels sous Windows,
+  `coin_de`) et ne lui est rendue que si un écran branché montre encore sa barre de titre (`apparence::en_vue`) :
+  sinon le système la pose, et la place gardée attend son écran ; rendue, elle est un choix — sous Windows, la coque
+  borne alors la taille de la fenêtre à son écran sans la déplacer. Qui complète `fenetre.json` le relit d'abord : une
   écriture à la fois (`lieu::ECRITURE`) ; le logo choisi est lu sur le serveur local et posé dans le Dock, avec la marge et
   l'arrondi d'une icône de Mac, le temps que l'appli est ouverte (`bureau/src-tauri/src/apparence.rs`). Le serveur
   dit à l'écran que la fenêtre est là (`shell`, dans `/auth/me`).
@@ -590,7 +602,9 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   revient avec la raison. Avant d'être reconnue, la page n'obtient rien de la coque. Il n'y a ni copie ni
   synchronisation : « Changer de Pécule… » — dans le menu, ou dans les réglages, qui le demandent à la fenêtre
   (`pecule-action://changer`) — ouvre l'écran du lieu (`montrer_le_choix`) sans rien arrêter : un schéma animé
-  (`demarrage/`) montre où l'appli est reliée et où elle le serait, « Y rester » ramène à l'écran d'où l'on venait
+  (`demarrage/`) montre où l'appli est reliée et où elle le serait — à gauche des deux cartes quand la fenêtre est
+  large et basse (`demarrage.css` : un écran de 1 280 × 720 points ne laisse que 618 points à la page sous Windows, et
+  les boutons restent en vue sans défiler), au-dessus d'elles sinon —, « Y rester » ramène à l'écran d'où l'on venait
   (`revenir_au_pecule`), et le Pécule ouvert ne s'arrête que lorsqu'un autre est choisi (`choisir_ici`,
   `choisir_en_ligne`). L'arrêt voulu d'un superviseur est propre à chacun (`voulu`) : changer de Pécule ne fait pas
   croire à la coque qu'elle quitte. Sur cette question, « Effacer ce Pécule… » met
@@ -626,8 +640,7 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   des mots à lui (`desktop`, dans `/auth/me` et `/auth/access`), la règle « clé d'accès exigée » ignorée, les
   lectures de `/api/auth` hors du compteur d'essais (tout arrive de la même adresse).
 
-- **Sous Windows** (portage en cours : le superviseur, les pièces, la fenêtre, l'installateur et les
-  notifications ; la publication suit). Le superviseur y fait la même chose par d'autres moyens, gardés par
+- **Sous Windows**, le superviseur fait la même chose par d'autres moyens, gardés par
   `process.platform === "win32"`. MySQL n'a toujours aucun port : il écoute sur un canal nommé dont le nom est tiré
   à chaque lancement (`pipeName` ; `--enable-named-pipe`, `--skip-networking`, et `--no-monitor` pour un seul
   processus). Le pilote y est joint par un flux ouvert sur ce canal (`bySocket` ; côté serveur `pipeTarget`,
@@ -672,33 +685,56 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   réglages dans `bureau/src-tauri/tauri.windows.conf.json`), dans le compte de la personne et sans droits
   d'administrateur. Il pose l'appli et ses pièces dans `%LOCALAPPDATA%\Pecule`, l'inscrit auprès de Windows — ses
   applications, le schéma « pecule:// », un raccourci dans le menu Démarrer et sur le bureau — et pose son
-  désinstallateur. Ce que le modèle ne fait pas vit dans les accroches de Pécule
-  (`bureau/src-tauri/windows/accroches.nsh`) : le dossier s'écrit sans accent, comme celui des données (MySQL ne
-  lit un chemin que dans les lettres que connaît le système) ; avant de toucher à un fichier, l'installateur
-  demande à l'appli ouverte de se fermer (`pecule.exe --quitter`, qui passe par le chemin de l'instance unique :
-  l'appli arrête son serveur et sa base comme par son menu, et le second programme ne rend la main que le verrou
-  rendu), ne l'arrête d'office qu'à défaut, puis attend que Node et MySQL aient rendu leurs fichiers ; et la
+  désinstallateur. Il porte l'icône de Pécule, et sur ses pages d'accueil et de fin son logo sur la couleur de l'appli
+  (`installerIcon`, `uninstallerIcon`, `sidebarImage`) : la fabrication écrit cette image avec les icônes
+  (`src/lib/installer-art.ts` — le logo rendu par l'outil d'icônes de Tauri, posé sur la couleur lue dans la feuille
+  de style, au double de la taille que NSIS attend, qui étire l'image sans la lisser) ; sans ces réglages, NSIS pose
+  son icône et son image. Ses textes sont ceux du modèle de Tauri, repris dans le dépôt
+  (`bureau/src-tauri/windows/langues/`, `customLanguageFiles`) : la case de son désinstallateur, « supprimer les
+  données de l'application », ne retire que ce que la fenêtre gardait (`%LOCALAPPDATA%\org.pecule.bureau` : session,
+  cache) et le laissait croire du foyer — elle dit maintenant ce qu'elle retire, et que les données de Pécule
+  restent ; les fautes du texte français sont corrigées au passage, la question de l'installateur anglais ne parle
+  plus d'arrêter l'appli d'office (« kill »), et la mention au pied des pages, que le modèle recopie telle quelle dans
+  les cinq langues, n'y porte que le nom de l'appli et sa licence, sans un mot d'une langue (`copyright` des réglages
+  de Windows). Ce que le modèle ne fait pas vit dans les accroches de Pécule
+  (`bureau/src-tauri/windows/accroches.nsh`) : le dossier s'écrit sans accent, comme celui des
+  données (MySQL ne lit un chemin que dans les lettres que connaît le système) ; avant de toucher à un fichier,
+  l'installateur demande à l'appli ouverte de se fermer (`pecule.exe --quitter`, qui passe par le chemin de l'instance
+  unique : l'appli arrête son serveur et sa base comme par son menu, et le second programme ne rend la main que le
+  verrou rendu), ne l'arrête d'office qu'à défaut, puis attend que Node et MySQL aient rendu leurs fichiers ; et la
   version en place est retirée par son propre désinstallateur (en mode « mise à jour », qui garde les raccourcis)
-  avant que la nouvelle soit posée — le modèle écrirait par-dessus et laisserait ce qui ne sert plus. Rien, dans
-  l'installateur ni dans le désinstallateur, ne touche aux données du foyer (`%APPDATA%\Pecule`) : elles ne
-  s'effacent que depuis l'appli. Une mise à jour y est l'installateur de la nouvelle version : l'appli le
-  télécharge, vérifie sa signature, le lance et s'en va aussitôt — c'est lui qui la rouvre, avec les arguments
-  qu'elle avait.
-  Les notifications y passent par le centre de notifications de Windows (`notifications.rs`, module `systeme` de
-  Windows), sous l'identifiant de l'appli — celui que l'installateur donne à son raccourci du menu Démarrer : c'est
-  par lui que Windows sait de qui vient une notification, et une appli qui n'a pas été installée n'en affiche pas
-  (« indisponibles »). Elle se sait installée parce que Windows la range, sous cet identifiant, parmi les applis de
-  l'ordinateur (`en_paquet` : le dossier des applis, celui du menu Démarrer) — pas d'après le réglage de ses
-  notifications : relevé le 05/12/2026, Windows Server n'en tient pour aucune appli (« Element not found ») et garde
-  pourtant ce qu'on lui remet ; pour une appli qu'il connaît, un réglage absent vaut donc « permises », et le journal
-  de la coque le note. Windows ne pose pas de question : elles sont permises tant qu'on ne les a pas coupées dans ses
-  paramètres, où l'écran renvoie alors. Le clic ne revient pas à l'appli elle-même mais par une adresse à son schéma
-  (« pecule://ouvrir?vers=…&mot=… »), que Windows ouvre comme le retour d'une connexion — en lançant un second
-  programme, qui la remet à la fenêtre ouverte. N'importe quel site pouvant écrire une telle adresse, celle d'une
-  notification porte un mot tiré à ce lancement, gardé en mémoire : sans lui, ou vers autre chose qu'un chemin de
-  Pécule, la fenêtre revient devant et ne change pas d'écran (`clic`). Ce que la notification dit est écrit pour
-  Windows par une règle pure (`toast` : signes réservés, caractères que XML refuse), essayée sur Mac. Fermer la
-  fenêtre y quittant l'appli, les notifications n'arrivent que fenêtre ouverte, et l'écran le dit.
+  avant que la nouvelle soit posée — le modèle écrirait par-dessus et laisserait ce qui ne sert plus. Désinstallée
+  pour de bon, l'appli retire du centre de notifications ce qu'elle y a laissé (`pecule.exe --oublier-notifications`,
+  appelé par le désinstallateur avant qu'il retire ses fichiers) : Windows garde les notifications d'une appli partie,
+  et leur clic, une adresse que plus rien n'ouvre, ne mènerait nulle part ; une mise à jour les laisse. Sitôt finie
+  une accroche d'avant — avant d'installer, avant de désinstaller —, le modèle demande à Windows si le programme de
+  l'appli tourne encore, et s'arrête — ou demande de la fermer — dès qu'il y trouve quelqu'un : ces deux accroches
+  finissent donc par attendre que Windows n'y compte plus personne, six fois de suite (`PECULE_LIBRE`) — un lancement
+  à peine fini y figure encore un instant, et l'inventaire des programmes de Windows (`InventorySvc`) ouvre ce fichier
+  par rafales dans les secondes qui suivent une installation ; pour la même raison, l'appli n'est dite ouverte que
+  d'un programme tenu sans interruption (`PECULE_OUVERTE`). Une fois l'appli posée, l'installation note la langue de
+  l'installateur dans le registre, là où son désinstallateur la relit (`NSIS_HOOK_POSTINSTALL`) : l'installateur ne
+  pose pas la question de la langue, NSIS ne note la sienne qu'en quittant la page des fichiers — pas sans fenêtre
+  (« /S ») —, et le désinstallateur, lancé ensuite par ses fenêtres, la demandait d'abord dans une boîte en anglais
+  (« Installer Language »). Rien, dans l'installateur ni dans le désinstallateur, ne touche aux données du foyer
+  (`%APPDATA%\Pecule`) : elles ne s'effacent que depuis l'appli. Une mise à jour y est l'installateur de la nouvelle
+  version : l'appli le télécharge, vérifie sa signature, le lance et s'en va aussitôt — c'est lui qui la rouvre, avec
+  les arguments qu'elle avait. Les notifications y passent par le centre de notifications de Windows
+  (`notifications.rs`, module `systeme` de Windows), sous l'identifiant de l'appli — celui que l'installateur donne à
+  son raccourci du menu Démarrer : c'est par lui que Windows sait de qui vient une notification, et une appli qui n'a
+  pas été installée n'en affiche pas (« indisponibles »). Elle se sait installée parce que Windows la range, sous cet
+  identifiant, parmi les applis de l'ordinateur (`en_paquet` : le dossier des applis, celui du menu Démarrer) — pas
+  d'après le réglage de ses notifications : relevé le 05/12/2026, Windows Server n'en tient pour aucune appli
+  (« Element not found ») et garde pourtant ce qu'on lui remet ; pour une appli qu'il connaît, un réglage absent vaut
+  donc « permises », et le journal de la coque le note. Windows ne pose pas de question : elles sont permises tant
+  qu'on ne les a pas coupées dans ses paramètres, où l'écran renvoie alors. Le clic ne revient pas à l'appli elle-même
+  mais par une adresse à son schéma (« pecule://ouvrir?vers=…&mot=… »), que Windows ouvre comme le retour d'une
+  connexion — en lançant un second programme, qui la remet à la fenêtre ouverte. N'importe quel site pouvant écrire
+  une telle adresse, celle d'une notification porte un mot tiré à ce lancement, gardé en mémoire : sans lui, ou vers
+  autre chose qu'un chemin de Pécule, la fenêtre revient devant et ne change pas d'écran (`clic`). Ce que la
+  notification dit est écrit pour Windows par une règle pure (`toast` : signes réservés, caractères que XML refuse),
+  essayée sur Mac. Fermer la fenêtre y quittant l'appli, les notifications n'arrivent que fenêtre ouverte, et l'écran
+  le dit.
 
 Fabrication : `node bureau/fabriquer.mjs` télécharge les pièces et contrôle leur empreinte, y joint l'archive de la
 version (`scripts/paquet.mjs`), compile la coque, signe l'appli sans certificat et écrit `Pecule-mac.zip`,
@@ -729,20 +765,30 @@ vrai), fabrique la coque et son installateur tels qu'ils seraient livrés, et jo
 `fenetre.mjs` (sur les pièces préparées, `--ressources`) et `enligne.mjs` en entier — avec ce qui est propre à
 Windows : le second lancement, le retour du navigateur remis par lui, l'icône de la barre des tâches, la fenêtre
 fermée qui quitte, la demande de fermeture de l'installateur, le clic d'une notification rejoué par un second
-lancement — ; `installateur.mjs` (l'installateur pour de vrai, dans le compte de la machine : installer sans
-fenêtre, ouvrir l'appli installée sur ses pièces et y créer un foyer, une adresse « pecule://… » ouverte par
-Windows, de vraies notifications — ce que Windows en garde, et leur clic ouvert par lui —, réinstaller par-dessus
-l'appli ouverte, désinstaller — l'appli se ferme d'elle-même, les données du foyer restent) ; et `maj.mjs`, qui y installe une ancienne version et
-la fait passer à la nouvelle par son installateur. Ces deux essais installent : ils ne se jouent que sur une
-machine jetable, à qui on le dit (`--machine-jetable`), refusent un compte qui porte déjà Pécule ou ses données
-(`peculeFound`, `lib/systeme.mjs`) et retirent ce qu'ils ont posé. L'essai des mises à jour n'a pas la clé de
-Pécule : `maj.mjs --fabriquer` tire une clé pour lui, signe avec elle une copie de l'installateur fabriqué,
-détruit sa moitié privée, et compile l'ancienne version (0.9.0) avec sa moitié publique et l'adresse de la machine
-— ce qui remplace le programme de `target/release` : ce qui s'essaie sur lui passe avant. Les essais lisent le
+lancement — ; `installateur.mjs` (l'installateur pour de vrai, dans le compte de la machine : installer sans fenêtre,
+ouvrir l'appli installée sur ses pièces et y créer un foyer, une adresse « pecule://… » ouverte par Windows, de vraies
+notifications — ce que Windows en garde, et leur clic ouvert par lui —, réinstaller par-dessus l'appli ouverte,
+désinstaller — l'appli se ferme d'elle-même, les données du foyer restent) ; `pages.mjs`, le même installateur joué
+avec ses fenêtres — chaque page décrite, gardée en image et passée par son bouton par défaut (`lib/pages.ps1`, qui
+reconnaît les fenêtres de l'installateur à leur programme : une boîte qui ne porte pas le nom de l'appli doit se
+voir) : installer, réinstaller par-dessus l'appli ouverte (la question posée, dans les mots du dépôt), désinstaller
+case cochée (ce qu'elle dit, ce qu'elle retire), puis installer sans fenêtre et désinstaller aussitôt par les fenêtres
+— là où le désinstallateur demandait sa langue et s'arrêtait sur l'inventaire de Windows ; et `maj.mjs`, qui y
+installe une ancienne version et la fait passer à la nouvelle par son installateur. Ces trois essais installent : ils
+ne se jouent que sur une machine jetable, à qui on le dit (`--machine-jetable`), refusent un compte qui porte déjà
+Pécule ou ses données (`peculeFound`, `lib/systeme.mjs`) et retirent ce qu'ils ont posé. L'essai des mises à jour n'a
+pas la clé de Pécule : `maj.mjs --fabriquer` tire une clé pour lui, signe avec elle une copie de l'installateur
+fabriqué, détruit sa moitié privée, et compile l'ancienne version (0.9.0) avec sa moitié publique et l'adresse de la
+machine — ce qui remplace le programme de `target/release` : ce qui s'essaie sur lui passe avant. Les essais lisent le
 système par `bureau/essais/lib/systeme.mjs` (processus, ports, droits d'un dossier, canal de la base, et ce qu'un
 installateur laisse dans le compte), les mêmes contrôles sur Mac et sous Windows, et attendent la coque par
-`socketOpen` (`lib/coque.mjs`) : le premier lancement d'un programme tout juste compilé peut y prendre plus de
-vingt secondes. Le flux « Publication » ne l'appelle pas encore.
+`socketOpen` (`lib/coque.mjs`) : le premier lancement d'un programme tout juste compilé peut y prendre plus de vingt
+secondes. Le flux « Publication » l'appelle à côté de celui du Mac (`publication: true` : ses étapes y sont souples,
+comme sur une branche de contrôle) et lit sa sortie `passe` : l'installateur n'est signé — par la même tâche et la
+même clé que l'archive du Mac —, joint à la version et proposé dans ses notes que si toutes ses étapes sont passées ;
+sinon la version est publiée sans lui, le flux le signale, et `scripts/etiquette.mjs` le dit. Sur une branche de
+contrôle, `etiquette.mjs --controle` attend les deux flux et lit le bilan de chacun (`windowsBilan`,
+`src/lib/release-queue.ts`).
 
 ## Démarrage
 
@@ -796,6 +842,10 @@ membre n'a ni clé d'accès ni mot de passe et a perdu sa session, `lien` redonn
   fenêtre fait la demande l'est, d'après la version qu'elle annonce (`shellVersion`) — « Mettre à jour » le demande
   alors à la fenêtre (`shellAction("maj")`), qui installe. Un membre ordinaire n'y lit rien de la version en
   service ; une appli reliée à un Pécule en ligne est ainsi prévenue par le serveur, sans rien demander elle-même.
+  Le serveur retient aussi ce que la version porte, lu dans ses pièces jointes (`apps`, `appSystems`) : une version
+  publiée sans l'appli d'un système — celle de Windows ne retient pas une version — n'est pas annoncée à sa
+  fenêtre, et n'est pas une mise à jour dans l'appli de bureau de ce système, où Pécule ne s'installe qu'avec elle
+  (`appCarried`, `stateOf`) : « Mettre à jour » n'y trouverait rien.
   Le message bref ne s'ajoute pas à l'écran des mises à jour quand il montre déjà cette version (`noticeOnScreen`).
   Les notes de version, écrites hors de l'installation, ne sont jamais données à lire à l'IA. Celles de la version
   en service sont inscrites dans le serveur à sa construction

@@ -465,8 +465,8 @@ describe("fabrication de l'appli", () => {
     // Un secret d'environnement ne se lit que d'une étape du flux appelant : la signature n'est pas dans le flux appelé.
     expect(signing).toContain("environment: publication");
     expect(signing).toContain("pnpm install --frozen-lockfile --ignore-scripts");
-    expect(signing).toContain("needs: bureau");
-    expect(publication).toMatch(/\n  publication:\n    needs: signature\n/);
+    expect(signing).toContain("needs: [bureau, windows]");
+    expect(publication).toMatch(/\n  publication:\n    needs: \[signature, windows\]\n/);
     expect(publication.replace(signing, "")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
     expect(read(".github/workflows/bureau.yml")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
     // Le flux Windows essaie les mises à jour avec une clé tirée pour l'essai (bureau/essais/maj.mjs) : aucun secret.
@@ -475,13 +475,19 @@ describe("fabrication de l'appli", () => {
 
   type WindowsConf = {
     plugins: { updater: { endpoints: string[]; pubkey?: string; dangerousInsecureTransportProtocol?: boolean }; "deep-link": { desktop: { schemes: string[] } } };
-    bundle: { targets: string[]; windows: { nsis: { installMode: string; installerHooks: string } } };
+    bundle: { targets: string[]; copyright: string; windows: { nsis: { installMode: string; installerHooks: string; installerIcon: string; uninstallerIcon: string; sidebarImage: string; languages: string[]; displayLanguageSelector: boolean; customLanguageFiles: Record<string, string> } } };
   };
   const windowsConf = JSON.parse(read("bureau/src-tauri/tauri.windows.conf.json")) as WindowsConf;
 
   it("sous Windows, s'installe dans le compte, sans droits d'administrateur, et se met à jour par la page des versions", () => {
     expect(windowsConf.bundle.targets).toEqual(["nsis"]);
     expect(windowsConf.bundle.windows.nsis.installMode).toBe("currentUser");
+    // L'installateur et le désinstallateur portent l'icône de Pécule, et les pages d'accueil et de fin son logo :
+    // sans ces réglages, NSIS pose les siens. La fabrication écrit l'image avec les icônes.
+    expect(windowsConf.bundle.windows.nsis.installerIcon).toBe("icons/icon.ico");
+    expect(windowsConf.bundle.windows.nsis.uninstallerIcon).toBe("icons/icon.ico");
+    expect(windowsConf.bundle.windows.nsis.sidebarImage).toBe("icons/installateur.bmp");
+    expect(read("bureau/fabriquer.mjs")).toContain('path.join(tauri, "icons", "installateur.bmp")');
     // Le schéma d'adresse que l'installateur inscrit est celui que la coque attend au retour du navigateur.
     expect(windowsConf.plugins["deep-link"].desktop.schemes).toEqual(["pecule"]);
     expect(read("bureau/src-tauri/src/connexion.rs")).toContain('pub const SCHEMA: &str = "pecule";');
@@ -491,6 +497,29 @@ describe("fabrication de l'appli", () => {
     expect(windowsConf.plugins.updater.pubkey).toBeUndefined();
     expect(windowsConf.plugins.updater.dangerousInsecureTransportProtocol).toBeUndefined();
     expect(read("bureau/fabriquer.mjs")).toContain('manifest: "pecule-windows.json", platform: "windows-x86_64"');
+  });
+
+  it("sous Windows, l'installateur parle les cinq langues de Pécule, et sa case de désinstallation dit ce qu'elle retire", () => {
+    // Les textes du modèle de Tauri sont repris dans le dépôt : sa case « supprimer les données de l'application » ne
+    // retire que la session et le cache de la fenêtre, et le laissait croire du foyer.
+    const files = windowsConf.bundle.windows.nsis.customLanguageFiles;
+    expect(Object.keys(files)).toEqual(windowsConf.bundle.windows.nsis.languages);
+    const texts = (language: string) => [...read(`bureau/src-tauri/${files[language]}`).matchAll(/^LangString (\w+) \$\{LANG_(\w+)\} "(.*)"$/gm)];
+    const french = texts("French").map((line) => line[1]);
+    expect(french.length).toBeGreaterThanOrEqual(28);
+    for (const language of Object.keys(files)) {
+      const lines = texts(language);
+      // Les mêmes chaînes dans chaque langue — une chaîne absente s'afficherait vide —, chacune dans la sienne.
+      expect(lines.map((line) => line[1]), language).toEqual(french);
+      expect(lines.every((line) => line[2] === language.toUpperCase()), language).toBe(true);
+      expect(lines.every((line) => line[3]!.trim() !== ""), language).toBe(true);
+      expect(lines.find((line) => line[1] === "deleteAppData")?.[3], language).toContain("Pécule");
+    }
+    // L'appli ouverte se ferme d'elle-même (« --quitter ») : la question ne parle pas de l'arrêter d'office.
+    expect(texts("English").find((line) => line[1] === "appRunningOkKill")?.[3]).toContain("close it");
+    // Le pied de chaque page est la mention de l'appli, que le modèle recopie telle quelle dans les cinq langues :
+    // sous Windows elle ne porte que le nom et la licence, sans un mot d'aucune langue.
+    expect(windowsConf.bundle.copyright).toBe(`Pécule · ${(JSON.parse(read("package.json")) as { license: string }).license.replace(/-only$/, "")}`);
   });
 
   it("sous Windows, l'installateur ferme l'appli par elle-même, attend ses programmes et ne touche pas aux données", () => {
@@ -509,6 +538,26 @@ describe("fabrication de l'appli", () => {
     expect(hooks).toContain(`$INSTDIR\\${conf.bundle.resources["ressources/mysql"]}\\${pieces.mysql!.programme.replace("/", "\\")}`);
     // La version en place est retirée par son propre désinstallateur, en mode « mise à jour » : il garde les raccourcis.
     expect(hooks).toContain('uninstall.exe" /S /UPDATE _?=$INSTDIR');
+    // Désinstallée pour de bon — pas pendant une mise à jour —, l'appli retire ses notifications du centre de
+    // notifications : la demande est celle que la coque comprend, et elle part avant que ses fichiers s'en aillent.
+    expect(/!macro NSIS_HOOK_PREUNINSTALL\n([\s\S]*?)!macroend/.exec(hooks)?.[1]).toMatch(/PECULE_FERMER\n\s*\$\{If\} \$UpdateMode <> 1\n[\s\S]*--oublier-notifications/);
+    expect(read("bureau/src-tauri/src/main.rs")).toContain('a == "--oublier-notifications"');
+    // Le modèle demande, sitôt finie une accroche d'avant — avant d'installer, avant de désinstaller —, si le
+    // programme de l'appli tourne encore, et s'arrête dès qu'il y trouve quelqu'un — or Windows y compte encore un
+    // instant le lancement que l'accroche vient de faire, et un de ses services ouvre ce fichier par rafales après
+    // une installation : la désinstallation s'arrêtait. Ces deux accroches finissent donc par l'accalmie, et
+    // l'appli n'est dite ouverte que d'un fichier tenu sans interruption.
+    const macro = (name: string) => new RegExp(`!macro ${name}[^\\n]*\\n([\\s\\S]*?)!macroend`).exec(hooks)?.[1] ?? "";
+    for (const hook of ["NSIS_HOOK_PREINSTALL", "NSIS_HOOK_PREUNINSTALL"]) expect(macro(hook).trimEnd().split("\n").at(-1)?.trim(), hook).toBe("!insertmacro PECULE_LIBRE");
+    expect(macro("PECULE_LIBRE")).toContain("RSTRTMGR::RmGetList");
+    expect(macro("PECULE_FERMER")).toMatch(/^\s*(Push \$R\d\s*)+!insertmacro PECULE_OUVERTE \$R4\s*\$\{If\} \$R4 = 1/);
+    // Aucune accroche ne lance le programme de l'appli hors de ces deux-là : ce qui le lancerait finirait de même.
+    const launchers = [...hooks.matchAll(/!macro (\w+)[^\n]*\n([\s\S]*?)!macroend/g)].filter(([, , body]) => body!.includes("ExecWait '\"$INSTDIR\\${MAINBINARYNAME}.exe\"")).map(([, name]) => name);
+    expect(launchers.sort()).toEqual(["NSIS_HOOK_PREUNINSTALL", "PECULE_FERMER"]);
+    // La langue de l'installateur est notée là où le désinstallateur du modèle la relit : sans elle — après une
+    // installation sans fenêtre, que NSIS ne note pas —, il ouvrait d'abord « Installer Language », en anglais.
+    expect(macro("NSIS_HOOK_POSTINSTALL")).toContain('WriteRegStr "${MUI_LANGDLL_REGISTRY_ROOT}" "${MUI_LANGDLL_REGISTRY_KEY}" "${MUI_LANGDLL_REGISTRY_VALUENAME}" $LANGUAGE');
+    expect(windowsConf.bundle.windows.nsis.displayLanguageSelector).toBe(false);
     // Rien, dans ces accroches, n'efface un dossier entier ni ne nomme celui des données.
     expect(hooks).not.toMatch(/\$APPDATA|RMDir \/r/);
   });
@@ -534,11 +583,29 @@ describe("fabrication de l'appli", () => {
   });
 
   it("les essais qui installent pour de vrai ne se jouent que sur une machine jetable, où rien de Pécule n'est installé", () => {
-    for (const essai of ["bureau/essais/installateur.mjs", "bureau/essais/maj.mjs"]) {
+    for (const essai of ["bureau/essais/installateur.mjs", "bureau/essais/pages.mjs", "bureau/essais/maj.mjs"]) {
       const text = read(essai);
       expect(text, essai).toContain('argv.includes("--machine-jetable")');
       expect(text, essai).toContain("peculeFound()");
     }
+  });
+
+  it("l'installateur de Windows est aussi joué avec ses fenêtres, par un script que PowerShell lit sans se tromper", () => {
+    // PowerShell 5 lit un fichier sans marque d'ordre en ANSI : hors de ses commentaires, le script reste en ASCII —
+    // une lettre accentuée dans une de ses chaînes y deviendrait autre chose, sous Windows seulement.
+    const script = read("bureau/essais/lib/pages.ps1");
+    expect(script.charCodeAt(0)).not.toBe(0xfeff);
+    const code = script.split("\n").filter((line) => !line.trim().startsWith("#"));
+    expect(code.filter((line) => [...line].some((letter) => letter.charCodeAt(0) > 127))).toEqual([]);
+    // Ses fenêtres se reconnaissent à leur programme, pas à leur titre : « Installer Language » ne porte pas le nom
+    // de l'appli, et c'est justement ce que l'essai doit voir.
+    expect(script).toContain("~nsu");
+    expect(read("bureau/essais/pages.mjs")).toContain("!page.titre.includes(NAME)");
+    // Le flux Windows le joue et son bilan le compte : une version ne joint pas un installateur dont les fenêtres
+    // ne passent pas.
+    const windows = read(".github/workflows/bureau-windows.yml");
+    expect(windows).toContain("run: node bureau/essais/pages.mjs --machine-jetable");
+    expect(windows).toContain("fenêtres de l'installateur : ${{ steps.pages.outcome }}");
   });
 
   it("montre au démarrage le logo de l'appli", () => {

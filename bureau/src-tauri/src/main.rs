@@ -1346,6 +1346,8 @@ fn page_chargee(app: &AppHandle, window: &WebviewWindow, url: &Url) {
         let zoom = *coque.zoom.lock().unwrap();
         let _ = window.set_zoom(zoom);
         let _ = window.eval(apparence::dire_zoom(zoom));
+        #[cfg(windows)]
+        tenir_le_zoom(app, window, apparence::ZOOM_RELECTURES, false);
         // Les notifications de cet ordinateur : où en est leur autorisation, et ce qui attend peut-être déjà.
         notifications::dire_a(app, window);
         notifications::relever(app);
@@ -1389,8 +1391,55 @@ fn appliquer_zoom(app: &AppHandle) {
             if f.url().is_ok_and(|u| meme_origine(app, &u)) {
                 let _ = f.eval(apparence::dire_zoom(zoom));
             }
+            #[cfg(windows)]
+            tenir_le_zoom(app, &f, apparence::ZOOM_RELECTURES, false);
         }
     }
+}
+
+/// Sous Windows, WebView2 ne prend pas toujours la taille qu'on lui donne. Relevé le 06/12/2026 : une taille demandée
+/// pendant qu'une page finit de se charger est notée par la fenêtre et dite à la page, qui reste pourtant à la taille
+/// d'avant — ou y revient, vu une fois — : une fois sur quarante en répétant le geste sur un PC pendant le
+/// chargement, une fois sur quatre-vingts page chargée, deux fois en une vingtaine de passages sur la machine de
+/// GitHub ; la même taille, redonnée un instant plus tard, est prise. Pourquoi, WebView2 ne le dit pas. Une taille
+/// donnée ne se tient donc pas pour prise : la fenêtre relit dans la page l'échelle qu'elle a vraiment
+/// (`apparence::zoom_pris`) et redonne la taille tant qu'elle n'y est pas, quelques fois au plus, en le notant à son
+/// journal. Une seule lecture ne prouve rien — la page met un instant à prendre une taille qu'on vient de lui
+/// donner : c'est à la seconde lecture de suite (`doute`) que la taille est redonnée.
+#[cfg(windows)]
+fn tenir_le_zoom(app: &AppHandle, fenetre: &WebviewWindow, reste: u8, doute: bool) {
+    use webview2_com::ExecuteScriptCompletedHandler;
+    use windows::core::HSTRING;
+
+    let (app, fenetre) = (app.clone(), fenetre.clone());
+    plus_tard(move || {
+        std::thread::sleep(Duration::from_millis(if doute { apparence::ZOOM_DOUTE } else { apparence::zoom_relu_apres(reste) }));
+        let (pour_la_fin, cible) = (app.clone(), fenetre.clone());
+        let _ = fenetre.with_webview(move |webview| {
+            let fin = ExecuteScriptCompletedHandler::create(Box::new(move |rendu, valeur: String| {
+                let (Ok(()), Ok(vue), Ok(ecran)) = (rendu, valeur.trim().parse::<f64>(), cible.scale_factor()) else { return Ok(()) };
+                let voulu = *pour_la_fin.state::<Coque>().zoom.lock().unwrap();
+                if apparence::zoom_pris(vue, ecran, voulu) {
+                    return Ok(());
+                }
+                // Hors de cet appel : rien ne se demande à WebView2 depuis l'intérieur de son rappel.
+                let (app, cible) = (pour_la_fin.clone(), cible.clone());
+                if !doute {
+                    plus_tard(move || tenir_le_zoom(&app, &cible, reste, true));
+                    return Ok(());
+                }
+                pour_la_fin.state::<Coque>().noter(json!({ "zoom_redonne": voulu, "vu": (vue / ecran * 100.0).round() / 100.0, "reste": reste }));
+                if reste > 0 {
+                    plus_tard(move || {
+                        let _ = cible.set_zoom(voulu);
+                        tenir_le_zoom(&app, &cible, reste - 1, false);
+                    });
+                }
+                Ok(())
+            }));
+            let _ = unsafe { webview.controller().CoreWebView2().and_then(|vue| vue.ExecuteScript(&HSTRING::from("window.devicePixelRatio"), &fin)) };
+        });
+    });
 }
 
 /// Change la taille de l'affichage, et la garde pour la prochaine ouverture.
@@ -1413,6 +1462,50 @@ fn regler_zoom(app: &AppHandle, voulu: f64) {
 pub fn taille_de(f: &WebviewWindow) -> Option<(f64, f64)> {
     let (pixels, echelle) = (f.inner_size().ok()?, f.scale_factor().ok()?);
     (echelle.is_finite() && echelle > 0.0).then(|| ((f64::from(pixels.width) / echelle).round(), (f64::from(pixels.height) / echelle).round()))
+}
+
+/// La place d'une fenêtre sur son écran, en points : la zone de travail de cet écran (sans barre des tâches ni
+/// Dock), coin et taille ; ce que la fenêtre ajoute autour de sa page ; et le coin de la fenêtre.
+#[allow(clippy::type_complexity)]
+pub fn place_de(f: &WebviewWindow) -> Option<((f64, f64, f64, f64), (f64, f64), (f64, f64))> {
+    let ecran = f.current_monitor().ok().flatten().or_else(|| f.primary_monitor().ok().flatten())?;
+    let echelle = ecran.scale_factor();
+    if !(echelle.is_finite() && echelle > 0.0) {
+        return None;
+    }
+    let (dedans, dehors, coin, zone) = (f.inner_size().ok()?, f.outer_size().ok()?, f.outer_position().ok()?, ecran.work_area());
+    let points = |pixels: f64| pixels / echelle;
+    Some((
+        (points(f64::from(zone.position.x)), points(f64::from(zone.position.y)), points(f64::from(zone.size.width)), points(f64::from(zone.size.height))),
+        (points(f64::from(dehors.width.saturating_sub(dedans.width))), points(f64::from(dehors.height.saturating_sub(dedans.height)))),
+        (points(f64::from(coin.x)), points(f64::from(coin.y))),
+    ))
+}
+
+/// Sous Windows, donne à la fenêtre la taille voulue pour sa page, et la tient dans son écran
+/// (`apparence::dans_la_zone`) — deux choses que le système n'y fait pas de lui-même. La barre de menus se pose une
+/// fois la fenêtre créée et prend sa hauteur dans celle qu'on vient de demander : vingt points de moins que voulu
+/// (relevé le 05/12/2026 sur la machine de GitHub). Et rien ne ramène à l'écran une fenêtre qui n'y tient pas : sur
+/// un écran de 1 024 points, elle s'ouvrait plus large que lui, le bas sous la barre des tâches. `choisi` : la
+/// fenêtre vient d'être reposée à la place qu'on lui avait donnée — sa taille est bornée à son écran, mais elle
+/// n'est pas déplacée. Sur Mac, une fenêtre plus petite que demandé l'est parce que l'écran n'a pas la place : on
+/// n'y revient pas.
+#[cfg(windows)]
+fn tenir_dans_l_ecran(f: &WebviewWindow, voulue: (f64, f64), choisi: bool) {
+    let (taille, coin) = match place_de(f) {
+        Some((zone, cadre, coin)) => {
+            let (taille, ou) = apparence::dans_la_zone(zone, cadre, voulue, coin, choisi);
+            (taille, (ou != coin).then_some(ou))
+        }
+        // Un écran qui ne se laisse pas lire : la taille voulue, sans plus.
+        None => (voulue, None),
+    };
+    if taille_de(f) != Some(taille) {
+        let _ = f.set_size(tauri::LogicalSize::new(taille.0, taille.1));
+    }
+    if let Some((x, y)) = coin {
+        let _ = f.set_position(tauri::LogicalPosition::new(x, y));
+    }
 }
 
 /// Le coin haut gauche d'une fenêtre, dans les unités du bureau du système (`apparence::place_valable`) : des
@@ -1892,13 +1985,13 @@ pub fn quitter(app: &AppHandle) {
 // ---------- Lancement ----------
 
 /// L'écran dont dépend la taille de la fenêtre à son ouverture, en points (`apparence::ouverture`). Sans taille
-/// gardée, l'écran principal : elle prend la largeur qu'il permet. Avec une taille gardée, l'écran qui la borne —
-/// sous Windows, le principal encore : c'est là que la fenêtre s'ouvre, et rien ne l'y ramènerait. Sur Mac, aucun :
-/// la fenêtre s'ouvre sur l'écran où l'on travaille, qui n'est pas toujours le principal, et macOS ramène de
-/// lui-même à cet écran une fenêtre qui n'y tient pas. La borner au principal rendait rétrécie, sur un grand écran,
-/// la fenêtre qu'on y avait agrandie — un portable branché à son écran de bureau (relevé le 05/12/2026).
+/// gardée, l'écran principal : elle prend la largeur qu'il permet. Avec une taille gardée, aucun : la fenêtre
+/// s'ouvre sur l'écran où l'on travaille, ou sur celui où on l'avait posée, qui n'est pas toujours le principal. L'y
+/// borner rendait rétrécie, sur un grand écran, la fenêtre qu'on y avait agrandie — un portable branché à son écran
+/// de bureau (relevé le 05/12/2026). Ce qui la ramène à son écran vient ensuite : macOS de lui-même sur Mac, et sous
+/// Windows `tenir_dans_l_ecran`, une fois la fenêtre posée.
 fn ecran_d_ouverture(app: &AppHandle, gardee: bool) -> Option<(f64, f64)> {
-    if gardee && !cfg!(windows) {
+    if gardee {
         return None;
     }
     app.primary_monitor().ok().flatten().map(|m| (f64::from(m.size().width) / m.scale_factor(), f64::from(m.size().height) / m.scale_factor()))
@@ -1983,18 +2076,18 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
     if app.state::<Coque>().recette {
         recette::fenetres_sans_geste(&principale);
     }
-    // Sous Windows, la barre de menus se pose une fois la fenêtre créée, et prend sa hauteur dans celle qu'on vient de
-    // demander : rouverte à la taille gardée, la fenêtre avait vingt points de moins (relevé le 05/12/2026 sur la
-    // machine de GitHub). La taille gardée lui est redonnée, menus posés. Sur Mac, une fenêtre plus petite que
-    // demandé l'est parce que l'écran n'a pas la place : on n'y revient pas.
     // Sous Windows, la place gardée se contrôle et se redonne ici : la largeur de la fenêtre se lit maintenant, dans
-    // les pixels de son bureau.
+    // les pixels de son bureau. Puis la taille voulue lui est redonnée, ses menus posés, et la fenêtre tenue dans la
+    // place de son écran, à sa première ouverture comme à la taille gardée (`tenir_dans_l_ecran`) — sans la déplacer
+    // si elle vient d'être reposée là où on l'avait laissée. Sur Mac, une fenêtre plus petite que demandé l'est parce
+    // que l'écran n'a pas la place : on n'y revient pas.
     #[cfg(windows)]
-    if let Some(ou) = place.filter(|ou| principale.outer_size().is_ok_and(|dehors| apparence::en_vue(*ou, f64::from(dehors.width), &ecrans(app)))) {
-        poser_a(&principale, ou);
-    }
-    if cfg!(windows) && gardee.is_some() && taille_de(&principale) != Some((largeur, hauteur)) {
-        let _ = principale.set_size(tauri::LogicalSize::new(largeur, hauteur));
+    {
+        let rendue = place.filter(|ou| principale.outer_size().is_ok_and(|dehors| apparence::en_vue(*ou, f64::from(dehors.width), &ecrans(app))));
+        if let Some(ou) = rendue {
+            poser_a(&principale, ou);
+        }
+        tenir_dans_l_ecran(&principale, (largeur, hauteur), rendue.is_some());
     }
     // La taille et la place qu'elle a en s'ouvrant — celles demandées, ou ce que l'écran en laisse — : seules d'autres
     // seront gardées.
@@ -2013,6 +2106,12 @@ fn main() {
     // s'arrête ici, avant d'avoir rien ouvert.
     // « --quitter » : l'installateur, avant de remplacer ou de retirer les fichiers de l'appli, lui demande de se
     // fermer et attend qu'elle l'ait fait. Ce lancement-là n'ouvre jamais rien.
+    // « --oublier-notifications » : le désinstallateur fait retirer du centre de notifications ce que l'appli y a
+    // laissé (`notifications::oublier`). Ce lancement-là non plus.
+    #[cfg(windows)]
+    if std::env::args().any(|a| a == "--oublier-notifications") {
+        std::process::exit(if notifications::oublier() { 0 } else { 1 });
+    }
     #[cfg(windows)]
     if std::env::args().any(|a| a == "--quitter") {
         let fermee = option("--donnees").map(PathBuf::from).or_else(lieu::dossier_par_defaut).is_none_or(|dossier| instance::faire_quitter(&dossier));

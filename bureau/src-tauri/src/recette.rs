@@ -117,7 +117,9 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
                 // Son coin haut gauche, dans les unités du bureau du système (`coin_de`) : des points sur Mac, des
                 // pixels sous Windows — pas celles de `taille`, qui est toujours en points.
                 let coin = crate::coin_de(&f).map(|(x, y)| json!([x, y]));
-                json!({ "label": label, "url": f.url().map(|u| u.to_string()).unwrap_or_default(), "titre": f.title().unwrap_or_default(), "visible": f.is_visible().unwrap_or(false), "taille": taille, "coin": coin })
+                // Où elle est sur son écran, en points : la zone de travail de l'écran, et la fenêtre avec son cadre.
+                let place = crate::place_de(&f).zip(crate::taille_de(&f)).map(|((zone, cadre, coin), (largeur, hauteur))| json!({ "zone": [zone.0, zone.1, zone.2, zone.3], "fenetre": [coin.0, coin.1, largeur + cadre.0, hauteur + cadre.1] }));
+                json!({ "label": label, "url": f.url().map(|u| u.to_string()).unwrap_or_default(), "titre": f.title().unwrap_or_default(), "visible": f.is_visible().unwrap_or(false), "taille": taille, "coin": coin, "place": place })
             })
             .collect();
         // Les écrans branchés, coin et taille de chacun, dans les unités de `coin`.
@@ -186,6 +188,21 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
             return json!({ "erreur": "fenêtre ou place illisible" });
         };
         crate::poser_a(&fenetre, (x, y));
+        return json!({ "ok": true });
+    }
+
+    // { "zoom_perdu": 1.0 } : la page est mise à cette taille à l'insu de la coque, comme lorsque WebView2 ne prend
+    // pas celle qu'on lui donne ; { "zoom_relu": true } : la coque relit la taille de la page, comme elle le fait
+    // après en avoir donné une, et la redonne si elle n'y est pas. Sous Windows, où cela arrive.
+    #[cfg(windows)]
+    if let Some(taille) = demande["zoom_perdu"].as_f64() {
+        let Some(fenetre) = app.get_webview_window(label) else { return json!({ "erreur": format!("pas de fenêtre « {label} »") }) };
+        return json!({ "ok": fenetre.set_zoom(taille).is_ok() });
+    }
+    #[cfg(windows)]
+    if demande["zoom_relu"] == json!(true) {
+        let Some(fenetre) = app.get_webview_window(label) else { return json!({ "erreur": format!("pas de fenêtre « {label} »") }) };
+        crate::tenir_le_zoom(app, &fenetre, crate::apparence::ZOOM_RELECTURES, false);
         return json!({ "ok": true });
     }
 

@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { PIPE_PREFIX, pipeOf } from "../../../src/lib/desktop.ts";
 
 export const WINDOWS = process.platform === "win32";
@@ -93,6 +94,18 @@ export function installedApp() {
   return { ...app, dossier: String(app.dossier ?? "").replace(/^"|"$/g, "") };
 }
 
+/** Où l'installateur garde ce qu'il sait de lui-même (le modèle de Tauri : éditeur, puis produit). */
+const INSTALLER_KEY = "'HKCU:\\Software\\Pécule\\Pécule'";
+
+/**
+ * La langue que le désinstallateur de Pécule relira : le numéro de langue que l'installateur note dans le registre
+ * (1036 pour le français). Vide s'il n'y en a pas — lancé par ses fenêtres, il la demanderait d'abord, en anglais.
+ */
+export const installerLanguage = () => powershell(`(Get-ItemProperty -LiteralPath ${INSTALLER_KEY} -ErrorAction SilentlyContinue).'Installer Language'`);
+
+/** Retire la langue qu'une installation d'avant aurait laissée : le modèle ne retire cette clé que case cochée. */
+export const forgetInstallerLanguage = () => void powershell(`Remove-ItemProperty -LiteralPath ${INSTALLER_KEY} -Name 'Installer Language' -ErrorAction SilentlyContinue`);
+
 /** La commande que Windows lance pour une adresse « pecule://… » ; vide si aucun programme n'y répond. */
 export const schemeCommand = () => powershell("(Get-ItemProperty -LiteralPath 'HKCU:\\Software\\Classes\\pecule\\shell\\open\\command' -ErrorAction SilentlyContinue).'(default)'");
 
@@ -139,6 +152,13 @@ export const toastsOf = (identifier) =>
     ),
   );
 
+/** Retire du centre de notifications de Windows ce qu'il garde pour une appli : un essai n'y laisse pas les siennes. */
+export const clearToasts = (identifier) =>
+  void powershell(
+    "[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; try { [Windows.UI.Notifications.ToastNotificationManager]::History.Clear($env:PECULE_IDENTIFIANT) } catch { }",
+    { PECULE_IDENTIFIANT: identifier },
+  );
+
 /**
  * Ce que Windows dit des notifications, pour comprendre un contrôle qui échoue : le réglage qu'il rend pour l'appli,
  * celui qu'il rend pour un programme qu'il connaît toujours (PowerShell), le nom sous lequel le menu Démarrer connaît
@@ -173,6 +193,46 @@ export function shortcutFolders() {
   const [menu, desk] = lines(powershell("[Environment]::GetFolderPath('Programs'); [Environment]::GetFolderPath('DesktopDirectory')"));
   return { menu, desk };
 }
+
+/**
+ * Joue un installateur ou un désinstallateur avec ses fenêtres, sans personne devant l'écran (`pages.ps1`) : chaque
+ * page est décrite, gardée en image dans `out`, puis passée par son bouton par défaut ; `tick` : une case dont le
+ * texte contient ces mots est cochée avant. Rend les pages vues (`titre`, `programme`, `elements`), les cases cochées,
+ * les boutons touchés et la fin (`sorti`, `code`, `restes` : les fenêtres qu'il a fallu arrêter, délai passé).
+ */
+export function installerPages(program, out, { tick = "", limit = 240 } = {}) {
+  const exe = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const script = fileURLToPath(new URL("./pages.ps1", import.meta.url));
+  const r = spawnSync(exe, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Programme", program, "-Sortie", out, "-Delai", String(limit)], {
+    encoding: "utf8",
+    timeout: (limit + 90) * 1000,
+    env: { ...process.env, PECULE_PAGES_COCHER: tick },
+  });
+  const facts = lines(r.stdout ?? "").map((line) => {
+    try {
+      return JSON.parse(line);
+    } catch {
+      return { dit: line };
+    }
+  });
+  const errors = [...facts.filter((fact) => fact.dit).map((fact) => fact.dit), ...lines(r.stderr ?? "")];
+  return {
+    pages: facts.filter((fact) => fact.page && fact.titre !== undefined),
+    ticked: facts.filter((fact) => fact.case !== undefined),
+    pressed: facts.filter((fact) => fact.touche !== undefined),
+    end: facts.find((fact) => fact.fin)?.fin ?? null,
+    errors,
+  };
+}
+
+/** Une page d'installateur dite en une ligne : son titre, son en-tête ou sa question, et le bouton touché. */
+export const pageLine = (page, pressed) => {
+  const texts = page.elements.filter((e) => e.genre === "Static" && e.actif && e.texte.length > 3).map((e) => e.texte);
+  const boxes = page.elements.filter((e) => e.genre === "case" || e.genre === "choix").map((e) => `${e.coche ? "[x]" : "[ ]"} ${e.texte}`);
+  const button = pressed.find((press) => press.page === page.page)?.touche;
+  const short = (text) => (text.length > 110 ? `${text.slice(0, 109)}…` : text);
+  return `page ${page.page} (${page.a} s, ${page.programme}) « ${page.titre.trim()} » : ${[...texts.slice(0, 2), ...boxes].map(short).join(" | ")}${button ? ` → ${button}` : ""}`;
+};
 
 // Le dossier lui-même, pas un voisin dont le nom commence pareil. Windows rend le chemin d'un programme tel qu'il a
 // été lancé : sous sa forme longue (« \\?\C:\… ») s'il l'a été ainsi — relevé le 05/12/2026 sur la machine de GitHub,

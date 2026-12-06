@@ -10,11 +10,22 @@
   "bundle": {
     "targets": ["nsis"],
     "publisher": "Pécule",
+    "copyright": "Pécule · AGPL-3.0",
     "windows": {
       "nsis": {
         "installMode": "currentUser",
         "languages": ["French", "English", "German", "Italian", "Spanish"],
         "displayLanguageSelector": false,
+        "customLanguageFiles": {
+          "French": "windows/langues/French.nsh",
+          "English": "windows/langues/English.nsh",
+          "German": "windows/langues/German.nsh",
+          "Italian": "windows/langues/Italian.nsh",
+          "Spanish": "windows/langues/Spanish.nsh"
+        },
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "icons/installateur.bmp",
         "installerHooks": "windows/accroches.nsh"
       }
     }

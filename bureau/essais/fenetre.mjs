@@ -434,12 +434,22 @@ try {
     check(asked.titre === "Où vivront tes données ?" && question.includes("Sur cet ordinateur") && question.includes("Créer mon Pécule ici") && question.includes("rien n'est copié ni gardé sur cet ordinateur"), "au premier lancement, l'appli demande où vivront les données : sur cet ordinateur, ou en ligne", question.replace(/\n+/g, " | ").slice(0, 300));
     check(!existsSync(path.join(data, "bureau.json")) && !existsSync(path.join(data, "base")), "rien n'est lancé ni créé tant que la question n'a pas sa réponse");
     await capture("ou-vivront-tes-donnees");
+    // Les deux choix se voient d'un coup, boutons compris : dans une fenêtre large et basse — un écran de 1 280 × 720
+    // points n'en laisse que 618 à la page sous Windows —, le schéma passe à gauche des cartes au lieu de les pousser
+    // sous le bas de la fenêtre (demarrage.css). Une fenêtre basse et étroite défile : rien n'y est contrôlé.
+    const inView = async (what) => {
+      const fold = await js(`(() => { const b = [...document.querySelectorAll(".lieux a:not([hidden]), .lieux button")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0); return { vue: [innerWidth, innerHeight], haut: document.documentElement.scrollHeight, bas: Math.round(Math.max(...b.map((r) => r.bottom))), boutons: b.length }; })()`);
+      if (fold.vue[0] < 896 && fold.vue[1] < 824) return void console.log(`  (fenêtre basse et étroite, ${fold.vue.join(" × ")} points : l'écran du lieu y défile)`);
+      check(fold.boutons >= 2 && fold.bas <= fold.vue[1] && fold.haut <= fold.vue[1] + 1, `${what} (${fold.vue.join(" × ")} points)`, JSON.stringify(fold));
+    };
+    await inView("les deux choix tiennent dans la fenêtre, boutons compris, sans défiler");
     // Une adresse qui n'en est pas une, puis une adresse en clair hors de la maison : la question revient, avec la raison.
     await js(`(location.assign("pecule-action://choisir?lieu=en-ligne&adresse=" + encodeURIComponent("pas une adresse")), 1)`);
     await waitText("Cette adresse n'est pas lisible");
     await js(`(location.assign("pecule-action://choisir?lieu=en-ligne&adresse=" + encodeURIComponent("http://pecule.exemple.invalid")), 1)`);
     await waitText("Cette adresse est en http");
     check(true, "une adresse illisible, ou en http hors de la maison, est refusée avec sa raison");
+    await inView("… et encore avec la raison d'un refus au-dessus du schéma");
     check(await click("Créer mon Pécule ici"), "« Créer mon Pécule ici » se touche");
     await until(async () => (await state()).origine, 180_000, "Pécule n'est pas prêt");
     origin = (await state()).origine.replace(/\/$/, "");
@@ -451,7 +461,20 @@ try {
     // moins que les 1 280 d'avant (`apparence::ouverture`). La taille de l'affichage est encore celle d'origine.
     const size = await js("({ dedans: window.innerWidth, ecran: window.screen.width })");
     const wanted = Math.min(1440, Math.max(1280, size.ecran));
-    check(Math.abs(size.dedans - wanted) <= 2 || (size.ecran < 1280 && size.dedans <= 1280), `la fenêtre s'ouvre à la largeur que l'écran permet (${size.dedans} points sur un écran de ${size.ecran})`, JSON.stringify(size));
+    // Sur Mac, le système ramène de lui-même à l'écran une fenêtre qui n'y tient pas. Sous Windows, rien ne le fait :
+    // la coque la borne à la zone de travail de l'écran — sans la barre des tâches —, cadre de la fenêtre déduit
+    // (`apparence::dans_la_zone`), et lui redonne sa hauteur une fois les menus posés.
+    const first = await windowOf("main");
+    const [zoneX, zoneY, zoneW, zoneH] = first?.place?.zone ?? [];
+    const [frameX, frameY, frameW, frameH] = first?.place?.fenetre ?? [];
+    const [pageW, pageH] = first?.taille ?? [];
+    const room = WINDOWS && first?.place ? zoneW - (frameW - pageW) : Infinity;
+    check(Math.abs(size.dedans - Math.min(wanted, room)) <= 2 || (!WINDOWS && size.ecran < 1280 && size.dedans <= 1280), `la fenêtre s'ouvre à la largeur que l'écran permet (${size.dedans} points sur un écran de ${size.ecran})`, JSON.stringify({ ...size, taille: first?.taille, place: first?.place }));
+    if (WINDOWS) {
+      const inside = !!first?.place && frameX >= zoneX - 1 && frameY >= zoneY - 1 && frameX + frameW <= zoneX + zoneW + 1 && frameY + frameH <= zoneY + zoneH + 1;
+      check(inside, `sous Windows, la fenêtre tient tout entière dans la place de l'écran, barre des tâches exclue (${Math.round(frameW)} × ${Math.round(frameH)} dans ${Math.round(zoneW)} × ${Math.round(zoneH)})`, JSON.stringify(first?.place));
+      check(Math.abs(pageH - Math.min(860, zoneH - (frameH - pageH))) <= 1, `… et sa page a la hauteur voulue, menus posés, ou ce que l'écran en laisse (${pageH} points)`, JSON.stringify({ taille: first?.taille, place: first?.place }));
+    }
     check((await text()).includes("Code d'installation reçu avec le lien"), "le code d'installation est venu avec le lien : seul le prénom est demandé");
     await capture("premier-demarrage");
     const facts = await js("({ sur: window.isSecureContext, ipc: typeof window.__TAURI_INTERNALS__, tauri: typeof window.__TAURI__ })");
@@ -678,8 +701,8 @@ try {
     await waitPath((p) => p === "/reglages/apparence", "les réglages de l'apparence ne s'ouvrent pas");
     await waitText("Taille de l'affichage");
     // La fenêtre a fini de recevoir cette page : elle lui a dit sa taille. Avant cela, un geste de l'essai arriverait
-    // pendant que la page se charge encore — relevé le 05/12/2026 sous Windows, une fois sur six : la taille choisie
-    // était notée par la fenêtre, et la page restait à 100 %.
+    // pendant que la page se charge encore — et sous Windows, une taille donnée à ce moment-là n'est pas toujours
+    // prise par la page (plus bas).
     await until(async () => (await js("document.documentElement.dataset.peculeZoom ?? ''")) === "100", 15_000, "la fenêtre ne dit pas sa taille à la page");
     // Au chargement, la fenêtre a posé dans le Dock le logo que la page annonce.
     const first = await until(async () => (await journal("icone")).at(-1), 15_000, "le logo de la page n'arrive pas à la fenêtre");
@@ -694,6 +717,18 @@ try {
     await until(async () => (await chosen()) === "75 %", 10_000, "le réglage ne montre pas la taille en cours");
     check(true, "le réglage montre la taille en cours");
     await capture("taille-75");
+    if (WINDOWS) {
+      // WebView2 ne prend pas toujours la taille qu'on lui donne : relevé le 06/12/2026, une taille demandée pendant
+      // qu'une page finit de se charger était notée par la fenêtre, dite à la page, et la page restait à 100 %. La
+      // fenêtre relit donc la taille que la page a vraiment, et la redonne. Ici la recette remet la page à 100 % à
+      // l'insu de la coque, puis lui fait relire.
+      const given = (await journal("zoom_redonne")).length;
+      await ask({ zoom_perdu: 1 });
+      await until(async () => Math.abs((await widths()).dedans / before.dedans - 1) < 0.03, 10_000, "la recette ne remet pas la page à 100 %");
+      await ask({ zoom_relu: true });
+      const back = await until(async () => ((await journal("zoom_redonne")).length > given && Math.abs((await widths()).dedans / after.dedans - 1) < 0.03 ? journal("zoom_redonne") : null), 15_000, "la fenêtre ne redonne pas à la page la taille qu'elle n'a pas prise");
+      check((await state()).zoom === 0.75 && back.at(-1).zoom_redonne === 0.75 && back.at(-1).vu === 1, "une taille que la page n'a pas prise lui est redonnée par la fenêtre, qui l'a relue", JSON.stringify(back.slice(given)));
+    }
     await ask({ menu: "zoom-plus" });
     await until(async () => (await state()).zoom === 0.8, 10_000, "le menu Présentation n'agrandit plus");
     check((await held((k) => k.zoom === 0.8)).zoom === 0.8, "une taille prise par le menu est gardée elle aussi");
@@ -994,8 +1029,15 @@ try {
     const onScreen = (coin, screens) => Array.isArray(coin) && (screens ?? []).some(([x, y, w, h]) => coin[0] >= x - 16 && coin[0] < x + w && coin[1] >= y - 16 && coin[1] < y + h);
     const cornerOpened = await cornerNow();
     check(Array.isArray(cornerOpened) && !("place" in untouched), "… ni sa place", JSON.stringify({ cornerOpened, place: untouched.place }));
-    // Une taille qui tient sur le plus petit écran des machines d'essai (1 024 × 768 points).
+    // Une taille qui tient sur le plus petit écran des machines d'essai (1 024 × 768 points). Sous Windows, la fenêtre
+    // se rouvre bornée à la place de son écran (`tenir_dans_l_ecran`) : là où cette place est plus basse — une
+    // télévision réglée à 300 % n'a que 672 points sous sa barre des tâches —, elle se rouvre à ce que l'écran en
+    // laisse (`fitted`), et la taille gardée, elle, n'est pas oubliée.
     const chosen = [900, 620];
+    const place = (await windowOf("main"))?.place;
+    const room = WINDOWS && place && Array.isArray(opened) ? Math.round(place.zone[3] - (place.fenetre[3] - opened[1])) : Infinity;
+    const fitted = [chosen[0], Math.min(chosen[1], room)];
+    const bounded = fitted[1] < chosen[1];
     // Tirer sur le bord d'une fenêtre, c'est une rafale de tailles : seule la dernière est gardée, le geste fini.
     const told = (await journal("taille")).length;
     let slowest = 0;
@@ -1055,7 +1097,8 @@ try {
     check(me.user?.name === "Alex", "à la réouverture, la session est toujours là : Pécule s'ouvre sans rien demander", JSON.stringify(me).slice(0, 120));
     const back = await state();
     check(back.zoom === 0.75 && (await until(async () => (await journal("icone")).at(-1), 15_000, "le logo ne revient pas")).icone === "noel", `à la réouverture, la taille de l'affichage et le logo ${WINDOWS ? "de la barre des tâches" : "du Dock"} sont ceux qu'on avait choisis`, JSON.stringify({ zoom: back.zoom, icone: back.icone }));
-    check(sameSize(await sizeNow(), chosen), "à la réouverture, la fenêtre a la taille qu'on lui avait donnée", JSON.stringify(await sizeNow()));
+    check(sameSize(await sizeNow(), fitted), bounded ? `à la réouverture, la fenêtre a la taille qu'on lui avait donnée, bornée à la place de cet écran (${fitted.join(" × ")} points pour ${chosen.join(" × ")})` : "à la réouverture, la fenêtre a la taille qu'on lui avait donnée", JSON.stringify({ fenetre: await sizeNow(), attendue: fitted }));
+    if (bounded) check(sameSize((await held()).taille, chosen), "… et la taille gardée n'est pas oubliée : elle reviendra sur un écran qui a la place", JSON.stringify((await held()).taille));
     if (corner) check(samePlace(await cornerNow(), corner), "… et elle est à la place où on l'avait posée", JSON.stringify({ corner, fenetre: await cornerNow(), gardee: (await held()).place }));
     // Réduite, en plein écran ou — sous Windows — agrandie, la fenêtre a la taille de l'écran, ou aucune : ce n'est
     // pas un choix, et la taille gardée reste celle d'avant. Chaque état est joué à part : un échec dit ce qu'il voit
@@ -1068,7 +1111,7 @@ try {
         const seen = entered ? await until(entered, 20_000, "la fenêtre n'y passe pas") : null;
         check(await stillChosen(), `${name}${seen ? ` (${seen.join(" × ")} points)` : ""}, la fenêtre ne change rien à la taille gardée`, JSON.stringify(await held()));
         await ask(leave);
-        await until(async () => sameSize(await sizeNow(), chosen), 20_000, "la fenêtre ne reprend pas sa taille");
+        await until(async () => sameSize(await sizeNow(), fitted), 20_000, "la fenêtre ne reprend pas sa taille");
       } catch (e) {
         check(false, `${name} : ${e instanceof Error ? e.message.split("\n")[0] : e}`, JSON.stringify({ fenetre: await sizeNow().catch(() => null), gardee: (await held()).taille }));
       }
@@ -1076,7 +1119,7 @@ try {
     await aside(`réduite dans ${WINDOWS ? "la barre des tâches" : "le Dock"}`, { reduire: true }, { reduire: false });
     await aside("en plein écran", { menu: "plein-ecran" }, { menu: "plein-ecran" }, larger);
     if (WINDOWS) await aside("agrandie", { agrandir: true }, { agrandir: false }, larger);
-    check((await stillChosen()) && sameSize(await sizeNow(), chosen), "revenue à elle, la fenêtre a toujours la taille choisie, et rien d'autre n'a été gardé", JSON.stringify({ gardee: (await held()).taille, fenetre: await sizeNow() }));
+    check((await stillChosen()) && sameSize(await sizeNow(), fitted), "revenue à elle, la fenêtre a toujours la taille choisie, et rien d'autre n'a été gardé", JSON.stringify({ gardee: (await held()).taille, fenetre: await sizeNow() }));
     if (corner) {
       const back = await until(async () => samePlace(await cornerNow(), corner), 10_000, "la fenêtre ne revient pas à sa place").catch(() => false);
       check(back === true && samePlace((await held()).place, corner), "… ni d'autre place : elle est revenue où on l'avait posée", JSON.stringify({ corner, fenetre: await cornerNow(), gardee: (await held()).place }));

@@ -34,7 +34,9 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
 import { VC_RUNTIME } from "../src/lib/desktop.ts";
+import { bmp, readPng, rgbOf, SIDE_ART, sidePanel } from "../src/lib/installer-art.ts";
 import { looseImports, peImports } from "../src/lib/pe-file.ts";
 
 const HELP = `Fabrique l'appli de bureau de Pécule : pour Mac (puce Apple) sur un Mac, son installateur pour Windows sur un Windows.
@@ -247,6 +249,14 @@ function prepareShell() {
     mkdirSync(plain);
     runTauri(["icon", path.join(root, "public", "icons", "icon.svg"), "--output", plain], { cwd: tauri });
     cpSync(path.join(plain, "icon.ico"), path.join(tauri, "icons", "icon.ico"));
+    // L'installateur de Windows montre ce logo sur ses pages d'accueil et de fin, sur la couleur de l'appli — à la
+    // place de l'image que NSIS pose d'office (`sidebarImage`, tauri.windows.conf.json ; src/lib/installer-art.ts).
+    const side = path.join(work, "installateur");
+    mkdirSync(side);
+    runTauri(["icon", path.join(root, "public", "icons", "icon.svg"), "--output", side, "--png", String(SIDE_ART.logo)], { cwd: tauri });
+    const accent = /--color-accent:\s*(#[0-9a-f]{6})\b/i.exec(readFileSync(path.join(root, "src", "styles", "index.css"), "utf8"))?.[1];
+    if (!accent) fail("src/styles/index.css ne dit plus la couleur de l'appli (--color-accent).");
+    writeFileSync(path.join(tauri, "icons", "installateur.bmp"), bmp(sidePanel(readPng(readFileSync(path.join(side, `${SIDE_ART.logo}x${SIDE_ART.logo}.png`)), inflateSync), rgbOf(accent))));
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

@@ -43,5 +43,23 @@ export const OWED_MS = 30 * 60_000;
 export const recentFailures = <T extends QueueRun & { conclusion?: string | null; updatedAt?: string }>(runs: T[], now: number): T[] =>
   runs.filter((r) => r.name === "Publication" && r.status === "completed" && r.conclusion !== "success" && r.conclusion !== "skipped" && !!r.updatedAt && now - Date.parse(r.updatedAt) < OWED_MS);
 
+/** Le flux qui essaie l'appli pour Windows sur une branche « bureau/… », à côté de celui du Mac. Il ne prend pas de machine Mac. */
+export const WINDOWS_WORKFLOW = "Appli de bureau (Windows)";
+
+/**
+ * Le bilan que le flux Windows écrit à sa dernière étape (« windows — essais de Pécule : success · préparation :
+ * success · … »), lu dans son journal : chaque étape et ce qu'elle a donné. Sur une branche de contrôle, une étape
+ * en échec ne fait pas échouer le flux : c'est cette ligne qui dit ce qui est passé. Rien si le journal ne la porte pas.
+ */
+export function windowsBilan(log: string): { steps: { name: string; outcome: string }[]; good: boolean } | null {
+  const line = [...log.matchAll(/windows — ([^·\n:]+ : [a-z]+(?: · [^·\n:]+ : [a-z]+)*)/g)].at(-1);
+  if (!line) return null;
+  const steps = line[1].split(" · ").map((part) => {
+    const at = part.lastIndexOf(" : ");
+    return { name: part.slice(0, at).trim(), outcome: part.slice(at + 3).trim() };
+  });
+  return { steps, good: steps.every((step) => step.outcome === "success") };
+}
+
 /** L'étiquette d'une version (« v1.22.0 »), ou rien si la version n'en est pas une. */
 export const tagOf = (version: string): string | null => (/^\d+\.\d+\.\d+$/.test(version) ? `v${version}` : null);

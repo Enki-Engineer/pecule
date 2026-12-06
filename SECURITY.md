@@ -88,3 +88,27 @@ using it. Its model is not a server's:
   (`bureau/pieces.json`), with their original signatures.
 - The Pécule page receives no power from the app: no command, no file access. The app only watches where the window
   wants to go — every external link goes to the browser.
+
+### The Windows app
+
+The same app, through its installer (`docs/guide/appli-windows.md`, in French). Same model, with what is specific to
+Windows:
+
+- **The Windows account is the only boundary.** The data lives in `%APPDATA%\Pecule`, which the app closes to the
+  other accounts of the PC through its permissions. Whoever opens the session has everything: lock it, and turn on
+  disk encryption (BitLocker, or device encryption). The Help → "Mot de passe oublié…" menu is worth what it is
+  worth on a Mac.
+- **Nothing leaves the machine.** The server only listens on `127.0.0.1`; the database has no port: it is reached
+  through a named pipe of the machine, whose name is drawn at each launch, and asks for its password, kept in the
+  data folder. The app also listens on `127.0.0.1` so that a second launch can hand it what Windows entrusts to it
+  (the return of a sign-in through the browser, the click on a notification): it only answers to whoever knows the
+  two random words it keeps in that same folder.
+- **Any site can write a "pecule://" address.** The return of a sign-in only counts for the request the window
+  started itself; the click on a notification carries a word drawn at each launch, without which the window only
+  comes back to the front, without changing screen.
+- **The installer is not signed with a publisher certificate**: Windows (SmartScreen) cannot tell who it comes
+  from, and says so on first launch. Compare its hash with `SHA256SUMS-windows`, and check the release's provenance
+  attestation if needed. Updates made by the app are **signed**: it refuses an installer that does not carry the
+  project's signature. It installs in the account, without administrator rights. Node.js and MySQL are their
+  publishers' builds, pinned by their hash (`bureau/pieces.json`); the Visual C++ libraries MySQL needs are those
+  of Windows, installed by Microsoft — the app does not ship them.

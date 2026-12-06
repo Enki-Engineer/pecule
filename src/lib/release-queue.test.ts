@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busyRuns, OWED_MS, publicationOutcome, recentFailures, tagOf } from "./release-queue.ts";
+import { busyRuns, OWED_MS, publicationOutcome, recentFailures, tagOf, WINDOWS_WORKFLOW, windowsBilan } from "./release-queue.ts";
 
 describe("file des publications", () => {
   it("compte ce qui occupe la machine Mac : publications et essais de l'appli, pas les contrôles", () => {
@@ -61,5 +61,26 @@ describe("file des publications", () => {
     expect(tagOf("1.89")).toBeNull();
     expect(tagOf("v1.89.0")).toBeNull();
     expect(tagOf("1.89.0-essai")).toBeNull();
+  });
+  it("le flux Windows ne prend pas la machine Mac, et son bilan se lit dans son journal", () => {
+    expect(busyRuns([{ databaseId: 9, name: WINDOWS_WORKFLOW, status: "in_progress", headBranch: "bureau/essai" }])).toEqual([]);
+    const head = "windows\tBilan des essais\t2026-12-05T02:20:00.0000000Z ";
+    const passed = `${head}windows — essais de Pécule : success · préparation : success · règles de la coque : success · mise à jour : success`;
+    expect(windowsBilan(`autre ligne\n${passed}\n`)).toEqual({
+      steps: [
+        { name: "essais de Pécule", outcome: "success" },
+        { name: "préparation", outcome: "success" },
+        { name: "règles de la coque", outcome: "success" },
+        { name: "mise à jour", outcome: "success" },
+      ],
+      good: true,
+    });
+    // Une étape en échec, ou sautée parce que celle dont elle dépend n'est pas passée : le bilan n'est pas bon.
+    const failed = windowsBilan(`${head}windows — essais de Pécule : success · fabrication : failure · fenêtre : skipped`);
+    expect(failed?.good).toBe(false);
+    expect(failed?.steps.filter((step) => step.outcome !== "success").map((step) => step.name)).toEqual(["fabrication", "fenêtre"]);
+    // La dernière ligne compte (le journal la porte deux fois : la variable de l'étape, puis ce qu'elle écrit).
+    expect(windowsBilan(`${head}windows — fenêtre : failure\n${head}windows — fenêtre : success`)?.good).toBe(true);
+    expect(windowsBilan("rien de tel")).toBeNull();
   });
 });

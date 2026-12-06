@@ -155,6 +155,21 @@ pub fn consigner_sous(sujet: &str, texte: &str) {
     }
 }
 
+/// L'identifiant de l'appli, lu dans ses réglages sans attendre que Tauri soit monté : le désinstallateur demande
+/// d'oublier ses notifications à un programme qui n'ouvre rien.
+#[cfg(any(windows, test))]
+fn identifiant_des_reglages() -> String {
+    serde_json::from_str::<Value>(include_str!("../tauri.conf.json")).ok().and_then(|reglages| reglages["identifier"].as_str().map(str::to_owned)).unwrap_or_default()
+}
+
+/// Retire du centre de notifications de Windows ce que l'appli y a laissé. Le désinstallateur le demande
+/// (« --oublier-notifications », `accroches.nsh`) : Windows garde les notifications d'une appli partie, et leur clic
+/// — une adresse « pecule://… » que plus rien n'ouvre — ne mènerait nulle part. Une mise à jour ne le demande pas.
+#[cfg(windows)]
+pub fn oublier() -> bool {
+    systeme::oublier().is_ok()
+}
+
 /// Note au journal ce que Windows répond des notifications de l'appli quand ce n'est pas un réglage. La même phrase
 /// n'y est pas redite, et rien n'est retenu tant que le dossier des données, où vit le journal, n'est pas connu.
 #[cfg(windows)]
@@ -581,7 +596,7 @@ mod systeme {
     /// L'identifiant que l'installateur a donné au raccourci du menu Démarrer : c'est par lui que Windows sait de qui
     /// vient une notification, son nom, son icône.
     fn identifiant() -> HSTRING {
-        HSTRING::from(super::APPLI.get().map(|app| app.config().identifier.clone()).unwrap_or_default())
+        HSTRING::from(super::APPLI.get().map(|app| app.config().identifier.clone()).unwrap_or_else(super::identifiant_des_reglages))
     }
 
     /// Ce par quoi l'appli parle au centre de notifications, sous cet identifiant.
@@ -623,6 +638,11 @@ mod systeme {
 
     /// Rien à écouter : le clic revient par une adresse de l'appli (`super::clic`).
     pub fn ecouter() {}
+
+    /// Vide l'historique des notifications de l'appli : celles du centre de notifications, vues ou non.
+    pub fn oublier() -> windows::core::Result<()> {
+        ToastNotificationManager::History()?.ClearWithId(&identifiant())
+    }
 
     pub fn etat(rendre: impl FnOnce(Etat) + Send + 'static) {
         rendre(match notifieur().and_then(|n| n.Setting()) {
@@ -677,6 +697,13 @@ mod systeme {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lit_l_identifiant_de_l_appli_dans_ses_reglages() {
+        // Celui que l'installateur donne au raccourci du menu Démarrer, et sous lequel Windows range ses
+        // notifications : il ne change pas d'une version à l'autre.
+        assert_eq!(identifiant_des_reglages(), "org.pecule.bureau");
+    }
 
     #[test]
     fn ne_retient_que_des_chemins_de_pecule() {

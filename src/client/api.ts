@@ -9,6 +9,7 @@ import { prepareFile } from "./upload.ts";
 import { appLang } from "./i18n.ts";
 import { seasonMode } from "./theme.ts";
 import type { Lang } from "../lib/i18n.ts";
+import { afterClose, closedMember, keptClose } from "../lib/welcome-close.ts";
 
 export class ApiError extends Error {
   /** Dit ce qu'elle est à qui n'en voit que le texte : un refus du serveur n'est pas une panne de l'écran (report.ts). */
@@ -243,16 +244,43 @@ export type Me = {
 };
 /** L'identité a été lue sur le serveur depuis l'ouverture de cette page (sinon, c'est la copie gardée par l'appareil). */
 let identityRead = false;
-/** Membre qui a fini ou passé la présentation de bienvenue sur cette page. */
-let welcomeClosedFor: number | null = null;
+/**
+ * Ce que l'onglet garde de la présentation de bienvenue fermée, le temps que le serveur l'ait notée : le membre, et
+ * quand (`src/lib/welcome-close.ts`). Rendu dès que le serveur le sait.
+ */
+const WELCOME_CLOSED_KEY = "pecule.bienvenue.fermee";
+const tabKeeps = (id: number | null) => {
+  try {
+    if (id === null) sessionStorage.removeItem(WELCOME_CLOSED_KEY);
+    else sessionStorage.setItem(WELCOME_CLOSED_KEY, keptClose(id, Date.now()));
+  } catch {
+    // Pas de stockage (navigation privée stricte) : la page seule le retient, comme avant.
+  }
+};
+/**
+ * Membre qui a fini ou passé la présentation de bienvenue sur cette page — ou, à l'instant, sur celle d'avant dans
+ * cet onglet : quand la présentation s'en va par un chargement de page, la page rechargée ne l'a pas oublié.
+ */
+let welcomeClosedFor: number | null = (() => {
+  try {
+    return closedMember(sessionStorage.getItem(WELCOME_CLOSED_KEY), Date.now());
+  } catch {
+    return null;
+  }
+})();
+/** Dit au serveur que la présentation est finie ou passée (`keepalive` : même si la page s'en va) ; l'onglet n'a plus à le garder. */
+const noteWelcome = () => api("/auth/welcome", { method: "PUT", json: { done: true }, keepalive: true }).then(() => tabKeeps(null));
 const meQuery = queryOptions({
   queryKey: ["me"],
   queryFn: async () => {
     const me = await api<Me>("/auth/me");
     identityRead = true;
-    // Présentation fermée sur cette page : le serveur le note de son côté ; une lecture partie avant sa réponse ne
-    // doit pas y renvoyer le membre.
-    return me.user && me.user.id === welcomeClosedFor ? { ...me, user: { ...me.user, welcome: false } } : me;
+    // Présentation fermée dans cet onglet : le serveur le note de son côté ; une lecture partie avant sa réponse —
+    // ou faite par la page rechargée, avant qu'il ait rien noté — ne doit pas y renvoyer le membre.
+    const seen = afterClose(me, welcomeClosedFor);
+    if (seen.tellAgain) void noteWelcome().catch(() => undefined);
+    if (seen.known) tabKeeps(null);
+    return seen.me;
   },
   staleTime: Infinity,
 });
@@ -271,9 +299,10 @@ export const identityFromServer = () => identityRead;
  */
 export function closeWelcome(qc: QueryClient, userId: number) {
   welcomeClosedFor = userId;
+  tabKeeps(userId);
   qc.setQueryData<Me>(["me"], (me) => (me?.user?.id === userId ? { ...me, user: { ...me.user, welcome: false } } : me));
   const note = (retries: number): void =>
-    void api("/auth/welcome", { method: "PUT", json: { done: true }, keepalive: true }).catch(() => {
+    void noteWelcome().catch(() => {
       // Nouvel essai seulement si c'est toujours ce membre qui est connecté ici.
       if (retries > 0) setTimeout(() => qc.getQueryData<Me>(["me"])?.user?.id === userId && note(retries - 1), 5000);
     });

@@ -2,7 +2,7 @@ name: Publication
 
 # Une étiquette « v1.22.0 » poussée sur le dépôt publie la version : image Docker (amd64 et arm64) sur ghcr.io,
 # version GitHub avec ses formats en pièces jointes (compose.yaml, l'archive prête à l'emploi, l'appli de bureau pour
-# Mac, leurs empreintes) et
+# Mac et pour Windows, leurs empreintes) et
 # pour notes le tableau « Installer ou mettre à jour » puis la section du journal des versions, et branche « stable »
 # avancée jusqu'à elle. L'étiquette doit être celle de la version de package.json, et CHANGELOG.md doit avoir sa
 # section : sinon rien n'est publié.
@@ -53,13 +53,27 @@ jobs:
       contents: read
     uses: ./.github/workflows/bureau.yml
 
+  # L'appli de bureau pour Windows, fabriquée et essayée de même sur une machine Windows, pendant que le Mac fait la
+  # sienne. Elle ne retient pas une version : si un de ses essais ne passe pas, le flux le signale et publie sans
+  # elle (sa sortie « passe ») — le serveur et l'appli pour Mac ne l'attendent pas, et l'appli pour Windows déjà
+  # installée garde sa version jusqu'à la suivante.
+  windows:
+    needs: etiquette
+    permissions:
+      contents: read
+    uses: ./.github/workflows/bureau-windows.yml
+    with:
+      publication: true
+
   # La signature de l'archive de mise à jour, sur une machine neuve : elle n'a rien compilé ni joué, ne reçoit que
   # l'archive et ses empreintes, et n'exécute que l'outil de signature (les paquets y sont posés sans lancer leurs
   # scripts). La clé est un secret de l'environnement « publication », que seules les étiquettes de version peuvent
   # demander : une branche poussée sur le dépôt ne la lit pas. (Un secret d'environnement ne se lit que d'une étape du
   # flux appelant : c'est pourquoi la signature est ici, et pas dans le flux « Appli de bureau ».)
   signature:
-    needs: bureau
+    needs: [bureau, windows]
+    # L'appli pour Mac est requise ; celle pour Windows est signée si elle a passé ses essais.
+    if: ${{ !cancelled() && needs.bureau.result == 'success' }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -82,24 +96,48 @@ jobs:
           path: dist/bureau
       - name: L'archive est celle que la machine Mac a fabriquée
         run: cd dist/bureau && sha256sum --check SHA256SUMS-mac
-      - name: Signature de l'archive de mise à jour
+      - name: Appli pour Windows — son installateur, s'il a passé ses essais
+        if: ${{ needs.windows.outputs.passe == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: appli-windows
+          path: dist/bureau
+      - name: L'installateur est celui que la machine Windows a fabriqué
+        if: ${{ needs.windows.outputs.passe == 'true' }}
+        run: cd dist/bureau && sha256sum --check SHA256SUMS-windows
+      # Une seule étape voit la clé : elle signe ce que le dossier réunit — l'archive du Mac, et l'installateur de
+      # Windows s'il est là —, et écrit pour chacun ce que l'appli lit pour se mettre à jour.
+      - name: Signature de ce que l'appli télécharge pour se mettre à jour
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          WINDOWS: ${{ needs.windows.outputs.passe }}
         run: |
           [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "::error::La clé qui signe les mises à jour (secret TAURI_SIGNING_PRIVATE_KEY de l'environnement « publication ») manque : l'appli publiée ne pourrait pas se mettre à jour."; exit 1; }
           node bureau/fabriquer.mjs --signer --sortie dist/bureau
           test -s dist/bureau/pecule-mac.json
+          if [ "$WINDOWS" = "true" ]; then test -s dist/bureau/pecule-windows.json; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: appli-mac-mise-a-jour
           path: dist/bureau/pecule-mac.json
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ needs.windows.outputs.passe == 'true' }}
+        with:
+          name: appli-windows-mise-a-jour
+          path: dist/bureau/pecule-windows.json
+          if-no-files-found: error
+          retention-days: 7
 
   publication:
-    needs: signature
+    needs: [signature, windows]
+    if: ${{ !cancelled() && needs.signature.result == 'success' }}
     runs-on: ubuntu-latest
+    env:
+      # « true » quand l'appli pour Windows a passé ses essais : elle est alors jointe à la version et dite dans ses notes.
+      WINDOWS: ${{ needs.windows.outputs.passe }}
     steps:
       # Tout l'historique, et toutes les branches : l'étape « Branche stable » doit savoir si cette version descend de
       # la pointe actuelle de « stable ». Avec un seul commit, git refuse de l'avancer (« fetch first »).
@@ -121,7 +159,10 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - name: Notes de la version (étiquette et journal contrôlés)
-        run: node scripts/notes-de-version.mjs --etiquette "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+        run: |
+          windows=""
+          if [ "$WINDOWS" = "true" ]; then windows="--windows"; else echo "::warning::L'appli pour Windows n'a pas passé ses essais (tâche « windows ») : cette version est publiée sans elle."; fi
+          node scripts/notes-de-version.mjs --etiquette "$GITHUB_REF_NAME" $windows > "$RUNNER_TEMP/notes.md"
 
       # Les pièces jointes d'abord : si elles ne se fabriquent pas, rien n'est publié.
       - name: Pièces jointes (compose.yaml, archive prête à l'emploi, empreintes)
@@ -144,6 +185,23 @@ jobs:
         run: |
           ( cd dist/bureau && sha256sum --check SHA256SUMS-mac )
           test "$(node -p "require('./dist/bureau/pecule-mac.json').version")" = "${GITHUB_REF_NAME#v}"
+      - name: Appli de bureau pour Windows (fabriquée et essayée par le flux « Appli de bureau (Windows) »)
+        if: ${{ needs.windows.outputs.passe == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: appli-windows
+          path: dist/bureau
+      - name: Appli pour Windows — ce qui l'annonce aux mises à jour (signé à part, par le même flux)
+        if: ${{ needs.windows.outputs.passe == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: appli-windows-mise-a-jour
+          path: dist/bureau
+      - name: Appli pour Windows — empreinte, et version annoncée aux mises à jour
+        if: ${{ needs.windows.outputs.passe == 'true' }}
+        run: |
+          ( cd dist/bureau && sha256sum --check SHA256SUMS-windows )
+          test "$(node -p "require('./dist/bureau/pecule-windows.json').version")" = "${GITHUB_REF_NAME#v}"
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -197,6 +255,7 @@ jobs:
           # version plus ancienne que celle qui l'est déjà.
           derniere="--latest=${{ steps.rang.outputs.derniere }}"
           fichiers=(dist/paquet/compose.yaml dist/paquet/pecule.tar.gz dist/paquet/pecule.zip dist/paquet/SHA256SUMS dist/bureau/Pecule-mac.zip dist/bureau/Pecule-mac.app.tar.gz dist/bureau/pecule-mac.sh dist/bureau/pecule-mac.json dist/bureau/SHA256SUMS-mac)
+          if [ "$WINDOWS" = "true" ]; then fichiers+=(dist/bureau/Pecule-windows-setup.exe dist/bureau/pecule-windows.json dist/bureau/SHA256SUMS-windows); fi
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             # Version créée à la main sur GitHub : ses notes sont gardées, sauf si elle n'en a pas.
             if [ -z "$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)" ]; then
@@ -251,6 +310,7 @@ jobs:
             dist/bureau/Pecule-mac.zip
             dist/bureau/Pecule-mac.app.tar.gz
             dist/bureau/pecule-mac.sh
+            dist/bureau/Pecule-windows-setup.exe
       - name: Nom de l'image (en minuscules)
         id: nom
         if: ${{ !github.event.repository.private }}
@@ -275,6 +335,8 @@ jobs:
   # reste réussi, et la version suivante s'inscrit de même.
   registre:
     needs: publication
+    # La version est publiée : la fiche la suit, que l'appli pour Windows ait été jointe ou non.
+    if: ${{ !cancelled() && needs.publication.result == 'success' }}
     continue-on-error: true
     permissions:
       contents: read

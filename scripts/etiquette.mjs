@@ -10,14 +10,16 @@
 //   node scripts/etiquette.mjs --commit <commit>    une version qui n'est plus en tête de la branche
 //   node scripts/etiquette.mjs --suivre v1.22.0     une étiquette déjà poussée : la suivre, la redemander au besoin
 //   node scripts/etiquette.mjs --controle <nom>     avant d'étiqueter : pousser le commit en cours sur « bureau/<nom> »
-//                                                   quand la machine est libre, et lire le bilan des essais de l'appli
+//                                                   quand la machine est libre, et lire le bilan des essais de l'appli,
+//                                                   sur le Mac et sur le Windows de GitHub
 //   node scripts/etiquette.mjs --essai              dire ce qui serait fait, sans rien pousser ni redemander
 //
 // Options : --attente <minutes> (défaut 60 : le temps laissé aux publications en cours), --json (le bilan en JSON).
 // Il faut git et gh (connecté au dépôt). Une étiquette poussée ne se déplace pas : ce script n'en retire aucune, et
 // ne redemande une publication que lorsqu'elle n'a pas eu de machine — un essai en échec se lit et se corrige.
 import { execFileSync } from "node:child_process";
-import { busyRuns, publicationOutcome, recentFailures, tagOf } from "../src/lib/release-queue.ts";
+import { busyRuns, publicationOutcome, recentFailures, tagOf, WINDOWS_WORKFLOW, windowsBilan } from "../src/lib/release-queue.ts";
+import { WINDOWS_FILES } from "../src/lib/release-notes.ts";
 import { changelogSection } from "../src/lib/version.ts";
 
 const HELP = `Publier une version : poser son étiquette quand la machine Mac de GitHub est libre, suivre, redemander au besoin.
@@ -26,8 +28,8 @@ const HELP = `Publier une version : poser son étiquette quand la machine Mac de
 
   (sans option)        la version de origin/main : attendre son tour, étiqueter, suivre la publication
   --controle <nom>     ne rien publier : pousser le commit en cours sur la branche « bureau/<nom> » quand la machine
-                       est libre, attendre les essais de l'appli (fabriquée sur le Mac de GitHub) et dire leur bilan ;
-                       la branche est retirée ensuite (--garder la laisse)
+                       est libre, attendre les essais de l'appli (fabriquée sur le Mac et sur le Windows de GitHub)
+                       et dire leur bilan ; la branche est retirée ensuite (--garder la laisse)
   --commit <commit>    étiqueter ce commit plutôt que la tête de origin/main
   --suivre vX.Y.Z      ne rien étiqueter : suivre une étiquette déjà poussée, et la redemander si elle n'a pas eu de machine
   --essai              dire ce qui serait fait, sans rien pousser ni redemander
@@ -109,34 +111,61 @@ if (argv.includes("--controle")) {
   // Une branche de contrôle ne sert qu'à cela : un essai précédent du même nom est remplacé.
   tryRun("git", ["push", "--quiet", "--force", "origin", `${head}:refs/heads/${branch}`]);
   say(`✓ ${head.slice(0, 7)} poussé sur ${branch}`);
-  let found = null;
-  for (let i = 0; i < 20 && !found; i++) {
+  // La branche lance deux flux : l'appli pour Mac, et l'appli pour Windows sur sa propre machine.
+  const flows = ["Appli de bureau", WINDOWS_WORKFLOW];
+  const found = {};
+  for (let i = 0; i < 20 && flows.some((flow) => !found[flow]); i++) {
     await sleep(6_000);
-    found = JSON.parse(gh(["run", "list", "--limit", "20", "--json", "databaseId,name,status,conclusion,headBranch,headSha"])).find((r) => r.name === "Appli de bureau" && r.headBranch === branch && r.headSha === head) ?? null;
+    const list = JSON.parse(gh(["run", "list", "--limit", "20", "--json", "databaseId,name,status,conclusion,headBranch,headSha"]));
+    for (const flow of flows) found[flow] ??= list.find((r) => r.name === flow && r.headBranch === branch && r.headSha === head) ?? null;
   }
-  if (!found) fail(`Aucun flux « Appli de bureau » n'est parti pour ${branch}.`);
-  const until = Date.now() + 75 * 60_000;
-  let state = null;
-  for (;;) {
-    state = JSON.parse(gh(["run", "view", String(found.databaseId), "--json", "status,conclusion,jobs"]));
-    if (state.status === "completed") break;
-    if (Date.now() > until) fail(`Les essais de ${branch} ne sont pas finis après une heure et quart (flux ${found.databaseId}).`);
-    await sleep(30_000);
-  }
+  if (!found["Appli de bureau"]) fail(`Aucun flux « Appli de bureau » n'est parti pour ${branch}.`);
+  // Le flux Windows dure plus longtemps : il compile la coque deux fois et installe pour de vrai.
+  const until = Date.now() + 100 * 60_000;
+  const finished = async (run) => {
+    for (;;) {
+      const state = JSON.parse(gh(["run", "view", String(run.databaseId), "--json", "status,conclusion,jobs"]));
+      if (state.status === "completed") return state;
+      if (Date.now() > until) fail(`Les essais de ${branch} ne sont pas finis après une heure quarante (flux ${run.databaseId}).`);
+      await sleep(30_000);
+    }
+  };
   // Sur une branche de contrôle, un essai en échec ne fait pas échouer le flux : le bilan se lit dans son journal.
-  const log = state.jobs.some((j) => (j.steps ?? []).length) ? gh(["run", "view", String(found.databaseId), "--log"]) : "";
-  const bilan = [...log.matchAll(/superviseur : (\w+) · fenêtre : (\w+) · en ligne : (\w+)/g)].at(-1);
-  const failures = log.split("\n").filter((l) => /\t\S+ ✗ /.test(l)).map((l) => l.slice(l.indexOf("✗")).slice(0, 200));
-  const passed = (log.match(/\t\S+ ✓ /g) ?? []).length;
-  const good = !!bilan && bilan.slice(1).every((x) => x === "success") && failures.length === 0;
+  const read = async (run) => {
+    const state = await finished(run);
+    const log = state.jobs.some((j) => (j.steps ?? []).length) ? gh(["run", "view", String(run.databaseId), "--log"]) : "";
+    const failures = log.split("\n").filter((l) => /\t\S+ ✗ /.test(l)).map((l) => l.slice(l.indexOf("✗")).slice(0, 200));
+    return { state, log, failures, passed: (log.match(/\t\S+ ✓ /g) ?? []).length };
+  };
+  const mac = await read(found["Appli de bureau"]);
+  const bilan = [...mac.log.matchAll(/superviseur : (\w+) · fenêtre : (\w+) · en ligne : (\w+)/g)].at(-1);
+  const macGood = !!bilan && bilan.slice(1).every((x) => x === "success") && mac.failures.length === 0;
+  const windows = found[WINDOWS_WORKFLOW] ? await read(found[WINDOWS_WORKFLOW]) : null;
+  const steps = windows ? windowsBilan(windows.log) : null;
+  const windowsGood = !!steps?.good && windows.failures.length === 0;
   if (!argv.includes("--garder")) tryRun("git", ["push", "--quiet", "origin", "--delete", branch]);
-  if (good) say(`✓ ${branch} : superviseur, fenêtre et en ligne passent (${passed} contrôles) — flux ${found.databaseId}`);
-  else {
-    say(`✗ ${branch} : ${bilan ? bilan[0] : publicationOutcome(state.conclusion, state.jobs) === "sans-machine" ? "pas de machine Mac en un quart d'heure — à relancer" : `flux ${state.conclusion}`}`);
-    for (const f of failures.slice(0, 12)) say(`  ${f}`);
-    say(`  le journal : gh run view ${found.databaseId} --repo ${repo} --log`);
-  }
-  if (asJson) console.log(JSON.stringify({ branch, commit: head, run: found.databaseId, state: good ? "passe" : "echec", passed, failures }));
+  const report = (label, run, result, good, told) => {
+    if (good) return say(`✓ ${branch}, ${label} : ${told} (${result.passed} contrôles) — flux ${run.databaseId}`);
+    say(`✗ ${branch}, ${label} : ${told}`);
+    for (const f of result.failures.slice(0, 12)) say(`  ${f}`);
+    say(`  le journal : gh run view ${run.databaseId} --repo ${repo} --log`);
+  };
+  report("Mac", found["Appli de bureau"], mac, macGood, macGood ? "superviseur, fenêtre et en ligne passent" : bilan ? bilan[0] : publicationOutcome(mac.state.conclusion, mac.state.jobs) === "sans-machine" ? "pas de machine Mac en un quart d'heure — à relancer" : `flux ${mac.state.conclusion}`);
+  if (!windows) say(`✗ ${branch}, Windows : aucun flux « ${WINDOWS_WORKFLOW} » n'est parti.`);
+  else report("Windows", found[WINDOWS_WORKFLOW], windows, windowsGood, windowsGood ? `ses ${steps.steps.length} étapes passent` : steps ? steps.steps.filter((step) => step.outcome !== "success").map((step) => `${step.name} : ${step.outcome}`).join(" · ") || "des contrôles en échec" : `flux ${windows.state.conclusion}, sans bilan`);
+  const good = macGood && windowsGood;
+  if (asJson)
+    console.log(
+      JSON.stringify({
+        branch,
+        commit: head,
+        run: found["Appli de bureau"].databaseId,
+        state: good ? "passe" : "echec",
+        passed: mac.passed,
+        failures: mac.failures,
+        windows: windows ? { run: found[WINDOWS_WORKFLOW].databaseId, state: windowsGood ? "passe" : "echec", passed: windows.passed, failures: windows.failures } : null,
+      }),
+    );
   process.exit(good ? 0 : 1);
 }
 
@@ -207,7 +236,10 @@ if (outcome === "publiee") {
   const latest = JSON.parse(gh(["release", "view", tag, "--json", "tagName,publishedAt,assets"]));
   const stable = run("git", ["ls-remote", "origin", "refs/heads/stable"]).split(/\s/)[0];
   say(`✓ ${tag} est publiée (${latest.assets.length} pièces jointes${retries ? `, après ${retries} relance${retries > 1 ? "s" : ""}` : ""}) ; « stable » est sur ${stable.slice(0, 7)}.`);
-  if (asJson) console.log(JSON.stringify({ ...report, assets: latest.assets.length, stable }));
+  // L'appli pour Windows ne retient pas une version : si elle n'a pas passé ses essais, la version est publiée sans elle.
+  const windows = latest.assets.some((asset) => asset.name === WINDOWS_FILES.setup);
+  if (!windows) say(`  sans l'appli pour Windows : elle n'a pas passé ses essais (tâche « windows » du flux ${id}).`);
+  if (asJson) console.log(JSON.stringify({ ...report, assets: latest.assets.length, windows, stable }));
   process.exit(0);
 }
 if (outcome === "sans-machine") say(`✗ ${tag} n'a toujours pas eu de machine Mac${dry ? " (essai : rien n'a été redemandé)" : ` après ${retries} relances`} : gh run rerun ${id} --failed, plus tard.`);

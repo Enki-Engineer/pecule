@@ -6,10 +6,23 @@ name: Appli de bureau (Windows)
 # livrés : la coque ouverte en recette dans sa vraie fenêtre, l'installateur joué pour de vrai dans le compte de la
 # machine (installer, ouvrir, réinstaller par-dessus, désinstaller), et une ancienne version qui se met à jour par
 # l'installateur de la nouvelle. Cette machine est jetée après le flux : c'est ce qui permet d'y installer.
-# Lancé à la main (« Run workflow ») ou par une branche « bureau/… », à côté du flux « Appli de bureau » du Mac.
-# Il ne publie ni ne signe rien, et le flux « Publication » ne l'appelle pas encore : l'essai des mises à jour tire
-# sa propre clé, qui ne signe que pour lui et ne quitte pas la machine (bureau/essais/maj.mjs).
+# Appelé par le flux « Publication », qui joint l'installateur à la version s'il a passé tous ses essais ; lancé à la
+# main (« Run workflow ») ou par une branche « bureau/… », à côté du flux « Appli de bureau » du Mac, il sert à
+# essayer un changement. Il ne publie ni ne signe rien : la signature de l'installateur pour les mises à jour est une
+# étape du flux « Publication », sur une autre machine — l'essai des mises à jour, lui, tire sa propre clé, qui ne
+# signe que pour lui et ne quitte pas la machine (bureau/essais/maj.mjs).
 on:
+  workflow_call:
+    inputs:
+      # Pour une version : un essai qui ne passe pas n'arrête pas le flux, il retire seulement l'appli pour Windows
+      # de ce qui est publié (sortie « passe »). La version, elle, ne dépend que du serveur et de l'appli pour Mac.
+      publication:
+        type: boolean
+        default: false
+    outputs:
+      passe:
+        description: "« true » quand l'appli pour Windows est fabriquée et a passé tous ses essais : elle peut être jointe à la version."
+        value: ${{ jobs.windows.outputs.passe }}
   workflow_dispatch:
   push:
     branches: ["bureau/**"]
@@ -25,6 +38,12 @@ jobs:
   windows:
     runs-on: windows-2025
     timeout-minutes: 120
+    outputs:
+      passe: ${{ steps.bilan.outputs.passe }}
+    env:
+      # Sur une branche de contrôle « bureau/… », et pour une version, une étape qui échoue n'arrête pas le flux et
+      # ne le fait pas échouer : le bilan se lit à la dernière étape. Lancé à la main, un échec arrête tout.
+      SOUPLE: ${{ startsWith(github.ref, 'refs/heads/bureau/') || inputs.publication == true }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,46 +66,45 @@ jobs:
           command -v tar && tar --version | head -1 && "$SYSTEMROOT/System32/tar.exe" --version
           # Les bibliothèques de Microsoft que MySQL attend de Windows (VC_RUNTIME, src/lib/desktop.ts).
           ls "$SYSTEMROOT/System32" | grep -i -E "^(vcruntime140|vcruntime140_1|msvcp140)\.dll$" || echo "aucune bibliothèque Visual C++ dans System32"
-      # Sur une branche de contrôle « bureau/… », une étape qui échoue n'arrête pas le flux et ne le fait pas échouer :
-      # celles qui ne dépendent pas d'elle sont jouées quand même, et le bilan se lit à la dernière étape — c'est là
-      # qu'on met un essai au point, sans qu'un mail d'échec parte à chaque tentative. Lancé à la main, un échec
-      # arrête tout.
+      # Étapes « souples » (SOUPLE, plus haut) : celles qui ne dépendent pas d'une étape en échec sont jouées quand
+      # même, et le bilan se lit à la dernière — c'est là qu'on met un essai au point, sans qu'un mail d'échec parte
+      # à chaque tentative, et là que le flux « Publication » lit s'il joint l'appli à la version.
       - name: Essais de Pécule (pnpm test), sous Windows
         id: essais
-        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: pnpm test
       - name: Préparation (pièces, Pécule, icônes)
         id: preparation
-        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: node bureau/fabriquer.mjs --preparer
       - name: Superviseur — cycle de vie complet, sans fenêtre
         id: cycle
         if: ${{ steps.preparation.outcome == 'success' }}
-        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: node bureau/essais/cycle.mjs --mysql bureau/src-tauri/ressources/mysql
       - name: Premier usage — dans le navigateur de la fenêtre (Edge)
         id: parcours
         if: ${{ steps.preparation.outcome == 'success' }}
-        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: node bureau/essais/parcours.mjs --mysql bureau/src-tauri/ressources/mysql
       - name: Serveur MCP — un assistant de l'ordinateur s'y branche
         id: mcp
         if: ${{ steps.preparation.outcome == 'success' }}
-        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: node bureau/essais/mcp.mjs --mysql bureau/src-tauri/ressources/mysql
       # La coque compilée pour ses essais : c'est là que se voit d'abord une faute dans ce qui ne se compile que sous
       # Windows. « --locked » : les paquets de Rust sont ceux de Cargo.lock, pas plus récents.
       - name: Coque — essais de ses règles (cargo test)
         id: regles
         if: ${{ steps.preparation.outcome == 'success' }}
-        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: cargo test --locked --manifest-path bureau/src-tauri/Cargo.toml
       # La corbeille de Windows, pour de vrai : l'essai, mis de côté ailleurs, y laisse un petit dossier — cette machine
       # est jetée après le flux. Puis ce que la corbeille en dit : le dossier y est, il n'a pas été détruit.
       - name: Coque — un dossier part à la corbeille de Windows
         id: corbeille
         if: ${{ steps.regles.outcome == 'success' }}
-        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: |
           cargo test --locked --manifest-path bureau/src-tauri/Cargo.toml -- --ignored corbeille
           powershell -NoProfile -Command '$dedans = @((New-Object -ComObject Shell.Application).NameSpace(10).Items() | Where-Object { $_.Name -like "Essai de corbeille de P*" }); Write-Output ("dans la corbeille : " + $dedans.Count); if ($dedans.Count -lt 1) { exit 1 }'
@@ -95,44 +113,55 @@ jobs:
       - name: Fabrication (coque, installateur)
         id: fabrication
         if: ${{ steps.preparation.outcome == 'success' }}
-        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: node bureau/fabriquer.mjs --sans-preparer
       - name: Coque — recette dans sa fenêtre, sur les pièces préparées
         id: fenetre
         if: ${{ steps.fabrication.outcome == 'success' }}
-        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: node bureau/essais/fenetre.mjs --appli bureau/src-tauri/target/release/pecule.exe --ressources bureau/src-tauri/ressources --captures "$RUNNER_TEMP/captures"
       - name: Coque — ouverte sur un Pécule en ligne
         id: enligne
         if: ${{ steps.fabrication.outcome == 'success' }}
-        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: node bureau/essais/enligne.mjs --appli bureau/src-tauri/target/release/pecule.exe --mysql bureau/src-tauri/ressources/mysql --captures "$RUNNER_TEMP/captures/en-ligne"
       # L'installateur, pour de vrai, dans le compte de cette machine : il ne se joue que là où rien de Pécule n'est
       # installé, et retire ce qu'il a posé.
       - name: Installateur — installer, ouvrir, réinstaller par-dessus, désinstaller
         id: installateur
         if: ${{ steps.fabrication.outcome == 'success' }}
-        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: node bureau/essais/installateur.mjs --machine-jetable
+      # Le même installateur, joué avec ses fenêtres : ses pages, ses questions, et ce que son modèle ne contrôle
+      # qu'avec elles — l'appli tient-elle encore son programme, dans quelle langue parle le désinstallateur.
+      - name: Installateur — ses fenêtres, page par page
+        id: pages
+        if: ${{ steps.fabrication.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: node bureau/essais/pages.mjs --machine-jetable --captures "$RUNNER_TEMP/captures/installateur"
       # Les deux fabrications de l'essai des mises à jour. La coque y est recompilée en 0.9.0 : après cette étape, le
       # programme de target/release n'est plus celui de la version — tout ce qui s'essaie sur lui est au-dessus.
       - name: Mise à jour — une ancienne version, et la nouvelle signée pour l'essai
         id: anciennete
         if: ${{ steps.fabrication.outcome == 'success' }}
-        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: node bureau/essais/maj.mjs --fabriquer
       - name: Mise à jour — l'ancienne version installée passe à la nouvelle, par son installateur
         id: maj
         if: ${{ steps.anciennete.outcome == 'success' }}
-        continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: node bureau/essais/maj.mjs --machine-jetable
       - name: Bilan des essais
+        id: bilan
         if: ${{ always() }}
         env:
-          BILAN: "windows — essais de Pécule : ${{ steps.essais.outcome }} · préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · règles de la coque : ${{ steps.regles.outcome }} · corbeille : ${{ steps.corbeille.outcome }} · fabrication : ${{ steps.fabrication.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · en ligne : ${{ steps.enligne.outcome }} · installateur : ${{ steps.installateur.outcome }} · ancienne version : ${{ steps.anciennete.outcome }} · mise à jour : ${{ steps.maj.outcome }}"
+          BILAN: "windows — essais de Pécule : ${{ steps.essais.outcome }} · préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · règles de la coque : ${{ steps.regles.outcome }} · corbeille : ${{ steps.corbeille.outcome }} · fabrication : ${{ steps.fabrication.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · en ligne : ${{ steps.enligne.outcome }} · installateur : ${{ steps.installateur.outcome }} · fenêtres de l'installateur : ${{ steps.pages.outcome }} · ancienne version : ${{ steps.anciennete.outcome }} · mise à jour : ${{ steps.maj.outcome }}"
         run: |
           echo "$BILAN" | tee -a "$GITHUB_STEP_SUMMARY"
-          case "$BILAN" in *failure*|*cancelled*|*skipped*) echo "::warning::Une étape n'est pas passée sous Windows — $BILAN" ;; esac
+          case "$BILAN" in
+            *failure*|*cancelled*|*skipped*) echo "passe=false" >> "$GITHUB_OUTPUT"; echo "::warning::Une étape n'est pas passée sous Windows — $BILAN" ;;
+            *) echo "passe=true" >> "$GITHUB_OUTPUT" ;;
+          esac
       - name: Captures de la recette
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -141,7 +170,8 @@ jobs:
           path: ${{ runner.temp }}/captures
           if-no-files-found: ignore
           retention-days: 7
-      # L'installateur fabriqué par ce passage, pour l'essayer sur un vrai Windows : il n'est ni publié ni signé.
+      # L'installateur fabriqué par ce passage : pour l'essayer sur un vrai Windows, et pour le flux « Publication »,
+      # qui ne le prend que si tous les essais sont passés (sortie « passe ») et le signe sur une autre machine.
       - name: Empreinte de l'installateur
         if: ${{ steps.fabrication.outcome == 'success' }}
         run: cd dist/bureau && sha256sum --check SHA256SUMS-windows && ls -l

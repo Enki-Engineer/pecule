@@ -41,7 +41,9 @@ main {
   flex-direction: column;
   align-items: center;
   max-width: 34rem;
-  padding: 2rem;
+  /* En hauteur, de quoi laisser tenir l'écran du lieu dans la fenêtre d'un Mac (828 points), relié à un serveur et
+     en allemand, où ses textes sont les plus longs. */
+  padding: 1rem 2rem;
   text-align: center;
 }
 img {
@@ -106,7 +108,7 @@ body.choisir main {
 }
 #choix {
   width: 100%;
-  margin-top: 1.4rem;
+  margin-top: 1.1rem;
 }
 #choix-erreur {
   margin: 0 0 1rem;
@@ -332,4 +334,63 @@ body.choisir h1 {
   font-weight: 400;
   font-size: 0.9rem;
   text-decoration: underline;
+}
+
+/* ---------- Une fenêtre large et basse : le schéma à gauche, les cartes à droite ----------
+   Un écran de 1 280 × 720 points — une télévision réglée à 300 %, un portable de 1 920 × 1 080 à 150 % — ne laisse
+   que 618 points à la page sous Windows, barre des tâches et menus déduits : en une colonne, l'écran du lieu en
+   demande 780, et ses boutons n'étaient pas en vue sans défiler (relevé le 05/12/2026). Rien ne rétrécit : la
+   largeur sert. Les rangées souples du haut et du bas prennent ce que les cartes ont de plus haut que la colonne de
+   gauche, qui reste groupée. Une fenêtre basse et étroite défile, comme avant. */
+@media (min-width: 56rem) and (max-height: 51.5rem) {
+  body.choisir main {
+    display: grid;
+    grid-template-columns: minmax(0, 33fr) minmax(0, 27fr);
+    grid-template-rows: 1fr repeat(6, auto) 1fr;
+    column-gap: 2.5rem;
+    justify-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 68rem;
+    padding-block: 1rem;
+  }
+  body.choisir #choix {
+    display: contents;
+  }
+  body.choisir main > img {
+    grid-area: 2 / 1;
+  }
+  body.choisir main > h1 {
+    grid-area: 3 / 1;
+  }
+  body.choisir #titre {
+    grid-area: 4 / 1;
+  }
+  body.choisir #choix-erreur {
+    grid-area: 5 / 1;
+    margin: 0.8rem 0 0;
+  }
+  body.choisir #choix-info {
+    grid-area: 6 / 1;
+    margin: 0.8rem 0 0;
+  }
+  body.choisir #schema {
+    grid-area: 7 / 1;
+    width: 100%;
+    margin: 1.2rem auto 0;
+  }
+  /* Les cartes l'une sous l'autre, un peu resserrées : elles sont deux à tenir dans la hauteur. */
+  body.choisir .lieux {
+    grid-area: 1 / 2 / -1 / 3;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.8rem;
+    align-self: center;
+    width: 100%;
+  }
+  body.choisir .lieux article {
+    padding: 1rem 1.2rem;
+  }
+  body.choisir .lieux p {
+    margin-bottom: 0.8rem;
+  }
 }

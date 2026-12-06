@@ -11,8 +11,25 @@
  *     être lue par un autre), et rien ne s'installe d'ici : l'annonce mène à la commande de son installation.
  * Dans l'appli de bureau qui porte son propre Pécule, les deux n'en font qu'une : la fenêtre installe l'ensemble.
  */
+import type { ShellSystem } from "./desktop.ts";
 import type { InstallKind } from "./install.ts";
+import { MAC_FILES, WINDOWS_FILES } from "./release-notes.ts";
 import { cleanVersion, updateState } from "./version.ts";
+
+/** Ce que l'appli de bureau de chaque système lit pour se mettre à jour : une version ne la sert que si elle le porte. */
+const APP_MANIFEST: Record<ShellSystem, string> = { mac: MAC_FILES.manifest, windows: WINDOWS_FILES.manifest };
+
+/**
+ * Les systèmes dont une version publiée porte l'appli de bureau, d'après les noms de ses pièces jointes. L'appli pour
+ * Windows ne retient pas une version : celle dont elle n'a pas passé les essais est publiée sans elle.
+ */
+export const appSystems = (files: readonly string[]): ShellSystem[] => (["mac", "windows"] as const).filter((system) => files.includes(APP_MANIFEST[system]));
+
+/**
+ * L'appli de ce système peut-elle passer à la version publiée ? `systems` : ce que le serveur en a retenu. Rien — une
+ * réponse gardée d'avant qu'il le retienne — vaut oui, comme avant.
+ */
+export const appCarried = (systems: readonly ShellSystem[] | null | undefined, system: ShellSystem): boolean => !systems || systems.includes(system);
 
 export type UpdateNotice = {
   /** La dernière version publiée. */
@@ -38,6 +55,11 @@ export type NoticeFacts = {
   admin: boolean;
   /** Version de l'appli de bureau qui s'annonce, quand la demande vient de sa fenêtre. */
   shell: string | null;
+  /**
+   * La version publiée porte-t-elle l'appli de bureau du système de cette fenêtre — ou, dans l'appli qui porte son
+   * Pécule, de cet ordinateur (`appCarried`) ? Sans elle, la fenêtre n'aurait rien à installer. Non dit : oui.
+   */
+  appFiles?: boolean;
 };
 
 /** Ce qui est en retard sur la dernière version publiée, pour ce membre et depuis cette fenêtre ; `null` : rien à annoncer. */
@@ -45,10 +67,13 @@ export function noticeTargets(f: NoticeFacts): Pick<UpdateNotice, "version" | "a
   const version = cleanVersion(f.latest);
   if (!version) return null;
   const behind = (current: string) => updateState(current, version).kind !== "a-jour";
-  const app = f.shell && behind(f.shell) ? { current: f.shell } : null;
-  // L'appli de bureau qui porte son Pécule l'installe avec elle : une seule chose à mettre à jour, par sa fenêtre.
-  const carried = f.install === "bureau" && app !== null;
-  const server = f.admin && !carried && behind(f.server) ? { current: f.server, install: f.install } : null;
+  // Une version publiée sans l'appli de ce système n'est pas une mise à jour pour elle : « Mettre à jour » ne trouverait rien.
+  const files = f.appFiles !== false;
+  const app = f.shell && files && behind(f.shell) ? { current: f.shell } : null;
+  // L'appli de bureau qui porte son Pécule l'installe avec elle : une seule chose à mettre à jour, par sa fenêtre —
+  // et rien à annoncer, même sans la fenêtre, tant que la version ne porte pas l'appli.
+  const withApp = f.install === "bureau" && (app !== null || !files);
+  const server = f.admin && !withApp && behind(f.server) ? { current: f.server, install: f.install } : null;
   return app || server ? { version, app, server } : null;
 }
 

@@ -3,6 +3,53 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.110.1
+
+Un correctif de l'appli pour Mac : la 1.110.0 pouvait se figer quand on la lançait en glissant un fichier sur son
+icône du Dock. Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **L'appli fermée, lancée par un fichier glissé sur son icône du Dock, ne se fige plus.** Avec la 1.110.0, la
+  fenêtre s'ouvrait sur Pécule puis ne répondait plus — ni clic, ni menu : il fallait forcer l'appli à quitter, et
+  le fichier n'était pas pris. La même chose pouvait arriver à un fichier glissé sur l'icône avant d'être
+  connecté. Le fichier part maintenant au Coffre dès que Pécule est ouvert sur ta session, comme prévu.
+- **Activer les notifications de l'ordinateur à l'instant où l'appli en affiche une ne peut plus la figer.** Un
+  défaut plus ancien, du même genre et bien plus rare, trouvé en relisant : il n'a jamais été signalé.
+- Rien d'autre ne change : glisser un fichier sur la fenêtre, sur l'icône de l'appli déjà ouverte, ou passer par
+  « Déposer un document… » n'était pas touché. Dans un navigateur et sur un téléphone, rien.
+- À savoir : le correctif vient avec la mise à jour de l'appli pour Mac elle-même. Rien n'a été perdu ni écrit de
+  travers : un fichier qui n'a pas été pris est simplement à redéposer.
+
+Pour qui modifie le code :
+
+- **Deux fils s'attendaient l'un l'autre.** À la première page d'un lancement, la page dit ses écrans
+  (`shellNote("menu")`) : la coque met en file, pour le fil principal, le réglage du menu (`regler_le_menu`), puis
+  remet le dépôt qui attendait (`depot::la_page_ecoute` → `proposer` → `la_page_sait`). `la_page_sait` prenait le
+  verrou de ce que la page a dit (`coque.sans`) et, ce verrou tenu, demandait à la fenêtre ce qu'elle montre
+  (`fenetre_sur_pecule` → `url()`) — une question que la bibliothèque, hors du fil principal, pose au fil principal
+  en attendant sa réponse. Or le fil principal jouait d'abord le réglage du menu, qui attendait ce même verrou.
+  Relevé dans la fenêtre du Mac, pile à l'appui (`sample`) : le fil principal dans `regler_le_menu`, sur le verrou ;
+  l'autre dans `la_page_sait`, sur l'adresse de la fenêtre. Il fallait qu'un dépôt attende à cet instant-là : une
+  appli lancée par un fichier, ou un fichier remis avant la connexion — ailleurs le menu ne se règle pas au moment
+  où le dépôt est remis, et les essais de la 1.110.0, qui remettaient leurs fichiers à une appli déjà devant son
+  foyer, ne le voyaient pas.
+- **Aucun verrou tenu pendant qu'on interroge une fenêtre** : `la_page_sait` demande d'abord ce que la fenêtre
+  montre, puis prend le verrou ; `proposer` le demande avant de reprendre celui du dépôt (`ATTENTE`), que le fil
+  principal prend lui aussi quand la page ouvre son choix de fichiers (`reponse`). La règle est écrite dans
+  `CLAUDE.md`.
+- **Un verrou pris dans la condition d'un « if let » est tenu jusqu'au bout du bloc** (édition 2021 de Rust). Quand
+  la page dit que l'appli vient d'être inscrite comme appareil (« inscrit »), le verrou du dossier des données
+  (`coque.dossier`) restait ainsi tenu pendant que `notifications::file_neuve` attendait celui des notifications
+  montrées (`MONTRE`) — qu'une relève tient, de son côté, en attendant celui du dossier pour écrire son journal
+  (`recues` → `montrer` → `consigner`). Deux fils, deux verrous, pris dans l'ordre inverse : il fallait une
+  inscription à l'instant où une relève montre une notification. Le dossier est maintenant lu d'abord, son verrou
+  rendu ; même geste pour la taille de l'affichage (`regler_zoom`), qui ne risquait rien mais tenait ce verrou
+  pendant l'écriture de `fenetre.json`. Lu dans le code, pas reproduit : la course est trop étroite pour un essai.
+- **Son essai** (`bureau/essais/fenetre.mjs`, scénario « lancée par un dépôt », sur Mac) : l'appli fermée est
+  lancée et reçoit aussitôt un fichier (`{ "deposer": [...] }`), avant que Pécule soit prêt ; la première page dit
+  ce qu'elle sait faire, le menu se règle, la coque doit répondre encore, et le fichier ouvrir son lot au Coffre.
+  Joué contre la coque de la 1.110.0, il échoue (« la coque ne répond pas ») ; une coque qui ne répond plus y est
+  arrêtée d'office, pour que la suite se joue.
+
 ## 1.110.0
 
 Un document se dépose d'où que tu sois : glissé sur la fenêtre de Pécule, quel que soit l'écran, sur l'icône de

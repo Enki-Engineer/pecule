@@ -477,6 +477,20 @@ async function fileMenu() {
   await waitApp();
   await shellUp();
 }
+/** Le lot que le Coffre montre, d'après l'adresse de la page. */
+const lotOf = async () => Number(new URLSearchParams(await js("location.search")).get("lot")) || null;
+/** Le lot ouvert par un dépôt, une fois ses fichiers envoyés : leurs chemins, et ceux que l'import n'a pas pris. */
+const lotAfter = async (not) => {
+  const id = await until(async () => {
+    const lot = await lotOf();
+    return lot && !not.includes(lot) ? lot : null;
+  }, 40_000, "le lot du dépôt ne s'ouvre pas");
+  const lot = await until(async () => {
+    const seen = await jsAsync(`return (await fetch("/api/imports/${id}")).json()`);
+    return Array.isArray(seen.items) && seen.items.length > 0 && seen.items.every((i) => i.status !== "envoi") ? seen : null;
+  }, 60_000, "les fichiers du lot ne sont pas envoyés");
+  return { id, paths: lot.items.filter((i) => i.status !== "ignore").map((i) => i.path).sort(), left: lot.items.filter((i) => i.status === "ignore").map((i) => i.path) };
+};
 /**
  * Un document déposé : « Déposer un document… » du menu « Fichier », des fichiers remis à l'appli comme glissés sur
  * son icône du Dock (`{ deposer }`), et des fichiers glissés sur la fenêtre comme depuis le Finder (`{ glisser }` :
@@ -495,19 +509,6 @@ async function deposits() {
   const marked = () => js("window.__essaiDepot === 1");
   const asked = async () => (await journal("choix-de-fichiers")).length;
   const given = async () => (await journal("depot-rendu")).map((x) => x["depot-rendu"]);
-  const lotOf = async () => Number(new URLSearchParams(await js("location.search")).get("lot")) || null;
-  /** Le lot ouvert par un dépôt, une fois ses fichiers envoyés : leurs chemins, et ceux que l'import n'a pas pris. */
-  const lotAfter = async (not) => {
-    const id = await until(async () => {
-      const lot = await lotOf();
-      return lot && !not.includes(lot) ? lot : null;
-    }, 40_000, "le lot du dépôt ne s'ouvre pas");
-    const lot = await until(async () => {
-      const seen = await jsAsync(`return (await fetch("/api/imports/${id}")).json()`);
-      return Array.isArray(seen.items) && seen.items.length > 0 && seen.items.every((i) => i.status !== "envoi") ? seen : null;
-    }, 60_000, "les fichiers du lot ne sont pas envoyés");
-    return { id, paths: lot.items.filter((i) => i.status !== "ignore").map((i) => i.path).sort(), left: lot.items.filter((i) => i.status === "ignore").map((i) => i.path) };
-  };
   await home();
 
   // « Déposer un document… » : la page ouvre son choix de fichiers. En recette, la coque le note et n'ouvre rien.
@@ -1580,6 +1581,50 @@ try {
     check(noted, "… par la demande d'un second lancement, que la fenêtre a notée avant de s'arrêter");
     check((await again(binary, ["--donnees", data, "--quitter"], shellEnv())) === 0, "… et ne fait rien quand l'appli n'est pas ouverte");
   });
+
+  // ---------- 10 bis. L'appli fermée, lancée par un document lâché sur son icône ----------
+  // Sur Mac : c'est macOS qui lance l'appli et lui remet le fichier, avant sa première page. Cette page est aussi la
+  // première du lancement à dire ses écrans : le menu se règle sur le foyer au moment où le dépôt lui est remis.
+  if (!WINDOWS)
+    await scenario("lancée par un dépôt", async () => {
+      if (shell && shell.exitCode === null) await quit();
+      // L'écran où l'appli se rouvrirait : il est rendu à la fin, la suite n'en saura rien.
+      const kept = (await held()).ecran?.chemin ?? "/";
+      const file = path.join(work, "depot-au-lancement", "note-au-lancement.txt");
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, "Une note d'essai, remise à l'appli qui se lance : rien de réel.\n");
+      await launch();
+      const handed = await ask({ deposer: [file] });
+      const early = !(await state()).origine;
+      check(handed?.fichiers === 1 && early, "un fichier remis à l'appli qui se lance, avant que Pécule soit prêt, attend sa première page", JSON.stringify({ handed, early }));
+      try {
+        await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
+        await waitApp();
+        const lot = await lotAfter([]).catch((e) => e);
+        // La coque répond : ce qu'elle demande à sa fenêtre pour remettre le dépôt n'a pas retenu sa boucle, à
+        // l'instant où le menu se réglait (la 1.110.0 s'y figeait, deux fils s'attendant l'un l'autre).
+        const offered = await bar().then((b) => itemOf(b, "Fichier", "Déposer un document…")?.actif ?? null, (e) => e);
+        check(offered === true, "la première page dit ce qu'elle sait faire, le menu se règle sur le foyer, et la coque répond toujours", offered instanceof Error ? offered.message : String(offered));
+        const given = (await journal("depot-rendu")).map((x) => x["depot-rendu"]);
+        check(JSON.stringify(given) === "[1]" && JSON.stringify(lot.paths) === JSON.stringify(["note-au-lancement.txt"]) && (await journal("choix-de-fichiers")).length === 0, "… et reçoit le fichier qui l'attendait depuis le lancement : son lot s'ouvre au Coffre, sans que le choix de fichiers du système soit demandé", `rendus ${JSON.stringify(given)} · ${lot instanceof Error ? lot.message : JSON.stringify(lot)} · questions ${JSON.stringify(await journal("choix-de-fichiers"))}`);
+        // Le lot de l'essai est annulé, et la fenêtre rendue à l'écran où elle se serait rouverte.
+        if (lot.id) await jsAsync(`return (await fetch("/api/imports/${lot.id}", { method: "DELETE" })).status`).catch(() => null);
+        await js(`(location.assign(${JSON.stringify(`${origin}${kept}`)}), 1)`);
+        await until(async () => (await js("document.readyState === 'complete' && location.pathname + location.search").catch(() => null)) === kept, 30_000, "l'écran d'avant ne revient pas");
+      } finally {
+        // Une coque qui ne répond plus ne s'arrêterait pas à la demande : elle est arrêtée d'office — le superviseur,
+        // qui la suit, arrête le serveur et la base —, et la suite se joue.
+        if (shell.exitCode === null && !(await state().catch(() => null))) {
+          const lock = existsSync(path.join(data, "bureau.json")) ? lockOf() : null;
+          shell.kill("SIGKILL");
+          await Promise.race([shell.exited, sleep(10_000)]);
+          if (lock) await until(() => !alive(lock.mysql) && !alive(lock.server), 60_000, "le serveur et la base ne s'arrêtent pas").catch(() => undefined);
+          console.error("  (la coque ne répondait plus : arrêtée d'office)");
+        }
+      }
+      await quit();
+      check((await held((k) => k.ecran?.chemin === kept)).ecran?.chemin === kept, "l'appli quittée, l'écran où elle se rouvrira est celui d'avant le dépôt", JSON.stringify((await held()).ecran));
+    });
 
   // ---------- 11. « Changer de Pécule… » depuis les réglages, puis effacer le Pécule de cet ordinateur ----------
   await scenario("changer et effacer", async () => {

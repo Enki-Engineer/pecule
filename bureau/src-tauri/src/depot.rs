@@ -108,6 +108,13 @@ pub fn la_page_ecoute(app: &AppHandle) {
 
 /// Demande à la page le geste du dépôt, si des fichiers attendent, qu'elle écoute et qu'elle sait le faire.
 fn proposer(app: &AppHandle) {
+    if ATTENTE.lock().unwrap().is_none() {
+        return;
+    }
+    // Ce que la fenêtre montre se demande ici, avant de reprendre le verrou, jamais sous lui : hors du fil principal,
+    // la question lui est posée et attend sa réponse — et c'est lui qui prend ce verrou quand la page ouvre son
+    // choix de fichiers (`reponse`).
+    let sait = ECOUTE.load(Ordering::SeqCst) && crate::la_page_sait(app, "depot");
     {
         let mut attente = ATTENTE.lock().unwrap();
         let Some(depot) = attente.as_mut() else { return };
@@ -117,7 +124,7 @@ fn proposer(app: &AppHandle) {
             return;
         }
         // Le geste vient d'être demandé : la page n'a pas encore ouvert son choix de fichiers.
-        if depot.demande.is_some_and(|quand| quand.elapsed() < REPONSE) || !ECOUTE.load(Ordering::SeqCst) || !crate::la_page_sait(app, "depot") {
+        if depot.demande.is_some_and(|quand| quand.elapsed() < REPONSE) || !sait {
             return;
         }
         depot.demande = Some(Instant::now());

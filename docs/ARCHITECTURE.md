@@ -606,6 +606,9 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   répond à la question de WebKit (`runOpenPanelWithParameters`, où elle passe devant la bibliothèque) par les
   fichiers remis ; hors de ce cas, le panneau du système s'ouvre comme avant. Des fichiers remis avant qu'une page
   de Pécule écoute — au lancement, sur l'écran du lieu, avant la connexion — l'attendent trois minutes.
+  La coque n'interroge jamais une fenêtre un verrou tenu (`la_page_sait`, `proposer`) : hors du fil principal, la
+  question attend ce fil, qui peut attendre ce verrou pour régler le menu — c'est ainsi que la 1.110.0 se figeait,
+  lancée par un fichier lâché sur son icône.
   Les notifications : la fenêtre embarquée ne reçoit pas les notifications web. L'appli s'inscrit comme un appareil
   du membre, sous une adresse à elle (`pecule-bureau://<identifiant>`, `src/lib/desktop-push.ts`) ; le serveur ne lui
   envoie rien et garde pour elle une courte file (`notify`, `pendingDesktop`, `src/server/notify.ts`). Toutes les

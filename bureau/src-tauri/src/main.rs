@@ -1002,7 +1002,12 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                     ("notifications", _, _) if geste == "relever" => notifications::relever(&app),
                     // L'appli vient d'être inscrite comme appareil du membre : sa file est neuve, elle la relève du début.
                     ("notifications", _, _) if geste == "inscrit" => {
-                        if let Some(dossier) = app.state::<Coque>().dossier.lock().unwrap().clone() {
+                        // Le dossier se lit d'abord, son verrou aussitôt rendu : pris dans la condition du « if let »,
+                        // il serait tenu jusqu'au bout du bloc — pendant que `file_neuve` attend le verrou des
+                        // notifications montrées, qu'une relève tient en attendant celui du dossier pour son journal
+                        // (`recues`, `consigner`).
+                        let dossier = app.state::<Coque>().dossier.lock().unwrap().clone();
+                        if let Some(dossier) = dossier {
                             notifications::file_neuve(&dossier);
                         }
                         notifications::relever(&app);
@@ -1470,7 +1475,9 @@ fn regler_zoom(app: &AppHandle, voulu: f64) {
     let zoom = (voulu.clamp(apparence::ZOOM_MIN, apparence::ZOOM_MAX) * 100.0).round() / 100.0;
     *coque.zoom.lock().unwrap() = zoom;
     appliquer_zoom(app);
-    if let Some(dossier) = coque.dossier.lock().unwrap().clone() {
+    // (Le dossier se lit d'abord : son verrou n'a pas à couvrir l'écriture du fichier.)
+    let dossier = coque.dossier.lock().unwrap().clone();
+    if let Some(dossier) = dossier {
         apparence::garder_zoom(&dossier, zoom);
     }
     coque.noter(json!({ "zoom": zoom }));
@@ -1808,11 +1815,18 @@ fn ecrans_retires(app: &AppHandle, sans: &str, avec: &str) {
     depot::la_page_ecoute(app);
 }
 
-/// La page du Pécule ouvert a-t-elle dit savoir faire ce geste (`QUE_LA_PAGE_NOMME`) ?
+/// La page du Pécule ouvert a-t-elle dit savoir faire ce geste (`QUE_LA_PAGE_NOMME`) ? Ce que la fenêtre montre se
+/// demande d'abord, aucun verrou tenu : hors du fil principal, la question lui est posée et attend sa réponse — qu'il
+/// ne donnerait jamais s'il attendait lui-même ce verrou pour régler le menu (`regler_le_menu` ; la 1.110.0 se
+/// figeait ainsi, lancée par un fichier lâché sur son icône).
 pub(crate) fn la_page_sait(app: &AppHandle, geste: &str) -> bool {
+    if fenetre_sur_pecule(app).is_none() {
+        return false;
+    }
     let coque = app.state::<Coque>();
+    let origine = coque.origine();
     let (ou, retires) = &*coque.sans.lock().unwrap();
-    fenetre_sur_pecule(app).is_some() && *ou == coque.origine() && !retires.iter().any(|retire| retire == geste)
+    *ou == origine && !retires.iter().any(|retire| retire == geste)
 }
 
 /// La fenêtre principale revient devant.

@@ -10,12 +10,19 @@ labels: bug
 
 **Ce qui s'est passé** · *What happened*
 
-**Mon installation** (Docker, archive ou sources ; version ou commit ; navigateur) et la sortie de `doctor`
-(`docker compose exec pecule node scripts/doctor.mjs`, ou `node scripts/doctor.mjs`) ·
-*My installation (Docker, archive or source; version or commit; browser) and the output of `doctor`:*
+**Mon installation** (appli de bureau, Docker, archive ou sources ; version ou commit ; navigateur) et la sortie de
+`doctor` (`docker compose exec pecule node scripts/doctor.mjs`, ou `node scripts/doctor.mjs`) ·
+*My installation (desktop app, Docker, archive or source; version or commit; browser) and the output of `doctor`:*
 
 ```
 ```
+
+**Avec l'appli de bureau** : ton système et sa version (macOS 15, Windows 11…), la version de Pécule (« À propos de
+Pécule ») et, si l'appli dit qu'elle n'a pas pu démarrer ou que Pécule s'est arrêté, les lignes de « Détail
+technique » — relis-les d'abord, elles peuvent nommer un dossier de ton ordinateur ·
+*With the desktop app: your system and its version, the version of Pécule ("About Pécule") and, if the app says it
+could not start or that Pécule stopped, the lines under "Technical details" — read them first, they may name a
+folder of your computer.*
 
 Écris en français ou en anglais. Ne joins aucune donnée bancaire réelle : le mode démo permet presque toujours de
 reproduire. Pour une faille de sécurité, vois SECURITY.md (signalement privé).

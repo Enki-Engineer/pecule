@@ -33,7 +33,7 @@ commentaires sont en français.
 
 **Pécule en moins de deux minutes et demie**
 
-https://github.com/user-attachments/assets/e129c1ca-9742-4ce5-a98f-ccc571d8c0c5
+https://github.com/user-attachments/assets/83c11ff0-e5ae-4ac5-bed9-8a97949afd01
 
 ## Ce qu'il fait
 
@@ -108,7 +108,7 @@ toute l'année, en heures de travail, d'après tes bulletins de paie.
 ## Branche ton IA
 
 Pécule expose un **serveur MCP** : relie ton assistant IA favori, et fais tout depuis lui — retrouver une
-opération, classer un lot, analyser un mois, comparer un contrat, mettre à jour ton patrimoine. Soixante-dix-sept outils,
+opération, classer un lot, analyser un mois, comparer un contrat, mettre à jour ton patrimoine. Quatre-vingt-deux outils,
 en lecture seule ou avec les actions : il lit et agit sur ton Pécule, avec les droits que tu lui donnes.
 
 Pécule reconnaît Claude, ChatGPT, Mistral Le Chat et Perplexity, ainsi que tout assistant de ton ordinateur
@@ -205,10 +205,14 @@ téléphone ou au Dock : il se comporte comme une appli.
 La première version publique de Pécule date de novembre 2026, et des nouveautés arrivent chaque semaine : les
 [notes de version](https://github.com/Enki-Engineer/pecule/releases) disent ce qui change pour un foyer.
 
+La suite : l'appli de bureau existe pour Mac et pour Windows, celle pour Linux est en construction ; des connecteurs
+vers les grandes enseignes, comme Amazon, pour récupérer tes factures automatiquement, sont en projet.
+
 - Une idée, un manque ? [Propose-la](https://github.com/Enki-Engineer/pecule/issues/new?template=idee.md).
 - Quelque chose ne marche pas ? [Signale un problème](https://github.com/Enki-Engineer/pecule/issues/new?template=probleme.md)
   (ne joins jamais de vraies données bancaires : le mode démo permet presque toujours de reproduire).
-- Envie d'aider sur le code ? Vois [Contribuer](CONTRIBUTING.fr.md).
+- Envie d'aider — en essayant l'appli sur ton ordinateur, en relisant une traduction, ou sur le code ? Vois
+  [Contribuer](CONTRIBUTING.fr.md).
 
 ## Comment Pécule est développé
 

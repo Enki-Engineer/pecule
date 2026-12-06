@@ -33,7 +33,7 @@ written in French.
 
 **Pécule in under two and a half minutes**
 
-https://github.com/user-attachments/assets/ecb65522-b6f4-4f06-9366-1de41a853b60
+https://github.com/user-attachments/assets/9fabf042-36c6-41d1-884a-bf557be140a5
 
 ## What it does
 
@@ -106,7 +106,7 @@ year round, in hours of work, worked out from your payslips.
 ## Plug in your AI
 
 Pécule exposes an **MCP server**: connect your favourite AI assistant and do everything from there — find a
-transaction, categorise a batch, analyse a month, compare a contract, update your wealth. Seventy-seven tools, read-only
+transaction, categorise a batch, analyse a month, compare a contract, update your wealth. Eighty-two tools, read-only
 or with actions: it reads and acts on your Pécule, with the rights you grant.
 
 Pécule recognises Claude, ChatGPT, Mistral Le Chat and Perplexity, as well as any assistant on your computer
@@ -205,10 +205,14 @@ it behaves like an app. The guides are written in French.
 Pécule's first public release dates from November 2026, and new features arrive every week: the
 [release notes](https://github.com/Enki-Engineer/pecule/releases) tell what changes for a household.
 
+What comes next: the desktop app exists for Mac and for Windows, and the one for Linux is under construction;
+connectors to major retailers, such as Amazon, to fetch your invoices automatically, are planned.
+
 - An idea, something missing? [Suggest it](https://github.com/Enki-Engineer/pecule/issues/new?template=idee.md).
 - Something does not work? [Report a problem](https://github.com/Enki-Engineer/pecule/issues/new?template=probleme.md)
   (never attach real bank data: the demo mode almost always reproduces it).
-- Want to help with the code? See [Contributing](CONTRIBUTING.md).
+- Want to help — by trying the app on your computer, reading a translation, or with the code? See
+  [Contributing](CONTRIBUTING.md).
 
 ## How Pécule is built
 

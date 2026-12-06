@@ -33,7 +33,7 @@ comentarios están escritos en francés.
 
 **Pécule en menos de dos minutos y medio** (en inglés)
 
-https://github.com/user-attachments/assets/ecb65522-b6f4-4f06-9366-1de41a853b60
+https://github.com/user-attachments/assets/9fabf042-36c6-41d1-884a-bf557be140a5
 
 ## Qué hace
 
@@ -107,7 +107,7 @@ Halloween — y, todo el año, en horas de trabajo, calculadas a partir de tus n
 ## Conecta tu IA
 
 Pécule expone un **servidor MCP**: conecta tu asistente de IA favorito y hazlo todo desde él — encontrar un
-movimiento, clasificar un lote, analizar un mes, comparar un contrato, actualizar tu patrimonio. Setenta y siete
+movimiento, clasificar un lote, analizar un mes, comparar un contrato, actualizar tu patrimonio. Ochenta y dos
 herramientas, en solo lectura o con acciones: lee y actúa sobre tu Pécule, con los permisos que le das.
 
 Pécule reconoce a Claude, ChatGPT, Mistral Le Chat y Perplexity, además de cualquier asistente de tu ordenador
@@ -151,12 +151,15 @@ Cada versión se publica en tres formatos, adjuntos a [su página](https://githu
 | **Archivo listo para usar** — `npm create pecule`, o `pecule.tar.gz` / `pecule.zip` a mano | Un alojamiento Node.js sin Docker. El servidor ya está construido. | Node.js 24, MariaDB 10.6+ o MySQL 8+ |
 | **Código fuente** — `git clone -b stable` | Contribuir, o un alojamiento que construye desde GitHub. | Node.js 24, pnpm, una base de datos |
 | **App para Mac** — un comando en el Terminal ([guía, en francés](docs/guide/appli-mac.md)) | Seguir tus finanzas desde un solo Mac, sin servidor ni Docker: la app lleva su propia base de datos. | Un Mac con chip de Apple, macOS 14 |
+| **App para Windows** — un instalador ([guía, en francés](docs/guide/appli-windows.md)) | Seguir tus finanzas desde un solo PC, sin servidor ni Docker: la app lleva su propia base de datos. | Windows 10 u 11, 64 bits |
 
 En un Mac con chip de Apple, sin servidor ni Docker — la app lleva su propia base de datos, y todo se queda en el ordenador:
 
 ```sh
 curl -fsSL https://github.com/Enki-Engineer/pecule/releases/latest/download/pecule-mac.sh | sh
 ```
+
+En Windows, la misma app se instala con [`Pecule-windows-setup.exe`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe), en tu propia cuenta y sin permisos de administrador ([guía, en francés](docs/guide/appli-windows.md)).
 
 Con Docker, tres comandos — nada que clonar, sin Node, ningún archivo de ajustes que escribir:
 
@@ -201,10 +204,14 @@ o al Dock: se comporta como una aplicación. Las guías están escritas en franc
 La primera versión pública de Pécule es de noviembre de 2026, y cada semana llegan novedades: las
 [notas de versión](https://github.com/Enki-Engineer/pecule/releases) cuentan qué cambia para un hogar.
 
+Lo que viene: la app de escritorio existe para Mac y para Windows, la de Linux está en construcción; están en
+proyecto conectores con las grandes tiendas, como Amazon, para recuperar tus facturas automáticamente.
+
 - ¿Una idea, algo que falta? [Proponla](https://github.com/Enki-Engineer/pecule/issues/new?template=idee.md).
 - ¿Algo no funciona? [Informa de un problema](https://github.com/Enki-Engineer/pecule/issues/new?template=probleme.md)
   (no adjuntes nunca datos bancarios reales: el modo demo casi siempre permite reproducirlo).
-- ¿Quieres ayudar con el código? Mira [Contribuir](CONTRIBUTING.md).
+- ¿Quieres ayudar — probando la app en tu ordenador, releyendo una traducción, o con el código? Mira
+  [Contribuir](CONTRIBUTING.md).
 
 ## Cómo se desarrolla Pécule
 

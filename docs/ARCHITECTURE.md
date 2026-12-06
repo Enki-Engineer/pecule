@@ -550,7 +550,16 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   rien n'est retenu : elle prend la largeur que l'écran permet. Sa place est gardée par le même chemin (`place` : le
   coin haut gauche, dans les unités du bureau du système — des points sur Mac, des pixels sous Windows, `coin_de`) et
   ne lui est rendue que si un écran branché montre encore sa barre de titre (`apparence::en_vue`) : sinon le système
-  la pose, et la place gardée attend son écran. Qui complète `fenetre.json` le relit d'abord : une
+  la pose, et la place gardée attend son écran. L'écran où l'on quitte y est gardé aussi (`ecran` : son chemin et
+  le Pécule pour lequel il vaut ; `garder_l_ecran`, règles pures `ecran_valable` et `SANS_RETOUR` dans `lieu.rs`) :
+  la coque le lit dans l'adresse de sa fenêtre — à la fermeture, quand elle passe derrière, en quittant, chaque
+  minute — et la fenêtre s'y rouvre par son premier chargement, pour le Pécule de l'ordinateur comme pour un
+  Pécule en ligne. L'icône du Dock porte une pastille, le nombre de lignes de « À traiter » : la fenêtre écrit sur
+  la page qu'elle sait en porter une, la page dit le nombre par une demande de fenêtre (`src/client/shellBadge.ts`),
+  la coque ne lit qu'un nombre (`apparence::pastille`) et donne le rythme auquel la page relit sa liste
+  (`chaque_minute`). L'ouverture avec la session est tenue par macOS (`SMAppService`,
+  `bureau/src-tauri/src/ouverture.rs`) : la coque n'en garde rien, elle écrit sur la page ce que le système répond,
+  et la page le demande par un geste de la personne. Qui complète `fenetre.json` le relit d'abord : une
   écriture à la fois (`lieu::ECRITURE`) ; le logo choisi est lu sur le serveur local et posé dans le Dock, avec la marge et
   l'arrondi d'une icône de Mac, le temps que l'appli est ouverte (`bureau/src-tauri/src/apparence.rs`). Le serveur
   dit à l'écran que la fenêtre est là (`shell`, dans `/auth/me`).

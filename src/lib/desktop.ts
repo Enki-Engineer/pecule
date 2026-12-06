@@ -308,6 +308,24 @@ export const SHELL_MENU_SINCE = "1.106.1";
  */
 export const SHELL_NOTE_SINCE = "1.106.1";
 
+/**
+ * Ce que la page dit à la fenêtre pour la pastille de son icône (`src/client/shellBadge.ts`) : le nombre de lignes de
+ * « À traiter ». Zéro quand le membre a coupé la pastille ; rien tant qu'il n'y a rien à dire — la fenêtre ne sait
+ * pas porter de pastille, ou la liste n'est pas encore arrivée (dire zéro en attendant ferait clignoter la pastille
+ * à chaque page rechargée).
+ */
+export function badgeCount(able: boolean, wanted: boolean, lines: readonly unknown[] | undefined): number | null {
+  if (!able) return null;
+  if (!wanted) return 0;
+  return lines ? lines.length : null;
+}
+
+/** L'âge à partir duquel la liste de « À traiter » est relue pour la pastille, quand la fenêtre donne le rythme. */
+export const BADGE_REFRESH_MS = 5 * 60_000;
+
+/** La liste lue à `updatedAt` date-t-elle ? Jamais lue : elle arrive, il n'y a rien à redemander. */
+export const badgeStale = (updatedAt: number | undefined, now: number): boolean => !!updatedAt && now - updatedAt >= BADGE_REFRESH_MS;
+
 /** Un chemin de Pécule et rien d'autre : ni une autre adresse, ni ce qu'un navigateur lirait comme telle (« //hôte »). */
 const ownPath = (path: string): boolean => /^\/(?![/\\])[^\s\\]*$/.test(path);
 

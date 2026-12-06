@@ -187,6 +187,23 @@ pub fn garder_place(dossier: &Path, place: (f64, f64)) -> Option<(f64, f64)> {
     Some((x, y))
 }
 
+/// Ce que la fenêtre écrit sur une page de Pécule quand l'icône de l'appli sait porter une pastille : c'est ce qui
+/// fait dire à la page le nombre de lignes de « À traiter », et proposer le réglage qui la coupe.
+pub const DIRE_PASTILLE: &str = "document.documentElement.dataset.peculePastille = '1'; window.dispatchEvent(new Event('pecule-pastille'));";
+
+/// Ce que la pastille de l'icône écrit pour le nombre que dit la page — les lignes de « À traiter » — : rien pour
+/// zéro, le nombre, « 999+ » au-delà. `None` : ce n'est pas un nombre, la pastille reste comme elle est.
+pub fn pastille(dit: &str) -> Option<Option<String>> {
+    if dit.is_empty() || !dit.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    Some(match dit.parse::<u32>().unwrap_or(u32::MAX) {
+        0 => None,
+        n @ 1..=999 => Some(n.to_string()),
+        _ => Some("999+".to_string()),
+    })
+}
+
 /// Des octets tirés au sort, sans paquet de plus : ceux du système sur Mac et Linux ; ailleurs (Windows), ce que la
 /// bibliothèque standard tire elle-même du système pour ses tables de hachage — une clé neuve à chaque appel.
 pub fn hasard(octets: &mut [u8]) {
@@ -774,5 +791,18 @@ mod tests {
         assert_eq!(appareil(&dossier), identifiant);
         assert_eq!(zoom_garde(&dossier), 0.9);
         std::fs::remove_dir_all(&dossier).unwrap();
+    }
+
+    #[test]
+    fn ecrit_sur_la_pastille_le_nombre_que_dit_la_page() {
+        assert_eq!(pastille("0"), Some(None));
+        assert_eq!(pastille("3"), Some(Some("3".to_string())));
+        assert_eq!(pastille("999"), Some(Some("999".to_string())));
+        assert_eq!(pastille("1000"), Some(Some("999+".to_string())));
+        assert_eq!(pastille("99999999999999999999"), Some(Some("999+".to_string())));
+        // Ce qui n'est pas un nombre ne change rien.
+        for autre in ["", "-1", "+3", "3.5", " 3", "trois", "3<b>"] {
+            assert_eq!(pastille(autre), None, "{autre:?}");
+        }
     }
 }

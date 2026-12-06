@@ -4764,4 +4764,12 @@ export const es: Dict = {
   "Ta banque a autorisé ce paiement sans l'avoir encore écrit. La facture sera reliée d'elle-même quand l'opération arrivera, d'ici quelques jours.": "Tu banco ha autorizado este pago, pero aún no lo ha anotado. La factura se vinculará sola cuando llegue el movimiento, en unos días.",
   "Ta banque a autorisé ce paiement sans l'avoir encore écrit. Plusieurs paiements ressemblent à cette facture : tu choisiras le bon quand ils seront écrits.": "Tu banco ha autorizado este pago, pero aún no lo ha anotado. Varios pagos se parecen a esta factura: elegirás el correcto cuando estén anotados.",
   "Une autorisation n'est pas encore une opération : la facture ne peut pas y être reliée. Tant qu'elle attend, elle n'est pas comptée parmi les factures sans paiement.": "Una autorización aún no es un movimiento: la factura no puede vincularse a ella. Mientras espera, no se cuenta entre las facturas sin pago.",
+  "Pastille sur l'icône de la barre des tâches": "Distintivo en el icono de la barra de tareas",
+  "Pastille sur l'icône du Dock": "Globo en el icono del Dock",
+  "Ouvrir Pécule à l'ouverture de session": "Abrir Pécule al iniciar sesión",
+  "L'appli sur cet ordinateur": "La app en este ordenador",
+  "L'icône de Pécule porte le nombre de lignes de « À traiter » : tu vois s'il y a quelque chose à faire sans ouvrir l'appli.": "El icono de Pécule muestra el número de líneas de «Requiere atención»: ves si hay algo que hacer sin abrir la app.",
+  "Pécule se lance de lui-même quand tu ouvres ta session sur cet ordinateur.": "Pécule se abre solo cuando inicias sesión en este ordenador.",
+  "L'ouverture de Pécule avec ta session est coupée dans les réglages de cet ordinateur. Rétablis-la là-bas, parmi les applis qui s'ouvrent avec la session, puis reviens ici.": "La apertura de Pécule al iniciar sesión está desactivada en los ajustes de este ordenador. Vuelve a activarla allí, entre las apps que se abren al iniciar sesión, y luego regresa aquí.",
+  "Pécule n'a pas pu régler son ouverture avec la session : {raison}": "Pécule no ha podido ajustar su apertura al iniciar sesión: {raison}",
 };

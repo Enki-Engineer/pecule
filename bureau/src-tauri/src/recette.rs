@@ -152,6 +152,37 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         return reception.recv_timeout(Duration::from_secs(15)).unwrap_or_else(|_| json!({ "erreur": "la coque n'a pas répondu" }));
     }
 
+    // { "pastille": true } : ce que l'icône de l'appli porte — ce que la coque y a posé, et, sur Mac, ce que le Dock
+    // tient pour de bon.
+    if demande["pastille"] == json!(true) {
+        let posee = coque.pastille.lock().unwrap().clone();
+        let (envoi, reception) = channel();
+        let lance = app.run_on_main_thread(move || {
+            let _ = envoi.send(pastille_du_dock());
+        });
+        if let Err(e) = lance {
+            return json!({ "erreur": e.to_string() });
+        }
+        let dock = reception.recv_timeout(Duration::from_secs(15)).unwrap_or(Value::Null);
+        return json!({ "posee": posee, "dock": dock });
+    }
+
+    // { "ouverture": "a-approuver" } : ce que le système dit de l'ouverture de l'appli avec la session, tel que la
+    // recette le joue (`ouverture::ETAT_RECETTE`) — la personne l'a coupée dans ses réglages, par exemple. La page
+    // de Pécule l'apprend.
+    // { "ouverture": true } : ce que la coque lit de l'ouverture avec la session, et la réponse du système telle quelle.
+    if demande["ouverture"] == true {
+        return crate::ouverture::releve(app);
+    }
+    if let Some(mot) = demande["ouverture"].as_str() {
+        let Some(etat) = crate::ouverture::Etat::de(mot) else { return json!({ "erreur": "état inconnu" }) };
+        crate::ouverture::ETAT_RECETTE.store(etat.pour_le_jeu(), std::sync::atomic::Ordering::SeqCst);
+        if let Some(fenetre) = crate::fenetre_sur_pecule(app) {
+            crate::ouverture::dire_a(app, &fenetre);
+        }
+        return json!({ "ok": true });
+    }
+
     // { "menu": "oubli" } : l'élément de menu, comme si on l'avait choisi.
     if let Some(id) = demande["menu"].as_str() {
         let (pour_menu, id) = (app.clone(), id.to_string());
@@ -257,9 +288,10 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         return json!({ "ok": true });
     }
 
-    // { "relever": true } : la relève des notifications, sans attendre la minute.
+    // { "relever": true } : ce que la coque fait chaque minute, sans l'attendre — la relève des notifications,
+    // l'écran où la fenêtre est, gardé pour la prochaine ouverture, et le rythme donné à la pastille.
     if demande["relever"] == json!(true) {
-        crate::notifications::relever(app);
+        crate::chaque_minute(app);
         return json!({ "ok": true });
     }
 
@@ -274,6 +306,24 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         return json!({ "ok": true });
     }
     json!({ "erreur": "demande inconnue" })
+}
+
+/// La pastille de l'icône, lue là où le Dock la tient. Sur le fil principal.
+#[cfg(target_os = "macos")]
+fn pastille_du_dock() -> Value {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::NSString;
+    let Some(fil) = objc2::MainThreadMarker::new() else { return Value::Null };
+    let appli = objc2_app_kit::NSApplication::sharedApplication(fil);
+    let tuile: Retained<AnyObject> = unsafe { objc2::msg_send![&*appli, dockTile] };
+    let ecrit: Option<Retained<NSString>> = unsafe { objc2::msg_send![&*tuile, badgeLabel] };
+    ecrit.map_or(Value::Null, |texte| Value::String(texte.to_string()))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn pastille_du_dock() -> Value {
+    Value::Null
 }
 
 /// La barre des menus du Mac, lue là où le système la tient : ce que la personne voit, les éléments que macOS y

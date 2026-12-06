@@ -124,6 +124,76 @@ pub fn garder_lieu(dossier: &Path, lieu: Option<&Lieu>) {
     ecrire_prive(dossier, FICHIER, &format!("{}\n", Value::Object(tout)));
 }
 
+/// Les adresses de Pécule où la fenêtre ne se rouvre pas : ce qui n'est pas un écran (`/api`) et les pages hors de
+/// la coquille de l'appli — la connexion, l'inscription, l'accord donné à un assistant ou à la fenêtre, les pages
+/// publiques, la présentation de bienvenue, que l'appli rouvre d'elle-même quand il le faut (src/client/app.tsx :
+/// un test compare).
+pub const SANS_RETOUR: [&str; 8] = ["/api", "/connexion", "/inscription", "/autoriser", "/ouvrir-appli", "/confidentialite", "/conditions", "/bienvenue"];
+
+/// L'écran d'une adresse de Pécule, tel qu'il se garde pour la prochaine ouverture : son chemin seul — ni le filtre
+/// ni la fiche ouverte, qui ne valent que pour l'instant. Rien pour une adresse d'où l'on ne repart pas
+/// (`SANS_RETOUR`) ou qui n'est pas un chemin de Pécule.
+pub fn ecran_valable(chemin: &str) -> Option<String> {
+    let chemin = chemin.split(['?', '#']).next().unwrap_or("");
+    let lisible = chemin.starts_with('/') && !chemin.starts_with("//") && chemin.len() <= 200 && !chemin.chars().any(|c| c.is_control() || c == '\\');
+    let sans_retour = SANS_RETOUR.iter().any(|hors| chemin == *hors || chemin.strip_prefix(hors).is_some_and(|suite| suite.starts_with('/')));
+    (lisible && !sans_retour).then(|| chemin.to_string())
+}
+
+/// Le nom sous lequel un lieu est écrit à côté de son écran : un écran ne vaut que pour le Pécule où on l'a quitté.
+fn nom_du_lieu(lieu: &Lieu) -> String {
+    match lieu {
+        Lieu::Local => "local".to_string(),
+        Lieu::EnLigne(adresse) => adresse.as_str().to_string(),
+    }
+}
+
+/// L'écran où la fenêtre était la dernière fois sur ce Pécule (`fenetre.json`, clé `ecran`) ; rien s'il n'y en a
+/// pas, s'il a été gardé pour un autre Pécule, ou si ce qui est écrit n'est pas un écran.
+pub fn ecran_garde(dossier: &Path, lieu: &Lieu) -> Option<String> {
+    let tout = retenu(dossier);
+    let garde = tout.get("ecran")?;
+    if garde.get("ou").and_then(Value::as_str) != Some(nom_du_lieu(lieu).as_str()) {
+        return None;
+    }
+    garde.get("chemin").and_then(Value::as_str).and_then(ecran_valable)
+}
+
+/// Garde l'écran où la fenêtre est, pour ce Pécule. Rend ce qui est gardé ; rien si ce n'est pas un écran, et le
+/// fichier n'est pas récrit pour l'écran qu'il porte déjà.
+pub fn garder_ecran(dossier: &Path, lieu: &Lieu, chemin: &str) -> Option<String> {
+    let chemin = ecran_valable(chemin)?;
+    let _une_a_la_fois = ECRITURE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut tout = retenu(dossier);
+    let voulu = json!({ "ou": nom_du_lieu(lieu), "chemin": chemin });
+    if tout.get("ecran") != Some(&voulu) {
+        tout.insert("ecran".into(), voulu);
+        ecrire_prive(dossier, FICHIER, &format!("{}\n", Value::Object(tout)));
+    }
+    Some(chemin)
+}
+
+/// Oublie l'écran gardé pour ce Pécule : celui de l'ordinateur vient d'être effacé, et celui qui le remplacera
+/// s'ouvre sur son accueil. L'écran gardé pour un autre Pécule reste.
+pub fn oublier_ecran(dossier: &Path, lieu: &Lieu) {
+    let _une_a_la_fois = ECRITURE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut tout = retenu(dossier);
+    if tout.get("ecran").and_then(|garde| garde.get("ou")).and_then(Value::as_str) == Some(nom_du_lieu(lieu).as_str()) {
+        tout.remove("ecran");
+        ecrire_prive(dossier, FICHIER, &format!("{}\n", Value::Object(tout)));
+    }
+}
+
+/// Où la fenêtre s'ouvre quand le Pécule de l'ordinateur est prêt. Le superviseur annonce toujours une adresse
+/// (`annonce`) : à la première ouverture (`premier`), le lien qui porte le code d'installation — lui seul compte — ;
+/// ensuite l'accueil, que remplace l'écran gardé de la dernière fois (`dernier`), s'il y en a un.
+pub fn premiere_page(premier: bool, annonce: Option<Url>, dernier: Option<Url>, origine: Url) -> Url {
+    if premier {
+        return annonce.unwrap_or(origine);
+    }
+    dernier.or(annonce).unwrap_or(origine)
+}
+
 /// Crée un dossier fermé aux autres comptes de l'ordinateur, s'il n'existe pas : c'est celui des données.
 pub fn dossier_prive(dossier: &Path) {
     #[cfg(unix)]
@@ -474,5 +544,80 @@ mod tests {
         std::fs::write(dossier.join("reglages").join("pecule.env"), "PORT=47800\n").unwrap();
         assert!(installation_locale(&dossier));
         std::fs::remove_dir_all(&dossier).unwrap();
+    }
+
+    #[test]
+    fn ne_garde_d_une_adresse_que_l_ecran_ou_l_on_peut_revenir() {
+        assert_eq!(ecran_valable("/budget").as_deref(), Some("/budget"));
+        assert_eq!(ecran_valable("/").as_deref(), Some("/"));
+        assert_eq!(ecran_valable("/reglages/apparence").as_deref(), Some("/reglages/apparence"));
+        // Le chemin seul : ni le filtre, ni la fiche ouverte.
+        assert_eq!(ecran_valable("/operations?a_classer=1").as_deref(), Some("/operations"));
+        assert_eq!(ecran_valable("/reglages/apparence#logo").as_deref(), Some("/reglages/apparence"));
+        // Hors de la coquille, ou pas un écran : on n'y revient pas.
+        for hors in ["/connexion", "/inscription", "/autoriser", "/ouvrir-appli", "/confidentialite", "/conditions", "/bienvenue", "/bienvenue?etape=banque", "/api", "/api/health"] {
+            assert_eq!(ecran_valable(hors), None, "{hors}");
+        }
+        // Un écran dont le nom commence comme l'un d'eux reste un écran.
+        assert_eq!(ecran_valable("/conditionnel").as_deref(), Some("/conditionnel"));
+        // Ce qui n'est pas un chemin de Pécule.
+        for illisible in ["", "budget", "//ailleurs.example/budget", "https://ailleurs.example/", "/a\\b", "/a\nb"] {
+            assert_eq!(ecran_valable(illisible), None, "{illisible:?}");
+        }
+        assert_eq!(ecran_valable(&format!("/{}", "a".repeat(200))), None);
+    }
+
+    #[test]
+    fn rouvre_le_pecule_de_l_ordinateur_sur_l_ecran_garde_sauf_a_la_premiere_ouverture() {
+        let adresse = |texte: &str| Url::parse(texte).unwrap();
+        let origine = adresse("http://localhost:47800/");
+        let lien = adresse("http://localhost:47800/inscription?code=abc");
+        let budget = adresse("http://localhost:47800/budget");
+        // Le superviseur annonce toujours où ouvrir : après la première fois, c'est l'accueil — l'écran gardé passe devant.
+        assert_eq!(premiere_page(false, Some(origine.clone()), Some(budget.clone()), origine.clone()), budget);
+        assert_eq!(premiere_page(false, Some(origine.clone()), None, origine.clone()), origine);
+        // Un superviseur déjà en marche n'annonce rien de plus que son adresse.
+        assert_eq!(premiere_page(false, None, Some(budget.clone()), origine.clone()), budget);
+        assert_eq!(premiere_page(false, None, None, origine.clone()), origine);
+        // La première ouverture va au lien qui crée le foyer, quoi qu'un dossier d'avant ait gardé.
+        assert_eq!(premiere_page(true, Some(lien.clone()), Some(budget), origine.clone()), lien);
+        assert_eq!(premiere_page(true, None, None, origine.clone()), origine);
+    }
+
+    #[test]
+    fn garde_l_ecran_pour_le_pecule_ou_on_l_a_quitte() {
+        let dossier = dossier_d_essai("ecran");
+        let ailleurs = Lieu::EnLigne(Url::parse("https://pecule.example/").unwrap());
+        assert_eq!(ecran_garde(&dossier, &Lieu::Local), None);
+        // À côté de ce que le fichier porte déjà, sans rien en effacer.
+        garder_lieu(&dossier, Some(&Lieu::Local));
+        assert_eq!(garder_ecran(&dossier, &Lieu::Local, "/budget?mois=2026-11").as_deref(), Some("/budget"));
+        assert_eq!(ecran_garde(&dossier, &Lieu::Local).as_deref(), Some("/budget"));
+        assert_eq!(lieu_garde(&dossier), Some(Lieu::Local));
+        // Il ne vaut que pour ce Pécule-là.
+        assert_eq!(ecran_garde(&dossier, &ailleurs), None);
+        // Le même écran n'est pas récrit.
+        let avant = std::fs::metadata(dossier.join(FICHIER)).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert_eq!(garder_ecran(&dossier, &Lieu::Local, "/budget").as_deref(), Some("/budget"));
+        assert_eq!(std::fs::metadata(dossier.join(FICHIER)).unwrap().modified().unwrap(), avant);
+        // Une adresse d'où l'on ne repart pas ne remplace pas l'écran gardé.
+        assert_eq!(garder_ecran(&dossier, &Lieu::Local, "/connexion"), None);
+        assert_eq!(ecran_garde(&dossier, &Lieu::Local).as_deref(), Some("/budget"));
+        // Un autre Pécule prend la place : un seul écran est gardé.
+        assert_eq!(garder_ecran(&dossier, &ailleurs, "/patrimoine").as_deref(), Some("/patrimoine"));
+        assert_eq!(ecran_garde(&dossier, &Lieu::Local), None);
+        assert_eq!(ecran_garde(&dossier, &ailleurs).as_deref(), Some("/patrimoine"));
+        // Ce qui est écrit à la main et n'est pas un écran ne compte pas.
+        ecrire_prive(&dossier, FICHIER, r#"{"lieu":"local","ecran":{"ou":"local","chemin":"//ailleurs.example"}}"#);
+        assert_eq!(ecran_garde(&dossier, &Lieu::Local), None);
+        // Oublié, le reste demeure.
+        garder_ecran(&dossier, &Lieu::Local, "/mois");
+        oublier_ecran(&dossier, &ailleurs);
+        assert_eq!(ecran_garde(&dossier, &Lieu::Local).as_deref(), Some("/mois"));
+        oublier_ecran(&dossier, &Lieu::Local);
+        assert_eq!(ecran_garde(&dossier, &Lieu::Local), None);
+        assert_eq!(lieu_garde(&dossier), Some(Lieu::Local));
+        let _ = std::fs::remove_dir_all(&dossier);
     }
 }

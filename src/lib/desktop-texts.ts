@@ -143,6 +143,8 @@ export const SHELL_TEXTS = {
   eraseRunning: tk("Pécule tourne encore sur cet ordinateur : quitte l'appli, rouvre-la, puis réessaie."),
   eraseFailed: tk("Le Pécule de cet ordinateur n'a pas pu être effacé : rien n'a été touché."),
   eraseKept: tk("Le Pécule de cet ordinateur n'a pas pu aller à la corbeille : il est dans le dossier {dossier}."),
+  // Ouverture de l'appli avec la session
+  loginItemFailed: tk("Pécule n'a pas pu régler son ouverture avec la session : {raison}"),
   forgotOnline: tk("Ce Pécule vit sur un serveur : c'est son administrateur qui te redonne un accès, depuis Réglages → Membres."),
 } as const;
 

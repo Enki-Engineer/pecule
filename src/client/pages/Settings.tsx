@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { startRegistration } from "@simplewebauthn/browser";
-import { Activity, AppWindowMac, BrainCircuit, ArrowLeftRight, Bell, ChevronRight, CircleArrowUp, Coins, Copy, HardDriveDownload, House, KeyRound, Landmark, Laptop, MonitorSmartphone, Blocks, LogOut, Palette, Presentation, ScanFace, Server, Smartphone, Sparkles, Tags, Trash2, Users as UsersIcon } from "lucide-react";
+import { Activity, AppWindowMac, BrainCircuit, ArrowLeftRight, Bell, ChevronRight, CircleArrowUp, Coins, Copy, HardDriveDownload, House, KeyRound, Landmark, Laptop, MonitorSmartphone, Blocks, LogOut, Palette, Power, Presentation, ScanFace, Server, Smartphone, Sparkles, Tags, Trash2, Users as UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import clsx from "clsx";
 import { api, useAccounts, useCategories, useMe } from "../api.ts";
@@ -12,7 +12,8 @@ import { AccessPolicy, PasswordSettings } from "../components/PasswordSettings.t
 import { BackLink, Card, PageHeader, Segmented } from "../components/ui.tsx";
 import { AccentChoice, DensityChoice, SeasonChoice, StyleChoice, ThemeChoice } from "../components/LookChoice.tsx";
 import { useAppearance, useTheme } from "../theme.ts";
-import { shellAction, shellOnWindows, useDesktop, useShell, useZoom } from "../desktop.ts";
+import { shellAction, shellOnWindows, useDesktop, useShell, useShellBadgeAble, useShellLogin, useZoom } from "../desktop.ts";
+import { setBadgeWanted, useBadgeWanted } from "../shellBadge.ts";
 import { useDevicePush } from "../push-device.ts";
 import { ZOOM_LEVELS } from "../../lib/desktop.ts";
 import { SHELL_TEXTS } from "../../lib/desktop-texts.ts";
@@ -419,6 +420,7 @@ export function Settings() {
         <Section id="hors-ligne" title={t("Ouverture instantanée")} scope="appareil">
           <OfflineSetting />
         </Section>
+        <ShellComfortSetting />
         <ShellPlaceSetting />
         {/* Ce qui se règle aussi pour cet appareil seulement, sur d'autres écrans : le chemin pour y aller. */}
         <Section id="aussi" title={t("Aussi réglé sur cet appareil")}>
@@ -895,6 +897,47 @@ function MemorySection() {
         {!list.length && <div className="px-4 py-3 text-sm text-muted">{t("Rien pour l'instant. Dis par exemple à l'assistant « souviens-toi que… » ; il retient aussi de lui-même ce que tu lui expliques (contexte, prélèvements, préférences).")}</div>}
       </Card>
       <p className="mt-2 px-1 text-xs text-muted">{t("Ces faits sont propres à chaque membre et joints aux consignes de l'assistant à chaque conversation.")}</p>
+    </Section>
+  );
+}
+
+/**
+ * Ce que l'appli de bureau fait sur cet ordinateur hors de sa fenêtre : la pastille de son icône, son ouverture avec
+ * la session. Une ligne ne se montre que si la fenêtre dit savoir le faire (`data-pecule-pastille`,
+ * `data-pecule-ouverture`), quel que soit le système. L'ouverture avec la session est tenue par le système :
+ * l'interrupteur montre ce qu'il en dit — que la fenêtre récrit après chaque geste et à chaque retour devant elle —,
+ * jamais ce qu'on vient de demander.
+ */
+function ShellComfortSetting() {
+  const shell = useShell();
+  const badgeAble = useShellBadgeAble();
+  const badge = useBadgeWanted();
+  const login = useShellLogin();
+  if (!shell || (!badgeAble && !login)) return null;
+  const badgeLabel = shellOnWindows() ? t("Pastille sur l'icône de la barre des tâches") : t("Pastille sur l'icône du Dock");
+  const loginLabel = t("Ouvrir Pécule à l'ouverture de session");
+  return (
+    <Section id="ordinateur" title={t("L'appli sur cet ordinateur")} scope="appareil">
+      <Card className="divide-y divide-line">
+        {badgeAble && (
+          <SettingRow toggle id="pastille" label={badgeLabel} hint={t("L'icône de Pécule porte le nombre de lignes de « À traiter » : tu vois s'il y a quelque chose à faire sans ouvrir l'appli.")}>
+            <Switch checked={badge} label={badgeLabel} onChange={setBadgeWanted} />
+          </SettingRow>
+        )}
+        {login && (
+          <SettingRow toggle id="ouverture-session" label={loginLabel} hint={t("Pécule se lance de lui-même quand tu ouvres ta session sur cet ordinateur.")}>
+            <Switch checked={login !== "non"} label={loginLabel} onChange={(on) => shellAction("ouverture", { geste: on ? "oui" : "non" })} />
+          </SettingRow>
+        )}
+        {login === "a-approuver" && (
+          <div className="space-y-3 px-4 py-3" data-ouverture="a-approuver">
+            <p className="text-sm text-muted">{t("L'ouverture de Pécule avec ta session est coupée dans les réglages de cet ordinateur. Rétablis-la là-bas, parmi les applis qui s'ouvrent avec la session, puis reviens ici.")}</p>
+            <button type="button" onClick={() => shellAction("ouverture", { geste: "reglages" })} className="press flex items-center gap-2 rounded-lg bg-card px-4 py-2.5 text-[14px] font-semibold ring-1 ring-line">
+              <Power size={16} /> {t("Ouvrir les réglages de l'ordinateur")}
+            </button>
+          </div>
+        )}
+      </Card>
     </Section>
   );
 }

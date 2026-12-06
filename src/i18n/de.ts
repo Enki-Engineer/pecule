@@ -4764,4 +4764,12 @@ export const de: Dict = {
   "Ta banque a autorisé ce paiement sans l'avoir encore écrit. La facture sera reliée d'elle-même quand l'opération arrivera, d'ici quelques jours.": "Deine Bank hat diese Zahlung autorisiert, aber noch nicht gebucht. Die Rechnung wird von selbst verknüpft, sobald die Buchung eintrifft – in ein paar Tagen.",
   "Ta banque a autorisé ce paiement sans l'avoir encore écrit. Plusieurs paiements ressemblent à cette facture : tu choisiras le bon quand ils seront écrits.": "Deine Bank hat diese Zahlung autorisiert, aber noch nicht gebucht. Mehrere Zahlungen passen zu dieser Rechnung: Du wählst die richtige, sobald sie gebucht sind.",
   "Une autorisation n'est pas encore une opération : la facture ne peut pas y être reliée. Tant qu'elle attend, elle n'est pas comptée parmi les factures sans paiement.": "Eine vorgemerkte Zahlung ist noch keine Buchung: Die Rechnung lässt sich nicht damit verknüpfen. Solange sie wartet, zählt sie nicht zu den Rechnungen ohne Zahlung.",
+  "Pastille sur l'icône de la barre des tâches": "Badge auf dem Taskleistensymbol",
+  "Pastille sur l'icône du Dock": "Kennzeichen auf dem Dock-Symbol",
+  "Ouvrir Pécule à l'ouverture de session": "Pécule bei der Anmeldung öffnen",
+  "L'appli sur cet ordinateur": "Die App auf diesem Computer",
+  "L'icône de Pécule porte le nombre de lignes de « À traiter » : tu vois s'il y a quelque chose à faire sans ouvrir l'appli.": "Das Symbol von Pécule zeigt die Anzahl der Zeilen unter „Handlungsbedarf“: Du siehst, ob etwas zu tun ist, ohne die App zu öffnen.",
+  "Pécule se lance de lui-même quand tu ouvres ta session sur cet ordinateur.": "Pécule startet von selbst, wenn du dich an diesem Computer anmeldest.",
+  "L'ouverture de Pécule avec ta session est coupée dans les réglages de cet ordinateur. Rétablis-la là-bas, parmi les applis qui s'ouvrent avec la session, puis reviens ici.": "Das Öffnen von Pécule bei der Anmeldung ist in den Einstellungen dieses Computers ausgeschaltet. Schalte es dort wieder ein, bei den Apps, die bei der Anmeldung geöffnet werden, und komm dann hierher zurück.",
+  "Pécule n'a pas pu régler son ouverture avec la session : {raison}": "Pécule konnte das Öffnen bei der Anmeldung nicht einstellen: {raison}",
 };

@@ -21,12 +21,12 @@ export const shellOnWindows = (): boolean => shellSystem(navigator.userAgent) ==
  * Demande quelque chose à la fenêtre de l'appli de bureau : la taille de l'affichage, l'icône du Dock, sa mise à jour,
  * les notifications de cet ordinateur (la question du système, une relève, ses réglages), « Changer de Pécule… »
  * (la fenêtre pose alors sa propre question avant de quitter ce Pécule), l'ouverture du navigateur pour s'y connecter
- * (`src/client/window-login.ts`). La page n'a aucune API de la fenêtre ; elle part vers une adresse à elle
+ * (`src/client/window-login.ts`), l'ouverture de l'appli avec la session. La page n'a aucune API de la fenêtre ; elle part vers une adresse à elle
  * (« pecule-action://… »), que la fenêtre reconnaît et n'ouvre pas — rien ne bouge à l'écran. À n'appeler que si
  * `useShell()` : un navigateur n'en ferait rien — et que pour le geste de la personne (un bouton, un choix) : ce qui
  * se dit sans elle passe par `shellNote`.
  */
-export function shellAction(action: "zoom" | "icone" | "maj" | "notifications" | "changer" | "connexion", params: Record<string, string | number> = {}): void {
+export function shellAction(action: "zoom" | "icone" | "maj" | "notifications" | "changer" | "connexion" | "ouverture", params: Record<string, string | number> = {}): void {
   window.location.assign(shellAddress(action, params));
 }
 
@@ -35,13 +35,14 @@ const shellAddress = (action: string, params: Record<string, string | number>): 
 
 /**
  * Dit quelque chose à la fenêtre de l'appli de bureau sans geste de la personne — au montage d'un écran, quand une
- * donnée arrive : l'icône choisie, les écrans que le foyer a retirés (`src/client/shellMenu.ts`). Jamais par une
+ * donnée arrive : l'icône choisie, les écrans que le foyer a retirés (`src/client/shellMenu.ts`), le nombre de lignes
+ * de « À traiter » pour la pastille de l'icône (`src/client/shellBadge.ts`). Jamais par une
  * navigation : même refusée par la fenêtre, elle chasse celle qui est en cours, et un chargement de page demandé au
  * même instant ne mènerait nulle part. La page demande une fenêtre à cette adresse (`window.open`), que la coque lit
  * et n'ouvre pas — ce qui ne touche à rien de ce que fait la fenêtre. Une fenêtre d'avant `SHELL_NOTE_SINCE` ne lit
  * pas une telle demande : elle garde la navigation.
  */
-export function shellNote(action: "icone" | "menu", params: Record<string, string | number> = {}): void {
+export function shellNote(action: "icone" | "menu" | "pastille", params: Record<string, string | number> = {}): void {
   const address = shellAddress(action, params);
   if (shellAtLeast(navigator.userAgent, SHELL_NOTE_SINCE)) window.open(address);
   else window.location.assign(address);
@@ -91,4 +92,47 @@ export function useShellNotifications(): { state: ShellNotifications | null; dev
     return () => window.removeEventListener(SHELL_NOTIFICATIONS_EVENT, onChange);
   }, []);
   return now;
+}
+
+/**
+ * L'ouverture de l'appli avec la session de l'ordinateur, telle que le système la tient : la fenêtre l'écrit sur la
+ * page (`data-pecule-ouverture`). « a-approuver » : l'appli s'y est inscrite, mais la personne l'a coupée dans les
+ * réglages du système — c'est là qu'elle se rétablit. Rien tant que la fenêtre ne l'a pas dit : elle ne sait pas le
+ * faire, ou le système ne le permet pas — le réglage ne se propose pas.
+ */
+export type ShellLogin = "oui" | "non" | "a-approuver";
+const SHELL_LOGINS: readonly ShellLogin[] = ["oui", "non", "a-approuver"];
+const SHELL_LOGIN_EVENT = "pecule-ouverture";
+const shellLoginNow = (): ShellLogin | null => SHELL_LOGINS.find((s) => s === document.documentElement.dataset.peculeOuverture) ?? null;
+
+/** Où en est l'ouverture de l'appli avec la session ; suit ce que la fenêtre en écrit. */
+export function useShellLogin(): ShellLogin | null {
+  const [now, setNow] = useState(shellLoginNow);
+  useEffect(() => {
+    const onChange = () => setNow(shellLoginNow());
+    // La fenêtre a pu l'écrire entre le premier rendu et cet effet.
+    onChange();
+    window.addEventListener(SHELL_LOGIN_EVENT, onChange);
+    return () => window.removeEventListener(SHELL_LOGIN_EVENT, onChange);
+  }, []);
+  return now;
+}
+
+/**
+ * L'icône de l'appli sait-elle porter une pastille (celle du Dock, sur Mac) ? La fenêtre l'écrit sur la page
+ * (`data-pecule-pastille`) : c'est ce qui fait dire à la page ce qu'il y a à traiter, et proposer le réglage. Elle le
+ * redit chaque minute, par le même évènement : c'est le rythme auquel la page relit sa liste (`useShellBadge`).
+ */
+export const SHELL_BADGE_EVENT = "pecule-pastille";
+export const shellBadgeAble = (): boolean => document.documentElement.dataset.peculePastille === "1";
+
+export function useShellBadgeAble(): boolean {
+  const [able, setAble] = useState(shellBadgeAble);
+  useEffect(() => {
+    const onChange = () => setAble(shellBadgeAble());
+    onChange();
+    window.addEventListener(SHELL_BADGE_EVENT, onChange);
+    return () => window.removeEventListener(SHELL_BADGE_EVENT, onChange);
+  }, []);
+  return able;
 }

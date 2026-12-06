@@ -24,6 +24,9 @@ import {
   SHELL_MENU_SINCE,
   SHELL_NOTE_SINCE,
   shellAtLeast,
+  BADGE_REFRESH_MS,
+  badgeCount,
+  badgeStale,
   shellMenuCommand,
   shellSystem,
   shellVersion,
@@ -621,13 +624,64 @@ describe("fenêtre de l'appli ouverte sur un Pécule en ligne", () => {
     expect(read("src/client/shellMenu.ts")).not.toContain("shellAction");
     expect(read("src/client/components/LogoSettings.tsx")).toContain('shellNote("icone", { id: dock })');
     expect(/export function shellAction\(action: ([^,]*),/.exec(page)?.[1]).not.toContain('"menu"');
+    // La pastille de l'icône : le nombre de lignes de « À traiter », dit à l'arrivée de la liste.
+    expect(read("src/client/shellBadge.ts")).toContain('shellNote("pastille", { n: count })');
+    expect(read("src/client/shellBadge.ts")).not.toContain("shellAction");
+    expect(/export function shellAction\(action: ([^,]*),/.exec(page)?.[1]).not.toContain('"pastille"');
     // Le menu ne suit les écrans du foyer que dans une fenêtre qui lit une demande de fenêtre.
     expect(shellAtLeast(`PeculeBureau/${SHELL_MENU_SINCE}`, SHELL_NOTE_SINCE)).toBe(true);
     // La coque : elle ne lit ainsi que ce qui se dit sans geste, et la relève des notifications revient de même.
     const shell = read("bureau/src-tauri/src/main.rs");
-    expect(shell).toContain('["menu", "icone"].into_iter().find(|nom| adresse.host_str() == Some(nom))');
+    expect(shell).toContain('["menu", "icone", "pastille"].into_iter().find(|nom| adresse.host_str() == Some(nom))');
     expect(shell).toContain("if let Some(quoi) = dit_sans_geste(&url) {");
     expect(read("bureau/src-tauri/src/notifications.rs")).toContain('const RENDRE: &str = "window.open";');
+  });
+
+  it("dit à la fenêtre le nombre de lignes de « À traiter » : zéro si la pastille est coupée, rien tant qu'il n'y a rien à dire", () => {
+    expect(badgeCount(true, true, [1, 2, 3])).toBe(3);
+    expect(badgeCount(true, true, [])).toBe(0);
+    // La liste n'est pas encore arrivée : dire zéro ferait clignoter la pastille à chaque page rechargée.
+    expect(badgeCount(true, true, undefined)).toBeNull();
+    // Coupée par le membre : elle s'efface, liste arrivée ou non.
+    expect(badgeCount(true, false, [1, 2])).toBe(0);
+    expect(badgeCount(true, false, undefined)).toBe(0);
+    // Une fenêtre qui ne sait pas porter de pastille (un navigateur, une appli d'avant) : rien ne lui est dit.
+    expect(badgeCount(false, true, [1])).toBeNull();
+    // La fenêtre donne le rythme : la liste est relue quand elle a cinq minutes, pas avant — ni tant qu'elle arrive.
+    const readAt = 1_000_000;
+    expect(badgeStale(readAt, readAt + BADGE_REFRESH_MS - 1)).toBe(false);
+    expect(badgeStale(readAt, readAt + BADGE_REFRESH_MS)).toBe(true);
+    expect(badgeStale(undefined, readAt)).toBe(false);
+    expect(badgeStale(0, readAt)).toBe(false);
+    // Pas par un minuteur de la page : fenêtre fermée, le système les ralentit.
+    expect(read("src/client/shellBadge.ts")).not.toContain("refetchInterval");
+    // Une page qui arrive relit sa liste, même gardée à l'instant sur l'appareil : recharger rend un nombre à jour.
+    expect(read("src/client/shellBadge.ts")).toContain("if (on) void qc.refetchQueries({ queryKey: KEY_ATTENTION }, { cancelRefetch: false });");
+    // La page ne dit rien tant que la fenêtre n'a pas écrit qu'elle sait la porter.
+    expect(read("src/client/desktop.ts")).toContain('document.documentElement.dataset.peculePastille === "1"');
+    expect(read("bureau/src-tauri/src/apparence.rs")).toContain("document.documentElement.dataset.peculePastille = '1'; window.dispatchEvent(new Event('pecule-pastille'));");
+  });
+
+  it("ne rouvre la fenêtre que sur un écran de la coquille : les pages hors d'elle ne se gardent pas", () => {
+    // Dans `app.tsx`, une route écrite par son chemin entier est hors de la coquille (connexion, pages publiques,
+    // présentation de bienvenue) ; celles de la coquille sont relatives.
+    const outside = [...read("src/client/app.tsx").matchAll(/<Route\s+path="(\/[^"]*)"/g)].map((m) => m[1]);
+    expect(outside).toContain("/connexion");
+    expect(outside).toContain("/bienvenue");
+    const kept = /pub const SANS_RETOUR: \[&str; \d+\] = \[([^\]]*)\];/.exec(read("bureau/src-tauri/src/lieu.rs"))?.[1] ?? "";
+    expect([...kept.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort()).toEqual(["/api", ...outside].sort());
+  });
+
+  it("ne propose l'ouverture avec la session que si la fenêtre dit où en est le système", () => {
+    const page = read("src/client/desktop.ts");
+    // Les trois mots que la coque écrit, et rien quand le système ne le permet pas.
+    expect(page).toContain('const SHELL_LOGINS: readonly ShellLogin[] = ["oui", "non", "a-approuver"];');
+    const shell = read("bureau/src-tauri/src/ouverture.rs");
+    for (const mot of ["oui", "non", "a-approuver"]) expect(shell).toContain(`Some("${mot}")`);
+    expect(shell).toContain('"delete document.documentElement.dataset.peculeOuverture;"');
+    // C'est un geste de la personne : une navigation, jamais une demande de fenêtre.
+    expect(/export function shellAction\(action: ([^,]*),/.exec(page)?.[1]).toContain('"ouverture"');
+    expect(/export function shellNote\(action: ([^,]*),/.exec(page)?.[1]).not.toContain('"ouverture"');
   });
 
   it("fait emballer le lien de la banque, comme dans l'appli de bureau elle-même", () => {

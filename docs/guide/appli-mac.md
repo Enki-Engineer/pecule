@@ -114,6 +114,18 @@ prend la largeur que l'écran permet (1 440 points au plus), là où macOS la po
 que vous ne l'avez pas déplacée entre-temps. Le plein écran n'est pas retenu : l'appli se rouvre en fenêtre, à la
 taille et à la place qu'elle avait avant.
 
+**Elle se rouvre aussi sur l'écran où vous l'avez quittée** — le budget si vous y étiez, plutôt que le tableau de
+bord. Seule l'adresse de l'écran est retenue, ni le filtre ni la fiche ouverte, et pour chaque Pécule le sien :
+celui de l'ordinateur, ou celui d'un serveur.
+
+**L'icône du Dock porte une pastille** : le nombre de lignes de « À traiter », celles du tableau de bord. Elle suit
+ce qui est classé ou réglé, fenêtre fermée comprise, et disparaît quand il n'y a plus rien à faire. Elle se coupe
+dans Réglages → Cet appareil, « Pastille sur l'icône du Dock ».
+
+**« Ouvrir Pécule à l'ouverture de session »**, au même endroit, lance l'appli quand vous ouvrez votre session.
+C'est macOS qui tient cette liste (Réglages Système → Général → Ouverture) : si vous y retirez Pécule, c'est là
+qu'il se remet — l'écran de Pécule le dit et y renvoie.
+
 ## Notifications
 
 Réglages → Notifications → « Activer sur cet ordinateur ». macOS demande une fois son accord (« Pécule
@@ -183,7 +195,7 @@ cet ordinateur, après votre accord ; le serveur se met à jour de son côté, p
 | `…/Pecule/reglages/pecule.env` | les secrets de l'installation, tirés à la première ouverture — à ne jamais publier |
 | `…/Pecule/sauvegardes` | les sauvegardes écrites par Pécule |
 | `…/Pecule/journaux` | ce que disent l'appli, le serveur et la base, chaque ligne à son heure (menu Aide → « Ouvrir les journaux ») ; `coque.log` : ce que le Mac a répondu pour les notifications |
-| `…/Pecule/fenetre.json` | ce que la fenêtre retient : où vivent les données, la taille de l'affichage, la taille et la place de la fenêtre |
+| `…/Pecule/fenetre.json` | ce que la fenêtre retient : où vivent les données, la taille de l'affichage, la taille et la place de la fenêtre, l'écran où elle se rouvre |
 
 Rien ne sort de la machine : Pécule n'écoute que sur `127.0.0.1`, et sa base n'a aucun port. Un assistant installé
 sur le même Mac (Claude Code, Cursor…) peut se brancher au serveur MCP de Pécule, à l'adresse que donne Réglages →

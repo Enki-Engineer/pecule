@@ -13,6 +13,7 @@
 //                                                                             (node bureau/fabriquer.mjs --preparer)
 //
 // Options : --captures <dossier> (une image de la fenêtre à chaque étape), --garder (laisse le dossier de données),
+// --ouverture-reelle (machine jetable seulement : l'appli fabriquée s'inscrit pour de bon à l'ouverture de session, puis s'en retire),
 // --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »).
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -53,6 +54,12 @@ const held = (test) => keptWhen(data, test);
 const socket = path.join(work, "recette.sock");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shots = value("captures") ? path.resolve(value("captures")) : null;
+/**
+ * « --ouverture-reelle » : l'appli s'inscrit pour de bon à l'ouverture de session auprès du système, puis s'en retire.
+ * Seulement sur une machine jetable, et pour l'appli fabriquée : c'est son paquet que le système inscrit. Sans cela,
+ * la coque en recette joue le registre du système et n'y touche pas.
+ */
+const REAL_LOGIN = argv.includes("--ouverture-reelle") && bundled && !WINDOWS;
 if (shots) mkdirSync(shots, { recursive: true });
 
 let failures = 0;
@@ -90,7 +97,7 @@ function shellEnv(env = {}) {
   const node = prepared ? path.join(prepared, "node", process.platform === "win32" ? "node.exe" : path.join("bin", "node")) : process.execPath;
   const dev = bundled ? {} : { PECULE_COQUE_NODE: node, PECULE_COQUE_MYSQL: path.resolve(mysql), PECULE_COQUE_PECULE: prepared ? path.join(prepared, "pecule") : root };
   // Les mots de la coque suivent la langue du système : la recette les lit en français, où qu'elle soit jouée.
-  return { ...process.env, PECULE_COQUE_LANGUE: "fr", ...dev, ...env };
+  return { ...process.env, PECULE_COQUE_LANGUE: "fr", ...(REAL_LOGIN ? { PECULE_OUVERTURE_REELLE: "1" } : {}), ...dev, ...env };
 }
 async function launch(env = {}) {
   // Une coque restée d'un scénario qui a échoué laisse la place.
@@ -863,6 +870,121 @@ try {
     check(me.user?.name === "Alex", "« Annuler » n'a rien coupé : la session est toujours là", JSON.stringify(me).slice(0, 120));
   });
 
+  // ---------- 8 ter. L'appli sur cet ordinateur : la pastille de son icône, son ouverture avec la session ----------
+  await scenario("pastille et ouverture de session", async () => {
+    await waitApp();
+    const settings = async () => {
+      await js(`(location.assign(${JSON.stringify(`${origin}/reglages/appareil`)}), 1)`);
+      await until(async () => (await mainPath()) === "/reglages/appareil" && (await js("document.readyState")) === "complete" && (await text()).includes("Ouverture instantanée"), 30_000, "les réglages de l'appareil ne s'ouvrent pas");
+    };
+    await settings();
+    const written = (name) => js(`document.documentElement.dataset.${name} ?? null`);
+    if (WINDOWS) {
+      // Sous Windows, la fenêtre ne porte pas encore de pastille et ne s'inscrit pas à l'ouverture de session : elle
+      // n'en écrit rien sur la page, qui ne propose ni l'un ni l'autre.
+      await sleep(1_500);
+      check((await written("peculePastille")) === null && (await written("peculeOuverture")) === null && !(await text()).includes("L'appli sur cet ordinateur"), "sous Windows, la fenêtre n'en dit rien et l'écran ne propose ni pastille ni ouverture avec la session");
+      return;
+    }
+    // --- La pastille : le nombre de lignes de « À traiter », dit par la page, porté par l'icône du Dock.
+    const badge = () => ask({ pastille: true });
+    const lines = async () => (await jsAsync(`return (await fetch("/api/attention")).json()`)).items.length;
+    const label = (n) => (n > 0 ? String(n) : null);
+    const carried = (b, n) => !!b && (b.posee ?? null) === label(n) && (b.dock || null) === label(n);
+    const settled = (n, what) => until(async () => (carried(await badge(), n) ? true : null), 30_000, what).catch((e) => e);
+    const able = await until(async () => (await written("peculePastille")) === "1" && (await text()).includes("Pastille sur l'icône du Dock"), 20_000, "la fenêtre ne dit pas qu'elle porte une pastille").catch((e) => e);
+    check(able === true, "la fenêtre dit qu'elle sait porter une pastille, et l'écran en propose le réglage, dans « Cet appareil »", able instanceof Error ? able.message : "");
+    const before = await lines();
+    const told = await until(async () => ((await said("pastille")) >= 1 ? true : null), 30_000, "la page ne dit pas ce qu'il y a à traiter").catch((e) => e);
+    const first = await settled(before, "l'icône ne porte pas ce que la liste compte");
+    check(told === true && first === true, `la page dit à la fenêtre ce qu'il y a à traiter (${before} ligne${before > 1 ? "s" : ""}), par une demande de fenêtre : l'icône du Dock ${before ? "le porte" : "ne porte rien"}`, JSON.stringify({ told: String(told), badge: await badge() }));
+    // Une tâche en retard : une ligne de plus dans « À traiter », et la pastille suit à la page suivante.
+    const task = await jsAsync(`const r = await fetch("/api/agenda", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "Essai de la pastille", dueDate: "2020-01-15" }) }); return r.json()`);
+    try {
+      const more = await lines();
+      await settings();
+      const shown = await settled(more, "la pastille ne suit pas la liste");
+      check(more === before + 1 && shown === true, `une ligne de plus dans « À traiter » : la pastille du Dock dit ${more}`, JSON.stringify({ before, more, badge: await badge() }));
+      await capture("pastille");
+      // Dire le nombre ne retient pas la fenêtre : une page demandée dans le même tour s'ouvre, et la coque a lu.
+      const leaving = await saidWhileLeaving("/reglages/appareil", `pecule-action://pastille?n=${more + 6}`, "pastille");
+      // La page arrivée redit aussitôt le sien : ce que l'icône a porté entre-temps se lit au journal de la coque.
+      const read = await until(async () => ((await journal("pastille")).some((j) => j.pastille === String(more + 6)) ? true : null), 20_000, "la coque ne lit pas le nombre dit").catch((e) => e);
+      check(leaving.landed && leaving.heard >= 1 && read === true, "le nombre se dit par une demande de fenêtre : la page demandée au même instant s'ouvre, et l'icône a porté ce qui a été dit", JSON.stringify({ leaving, read: String(read), badge: await badge() }));
+      // … puis la page arrivée redit le sien.
+      const again = await settled(more, "la page arrivée ne redit pas son nombre");
+      check(again === true, "… puis la page arrivée redit le nombre de ses lignes", JSON.stringify(await badge()));
+      // Ce qui n'est pas un nombre n'écrit rien sur l'icône.
+      for (const odd of ["-1", "1e3", "12abc", ""]) await js(`(window.open(${JSON.stringify(`pecule-action://pastille?n=${odd}`)}), 1)`);
+      await sleep(800);
+      check(carried(await badge(), more), "ce qui n'est pas un nombre de lignes n'écrit rien sur l'icône", JSON.stringify(await badge()));
+      // Le réglage : coupée, la pastille s'efface ; rallumée, elle revient. Il est gardé par l'appareil.
+      const toggle = `document.querySelector("#pastille [role=switch]")`;
+      await until(async () => (await js(`${toggle}?.getAttribute("aria-checked") ?? null`)) === "true", 20_000, "l'interrupteur de la pastille n'est pas à l'écran");
+      await js(`(${toggle}.click(), 1)`);
+      const off = await settled(0, "la pastille ne s'efface pas");
+      check(off === true && (await js(`${toggle}.getAttribute("aria-checked")`)) === "false" && (await js(`localStorage.getItem("pecule.pastille")`)) === "0", "l'interrupteur coupe la pastille : l'icône ne porte plus rien, et l'appareil le retient", JSON.stringify(await badge()));
+      await settings();
+      await sleep(1_500);
+      check(carried(await badge(), 0) && (await js(`${toggle}?.getAttribute("aria-checked") ?? null`)) === "false", "… et elle reste coupée à la page suivante", JSON.stringify(await badge()));
+      await js(`(${toggle}.click(), 1)`);
+      const on = await settled(more, "la pastille ne revient pas");
+      check(on === true && (await js(`localStorage.getItem("pecule.pastille")`)) === null, "rallumée, elle revient avec le nombre de lignes", JSON.stringify(await badge()));
+      // « relever » joue la minute de la coque : la page reçoit le rythme de la pastille — c'est à ce rythme, et pas
+      // au sien, qu'elle relit sa liste quand elle date ; fraîche, elle n'est pas relue.
+      await js(`(window.__essaiRythme = 0, window.addEventListener("pecule-pastille", () => window.__essaiRythme++), 1)`);
+      const reads = (await said("pastille"));
+      await ask({ relever: true });
+      const beat = await until(async () => ((await js("window.__essaiRythme")) >= 1 ? true : null), 10_000, "la page ne reçoit pas le rythme de la pastille").catch((e) => e);
+      await sleep(800);
+      check(beat === true && carried(await badge(), more) && (await said("pastille")) === reads, "chaque minute, la fenêtre redit à la page qu'elle porte une pastille ; une liste fraîche n'est ni relue ni redite", JSON.stringify({ beat: String(beat), badge: await badge() }));
+    } finally {
+      // La tâche de l'essai s'en va : la suite compte sur un Pécule sans rien à traiter de plus.
+      if (task?.id) await jsAsync(`return (await fetch("/api/agenda/${Number(task.id)}", { method: "DELETE" })).status`).catch(() => undefined);
+    }
+    await settings();
+    const back = await settled(before, "la pastille ne revient pas à ce qu'elle était");
+    check(back === true, "la tâche retirée, la pastille revient à ce qu'elle était", JSON.stringify({ before, badge: await badge() }));
+
+    // --- L'ouverture avec la session : c'est le système qui la tient, l'interrupteur montre ce qu'il en dit.
+    const login = `document.querySelector("#ouverture-session [role=switch]")`;
+    const loginIs = (state, checked) => until(async () => (await written("peculeOuverture")) === state && (await js(`${login}?.getAttribute("aria-checked") ?? null`)) === checked, 20_000, `l'ouverture avec la session n'est pas « ${state} » à l'écran`).then(() => true, (e) => e);
+    const system = await ask({ ouverture: true });
+    console.log(`  (ouverture avec la session — ce que la coque en lit : ${JSON.stringify(system)})`);
+    if (REAL_LOGIN) {
+      // Sur une machine jetable, pour de vrai : l'appli s'inscrit auprès du système, puis se retire.
+      check(system.jouee === false && system.etat === "non", "le système dit que l'appli ne s'ouvre pas avec la session, avant toute demande", JSON.stringify(system));
+      await js(`(${login}.click(), 1)`);
+      const registered = await loginIs("oui", "true");
+      const after = await ask({ ouverture: true });
+      check(registered === true && after.brut === 1, "allumé, l'interrupteur inscrit l'appli auprès du système, qui la tient pour ouverte avec la session", JSON.stringify({ after, refus: (await journal("ouverture-refusee")).at(-1) ?? null }));
+      await js(`(${login}.click(), 1)`);
+      const removed = await loginIs("non", "false");
+      const then = await ask({ ouverture: true });
+      check(removed === true && then.etat === "non" && then.brut !== 1, "éteint, il l'en retire", JSON.stringify({ then, refus: (await journal("ouverture-refusee")).at(-1) ?? null }));
+      return;
+    }
+    check(system.jouee === true && (await loginIs("non", "false")) === true && (await text()).includes("Ouvrir Pécule à l'ouverture de session"), "l'écran propose d'ouvrir Pécule avec la session, et montre que le système ne le fait pas");
+    const asked = (await journal("ouverture")).length;
+    await js(`(${login}.click(), 1)`);
+    const yes = await loginIs("oui", "true");
+    check(yes === true && (await journal("ouverture")).slice(asked).map((j) => j.ouverture).join() === "oui", "allumé, l'interrupteur le demande à la fenêtre, et montre ce que le système en dit ensuite", String(yes));
+    // La personne coupe l'appli dans les réglages du système : l'écran le dit, et y renvoie.
+    await ask({ ouverture: "a-approuver" });
+    const cut = await until(async () => (await written("peculeOuverture")) === "a-approuver" && (await js(`!!document.querySelector('[data-ouverture="a-approuver"]')`)), 20_000, "l'écran ne dit pas que l'ouverture est coupée dans les réglages du système").catch((e) => e);
+    check(cut === true && (await text()).includes("coupée dans les réglages de cet ordinateur"), "coupée dans les réglages du système, l'ouverture avec la session le dit à l'écran", cut instanceof Error ? cut.message : "");
+    await capture("ouverture-de-session");
+    await js(`(document.querySelector('[data-ouverture="a-approuver"] button').click(), 1)`);
+    const sent = await until(async () => ((await journal("ouverture")).at(-1)?.ouverture === "reglages" ? true : null), 15_000, "le bouton ne demande pas les réglages du système").catch((e) => e);
+    check(sent === true, "… et le bouton demande à la fenêtre d'ouvrir les réglages de l'ordinateur", sent instanceof Error ? sent.message : "");
+    // Coupée là-bas, l'appli est toujours inscrite : l'interrupteur reste allumé, et l'éteindre la retire.
+    await js(`(${login}.click(), 1)`);
+    const no = await loginIs("non", "false");
+    check(no === true && (await journal("ouverture")).at(-1)?.ouverture === "non" && !(await js(`!!document.querySelector('[data-ouverture="a-approuver"]')`)), "éteint, l'interrupteur retire l'appli de l'ouverture de session, et l'écran ne renvoie plus aux réglages du système", String(no));
+    // En recette, le registre du système est joué : rien ne lui a été demandé pour de bon.
+    check((await journal("ouverture-refusee")).length === 0 && (await ask({ ouverture: true })).jouee === true, "rien n'a été inscrit auprès du vrai système : hors d'une machine jetable, la recette joue son registre");
+  });
+
   // ---------- 9. Notifications de cet ordinateur ----------
   await scenario("notifications", async () => {
     // En recette, la coque n'affiche rien et ne pose pas la question du système : elle note ce qu'elle aurait montré,
@@ -1031,6 +1153,11 @@ try {
       check(samePlace(corner, spot) && samePlace(placed.place, corner), "une place donnée à la fenêtre est gardée dans le dossier des données", JSON.stringify({ spot, corner, placed }));
       check(sameSize(placed.taille, chosen) && placed.zoom === untouched.zoom && placed.appareil === untouched.appareil && placed.lieu === untouched.lieu, "… à côté de sa taille et du reste, sans rien en effacer", JSON.stringify(placed));
     }
+    // L'écran où l'on est quand on quitte : la fenêtre s'y rouvrira. Son chemin seul — le filtre du moment ne se
+    // garde pas.
+    const LEFT = "/echeancier";
+    await js(`(location.assign(${JSON.stringify(`${origin}${LEFT}?retard=1`)}), 1)`);
+    await until(async () => (await mainPath()) === LEFT && (await js("document.readyState")) === "complete", 30_000, "l'échéancier ne s'ouvre pas");
     if (WINDOWS) {
       // Sous Windows, rien ne ramènerait une fenêtre cachée : la fermer quitte l'appli, qui arrête tout.
       const lock = lockOf();
@@ -1048,11 +1175,31 @@ try {
       await quit();
       check(!alive(lock.pid) && !alive(lock.mysql) && !alive(lock.server) && !existsSync(path.join(data, "bureau.json")), `quitter arrête le serveur et la base (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
     }
+    const leftAt = await held((k) => k.ecran?.chemin === LEFT);
+    check(leftAt.ecran?.chemin === LEFT && leftAt.ecran?.ou === "local" && sameSize(leftAt.taille, chosen), "en quittant, la fenêtre garde l'écran où elle était — son chemin, pour ce Pécule —, à côté du reste", JSON.stringify(leftAt));
     await launch();
     await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
     await waitApp();
     const me = await until(() => jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 60_000, "la page ne répond pas");
     check(me.user?.name === "Alex", "à la réouverture, la session est toujours là : Pécule s'ouvre sans rien demander", JSON.stringify(me).slice(0, 120));
+    const reopened = await until(async () => (await mainPath()) === LEFT && (await text()).includes("Échéancier"), 30_000, "la fenêtre ne se rouvre pas sur l'écran quitté").catch((e) => e);
+    check(reopened === true && (await js("location.search")) === "" && (await journal("ecran-rendu")).at(-1)?.["ecran-rendu"] === LEFT, "… sur l'écran où on l'avait quittée, sans le filtre du moment", JSON.stringify({ page: await js("location.pathname + location.search").catch(() => "?"), rendu: (await journal("ecran-rendu")).at(-1) ?? null }));
+    // Une page hors de la coquille de l'appli — ici une page publique — n'est pas un écran où revenir : la fenêtre
+    // n'en garde rien, et l'écran d'avant reste celui où elle se rouvrirait.
+    await js(`(location.assign(${JSON.stringify(`${origin}/confidentialite`)}), 1)`);
+    await until(async () => (await mainPath()) === "/confidentialite" && (await js("document.readyState")) === "complete", 30_000, "la page publique ne s'ouvre pas");
+    // (« relever » : ce que la coque fait chaque minute, sans l'attendre — dont garder l'écran où la fenêtre est.)
+    await ask({ relever: true });
+    await sleep(1_200);
+    check((await held()).ecran?.chemin === LEFT && !(await journal("ecran")).some((j) => j.ecran === "/confidentialite"), "une page hors de la coquille de l'appli n'est pas gardée : la fenêtre se rouvrirait sur l'écran d'avant", JSON.stringify((await held()).ecran));
+    // Un écran de l'appli l'est, sans attendre qu'on quitte : une extinction ou une mise à jour ne préviennent pas.
+    await js(`(location.assign(${JSON.stringify(`${origin}/budget`)}), 1)`);
+    await until(async () => (await mainPath()) === "/budget" && (await js("document.readyState")) === "complete", 30_000, "le budget ne s'ouvre pas");
+    await ask({ relever: true });
+    const minute = await held((k) => k.ecran?.chemin === "/budget");
+    check(minute.ecran?.chemin === "/budget" && sameSize(minute.taille, chosen), "un écran de l'appli est gardé sans attendre qu'on quitte, à côté du reste", JSON.stringify(minute));
+    await js(`(location.assign(${JSON.stringify(`${origin}/`)}), 1)`);
+    await until(async () => (await mainPath()) === "/" && (await js("document.readyState")) === "complete", 30_000, "l'accueil ne revient pas");
     const back = await state();
     check(back.zoom === 0.75 && (await until(async () => (await journal("icone")).at(-1), 15_000, "le logo ne revient pas")).icone === "noel", `à la réouverture, la taille de l'affichage et le logo ${WINDOWS ? "de la barre des tâches" : "du Dock"} sont ceux qu'on avait choisis`, JSON.stringify({ zoom: back.zoom, icone: back.icone }));
     check(sameSize(await sizeNow(), chosen), "à la réouverture, la fenêtre a la taille qu'on lui avait donnée", JSON.stringify(await sizeNow()));
@@ -1204,7 +1351,7 @@ try {
     check(JSON.stringify(left) === JSON.stringify(hers) && JSON.stringify(readdirSync(path.join(data, "journaux"))) === JSON.stringify(["coque.log"]), "le dossier des données ne garde que ce qui est à la fenêtre", JSON.stringify(left));
     check(/^Pécule effacé le \d{4}-\d{2}-\d{2} \d{2}h\d{2}$/.test(thrown[0] ?? "") && existsSync(path.join(erased, "reglages", "pecule.env")) && existsSync(path.join(erased, "base")) && existsSync(path.join(erased, "journaux", "serveur.log")), "le Pécule de l'ordinateur part entier, dans un dossier à son nom", JSON.stringify(thrown));
     const kept = await held((k) => k.zoom === 0.75 && !("lieu" in k));
-    check(kept.zoom === 0.75 && /^[0-9a-f]{32}$/.test(kept.appareil ?? "") && !("lieu" in kept), "la fenêtre garde sa taille d'affichage et son identifiant, pas le lieu", JSON.stringify(kept));
+    check(kept.zoom === 0.75 && /^[0-9a-f]{32}$/.test(kept.appareil ?? "") && !("lieu" in kept) && !("ecran" in kept), "la fenêtre garde sa taille d'affichage et son identifiant, pas le lieu ni l'écran où rouvrir ce Pécule", JSON.stringify(kept));
     const after = await text();
     check(after.includes("Créer mon Pécule ici") && !after.includes("Effacer ce Pécule…"), "l'écran dit ce qui s'est passé, et propose de créer un Pécule ici", after.replace(/\n+/g, " | ").slice(0, 300));
     await capture("efface");

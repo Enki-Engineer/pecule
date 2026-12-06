@@ -25,6 +25,7 @@ import { pageSteps } from "../../lib/page-room.ts";
 import { COUNT_LINKS, menuSignals, type Counts, type NavCounts } from "../nav.ts";
 import { useModulesOff, useNav } from "../modules.ts";
 import { useShellMenu, useShellScreens } from "../shellMenu.ts";
+import { useShellBadge } from "../shellBadge.ts";
 import { pathEnabled } from "../../lib/modules.ts";
 import { scopeKind } from "../../lib/scope.ts";
 import { BAR_SHEDS, barShed } from "../../lib/top-bar.ts";
@@ -234,6 +235,7 @@ export function Layout() {
     replier: () => column && setRail(!rail),
   });
   useShellScreens();
+  useShellBadge();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

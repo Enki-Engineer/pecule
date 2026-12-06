@@ -16,6 +16,7 @@ mod instance;
 mod lieu;
 mod menus;
 mod notifications;
+mod ouverture;
 mod recette;
 
 use std::collections::HashMap;
@@ -125,6 +126,11 @@ pub struct Coque {
     /// Les écrans facultatifs que le foyer a retirés, tels que sa page les a nommés, et le Pécule où elle l'a dit :
     /// ils ne valent que pour lui (`ecrans_retires`). Le menu « Aller » les grise.
     sans: Mutex<(Option<Url>, Vec<String>)>,
+    /// L'écran où la fenêtre était la dernière fois qu'on l'a lu, et le Pécule dont il est, tels qu'ils sont gardés
+    /// pour la prochaine ouverture (`garder_l_ecran`) : les retrouver n'écrit rien.
+    ecran: Mutex<Option<(lieu::Lieu, String)>>,
+    /// Ce que la pastille de l'icône écrit — les lignes de « À traiter », dites par la page (`poser_pastille`).
+    pub pastille: Mutex<Option<String>>,
     quitte: AtomicBool,
     /// Un Pécule tournait déjà sur ce dossier de données (lancé à la main) : la fenêtre s'y est branchée, il n'est pas à elle.
     adopte: AtomicBool,
@@ -395,14 +401,21 @@ fn ouvrir_en_ligne(app: &AppHandle, adresse: Url) {
     dire(app, &coque.texte("onlineConnecting").replace("{serveur}", &serveur), None, false);
     montrer_demarrage(app);
     let Some(principale) = fenetre(app, PRINCIPALE) else { return };
+    // L'écran où la fenêtre était la dernière fois sur ce Pécule (`garder_l_ecran`) : elle s'y rouvre. Ce n'est qu'un
+    // chemin, déjà demandé à ce même serveur ; s'il faut d'abord s'y connecter, c'est la page qui y renvoie.
+    let dernier = dossier_des_donnees(app).and_then(|d| lieu::ecran_garde(&d, &lieu::Lieu::EnLigne(adresse.clone()))).and_then(|chemin| adresse.join(&chemin).ok());
+    if let Some(vers) = &dernier {
+        coque.noter(json!({ "ecran-rendu": vers.path() }));
+    }
+    let vers = dernier.unwrap_or_else(|| adresse.clone());
     // Sous Windows, au lancement, la fenêtre n'a encore rien chargé — elle se dit sur une page vide. L'emmener au
     // serveur à cet instant couperait le chargement de l'écran de démarrage : il n'y aurait rien à l'écran le temps
     // que le serveur réponde, ni d'écran où revenir s'il ne répond pas. Elle y va dès cet écran chargé (`page_chargee`).
     if principale.url().is_ok_and(|ici| ici.scheme() == "about") {
-        *coque.depart.lock().unwrap() = Some(adresse.clone());
+        *coque.depart.lock().unwrap() = Some(vers);
     } else {
         *coque.depart.lock().unwrap() = None;
-        let _ = principale.navigate(adresse.clone());
+        let _ = principale.navigate(vers);
     }
     // Un serveur qui ne répond pas ne charge aucune page : au bout du délai, la question revient, avec la raison.
     let tentative = coque.tentative.fetch_add(1, Ordering::SeqCst) + 1;
@@ -446,8 +459,7 @@ fn serveur_reconnu(app: &AppHandle, sante: &str) {
     regler_le_menu(app);
     if let Some(principale) = fenetre(app, PRINCIPALE) {
         let _ = principale.set_title(&format!("Pécule — {}", lieu::nom_du_serveur(&adresse)));
-        let _ = principale.set_zoom(*coque.zoom.lock().unwrap());
-        notifications::dire_a(app, &principale);
+        dire_a_la_page(app, &principale);
     }
     relever_les_notifications(app);
     notifications::relever(app);
@@ -554,6 +566,7 @@ fn changer_de_pecule(app: &AppHandle) {
     if let Some(ici) = fenetre_sur_pecule(app).and_then(|f| f.url().ok()) {
         *coque.retour.lock().unwrap() = Some(ici);
     }
+    garder_l_ecran(app);
     montrer_le_choix(app, None, None);
 }
 
@@ -619,6 +632,9 @@ fn effacer_le_pecule(app: &AppHandle) {
     if ouvert_ici {
         lieu::garder_lieu(&dossier, None);
     }
+    // Le Pécule qui remplacera celui-ci s'ouvrira sur son accueil.
+    lieu::oublier_ecran(&dossier, &lieu::Lieu::Local);
+    *coque.ecran.lock().unwrap() = None;
     coque.noter(json!({ "efface": cote.to_string_lossy(), "corbeille": jete }));
     notifications::consigner_sous("effacer", if jete { "le Pécule de cet ordinateur est parti à la corbeille" } else { "le Pécule de cet ordinateur est mis de côté, la corbeille l'a refusé" });
     // Ce que la fenêtre avait retenu des pages de ce Pécule part avec lui.
@@ -729,8 +745,17 @@ fn evenement_superviseur(app: &AppHandle, e: Value) {
             }
             appliquer_zoom(app);
             relever_les_notifications(app);
-            // Première ouverture : le lien porte le code d'installation, il n'y a qu'un prénom à donner.
-            let ouvrir = e["ouvrir"].as_str().and_then(|u| Url::parse(u).ok()).unwrap_or(origine);
+            // Le superviseur dit toujours où ouvrir (« ouvrir ») : à la première ouverture (« premier »), le lien qui
+            // porte le code d'installation — il n'y a qu'un prénom à donner — ; ensuite, l'accueil. C'est alors
+            // l'écran où la fenêtre était la dernière fois sur ce Pécule qui s'ouvre, s'il y en a un de gardé
+            // (`garder_l_ecran`).
+            let annonce = e["ouvrir"].as_str().and_then(|u| Url::parse(u).ok());
+            let premier = e["premier"] == json!(true);
+            let dernier = if premier { None } else { dossier_des_donnees(app).and_then(|d| lieu::ecran_garde(&d, &lieu::Lieu::Local)).and_then(|chemin| origine.join(&chemin).ok()) };
+            if let Some(vers) = &dernier {
+                coque.noter(json!({ "ecran-rendu": vers.path() }));
+            }
+            let ouvrir = lieu::premiere_page(premier, annonce, dernier, origine);
             if let Some(principale) = fenetre(app, PRINCIPALE) {
                 let _ = principale.navigate(ouvrir);
             }
@@ -953,6 +978,7 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                 let donnees = demande("d").unwrap_or_default();
                 let (defi, etat) = (demande("defi").unwrap_or_default(), demande("etat").unwrap_or_default());
                 let sans = demande("sans").unwrap_or_default();
+                let nombre = demande("n").unwrap_or_default();
                 plus_tard(move || match (quoi.as_str(), niveau, logo) {
                     // « Activer sur cet ordinateur » : la question du système, puis la page apprend la réponse.
                     ("notifications", _, _) if geste == "demander" => {
@@ -985,6 +1011,15 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                     ("changer", _, _) => changer_de_pecule(&app),
                     // Les écrans que le foyer a retirés : le menu « Aller » les grise.
                     ("menu", _, _) => ecrans_retires(&app, &sans),
+                    // Les lignes de « À traiter » : la pastille de l'icône en porte le nombre.
+                    ("pastille", _, _) => {
+                        if let Some(pastille) = apparence::pastille(&nombre) {
+                            poser_pastille(&app, pastille);
+                        }
+                    }
+                    // « Ouvrir Pécule à l'ouverture de session », dans les réglages : le système inscrit l'appli, ou la
+                    // retire, et la page apprend où il en est.
+                    ("ouverture", _, _) => ouverture::demander(&app, &geste),
                     // « Se connecter avec le navigateur », sur l'écran de connexion d'un Pécule en ligne.
                     ("connexion", _, _) => entrer_par_le_navigateur(&app, &defi, &etat),
                     ("zoom", Some(n), _) => regler_zoom(&app, n / 100.0),
@@ -1022,7 +1057,7 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
 /// Un lien qui demande une nouvelle fenêtre : un fichier de Pécule (document, facture) s'ouvre dans une fenêtre de
 /// l'appli, tout le reste dans le navigateur.
 /// Ce que la page dit à la coque sans geste de la personne — la relève des notifications qu'elle rend, les écrans que
-/// le foyer a retirés, le logo choisi — passe par une demande de fenêtre (`window.open`), jamais par une navigation :
+/// le foyer a retirés, le logo choisi, le nombre de lignes de « À traiter » — passe par une demande de fenêtre (`window.open`), jamais par une navigation :
 /// même refusée, une navigation chasse celle que la fenêtre a en cours, et un chargement de page demandé au même
 /// instant ne mènerait nulle part. Vrai de WebView2 comme de WKWebView (relevé le 05/12/2026 dans la fenêtre du
 /// Mac : une demande à la coque partie dans les vingt millisecondes qui suivent un `location.assign` le fait perdre ;
@@ -1034,7 +1069,7 @@ fn dit_sans_geste(adresse: &Url) -> Option<&'static str> {
     if adresse.scheme() != "pecule-action" {
         return None;
     }
-    ["menu", "icone"].into_iter().find(|nom| adresse.host_str() == Some(nom))
+    ["menu", "icone", "pastille"].into_iter().find(|nom| adresse.host_str() == Some(nom))
 }
 
 fn nouvelle_fenetre(app: &AppHandle, url: Url) {
@@ -1329,10 +1364,13 @@ fn page_chargee(app: &AppHandle, window: &WebviewWindow, url: &Url) {
     if est_accueil(url) {
         let _ = window.eval(format!("window.afficher && window.afficher({})", coque.statut()));
         if window.label() == PRINCIPALE {
+            // Plus aucun Pécule devant : sa pastille ne dit plus rien.
+            poser_pastille(app, None);
             coque.accueil.lock().unwrap().get_or_insert_with(|| url.clone());
             // Le serveur où la fenêtre attendait d'aller (`ouvrir_en_ligne`) : l'écran dit qu'on s'y connecte, elle part.
             let depart = coque.depart.lock().unwrap().take();
-            if let Some(vers) = depart.filter(|vers| en_attente_de_reconnaissance(app) && coque.origine().as_ref() == Some(vers)) {
+            // (`depart` peut porter l'écran où la fenêtre se rouvre : c'est son serveur qui se compare.)
+            if let Some(vers) = depart.filter(|vers| en_attente_de_reconnaissance(app) && coque.origine().is_some_and(|origine| origine.origin() == vers.origin())) {
                 let _ = window.navigate(vers);
             }
         }
@@ -1343,21 +1381,35 @@ fn page_chargee(app: &AppHandle, window: &WebviewWindow, url: &Url) {
         return;
     }
     if meme_origine(app, url) {
-        let zoom = *coque.zoom.lock().unwrap();
-        let _ = window.set_zoom(zoom);
-        let _ = window.eval(apparence::dire_zoom(zoom));
-        // Les notifications de cet ordinateur : où en est leur autorisation, et ce qui attend peut-être déjà.
-        notifications::dire_a(app, window);
+        dire_a_la_page(app, window);
         notifications::relever(app);
-        // Le logo que la page annonce pour l'écran d'accueil est celui que la personne a choisi : c'est celui du Dock.
-        let pour_icone = app.clone();
-        let _ = window.eval_with_callback("(document.querySelector('link[rel=\"apple-touch-icon\"]') || {}).href || ''", move |lien| {
-            // La fenêtre rend la valeur écrite en JSON.
-            if let Some(logo) = serde_json::from_str::<String>(&lien).ok().and_then(|adresse| apparence::logo_de_la_page(&adresse)) {
-                apparence::poser_icone(&pour_icone, logo);
-            }
-        });
     }
+}
+
+/// Ce que la fenêtre écrit sur une page de Pécule : la taille de l'affichage, où en sont les notifications et
+/// l'ouverture avec la session, et qu'elle sait porter une pastille — puis elle y lit le logo choisi. À chaque page
+/// chargée, et à la page déjà là quand son serveur vient d'être reconnu pour un Pécule : c'est la première d'un
+/// Pécule en ligne, et la seule tant qu'on n'en demande pas une autre.
+fn dire_a_la_page(app: &AppHandle, window: &WebviewWindow) {
+    let zoom = *app.state::<Coque>().zoom.lock().unwrap();
+    let _ = window.set_zoom(zoom);
+    let _ = window.eval(apparence::dire_zoom(zoom));
+    // Les notifications de cet ordinateur : où en est leur autorisation.
+    notifications::dire_a(app, window);
+    // L'ouverture de session : la page apprend si le système y lance déjà l'appli.
+    ouverture::dire_a(app, window);
+    // L'icône de l'appli sait porter une pastille : la page peut dire ce qu'il y a à traiter.
+    if cfg!(target_os = "macos") {
+        let _ = window.eval(apparence::DIRE_PASTILLE);
+    }
+    // Le logo que la page annonce pour l'écran d'accueil est celui que la personne a choisi : c'est celui du Dock.
+    let pour_icone = app.clone();
+    let _ = window.eval_with_callback("(document.querySelector('link[rel=\"apple-touch-icon\"]') || {}).href || ''", move |lien| {
+        // La fenêtre rend la valeur écrite en JSON.
+        if let Some(logo) = serde_json::from_str::<String>(&lien).ok().and_then(|adresse| apparence::logo_de_la_page(&adresse)) {
+            apparence::poser_icone(&pour_icone, logo);
+        }
+    });
 }
 
 // ---------- Notifications ----------
@@ -1374,8 +1426,22 @@ fn relever_les_notifications(app: &AppHandle) {
         if app.state::<Coque>().quitte.load(Ordering::SeqCst) {
             continue;
         }
-        notifications::relever(&app);
+        chaque_minute(&app);
     });
+}
+
+/// Ce que la coque fait chaque minute tant qu'un Pécule est ouvert, fenêtre fermée comprise : relever les
+/// notifications, garder l'écran où la fenêtre est — une extinction ou une mise à jour ne préviennent pas — et, sur
+/// Mac, redire à la page qu'elle porte une pastille : c'est à ce rythme que la page relit ce qu'il y a à traiter
+/// (ses propres minuteurs sont ralentis par le système dès que la fenêtre n'est plus à l'écran).
+pub fn chaque_minute(app: &AppHandle) {
+    notifications::relever(app);
+    garder_l_ecran(app);
+    if cfg!(target_os = "macos") {
+        if let Some(page) = fenetre_sur_pecule(app) {
+            let _ = page.eval(apparence::DIRE_PASTILLE);
+        }
+    }
 }
 
 // ---------- Taille de l'affichage ----------
@@ -1403,6 +1469,45 @@ fn regler_zoom(app: &AppHandle, voulu: f64) {
         apparence::garder_zoom(&dossier, zoom);
     }
     coque.noter(json!({ "zoom": zoom }));
+}
+
+// ---------- Dernier écran, pastille de l'icône ----------
+
+/// Garde l'écran où la fenêtre de Pécule est, pour s'y rouvrir (`lieu::ecran_garde`, rendu dans
+/// `evenement_superviseur` et `ouvrir_en_ligne`). La page ne dit rien : c'est l'adresse de la fenêtre qui est lue —
+/// elle suit les écrans que l'appli ouvre sans recharger. Lue quand on passe à autre chose (une autre appli, la
+/// fenêtre fermée, « Changer de Pécule… », la sortie) et chaque minute : une extinction, une mise à jour ou un
+/// installateur ferment l'appli sans prévenir. Rien hors d'une page de Pécule, ni pour une adresse d'où l'on ne
+/// repart pas (la connexion) : l'écran d'avant reste.
+fn garder_l_ecran(app: &AppHandle) {
+    let coque = app.state::<Coque>();
+    let Some(chemin) = fenetre_sur_pecule(app).and_then(|f| f.url().ok()).and_then(|ici| lieu::ecran_valable(ici.path())) else { return };
+    let (Some(dossier), Some(ou)) = (dossier_des_donnees(app), coque.lieu.lock().unwrap().clone()) else { return };
+    let mut dernier = coque.ecran.lock().unwrap();
+    let ici = (ou, chemin);
+    // Le même écran d'un autre Pécule n'est pas le même : c'est pour celui-ci qu'il se garde.
+    if dernier.as_ref() != Some(&ici) && lieu::garder_ecran(&dossier, &ici.0, &ici.1).is_some() {
+        coque.noter(json!({ "ecran": ici.1 }));
+        *dernier = Some(ici);
+    }
+}
+
+/// La pastille de l'icône de l'appli : ce que la page a dit du nombre de lignes de « À traiter »
+/// (`apparence::pastille`), ou rien. Sur Mac, c'est celle du Dock ; ailleurs, la page ne le dit pas.
+fn poser_pastille(app: &AppHandle, pastille: Option<String>) {
+    let coque = app.state::<Coque>();
+    {
+        let mut posee = coque.pastille.lock().unwrap();
+        if *posee == pastille {
+            return;
+        }
+        posee.clone_from(&pastille);
+    }
+    coque.noter(json!({ "pastille": pastille }));
+    #[cfg(target_os = "macos")]
+    if let Some(principale) = fenetre(app, PRINCIPALE) {
+        let _ = principale.set_badge_label(pastille);
+    }
 }
 
 // ---------- Taille et place de la fenêtre ----------
@@ -1854,6 +1959,8 @@ fn mise_a_jour(app: &AppHandle, accord_donne: bool) {
         if !accepte {
             return;
         }
+        // L'appli nouvelle se rouvrira sur l'écran d'où l'on part.
+        garder_l_ecran(&app);
         // La base s'arrête avant que l'appli ne soit remplacée : la nouvelle la retrouvera fermée proprement.
         arreter_superviseur(&app);
         dire(&app, &coque.texte("updating"), None, false);
@@ -1875,8 +1982,9 @@ fn mise_a_jour(app: &AppHandle, accord_donne: bool) {
 
 /// Quitter : les fenêtres disparaissent tout de suite, la base est arrêtée proprement, puis l'appli s'en va.
 pub fn quitter(app: &AppHandle) {
-    // Une taille ou une place données à l'instant, que leur fil n'a pas encore gardées.
+    // Une taille ou une place données à l'instant, que leur fil n'a pas encore gardées — et l'écran d'où l'on part.
     garder_la_fenetre(app);
+    garder_l_ecran(app);
     for w in app.webview_windows().into_values() {
         let _ = w.hide();
     }
@@ -2044,6 +2152,7 @@ fn main() {
             // Hors du Mac, rien ne ramènerait une fenêtre cachée : la fermer quitte l'appli, qui arrête tout proprement.
             if let (PRINCIPALE, WindowEvent::CloseRequested { api, .. }) = (window.label(), evenement) {
                 api.prevent_close();
+                garder_l_ecran(window.app_handle());
                 if cfg!(target_os = "macos") {
                     let _ = window.hide();
                 } else {
@@ -2061,7 +2170,12 @@ fn main() {
                 let app = window.app_handle();
                 if let Some(principale) = fenetre_sur_pecule(app) {
                     notifications::dire_a(app, &principale);
+                    ouverture::dire_a(app, &principale);
                 }
+            }
+            // On passe à autre chose : l'écran où l'on était est gardé pour la prochaine ouverture.
+            if let (PRINCIPALE, WindowEvent::Focused(false)) = (window.label(), evenement) {
+                garder_l_ecran(window.app_handle());
             }
         })
         .setup(move |app| {
@@ -2109,6 +2223,8 @@ fn main() {
                 tentative: AtomicU64::new(0),
                 icone: Mutex::new(String::new()),
                 sans: Mutex::new((None, Vec::new())),
+                ecran: Mutex::new(None),
+                pastille: Mutex::new(None),
                 quitte: AtomicBool::new(false),
                 adopte: AtomicBool::new(false),
                 journal: Mutex::new(Vec::new()),
@@ -2168,6 +2284,7 @@ mod tests {
         assert_eq!(dit("pecule-action://menu?sans=crypto,retraite"), Some("menu"));
         assert_eq!(dit("pecule-action://menu?sans="), Some("menu"));
         assert_eq!(dit("pecule-action://icone?id=noel"), Some("icone"));
+        assert_eq!(dit("pecule-action://pastille?n=3"), Some("pastille"));
         assert_eq!(dit("pecule-action://notifications?geste=recues&d=%7B%22notifications%22%3A%5B%5D%7D"), Some("notifications"));
         // Ce qui demande un geste de la personne ne se demande pas ainsi, ni rien d'un autre schéma.
         for autre in [
@@ -2176,6 +2293,7 @@ mod tests {
             "pecule-action://changer",
             "pecule-action://zoom?niveau=75",
             "pecule-action://connexion?defi=a&etat=b",
+            "pecule-action://ouverture?geste=oui",
             "pecule-action://choisir?lieu=ici",
             "pecule-action://effacer",
             "pecule-action://menus?sans=",

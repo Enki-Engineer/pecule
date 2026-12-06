@@ -4764,4 +4764,12 @@ export const en: Dict = {
   "Ta banque a autorisé ce paiement sans l'avoir encore écrit. La facture sera reliée d'elle-même quand l'opération arrivera, d'ici quelques jours.": "Your bank has authorized this payment but hasn't booked it yet. The invoice will be linked on its own when the transaction arrives, within a few days.",
   "Ta banque a autorisé ce paiement sans l'avoir encore écrit. Plusieurs paiements ressemblent à cette facture : tu choisiras le bon quand ils seront écrits.": "Your bank has authorized this payment but hasn't booked it yet. Several payments look like this invoice: you'll pick the right one once they're booked.",
   "Une autorisation n'est pas encore une opération : la facture ne peut pas y être reliée. Tant qu'elle attend, elle n'est pas comptée parmi les factures sans paiement.": "An authorization isn't a transaction yet: the invoice can't be linked to it. While it waits, it isn't counted among the invoices without a payment.",
+  "Pastille sur l'icône de la barre des tâches": "Badge on the taskbar icon",
+  "Pastille sur l'icône du Dock": "Badge on the Dock icon",
+  "Ouvrir Pécule à l'ouverture de session": "Open Pécule at login",
+  "L'appli sur cet ordinateur": "The app on this computer",
+  "L'icône de Pécule porte le nombre de lignes de « À traiter » : tu vois s'il y a quelque chose à faire sans ouvrir l'appli.": "Pécule's icon shows the number of lines under “Needs attention”: you can see whether there's something to do without opening the app.",
+  "Pécule se lance de lui-même quand tu ouvres ta session sur cet ordinateur.": "Pécule starts by itself when you log in to this computer.",
+  "L'ouverture de Pécule avec ta session est coupée dans les réglages de cet ordinateur. Rétablis-la là-bas, parmi les applis qui s'ouvrent avec la session, puis reviens ici.": "Opening Pécule at login is turned off in this computer's settings. Turn it back on there, among the apps that open at login, then come back here.",
+  "Pécule n'a pas pu régler son ouverture avec la session : {raison}": "Pécule couldn't change whether it opens at login: {raison}",
 };

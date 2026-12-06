@@ -264,6 +264,9 @@ export const personnaliser: ManualTheme = {
             tk("Pour voir tout Pécule en plus petit ou en plus grand : [[Réglages]] → [[Langue et apparence]], [[Taille de l'affichage]], ou le menu Présentation de l'appli (⌘+ et ⌘−). L'appli retient ton choix d'une ouverture à l'autre."),
             tk("La barre des menus du Mac, en haut de l'écran, mène partout. [[Aller##menu]] ouvre chaque écran de Pécule, les plus courants par un raccourci, de ⌘1 à ⌘9 — le menu les écrit pour ton clavier : sur un clavier français, ce sont les touches des chiffres, sans Maj. « [[Réglages…]] » (⌘,) est dans le menu Pécule, « [[Rechercher…]] » dans [[Édition]] ; l'assistant, le menu replié et les montants masqués dans [[Présentation##menu]] ; le manuel et les [[Raccourcis clavier]] dans [[Aide]]. Un écran que ton foyer a retiré y est grisé."),
             tk("La fenêtre garde sa taille et l'endroit où tu la poses : à la prochaine ouverture, elle est là où tu l'as laissée, comme tu l'as laissée. Sur un écran plus petit, elle se fait à sa mesure ; si l'écran où elle était n'est plus branché, elle s'ouvre sur celui que tu as."),
+            tk("L'appli se rouvre sur l'écran où tu l'as quittée : le budget si tu y étais, plutôt que le tableau de bord."),
+            tk("Dans le Dock, l'icône de Pécule porte une pastille : le nombre de lignes de [[À traiter]]. Elle suit ce que tu classes et ce que tu règles, fenêtre fermée comprise, et se coupe dans [[Réglages]] → [[Cet appareil]], [[Pastille sur l'icône du Dock]]."),
+            tk("Au même endroit, [[Ouvrir Pécule à l'ouverture de session]] lance Pécule quand tu ouvres ta session sur le Mac. C'est le Mac qui tient cette liste : si tu en retires Pécule dans ses réglages, c'est là qu'il se remet."),
           ],
         },
         { warning: tk("Tes données ne sont que sur ce Mac : active les sauvegardes dans [[Réglages]] → [[Sauvegardes]], et la copie hors de l'ordinateur si tu le peux — c'est la seule qui protège de la perte du Mac.") },
@@ -277,7 +280,7 @@ export const personnaliser: ManualTheme = {
         { to: "/reglages/sauvegardes", label: ["Réglages", "Sauvegardes"] },
         { to: "/reglages/appareil#lieu", label: ["Réglages", "Cet appareil"] },
       ],
-      words: tk("mac macos bureau desktop ordinateur appli de bureau application dock quitter fenêtre mise à jour de l'appli barre des menus menu aller zoom zoomer dézoomer taille de l'affichage plus petit plus grand notifications alertes centre de notifications changer de pécule réinitialiser remise à zéro effacer supprimer corbeille passer en ligne clé d'accès passkey se connecter avec le navigateur"),
+      words: tk("mac macos bureau desktop ordinateur appli de bureau application dock quitter fenêtre mise à jour de l'appli barre des menus menu aller pastille ouverture de session démarrage lancer au démarrage dernier écran zoom zoomer dézoomer taille de l'affichage plus petit plus grand notifications alertes centre de notifications changer de pécule réinitialiser remise à zéro effacer supprimer corbeille passer en ligne clé d'accès passkey se connecter avec le navigateur"),
     },
   ],
 };

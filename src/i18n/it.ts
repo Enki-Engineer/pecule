@@ -4764,4 +4764,12 @@ export const it: Dict = {
   "Ta banque a autorisé ce paiement sans l'avoir encore écrit. La facture sera reliée d'elle-même quand l'opération arrivera, d'ici quelques jours.": "La tua banca ha autorizzato questo pagamento senza averlo ancora registrato. La fattura sarà collegata da sola quando il movimento arriverà, entro qualche giorno.",
   "Ta banque a autorisé ce paiement sans l'avoir encore écrit. Plusieurs paiements ressemblent à cette facture : tu choisiras le bon quand ils seront écrits.": "La tua banca ha autorizzato questo pagamento senza averlo ancora registrato. Più pagamenti somigliano a questa fattura: sceglierai quello giusto quando saranno registrati.",
   "Une autorisation n'est pas encore une opération : la facture ne peut pas y être reliée. Tant qu'elle attend, elle n'est pas comptée parmi les factures sans paiement.": "Un'autorizzazione non è ancora un movimento: la fattura non può esservi collegata. Finché aspetta, non è contata tra le fatture senza pagamento.",
+  "Pastille sur l'icône de la barre des tâches": "Badge sull'icona nella barra delle applicazioni",
+  "Pastille sur l'icône du Dock": "Badge sull'icona nel Dock",
+  "Ouvrir Pécule à l'ouverture de session": "Apri Pécule al login",
+  "L'appli sur cet ordinateur": "L'app su questo computer",
+  "L'icône de Pécule porte le nombre de lignes de « À traiter » : tu vois s'il y a quelque chose à faire sans ouvrir l'appli.": "L'icona di Pécule mostra il numero di righe di «Da sistemare»: vedi se c'è qualcosa da fare senza aprire l'app.",
+  "Pécule se lance de lui-même quand tu ouvres ta session sur cet ordinateur.": "Pécule si avvia da solo quando accedi a questo computer.",
+  "L'ouverture de Pécule avec ta session est coupée dans les réglages de cet ordinateur. Rétablis-la là-bas, parmi les applis qui s'ouvrent avec la session, puis reviens ici.": "L'apertura di Pécule al login è disattivata nelle impostazioni di questo computer. Riattivala lì, tra le app che si aprono al login, poi torna qui.",
+  "Pécule n'a pas pu régler son ouverture avec la session : {raison}": "Pécule non ha potuto impostare la sua apertura al login: {raison}",
 };

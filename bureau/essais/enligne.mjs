@@ -399,11 +399,18 @@ try {
 
   // ---------- 5. À la réouverture : le même Pécule, sans rien redemander ----------
   console.log("\n— réouverture");
+  // L'écran où l'on quitte est gardé pour ce serveur : la fenêtre s'y rouvrira, sans passer par l'accueil.
+  const LEFT = "/echeancier";
+  await go(LEFT, "Échéancier");
   await quit();
+  const leftAt = await kept((k) => k.ecran?.chemin === LEFT);
+  check(leftAt.ecran?.chemin === LEFT && leftAt.ecran?.ou === `${remote}/` && leftAt.lieu === "en-ligne", "en quittant, la fenêtre garde l'écran où elle était, pour ce serveur", JSON.stringify(leftAt));
   await launch();
   await until(async () => (await r.journal("reconnu")).length > 0, 40_000, "le serveur n'est pas retrouvé à la réouverture");
   const reopened = await until(() => r.jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 40_000, "la page ne répond pas");
   check(reopened.user?.name === "Alex" && (await windowTitle()) === `Pécule — 127.0.0.1:${PORT}` && (await r.state()).zoom === 0.75, "à la réouverture : le même serveur, la session, la taille choisie — sans rien redemander", JSON.stringify(reopened).slice(0, 120));
+  const sameScreen = await until(async () => (await r.mainPath()) === LEFT && (await r.text()).includes("Échéancier"), 30_000, "la fenêtre ne se rouvre pas sur l'écran quitté").catch((e) => e);
+  check(sameScreen === true && (await r.journal("ecran-rendu")).at(-1)?.["ecran-rendu"] === LEFT, "… et la fenêtre se rouvre sur l'écran où on l'avait quittée", JSON.stringify({ page: await r.mainPath().catch(() => "?"), rendu: (await r.journal("ecran-rendu")).at(-1) ?? null }));
 
   // ---------- 6. « Changer de Pécule… » : la question revient, rien n'est effacé ----------
   console.log("\n— changer de Pécule");

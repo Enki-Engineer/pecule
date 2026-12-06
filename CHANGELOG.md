@@ -3,6 +3,54 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.108.0
+
+L'appli pour Mac se rouvre sur l'écran où tu l'as quittée, son icône du Dock porte le nombre de lignes de
+« À traiter », et elle peut s'ouvrir avec ta session. Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Elle se rouvre où tu l'as laissée.** Tu quittes Pécule sur le budget : à la prochaine ouverture, c'est le budget,
+  plus le tableau de bord. L'appli retient l'écran — son adresse seule, ni le filtre ni la fiche ouverte —, pour le
+  Pécule de l'ordinateur comme pour un Pécule en ligne, chacun le sien. Rien à régler. Un Pécule effacé de
+  l'ordinateur est oublié avec son écran. Sous Windows aussi.
+- **Une pastille sur l'icône du Dock** : le nombre de lignes de « À traiter », celles que montre le tableau de bord —
+  ce que tu as coupé ou remis à plus tard n'y compte pas. Elle suit ce que tu classes et ce que tu règles, se met à
+  jour toutes les cinq minutes tant que Pécule est ouvert, fenêtre fermée comprise, et s'efface quand il n'y a plus
+  rien à faire. Elle se coupe dans Réglages → Cet appareil, « Pastille sur l'icône du Dock ».
+- **« Ouvrir Pécule à l'ouverture de session »**, au même endroit : Pécule se lance quand tu ouvres ta session sur
+  le Mac. C'est macOS qui tient cette liste (Réglages Système → Général → Ouverture) : l'interrupteur montre ce que
+  le Mac en dit, et si tu y as coupé Pécule, l'écran le dit et t'y renvoie.
+- Corrigé au passage : à la réouverture sur un Pécule en ligne, la première page ne recevait pas ce que l'appli
+  écrit sur chaque page — la taille de l'affichage choisie n'y était pas montrée dans les réglages, et le logo
+  choisi ne revenait au Dock qu'à la page suivante.
+- Dans un navigateur et sur un téléphone, rien ne change. Le manuel le dit (« L'appli pour Mac »).
+
+Pour qui modifie le code :
+
+- **L'écran gardé** est une clé de `fenetre.json`, `ecran` : `{ "ou": "local" | adresse du serveur, "chemin" }`
+  (`ecran_valable`, `garder_ecran`, `ecran_garde`, `oublier_ecran`, `bureau/src-tauri/src/lieu.rs`). La coque le
+  lit dans l'adresse de sa fenêtre (`garder_l_ecran`, `main.rs`) — la page n'a rien à dire — : quand la fenêtre se
+  ferme ou passe derrière, quand on quitte, avant une mise à jour ou « Changer de Pécule… », et chaque minute. Les
+  pages hors de la coquille de l'appli ne se gardent pas (`SANS_RETOUR` ; un test compare aux routes de
+  `src/client/app.tsx`). La fenêtre s'y rouvre par son premier chargement : pour un Pécule en ligne, elle demande
+  ce chemin au serveur avant même qu'il soit reconnu — c'est un chemin déjà demandé à ce même serveur.
+- **La pastille** : la fenêtre écrit sur la page qu'elle sait en porter une (`data-pecule-pastille`), la page dit
+  le nombre de lignes sans geste de la personne, donc par une demande de fenêtre (`shellNote("pastille", { n })`,
+  `useShellBadge`, `src/client/shellBadge.ts` ; règle pure `badgeCount`), et la coque ne lit qu'un nombre
+  (`apparence::pastille` : 0 l'efface, « 999+ » au-delà). Le réglage est gardé par l'appareil.
+- **L'ouverture avec la session** (`bureau/src-tauri/src/ouverture.rs`) : `SMAppService.mainApp`. La coque n'en
+  garde rien : elle écrit sur la page ce que le système répond (`data-pecule-ouverture` : « oui », « non »,
+  « a-approuver », rien quand il ne le permet pas), à chaque page et à chaque retour devant la fenêtre ; la page
+  demande par `shellAction("ouverture", { geste })`. Une appli jamais inscrite est dite « introuvable » par macOS
+  (relevé le 06/12/2026) : le réglage se propose quand même. En recette, le registre du système est joué ; il n'est
+  touché pour de bon que sur une machine jetable (`fenetre.mjs --ouverture-reelle`, `PECULE_OUVERTURE_REELLE`).
+- `dire_a_la_page` (`main.rs`) réunit ce que la fenêtre écrit sur une page de Pécule, et le dit aussi à la page
+  déjà là quand son serveur vient d'être reconnu. La recette lit la pastille là où le Dock la tient
+  (`{ "pastille": true }`), l'ouverture avec la session (`{ "ouverture": true }`), et « relever » joue ce que la
+  coque fait chaque minute, écran gardé compris.
+- Les lignes du réglage ne se montrent que si la fenêtre dit savoir le faire, quel que soit le système : sous
+  Windows, où la fenêtre n'écrit encore ni l'un ni l'autre, l'écran ne propose ni pastille ni ouverture avec la
+  session.
+
 ## 1.107.0
 
 Une facture dont le paiement est en cours d'autorisation le dit, au lieu d'être signalée « sans paiement » : elle

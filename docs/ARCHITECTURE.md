@@ -516,7 +516,12 @@ depuis la machine. Les commandes que l'appli affiche à celui qui l'héberge dé
 Un guide par système (`docs/guide/appli-mac.md`, `docs/guide/appli-windows.md`), tous écrits sur un seul plan — la
 même fiche en tête, les mêmes sections dans le même ordre (`GUIDE_SECTIONS`, `src/lib/desktop-guide.ts`) — et dont
 chacun se lit seul : il ne renvoie pas au guide d'un autre système et ne le nomme pas. Un test lit chaque guide
-(`guideGaps`) et suit ses liens ; le guide d'un système de plus part du squelette que rend `guideSkeleton`.
+(`guideGaps`) et suit ses liens ; le guide d'un système de plus part du squelette que rend `guideSkeleton`. Le
+manuel de l'appli suit la même règle (`src/lib/manual/appli-bureau.ts`) : un article par système, écrit d'après un
+plan de points (`DESKTOP_POINTS`) et la fiche du système (`DESKTOP_ARTICLES`) — une fiche incomplète ne compile
+pas, et un test refuse, dans les cinq langues, qu'un article nomme un autre système (`foreignWords`). La page de
+sécurité (`SECURITY.fr.md`, `SECURITY.md`) dit sous « L'appli de bureau » ce qui vaut pour toutes, puis ce qui est
+propre à chaque système sous son nom.
 
 Deux pièces, pour que presque tout se teste sans fenêtre :
 

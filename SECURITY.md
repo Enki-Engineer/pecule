@@ -61,54 +61,61 @@ spare time: an answer usually comes within a week. Only the latest published rel
 - Do not publish your instance without https — nor behind a self-signed certificate, which browsers refuse for
   passkeys —, and leave `X-Robots-Tag` in place: nothing should be indexed.
 
-## The Mac app
+## The desktop app
 
-The desktop app (`docs/guide/appli-mac.md`, in French) runs Pécule and its database on the computer of the person
-using it. Its model is not a server's:
+The desktop app runs Pécule and its database on the computer of the person using it. Its model is not a server's,
+and it is the same on every computer; what is specific to a system comes next, [on Mac](#on-mac) and
+[on Windows](#on-windows).
 
-- **The Mac account is the only boundary.** The data, the database and the settings — including the secret that
-  encrypts the keys kept in the database — live in `~/Library/Application Support/Pecule`, closed to other accounts.
-  Whoever opens the Mac session has everything: lock it, and turn on FileVault. A backup of the Mac (Time Machine)
-  takes that whole folder with it: protect it the same way.
-- **On a Mac account shared by several people, "private" protects from no one.** The Help menu → "Forgot password…"
+- **The computer account is the only boundary.** The data, the database and the settings — including the secret that
+  encrypts the keys kept in the database — live in the app's data folder, closed to other accounts. Whoever opens
+  the session has everything: lock it, and encrypt the disk. A backup of the computer that includes that folder
+  takes all of it: protect it the same way.
+- **On an account shared by several people, "private" protects from no one.** The Help menu → "Forgot password…"
   gives whoever holds the window access to any member, administrator included — it is the equivalent of
   `scripts/lien.mjs` on a server. A password only stops a passing glance there. For members who keep things from
-  each other: one Mac account each, or an installation on a server.
+  each other: one computer account each, or an installation on a server.
 - **Nothing leaves the machine.** The server only listens on `127.0.0.1` and only answers to that name (a page from
-  another site pointing its own name at the machine is refused); the database has no port, only a socket in the data
-  folder.
+  another site pointing its own name at the machine is refused); the database has no port.
 - **The session cookie is valid for every port of `127.0.0.1`**: a browser would send it to another program taking
   Pécule's port while it is stopped. The app's window only goes to that port once its own server has proved it holds
-  it, and the window where a bank's consent is given never has that cookie. On a Mac where other accounts are open
-  at the same time, do not open Pécule in an ordinary browser.
-- **The app is not signed by an Apple account** (ad hoc signature): macOS cannot tell who it comes from. Install it
-  with the command from the guide, which checks its checksum, and verify the release's provenance attestation if
-  needed. Updates made by the app, however, are **signed**: it refuses an archive that does not carry the project's
+  it, and the window where a bank's consent is given never has that cookie. On a computer where other accounts are
+  open at the same time, do not open Pécule in an ordinary browser.
+- **Any site can write a "pecule://" address.** The return of a sign-in through the browser only counts for the
+  request the window started itself.
+- **The app is not signed with a publisher certificate**: the system cannot tell who it comes from. Check the file
+  against its checksum — how to do it on your system is below — and verify the release's provenance attestation if
+  needed. Updates made by the app, however, are **signed**: it refuses anything that does not carry the project's
   signature, wherever it comes from. Node.js and MySQL in it are their publishers' builds, pinned by checksum
-  (`bureau/pieces.json`), with their original signatures.
+  (`bureau/pieces.json`).
 - The Pécule page receives no power from the app: no command, no file access. The app only watches where the window
   wants to go — every external link goes to the browser.
 
-### The Windows app
+### On Mac
 
-The same app, through its installer (`docs/guide/appli-windows.md`, in French). Same model, with what is specific to
-Windows:
+The app's guide: `docs/guide/appli-mac.md` (in French).
 
-- **The Windows account is the only boundary.** The data lives in `%APPDATA%\Pecule`, which the app closes to the
-  other accounts of the PC through its permissions. Whoever opens the session has everything: lock it, and turn on
-  disk encryption (BitLocker, or device encryption). The Help → "Mot de passe oublié…" menu is worth what it is
-  worth on a Mac.
-- **Nothing leaves the machine.** The server only listens on `127.0.0.1`; the database has no port: it is reached
-  through a named pipe of the machine, whose name is drawn at each launch, and asks for its password, kept in the
-  data folder. The app also listens on `127.0.0.1` so that a second launch can hand it what Windows entrusts to it
-  (the return of a sign-in through the browser, the click on a notification): it only answers to whoever knows the
-  two random words it keeps in that same folder.
-- **Any site can write a "pecule://" address.** The return of a sign-in only counts for the request the window
-  started itself; the click on a notification carries a word drawn at each launch, without which the window only
-  comes back to the front, without changing screen.
+- **The data folder** is `~/Library/Application Support/Pecule`. Disk encryption is called FileVault, and a Time
+  Machine backup takes that folder with it.
+- **The database** is reached through a socket, in the data folder.
+- **The app carries an ad hoc signature**, with no Apple account: macOS cannot tell who it comes from. Install it
+  with the command from the guide, which checks its checksum. An update is an archive, which the app refuses
+  without the project's signature. Node.js and MySQL keep their original signatures.
+
+### On Windows
+
+The app's guide: `docs/guide/appli-windows.md` (in French).
+
+- **The data folder** is `%APPDATA%\Pecule`, which the app closes to the other accounts of the PC through its
+  permissions. Disk encryption is called BitLocker, or "device encryption".
+- **The database** is reached through a named pipe of the machine, whose name is drawn at each launch, and asks for
+  its password, kept in the data folder. The app also listens on `127.0.0.1` so that a second launch can hand it
+  what Windows entrusts to it (the return of a sign-in through the browser, the click on a notification): it only
+  answers to whoever knows the two random words it keeps in that same folder.
+- **The click on a notification comes back through a "pecule://" address**: it carries a word drawn at each launch,
+  without which the window only comes back to the front, without changing screen.
 - **The installer is not signed with a publisher certificate**: Windows (SmartScreen) cannot tell who it comes
-  from, and says so on first launch. Compare its hash with `SHA256SUMS-windows`, and check the release's provenance
-  attestation if needed. Updates made by the app are **signed**: it refuses an installer that does not carry the
-  project's signature. It installs in the account, without administrator rights. Node.js and MySQL are their
-  publishers' builds, pinned by their hash (`bureau/pieces.json`); the Visual C++ libraries MySQL needs are those
-  of Windows, installed by Microsoft — the app does not ship them.
+  from, and says so on first launch. Compare its checksum with `SHA256SUMS-windows`. It installs in the account,
+  without administrator rights. An update is the next version's installer, which the app refuses without the
+  project's signature. The Visual C++ libraries MySQL needs are those of Windows, installed by Microsoft — the app
+  does not ship them.

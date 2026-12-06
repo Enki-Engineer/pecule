@@ -48,26 +48,26 @@ Sauvegarde complète.
 - Installé depuis le dépôt, avec Node sur la machine ? `node scripts/maj.mjs` fait la même chose en téléchargeant
   d'abord une sauvegarde complète, et contrôle le résultat.
 
-## Avec l'appli pour Mac ou pour Windows
+## Avec l'appli de bureau
 
 Quand une version plus récente est publiée, l'accueil l'annonce, avec ce qu'elle apporte : « Mettre à jour »
 l'installe. L'annonce vaut aussi pour une appli reliée à un Pécule en ligne — le serveur compare la version que la
 fenêtre annonce à la dernière publiée, et le dit à chaque membre qui s'en sert ; l'appli demande alors votre accord
-avant d'installer, et ne touche pas au serveur. Sans attendre l'annonce : menu Pécule → « Rechercher une mise à
-jour… » (sous Windows : menu Aide).
+avant d'installer, et ne touche pas au serveur. Sans attendre l'annonce, « Rechercher une mise à jour… » pose la
+question : dans le menu Pécule de l'appli pour Mac, dans le menu Aide de l'appli pour Windows.
 
-Dans les deux cas, l'appli lit, sur la page de la dernière version, le fichier
-`pecule-mac.json` : s'il annonce une version plus récente, elle demande votre accord, arrête Pécule proprement,
-télécharge `Pecule-mac.app.tar.gz`, **vérifie sa signature** (la clé publique est dans l'appli : une archive qui ne
-vient pas du projet, ou abîmée en route, est refusée et l'appli en place n'est pas touchée), se remplace et se
-rouvre. Vos données ne bougent pas, et la base est sauvegardée avant toute migration, comme ailleurs. Une version
-trop ancienne pour passer d'un coup à la dernière le dit, avec la version à installer d'abord
-(`PECULE_VERSION=<version>` devant la commande d'installation du [guide](appli-mac.md)).
+Dans les deux cas, l'appli lit un fichier sur la page de la dernière version. S'il annonce une version plus
+récente, elle demande votre accord, arrête Pécule proprement, télécharge cette version et **vérifie sa signature** :
+la clé publique est dans l'appli — ce qui ne vient pas du projet, ou s'est abîmé en route, est refusé, et l'appli en
+place n'est pas touchée. Vos données ne bougent pas, et la base est sauvegardée avant toute migration, comme
+ailleurs. Une version trop ancienne pour passer d'un coup à la dernière le dit, avec la version à installer d'abord.
 
-Sous Windows, le fichier lu est `pecule-windows.json`, et la mise à jour est l'installateur de la nouvelle version,
-`Pecule-windows-setup.exe` : l'appli le télécharge, vérifie sa signature de la même façon, se ferme, et c'est lui
-qui remplace l'appli puis la rouvre. Pour une version à installer d'abord, son installateur se prend sur la page de
-cette version ([guide](appli-windows.md)).
+| | Appli pour Mac | Appli pour Windows |
+| --- | --- | --- |
+| Le fichier lu | `pecule-mac.json` | `pecule-windows.json` |
+| Ce qu'elle télécharge | l'archive de l'appli, `Pecule-mac.app.tar.gz` | l'installateur de la version, `Pecule-windows-setup.exe` |
+| Ensuite | elle se remplace et se rouvre | elle se ferme ; l'installateur la remplace, puis la rouvre |
+| Une version à installer d'abord | `PECULE_VERSION=<version>` devant la commande d'installation ([guide](appli-mac.md)) | son installateur, pris sur la page de cette version ([guide](appli-windows.md)) |
 
 ## Avec l'archive ou les sources : `node scripts/maj.mjs`
 

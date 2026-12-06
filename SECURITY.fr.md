@@ -62,55 +62,61 @@ libre : une réponse arrive en général sous une semaine. Seule la dernière ve
 - Ne publie pas ton instance sans https — ni derrière un certificat autosigné, que le navigateur refuse pour les
   clés d'accès —, et laisse `X-Robots-Tag` en place : rien ne doit être indexé.
 
-## L'appli pour Mac
+## L'appli de bureau
 
-L'appli de bureau (`docs/guide/appli-mac.md`) fait tourner Pécule et sa base sur l'ordinateur de celui qui s'en sert.
-Son modèle n'est pas celui d'un serveur :
+L'appli de bureau fait tourner Pécule et sa base sur l'ordinateur de celui qui s'en sert. Son modèle n'est pas celui
+d'un serveur, et il est le même sur tout ordinateur ; ce qui tient à un système est dit ensuite, [sur Mac](#sur-mac)
+et [sous Windows](#sous-windows).
 
-- **Le compte du Mac est la seule frontière.** Les données, la base et les réglages — dont le secret qui chiffre les
-  clés gardées en base — sont dans `~/Library/Application Support/Pecule`, fermé aux autres comptes. Qui ouvre la
-  session du Mac a tout : verrouille-la, et active FileVault. Une sauvegarde du Mac (Time Machine) emporte ce
-  dossier entier : protège-la de même.
-- **Sur un compte du Mac partagé par plusieurs personnes, « privé » ne protège de personne.** Le menu Aide →
+- **Le compte de l'ordinateur est la seule frontière.** Les données, la base et les réglages — dont le secret qui
+  chiffre les clés gardées en base — sont dans le dossier des données de l'appli, fermé aux autres comptes. Qui
+  ouvre la session a tout : verrouille-la, et chiffre le disque. Une sauvegarde de l'ordinateur qui prend ce dossier
+  l'emporte entier : protège-la de même.
+- **Sur un compte partagé par plusieurs personnes, « privé » ne protège de personne.** Le menu Aide →
   « Mot de passe oublié… » donne à qui tient la fenêtre un accès à n'importe quel membre, administrateur compris —
   c'est l'équivalent de `scripts/lien.mjs` sur un serveur. Un mot de passe n'y arrête qu'un regard de passage. Pour
-  des membres qui se cachent des choses : un compte du Mac chacun, ou une installation sur un serveur.
+  des membres qui se cachent des choses : un compte de l'ordinateur chacun, ou une installation sur un serveur.
 - **Rien ne sort de la machine.** Le serveur n'écoute que sur `127.0.0.1` et ne répond qu'à ce nom (une page d'un
-  autre site qui ferait pointer le sien vers la machine est refusée) ; la base n'a aucun port, seulement un socket
-  dans le dossier des données.
+  autre site qui ferait pointer le sien vers la machine est refusée) ; la base n'a aucun port.
 - **Le témoin de session vaut pour tous les ports de `127.0.0.1`** : un navigateur l'enverrait à un autre programme
   qui prendrait le port de Pécule quand il est arrêté. La fenêtre de l'appli ne va à ce port qu'après que son propre
-  serveur a prouvé qu'il le tient, et la fenêtre où se donne l'accord d'une banque n'a jamais ce témoin. Sur un Mac
-  où d'autres comptes sont ouverts en même temps, n'ouvre pas Pécule dans un navigateur ordinaire.
-- **L'appli n'est pas signée par un compte Apple** (signature « ad hoc ») : macOS ne peut pas dire de qui elle
-  vient. Installe-la par la commande du guide, qui contrôle son empreinte, et vérifie au besoin l'attestation de
-  provenance de la version. Les mises à jour faites par l'appli sont, elles, **signées** : elle refuse une archive
-  qui ne porte pas la signature du projet, d'où qu'elle vienne. Node.js et MySQL y sont ceux de leurs éditeurs,
-  épinglés par leur empreinte (`bureau/pieces.json`), avec leur signature d'origine.
+  serveur a prouvé qu'il le tient, et la fenêtre où se donne l'accord d'une banque n'a jamais ce témoin. Sur un
+  ordinateur où d'autres comptes sont ouverts en même temps, n'ouvre pas Pécule dans un navigateur ordinaire.
+- **Une adresse « pecule:// » peut être écrite par n'importe quel site.** Le retour d'une connexion par le
+  navigateur ne vaut que pour la demande que la fenêtre a elle-même lancée.
+- **L'appli n'est pas signée par un certificat d'éditeur** : le système ne peut pas dire de qui elle vient.
+  Assure-toi du fichier par son empreinte — la façon de faire de ton système est plus bas —, et vérifie au besoin
+  l'attestation de provenance de la version. Les mises à jour faites par l'appli sont, elles, **signées** : elle
+  refuse ce qui ne porte pas la signature du projet, d'où que cela vienne. Node.js et MySQL y sont ceux de leurs
+  éditeurs, épinglés par leur empreinte (`bureau/pieces.json`).
 - La page de Pécule ne reçoit aucun pouvoir de l'appli : ni commande, ni accès aux fichiers. L'appli ne fait que
   regarder où la fenêtre veut aller — tout lien extérieur part dans le navigateur.
 
-### L'appli pour Windows
+### Sur Mac
 
-La même appli, par son installateur (`docs/guide/appli-windows.md`). Le modèle est le même, avec ce qui tient à
-Windows :
+Le guide de l'appli : `docs/guide/appli-mac.md`.
 
-- **Le compte Windows est la seule frontière.** Les données sont dans `%APPDATA%\Pecule`, que l'appli ferme aux
-  autres comptes du PC par ses droits. Qui ouvre la session a tout : verrouille-la, et active le chiffrement du
-  disque (BitLocker, ou le chiffrement de l'appareil). Le menu Aide → « Mot de passe oublié… » y vaut ce qu'il vaut
-  sur un Mac.
-- **Rien ne sort de la machine.** Le serveur n'écoute que sur `127.0.0.1` ; la base n'a aucun port : elle se joint
-  par un canal nommé de la machine, dont le nom est tiré à chaque lancement, et demande son mot de passe, gardé dans
-  le dossier des données. L'appli écoute aussi sur `127.0.0.1` pour qu'un second lancement lui remette ce que
-  Windows lui confie (le retour d'une connexion par le navigateur, le clic d'une notification) : elle n'y répond
-  qu'à qui connaît les deux mots tirés au sort qu'elle garde dans ce même dossier.
-- **Une adresse « pecule:// » peut être écrite par n'importe quel site.** Le retour d'une connexion ne vaut que pour
-  la demande que la fenêtre a elle-même lancée ; le clic d'une notification porte un mot tiré à chaque lancement,
+- **Le dossier des données** est `~/Library/Application Support/Pecule`. Le chiffrement du disque s'appelle
+  FileVault, et une sauvegarde Time Machine emporte ce dossier.
+- **La base** se joint par un socket, dans le dossier des données.
+- **L'appli porte une signature « ad hoc »**, sans compte Apple : macOS ne peut pas dire de qui elle vient.
+  Installe-la par la commande du guide, qui contrôle son empreinte. Une mise à jour est une archive, que l'appli
+  refuse sans la signature du projet. Node.js et MySQL y gardent leur signature d'origine.
+
+### Sous Windows
+
+Le guide de l'appli : `docs/guide/appli-windows.md`.
+
+- **Le dossier des données** est `%APPDATA%\Pecule`, que l'appli ferme aux autres comptes du PC par ses droits. Le
+  chiffrement du disque s'appelle BitLocker, ou « chiffrement de l'appareil ».
+- **La base** se joint par un canal nommé de la machine, dont le nom est tiré à chaque lancement, et demande son mot
+  de passe, gardé dans le dossier des données. L'appli écoute aussi sur `127.0.0.1` pour qu'un second lancement
+  lui remette ce que Windows lui confie (le retour d'une connexion par le navigateur, le clic d'une
+  notification) : elle n'y répond qu'à qui connaît les deux mots tirés au sort qu'elle garde dans ce même dossier.
+- **Le clic d'une notification revient par une adresse « pecule:// »** : il porte un mot tiré à chaque lancement,
   sans lequel la fenêtre revient seulement devant, sans changer d'écran.
 - **L'installateur n'est pas signé par un certificat d'éditeur** : Windows (SmartScreen) ne peut pas dire de qui il
-  vient, et le dit au premier lancement. Compare son empreinte à `SHA256SUMS-windows`, et vérifie au besoin
-  l'attestation de provenance de la version. Les mises à jour faites par l'appli sont, elles, **signées** : elle
-  refuse un installateur qui ne porte pas la signature du projet. Il s'installe dans le compte, sans droits
-  d'administrateur. Node.js et MySQL y sont ceux de leurs éditeurs, épinglés par leur empreinte
-  (`bureau/pieces.json`) ; les bibliothèques Visual C++ dont MySQL a besoin sont celles de Windows, que Microsoft
-  installe — l'appli ne les porte pas.
+  vient, et le dit au premier lancement. Compare son empreinte à `SHA256SUMS-windows`. Il s'installe dans le
+  compte, sans droits d'administrateur. Une mise à jour est l'installateur de la version suivante, que l'appli
+  refuse sans la signature du projet. Les bibliothèques Visual C++ dont MySQL a besoin sont celles de Windows, que
+  Microsoft installe — l'appli ne les porte pas.

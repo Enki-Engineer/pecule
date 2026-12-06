@@ -157,13 +157,13 @@ Jede Version erscheint in drei Formaten, angehängt an [ihre Seite](https://gith
 | **Mac-App** — ein Befehl im Terminal ([Anleitung, auf Französisch](docs/guide/appli-mac.md)) | Die eigenen Finanzen von einem einzigen Mac aus verfolgen, ohne Server und ohne Docker: Die App bringt ihre eigene Datenbank mit. | Ein Mac mit Apple-Chip, macOS 14 |
 | **Windows-App** — ein Installationsprogramm ([Anleitung, auf Französisch](docs/guide/appli-windows.md)) | Die eigenen Finanzen von einem einzigen PC aus verfolgen, ohne Server und ohne Docker: Die App bringt ihre eigene Datenbank mit. | Windows 10 oder 11, 64 Bit |
 
-Auf einem Mac mit Apple-Chip, ohne Server und ohne Docker — die App bringt ihre eigene Datenbank mit, und alles bleibt auf dem Computer:
+Auf dem eigenen Computer, ohne Server und ohne Docker, bringt die Desktop-App ihre eigene Datenbank mit, und alles bleibt auf dem Gerät. Auf einem Mac mit Apple-Chip wird sie mit einem Befehl im Terminal installiert ([Anleitung, auf Französisch](docs/guide/appli-mac.md)):
 
 ```sh
 curl -fsSL https://github.com/Enki-Engineer/pecule/releases/latest/download/pecule-mac.sh | sh
 ```
 
-Unter Windows wird dieselbe App mit [`Pecule-windows-setup.exe`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe) installiert, in deinem eigenen Konto und ohne Administratorrechte ([Anleitung, auf Französisch](docs/guide/appli-windows.md)).
+Unter Windows 10 oder 11 wird sie mit [`Pecule-windows-setup.exe`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe) installiert, in deinem eigenen Konto und ohne Administratorrechte ([Anleitung, auf Französisch](docs/guide/appli-windows.md)).
 
 Mit Docker drei Befehle — nichts zu klonen, kein Node, keine Einstellungsdatei zu schreiben:
 

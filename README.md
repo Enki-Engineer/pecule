@@ -154,13 +154,13 @@ Every release ships in three formats, attached to [its page](https://github.com/
 | **Mac app** — one command in the Terminal ([guide, in French](docs/guide/appli-mac.md)) | Tracking your finances from a single Mac, with no server and no Docker: the app carries its own database. | An Apple-silicon Mac, macOS 14 |
 | **Windows app** — an installer ([guide, in French](docs/guide/appli-windows.md)) | Tracking your finances from a single PC, with no server and no Docker: the app carries its own database. | Windows 10 or 11, 64-bit |
 
-On an Apple-silicon Mac, with no server and no Docker — the app carries its own database, and everything stays on the computer:
+On your own computer, with no server and no Docker, the desktop app carries its own database, and everything stays on the machine. On an Apple-silicon Mac, it installs with one command, in the Terminal ([guide, in French](docs/guide/appli-mac.md)):
 
 ```sh
 curl -fsSL https://github.com/Enki-Engineer/pecule/releases/latest/download/pecule-mac.sh | sh
 ```
 
-On Windows, the same app installs with [`Pecule-windows-setup.exe`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe), in your own account and without administrator rights ([guide, in French](docs/guide/appli-windows.md)).
+On Windows 10 or 11, it installs with [`Pecule-windows-setup.exe`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe), in your own account and without administrator rights ([guide, in French](docs/guide/appli-windows.md)).
 
 With Docker, three commands — nothing to clone, no Node, no settings file to write:
 

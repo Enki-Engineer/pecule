@@ -153,13 +153,13 @@ Cada versión se publica en tres formatos, adjuntos a [su página](https://githu
 | **App para Mac** — un comando en el Terminal ([guía, en francés](docs/guide/appli-mac.md)) | Seguir tus finanzas desde un solo Mac, sin servidor ni Docker: la app lleva su propia base de datos. | Un Mac con chip de Apple, macOS 14 |
 | **App para Windows** — un instalador ([guía, en francés](docs/guide/appli-windows.md)) | Seguir tus finanzas desde un solo PC, sin servidor ni Docker: la app lleva su propia base de datos. | Windows 10 u 11, 64 bits |
 
-En un Mac con chip de Apple, sin servidor ni Docker — la app lleva su propia base de datos, y todo se queda en el ordenador:
+En tu ordenador, sin servidor ni Docker, la app de escritorio lleva su propia base de datos, y todo se queda en la máquina. En un Mac con chip de Apple se instala con un comando, en el Terminal ([guía, en francés](docs/guide/appli-mac.md)):
 
 ```sh
 curl -fsSL https://github.com/Enki-Engineer/pecule/releases/latest/download/pecule-mac.sh | sh
 ```
 
-En Windows, la misma app se instala con [`Pecule-windows-setup.exe`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe), en tu propia cuenta y sin permisos de administrador ([guía, en francés](docs/guide/appli-windows.md)).
+En Windows 10 u 11 se instala con [`Pecule-windows-setup.exe`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe), en tu propia cuenta y sin permisos de administrador ([guía, en francés](docs/guide/appli-windows.md)).
 
 Con Docker, tres comandos — nada que clonar, sin Node, ningún archivo de ajustes que escribir:
 

@@ -3,6 +3,51 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.111.1
+
+Le manuel et les documents qui parlent de l'appli de bureau ne s'écrivent plus « par rapport au Mac » : qui se sert
+de l'appli pour Windows lit ce qui la concerne, en entier, sans passer par ce qui vaut pour un autre ordinateur.
+Rien d'autre ne change dans l'appli. Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Le manuel : « L'appli pour Windows » se lit seul.** L'article s'ouvrait par « C'est la même appli que celle du
+  Mac », disait ce qui la distingue « par rapport à l'appli pour Mac » et que « Windows n'a pas de Dock ». Il dit
+  maintenant tout lui-même, dans les mots de Windows : l'installateur et l'avertissement de Windows, la question du
+  premier lancement — les données sur ce PC, ou l'appli comme fenêtre d'un Pécule en ligne —, « Changer de
+  Pécule… », « Effacer ce Pécule… », et le reste. Il ne nomme plus le Mac.
+- **« L'appli pour Mac » et « L'appli pour Windows » suivent le même plan** : les mêmes points, dans le même ordre
+  — installer, où vivent les données, le quotidien (fermer et quitter, les menus, imprimer, déposer un document, la
+  taille de l'affichage, la fenêtre, l'icône, la pastille, l'ouverture avec la session, la banque, le mot de passe
+  oublié, la mise à jour), les sauvegardes, les notifications, désinstaller. L'article du Mac y gagne ce qu'il ne
+  disait pas : comment l'appli s'installe, où se règle son icône du Dock, et que la désinstaller ne touche pas aux
+  données.
+- Deux notes du manuel disaient la chose de Windows par différence avec celle du Mac (« Logo et icône de l'écran
+  d'accueil », « Raccourcis clavier ») : chacune dit maintenant la sienne.
+- **La page de sécurité** (`SECURITY.fr.md`, `SECURITY.md`) rangeait l'appli pour Windows en sous-partie de
+  « L'appli pour Mac ». Elle a une section « L'appli de bureau » — ce qui vaut pour toutes : le compte de
+  l'ordinateur pour seule frontière, rien qui sorte de la machine, les adresses « pecule:// », les mises à jour
+  signées —, puis « Sur Mac » et « Sous Windows » pour ce qui est propre à chacune.
+- **Les README** (cinq langues), le guide de la mise à jour et la compétence d'installation des agents
+  (`skills/pecule/SKILL.md`) présentent l'appli de bureau, puis la façon de l'installer sur chaque système — plus
+  « la même appli » que celle du Mac. Dans le guide de la mise à jour, « Avec l'appli de bureau » dit ce qui est
+  commun, puis un tableau à une colonne par système. Le guide d'installation, pour un modèle d'IA resté chez soi,
+  cite l'appli de bureau et non plus la seule appli pour Mac.
+- À savoir : les textes du manuel sont récrits dans les cinq langues ; les traductions n'ont pas été relues par
+  quelqu'un dont c'est la langue. Les notes des versions passées ne sont pas retouchées.
+
+Pour qui modifie le code :
+
+- Les deux articles du manuel sont écrits d'après un plan (`src/lib/manual/appli-bureau.ts`) : `DESKTOP_POINTS`
+  donne les points, leur forme et ce que chacun doit dire ; `DESKTOP_ARTICLES` porte la fiche de chaque système —
+  une fiche à qui il manque un point ne compile pas, un système de `GUIDE_SYSTEMS` sans fiche non plus ;
+  `DESKTOP_SHARED` porte ce qui se dit dans les mêmes mots partout, et `own` ce qu'un seul système ajoute à un
+  point. C'est là que l'article de l'appli pour Linux prendra sa place.
+- `foreignWords` (`src/lib/desktop-guide.ts`) dit les mots d'un autre système qu'un texte emploie ; les guides
+  (`guideGaps`) et le manuel s'en servent. Un test lit les articles dans les cinq langues, mots de recherche
+  compris, et refuse un mot d'un autre système ou un renvoi à son article ; les trois formules de l'ancien article
+  de Windows y servent de contre-épreuve.
+- Règles du code (« Étendre Pécule » : l'article du manuel sur l'appli de bureau, ou celui d'un système de plus) et
+  architecture à jour.
+
 ## 1.111.0
 
 Pécule a son appli pour Windows : `Pecule-windows-setup.exe`, joint à cette version, installe sur un PC le même

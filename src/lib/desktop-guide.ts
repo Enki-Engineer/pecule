@@ -124,6 +124,22 @@ const same = (found: readonly string[], wanted: readonly string[]) => found.leng
 const wholeWord = (word: string) => new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
 
 /**
+ * Les mots d'un autre système qu'emploie un texte écrit pour `system` — sans système : un texte écrit pour tous,
+ * qui n'en nomme aucun. Rien quand le texte se lit seul. Vaut pour un guide comme pour un article du manuel
+ * (src/lib/manual/appli-bureau.ts), et dans toute langue : ces mots ne se traduisent pas.
+ */
+export function foreignWords(text: string, system?: GuideSystem): string[] {
+  const own: readonly string[] = system ? GUIDE_SYSTEMS[system].words : [];
+  const found = new Set<string>();
+  for (const other of Object.keys(GUIDE_SYSTEMS) as GuideSystem[]) {
+    if (other === system) continue;
+    // Le mot d'un autre système peut être aussi un mot de celui-ci (aucun aujourd'hui) : il lui reste permis.
+    for (const word of GUIDE_SYSTEMS[other].words) if (!own.includes(word) && wholeWord(word).test(text)) found.add(word);
+  }
+  return [...found];
+}
+
+/**
  * Ce qui écarte un guide du plan, une phrase par écart ; rien quand il le suit. Sont contrôlés : le titre, la fiche,
  * les sections et leur ordre, les sous-sections que le plan impose, et que le guide se lise seul — ni renvoi au
  * guide d'un autre système, ni mot qui le désigne.
@@ -157,14 +173,8 @@ export function guideGaps(markdown: string, system: GuideSystem): string[] {
   // Un guide se lit seul.
   const others = (Object.keys(GUIDE_SYSTEMS) as GuideSystem[]).filter((other) => other !== system);
   markdown.split("\n").forEach((text, index) => {
-    for (const other of others) {
-      if (text.includes(guideFile(other))) gaps.push(`Ligne ${index + 1} : renvoie à ${guideFile(other)}. Un guide se lit seul : ce qui vaut ici s'écrit ici.`);
-      for (const word of GUIDE_SYSTEMS[other].words) {
-        // Le mot d'un autre système peut être aussi un mot de celui-ci (aucun aujourd'hui) : il lui reste permis.
-        if ((GUIDE_SYSTEMS[system].words as readonly string[]).includes(word)) continue;
-        if (wholeWord(word).test(text)) gaps.push(`Ligne ${index + 1} : nomme « ${word} ». Un guide se lit seul, dans les mots de son système.`);
-      }
-    }
+    for (const other of others) if (text.includes(guideFile(other))) gaps.push(`Ligne ${index + 1} : renvoie à ${guideFile(other)}. Un guide se lit seul : ce qui vaut ici s'écrit ici.`);
+    for (const word of foreignWords(text, system)) gaps.push(`Ligne ${index + 1} : nomme « ${word} ». Un guide se lit seul, dans les mots de son système.`);
   });
 
   return gaps;

@@ -508,7 +508,7 @@ Relevé avec Pécule 1.69.0 le 30 novembre 2026, sur un ordinateur portable de 2
   n'est écrit sans confirmation ; relisez ce qu'il propose, et préférez un modèle plus gros si la machine le permet.
 - **Un Pécule hébergé en ligne ne joint pas un modèle resté chez vous** : il lui faut une adresse en https qu'il
   puisse atteindre. Le plus simple est d'avoir Pécule et le serveur de modèles sur la même machine ou le même réseau
-  — l'appli pour Mac avec Ollama, par exemple.
+  — l'appli de bureau avec Ollama sur le même ordinateur, par exemple.
 
 vLLM n'a pas été essayé pour de vrai : ce qui le concerne vient de sa documentation.
 

@@ -2,6 +2,7 @@ import { exec, one, q } from "./db.ts";
 import { balanceForecast } from "./balance.ts";
 import { cryptoSyncLate } from "./crypto.ts";
 import { isDemo, runReal } from "./demo-context.ts";
+import { TO_MATCH, awaitedInvoices, notInvoices } from "./invoices.ts";
 import { householdDay } from "./region.ts";
 import { STAT_SCOPE } from "./stats.ts";
 import { addDays } from "../lib/balance.ts";
@@ -98,13 +99,12 @@ export async function attentionFacts(member: Member, A: string, kinds: readonly 
     // Dit au seul membre qui a des portefeuilles relus par Pécule, jamais pour un foyer qui n'a plus rien à relire.
     wants("crypto") ? cryptoSyncLate(uid).catch(() => false) : undefined,
     wants("classer") ? count(`SELECT COUNT(*) AS n FROM tx_lines t JOIN ${A} a ON a.id = t.account_id WHERE ${STAT_SCOPE} AND t.category_id IS NULL`) : undefined,
+    // Sans paiement retrouvé — sauf celles dont le paiement est en cours d'autorisation à la banque : elles attendent, il n'y a rien à faire.
     wants("factures")
-      ? count(
-          `SELECT COUNT(*) AS n FROM invoices i WHERE (i.owner_user_id IS NULL OR i.owner_user_id = ?) AND i.no_match = 0
-             AND NOT EXISTS (SELECT 1 FROM invoice_transactions it WHERE it.invoice_id = i.id)
-             AND i.invoice_date >= (SELECT DATE_SUB(MIN(date), INTERVAL 7 DAY) FROM transactions)`,
-          [uid],
-        )
+      ? awaitedInvoices(uid).then((awaited) => {
+          const waiting = notInvoices(awaited.keys());
+          return count(`SELECT COUNT(*) AS n FROM invoices i WHERE (i.owner_user_id IS NULL OR i.owner_user_id = ?) AND ${TO_MATCH} AND ${waiting.sql}`, [uid, ...waiting.params]);
+        })
       : undefined,
     // Valeurs saisies à la main qui datent : les plus anciennes d'abord, celles qui n'ont pas de date en tête.
     wants("valeurs")

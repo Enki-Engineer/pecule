@@ -2,7 +2,7 @@ import { moneyIn } from "../region.ts";
 import { z } from "zod";
 import { exec, one, q } from "../db.ts";
 import { userAccountsSql } from "../actions.ts";
-import { invoiceDetail, invoiceVisible, linkInvoice, paymentCandidates, unlinkInvoice, updateInvoice } from "../invoices.ts";
+import { TO_MATCH, awaitedInvoices, invoiceDetail, invoiceVisible, linkInvoice, notInvoices, paymentCandidates, unlinkInvoice, updateInvoice, type Awaiting } from "../invoices.ts";
 import { displayLabel } from "../../lib/labels.ts";
 import { ToolError, change, day, money, field, longDate, readTool, today, writeTool } from "./registry.ts";
 import { t as tr, tk, tn } from "../../lib/i18n.ts";
@@ -35,11 +35,22 @@ const invoiceLine = (i: InvoiceHead) => `${i.merchant} · ${i.title} · ${frDate
 const txLine = (t: { date: string; amount: number; label: string; merchant: string | null }) =>
   `${frDate(t.date)} · ${t.merchant || displayLabel(t.label)} · ${money(Number(t.amount))}`;
 
+/**
+ * Ce que l'assistant lit d'une facture dont le paiement est en cours d'autorisation : les autorisations (jour, montant,
+ * enseigne, lieu, compte ou carte) et ce qui suivra.
+ */
+const pendingPayment = (w: Awaiting) => ({
+  pending_authorizations: w.holds.map((h) => ({ date: h.bought, amount: h.amount, label: h.label, place: h.place, account: h.account, card: h.card })),
+  note: w.alone
+    ? "La banque a autorisé ce paiement sans l'avoir encore écrit : ce n'est pas encore une opération, on ne peut pas y relier la facture. Elle sera reliée d'elle-même quand la banque aura écrit l'achat (d'ici quelques jours). Rien à faire : ne propose ni link_invoice ni no_payment_expected."
+    : "La banque a autorisé un paiement de ce montant chez ce marchand sans l'avoir encore écrit : ce n'est pas encore une opération, on ne peut pas y relier la facture. Plusieurs paiements lui ressemblent : le membre choisira le bon une fois qu'ils seront tous écrits.",
+});
+
 const searchInvoices = readTool({
   name: "search_invoices",
   progress: tk("Recherche des factures…"),
   description:
-    "Recherche des factures (les plus récentes d'abord). filter : a_rapprocher (sans opération reliée), garantie (encore sous garantie), sans_fichier. tx_count = opérations reliées ; no_match = aucune opération attendue ; total_matching = nombre total de factures qui correspondent (au-delà de la liste renvoyée).",
+    "Recherche des factures (les plus récentes d'abord). filter : a_rapprocher (sans opération reliée, hors celles dont le paiement est en cours d'autorisation), garantie (encore sous garantie), sans_fichier. tx_count = opérations reliées ; no_match = aucune opération attendue ; payment_pending_authorization = la banque a autorisé le paiement sans l'avoir encore écrit, la facture attend (rien à faire) ; total_matching = nombre total de factures qui correspondent (au-delà de la liste renvoyée).",
   input: z.object({
     query: z.string().max(100).optional().describe("Texte cherché dans le marchand, le titre, les n° de commande/facture, les notes et les articles"),
     filter: z.enum(["a_rapprocher", "garantie", "sans_fichier"]).optional(),
@@ -56,18 +67,21 @@ const searchInvoices = readTool({
       );
       params.push(...Array(6).fill(`%${f.query}%`));
     }
-    // Même définition que l'écran Factures : les factures antérieures à l'historique bancaire ne comptent pas.
-    if (f.filter === "a_rapprocher")
-      where.push(
-        "i.no_match = 0 AND NOT EXISTS (SELECT 1 FROM invoice_transactions it WHERE it.invoice_id = i.id) AND i.invoice_date >= (SELECT DATE_SUB(MIN(date), INTERVAL 7 DAY) FROM transactions)",
-      );
+    // Même définition que l'écran Factures : ni les factures antérieures à l'historique bancaire, ni celles dont le
+    // paiement est en cours d'autorisation.
+    const awaited = await awaitedInvoices(userId);
+    if (f.filter === "a_rapprocher") {
+      const waiting = notInvoices(awaited.keys());
+      where.push(TO_MATCH, waiting.sql);
+      params.push(...waiting.params);
+    }
     if (f.filter === "garantie") where.push("i.warranty_until >= CURDATE()");
     if (f.filter === "sans_fichier") where.push("i.file_sha256 IS NULL");
     if (f.date_from) where.push("i.invoice_date >= ?"), params.push(f.date_from);
     if (f.date_to) where.push("i.invoice_date <= ?"), params.push(f.date_to);
     const sqlWhere = where.map((w) => `(${w})`).join(" AND ");
     const total = await one<{ n: number }>(`SELECT COUNT(*) AS n FROM invoices i WHERE ${sqlWhere}`, params);
-    const rows = await q(
+    const rows = await q<{ id: number }>(
       `SELECT i.id, i.merchant, i.title, i.invoice_date, i.total, i.currency, i.warranty_until, i.no_match, i.file_mime IS NOT NULL AS has_file,
               (SELECT COUNT(*) FROM invoice_transactions it WHERE it.invoice_id = i.id) AS tx_count,
               (SELECT COUNT(*) FROM invoice_items ii WHERE ii.invoice_id = i.id) AS item_count
@@ -75,14 +89,15 @@ const searchInvoices = readTool({
        ORDER BY i.invoice_date IS NULL, i.invoice_date DESC, i.id DESC LIMIT ?`,
       [...params, f.limit ?? 20],
     );
-    return { total_matching: total?.n ?? rows.length, returned: rows.length, invoices: rows };
+    return { total_matching: total?.n ?? rows.length, returned: rows.length, invoices: rows.map((r) => (awaited.has(Number(r.id)) ? { ...r, payment_pending_authorization: true } : r)) };
   },
 });
 
 const getInvoice = readTool({
   name: "get_invoice",
   progress: tk("Lecture de la facture…"),
-  description: "Détail d'une facture : marchand, date, total, garantie, articles (avec catégorie) et opérations bancaires reliées.",
+  description:
+    "Détail d'une facture : marchand, date, total, garantie, articles (avec catégorie) et opérations bancaires reliées. payment : reliee, aucune_operation_attendue, en_cours_d_autorisation (la banque a autorisé le paiement sans l'avoir encore écrit : pending_authorizations et note disent ce qui suivra) ou a_rapprocher.",
   input: z.object({ invoice_id: z.number().int() }),
   async run({ userId }, { invoice_id }) {
     const d = await invoiceDetail(userId, userAccountsSql(userId), invoice_id);
@@ -102,10 +117,11 @@ const getInvoice = readTool({
         notes: i.notes,
         shared: i.owner_user_id == null,
         file: i.file_name ? { name: i.file_name, mime: i.file_mime } : null,
-        payment: d.transactions.length ? "reliee" : i.no_match ? "aucune_operation_attendue" : "a_rapprocher",
+        payment: d.transactions.length ? "reliee" : i.no_match ? "aucune_operation_attendue" : d.awaiting ? "en_cours_d_autorisation" : "a_rapprocher",
       },
       items: d.items,
       transactions: d.transactions,
+      ...(d.awaiting ? pendingPayment(d.awaiting) : {}),
     };
   },
 });
@@ -114,15 +130,17 @@ const findPayment = readTool({
   name: "find_payment_candidates",
   progress: tk("Recherche du paiement…"),
   description:
-    "Opérations bancaires qui peuvent correspondre au paiement d'une facture, les plus probables d'abord, avec les critères (même montant, même marchand, écart en jours entre la date d'achat et la facture ; other_invoices = factures déjà reliées à l'opération). bank_history = période couverte par les relevés. Les cartes à débit différé sont prélevées le 1er du mois suivant : un achat récent peut ne pas encore apparaître.",
+    "Opérations bancaires qui peuvent correspondre au paiement d'une facture, les plus probables d'abord, avec les critères (même montant, même marchand, écart en jours entre la date d'achat et la facture ; other_invoices = factures déjà reliées à l'opération). bank_history = période couverte par les relevés. Les cartes à débit différé sont prélevées le 1er du mois suivant : un achat récent peut ne pas encore apparaître. pending_authorizations : la banque a autorisé le paiement sans l'avoir encore écrit — ce n'est pas une opération, rien ne s'y relie ; note dit ce qui suivra.",
   input: z.object({ invoice_id: z.number().int() }),
   async run({ userId }, { invoice_id }) {
     const inv = await visibleInvoice(userId, invoice_id);
     if (!inv.invoice_date) return { invoice: inv, candidates: [], note: "Facture sans date : renseigner la date (update_invoice) pour chercher le paiement." };
     const candidates = await paymentCandidates(invoice_id, userAccountsSql(userId));
     const span = await one<{ first: string | null; last: string | null }>("SELECT MIN(date) AS first, MAX(date) AS last FROM transactions WHERE status IN ('posted', 'pending')");
+    const awaiting = (await awaitedInvoices(userId, invoice_id)).get(invoice_id);
     return {
       invoice: inv,
+      ...(awaiting ? pendingPayment(awaiting) : {}),
       candidates: candidates.map((c) => ({
         transaction_id: c.id,
         date: c.date,

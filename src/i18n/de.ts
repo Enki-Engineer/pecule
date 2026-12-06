@@ -4759,4 +4759,9 @@ export const de: Dict = {
   "dont {montant} que ta banque a autorisé sans l'avoir encore écrit ({n} achat)": ["davon {montant}, die deine Bank genehmigt, aber noch nicht gebucht hat ({n} Kauf)", "davon {montant}, die deine Bank genehmigt, aber noch nicht gebucht hat ({n} Käufe)"],
   "Voir {n} autre autorisation": ["{n} weitere Zahlung anzeigen", "{n} weitere Zahlungen anzeigen"],
   "{n} paiement autorisé, pas encore écrit": ["{n} Zahlung genehmigt, noch nicht gebucht", "{n} Zahlungen genehmigt, noch nicht gebucht"],
+  "en cours d'autorisation": "vorgemerkt",
+  "Paiement en cours d'autorisation": "Zahlung vorgemerkt",
+  "Ta banque a autorisé ce paiement sans l'avoir encore écrit. La facture sera reliée d'elle-même quand l'opération arrivera, d'ici quelques jours.": "Deine Bank hat diese Zahlung autorisiert, aber noch nicht gebucht. Die Rechnung wird von selbst verknüpft, sobald die Buchung eintrifft – in ein paar Tagen.",
+  "Ta banque a autorisé ce paiement sans l'avoir encore écrit. Plusieurs paiements ressemblent à cette facture : tu choisiras le bon quand ils seront écrits.": "Deine Bank hat diese Zahlung autorisiert, aber noch nicht gebucht. Mehrere Zahlungen passen zu dieser Rechnung: Du wählst die richtige, sobald sie gebucht sind.",
+  "Une autorisation n'est pas encore une opération : la facture ne peut pas y être reliée. Tant qu'elle attend, elle n'est pas comptée parmi les factures sans paiement.": "Eine vorgemerkte Zahlung ist noch keine Buchung: Die Rechnung lässt sich nicht damit verknüpfen. Solange sie wartet, zählt sie nicht zu den Rechnungen ohne Zahlung.",
 };

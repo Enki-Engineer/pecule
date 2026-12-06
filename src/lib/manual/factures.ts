@@ -51,10 +51,11 @@ export const factures: ManualTheme = {
             tk("Aucune opération ne viendra (payée par un tiers, carte absente de Pécule) : [[Modifier]], puis coche la case qui dit qu'aucune opération n'est attendue. La facture sort du filtre et du compteur."),
           ],
         },
+        tk("Tu viens de payer par carte et ta banque n'a pas encore écrit l'achat : il n'y a pas d'opération à relier, seulement une autorisation. Quand Pécule la voit — même montant, même marchand —, la facture porte [[en cours d'autorisation]] dans la liste, et sa fiche montre le paiement sous [[Paiement en cours d'autorisation]]. Il n'y a rien à faire : elle sort du filtre [[À rapprocher]] et du compteur, et sera reliée d'elle-même quand l'opération arrivera. Si plusieurs paiements lui ressemblent, tu choisiras le bon une fois qu'ils seront écrits. Voir [Autorisations en cours](/manuel/autorisations-en-cours)."),
         { tip: tk("Un achat par carte à débit différé n'apparaît qu'au prélèvement, le mois suivant : la facture se reliera à ce moment-là.") },
       ],
       links: [{ to: "/factures?filtre=a_rapprocher", label: ["Factures", "À rapprocher"] }],
-      words: tk("rapprochement lier associer paiement opération correspondante justificatif pas de paiement"),
+      words: tk("rapprochement lier associer paiement opération correspondante justificatif pas de paiement en cours d'autorisation pas reliée en attente"),
     },
     {
       id: "garanties",

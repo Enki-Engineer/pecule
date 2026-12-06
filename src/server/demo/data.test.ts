@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { getTableColumns, getTableName } from "drizzle-orm";
 import * as schema from "../db/schema/index.ts";
 import { brandOf, brandText, customMatcher, customPattern } from "../../lib/brands.ts";
-import { autoMatch } from "../../lib/invoices.ts";
+import { autoMatch, heldPayments } from "../../lib/invoices.ts";
 import { isStatementLabel, linkStatements } from "../../lib/card-statements.ts";
 import { labelKey } from "../../lib/labels.ts";
 import { natureOf } from "../../lib/nature.ts";
@@ -288,6 +288,20 @@ describe("données de démo", () => {
       if (splits.length) expect(Math.round(splits.reduce((s, x) => s + x.amount, 0) * 100)).toBe(Math.round(tx.amount * 100));
     }
     expect(d.invoices.some((i) => !d.invoiceTransactions.some((l) => l.invoiceId === i.id) && i.invoiceDate! >= daysBefore(7))).toBe(true);
+  });
+
+  it("montrent une facture dont le paiement est en cours d'autorisation, à côté d'une facture à rapprocher", () => {
+    const holds = d.bankHolds.map((h) => ({ label: h.label, amount: h.amount, bought: h.bought ?? null }));
+    const txs = d.transactions.map((t) => ({ id: t.id, date: t.date, amount: t.amount, label: t.label }));
+    const free = d.invoices.filter((i) => !d.invoiceTransactions.some((l) => l.invoiceId === i.id));
+    const paidBy = (i: (typeof free)[number]) => heldPayments({ invoice_date: i.invoiceDate!, total: i.total!, merchant: i.merchant }, holds, T);
+    // Une seule attend, payée par une seule autorisation ; aucune opération écrite ne lui ressemble : elle sera reliée d'elle-même.
+    const awaited = free.filter((i) => paidBy(i).length);
+    expect(awaited.map((i) => [i.merchant, paidBy(i).length])).toEqual([["Picard", 1]]);
+    expect(autoMatch({ invoice_date: awaited[0].invoiceDate!, total: awaited[0].total!, merchant: awaited[0].merchant }, txs)).toBeNull();
+    expect(txs.some((t) => Math.abs(-t.amount - awaited[0].total!) <= 0.01 && /picard/i.test(t.label))).toBe(false);
+    // La facture « à rapprocher » de la démo, elle, n'a ni opération ni autorisation.
+    expect(free.some((i) => !paidBy(i).length && i.invoiceDate! >= daysBefore(7))).toBe(true);
   });
 
   it("paient les salaires des bulletins et produisent des PDF valides", () => {

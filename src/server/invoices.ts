@@ -1,11 +1,12 @@
-import { householdCurrency } from "./region.ts";
+import { householdCurrency, today } from "./region.ts";
 import { createHash } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { exec, one, q } from "./db.ts";
 import { aiClient, aiEnabled, aiModel, recordUsage } from "./ai.ts";
 import { aiPaused, assertAiBudget } from "./ai-cost.ts";
-import { autoMatch, cardDate, labelMatchesMerchant, legalWarranty, scoreCandidate, type Candidate, type MatchTransaction } from "../lib/invoices.ts";
+import { autoMatch, cardDate, heldPayments, labelMatchesMerchant, legalWarranty, scoreCandidate, type Candidate, type MatchTransaction } from "../lib/invoices.ts";
+import { memberHolds, type Hold } from "./holds.ts";
 
 /*
  * Factures : enregistrement idempotent (collecteurs relançables), lecture des PDF et photos
@@ -393,6 +394,60 @@ export async function matchInvoices(onlyId?: number): Promise<number> {
   return linked;
 }
 
+/**
+ * Ce qu'attend une facture sans opération : les autorisations en cours qui la paient. `alone` : rien d'autre ne lui
+ * ressemble — une seule autorisation, aucune opération déjà écrite —, elle sera donc reliée d'elle-même quand la
+ * banque aura écrit l'achat ; sinon le membre choisira.
+ */
+export type Awaiting = { holds: Hold[]; alone: boolean };
+
+/**
+ * Les factures dont le paiement est en cours d'autorisation, pour ce membre : sa banque a autorisé, sur un de ses
+ * comptes ou une de ses cartes, un paiement du même montant chez le même marchand, sans l'avoir encore écrit
+ * (`heldPayments`, la règle du rapprochement). Rien n'est relié — une autorisation n'est pas une opération — : la
+ * facture le dit, et n'est pas comptée « sans paiement » tant qu'elle attend. `onlyId` : celle-là seulement.
+ */
+export async function awaitedInvoices(userId: number, onlyId?: number): Promise<Map<number, Awaiting>> {
+  const out = new Map<number, Awaiting>();
+  const holds = await memberHolds(userId);
+  if (!holds.length) return out;
+  const day = today();
+  const days = holds.map((h) => h.bought ?? day).sort();
+  // La fenêtre du rapprochement, vue de la facture : de sept jours avant le premier paiement à vingt jours après le dernier.
+  const invoices = await q<InvoiceRow>(
+    `SELECT i.id, i.invoice_date, i.total, i.merchant FROM invoices i
+     WHERE ${invoiceVisible(userId)} AND i.invoice_date IS NOT NULL AND i.total IS NOT NULL AND i.currency = ? AND i.no_match = 0
+       AND i.invoice_date BETWEEN DATE_SUB(?, INTERVAL 7 DAY) AND DATE_ADD(?, INTERVAL 20 DAY)
+       AND NOT EXISTS (SELECT 1 FROM invoice_transactions it WHERE it.invoice_id = i.id)${onlyId ? " AND i.id = ?" : ""}`,
+    [householdCurrency(), days[0], days[days.length - 1], ...(onlyId ? [onlyId] : [])],
+  );
+  for (const inv of invoices) {
+    const mine = heldPayments(inv, holds, day);
+    if (!mine.length) continue;
+    // Une opération déjà écrite qui colle aussi : à l'arrivée de l'achat, il y aura deux candidates.
+    const written = (await candidateTxs(inv.invoice_date!)).some((t) => {
+      const c = scoreCandidate(inv, t);
+      return !!c && c.amount && c.merchant;
+    });
+    out.set(Number(inv.id), { holds: mine, alone: mine.length === 1 && !written });
+  }
+  return out;
+}
+
+/**
+ * Une facture qui n'a pas d'opération et en attend une — « à rapprocher » (alias `i`). Celles d'avant l'historique
+ * bancaire ne comptent pas : leur paiement n'est pas dans Pécule. L'écran, « À traiter » et l'assistant en retirent
+ * ensuite celles dont le paiement est en cours d'autorisation (`notInvoices`).
+ */
+export const TO_MATCH =
+  "i.no_match = 0 AND NOT EXISTS (SELECT 1 FROM invoice_transactions it WHERE it.invoice_id = i.id) AND i.invoice_date >= (SELECT DATE_SUB(MIN(date), INTERVAL 7 DAY) FROM transactions)";
+
+/** La condition qui écarte ces factures d'une requête sur `invoices i`, et ses paramètres ; toujours vraie s'il n'y en a aucune. */
+export function notInvoices(ids: Iterable<number>): { sql: string; params: number[] } {
+  const params = [...ids];
+  return { sql: params.length ? `i.id NOT IN (${params.map(() => "?").join(", ")})` : "1 = 1", params };
+}
+
 export async function linkInvoice(invoiceId: number, txId: string) {
   await exec("INSERT IGNORE INTO invoice_transactions (invoice_id, transaction_id, source) VALUES (?, ?, 'manuel')", [invoiceId, txId]);
   await ventilate(txId);
@@ -477,7 +532,9 @@ export async function invoiceDetail(userId: number, accountsSql: string, id: num
      WHERE it.invoice_id = ? ORDER BY t.date`,
     [id],
   );
-  return { invoice, items, transactions };
+  // Sans opération reliée : le paiement est peut-être en cours d'autorisation à la banque.
+  const awaiting = transactions.length ? null : ((await awaitedInvoices(userId, id)).get(id) ?? null);
+  return { invoice, items, transactions, awaiting };
 }
 
 export type InvoicePatch = {

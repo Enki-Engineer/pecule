@@ -3,6 +3,41 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.107.0
+
+Une facture dont le paiement est en cours d'autorisation le dit, au lieu d'être signalée « sans paiement » : elle
+sera reliée d'elle-même quand la banque aura écrit l'achat. Aucune migration, aucun réglage nouveau.
+
+- **« en cours d'autorisation », dans la liste des factures.** Tu paies par carte, tu déposes la facture le jour
+  même : ta banque a autorisé le paiement sans l'avoir encore écrit, et Pécule ne peut relier une facture qu'à une
+  opération. La facture restait donc « à rapprocher », comme si son paiement manquait. Quand une autorisation en
+  cours de tes comptes ou de tes cartes est du même montant, chez le même marchand, à une date proche, la colonne
+  « Paiement » dit maintenant « en cours d'autorisation », au sablier ; sur téléphone, le sablier suit la date.
+- **Sa fiche montre le paiement qu'elle attend.** En tête, « Paiement en cours d'autorisation » ; sous
+  « Opérations reliées », l'encart en pointillé des autorisations, avec l'enseigne, le jour, le lieu, la carte et le
+  montant, et une phrase qui dit la suite : la facture sera reliée d'elle-même quand l'opération arrivera, d'ici
+  quelques jours. Si plusieurs paiements lui ressemblent, la fiche le dit aussi : tu choisiras le bon. Rien n'est
+  relié d'avance — une autorisation n'est pas une opération, et son montant peut encore changer.
+- **Elle n'est plus comptée parmi les factures sans paiement** : ni dans « À traiter », ni dans la pastille du
+  menu, ni sous le filtre « À rapprocher ». Elle y revient si l'autorisation disparaît sans que l'achat soit écrit.
+- **L'assistant le sait** : à « pourquoi ma facture n'est pas reliée ? », il répond que le paiement est en cours
+  d'autorisation et ne propose ni de la relier ni de la marquer « sans opération » (`get_invoice`,
+  `find_payment_candidates`, `search_invoices`, aussi par le serveur MCP).
+- Le rapprochement lui-même ne change pas : la facture est reliée à la première lecture de la banque qui apporte
+  l'achat écrit, comme avant. Le manuel le dit (« Rapprocher une facture », « Autorisations en cours ») ; la démo
+  montre une telle facture.
+
+Pour qui modifie le code :
+
+- `heldPayments` (`src/lib/invoices.ts`) est la règle : une autorisation paie une facture quand le rapprochement
+  la tiendrait pour une candidate sûre une fois écrite — même montant, même marchand, jour du paiement dans la
+  fenêtre (`scoreCandidate`). `awaitedInvoices` (`src/server/invoices.ts`) l'applique aux autorisations des comptes
+  du membre (`memberHolds`) et aux factures qu'il voit ; `alone` dit qu'elle sera reliée d'office.
+- « À rapprocher » a une seule définition, `TO_MATCH`, à laquelle l'écran, « À traiter » et les outils retirent
+  les factures en attente (`notInvoices`). Rien n'est écrit : ni lien, ni colonne, ni table.
+- À l'écran, `HoldsBox` prend le titre, la phrase et la bulle de l'endroit où on le pose (`title`, `note`, `tip`,
+  `total`).
+
 ## 1.106.1
 
 Première version publiée depuis la 1.104.0 : elle apporte aussi ce que décrivent les 1.105.0 et 1.106.0, qui n'ont

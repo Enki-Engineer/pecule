@@ -39,9 +39,27 @@ const hint = (h: Hold, account: boolean) =>
 
 /**
  * L'encart des autorisations en cours. `account` : dire sous chaque ligne le compte ou la carte qui la porte (faux
- * dans la fiche d'une carte, où toutes sont les siennes). Rien n'est rendu sans autorisation.
+ * dans la fiche d'une carte, où toutes sont les siennes). Rien n'est rendu sans autorisation. Posé ailleurs que sur
+ * la liste des opérations (la fiche d'une facture que l'une d'elles paie), il prend le titre, la phrase et la bulle
+ * de l'endroit (`title`, `note`, `tip`) ; `total` : faux quand la somme est déjà écrite juste au-dessus.
  */
-export function HoldsBox({ holds, account = true, className }: { holds: Hold[]; account?: boolean; className?: string }) {
+export function HoldsBox({
+  holds,
+  account = true,
+  className,
+  title = t("Autorisations en cours"),
+  note = t("Pas encore écrites par ta banque : elles deviendront des opérations d'ici quelques jours, et leur montant peut encore changer."),
+  tip = t("Ta banque a autorisé ces paiements sans les avoir encore écrits sur ton compte. Tant qu'ils ne le sont pas, Pécule ne les classe pas et ne les compte pas dans tes dépenses ; l'encours d'une carte à débit différé, lui, les comprend déjà."),
+  total: summed = true,
+}: {
+  holds: Hold[];
+  account?: boolean;
+  className?: string;
+  title?: string;
+  note?: string;
+  tip?: string;
+  total?: boolean;
+}) {
   const [all, setAll] = useState(false);
   if (!holds.length) return null;
   const total = heldTotal(holds);
@@ -56,14 +74,18 @@ export function HoldsBox({ holds, account = true, className }: { holds: Hold[]; 
           <Hourglass size={18} strokeWidth={2} />
         </span>
         <div className="flex min-w-0 items-center gap-1.5">
-          <h3 className="min-w-0 text-[15px] font-semibold leading-snug">{t("Autorisations en cours")}</h3>
-          <InfoTip text={t("Ta banque a autorisé ces paiements sans les avoir encore écrits sur ton compte. Tant qu'ils ne le sont pas, Pécule ne les classe pas et ne les compte pas dans tes dépenses ; l'encours d'une carte à débit différé, lui, les comprend déjà.")} />
+          <h3 className="min-w-0 text-[15px] font-semibold leading-snug">{title}</h3>
+          <InfoTip text={tip} />
         </div>
-        <span className="chip chip-dashed tnum text-[14px]" data-holds-total>
-          {money(total.amount)}
-        </span>
+        {summed ? (
+          <span className="chip chip-dashed tnum text-[14px]" data-holds-total>
+            {money(total.amount)}
+          </span>
+        ) : (
+          <span />
+        )}
         <p className="col-span-3 text-[12.5px] leading-snug text-muted @[36rem]:col-span-2 @[36rem]:col-start-2">
-          {t("Pas encore écrites par ta banque : elles deviendront des opérations d'ici quelques jours, et leur montant peut encore changer.")}{" "}
+          {note}{" "}
           <Link to="/manuel/autorisations-en-cours" className="font-medium text-accent">
             {t("En savoir plus")}
           </Link>

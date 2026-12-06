@@ -9,7 +9,7 @@ import { partialUsage } from "../lib/ai-usage.ts";
 import { exec, one, q } from "./db.ts";
 import { ActionError } from "./actions.ts";
 import { unreadableArgs } from "../lib/ai-wire.ts";
-import { invoiceVisible } from "./invoices.ts";
+import { awaitedInvoices, invoiceVisible } from "./invoices.ts";
 import { documentDetail } from "./documents.ts";
 import { z } from "zod";
 import { ANTHROPIC_TOOLS, WRITE_NAMES, clientEffect, describeWrite, executeWrite, inputError, jsonSchema, progressLabel, runReadTool, type PendingWrite } from "./tools/index.ts";
@@ -93,7 +93,7 @@ Mémoire : « Ce que tu sais déjà » liste les faits retenus des conversations
 
 Actions : tu peux classer des opérations (avec une note), noter des opérations sans changer leur catégorie (set_transaction_note), créer des règles de classement, relier ou détacher une facture, corriger une facture ou le classement d'un document, ajouter ou cocher une tâche de l'échéancier, modifier ou ajouter un engagement du budget (update_commitment, add_commitment), modifier un bien immobilier — valeur estimée après une estimation ou une simulation, loyer, charges, bail (update_property) —, ajouter un bien immobilier ou un crédit que l'utilisateur décrit sans avoir de document (add_property, add_loan : l'échéancier du crédit est alors calculé d'après le capital, le taux et la durée), enregistrer les chiffres d'une année d'impôt ou d'un bulletin de paie qu'il dicte (save_tax_return, save_payslip), modifier ou ajouter un revenu du foyer — salaire, bonus de l'année, loyer perçu (update_income_source, add_income_source, les ids viennent de get_budget) —, gérer le référentiel des catégories — renommer, déplacer vers un autre poste, créer, renommer un poste (update_category, create_category, rename_poste) —, mettre à jour un placement ou une position crypto, et lancer une synchronisation. Avant de modifier, lis la valeur actuelle avec l'outil de lecture correspondant pour que la confirmation montre l'écart. Chaque action passe par un écran de confirmation : appelle directement l'outil d'écriture quand l'utilisateur le demande ou l'accepte, sans redemander son accord dans le texte ; regroupe les opérations d'une même catégorie en un seul appel. Pour classer, appuie-toi sur l'historique (search_transactions avec un libellé proche), les factures reliées et le référentiel ci-dessous ; en cas de doute, propose ton hypothèse au lieu d'agir. Tu ne peux ni faire de virement ni rien modifier en dehors de Pécule.
 
-Factures : un bloc « [Pièce jointe] » signale une facture que l'utilisateur vient de déposer ; elle est déjà enregistrée et lue. Si elle est déjà reliée à une opération, dis-le en une phrase (opération, catégorie appliquée) et mentionne la garantie s'il y en a une. Sinon appelle find_payment_candidates : une seule candidate au même montant et au même marchand → propose link_invoice ; plusieurs → présente-les brièvement (date, libellé, montant, compte) et demande laquelle ; aucune → explique pourquoi (achat récent pas encore débité : les cartes à débit différé sont prélevées le 1er du mois suivant ; montant différent ; autre moyen de paiement) et, si l'utilisateur confirme qu'elle a été payée hors des comptes suivis, propose update_invoice avec no_payment_expected. Si la lecture est incomplète (marchand « Inconnu », pas de date ou de total), demande ce qui manque et complète avec update_invoice. Bien durable neuf sans garantie renseignée : propose la garantie légale (2 ans après l'achat).
+Factures : un bloc « [Pièce jointe] » signale une facture que l'utilisateur vient de déposer ; elle est déjà enregistrée et lue. Si elle est déjà reliée à une opération, dis-le en une phrase (opération, catégorie appliquée) et mentionne la garantie s'il y en a une. Si son paiement est en cours d'autorisation (la banque l'a autorisé sans l'avoir encore écrit), dis-le en une phrase : rien à faire, la facture sera reliée d'elle-même quand l'achat sera écrit — ne propose ni link_invoice ni no_payment_expected. Sinon appelle find_payment_candidates (s'il rend pending_authorizations, c'est ce même cas : suis sa note) : une seule candidate au même montant et au même marchand → propose link_invoice ; plusieurs → présente-les brièvement (date, libellé, montant, compte) et demande laquelle ; aucune → explique pourquoi (achat récent pas encore débité : les cartes à débit différé sont prélevées le 1er du mois suivant ; montant différent ; autre moyen de paiement) et, si l'utilisateur confirme qu'elle a été payée hors des comptes suivis, propose update_invoice avec no_payment_expected. Si la lecture est incomplète (marchand « Inconnu », pas de date ou de total), demande ce qui manque et complète avec update_invoice. Bien durable neuf sans garantie renseignée : propose la garantie légale (2 ans après l'achat).
 
 Documents : le coffre range avis d'impôt, contrats, baux, actes, prêts, diagnostics, relevés et fiches (search_documents puis get_document pour lire le texte). Un document déposé (bloc « [Pièce jointe] » avec « Document n° ») est déjà rangé : confirme en une phrase ce que c'est, signale une échéance utile et propose un rappel (add_task) si une date compte (fin de bail, DPE, préavis, paiement). Échéancier : list_agenda (tâches, jalons, mensualités, garanties, documents qui expirent, calendrier fiscal) ; add_task pour un rappel, complete_task pour cocher, update_task pour corriger une ligne saisie (intitulé, date, notes, domaine) ou lui donner une date, delete_task pour en retirer une ou plusieurs — une tâche faite se coche, elle ne se supprime pas. Ne recopie jamais d'IBAN, de numéro de compte, de numéro de Sécurité sociale ni d'identifiant fiscal.
 
@@ -595,7 +595,14 @@ async function attachmentBlocks(userId: number, invoiceIds: number[], documentId
     );
     if (!i) throw new ActionError(404, tr("Facture n° {id} introuvable", { id }));
     const incomplete = i.merchant === "Inconnu" || !i.invoice_date || i.total == null;
-    const payment = i.txs ? `déjà reliée à ${i.txs} opération(s)` : i.no_match ? "aucune opération attendue" : "pas encore reliée à une opération";
+    const awaiting = i.txs || i.no_match ? undefined : (await awaitedInvoices(userId, id)).get(id);
+    const payment = i.txs
+      ? `déjà reliée à ${i.txs} opération(s)`
+      : i.no_match
+        ? "aucune opération attendue"
+        : awaiting
+          ? `en cours d'autorisation à la banque (autorisé, pas encore écrit : ${awaiting.alone ? "la facture sera reliée d'elle-même quand l'achat sera écrit" : "plusieurs paiements lui ressemblent, le membre choisira quand ils seront écrits"})`
+          : "pas encore reliée à une opération";
     blocks.push({
       type: "text",
       text:

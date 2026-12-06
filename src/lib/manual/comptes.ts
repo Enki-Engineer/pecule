@@ -190,6 +190,7 @@ export const comptes: ManualTheme = {
             tk("Dans [[Prochain relevé]], la fiche d'une carte à débit différé montre les siens, et dit ce qu'ils pèsent dans ce que le relevé prélèvera."),
             tk("L'encours d'une carte à débit différé les comprend, comme celui que montre ta banque : sur le tableau de bord, sur l'accueil et dans [[Soldes à venir]]."),
             tk("Sur un compte courant, [[Soldes à venir]] les compte dès aujourd'hui, en une ligne [[Autorisations en cours]] : l'argent est déjà réservé, l'écriture suit."),
+            tk("Dans [[Factures]], une facture que l'une d'elles paie — même montant, même marchand — le dit : [[en cours d'autorisation]] dans la liste, [[Paiement en cours d'autorisation]] dans sa fiche. Elle n'est pas comptée parmi les factures sans paiement, et sera reliée à l'opération quand ta banque l'aura écrite."),
           ],
         },
         tk("Ce ne sont pas encore des opérations. Une autorisation n'a ni catégorie ni fiche ; elle ne compte ni dans tes dépenses, ni dans l'Analyse, ni dans le Budget, et la recherche ne la trouve pas. Le jour où la banque écrit l'achat, l'autorisation quitte l'encart et l'achat arrive dans la liste comme une opération, classée comme les autres."),
@@ -200,8 +201,9 @@ export const comptes: ManualTheme = {
       links: [
         { to: "/operations", label: ["Opérations"] },
         { to: "/soldes", label: ["Soldes à venir"] },
+        { to: "/factures", label: ["Factures"] },
       ],
-      words: tk("autorisation paiement en cours pas encore débité en attente achat du jour introuvable manquant absent carte solde disponible provisoire temporaire sablier pointillé"),
+      words: tk("autorisation paiement en cours pas encore débité en attente achat du jour introuvable manquant absent carte solde disponible provisoire temporaire sablier pointillé facture pas reliée"),
     },
     {
       id: "devises",

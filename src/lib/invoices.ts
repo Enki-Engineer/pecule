@@ -84,6 +84,22 @@ export function autoMatch(inv: MatchInvoice, txs: MatchTransaction[]): string | 
   return sure.length === 1 ? sure[0].id : null;
 }
 
+/** Une autorisation en cours, vue par le rapprochement : son enseigne, son montant (négatif), le jour du paiement. */
+export type MatchHold = { label: string; amount: number; bought: string | null };
+
+/**
+ * Les autorisations en cours qui paient cette facture : même montant, même marchand, paiement proche — ce que le
+ * rapprochement exigera de l'opération une fois que la banque l'aura écrite. Rien ne s'y relie : une autorisation
+ * n'est pas une opération ; la facture dit seulement qu'elle attend. `today` : le jour retenu pour une autorisation
+ * dont la banque ne donne pas le jour.
+ */
+export function heldPayments<H extends MatchHold>(inv: MatchInvoice, holds: readonly H[], today: string): H[] {
+  return holds.filter((h) => {
+    const c = scoreCandidate(inv, { id: "", date: h.bought ?? today, amount: h.amount, label: h.label });
+    return !!c && c.amount && c.merchant;
+  });
+}
+
 /** Garantie légale de conformité (2 ans) à partir de la date d'achat. */
 export function legalWarranty(date: string, months = 24): string {
   const d = new Date(`${date}T12:00:00Z`);

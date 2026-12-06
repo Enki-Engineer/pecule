@@ -4759,4 +4759,9 @@ export const en: Dict = {
   "dont {montant} que ta banque a autorisé sans l'avoir encore écrit ({n} achat)": ["including {montant} your bank has authorized but not booked yet ({n} purchase)", "including {montant} your bank has authorized but not booked yet ({n} purchases)"],
   "Voir {n} autre autorisation": ["Show {n} more authorization", "Show {n} more authorizations"],
   "{n} paiement autorisé, pas encore écrit": ["{n} payment authorized, not booked yet", "{n} payments authorized, not booked yet"],
+  "en cours d'autorisation": "being authorized",
+  "Paiement en cours d'autorisation": "Payment being authorized",
+  "Ta banque a autorisé ce paiement sans l'avoir encore écrit. La facture sera reliée d'elle-même quand l'opération arrivera, d'ici quelques jours.": "Your bank has authorized this payment but hasn't booked it yet. The invoice will be linked on its own when the transaction arrives, within a few days.",
+  "Ta banque a autorisé ce paiement sans l'avoir encore écrit. Plusieurs paiements ressemblent à cette facture : tu choisiras le bon quand ils seront écrits.": "Your bank has authorized this payment but hasn't booked it yet. Several payments look like this invoice: you'll pick the right one once they're booked.",
+  "Une autorisation n'est pas encore une opération : la facture ne peut pas y être reliée. Tant qu'elle attend, elle n'est pas comptée parmi les factures sans paiement.": "An authorization isn't a transaction yet: the invoice can't be linked to it. While it waits, it isn't counted among the invoices without a payment.",
 };

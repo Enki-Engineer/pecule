@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classifyAccount, displayLabel, isCodeLabel, labelKey, txTitle } from "./labels.ts";
-import { autoMatch, cardDate, labelMatchesMerchant, merchantKey, scoreCandidate } from "./invoices.ts";
+import { autoMatch, cardDate, heldPayments, labelMatchesMerchant, merchantKey, scoreCandidate } from "./invoices.ts";
 import { formatDuration, monthsBetween, summarizeLoan, type ScheduleRow } from "./loans.ts";
 
 describe("labelKey", () => {
@@ -92,6 +92,22 @@ describe("rapprochement des factures", () => {
     const dup = [tx("a", "2026-03-02", -65.24, "Carte 18 02 26 Amazon Payments 2441535"), tx("b", "2026-03-02", -65.24, "Carte 18 02 26 Amazon Payments 2441535")];
     expect(autoMatch(inv, dup)).toBeNull();
     expect(scoreCandidate(inv, tx("c", "2026-06-01", -65.24, "Carte 20 05 26 Amazon Payments"))).toBeNull();
+  });
+  it("reconnaît l'autorisation en cours qui paie une facture : même montant, même marchand, paiement proche", () => {
+    const inv = { invoice_date: "2026-11-12", total: 4.8, merchant: "Café du Quai" };
+    const hold = (label: string, amount: number, bought: string | null) => ({ label, amount, bought });
+    const paid = hold("Cafe Du Quai", -4.8, "2026-11-12");
+    const holds = [paid, hold("Cafe Du Quai", -6.2, "2026-11-12"), hold("Boulangerie Du Port", -4.8, "2026-11-12"), hold("Cafe Du Quai", -4.8, "2026-10-01")];
+    // Un autre montant, une autre enseigne, un paiement loin de la facture : aucune n'est son paiement.
+    expect(heldPayments(inv, holds, "2026-11-13")).toEqual([paid]);
+    // La banque ne dit pas le jour : celui d'aujourd'hui est retenu.
+    expect(heldPayments(inv, [hold("Cafe Du Quai", -4.8, null)], "2026-11-13")).toHaveLength(1);
+    expect(heldPayments(inv, [hold("Cafe Du Quai", -4.8, null)], "2026-12-20")).toHaveLength(0);
+    // Sans date ou sans total, une facture n'attend rien.
+    expect(heldPayments({ ...inv, invoice_date: null }, holds, "2026-11-13")).toEqual([]);
+    expect(heldPayments({ ...inv, total: null }, holds, "2026-11-13")).toEqual([]);
+    // Ce que l'autorisation promet : l'achat une fois écrit, sous la même enseigne, est la seule candidate.
+    expect(autoMatch(inv, [tx("ecrit", "2026-12-01", -4.8, "Carte 12 11 26 Cafe Du Quai Cb 0001")])).toBe("ecrit");
   });
 });
 

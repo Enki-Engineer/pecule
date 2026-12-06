@@ -4759,4 +4759,9 @@ export const it: Dict = {
   "dont {montant} que ta banque a autorisé sans l'avoir encore écrit ({n} achat)": ["di cui {montant} che la tua banca ha autorizzato senza averlo ancora registrato ({n} acquisto)", "di cui {montant} che la tua banca ha autorizzato senza averli ancora registrati ({n} acquisti)"],
   "Voir {n} autre autorisation": ["Mostra {n} altra autorizzazione", "Mostra le altre {n} autorizzazioni"],
   "{n} paiement autorisé, pas encore écrit": ["{n} pagamento autorizzato, non ancora registrato", "{n} pagamenti autorizzati, non ancora registrati"],
+  "en cours d'autorisation": "in autorizzazione",
+  "Paiement en cours d'autorisation": "Pagamento in corso di autorizzazione",
+  "Ta banque a autorisé ce paiement sans l'avoir encore écrit. La facture sera reliée d'elle-même quand l'opération arrivera, d'ici quelques jours.": "La tua banca ha autorizzato questo pagamento senza averlo ancora registrato. La fattura sarà collegata da sola quando il movimento arriverà, entro qualche giorno.",
+  "Ta banque a autorisé ce paiement sans l'avoir encore écrit. Plusieurs paiements ressemblent à cette facture : tu choisiras le bon quand ils seront écrits.": "La tua banca ha autorizzato questo pagamento senza averlo ancora registrato. Più pagamenti somigliano a questa fattura: sceglierai quello giusto quando saranno registrati.",
+  "Une autorisation n'est pas encore une opération : la facture ne peut pas y être reliée. Tant qu'elle attend, elle n'est pas comptée parmi les factures sans paiement.": "Un'autorizzazione non è ancora un movimento: la fattura non può esservi collegata. Finché aspetta, non è contata tra le fatture senza pagamento.",
 };

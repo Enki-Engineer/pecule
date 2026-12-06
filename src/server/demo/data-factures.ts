@@ -1,7 +1,9 @@
 /*
  * Factures de la démo : neuf achats reliés à leur opération carte (même date d'achat, même montant,
  * même marchand, comme le rapprochement automatique), une facture récente encore sans opération
- * (« à rapprocher ») et une ancienne, antérieure à l'historique, dont la garantie se termine bientôt.
+ * (« à rapprocher »), une ancienne, antérieure à l'historique, dont la garantie se termine bientôt, et
+ * une du jour dont le paiement est en cours d'autorisation (une autorisation de `holdRows`, même
+ * enseigne et même montant) : elle attend, sans être « à rapprocher ».
  * Une commande Amazon à plusieurs catégories est ventilée exactement comme `ventilate()`.
  */
 import type * as schema from "../db/schema/index.ts";
@@ -80,6 +82,8 @@ export function invoiceSpecs(s: Scenario, ids: Rand): InvoiceSpec[] {
     linked("cadeaux-amazon", s.decOff, 6, "Amazon", "Cadeaux de Noël de Léo", [["Coffret de construction 6 ans et +", 59.99, "B12-01"], ["Album illustré", 14.5, "B12-01"]], { acc: "c", shop: "Amazon Payments", merchant: "Amazon" }, { owner: "c", order: "171" }),
     spec("aspirateur", null, 0, addDays(s.T, -1), "Boulanger", "Aspirateur balai sans fil", [["Aspirateur balai sans fil", 199.99, "B1-06"]], null, { warranty: true, order: "BL" }),
     spec("refrigerateur", null, 0, addMonths(s.T, -23, 4), "Darty", "Réfrigérateur combiné", [["Réfrigérateur combiné 300 L", 579, "B1-06"]], null, { warranty: true, order: "DA" }),
+    // Payée ce matin par carte : la banque l'a autorisée sans l'avoir écrite (l'autorisation « Picard » de la démo).
+    spec("surgeles", null, 0, s.T, "Picard", "Courses surgelées", [["Gratin dauphinois 1 kg", 8.95, "B3-01"], ["Poêlée de légumes grillés", 6.9, "B3-01", 2], ["Glace vanille 1 L", 5.5, "B3-01"], ["Pizza chèvre et miel", 6, "B3-01"]], null, { order: "PI" }),
   ];
 }
 

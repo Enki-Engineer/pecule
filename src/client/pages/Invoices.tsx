@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, FileText, Image, Link2, Package, Plus, ReceiptText, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { ExternalLink, FileText, Hourglass, Image, Link2, Package, Plus, ReceiptText, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
 import {
@@ -13,6 +13,7 @@ import {
   useInvoice,
   useMe,
   type Category,
+  type InvoiceDetail,
   type InvoiceItem,
   type InvoiceSummary,
   type LinkedTransaction,
@@ -29,6 +30,7 @@ import { FileDown, MessageSquare, PanelRight, Store } from "lucide-react";
 import { askAssistant } from "../assistantBus.ts";
 import { useRoomy } from "../useRoomy.ts";
 import { FilePreview } from "../components/FilePreview.tsx";
+import { HoldsBox } from "../components/Holds.tsx";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { t, td, tk, tn } from "../../lib/i18n.ts";
 import { ask } from "../components/Ask.tsx";
@@ -80,10 +82,10 @@ const INVOICE_COLUMNS: Column<InvoiceSummary>[] = [
   {
     key: "payment",
     header: t("Paiement"),
-    width: "150px",
+    width: "190px",
     hideBelow: "xl",
     className: "whitespace-nowrap",
-    sort: (i) => (i.tx_count ? 2 : i.no_match ? 1 : 0),
+    sort: (i) => (i.tx_count ? 3 : i.no_match ? 2 : i.awaiting ? 1 : 0),
     cell: (i) =>
       i.tx_count ? (
         <span className="inline-flex items-center gap-1 text-pos">
@@ -91,6 +93,11 @@ const INVOICE_COLUMNS: Column<InvoiceSummary>[] = [
         </span>
       ) : i.no_match ? (
         <span className="text-muted">{t("sans opération")}</span>
+      ) : i.awaiting ? (
+        // La banque a autorisé le paiement sans l'avoir écrit : la facture attend, il n'y a rien à rapprocher.
+        <span className="inline-flex items-center gap-1 text-muted" data-awaiting>
+          <Hourglass size={12} /> {t("en cours d'autorisation")}
+        </span>
       ) : (
         <span className="text-warn">{t("à rapprocher")}</span>
       ),
@@ -267,6 +274,7 @@ function InvoiceRow({ i, onClick }: { i: InvoiceSummary; onClick: () => void }) 
           <span>{i.merchant}</span>
           {i.invoice_date && <span>· {dateFr(i.invoice_date)}</span>}
           {i.tx_count > 0 && <Link2 size={12} className="shrink-0 text-accent" aria-label={t("Reliée à une opération")} />}
+          {!i.tx_count && i.awaiting && <Hourglass size={12} className="shrink-0" aria-label={t("Paiement en cours d'autorisation")} data-awaiting />}
           {underWarranty && <ShieldCheck size={12} className="shrink-0 text-pos" aria-label={t("Sous garantie")} />}
         </div>
       </div>
@@ -377,6 +385,13 @@ function InvoiceSheet({ id, onClose }: { id: number; onClose: () => void }) {
                 {d.invoice.warranty_until >= today() ? t("Sous garantie jusqu'au {date}", { date: dateFr(d.invoice.warranty_until) }) : t("Garantie terminée le {date}", { date: dateFr(d.invoice.warranty_until) })}
               </div>
             )}
+            {/* L'état du paiement, dit dès le haut de la fiche : son détail est plus bas, sous l'aperçu et les articles. */}
+            {!d.transactions.length && !!d.awaiting?.holds.length && (
+              <div className="mt-3 flex items-center gap-1.5 text-sm text-muted" data-awaiting>
+                <Hourglass size={15} className="shrink-0" />
+                {t("Paiement en cours d'autorisation")}
+              </div>
+            )}
             {d.invoice.notes && <p className="mt-2 text-xs leading-relaxed text-muted">{d.invoice.notes}</p>}
           </Card>
 
@@ -405,7 +420,7 @@ function InvoiceSheet({ id, onClose }: { id: number; onClose: () => void }) {
             </section>
           )}
 
-          <LinkedTransactions id={id} noMatch={!!d.invoice.no_match} txs={d.transactions} onUnlink={(txId) => call(`/invoices/${id}/links/${encodeURIComponent(txId)}`, { method: "DELETE" }, t("Lien retiré"))} onLink={(txId) => call(`/invoices/${id}/links`, { method: "POST", json: { transactionId: txId } }, t("Facture reliée"))} />
+          <LinkedTransactions id={id} noMatch={!!d.invoice.no_match} txs={d.transactions} awaiting={d.awaiting ?? null} onUnlink={(txId) => call(`/invoices/${id}/links/${encodeURIComponent(txId)}`, { method: "DELETE" }, t("Lien retiré"))} onLink={(txId) => call(`/invoices/${id}/links`, { method: "POST", json: { transactionId: txId } }, t("Facture reliée"))} />
 
           <button type="button" onClick={remove} className="mt-6 flex w-full items-center justify-center gap-1.5 py-2 text-sm text-neg">
             <Trash2 size={15} /> {t("Supprimer la facture")}
@@ -463,7 +478,22 @@ function ItemRow({ item, currency, categories, onCategory }: { item: InvoiceItem
   );
 }
 
-function LinkedTransactions({ id, noMatch, txs, onLink, onUnlink }: { id: number; noMatch: boolean; txs: LinkedTransaction[]; onLink: (txId: string) => void; onUnlink: (txId: string) => void }) {
+function LinkedTransactions({
+  id,
+  noMatch,
+  txs,
+  awaiting,
+  onLink,
+  onUnlink,
+}: {
+  id: number;
+  noMatch: boolean;
+  txs: LinkedTransaction[];
+  /** Les autorisations en cours qui paient la facture, tant qu'elle n'a pas d'opération. */
+  awaiting: InvoiceDetail["awaiting"];
+  onLink: (txId: string) => void;
+  onUnlink: (txId: string) => void;
+}) {
   const [looking, setLooking] = useState(false);
   const suggestions = useQuery({
     queryKey: ["invoice", id, "suggestions"],
@@ -500,6 +530,20 @@ function LinkedTransactions({ id, noMatch, txs, onLink, onUnlink }: { id: number
             </div>
           ))}
         </Card>
+      ) : awaiting?.holds.length ? (
+        // Le paiement est là, mais ce n'est pas encore une opération : rien ne s'y relie, la facture attend.
+        <HoldsBox
+          holds={awaiting.holds}
+          className="mb-2"
+          total={false}
+          title={t("Paiement en cours d'autorisation")}
+          note={
+            awaiting.alone
+              ? t("Ta banque a autorisé ce paiement sans l'avoir encore écrit. La facture sera reliée d'elle-même quand l'opération arrivera, d'ici quelques jours.")
+              : t("Ta banque a autorisé ce paiement sans l'avoir encore écrit. Plusieurs paiements ressemblent à cette facture : tu choisiras le bon quand ils seront écrits.")
+          }
+          tip={t("Une autorisation n'est pas encore une opération : la facture ne peut pas y être reliée. Tant qu'elle attend, elle n'est pas comptée parmi les factures sans paiement.")}
+        />
       ) : (
         <p className="mb-2 px-1 text-sm text-muted">{t("Aucune opération reliée.")}</p>
       )}
@@ -524,7 +568,7 @@ function LinkedTransactions({ id, noMatch, txs, onLink, onUnlink }: { id: number
               ))}
             </Card>
           </>
-        ) : (
+        ) : awaiting?.holds.length ? null : (
           <p className="px-1 text-xs text-muted">{t("Aucune opération proche (avant janvier 2026, Pécule n'a pas l'historique).")}</p>
         ))}
       {txs.length > 0 && !looking && (

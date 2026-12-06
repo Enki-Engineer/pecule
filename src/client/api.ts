@@ -486,6 +486,8 @@ export type InvoiceSummary = {
   no_match: 0 | 1;
   tx_count: number;
   item_count: number;
+  /** Sans opération reliée, mais sa banque a autorisé le paiement sans l'avoir encore écrit : elle attend, il n'y a rien à faire. */
+  awaiting?: boolean;
 };
 
 export type InvoiceItem = {
@@ -505,6 +507,11 @@ export type InvoiceDetail = {
   invoice: InvoiceSummary & { order_ref: string | null; invoice_number: string | null; notes: string | null; file_name: string | null; file_size: number | null };
   items: InvoiceItem[];
   transactions: LinkedTransaction[];
+  /**
+   * Les autorisations en cours qui paient cette facture, tant qu'elle n'a pas d'opération. `alone` : rien d'autre ne
+   * lui ressemble, elle sera reliée d'elle-même quand la banque aura écrit l'achat.
+   */
+  awaiting?: { holds: Hold[]; alone: boolean } | null;
 };
 
 export type TransactionDetails = {

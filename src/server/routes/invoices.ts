@@ -9,6 +9,8 @@ import { t as tr } from "../../lib/i18n.ts";
 import { hourly } from "../limits.ts";
 import {
   MAX_FILE_SIZE,
+  TO_MATCH,
+  awaitedInvoices,
   categorizeItems,
   chargeTransactions,
   extractInvoice,
@@ -18,6 +20,7 @@ import {
   invoiceVisible,
   linkInvoice,
   matchInvoices,
+  notInvoices,
   replaceItems,
   saveInvoice,
   unlinkInvoice,
@@ -60,13 +63,16 @@ invoicesApi.get("/invoices", async (req, res) => {
     );
     params.push(...Array(6).fill(`%${f.q}%`));
   }
-  if (f.filtre === "a_rapprocher")
-    where.push(
-      "i.no_match = 0 AND NOT EXISTS (SELECT 1 FROM invoice_transactions it WHERE it.invoice_id = i.id) AND i.invoice_date >= (SELECT DATE_SUB(MIN(date), INTERVAL 7 DAY) FROM transactions)",
-    );
+  // Une facture dont le paiement est en cours d'autorisation n'est pas « à rapprocher » : il n'y a rien à faire, elle attend.
+  const awaited = await awaitedInvoices(req.user!.id);
+  if (f.filtre === "a_rapprocher") {
+    const waiting = notInvoices(awaited.keys());
+    where.push(TO_MATCH, waiting.sql);
+    params.push(...waiting.params);
+  }
   if (f.filtre === "garantie") where.push("i.warranty_until >= CURDATE()");
   if (f.filtre === "sans_fichier") where.push("i.file_sha256 IS NULL");
-  const rows = await q(
+  const rows = await q<{ id: number }>(
     `SELECT i.id, i.owner_user_id, i.merchant, i.title, i.invoice_date, i.total, i.currency, i.warranty_until, i.source, i.file_mime, i.no_match,
             (SELECT COUNT(*) FROM invoice_transactions it WHERE it.invoice_id = i.id) AS tx_count,
             (SELECT COUNT(*) FROM invoice_items ii WHERE ii.invoice_id = i.id) AS item_count
@@ -74,7 +80,7 @@ invoicesApi.get("/invoices", async (req, res) => {
      ORDER BY i.invoice_date IS NULL, i.invoice_date DESC, i.id DESC LIMIT ? OFFSET ?`,
     [...params, f.limit + 1, f.offset],
   );
-  res.json({ invoices: rows.slice(0, f.limit), hasMore: rows.length > f.limit });
+  res.json({ invoices: rows.slice(0, f.limit).map((r) => ({ ...r, awaiting: awaited.has(Number(r.id)) })), hasMore: rows.length > f.limit });
 });
 
 async function invoiceDetail(req: Request, id: number) {

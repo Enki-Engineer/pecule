@@ -45,7 +45,11 @@ contrôle qui rejoue dans une copie neuve le commit qui part sur `main` (`script
   compte que là où la banque la compte : dans l'encours d'une carte à débit différé (`deferredCards`, qui dit sa
   part, `held`), et dans la prévision d'un compte courant dont le solde ne la porte pas encore (`counted`). À
   l'écran elle a son encart (`HoldsBox`, `components/Holds.tsx` : pointillé, sablier), jamais une ligne mêlée aux
-  opérations.
+  opérations. Une facture ne s'y relie pas non plus : celle qu'une autorisation paie — même montant, même marchand,
+  la règle du rapprochement (`heldPayments`, `src/lib/invoices.ts`) — le dit (`awaitedInvoices`,
+  `src/server/invoices.ts` : « en cours d'autorisation ») et n'est pas comptée « à rapprocher » tant qu'elle attend,
+  à l'écran, dans « À traiter » comme pour l'assistant (`TO_MATCH` et `notInvoices`, la seule définition) ; elle est
+  reliée quand l'achat est écrit, par le rapprochement de toujours.
 - **Le mode démo ne touche jamais la vraie base** : `src/server/demo-context.ts` aiguille chaque requête ; toute route
   qui appelle un service extérieur ou donne un accès s'ajoute à `BLOCKED` (`src/server/demo.ts`) ou se garde par
   `isDemo()`.

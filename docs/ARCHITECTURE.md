@@ -85,7 +85,8 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   carte à débit différé, et dans la prévision d'un compte courant dont le solde gardé est un solde comptable
   (`counted` : un solde « attendu » les porte déjà). À l'écran, un encart en pointillé, au sablier
   (`components/Holds.tsx`) : en tête des opérations sous « À venir », et dans la fiche du prochain relevé d'une
-  carte. L'assistant les lit par `get_pending_authorizations`.
+  carte. L'assistant les lit par `get_pending_authorizations`. Une facture ne se relie qu'à une opération : celle
+  qu'une autorisation paie attend, et le dit (voir « Factures »).
 - **Prévision** — ce qui revient chaque mois (prélèvements, abonnements, salaire) est reconnu dans l'historique
   (`src/lib/recurring.ts`) : au même libellé, d'un montant stable, ou à défaut au même montant au centime (une
   mensualité dont le libellé a changé). C'est attendu sur le mois en cours et les trois suivants (`forecast`,
@@ -122,7 +123,13 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   site ne fait pas mieux (`src/lib/bank-logos.ts`), image d'une crypto. Jamais un domaine venu d'ailleurs ; en démo,
   rien hors du référentiel.
 - **Factures** — `invoices`, `invoice_items` ; lecture par l'IA, rapprochement avec l'opération qui l'a payée
-  (`src/lib/invoices.ts`), ventilation de l'opération d'après les articles.
+  (`src/lib/invoices.ts`), ventilation de l'opération d'après les articles. Une facture sans opération dont le
+  paiement est en cours d'autorisation — une autorisation des comptes du membre, du même montant, chez le même
+  marchand, à une date proche (`heldPayments`, la règle du rapprochement appliquée à ce qui n'est pas encore
+  écrit) — le dit (`awaitedInvoices`, `src/server/invoices.ts`) : « en cours d'autorisation » dans la liste,
+  l'encart des autorisations dans sa fiche. Rien n'est relié ni gardé : c'est calculé à la lecture, et elle sort
+  de ce qui est « à rapprocher » (`TO_MATCH`, `notInvoices` : l'écran, « À traiter », les outils de l'assistant)
+  tant qu'elle attend. L'achat écrit, le rapprochement d'office la relie comme une autre.
 - **Patrimoine** — `assets`, `loans` et `loan_schedule`, `crypto_positions`, `prices`, `wealth_snapshots` (un
   instantané par membre et par jour). Les quantités crypto viennent de sources par membre (`crypto_sources`,
   `src/server/crypto.ts`) : un portefeuille lu par son adresse publique, sans intermédiaire ni clé

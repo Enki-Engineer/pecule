@@ -513,6 +513,11 @@ depuis la machine. Les commandes que l'appli affiche à celui qui l'héberge dé
 
 ## L'appli de bureau
 
+Un guide par système (`docs/guide/appli-mac.md`, `docs/guide/appli-windows.md`), tous écrits sur un seul plan — la
+même fiche en tête, les mêmes sections dans le même ordre (`GUIDE_SECTIONS`, `src/lib/desktop-guide.ts`) — et dont
+chacun se lit seul : il ne renvoie pas au guide d'un autre système et ne le nomme pas. Un test lit chaque guide
+(`guideGaps`) et suit ses liens ; le guide d'un système de plus part du squelette que rend `guideSkeleton`.
+
 Deux pièces, pour que presque tout se teste sans fenêtre :
 
 - **Le superviseur** (`scripts/bureau.mjs`, Node seul ; règles pures dans `src/lib/desktop.ts`) fait tout ce qui

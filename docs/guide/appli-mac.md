@@ -9,7 +9,9 @@ Pécule aussi sur un téléphone ou depuis une autre machine, il faut une instal
 | | |
 | --- | --- |
 | Il faut | un Mac à **puce Apple** (M1 ou plus récent), macOS 14 ou plus récent, 600 Mo de disque |
-| Elle embarque | Pécule, Node.js et MySQL (son serveur seul) — rien d'autre à installer |
+| Elle embarque | Pécule, Node.js et MySQL (son serveur seul) |
+| Elle attend de macOS | rien à installer : sa fenêtre web est celle du système |
+| L'appli | `/Applications/Pécule.app` (à défaut, `~/Applications`) |
 | Vos données | `~/Library/Application Support/Pecule` |
 | Elle n'a pas | l'accès depuis le téléphone, la clé d'accès (on y entre par un mot de passe, si l'on en choisit un), les notifications une fois l'appli quittée |
 
@@ -39,8 +41,9 @@ Au premier lancement, l'appli demande **où vivront vos données** :
   (`~/Library/Application Support/Pecule`), nulle part ailleurs, et rien ne sort de la machine.
 - **Mon Pécule en ligne** — vous avez déjà un Pécule installé sur un serveur : donnez son adresse
   (`pecule.exemple.fr`), l'appli en devient la fenêtre. Elle ne lance alors ni base ni serveur, et ne garde sur le
-  Mac que ce choix, la taille de l'affichage et celle de la fenêtre. Les données restent sur le serveur ; ce que vous faites dans l'appli
-  se voit aussitôt dans le navigateur et sur le téléphone, puisque c'est le même Pécule.
+  Mac que ce que sa fenêtre retient : ce choix, la taille de l'affichage, sa taille, sa place et l'écran où elle se
+  rouvre. Les données restent sur le serveur ; ce que vous faites dans l'appli se voit aussitôt dans le navigateur
+  et sur le téléphone, puisque c'est le même Pécule.
 
 Il n'y a **ni copie ni synchronisation** entre les deux : une appli montre soit le Pécule de l'ordinateur, soit
 celui du serveur. Le titre de la fenêtre dit toujours lequel (« Pécule — sur cet ordinateur », ou « Pécule —
@@ -73,24 +76,33 @@ Reliée à un serveur :
   l'appli. Le mot de passe, si vous en avez choisi un, reste proposé. Il faut une appli et un serveur en 1.73.0 au
   moins. N'acceptez sur la page d'accord que la connexion que vous venez de lancer vous-même depuis l'appli, avec
   le même code : c'est ce qui écarte une demande venue d'ailleurs ;
-- la taille de l'affichage, l'icône du Dock et les notifications de l'ordinateur marchent comme sur le Mac seul ;
-  la mise à jour de l'appli (annoncée sur l'accueil, ou par le menu Pécule) ne touche pas au serveur, qui se met
-  à jour de son côté.
+- la taille de l'affichage, l'icône de l'appli et les notifications de l'ordinateur marchent comme avec le Pécule
+  de l'ordinateur ; la mise à jour de l'appli (annoncée sur l'accueil, ou par le menu Pécule) ne touche pas au
+  serveur, qui se met à jour de son côté.
 
 ## Première ouverture
 
 L'appli crée sa base (quelques secondes, une seule fois), puis demande votre prénom : vous êtes le premier membre
 du foyer, et son administrateur. Elle propose ensuite de **protéger votre accès par un mot de passe**. Sans mot de
 passe, Pécule s'ouvre sur cet ordinateur sans rien demander — ce qui convient à un Mac que vous êtes seul à
-utiliser, avec sa session verrouillée. Le mot de passe se choisit aussi plus tard, dans Réglages → Compte et
-sécurité.
+utiliser, avec sa session verrouillée. Le mot de passe se choisit aussi plus tard, dans Réglages → Mon accès.
 
 **Plusieurs membres** partagent la même appli, sur le même compte du Mac : l'administrateur les ajoute dans
 Réglages → Membres, et « Choisir son mot de passe », sur la ligne d'un membre, lui fait choisir le sien
 dans la fenêtre. Chacun se connecte ensuite avec son prénom et son mot de passe, après « Se déconnecter ».
 
-Fermer la fenêtre ne quitte pas l'appli : elle reste dans le Dock et continue de synchroniser. « Quitter Pécule »
-(⌘Q) arrête tout, base comprise. **Pécule ne synchronise que lorsqu'il est ouvert.**
+## Au quotidien
+
+Ce que l'appli fait de plus qu'une page de Pécule ouverte dans un navigateur : ce qui tient à sa fenêtre, à ses
+menus et à macOS.
+
+### Fermer la fenêtre, quitter Pécule
+
+Fermer la fenêtre ne quitte pas l'appli : elle reste dans le Dock et continue de synchroniser ; un clic sur son
+icône ramène la fenêtre. « Quitter Pécule » (⌘Q) arrête tout, base comprise. **Pécule ne synchronise, et n'envoie
+d'alertes, que tant qu'il est ouvert.**
+
+### Les menus et les raccourcis
 
 **La barre des menus** porte tout Pécule, rangé comme macOS range les menus d'une appli. « Fichier » crée et
 lance : « Nouvelle opération… » (⌘N) dans un compte tenu à la main, « Nouvelle conversation » avec l'assistant
@@ -99,19 +111,25 @@ lance : « Nouvelle opération… » (⌘N) dans un compte tenu à la main, « N
 clavier français, ce sont les touches des chiffres sans Maj, et le menu affiche « ⌘& » pour la première.
 « Réglages… » (⌘,) est dans le menu Pécule, « Rechercher… » (⌘K) dans Édition ; l'assistant (⌘J), le menu replié
 et les montants masqués dans Présentation ; le manuel et les raccourcis clavier dans Aide, où le champ de
-recherche de macOS retrouve aussi n'importe quel élément des menus. Un écran que le foyer a retiré (« Écrans
-affichés », dans les réglages du foyer) y est grisé, comme « Nouvelle opération… » tant que le foyer ne tient
-aucun compte à la main, et tous le sont tant que la fenêtre n'est pas sur Pécule — sur l'écran de démarrage, ou
-sur celui où l'on choisit son Pécule. Reliée à un Pécule en ligne plus ancien que l'appli, celle-ci grise de même
-les gestes que ce Pécule ne connaît pas encore.
+recherche de macOS retrouve aussi n'importe quel élément des menus.
 
-**« Imprimer… »** imprime l'écran où vous êtes, et lui seul — ni le menu, ni la barre du haut, ni l'assistant —,
+**Ce qui ne mènerait nulle part y est grisé** : un écran que le foyer a retiré (« Écrans affichés », dans les
+réglages du foyer), « Nouvelle opération… » tant que le foyer ne tient aucun compte à la main, et tout ce qui est
+de Pécule tant que la fenêtre n'est pas sur lui — sur l'écran de démarrage, ou sur celui où l'on choisit son
+Pécule. Reliée à un Pécule en ligne plus ancien que l'appli, celle-ci grise de même les gestes que ce Pécule ne
+connaît pas encore.
+
+### Imprimer
+
+« Imprimer… » (⌘P) imprime l'écran où vous êtes, et lui seul — ni le menu, ni la barre du haut, ni l'assistant —,
 par le dialogue de macOS : sur papier, ou en PDF. L'écran se range un instant à la largeur de la feuille, en
 clair, puis reprend son allure : tableaux et graphiques sont mesurés pour la feuille, et une longue liste se coupe
 entre deux lignes. Une fiche ouverte par-dessus l'écran n'est pas imprimée. L'écran est rangé pour la feuille que
 le Mac propose, avant que le dialogue s'ouvre : le sens couché choisi dans le dialogue ne l'élargit pas.
 
-**Un document se dépose d'où que l'on soit** : glissé sur la fenêtre de Pécule, quel que soit l'écran, ou sur son
+### Déposer un document
+
+Un document se dépose d'où que l'on soit : glissé sur la fenêtre de Pécule, quel que soit l'écran, ou sur son
 icône dans le Dock — un fichier, plusieurs, ou un dossier entier —, ou choisi par « Déposer un document… » (⌘O).
 Il part au Coffre, qui s'ouvre : Pécule l'y range et le lit comme tout dépôt, et rien n'est écrit sans validation.
 Un fichier glissé sur l'assistant reste sa pièce jointe. Pécule ne devient pour autant l'appli d'aucun type de
@@ -119,13 +137,10 @@ fichier : il n'apparaît ni dans « Ouvrir avec », ni comme appli par défaut. 
 ses sous-dossiers ; glissé sur l'icône, il arrive par ses fichiers seuls. Des fichiers déposés sur l'icône avant
 que Pécule soit ouvert et la session reconnue l'attendent quelques minutes.
 
-**Le menu du Dock** (clic droit sur l'icône de Pécule) mène droit à la recherche, à une conversation neuve, aux
-cinq premiers écrans et à la synchronisation des banques ; fenêtre fermée, elle revient sur ce qu'on a choisi.
+### La fenêtre et l'affichage
 
-**La taille de l'affichage** se règle dans Réglages → Langue et apparence (de 75 % à 125 %), ou par le menu Présentation
-(⌘+, ⌘−, ⌘0 pour la taille réelle) : l'appli la retient d'une ouverture à l'autre. **L'icône du Dock** se choisit au
-même endroit, « Icône dans le Dock » : elle change aussitôt et reste tant que Pécule est ouvert ; une fois l'appli
-quittée, le Dock montre de nouveau le coffre d'origine (macOS ne laisse pas une appli changer son icône au repos).
+**La taille de l'affichage** se règle dans Réglages → Langue et apparence (de 75 % à 125 %), ou par le menu
+Présentation (⌘+, ⌘−, ⌘0 pour la taille réelle) : l'appli la retient d'une ouverture à l'autre.
 
 **La fenêtre garde la taille et la place que vous lui donnez** : à la prochaine ouverture, elle est là où vous
 l'avez laissée, comme vous l'avez laissée — sur le même écran, si vous en avez plusieurs. La première fois, elle
@@ -135,17 +150,28 @@ prend la largeur que l'écran permet (1 440 points au plus), là où macOS la po
 que vous ne l'avez pas déplacée entre-temps. Le plein écran n'est pas retenu : l'appli se rouvre en fenêtre, à la
 taille et à la place qu'elle avait avant.
 
-**Elle se rouvre aussi sur l'écran où vous l'avez quittée** — le budget si vous y étiez, plutôt que le tableau de
-bord. Seule l'adresse de l'écran est retenue, ni le filtre ni la fiche ouverte, et pour chaque Pécule le sien :
-celui de l'ordinateur, ou celui d'un serveur.
+**Elle se rouvre sur l'écran où vous l'avez quittée** — le budget si vous y étiez, plutôt que le tableau de bord.
+Seule l'adresse de l'écran est retenue, ni le filtre ni la fiche ouverte, et pour chaque Pécule le sien : celui de
+l'ordinateur, ou celui d'un serveur.
+
+### L'icône de l'appli
+
+**L'icône du Dock** se choisit dans Réglages → Langue et apparence, « Icône dans le Dock » : elle change aussitôt
+et reste tant que Pécule est ouvert ; une fois l'appli quittée, le Dock montre de nouveau le coffre d'origine
+(macOS ne laisse pas une appli changer son icône au repos).
 
 **L'icône du Dock porte une pastille** : le nombre de lignes de « À traiter », celles du tableau de bord. Elle suit
 ce qui est classé ou réglé, fenêtre fermée comprise, et disparaît quand il n'y a plus rien à faire. Elle se coupe
 dans Réglages → Cet appareil, « Pastille sur l'icône du Dock ».
 
-**« Ouvrir Pécule à l'ouverture de session »**, au même endroit, lance l'appli quand vous ouvrez votre session.
-C'est macOS qui tient cette liste (Réglages Système → Général → Ouverture) : si vous y retirez Pécule, c'est là
-qu'il se remet — l'écran de Pécule le dit et y renvoie.
+**Le menu du Dock** (clic droit sur l'icône de Pécule) mène droit à la recherche, à une conversation neuve, aux
+cinq premiers écrans et à la synchronisation des banques ; fenêtre fermée, elle revient sur ce qu'on a choisi.
+
+### Ouvrir Pécule avec la session
+
+Réglages → Cet appareil → « Ouvrir Pécule à l'ouverture de session » lance l'appli quand vous ouvrez votre
+session. C'est macOS qui tient cette liste (Réglages Système → Général → Ouverture) : si vous y retirez Pécule,
+c'est là qu'il se remet — l'écran de Pécule le dit et y renvoie.
 
 ## Notifications
 
@@ -177,7 +203,8 @@ L'import d'un fichier de la banque (OFX, QIF, CSV), l'assistant et tout le reste
 
 Menu Aide → « Mot de passe oublié… » : l'appli ouvre l'écran où choisir un nouveau mot de passe (s'il y a plusieurs
 membres, elle demande lequel). Il n'y a pas de code à recevoir : avoir la main sur ce Mac suffit — voir
-[ce que cela veut dire pour la sécurité](../../SECURITY.fr.md).
+[ce que cela veut dire pour la sécurité](../../SECURITY.fr.md). Reliée à un Pécule en ligne, l'appli n'y peut
+rien : c'est l'administrateur du serveur qui redonne un accès, depuis Réglages → Membres.
 
 ## Sauvegarder
 
@@ -192,17 +219,22 @@ Vos données ne sont que sur ce Mac. Trois protections, de la plus simple à la 
 - **La copie hors de l'ordinateur** : chaque sauvegarde automatique part, chiffrée, sur un stockage à vous. C'est
   la seule qui protège de la perte ou de la panne du Mac.
 
-Une archive de sauvegarde se restaure dans n'importe quelle installation de Pécule — une autre appli pour Mac, ou
-un serveur : à l'écran « Bienvenue dans Pécule » d'une installation neuve, « J'ai une sauvegarde : la restaurer ».
-C'est aussi le chemin pour passer d'un serveur à l'appli, ou l'inverse.
+Une archive de sauvegarde se restaure dans n'importe quelle installation de Pécule — une autre appli de bureau,
+quel que soit son système, ou un serveur : à l'écran « Bienvenue dans Pécule » d'une installation neuve, « J'ai
+une sauvegarde : la restaurer ». C'est aussi le chemin pour passer d'un serveur à l'appli, ou l'inverse.
 
 ## Mettre à jour
 
 L'accueil annonce une version plus récente dès qu'elle est publiée, avec ce qui change : « Mettre à jour »
 l'installe, « Plus tard » remet l'annonce à la version suivante. Le même bouton est dans Réglages → Mises à jour, et
 le menu Pécule → « Rechercher une mise à jour… » pose la question à tout moment. L'appli télécharge la version,
-vérifie sa signature, se remplace et se rouvre ; avant de modifier la base, Pécule en garde lui-même une sauvegarde
-complète.
+**vérifie sa signature** — celle du projet, que l'appli connaît —, se remplace et se rouvre ; avant de modifier la
+base, Pécule en garde lui-même une sauvegarde complète.
+
+Chaque version de Pécule porte son appli pour Mac : une version n'est publiée que si l'appli a passé ses essais. Si
+la page des versions ne répond pas au moment où vous posez la question, « Rechercher une mise à jour… » dit
+qu'elle n'a pas pu la lire et rappelle la version que vous avez : rien n'est perdu, la recherche se refait un peu
+plus tard.
 
 Reliée à un Pécule en ligne, l'appli est annoncée de même quand elle est en retard, à chaque membre qui s'en sert :
 la fenêtre dit sa version au serveur, qui connaît la dernière publiée. « Mettre à jour » ne met à jour que l'appli de
@@ -212,6 +244,7 @@ cet ordinateur, après votre accord ; le serveur se met à jour de son côté, p
 
 | | |
 | --- | --- |
+| `/Applications/Pécule.app` | l'appli, avec Node.js et MySQL |
 | `~/Library/Application Support/Pecule/base` | la base MySQL |
 | `…/Pecule/reglages/pecule.env` | les secrets de l'installation, tirés à la première ouverture — à ne jamais publier |
 | `…/Pecule/sauvegardes` | les sauvegardes écrites par Pécule |
@@ -233,7 +266,8 @@ du Mac.
   perdu. Les dernières lignes du journal sont repliées sous « Détail technique » : c'est ce qu'il faut joindre si
   vous demandez de l'aide.
 - **« Pécule » est endommagé, ou ne peut pas être ouvert** : l'appli a été téléchargée par un navigateur. Réglages
-  Système → Confidentialité et sécurité → « Ouvrir quand même », ou réinstaller par la commande ci-dessus.
+  Système → Confidentialité et sécurité → « Ouvrir quand même », ou réinstaller par
+  [la commande d'installation](#installer).
 - **Après une sauvegarde restaurée, la banque, l'IA ou les cryptos ne se lisent plus** : c'est attendu. Les clés
   enregistrées dans Pécule sont chiffrées par un secret propre à chaque installation ; une sauvegarde les emporte
   fermées, et seule l'installation d'origine les ouvre. Pécule dit lesquelles redonner sous « À reconnecter », à

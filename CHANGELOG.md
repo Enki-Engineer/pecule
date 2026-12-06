@@ -3,6 +3,70 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.109.0
+
+L'appli pour Mac reçoit un menu « Fichier » — une opération, une conversation, la synchronisation des banques —,
+imprime l'écran où tu es (« Imprimer… », ⌘P) et propose ses raccourcis d'un clic droit sur son icône du Dock.
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Un menu « Fichier »**, entre « Pécule » et « Édition », là où macOS range ce qui crée et ce qui lance :
+  « Nouvelle opération… » (⌘N) ouvre la feuille de saisie par-dessus l'écran où tu es, sans passer par Opérations ;
+  « Nouvelle conversation » (⇧⌘N) ouvre l'assistant sur une conversation neuve ; « Synchroniser les banques » fait
+  ce que fait le bouton de la barre du haut, et le bouton tourne aussi quand c'est le menu qui l'a demandé ;
+  « Fermer la fenêtre » (⌘W) y vient du menu « Fenêtre ».
+- **Rien n'y est proposé qui ne ferait rien.** « Nouvelle opération… » est grisée tant que tu ne tiens aucun compte
+  à la main — une opération ne se saisit que sur un tel compte —, et s'offre dès que tu en crées un, sans rien
+  relancer. Devant un Pécule en ligne plus ancien que l'appli, qui ne connaît pas ces gestes, ils sont grisés.
+- **« Imprimer… » (⌘P) imprime l'écran où tu es, et lui seul** : ni le menu, ni la barre du haut, ni l'assistant.
+  L'écran se range à la largeur de la feuille de ton Mac — une A4 debout, d'ordinaire —, comme il se range dans
+  une fenêtre étroite : un tableau y garde ses colonnes essentielles, les cartes du tableau de bord s'y suivent
+  l'une sous l'autre. Il s'imprime en clair, dans le style d'origine, même si tu travailles en sombre, puis l'appli
+  retrouve son allure. D'une feuille à l'autre, une ligne, un graphique ou une carte ne sont pas coupés en deux.
+  De quoi garder un mois de budget, une liste d'opérations, un état du patrimoine — sur papier ou en PDF, par le
+  dialogue d'impression du Mac.
+- **Le menu du Dock** : un clic droit sur l'icône de Pécule propose « Rechercher… », « Nouvelle conversation »,
+  les cinq écrans les plus courants (Tableau de bord, Opérations, Analyse, Budget, Soldes à venir) et
+  « Synchroniser les banques ». Fenêtre fermée, le choix la ramène devant, sur l'écran demandé.
+- Dans un navigateur, sur un téléphone et dans l'appli pour Windows, rien ne change — l'impression d'un navigateur
+  reste ce qu'elle était. Le manuel le dit (« L'appli pour Mac », « Raccourcis clavier »).
+- À savoir : une fiche ouverte par-dessus l'écran n'est pas imprimée, c'est l'écran dessous qui l'est ; sur une
+  feuille A4 debout, le texte courant s'imprime à un peu plus de huit points ; l'écran est rangé avant que le
+  dialogue s'ouvre — si tu y choisis le sens couché, il s'imprime à la même largeur, centré sur la feuille, sans
+  s'élargir ; un intitulé peut rester seul au bas d'une feuille, son contenu sur la suivante.
+
+Pour qui modifie le code :
+
+- **Un geste que toute page ne sait pas faire se nomme.** La page dit à la fenêtre, à côté des écrans que le foyer
+  a retirés (`sans`), les gestes qu'elle sait faire chez lui (`avec`, dans `shellNote("menu")` ;
+  `shellMenuGestures`, `src/lib/desktop.ts`) : la coque grise ceux qu'elle n'a pas nommés (`menus::retires`,
+  `menus::offert`). Les deux listes sont les mêmes (`SHELL_MENU_NAMED`, `QUE_LA_PAGE_NOMME` ; un test compare). Une
+  page qui n'a rien dit — un Pécule en ligne d'avant, une page pas encore montée — n'en nomme aucun.
+- **Les trois gestes de « Fichier »** passent par le chemin des autres (`pecule-menu`, `useShellMenu`), retenus par
+  la coquille (`components/Layout.tsx`) : `NewOperationSheet` (`components/ManualEntry.tsx`, chargée à la demande),
+  `newThread` (`src/client/assistantBus.ts` : l'assistant ouvert retient la demande, comme par son bouton),
+  `useBankRefresh` (`src/client/bankRefresh.ts` : le geste et sa réponse, pour le bouton et pour le menu ;
+  `useSyncing` dit une synchronisation en cours d'où qu'elle vienne).
+- **L'impression** (`bureau/src-tauri/src/impression.rs`) : la coque prévient la page un instant avant
+  (`pecule-impression`, qui porte la place que la feuille laisse, en points), puis imprime par l'opération
+  d'impression de WebKit, marges de 42 points. La page prend l'allure du papier (`data-paper`, `--paper`,
+  `src/client/print.ts` ; règles pures `src/lib/print.ts`), ce qui se mesure à l'écran se mesure de nouveau, et
+  c'est cet écran que l'impression lit ; `afterprint` rend l'allure — la coque le joue elle-même si l'impression
+  n'a pas pu partir. Toute règle d'impression s'écrit sous `:root[data-paper]` (`src/styles/impression.css` ; un
+  test refuse `@media print` seul). Relevé le 06/12/2026 dans la fenêtre du Mac : WebKit met en page une
+  impression un quart plus large que la feuille et la réduit — la page prend exactement cette largeur
+  (`paperSheet` : 638 points pour une A4 debout), plus large ses coupures tombent au milieu des lignes ; il ne
+  coupe ni une grille ni une rangée souple d'une feuille à l'autre (`stacksOneByOne`, `data-paper-flow`) ; une
+  couleur en transition s'imprime telle qu'il la trouve (transitions coupées). Un navigateur imprime sans
+  prévenir : rien n'y change.
+- **Le menu du Dock** (`bureau/src-tauri/src/dock.rs`) : ce que macOS demande à l'appli quand on clique son icône
+  (`applicationDockMenu:`). Ses éléments sont les jumeaux de ceux de la barre (`menus::du_dock`, préfixe `dock:`) :
+  le même geste (`action_menu`), le même grisage (`regler_le_menu`).
+- La recette lit le menu du Dock là où macOS le demande et y choisit un élément par son rang
+  (`{ "menu-dock": true }`, `{ "menu-dock": 3 }`), écrit le PDF d'une impression sans dialogue
+  (`{ "imprimer": fichier }` ; `"couchee": true` tourne la feuille une fois l'écran rangé, comme par le dialogue)
+  et ferme la fenêtre (`{ "fermer": true }`) ; « Imprimer… » du menu n'y fait que noter
+  le geste — le dialogue du système ne s'ouvre jamais pour un essai.
+
 ## 1.108.0
 
 L'appli pour Mac se rouvre sur l'écran où tu l'as quittée, son icône du Dock porte le nombre de lignes de

@@ -20,7 +20,7 @@ import { SpeechStream, spokenDecision, spokenFarewell } from "../../lib/voice.ts
 import { t } from "../../lib/i18n.ts";
 import { keys } from "../keys.ts";
 import { chatSecret } from "../../lib/chat-secrets.ts";
-import { reviewQuestion } from "../assistantBus.ts";
+import { NEW_THREAD_EVENT, reviewQuestion } from "../assistantBus.ts";
 import { hideOpenMarks, plainMarkdown } from "../../lib/markdown.ts";
 import type { ClientEffect } from "../../lib/device-settings.ts";
 import { applyEffects } from "../deviceSettings.ts";
@@ -447,6 +447,19 @@ export function AssistantChat({
     window.addEventListener("pecule-thread", load);
     return () => {
       window.removeEventListener("pecule-thread", load);
+    };
+  }, []);
+  // Une conversation neuve demandée d'ailleurs (le menu de l'appli de bureau) : comme par le bouton « Nouvelle ».
+  const startOver = useRef(reset);
+  startOver.current = reset;
+  useEffect(() => {
+    const fresh = (e: Event) => {
+      e.preventDefault();
+      startOver.current();
+    };
+    window.addEventListener(NEW_THREAD_EVENT, fresh);
+    return () => {
+      window.removeEventListener(NEW_THREAD_EVENT, fresh);
     };
   }, []);
 

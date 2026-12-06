@@ -563,8 +563,8 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   écriture à la fois (`lieu::ECRITURE`) ; le logo choisi est lu sur le serveur local et posé dans le Dock, avec la marge et
   l'arrondi d'une icône de Mac, le temps que l'appli est ouverte (`bureau/src-tauri/src/apparence.rs`). Le serveur
   dit à l'écran que la fenêtre est là (`shell`, dans `/auth/me`).
-  La barre des menus : sur Mac, l'appli porte les menus qu'une appli y a — Pécule, Édition, Présentation, Aller,
-  Fenêtre, Aide (`menu`, `main.rs`) —, et macOS reconnaît les deux derniers à leur identifiant : il y pose la liste
+  La barre des menus : sur Mac, l'appli porte les menus qu'une appli y a — Pécule, Fichier, Édition, Présentation,
+  Aller, Fenêtre, Aide (`menu`, `main.rs`) —, et macOS reconnaît les deux derniers à leur identifiant : il y pose la liste
   des fenêtres et la recherche du menu Aide. Un élément qui parle à l'écran — un écran du menu « Aller », la
   recherche, l'assistant — ne donne aucune API à la page : la coque lui fait jouer un évènement (`pecule-menu`,
   annulable, qui ne porte qu'un nom de geste ou un chemin de Pécule ; règles pures dans
@@ -579,6 +579,23 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   écoute déjà (⌘K, ⌘J) n'est qu'annoncé par le menu : la page reçoit la touche d'abord. L'appli déclare ses langues
   à macOS (`CFBundleLocalizations`, `Info.plist`) : sans elles, ce qu'il ajoute de lui-même aux menus reste en
   anglais. Sous Windows, la barre de menus de la fenêtre garde ses trois menus.
+  « Fichier » porte ce qui crée et ce qui lance — « Nouvelle opération… », « Nouvelle conversation »,
+  « Synchroniser les banques » —, puis « Imprimer… » et « Fermer la fenêtre ». Les trois premiers sont des gestes de
+  la page (`NewOperationSheet`, `newThread`, `useBankRefresh`, retenus par la coquille, `components/Layout.tsx`) que
+  toute page ne sait pas faire : la page les nomme à la fenêtre avec ses écrans retirés (`shellNote("menu", { sans,
+  avec })`, `shellMenuGestures`), et la coque grise ceux qu'elle ne nomme pas (`QUE_LA_PAGE_NOMME`,
+  `menus::retires`) — un Pécule en ligne plus ancien que l'appli n'en nomme aucun, un foyer sans compte tenu à la
+  main ne nomme pas « Nouvelle opération… ». Le menu du Dock (`bureau/src-tauri/src/dock.rs` : `applicationDockMenu:`
+  ajoutée au délégué de l'appli) porte les jumeaux de la recherche, d'une conversation neuve, des cinq premiers
+  écrans et de la lecture des banques (`menus::du_dock`, préfixe `dock:`) : même geste, même grisage.
+  L'impression (`bureau/src-tauri/src/impression.rs`) : « Imprimer… » imprime l'écran où l'on est. La coque lit la
+  place que la feuille du système laisse, marges ôtées, la dit à la page (`pecule-impression`), attend qu'elle se
+  range (350 ms), puis lance l'impression de la page par WebKit (`printOperationWithPrintInfo`), attachée à la
+  fenêtre. La page prend l'allure du papier (`data-paper`, `src/client/print.ts`, `src/styles/impression.css`) à
+  la largeur que WebKit donnera à l'impression (`paperSheet`, `src/lib/print.ts`) : ce qui se mesure à l'écran se
+  mesure de nouveau, les blocs hauts sont rangés pour se couper entre deux éléments (`tallBlock`,
+  `stacksOneByOne`), et l'écran reprend son allure à la fin (`afterprint`). Un navigateur imprime sans prévenir :
+  son impression n'est pas touchée.
   Les notifications : la fenêtre embarquée ne reçoit pas les notifications web. L'appli s'inscrit comme un appareil
   du membre, sous une adresse à elle (`pecule-bureau://<identifiant>`, `src/lib/desktop-push.ts`) ; le serveur ne lui
   envoie rien et garde pour elle une courte file (`notify`, `pendingDesktop`, `src/server/notify.ts`). Toutes les

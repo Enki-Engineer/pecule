@@ -1,6 +1,6 @@
 import { toggleDiscreet, useDiscreet } from "../discret.ts";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { AssistantChat, Tour } from "../screens.tsx";
+import { AssistantChat, NewOperationSheet, Tour } from "../screens.tsx";
 import { ErrorBoundary } from "./ErrorBoundary.tsx";
 import { HelpLink } from "./HelpLink.tsx";
 import { DemoBadge } from "./DemoBadge.tsx";
@@ -11,12 +11,13 @@ import { toast } from "sonner";
 import { ArrowLeft, BookOpen, ChevronRight, Compass, Eye, EyeOff, House, ListOrdered, PanelLeftClose, PanelLeftOpen, PieChart, PiggyBank, RefreshCw, Search, Settings, Sparkles } from "lucide-react";
 import { Spinner } from "./ui.tsx";
 import { cn } from "../cn.ts";
-import { api, useDemo, useMe, useSync } from "../api.ts";
+import { api, useDemo, useMe } from "../api.ts";
+import { useBankRefresh } from "../bankRefresh.ts";
 import { useStyle, useTheme } from "../theme.ts";
 import { styleOf } from "../../lib/styles.ts";
 import { Dock } from "./Dock.tsx";
 import { CommandPalette, openPalette } from "./CommandPalette.tsx";
-import { PANEL_MEDIA } from "../assistantBus.ts";
+import { newThread, PANEL_MEDIA } from "../assistantBus.ts";
 import { DrillDrawer } from "./DrillDrawer.tsx";
 import { InvoiceViewer } from "./InvoiceViewer.tsx";
 import { Shortcuts } from "./Shortcuts.tsx";
@@ -40,7 +41,7 @@ import { Masthead } from "./Masthead.tsx";
 import { useBirthdays } from "../birthdays.ts";
 import { arrived } from "../passage.ts";
 import { startTour, startTourSoon, stopTour, TOUR_PARAM, tourShell, useTourActive } from "../tour.ts";
-import { t, tn } from "../../lib/i18n.ts";
+import { t } from "../../lib/i18n.ts";
 import { keys } from "../keys.ts";
 
 /** La visite guidée n'a pas pu s'afficher (code introuvable hors ligne, erreur d'affichage) : elle s'arrête, l'appli reste là. */
@@ -227,12 +228,19 @@ export function Layout() {
     else if (wide || !xl) enterFull();
     else togglePanel();
   };
-  // Le menu de l'appli de bureau : ses écrans, l'assistant, le menu replié — les gestes des touches, par le même chemin.
+  // Le menu de l'appli de bureau : ses écrans, l'assistant, le menu replié — les gestes des touches, par le même
+  // chemin — et ceux de son menu « Fichier » : une opération saisie par-dessus l'écran où l'on est, une conversation
+  // neuve, la synchronisation des banques.
+  const [adding, setAdding] = useState(false);
+  const banks = useBankRefresh();
   useShellMenu({
     aller: (to) => navigate(to, { viewTransition: true }),
     assistant: () => toggleAssistant(false),
     "assistant-plein": () => toggleAssistant(true),
     replier: () => column && setRail(!rail),
+    operation: () => setAdding(true),
+    conversation: newThread,
+    synchroniser: () => void banks.refresh(),
   });
   useShellScreens();
   useShellBadge();
@@ -287,7 +295,7 @@ export function Layout() {
     >
       {column && <Sidebar rail={rail} />}
 
-      <div className="min-w-0">
+      <div className="shell-page min-w-0">
         <TopBar onAssistant={() => (xl ? togglePanel() : navigate("/assistant"))} panelOpen={panelOpen} rail={rail} onRail={column ? () => setRail(!rail) : undefined} brand={dock} />
         {shape === "entete" && <Masthead />}
         <main
@@ -328,6 +336,12 @@ export function Layout() {
       {/* Pas pendant la visite guidée : le geste écoute la fenêtre, il synchroniserait les banques sous le voile. */}
       <PullToRefresh enabled={mobile && top && pathname !== "/assistant" && !touring} />
       <CommandPalette />
+      {/* « Nouvelle opération… » du menu de l'appli de bureau : la feuille de l'écran Opérations, d'où qu'on soit. */}
+      {adding && (
+        <Suspense fallback={null}>
+          <NewOperationSheet onClose={() => setAdding(false)} />
+        </Suspense>
+      )}
       <DrillDrawer />
       <InvoiceViewer />
       <Shortcuts />
@@ -586,7 +600,7 @@ function TopBar({ onAssistant, panelOpen, rail, onRail, brand }: { onAssistant: 
   const { pathname } = useLocation();
   const current = useCurrentCrumb();
   const crumbs = CRUMBS.find(([re]) => re.test(pathname))?.[1] ?? [];
-  const sync = useSync();
+  const { refresh, syncing } = useBankRefresh();
   const discreet = useDiscreet();
   const [scope, setScope] = useScope();
   const showPeriod = pathname.startsWith("/mois") || pathname.startsWith("/operations");
@@ -612,14 +626,6 @@ function TopBar({ onAssistant, panelOpen, rail, onRail, brand }: { onAssistant: 
   const label = shed.has("labels") ? "hidden" : panelOpen ? "hidden 2xl:inline" : "hidden xl:inline";
   // Le champ de recherche s'ouvre à cette largeur de fenêtre ; avant, ou sans la place, la loupe seule.
   const field = shed.has("labels") || (showPeriod && panelOpen) ? null : showPeriod || panelOpen ? "2xl" : "lg";
-  async function refresh() {
-    try {
-      const r = await sync.mutateAsync();
-      toast.success(r.inserted ? tn("{n} nouvelle opération", "{n} nouvelles opérations", r.inserted) : t("Tout est à jour"));
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : t("Synchronisation impossible"));
-    }
-  }
   // Retour à l'écran d'avant : dans une fenêtre d'appli (sans barre de navigateur), c'est le seul moyen de revenir sur ses pas.
   const navigate = useNavigate();
   const canGoBack = ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0;
@@ -736,8 +742,8 @@ function TopBar({ onAssistant, panelOpen, rail, onRail, brand }: { onAssistant: 
       {!shed.has("help") && <HelpLink tour="aide" className="size-8 text-muted hover:bg-card hover:text-ink" />}
       {/* Synchroniser : sur le tableau de bord, la commande est déjà sur l'écran, en toutes lettres — une seule suffit. */}
       {pathname !== "/" && !shed.has("sync") && (
-        <button type="button" onClick={refresh} disabled={sync.isPending} title={t("Synchroniser les banques")} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-bg hover:text-ink disabled:opacity-50">
-          <RefreshCw size={15} className={sync.isPending ? "animate-spin" : ""} />
+        <button type="button" onClick={refresh} disabled={syncing} title={t("Synchroniser les banques")} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-bg hover:text-ink disabled:opacity-50">
+          <RefreshCw size={15} className={syncing ? "animate-spin" : ""} />
         </button>
       )}
       <button

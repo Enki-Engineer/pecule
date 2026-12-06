@@ -92,14 +92,27 @@ dans la fenêtre. Chacun se connecte ensuite avec son prénom et son mot de pass
 Fermer la fenêtre ne quitte pas l'appli : elle reste dans le Dock et continue de synchroniser. « Quitter Pécule »
 (⌘Q) arrête tout, base comprise. **Pécule ne synchronise que lorsqu'il est ouvert.**
 
-**La barre des menus** porte tout Pécule, rangé comme macOS range les menus d'une appli. « Aller » ouvre chaque
+**La barre des menus** porte tout Pécule, rangé comme macOS range les menus d'une appli. « Fichier » crée et
+lance : « Nouvelle opération… » (⌘N) dans un compte tenu à la main, « Nouvelle conversation » avec l'assistant
+(⇧⌘N), « Synchroniser les banques » et « Imprimer… » (⌘P). « Aller » ouvre chaque
 écran, les plus courants par un raccourci, de ⌘1 à ⌘9 — macOS écrit ces raccourcis pour votre clavier : sur un
 clavier français, ce sont les touches des chiffres sans Maj, et le menu affiche « ⌘& » pour la première.
 « Réglages… » (⌘,) est dans le menu Pécule, « Rechercher… » (⌘K) dans Édition ; l'assistant (⌘J), le menu replié
 et les montants masqués dans Présentation ; le manuel et les raccourcis clavier dans Aide, où le champ de
 recherche de macOS retrouve aussi n'importe quel élément des menus. Un écran que le foyer a retiré (« Écrans
-affichés », dans les réglages du foyer) y est grisé, et tous le sont tant que la fenêtre n'est pas sur Pécule —
-sur l'écran de démarrage, ou sur celui où l'on choisit son Pécule.
+affichés », dans les réglages du foyer) y est grisé, comme « Nouvelle opération… » tant que le foyer ne tient
+aucun compte à la main, et tous le sont tant que la fenêtre n'est pas sur Pécule — sur l'écran de démarrage, ou
+sur celui où l'on choisit son Pécule. Reliée à un Pécule en ligne plus ancien que l'appli, celle-ci grise de même
+les gestes que ce Pécule ne connaît pas encore.
+
+**« Imprimer… »** imprime l'écran où vous êtes, et lui seul — ni le menu, ni la barre du haut, ni l'assistant —,
+par le dialogue de macOS : sur papier, ou en PDF. L'écran se range un instant à la largeur de la feuille, en
+clair, puis reprend son allure : tableaux et graphiques sont mesurés pour la feuille, et une longue liste se coupe
+entre deux lignes. Une fiche ouverte par-dessus l'écran n'est pas imprimée. L'écran est rangé pour la feuille que
+le Mac propose, avant que le dialogue s'ouvre : le sens couché choisi dans le dialogue ne l'élargit pas.
+
+**Le menu du Dock** (clic droit sur l'icône de Pécule) mène droit à la recherche, à une conversation neuve, aux
+cinq premiers écrans et à la synchronisation des banques ; fenêtre fermée, elle revient sur ce qu'on a choisi.
 
 **La taille de l'affichage** se règle dans Réglages → Langue et apparence (de 75 % à 125 %), ou par le menu Présentation
 (⌘+, ⌘−, ⌘0 pour la taille réelle) : l'appli la retient d'une ouverture à l'autre. **L'icône du Dock** se choisit au

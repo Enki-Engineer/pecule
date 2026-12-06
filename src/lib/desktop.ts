@@ -287,8 +287,25 @@ export function shellAtLeast(userAgent: string | undefined | null, version: stri
  * d'avant ce menu, un écran sans coquille —, la coque fait ce qu'elle peut seule : ouvrir l'adresse.
  */
 export const SHELL_MENU_EVENT = "pecule-menu";
-export const SHELL_MENU_COMMANDS = ["aller", "recherche", "assistant", "assistant-plein", "replier", "montants", "raccourcis"] as const;
+export const SHELL_MENU_COMMANDS = ["aller", "recherche", "assistant", "assistant-plein", "replier", "montants", "raccourcis", "operation", "conversation", "synchroniser"] as const;
 export type ShellMenuCommand = (typeof SHELL_MENU_COMMANDS)[number];
+
+/**
+ * Les gestes du menu qui ne s'offrent que si la page les nomme (`shellNote("menu", { avec })`, à côté des écrans que
+ * le foyer a retirés, `sans`) : l'appli de bureau se met à jour à son rythme et le serveur au sien — un Pécule en
+ * ligne d'avant ces gestes n'en nomme aucun, et la fenêtre les grise au lieu de proposer un élément qui ne ferait
+ * rien. La coque tient la même liste (`QUE_LA_PAGE_NOMME`, bureau/src-tauri/src/menus.rs ; un test compare).
+ */
+export const SHELL_MENU_NAMED = ["operation", "conversation", "synchroniser"] as const satisfies readonly ShellMenuCommand[];
+
+/**
+ * Ceux que la page nomme à cet instant : tous ceux qu'elle sait faire, sauf ce qui ne mènerait nulle part chez ce
+ * foyer — « Nouvelle opération… » quand aucun de ses comptes n'est tenu à la main (`manual` : il en a un ; tant
+ * qu'on ne le sait pas, il n'en a pas).
+ */
+export function shellMenuGestures(facts: { manual: boolean }): string {
+  return SHELL_MENU_NAMED.filter((geste) => geste !== "operation" || facts.manual).join(",");
+}
 
 /**
  * La première version de l'appli de bureau dont le menu suit les écrans du foyer (`shellAtLeast`) : l'écran lui dit

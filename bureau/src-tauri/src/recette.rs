@@ -183,6 +183,33 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         return json!({ "ok": true });
     }
 
+    // { "menu-dock": true } : le menu que macOS reçoit pour l'icône du Dock — ses éléments, ceux qui sont grisés.
+    // { "menu-dock": 3 } : l'élément de ce rang, choisi comme d'un clic.
+    if !demande["menu-dock"].is_null() {
+        let rang = demande["menu-dock"].as_u64().map(|rang| rang as usize);
+        if rang.is_none() && demande["menu-dock"] != json!(true) {
+            return json!({ "erreur": "rang illisible" });
+        }
+        let (envoi, reception) = channel();
+        let lance = app.run_on_main_thread(move || {
+            let _ = envoi.send(rang.map_or_else(crate::dock::lire, crate::dock::choisir));
+        });
+        if let Err(e) = lance {
+            return json!({ "erreur": e.to_string() });
+        }
+        return reception.recv_timeout(Duration::from_secs(15)).unwrap_or_else(|_| json!({ "erreur": "la coque n'a pas répondu" }));
+    }
+
+    // { "imprimer": "/chemin.pdf" } : la page de Pécule imprimée dans ce fichier, sans dialogue — ce que donne
+    // « Imprimer… » puis « Enregistrer au format PDF ». Le fichier arrive après la réponse. « couchee » : la feuille
+    // est tournée une fois l'écran rangé, comme par qui choisit ce sens dans le dialogue.
+    if let Some(fichier) = demande["imprimer"].as_str() {
+        return match crate::impression::vers_fichier(app, PathBuf::from(fichier), demande["couchee"] == json!(true)) {
+            Ok(()) => json!({ "ok": true }),
+            Err(e) => json!({ "erreur": e }),
+        };
+    }
+
     // { "menu": "oubli" } : l'élément de menu, comme si on l'avait choisi.
     if let Some(id) = demande["menu"].as_str() {
         let (pour_menu, id) = (app.clone(), id.to_string());

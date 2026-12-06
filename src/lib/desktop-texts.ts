@@ -17,8 +17,13 @@ export const SHELL_TEXTS = {
   hideOthers: tk("Masquer les autres"),
   showAll: tk("Tout afficher"),
   quit: tk("Quitter Pécule"),
-  // Sous Windows, la barre de menus de la fenêtre : « Fichier » à la place du menu « Pécule », « Affichage » à celle de « Présentation »
+  // Menu « Fichier » — sous Windows, il tient lieu de menu « Pécule » dans la barre de menus de la fenêtre
   file: tk("Fichier"),
+  newOperation: tk("Nouvelle opération…"),
+  newConversation: tk("Nouvelle conversation"),
+  sync: tk("Synchroniser les banques"),
+  print: tk("Imprimer…"),
+  // Sous Windows, « Affichage » à la place de « Présentation »
   viewPc: tk("Affichage##menu"),
   // Menu « Édition »
   edit: tk("Édition"),

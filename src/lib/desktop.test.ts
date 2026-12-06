@@ -21,6 +21,8 @@ import {
   hasArgument,
   inheritedEnv,
   isShellAgent,
+  SHELL_MENU_COMMANDS,
+  SHELL_MENU_NAMED,
   SHELL_MENU_SINCE,
   SHELL_NOTE_SINCE,
   shellAtLeast,
@@ -28,6 +30,7 @@ import {
   badgeCount,
   badgeStale,
   shellMenuCommand,
+  shellMenuGestures,
   shellSystem,
   shellVersion,
   keptPort,
@@ -611,6 +614,25 @@ describe("fenêtre de l'appli ouverte sur un Pécule en ligne", () => {
     for (const other of ["aller", "aller:", "recherche:/budget", "aller:budget", "aller://ailleurs.exemple", "aller:/\\ailleurs.exemple", "aller:https://ailleurs.exemple", "aller:/a b", "quitter", "", "Recherche"])
       expect(shellMenuCommand(other), other).toBeNull();
     for (const other of [undefined, null, 3, { name: "recherche" }, ["recherche"]]) expect(shellMenuCommand(other)).toBeNull();
+    // Les gestes du menu « Fichier » : une opération à saisir, une conversation neuve, la synchronisation.
+    for (const geste of ["operation", "conversation", "synchroniser"]) expect(shellMenuCommand(geste)).toEqual({ name: geste, path: "" });
+    // Imprimer est le geste de la fenêtre : rien n'en est demandé à la page.
+    expect(shellMenuCommand("imprimer")).toBeNull();
+    // La coque demande à la page les mêmes gestes, plus les deux qu'elle lui dit comme un écran à ouvrir.
+    const rules = read("bureau/src-tauri/src/menus.rs");
+    const list = (name: string) => [...(new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\];`).exec(rules)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    expect(list("A_LA_PAGE")).toEqual(["reglages", "manuel", ...SHELL_MENU_COMMANDS.filter((c) => c !== "aller")]);
+    expect(list("QUE_LA_PAGE_NOMME")).toEqual([...SHELL_MENU_NAMED]);
+  });
+  it("nomme à la fenêtre les gestes du menu que la page sait faire chez ce foyer", () => {
+    expect(shellMenuGestures({ manual: true })).toBe("operation,conversation,synchroniser");
+    // Aucun compte tenu à la main : « Nouvelle opération… » ne mènerait nulle part, elle n'est pas nommée.
+    expect(shellMenuGestures({ manual: false })).toBe("conversation,synchroniser");
+    // Chacun a quelqu'un qui le retient dans la coquille, sans quoi la fenêtre proposerait un élément qui ne fait rien.
+    const shell = read("src/client/components/Layout.tsx");
+    for (const geste of SHELL_MENU_NAMED) expect(shell, geste).toMatch(new RegExp(`\\n    ${geste}: `));
+    // La page d'un Pécule d'avant ces gestes ne nomme rien : la coque n'en offre alors aucun.
+    expect(read("bureau/src-tauri/src/main.rs")).toContain('if *ou == coque.origine() { retires.clone() } else { menus::retires("", "", &ecrans) }');
   });
   it("ne dit rien à la fenêtre par une navigation sans geste de la personne : par une demande de fenêtre", () => {
     // Une navigation, même refusée par la coque, chasse celle que la fenêtre a en cours : dite ainsi au montage de la
@@ -620,7 +642,7 @@ describe("fenêtre de l'appli ouverte sur un Pécule en ligne", () => {
     expect(note).toContain("shellAtLeast(navigator.userAgent, SHELL_NOTE_SINCE)) window.open(address)");
     // Ce qui se dit au montage d'un écran ou à l'arrivée d'une donnée — les écrans du foyer, le logo choisi — passe
     // par là, et `shellAction` ne sait plus dire les écrans du foyer.
-    expect(read("src/client/shellMenu.ts")).toContain('shellNote("menu", { sans: off })');
+    expect(read("src/client/shellMenu.ts")).toContain('shellNote("menu", { sans, avec })');
     expect(read("src/client/shellMenu.ts")).not.toContain("shellAction");
     expect(read("src/client/components/LogoSettings.tsx")).toContain('shellNote("icone", { id: dock })');
     expect(/export function shellAction\(action: ([^,]*),/.exec(page)?.[1]).not.toContain('"menu"');

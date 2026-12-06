@@ -64,6 +64,8 @@ export const Projections = screen(() => import("./pages/Situation.tsx").then((m)
 export const Compare = screen(() => import("./pages/Compare.tsx").then((m) => m.ComparePage));
 export const Goals = screen(() => import("./pages/Goals.tsx").then((m) => m.Goals));
 export const Triage = screen(() => import("./pages/Triage.tsx").then((m) => m.Triage));
+// « Nouvelle opération… » du menu de l'appli de bureau : la feuille de saisie, chargée quand on la demande.
+export const NewOperationSheet = screen(() => import("./components/ManualEntry.tsx").then((m) => m.NewOperationSheet));
 // Visite guidée : chargée quand on la lance, depuis le menu (components/Layout.tsx).
 export const Tour = screen(() => import("./components/Tour.tsx").then((m) => m.Tour));
 // Présentation de bienvenue : hors de la liste de préchargement (un membre ne la voit qu'une fois) ; l'écran

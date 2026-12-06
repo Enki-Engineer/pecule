@@ -4772,4 +4772,7 @@ export const it: Dict = {
   "Pécule se lance de lui-même quand tu ouvres ta session sur cet ordinateur.": "Pécule si avvia da solo quando accedi a questo computer.",
   "L'ouverture de Pécule avec ta session est coupée dans les réglages de cet ordinateur. Rétablis-la là-bas, parmi les applis qui s'ouvrent avec la session, puis reviens ici.": "L'apertura di Pécule al login è disattivata nelle impostazioni di questo computer. Riattivala lì, tra le app che si aprono al login, poi torna qui.",
   "Pécule n'a pas pu régler son ouverture avec la session : {raison}": "Pécule non ha potuto impostare la sua apertura al login: {raison}",
+  "Nouvelle opération…": "Nuovo movimento…",
+  "Nouvelle conversation": "Nuova conversazione",
+  "Imprimer…": "Stampa…",
 };

@@ -1,0 +1,87 @@
+/*
+ * L'écran sur papier : « Imprimer… » de l'appli de bureau (⌘P, bureau/src-tauri/src/impression.rs). Ce qui s'imprime
+ * est l'écran où l'on est, et lui seul : ni le menu, ni la barre du haut, ni l'assistant, ni ce qui s'ouvre
+ * par-dessus (fiche, bulle, message). La page prend cette allure le temps de l'impression (`data-paper`, posé par
+ * src/client/print.ts avec le thème clair et le style d'origine) — à l'écran d'abord, un instant, pour que ce qui se
+ * mesure se range à la largeur de la feuille (`--paper`), puis sur le papier. Rien ici ne dépend de `@media print`
+ * seul : l'écran et la feuille sont rangés par les mêmes règles, et l'impression d'un navigateur, qui ne prévient
+ * pas la page, reste ce qu'elle était.
+ */
+
+/* La coquille (components/Layout.tsx) : seul l'écran reste. Ce qui est posé hors d'elle l'est par-dessus l'écran. */
+:root[data-paper] [data-menu] > :not(.shell-page),
+:root[data-paper] .shell-page > :not(main),
+:root[data-paper] body > :not(#root) {
+  display: none !important;
+}
+
+/* L'écran prend la feuille : plus de colonne laissée au menu ni au panneau, plus de marge laissée au dock. */
+:root[data-paper] [data-menu] {
+  display: block !important;
+}
+:root[data-paper] .shell-page {
+  width: var(--paper);
+  margin-inline: auto;
+}
+:root[data-paper] .main-content {
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 1.5rem 0 !important;
+}
+
+/*
+ * Rien ne reste collé ni figé en haut de chaque feuille. Et rien ne bouge : l'allure du papier est prise d'un coup —
+ * une couleur qui glisserait encore du sombre vers le clair s'imprimerait telle que l'impression la trouve.
+ */
+:root[data-paper] .shell-page :is(.sticky, .fixed, [class*=":sticky"], [class*=":fixed"]) {
+  position: static !important;
+}
+:root[data-paper] *,
+:root[data-paper] *::before,
+:root[data-paper] *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+/* Les aplats s'impriment (barres, jauges, pastilles) : sans eux, un graphique ne dit plus rien. */
+:root[data-paper] body {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+/*
+ * D'une feuille à l'autre : ce qui tient sur une feuille y reste d'une pièce — une ligne, un graphique, une carte et
+ * son titre (`data-paper-whole`, posé par src/client/print.ts une fois l'écran rangé) —, et la feuille se coupe
+ * entre les éléments d'un bloc haut, une liste de cent lignes par exemple.
+ */
+:root[data-paper] main :is(tr, li, svg, img, canvas, figure, [data-paper-whole]) {
+  break-inside: avoid;
+}
+
+/*
+ * WebKit ne sait pas couper une grille ni une rangée souple d'une feuille à l'autre : il les tranche au bas de la
+ * feuille, au milieu d'une ligne. Un bloc haut qui empile ses éléments un à un s'imprime donc comme une suite de
+ * blocs, avec le même écart (`data-paper-flow` et `--paper-gap`, posés par src/client/print.ts) ; et le tableau de
+ * bord, dont la grille range ses cartes côte à côte, les met l'une sous l'autre.
+ */
+:root[data-paper] [data-paper-flow],
+:root[data-paper] .dash-grid {
+  display: block !important;
+}
+:root[data-paper] [data-paper-flow] > * + * {
+  margin-top: var(--paper-gap, 0px);
+}
+:root[data-paper] .dash-cell + .dash-cell {
+  margin-top: 1rem;
+}
+
+@media print {
+  /* Le papier est blanc : le fond de la page ne s'imprime pas, et les marges sont celles de la feuille. */
+  :root[data-paper],
+  :root[data-paper] body {
+    background: transparent !important;
+  }
+  :root[data-paper] .main-content {
+    padding: 0 !important;
+  }
+}

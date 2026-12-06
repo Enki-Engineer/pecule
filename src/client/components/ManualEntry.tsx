@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -33,6 +33,22 @@ export function AddOperationButton() {
       {open && <AddOperationSheet accounts={accounts} onClose={() => setOpen(false)} />}
     </>
   );
+}
+
+/**
+ * La même feuille, demandée d'ailleurs que de l'écran Opérations (« Nouvelle opération… » du menu de l'appli de
+ * bureau) : par-dessus l'écran où l'on est. Sans compte tenu à la main, il n'y a rien à saisir — le menu ne le
+ * propose pas —, et la demande s'éteint.
+ */
+export function NewOperationSheet({ onClose }: { onClose: () => void }) {
+  const list = useAccounts().data?.accounts;
+  const accounts = (list ?? []).filter(isManual);
+  const none = !!list && accounts.length === 0;
+  useEffect(() => {
+    if (none) onClose();
+  }, [none, onClose]);
+  if (!accounts.length) return null;
+  return <AddOperationSheet accounts={accounts} onClose={onClose} />;
 }
 
 function AddOperationSheet({ accounts, onClose }: { accounts: Account[]; onClose: () => void }) {

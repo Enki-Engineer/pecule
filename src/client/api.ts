@@ -1,5 +1,5 @@
 import type { Region } from "../lib/countries.ts";
-import { infiniteQueryOptions, keepPreviousData, QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, QueryClient, queryOptions, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ModuleId } from "../lib/modules.ts";
 import type { MonthTotals } from "../lib/tx-groups.ts";
 import type { LoanSummary, ScheduleRow } from "../lib/loans.ts";
@@ -299,7 +299,8 @@ export const useAiReady = (enabled = true): boolean | undefined => useQuery({ qu
 export const freshMe = (qc: QueryClient): Promise<Me | null> => qc.fetchQuery({ ...meQuery, staleTime: 0 }).catch(() => null);
 /** Session en mode démo (données fictives). */
 export const useDemo = () => useMe().data?.user?.demo === true;
-export const useAccounts = () => useQuery({ queryKey: ["accounts"], queryFn: () => api<{ accounts: Account[] }>("/accounts") });
+/** Les comptes du membre. `enabled` : pour qui n'en a besoin que parfois (la barre des menus de l'appli de bureau). */
+export const useAccounts = (enabled = true) => useQuery({ queryKey: ["accounts"], queryFn: () => api<{ accounts: Account[] }>("/accounts"), enabled });
 export const useSummary = () => useQuery({ queryKey: ["summary"], queryFn: () => api<Summary>("/summary") });
 export const useCategories = () => useQuery({ queryKey: ["categories"], queryFn: () => api<{ categories: Category[] }>("/categories"), staleTime: 3600_000 });
 /** Requête d'un mois (aussi pour le préchargement des mois voisins). */
@@ -308,10 +309,16 @@ export const useMonth = (m: string) => useQuery({ placeholderData: keepPreviousD
 export const useLoans = () => useQuery({ queryKey: ["loans"], queryFn: () => api<{ loans: Loan[] }>("/loans"), staleTime: 3600_000 });
 export const useLoan = (id: string) => useQuery({ queryKey: ["loan", id], queryFn: () => api<Loan>(`/loans/${id}`), staleTime: 3600_000 });
 
+/** La clé de la synchronisation des banques : qui la lance d'ailleurs que de son bouton le fait tourner aussi. */
+const SYNC_KEY = ["sync"];
+/** Une synchronisation des banques est-elle en cours, d'où qu'elle ait été lancée ? */
+export const useSyncing = () => useIsMutating({ mutationKey: SYNC_KEY }) > 0;
+
 export function useSync() {
   const qc = useQueryClient();
   const demo = useDemo();
   return useMutation({
+    mutationKey: SYNC_KEY,
     // En démo, pas de banque à interroger : on rafraîchit seulement l'écran.
     mutationFn: () => (demo ? Promise.resolve({ seen: 0, inserted: 0, auto: 0 }) : api<{ seen: number; inserted: number; auto: number }>("/sync", { method: "POST" })),
     onSettled: () => qc.invalidateQueries(),

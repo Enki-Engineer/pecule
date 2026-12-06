@@ -31,6 +31,19 @@ export const openThread = (id: string) => {
   window.dispatchEvent(new CustomEvent("pecule-thread", { detail: id }));
 };
 
+/** L'évènement d'une conversation neuve demandée hors de l'assistant (`newThread`) : la conversation ouverte l'écoute. */
+export const NEW_THREAD_EVENT = "pecule-thread-new";
+
+/**
+ * Ouvre l'assistant sur une conversation neuve, d'où qu'on soit (« Nouvelle conversation » du menu de l'appli de
+ * bureau). Ouvert, c'est lui qui retient la demande : il repart de son accueil — sauf pendant qu'une réponse
+ * s'écrit, comme par son propre bouton. Fermé, personne ne la retient : il s'ouvrira sans conversation à reprendre.
+ */
+export const newThread = () => {
+  if (window.dispatchEvent(new Event(NEW_THREAD_EVENT, { cancelable: true }))) localStorage.removeItem("pecule.assistant.thread");
+  askAssistant("");
+};
+
 /**
  * La demande du premier bilan, telle que la préparent la carte « Faire le point avec l'assistant », la fin de la
  * présentation de bienvenue et l'accueil de l'assistant : une seule phrase, que le membre voit avant de l'envoyer.

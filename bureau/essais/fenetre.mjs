@@ -175,9 +175,16 @@ const menuOf = (b, title) => b.menus.find((m) => m.titre === title);
 const itemOf = (b, menu, title) => menuOf(b, menu)?.elements.find((e) => e.titre === title);
 /** Un raccourci, sous ces modificateurs. Son signe dépend du clavier de la machine : seul compte qu'il y en ait un. */
 const keyed = (e, signs = "⌘") => !!e && e.touche.startsWith(signs) && [...e.touche].length === [...signs].length + 1;
-/** Ce qui demande un geste à la page de Pécule, hors des écrans de « Aller » : grisé hors d'elle. */
+/**
+ * Ce qui ne vaut que devant une page de Pécule, hors des écrans de « Aller » : grisé hors d'elle. Les gestes de
+ * « Fichier » sont ceux que la page nomme à la fenêtre ; « Nouvelle opération… », que le foyer n'a pas toujours,
+ * a ses contrôles à part (`fileMenu`).
+ */
 const PAGE_BOUND = [
   ["Pécule", "Réglages…", "⌘"],
+  ["Fichier", "Nouvelle conversation", "⇧⌘"],
+  ["Fichier", "Synchroniser les banques", ""],
+  ["Fichier", "Imprimer…", "⌘"],
   ["Édition", "Rechercher…", "⌘"],
   ["Présentation", "Assistant", "⌘"],
   ["Présentation", "Assistant en plein écran", "⇧⌘"],
@@ -197,8 +204,17 @@ const greyed = async () => screensOf(await bar()).filter((e) => !e.actif).map((e
 async function menuBar() {
   // La barre des menus du Mac : ce qu'elle porte. Le signe d'un raccourci dépend du clavier de la machine (macOS
   // écrit « ⌘& » pour « ⌘1 » sur un clavier français) : seul compte qu'il y en ait un.
-  const b = await bar();
-  check(JSON.stringify(b.menus.map((m) => m.titre)) === JSON.stringify(["Pécule", "Édition", "Présentation", "Aller", "Fenêtre", "Aide"]), "la barre des menus porte six menus, rangés comme macOS range les siens", JSON.stringify(b.menus?.map((m) => m.titre) ?? b));
+  // La page nomme à la fenêtre les gestes qu'elle sait faire, en montant sa coquille : jusque-là, « Fichier » les grise.
+  const b = await until(async () => {
+    const seen = await bar();
+    return itemOf(seen, "Fichier", "Nouvelle conversation")?.actif ? seen : null;
+  }, 30_000, "la page ne nomme pas ses gestes à la fenêtre").catch(() => bar());
+  check(JSON.stringify(b.menus.map((m) => m.titre)) === JSON.stringify(["Pécule", "Fichier", "Édition", "Présentation", "Aller", "Fenêtre", "Aide"]), "la barre des menus porte sept menus, rangés comme macOS range les siens", JSON.stringify(b.menus?.map((m) => m.titre) ?? b));
+  // « Fichier » : ce qui crée, la lecture des banques, l'impression, puis la fenêtre qu'on ferme — à la suite de
+  // laquelle macOS ajoute de lui-même de quoi les fermer toutes.
+  const file = (menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : e.titre));
+  check(JSON.stringify(file.slice(0, 8)) === JSON.stringify(["Nouvelle opération…", "Nouvelle conversation", "—", "Synchroniser les banques", "—", "Imprimer…", "—", "Fermer la fenêtre"]) && keyed(itemOf(b, "Fichier", "Nouvelle opération…")) && keyed(itemOf(b, "Fichier", "Fermer la fenêtre")), "« Fichier » porte une opération, une conversation, la lecture des banques, l'impression, puis « Fermer la fenêtre »", JSON.stringify((menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : [e.titre, e.touche]))));
+  check(!menuOf(b, "Fenêtre")?.elements.some((e) => e.titre === "Fermer la fenêtre"), "… qui n'est plus dans « Fenêtre »", JSON.stringify(menuOf(b, "Fenêtre")?.elements.map((e) => e.titre)));
   check(b.aide === "Aide" && b.fenetres === "Fenêtre" && b.services === true, "macOS reconnaît les menus « Aide » et « Fenêtre » — il y pose sa recherche et la liste des fenêtres — et celui des services", JSON.stringify({ aide: b.aide, fenetres: b.fenetres, services: b.services }));
   const go = menuOf(b, "Aller")?.elements.filter((e) => !e.filet) ?? [];
   const keys = go.map((e) => e.touche).filter(Boolean);
@@ -353,6 +369,181 @@ async function saidWhileLeaving(to, address, what) {
   await js(`(location.assign(${JSON.stringify(origin + to)}), window.open(${JSON.stringify(address)}), 1)`);
   const landed = await until(async () => (await js("location.pathname + ' ' + (window.__essaiDit === 1)").catch(() => "")) === `${to} false`, 20_000, "la page demandée ne s'ouvre pas").catch((e) => e);
   return { landed: landed === true, heard: (await said(what)) - heard, page: await js("location.pathname").catch(() => "?") };
+}
+/** La coquille de Pécule est montée : avant elle, personne dans la page ne retient ce que le menu demande. */
+const shellUp = async () => {
+  await until(async () => (await js(`document.readyState === "complete" && !!document.querySelector("[data-menu] main")`)) === true, 40_000, "la coquille de Pécule ne s'affiche pas");
+  // Ses écoutes sont posées un instant après elle.
+  await sleep(800);
+};
+/**
+ * Le menu « Fichier » du Mac : ses gestes — que la page nomme à la fenêtre : celui qu'un foyer n'a pas reste grisé —
+ * et « Imprimer… », qui est à la coque. La fenêtre est sur Pécule, session ouverte ; elle y revient, sur l'accueil.
+ * Le foyer en garde un compte tenu à la main.
+ */
+async function fileMenu() {
+  const screen = () => js("location.pathname");
+  const offered = async (title) => itemOf(await bar(), "Fichier", title)?.actif;
+  const marked = () => js("window.__essaiFichier === 1");
+  const kept = (key) => js(`localStorage.getItem(${JSON.stringify(key)})`);
+  await ask({ menu: "aller:/" });
+  await until(async () => (await screen()) === "/", 20_000, "l'accueil ne s'ouvre pas");
+  await shellUp();
+  await js("(window.__essaiFichier = 1, 1)");
+
+  // La lecture des banques : le geste du bouton de la barre du haut, et sa réponse.
+  await js(`(window.__essaiLectures = 0, ((lire) => { window.fetch = (...a) => { if (String(a[0]?.url ?? a[0]).includes("/api/sync")) window.__essaiLectures++; return lire(...a); }; })(window.fetch.bind(window)), 1)`);
+  const toasts = () => js(`[...document.querySelectorAll("[data-sonner-toast]")].map((x) => x.innerText.trim()).filter(Boolean).join(" | ")`);
+  await ask({ menu: "synchroniser" });
+  const read = await until(async () => ((await js("window.__essaiLectures")) === 1 && (await toasts()) ? true : null), 40_000, "la page ne lit pas les banques, ou n'en dit rien").catch((e) => e);
+  check(read === true && (await marked()), "Fichier → « Synchroniser les banques » : la page lit les banques, une fois, et dit ce qui est arrivé — sans recharger", `${read instanceof Error ? read.message : ""} — demandes : ${await js("window.__essaiLectures")}, message : ${await toasts()}`);
+
+  // Une conversation neuve : l'assistant s'ouvre, à côté de l'écran ou en plein écran selon la place, sans
+  // reprendre la conversation que l'appareil gardait.
+  const panel = () => js(`getComputedStyle(document.documentElement).getPropertyValue("--assistant-panel").trim()`);
+  const full = () => js(`location.pathname === "/assistant" && document.documentElement.style.overflow === "hidden"`);
+  const left = async () => (await screen()) === "/" && (await js("document.documentElement.style.overflow")) !== "hidden";
+  const closed = await panel();
+  await js(`(localStorage.setItem("pecule.assistant.thread", "999999"), 1)`);
+  await ask({ menu: "conversation" });
+  const opened = await until(async () => ((await full()) ? "plein écran" : (await panel()) !== closed ? "panneau" : null), 20_000, "« Nouvelle conversation » n'ouvre pas l'assistant").catch((e) => e);
+  const fresh = await until(async () => ((await kept("pecule.assistant.thread")) === null ? true : null), 10_000, "la conversation gardée est reprise").catch((e) => e);
+  check(typeof opened === "string" && fresh === true && (await marked()), `Fichier → « Nouvelle conversation » ouvre l'assistant (${opened}) sur une conversation neuve : celle que l'appareil gardait n'est pas reprise`, [opened, fresh].map(String).join(" · "));
+  // L'assistant déjà ouvert, sur une conversation : la demande la quitte pour une neuve.
+  await js(`(localStorage.setItem("pecule.assistant.thread", "999999"), 1)`);
+  await ask({ menu: "conversation" });
+  const again = await until(async () => ((await kept("pecule.assistant.thread")) === null ? true : null), 10_000, "l'assistant ouvert garde sa conversation").catch((e) => e);
+  check(again === true && ((await full()) || (await panel()) !== closed), "… et, l'assistant déjà ouvert, elle repart d'une conversation neuve sans le refermer", String(again));
+  await ask({ menu: "assistant" });
+  await until(async () => (await left()) && (await panel()) === closed, 20_000, "l'assistant ne se referme pas");
+
+  // « Nouvelle opération… » : elle s'écrit dans un compte tenu à la main. Le foyer n'en a pas : la page ne nomme pas
+  // ce geste, et la fenêtre le grise plutôt que d'offrir un élément qui ne ferait rien.
+  const manual = async () => (await jsAsync(`return (await fetch("/api/accounts")).json()`)).accounts.filter((a) => a.source === "manuel").length;
+  check((await manual()) === 0 && (await offered("Nouvelle opération…")) === false, "sans compte tenu à la main, « Nouvelle opération… » est grisée : il n'y aurait rien à saisir", JSON.stringify([await manual(), await offered("Nouvelle opération…")]));
+  const made = await jsAsync(`const r = await fetch("/api/bank/accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Espèces", kind: "courant", owner: "joint", balance: null }) }); return r.status`);
+  // Le compte est créé hors de l'écran : la page l'apprend quand elle relit ses comptes — ici par la lecture des
+  // banques, comme elle le fait d'elle-même après une création dans ses réglages. Elle n'a pas à être rechargée :
+  // une liste gardée à l'instant sur l'appareil ne serait d'ailleurs pas relue.
+  await ask({ menu: "synchroniser" });
+  const named = await until(async () => ((await offered("Nouvelle opération…")) === true ? true : null), 40_000, "« Nouvelle opération… » reste grisée").catch((e) => e);
+  check(made === 200 && named === true && (await marked()), "un compte tenu à la main arrive, la page relit ses comptes : elle nomme le geste à la fenêtre, et « Nouvelle opération… » est offerte — sans recharger", `${made} · ${named instanceof Error ? named.message : ""}`);
+  const sheet = () => js(`!!document.querySelector('[role="dialog"][aria-label="Ajouter une opération"]')`);
+  // Le bouton qui ferme une fiche dit sa touche sur ordinateur : « Fermer (Échap) ».
+  const shut = async () => {
+    await js(`(document.querySelector('[role="dialog"][aria-label="Ajouter une opération"] button[aria-label^="Fermer"]')?.click(), 1)`);
+    await until(async () => !(await sheet()), 15_000, "la feuille de saisie ne se referme pas");
+  };
+  await ask({ menu: "operation" });
+  const shown = await until(sheet, 30_000, "la feuille de saisie ne s'ouvre pas").catch((e) => e);
+  check(shown === true && (await marked()) && (await screen()) === "/", "Fichier → « Nouvelle opération… » ouvre la feuille de saisie par-dessus l'écran où l'on est, sans recharger", shown instanceof Error ? shown.message : "");
+  await capture("nouvelle-operation");
+  await shut();
+  // Le raccourci, frappé au clavier : au menu seul, la page ne l'écoute pas.
+  const typed = await ask({ frappe: ["Fichier", "Nouvelle opération…"] });
+  const byKey = await until(sheet, 30_000, "le raccourci de « Nouvelle opération… » n'ouvre rien").catch((e) => e);
+  check(typed?.ok === true && byKey === true, `son raccourci, frappé au clavier, l'ouvre aussi (touche « ${typed?.touche} » sur ce clavier, par ${typed?.chemin})`, JSON.stringify(typed));
+  await shut();
+
+  // « Imprimer… » : en recette, le dialogue d'impression du système ne s'ouvre pas — la coque note le geste, et la
+  // page qu'elle imprimerait.
+  const noted = (await journal("imprimer")).length;
+  await ask({ menu: "imprimer" });
+  await sleep(600);
+  const print = await journal("imprimer");
+  check(print.length === noted + 1 && print.at(-1)?.imprimer === "/" && (await js("document.documentElement.dataset.paper ?? null")) === null, "Fichier → « Imprimer… » : la coque note la page à imprimer ; en recette, rien ne s'ouvre et l'écran ne change pas", JSON.stringify(print.slice(-2)));
+  // Le thème de l'écran est celui de la machine tant que rien n'est choisi : clair ici, sombre là.
+  const [theme, look] = [await kept("pecule.theme"), await js("document.documentElement.dataset.theme ?? null")];
+  check((await printed("ecran")) === true, "l'écran s'imprime dans un fichier : prévenue par la fenêtre, la page se range à la largeur de la feuille, en clair, puis retrouve son allure");
+  // Le sens couché choisi dans le dialogue : la page ne l'apprend pas, elle reste rangée pour la feuille debout.
+  check((await printed("ecran-couche", false, true)) === true, "une feuille tournée après coup, comme par le dialogue, s'imprime couchée, et la page retrouve son allure");
+  // En thème sombre : le papier reste clair, et l'écran retrouve son thème.
+  await js(`(localStorage.setItem("pecule.theme", "sombre"), 1)`);
+  await ask({ menu: "recharger" });
+  await until(async () => (await js("document.documentElement.dataset.theme").catch(() => null)) === "dark", 40_000, "le thème sombre n'est pas pris");
+  await shellUp();
+  check((await printed("ecran-sombre", true)) === true, "en thème sombre, le papier reste clair et l'écran retrouve son thème");
+  await js(theme === null ? `(localStorage.removeItem("pecule.theme"), 1)` : `(localStorage.setItem("pecule.theme", ${JSON.stringify(theme)}), 1)`);
+  await ask({ menu: "recharger" });
+  await until(async () => (await js("document.documentElement.dataset.theme ?? null").catch(() => undefined)) === look, 40_000, "le thème d'avant n'est pas rendu");
+  await waitApp();
+  await shellUp();
+}
+/**
+ * La page de Pécule imprimée dans un fichier, sans dialogue (`{ imprimer }`) : ce que donne « Imprimer… » quand on
+ * y choisit « Enregistrer au format PDF ». La fenêtre prévient la page un instant avant, avec la place que la
+ * feuille laisse ; la page prend l'allure du papier — en clair, à la largeur que l'impression lui donnera —, et la
+ * rend ensuite, avec le thème qu'elle avait. `dark` : ce thème est le sombre.
+ */
+async function printed(name, dark = false, flat = false) {
+  const file = path.join(work, `${name}.pdf`);
+  rmSync(file, { force: true });
+  await js(
+    `(window.__essaiImpression = [], ["pecule-impression", "beforeprint", "afterprint"].forEach((n) => addEventListener(n, (e) => window.__essaiImpression.push({ n, feuille: e.detail ?? null, papier: document.documentElement.dataset.paper ?? null, theme: document.documentElement.dataset.theme ?? null, large: document.documentElement.style.getPropertyValue("--paper"), page: document.querySelector(".shell-page")?.clientWidth ?? null }), { once: true })), 1)`,
+  );
+  const [wide, was] = [await js(`document.querySelector(".shell-page")?.clientWidth ?? null`), await js("document.documentElement.dataset.theme ?? null")];
+  const asked = await ask(flat ? { imprimer: file, couchee: true } : { imprimer: file });
+  const done = await until(() => (existsSync(file) && statSync(file).size > 1_000 ? true : null), 60_000, "aucun fichier n'est écrit").catch((e) => e);
+  const over = await until(async () => ((await js("window.__essaiImpression.length")) === 3 && (await js("document.documentElement.dataset.paper ?? null")) === null ? true : null), 20_000, "la page ne retrouve pas son allure").catch((e) => e);
+  const seen = await js("window.__essaiImpression");
+  const [told, before, after] = seen;
+  const sheet = Array.isArray(told?.feuille) && told.feuille.length === 2 && told.feuille.every((side) => Number.isFinite(side) && side > 0) ? told.feuille : null;
+  // La largeur que l'impression donnera à la page : un quart de plus que ce que la feuille laisse (src/lib/print.ts).
+  const paper = sheet ? Math.min(1200, Math.max(480, Math.floor(sheet[0] * 1.25))) : null;
+  // Les feuilles du fichier, telles que le PDF les déclare : large, haut.
+  const sheets = done === true ? [...readFileSync(file).toString("latin1").matchAll(/\/MediaBox\s*\[\s*[\d.]+\s+[\d.]+\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map((m) => [Number(m[1]), Number(m[2])]) : [];
+  const ok =
+    asked?.ok === true &&
+    done === true &&
+    readFileSync(file).subarray(0, 5).toString() === "%PDF-" &&
+    over === true &&
+    seen.map((e) => e.n).join() === "pecule-impression,beforeprint,afterprint" &&
+    paper !== null &&
+    [told, before].every((e) => e.papier === "" && e.theme === "light" && e.large === `${paper}px`) &&
+    before.page === paper &&
+    after.papier === null &&
+    after.large === "" &&
+    (!dark || was === "dark") &&
+    // Tournée après coup : la feuille est couchée, l'écran reste rangé pour la feuille debout qu'on lui a dite.
+    (!flat || (sheet[0] < sheet[1] && sheets.length > 0 && sheets.every(([l, h]) => l > h))) &&
+    after.theme === was &&
+    (await js(`document.querySelector(".shell-page")?.clientWidth ?? null`)) === wide;
+  if (!ok) console.log(`  (${name} : ${JSON.stringify({ asked, done: String(done), over: String(over), seen, wide, was, sheets, refus: (await journal("imprimer-refuse")).slice(-1) })})`);
+  else console.log(`  (${name} : feuille de ${sheet.join(" × ")} points, page de ${paper} points, ${statSync(file).size} octets${flat ? `, feuilles du fichier de ${sheets[0].join(" × ")} points` : ""})`);
+  return ok;
+}
+/**
+ * Le menu du Dock (clic droit sur l'icône) : ce que macOS reçoit de l'appli, et ce qu'un élément choisi fait. La
+ * recette le lit là où macOS le demande (`{ "menu-dock": true }`) et choisit un élément par son rang.
+ */
+async function dockMenu() {
+  await ask({ menu: "aller:/" });
+  await until(async () => (await js("location.pathname")) === "/", 20_000, "l'accueil ne s'ouvre pas");
+  await shellUp();
+  const dock = await ask({ "menu-dock": true });
+  const titles = (dock.elements ?? []).map((e) => (e.filet ? "—" : e.titre));
+  check(JSON.stringify(titles) === JSON.stringify(["Rechercher…", "Nouvelle conversation", "—", "Tableau de bord", "Opérations", "Analyse", "Budget", "Soldes à venir", "—", "Synchroniser les banques"]), "le menu du Dock porte la recherche, une conversation, les cinq premiers écrans et la lecture des banques", JSON.stringify(dock.elements ?? dock));
+  check((dock.elements ?? []).filter((e) => !e.filet).every((e) => e.actif === true), "… tous offerts devant Pécule", JSON.stringify(dock.elements?.map((e) => [e.titre, e.actif])));
+  await js("(window.__essaiDock = 1, 1)");
+  const chosen = await ask({ "menu-dock": titles.indexOf("Budget") });
+  const there = await until(async () => ((await js("location.pathname")) === "/budget" ? true : null), 20_000, "« Budget » du Dock n'ouvre pas le budget").catch((e) => e);
+  check(chosen?.ok === true && there === true && (await js("window.__essaiDock === 1")) && (await journal("menu")).some((x) => x.menu === "dock:aller:/budget"), "un écran choisi dans le menu du Dock s'ouvre sans recharger la page, et le journal dit d'où vient le geste", JSON.stringify([chosen, String(there), (await journal("menu")).slice(-2)]));
+  // Le geste suivant part de l'écran rendu, comme pour une personne.
+  await shellUp();
+  const palette = () => js(`!!document.querySelector('[role="dialog"][aria-label="Rechercher"]')`);
+  await ask({ "menu-dock": titles.indexOf("Rechercher…") });
+  const sought = await until(palette, 20_000, "« Rechercher… » du Dock n'ouvre pas la recherche").catch((e) => e);
+  check(sought === true, "« Rechercher… » du Dock ouvre la recherche", sought instanceof Error ? `${sought.message} — ${JSON.stringify((await journal("menu")).slice(-3))}` : "");
+  if (await palette()) await js(`(document.querySelector('[role="dialog"][aria-label="Rechercher"]').parentElement.click(), 1)`);
+  await until(async () => !(await palette()), 10_000, "la recherche ne se referme pas");
+  // Fenêtre fermée — l'appli tourne toujours, son icône reste dans le Dock — : un écran choisi là la ramène.
+  await ask({ fermer: true });
+  await until(async () => (await windowOf("main"))?.visible === false, 15_000, "la fenêtre ne se ferme pas");
+  await ask({ "menu-dock": titles.indexOf("Opérations") });
+  const back = await until(async () => ((await windowOf("main"))?.visible === true && (await js("location.pathname")) === "/operations" ? true : null), 20_000, "la fenêtre fermée ne revient pas").catch((e) => e);
+  check(back === true && (await js("window.__essaiDock === 1")), "fenêtre fermée, un écran choisi dans le menu du Dock la ramène, sur cet écran", back instanceof Error ? `${back.message} — ${JSON.stringify(await windowOf("main"))}` : "");
+  await ask({ menu: "aller:/" });
+  await until(async () => (await js("location.pathname")) === "/", 20_000, "l'accueil ne s'ouvre pas");
 }
 /**
  * Touche un bouton jusqu'à ce que son effet se voie. Sur une machine lente, un bouton peut être à l'écran avant
@@ -527,7 +718,11 @@ try {
     await until(async () => (await js("document.readyState === 'complete' && location.pathname")) === "/manuel", 30_000, "le manuel ne s'affiche pas");
     check((await js("window.__essaiMenu === 1")) === true, "Aide → « Manuel de Pécule » ouvre le manuel, sans recharger la page");
 
-    if (!WINDOWS) await menuBar();
+    if (!WINDOWS) {
+      await menuBar();
+      await fileMenu();
+      await dockMenu();
+    }
     await ask({ menu: "site" });
     await ask({ menu: "donnees" });
     await ask({ menu: "journaux" });
@@ -1312,6 +1507,11 @@ try {
       const off = await until(async () => ((await offered()).every((a) => a === false) ? true : null), 15_000, "les écrans de Pécule restent offerts").catch((e) => e);
       const b = await bar();
       check(off === true && itemOf(b, "Aller", "Page précédente")?.actif === true && itemOf(b, "Pécule", "Changer de Pécule…")?.actif === true, "hors d'une page de Pécule, la barre des menus grise ses écrans et ses gestes ; ce qui est à l'appli reste offert", off instanceof Error ? `${off.message} — ${JSON.stringify(await offered())}` : "");
+      check(itemOf(b, "Fichier", "Nouvelle opération…")?.actif === false && itemOf(b, "Fichier", "Fermer la fenêtre")?.actif === true, "… « Nouvelle opération… » aussi, que ce foyer avait ; « Fermer la fenêtre » reste", JSON.stringify(menuOf(b, "Fichier")?.elements.map((e) => [e.titre, e.actif])));
+      // Le menu du Dock suit la même règle : rien ne s'y choisit qui parlerait à une page de Pécule.
+      const dock = await ask({ "menu-dock": true });
+      const refused = await ask({ "menu-dock": 0 });
+      check((dock.elements ?? []).length > 0 && (dock.elements ?? []).filter((e) => !e.filet).every((e) => e.actif === false) && refused?.ok !== true, "… et le menu du Dock est grisé en entier : un élément grisé ne se choisit pas", JSON.stringify([dock.elements?.map((e) => [e.titre, e.actif]), refused]));
     }
     const now = await drawn();
     check(now.ici === "actuel" && now.ligne === "repos" && now.legende.includes("l'appli ouvre le Pécule de cet ordinateur"), "le schéma montre où l'appli est reliée en ce moment", JSON.stringify(now));

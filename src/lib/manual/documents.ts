@@ -14,7 +14,8 @@ export const documents: ManualTheme = {
         tk("Le [[Coffre]] garde tous tes papiers : contrats, baux, actes, avis d'impôt, relevés, diagnostics, devis."),
         {
           list: [
-            tk("Sur ordinateur : glisse des fichiers ou un dossier entier n'importe où sur l'écran, ou utilise [[Choisir des fichiers]] et [[Choisir un dossier]]."),
+            tk("Sur ordinateur : glisse des fichiers ou un dossier entier sur la fenêtre de Pécule, où que tu sois : ils partent au [[Coffre]]. Au [[Coffre]] même, tu peux aussi utiliser [[Choisir des fichiers]] et [[Choisir un dossier]]."),
+            tk("Dans l'appli pour Mac : glisse-les aussi sur l'icône de Pécule, dans le Dock, ou choisis « [[Déposer un document…]] » (⌘O) dans le menu [[Fichier]]."),
             tk("Sur téléphone : bouton [[Ajouter]], puis un PDF ou une photo."),
           ],
         },

@@ -13,7 +13,8 @@ import { DOMAIN_LABELS, KIND_LABELS, TOPIC_LABELS } from "../../lib/documents.ts
 import { CONTRACT_KINDS, OFFER_KINDS } from "../../lib/contracts.ts";
 import { FileIcon } from "./Invoices.tsx";
 import { Batch } from "./Import.tsx";
-import { droppedFiles, pickedFiles, startImport, type BatchLine, type Picked, type Progress } from "../importer.ts";
+import { pickedFiles, startImport, type BatchLine, type Picked, type Progress } from "../importer.ts";
+import { useDropHover, useDropZone, useHandedOver } from "../deposit.ts";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { askAssistant } from "../assistantBus.ts";
 import { DataTable, type Column } from "../components/DataTable.tsx";
@@ -324,6 +325,8 @@ function useDeposit({ onBatch, onDocument }: DepositTargets) {
       setProgress(null);
     }
   }
+  // Ce qui est déposé ailleurs — glissé sur la fenêtre, choisi par le menu de l'appli de bureau — arrive ici.
+  useHandedOver((picked) => void deposit(picked));
   return { progress, deposit, demo };
 }
 
@@ -335,44 +338,10 @@ function DropZone(targets: DepositTargets) {
   const { progress, deposit, demo } = useDeposit(targets);
   const folder = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-  const run = useRef(deposit);
-  run.current = deposit;
-  // Toute la page reçoit le dépôt (pas besoin de viser la zone) ; le panneau de l'assistant garde le sien.
-  useEffect(() => {
-    let depth = 0;
-    const mine = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files") && !!(e.target as Element | null)?.closest?.(".main-content");
-    const enter = (e: DragEvent) => {
-      if (!mine(e)) return;
-      depth++;
-      setOver(true);
-    };
-    const leave = (e: DragEvent) => {
-      if (!mine(e)) return;
-      depth = Math.max(0, depth - 1);
-      if (!depth) setOver(false);
-    };
-    const hover = (e: DragEvent) => {
-      if (mine(e)) e.preventDefault();
-    };
-    const drop = (e: DragEvent) => {
-      depth = 0;
-      setOver(false);
-      if (!mine(e) || e.defaultPrevented) return;
-      e.preventDefault();
-      void droppedFiles(e.dataTransfer!).then((picked) => run.current(picked));
-    };
-    window.addEventListener("dragenter", enter);
-    window.addEventListener("dragleave", leave);
-    window.addEventListener("dragover", hover);
-    window.addEventListener("drop", drop);
-    return () => {
-      window.removeEventListener("dragenter", enter);
-      window.removeEventListener("dragleave", leave);
-      window.removeEventListener("dragover", hover);
-      window.removeEventListener("drop", drop);
-    };
-  }, []);
+  // La fenêtre entière reçoit le dépôt, d'où qu'on soit (components/DropAnywhere.tsx) : ici, c'est cette zone qui
+  // s'allume, et les fichiers lui sont remis (`useDeposit`).
+  const over = useDropHover();
+  useDropZone();
   const pick = (list: FileList | null, input: HTMLInputElement | null) => {
     if (list?.length) void deposit(pickedFiles(list));
     if (input) input.value = "";

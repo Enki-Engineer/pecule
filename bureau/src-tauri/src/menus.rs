@@ -41,7 +41,7 @@ pub fn element_d_ecran(vers: &str) -> String {
 }
 
 /// Les éléments qui demandent un geste à la page de Pécule, hors ceux du menu « Aller ».
-pub const A_LA_PAGE: [&str; 11] = ["reglages", "manuel", "recherche", "assistant", "assistant-plein", "replier", "montants", "raccourcis", "operation", "conversation", "synchroniser"];
+pub const A_LA_PAGE: [&str; 12] = ["reglages", "manuel", "recherche", "assistant", "assistant-plein", "replier", "montants", "raccourcis", "operation", "conversation", "synchroniser", "depot"];
 
 /// Les gestes que la coque fait elle-même, mais qui n'ont de sens que devant une page de Pécule : imprimer l'écran.
 pub const DEVANT_PECULE: [&str; 1] = ["imprimer"];
@@ -49,7 +49,7 @@ pub const DEVANT_PECULE: [&str; 1] = ["imprimer"];
 /// Les gestes qui ne s'offrent que si la page les nomme (`avec`) : ceux qu'un Pécule en ligne d'avant eux ne sait pas
 /// faire — l'appli se met à jour à son rythme, le serveur au sien, et un élément qui ne ferait rien ne se propose
 /// pas —, et celui qu'un foyer n'a pas toujours : saisir une opération quand aucun de ses comptes n'est tenu à la main.
-pub const QUE_LA_PAGE_NOMME: [&str; 3] = ["operation", "conversation", "synchroniser"];
+pub const QUE_LA_PAGE_NOMME: [&str; 4] = ["operation", "conversation", "synchroniser", "depot"];
 
 /// Ce qu'un élément du menu du Dock a de plus dans son identifiant : le journal de la coque dit d'où vient le geste.
 pub const DU_DOCK: &str = "dock:";
@@ -147,12 +147,12 @@ mod tests {
         assert_eq!(offert("aller:/patrimoine", true, &crypto, &ecrans), Some(true));
         assert_eq!(offert("recherche", true, &crypto, &ecrans), Some(true));
         // Hors d'un Pécule (écran de démarrage, choix du lieu) : rien de ce qui parle à sa page.
-        for id in ["aller:/", "aller:/budget", "reglages", "manuel", "recherche", "assistant", "assistant-plein", "replier", "montants", "raccourcis", "operation", "conversation", "synchroniser", "imprimer"] {
+        for id in ["aller:/", "aller:/budget", "reglages", "manuel", "recherche", "assistant", "assistant-plein", "replier", "montants", "raccourcis", "operation", "conversation", "synchroniser", "depot", "imprimer"] {
             assert_eq!(offert(id, false, &aucun, &ecrans), Some(false), "{id}");
             assert_eq!(offert(id, true, &aucun, &ecrans), Some(true), "{id}");
         }
         // Un geste que la page n'a pas nommé — saisir une opération sans compte tenu à la main — est grisé, lui seul.
-        let sans_saisie = retires("", "conversation,synchroniser", &ecrans);
+        let sans_saisie = retires("", "conversation,synchroniser,depot", &ecrans);
         assert_eq!(offert("operation", true, &sans_saisie, &ecrans), Some(false));
         assert_eq!(offert("conversation", true, &sans_saisie, &ecrans), Some(true));
         assert_eq!(offert("aller:/operations", true, &sans_saisie, &ecrans), Some(true));
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn ne_retient_des_ecrans_retires_que_ceux_que_le_menu_connait_et_des_gestes_que_ceux_que_la_page_nomme() {
         let ecrans = ecrans();
-        let tous = "operation,conversation,synchroniser";
+        let tous = "operation,conversation,synchroniser,depot";
         assert_eq!(retires("", tous, &ecrans), Vec::<String>::new());
         assert_eq!(retires("crypto", tous, &ecrans), vec!["crypto"]);
         // Dans l'ordre du menu, une fois chacun, sans ce qui n'est pas un écran facultatif.
@@ -186,10 +186,12 @@ mod tests {
         assert_eq!(retires("Crypto, impots", tous, &ecrans), Vec::<String>::new());
         // Un geste ne se retire pas par `sans` : il s'offre s'il est nommé, quel que soit l'ordre, et rien d'autre
         // ne se nomme ainsi.
-        assert_eq!(retires("operation,crypto,recherche,imprimer", "synchroniser,recherche,conversation,", &ecrans), vec!["crypto", "operation"]);
-        // Rien de dit — pas encore, ou un Pécule d'avant ces gestes — : aucun des trois.
-        assert_eq!(retires("", "", &ecrans), vec!["operation", "conversation", "synchroniser"]);
-        assert_eq!(retires("", "Operation, conversation", &ecrans), vec!["operation", "conversation", "synchroniser"]);
+        assert_eq!(retires("operation,crypto,recherche,imprimer", "synchroniser,recherche,conversation,", &ecrans), vec!["crypto", "operation", "depot"]);
+        // Rien de dit — pas encore, ou un Pécule d'avant ces gestes — : aucun.
+        assert_eq!(retires("", "", &ecrans), vec!["operation", "conversation", "synchroniser", "depot"]);
+        assert_eq!(retires("", "Operation, conversation", &ecrans), vec!["operation", "conversation", "synchroniser", "depot"]);
+        // Un Pécule en ligne de la 1.109.0, qui ne connaît pas le dépôt : lui seul est grisé.
+        assert_eq!(retires("", "operation,conversation,synchroniser", &ecrans), vec!["depot"]);
     }
 
     #[test]
@@ -216,6 +218,7 @@ mod tests {
         assert_eq!(demande("operation").as_deref(), Some("operation"));
         assert_eq!(demande("conversation").as_deref(), Some("conversation"));
         assert_eq!(demande("synchroniser").as_deref(), Some("synchroniser"));
+        assert_eq!(demande("depot").as_deref(), Some("depot"));
         assert_eq!(demande("aller:/budget").as_deref(), Some("aller:/budget"));
         assert_eq!(demande("recherche").as_deref(), Some("recherche"));
         // Un écran : la fenêtre y va d'elle-même si personne n'a pris la demande.

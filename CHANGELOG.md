@@ -3,6 +3,75 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.110.0
+
+Un document se dépose d'où que tu sois : glissé sur la fenêtre de Pécule, quel que soit l'écran, sur l'icône de
+l'appli pour Mac dans le Dock, ou choisi par « Déposer un document… » (⌘O). Aucune migration, aucun réglage
+nouveau pour qui héberge.
+
+- **Glisse un fichier sur Pécule, où que tu sois** — un fichier, plusieurs, un dossier entier. Un voile dit où il
+  va (« Dépose : Pécule s'occupe du reste »), le Coffre s'ouvre et le prend comme un dépôt fait depuis le Coffre :
+  il est rangé, lu, et rien n'est écrit sans ta validation. Jusqu'ici il fallait d'abord ouvrir le Coffre. Dans un
+  navigateur comme dans l'appli de bureau.
+- **Ce qu'un écran prend déjà lui-même, il le garde** : un fichier glissé sur l'assistant reste la pièce jointe de
+  ta question, la clé glissée dans le guide de la banque reste au guide. Dans le Coffre, c'est sa zone de dépôt
+  qui s'allume, comme avant.
+- **Dans l'appli pour Mac, glisser un fichier sur la fenêtre marche enfin.** La fenêtre gardait le glisser pour
+  elle : ni la zone de dépôt du Coffre ni l'assistant ne recevaient le fichier — il fallait passer par « Choisir
+  des fichiers ».
+- **Sur l'icône du Dock** (appli pour Mac) : un fichier, plusieurs ou un dossier glissés sur l'icône de Pécule
+  partent au Coffre, et la fenêtre revient devant. Pécule ne devient pour autant l'appli d'aucun type de fichier :
+  il n'apparaît ni dans « Ouvrir avec », ni comme appli par défaut d'un PDF ou d'une image.
+- **« Déposer un document… » (⌘O)**, dans le menu « Fichier » de l'appli pour Mac : le choix de fichiers du Mac,
+  d'où que tu sois, et le Coffre prend la suite. Grisé là où il ne mènerait à rien — l'écran de démarrage, celui
+  où l'on choisit son Pécule, un Pécule en ligne plus ancien que l'appli.
+- Sur un téléphone, rien ne change. Le manuel le dit (« Ranger un document dans le coffre », « L'appli pour Mac »,
+  « Raccourcis clavier »).
+- À savoir : un dossier glissé sur la fenêtre garde ses sous-dossiers ; glissé sur l'icône du Dock, il arrive par
+  ses fichiers seuls, deux fichiers du même nom distingués par « (2) ». 400 fichiers au plus par dépôt, comme
+  avant. Un dépôt fait pendant qu'un autre est encore en cours d'envoi n'est pas pris, comme avant. Des fichiers
+  déposés sur l'icône avant que Pécule soit ouvert sur ta session — au lancement, avant la connexion — l'attendent
+  trois minutes, puis sont oubliés. Dans l'appli pour Mac, tout cela vient avec la mise à jour de l'appli
+  elle-même — c'est sa fenêtre qui retenait le glisser —, pas avec celle du Pécule auquel elle est reliée. Dans
+  l'appli pour Windows, la fenêtre ne retient plus le glisser non plus ; « Déposer un document… » n'y est pas
+  encore au menu.
+
+Pour qui modifie le code :
+
+- **Une seule écoute de la fenêtre** (`components/DropAnywhere.tsx`, dans la coquille), en phase de remontée : elle
+  ne prend que les fichiers qu'aucune zone de l'écran n'a retenus (`dropGoesTo`, `src/lib/deposit.ts`), les remet
+  (`handOver`, `src/client/deposit.ts`) à la liste du Coffre (`useHandedOver`, dans `useDeposit`,
+  `pages/Documents.tsx`), que la coquille ouvre si l'on n'y est pas (`atVaultList`). L'écran du Coffre n'écoute
+  plus la fenêtre lui-même : il dit qu'il a une zone de dépôt (`useDropZone`), qui s'allume à la place du voile.
+  Les chemins d'un dépôt sont tous différents (`uniquePaths`).
+- **Un dépôt se lit pendant son évènement** : `droppedFiles` (déplacé dans `src/lib/deposit.ts`, essayé) relève
+  tout ce que le dépôt porte avant sa première attente, et une entrée qui ne se lit pas — WebKit refuse celle d'un
+  fichier sans chemin, « NotFoundError » — ne fait plus perdre tout le dépôt : le fichier relevé est pris à sa
+  place.
+- **La coque ne retient plus le glisser** (`disable_drag_drop_handler`, `main.rs`). Mesuré le 06/12/2026 dans la
+  fenêtre du Mac : avec le gestionnaire de la bibliothèque, la page ne reçoit ni `dragover` ni `drop` ; sans lui,
+  elle les reçoit avec de vrais fichiers. Un fichier lâché là où rien ne l'attend (l'écran du lieu) ne fait rien :
+  la règle de navigation de la fenêtre refuse son adresse.
+- **Un fichier remis à l'appli par le système n'est que déposé** (`bureau/src-tauri/src/depot.rs`,
+  `RunEvent::Opened`) : rien du fichier ne passe par la coque, la page ne reçoit aucune API. La coque demande à la
+  page le geste `depot` — celui de « Déposer un document… », que la page nomme (`SHELL_MENU_NAMED`,
+  `QUE_LA_PAGE_NOMME`) —, la page ouvre son choix de fichiers, et la coque, passée devant la bibliothèque là où
+  WebKit pose la question (`runOpenPanelWithParameters`), y répond par les fichiers remis : une fois, dans les
+  huit secondes qui suivent sa demande (`reponse`) ; sinon le panneau du système s'ouvre comme avant. Elle n'attend
+  qu'une page qui écoute (`la_page_ecoute`, `la_page_part`). Un dossier remis est parcouru par la coque (huit
+  niveaux, 400 fichiers, sans fichiers techniques) : un choix de fichiers ne porte pas de sous-dossiers.
+- **`Info.plist`** : `CFBundleDocumentTypes` déclare les types de `IMPORT_EXTENSIONS` (`src/lib/imports.ts`) et un
+  dossier, sous `LSHandlerRank` « None » ; un test compare, et la fabrication le relit dans l'appli fabriquée
+  (`bureau/fabriquer.mjs`).
+- **Essais** : la recette reçoit `{ "deposer": [...] }` (des fichiers remis comme par le Dock) et
+  `{ "glisser": [...], "lacher": false }` — un glisser du système joué sans la souris (`glisser.rs`, pour la
+  recette seulement : un faux glisser, de vrais fichiers, un presse-papiers à lui ; ses appels sont gardés d'une
+  exception d'AppKit, `objc2` avec `exception`). En recette, le choix de fichiers du système ne s'ouvre jamais : la
+  question de la page est notée (`choix-de-fichiers`). Sauf sur une machine jetable, à qui on le dit
+  (`fenetre.mjs --panneau-reel`, que le flux « Appli de bureau » passe) : une question y va jusqu'au panneau du
+  système, que la coque referme comme par « Annuler » — tout choix de fichiers de l'appli prend désormais ce
+  chemin. `deposits`, `bureau/essais/fenetre.mjs`, sur Mac.
+
 ## 1.109.0
 
 L'appli pour Mac reçoit un menu « Fichier » — une opération, une conversation, la synchronisation des banques —,

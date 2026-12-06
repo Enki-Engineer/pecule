@@ -19,6 +19,10 @@ import { Dock } from "./Dock.tsx";
 import { CommandPalette, openPalette } from "./CommandPalette.tsx";
 import { newThread, PANEL_MEDIA } from "../assistantBus.ts";
 import { DrillDrawer } from "./DrillDrawer.tsx";
+import { DropAnywhere } from "./DropAnywhere.tsx";
+import { handOver } from "../deposit.ts";
+import { pickedFiles, type Picked } from "../importer.ts";
+import { atVaultList, uniquePaths, VAULT_PATH } from "../../lib/deposit.ts";
 import { InvoiceViewer } from "./InvoiceViewer.tsx";
 import { Shortcuts } from "./Shortcuts.tsx";
 import { setPageWidth, useCurrentCrumb, useRail, useScope } from "../shell.ts";
@@ -230,9 +234,19 @@ export function Layout() {
   };
   // Le menu de l'appli de bureau : ses écrans, l'assistant, le menu replié — les gestes des touches, par le même
   // chemin — et ceux de son menu « Fichier » : une opération saisie par-dessus l'écran où l'on est, une conversation
-  // neuve, la synchronisation des banques.
+  // neuve, la synchronisation des banques, un document à déposer — par le choix de fichiers de la page : c'est à
+  // lui que la fenêtre répond quand le fichier a été glissé sur son icône.
   const [adding, setAdding] = useState(false);
   const banks = useBankRefresh();
+  const picker = useRef<HTMLInputElement>(null);
+  const demo = useDemo();
+  // Un document déposé d'où qu'on soit — glissé sur la fenêtre, choisi par le menu — est remis au Coffre : à sa liste,
+  // qui le prend. Un lot qu'on y relit prend sa place : on en sort, comme on quitte un autre écran.
+  const toVault = (picked: Picked[]) => {
+    if (!picked.length) return;
+    handOver(uniquePaths(picked));
+    if (!atVaultList(pathname, search)) navigate(VAULT_PATH);
+  };
   useShellMenu({
     aller: (to) => navigate(to, { viewTransition: true }),
     assistant: () => toggleAssistant(false),
@@ -241,6 +255,7 @@ export function Layout() {
     operation: () => setAdding(true),
     conversation: newThread,
     synchroniser: () => void banks.refresh(),
+    depot: () => picker.current?.click(),
   });
   useShellScreens();
   useShellBadge();
@@ -336,6 +351,20 @@ export function Layout() {
       {/* Pas pendant la visite guidée : le geste écoute la fenêtre, il synchroniserait les banques sous le voile. */}
       <PullToRefresh enabled={mobile && top && pathname !== "/assistant" && !touring} />
       <CommandPalette />
+      {/* Un document déposé d'où qu'on soit : glissé sur la fenêtre, ou choisi par « Déposer un document… ». */}
+      <DropAnywhere onFiles={toVault} />
+      <input
+        ref={picker}
+        type="file"
+        multiple={!demo}
+        className="hidden"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          if (e.target.files?.length) toVault(pickedFiles(e.target.files));
+          e.target.value = "";
+        }}
+      />
       {/* « Nouvelle opération… » du menu de l'appli de bureau : la feuille de l'écran Opérations, d'où qu'on soit. */}
       {adding && (
         <Suspense fallback={null}>

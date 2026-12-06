@@ -57,8 +57,9 @@ jobs:
         id: fenetre
         continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
         # « --ouverture-reelle » : sur cette machine jetable, l'appli s'inscrit pour de bon à l'ouverture de session
-        # auprès de macOS, puis s'en retire — ailleurs, la recette joue le registre du système.
-        run: node bureau/essais/fenetre.mjs --appli "bureau/src-tauri/target/release/bundle/macos/Pécule.app" --captures "$RUNNER_TEMP/captures" --ouverture-reelle
+        # auprès de macOS, puis s'en retire — ailleurs, la recette joue le registre du système. « --panneau-reel » :
+        # le choix de fichiers du système s'y ouvre pour de bon, et la coque le referme — ailleurs, rien ne s'ouvre.
+        run: node bureau/essais/fenetre.mjs --appli "bureau/src-tauri/target/release/bundle/macos/Pécule.app" --captures "$RUNNER_TEMP/captures" --ouverture-reelle --panneau-reel
       - name: Appli fabriquée — ouverte sur un Pécule en ligne
         id: enligne
         continue-on-error: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}

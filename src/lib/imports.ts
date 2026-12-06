@@ -44,6 +44,9 @@ const MIMES: Record<string, string> = {
   qif: "application/x-qif",
 };
 
+/** Les extensions des fichiers que Pécule sait lire : ce que l'appli pour Mac accepte qu'on dépose sur son icône (un test compare à son `Info.plist`). */
+export const IMPORT_EXTENSIONS: readonly string[] = Object.keys(MIMES);
+
 /** Exports bancaires (OFX, QIF, CSV) : lus par le parseur exact, jamais par l'IA. */
 export const isBankFile = (mime: string | null | undefined) => mime === "application/x-ofx" || mime === "application/x-qif" || mime === "text/csv";
 

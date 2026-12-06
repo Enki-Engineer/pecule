@@ -287,7 +287,7 @@ export function shellAtLeast(userAgent: string | undefined | null, version: stri
  * d'avant ce menu, un écran sans coquille —, la coque fait ce qu'elle peut seule : ouvrir l'adresse.
  */
 export const SHELL_MENU_EVENT = "pecule-menu";
-export const SHELL_MENU_COMMANDS = ["aller", "recherche", "assistant", "assistant-plein", "replier", "montants", "raccourcis", "operation", "conversation", "synchroniser"] as const;
+export const SHELL_MENU_COMMANDS = ["aller", "recherche", "assistant", "assistant-plein", "replier", "montants", "raccourcis", "operation", "conversation", "synchroniser", "depot"] as const;
 export type ShellMenuCommand = (typeof SHELL_MENU_COMMANDS)[number];
 
 /**
@@ -296,7 +296,7 @@ export type ShellMenuCommand = (typeof SHELL_MENU_COMMANDS)[number];
  * ligne d'avant ces gestes n'en nomme aucun, et la fenêtre les grise au lieu de proposer un élément qui ne ferait
  * rien. La coque tient la même liste (`QUE_LA_PAGE_NOMME`, bureau/src-tauri/src/menus.rs ; un test compare).
  */
-export const SHELL_MENU_NAMED = ["operation", "conversation", "synchroniser"] as const satisfies readonly ShellMenuCommand[];
+export const SHELL_MENU_NAMED = ["operation", "conversation", "synchroniser", "depot"] as const satisfies readonly ShellMenuCommand[];
 
 /**
  * Ceux que la page nomme à cet instant : tous ceux qu'elle sait faire, sauf ce qui ne mènerait nulle part chez ce

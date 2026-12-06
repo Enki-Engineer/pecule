@@ -317,6 +317,15 @@ async function publish(app) {
   const declared = JSON.parse(run("plutil", ["-extract", "CFBundleLocalizations", "json", "-o", "-", plist]));
   const region = run("plutil", ["-extract", "CFBundleDevelopmentRegion", "raw", plist]).trim();
   if (!Array.isArray(declared) || declared[0] !== "fr" || declared.length < 5 || region !== "fr") fail(`L'appli fabriquée ne déclare pas ses langues à macOS (langues : ${JSON.stringify(declared)}, langue d'origine : ${region}).`);
+  // Elle déclare aussi ce qui se dépose sur son icône du Dock — des fichiers et un dossier —, sans devenir
+  // l'appli d'aucun fichier : sous un autre rang que « None », macOS la proposerait dans « Ouvrir avec », et
+  // pourrait lui faire ouvrir un PDF d'un double-clic.
+  const kinds = JSON.parse(run("plutil", ["-extract", "CFBundleDocumentTypes", "json", "-o", "-", plist]));
+  const dropped = Array.isArray(kinds) && kinds.length === 2
+    && kinds.every((k) => k.LSHandlerRank === "None" && k.CFBundleTypeRole === "Viewer")
+    && Array.isArray(kinds[0].CFBundleTypeExtensions) && kinds[0].CFBundleTypeExtensions.includes("pdf")
+    && Array.isArray(kinds[1].LSItemContentTypes) && kinds[1].LSItemContentTypes.includes("public.folder");
+  if (!dropped) fail(`L'appli fabriquée ne déclare pas à macOS ce qui se dépose sur son icône, ou s'y déclare l'appli d'un fichier (types : ${JSON.stringify(kinds)}).`);
   mkdirSync(out, { recursive: true });
   for (const f of [ZIP, UPDATE, `${UPDATE}.sig`, "pecule-mac.json", "SHA256SUMS-mac"]) rmSync(path.join(out, f), { force: true });
   // « ditto » garde les signatures et les droits des fichiers, qu'un zip ordinaire abîmerait.

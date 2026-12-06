@@ -1,5 +1,6 @@
 import { api } from "./api.ts";
 import { acceptFile, cleanPath, MAX_BATCH_FILES, type Check, type ItemStatus } from "../lib/imports.ts";
+import type { Picked } from "../lib/deposit.ts";
 
 /* Import massif, côté appareil : lire un dossier déposé, calculer les empreintes, annoncer puis envoyer les fichiers. */
 
@@ -66,34 +67,8 @@ export type ImportRows = {
 export type RowEdit = { op: "set"; index: number; values: Record<string, string | number | null> } | { op: "remove"; index: number } | { op: "add"; index?: number; values: Record<string, string | number | null> };
 export type BatchLine = { id: number; name: string; status: string; created_at: string; files: number; to_review: number; done: number; cost_eur: number };
 
-export type Picked = { path: string; file: File };
-
-type Entry = { isFile: boolean; isDirectory: boolean; name: string; file?: (ok: (f: File) => void, ko: (e: unknown) => void) => void; createReader?: () => { readEntries: (ok: (list: Entry[]) => void, ko: (e: unknown) => void) => void } };
-
-async function walk(entry: Entry, base: string, out: Picked[]) {
-  const path = base ? `${base}/${entry.name}` : entry.name;
-  if (entry.isFile && entry.file) {
-    const file = await new Promise<File>((ok, ko) => entry.file!(ok, ko));
-    out.push({ path, file });
-  } else if (entry.isDirectory && entry.createReader) {
-    const reader = entry.createReader();
-    // Un dossier se lit par paquets : on redemande jusqu'à ce qu'il n'y ait plus rien.
-    for (;;) {
-      const list = await new Promise<Entry[]>((ok, ko) => reader.readEntries(ok, ko));
-      if (!list.length) break;
-      for (const child of list) await walk(child, path, out);
-    }
-  }
-}
-
-/** Fichiers d'un dépôt (glisser-déposer) : les dossiers sont parcourus en entier, chemins gardés. */
-export async function droppedFiles(data: DataTransfer): Promise<Picked[]> {
-  const out: Picked[] = [];
-  const entries = [...data.items].map((i) => (i as DataTransferItem & { webkitGetAsEntry?: () => Entry | null }).webkitGetAsEntry?.() ?? null);
-  if (entries.some(Boolean)) for (const e of entries) if (e) await walk(e, "", out);
-  if (!out.length) for (const f of data.files) out.push({ path: f.name, file: f });
-  return out;
-}
+export type { Picked };
+export { droppedFiles } from "../lib/deposit.ts";
 
 /** Fichiers choisis par le sélecteur (dossier entier ou fichiers). */
 export const pickedFiles = (list: FileList): Picked[] => [...list].map((file) => ({ path: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name, file }));

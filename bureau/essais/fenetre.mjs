@@ -14,6 +14,7 @@
 //
 // Options : --captures <dossier> (une image de la fenêtre à chaque étape), --garder (laisse le dossier de données),
 // --ouverture-reelle (machine jetable seulement : l'appli fabriquée s'inscrit pour de bon à l'ouverture de session, puis s'en retire),
+// --panneau-reel (machine jetable seulement : le choix de fichiers du système s'ouvre pour de bon, la coque le referme),
 // --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »).
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -60,6 +61,12 @@ const shots = value("captures") ? path.resolve(value("captures")) : null;
  * la coque en recette joue le registre du système et n'y touche pas.
  */
 const REAL_LOGIN = argv.includes("--ouverture-reelle") && bundled && !WINDOWS;
+/**
+ * « --panneau-reel » : une question de la page va pour de bon jusqu'au panneau de choix de fichiers du système, que
+ * la coque referme elle-même. Seulement sur une machine jetable : ailleurs, il s'ouvrirait sur l'écran de quelqu'un.
+ * Sans cela, la coque en recette note la question et n'ouvre rien.
+ */
+const REAL_PANEL = argv.includes("--panneau-reel") && !WINDOWS;
 if (shots) mkdirSync(shots, { recursive: true });
 
 let failures = 0;
@@ -97,7 +104,7 @@ function shellEnv(env = {}) {
   const node = prepared ? path.join(prepared, "node", process.platform === "win32" ? "node.exe" : path.join("bin", "node")) : process.execPath;
   const dev = bundled ? {} : { PECULE_COQUE_NODE: node, PECULE_COQUE_MYSQL: path.resolve(mysql), PECULE_COQUE_PECULE: prepared ? path.join(prepared, "pecule") : root };
   // Les mots de la coque suivent la langue du système : la recette les lit en français, où qu'elle soit jouée.
-  return { ...process.env, PECULE_COQUE_LANGUE: "fr", ...(REAL_LOGIN ? { PECULE_OUVERTURE_REELLE: "1" } : {}), ...dev, ...env };
+  return { ...process.env, PECULE_COQUE_LANGUE: "fr", ...(REAL_LOGIN ? { PECULE_OUVERTURE_REELLE: "1" } : {}), ...(REAL_PANEL ? { PECULE_PANNEAU_REEL: "1" } : {}), ...dev, ...env };
 }
 async function launch(env = {}) {
   // Une coque restée d'un scénario qui a échoué laisse la place.
@@ -183,6 +190,7 @@ const keyed = (e, signs = "⌘") => !!e && e.touche.startsWith(signs) && [...e.t
 const PAGE_BOUND = [
   ["Pécule", "Réglages…", "⌘"],
   ["Fichier", "Nouvelle conversation", "⇧⌘"],
+  ["Fichier", "Déposer un document…", "⌘"],
   ["Fichier", "Synchroniser les banques", ""],
   ["Fichier", "Imprimer…", "⌘"],
   ["Édition", "Rechercher…", "⌘"],
@@ -213,7 +221,7 @@ async function menuBar() {
   // « Fichier » : ce qui crée, la lecture des banques, l'impression, puis la fenêtre qu'on ferme — à la suite de
   // laquelle macOS ajoute de lui-même de quoi les fermer toutes.
   const file = (menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : e.titre));
-  check(JSON.stringify(file.slice(0, 8)) === JSON.stringify(["Nouvelle opération…", "Nouvelle conversation", "—", "Synchroniser les banques", "—", "Imprimer…", "—", "Fermer la fenêtre"]) && keyed(itemOf(b, "Fichier", "Nouvelle opération…")) && keyed(itemOf(b, "Fichier", "Fermer la fenêtre")), "« Fichier » porte une opération, une conversation, la lecture des banques, l'impression, puis « Fermer la fenêtre »", JSON.stringify((menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : [e.titre, e.touche]))));
+  check(JSON.stringify(file.slice(0, 9)) === JSON.stringify(["Nouvelle opération…", "Nouvelle conversation", "Déposer un document…", "—", "Synchroniser les banques", "—", "Imprimer…", "—", "Fermer la fenêtre"]) && keyed(itemOf(b, "Fichier", "Nouvelle opération…")) && keyed(itemOf(b, "Fichier", "Fermer la fenêtre")), "« Fichier » porte une opération, une conversation, un document à déposer, la lecture des banques, l'impression, puis « Fermer la fenêtre »", JSON.stringify((menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : [e.titre, e.touche]))));
   check(!menuOf(b, "Fenêtre")?.elements.some((e) => e.titre === "Fermer la fenêtre"), "… qui n'est plus dans « Fenêtre »", JSON.stringify(menuOf(b, "Fenêtre")?.elements.map((e) => e.titre)));
   check(b.aide === "Aide" && b.fenetres === "Fenêtre" && b.services === true, "macOS reconnaît les menus « Aide » et « Fenêtre » — il y pose sa recherche et la liste des fenêtres — et celui des services", JSON.stringify({ aide: b.aide, fenetres: b.fenetres, services: b.services }));
   const go = menuOf(b, "Aller")?.elements.filter((e) => !e.filet) ?? [];
@@ -470,6 +478,124 @@ async function fileMenu() {
   await shellUp();
 }
 /**
+ * Un document déposé : « Déposer un document… » du menu « Fichier », des fichiers remis à l'appli comme glissés sur
+ * son icône du Dock (`{ deposer }`), et des fichiers glissés sur la fenêtre comme depuis le Finder (`{ glisser }` :
+ * la vue web reçoit ce que macOS lui en dirait, sans la souris). En recette, le choix de fichiers du système ne
+ * s'ouvre jamais : la coque note la question de la page. La fenêtre est sur Pécule, session ouverte ; elle revient
+ * à l'accueil, et les lots de l'essai sont annulés.
+ */
+async function deposits() {
+  const screen = () => js("location.pathname + location.search");
+  const home = async () => {
+    await ask({ menu: "aller:/" });
+    await until(async () => (await screen()) === "/", 20_000, "l'accueil ne s'ouvre pas");
+    await shellUp();
+    await js("(window.__essaiDepot = 1, 1)");
+  };
+  const marked = () => js("window.__essaiDepot === 1");
+  const asked = async () => (await journal("choix-de-fichiers")).length;
+  const given = async () => (await journal("depot-rendu")).map((x) => x["depot-rendu"]);
+  const lotOf = async () => Number(new URLSearchParams(await js("location.search")).get("lot")) || null;
+  /** Le lot ouvert par un dépôt, une fois ses fichiers envoyés : leurs chemins, et ceux que l'import n'a pas pris. */
+  const lotAfter = async (not) => {
+    const id = await until(async () => {
+      const lot = await lotOf();
+      return lot && !not.includes(lot) ? lot : null;
+    }, 40_000, "le lot du dépôt ne s'ouvre pas");
+    const lot = await until(async () => {
+      const seen = await jsAsync(`return (await fetch("/api/imports/${id}")).json()`);
+      return Array.isArray(seen.items) && seen.items.length > 0 && seen.items.every((i) => i.status !== "envoi") ? seen : null;
+    }, 60_000, "les fichiers du lot ne sont pas envoyés");
+    return { id, paths: lot.items.filter((i) => i.status !== "ignore").map((i) => i.path).sort(), left: lot.items.filter((i) => i.status === "ignore").map((i) => i.path) };
+  };
+  await home();
+
+  // « Déposer un document… » : la page ouvre son choix de fichiers. En recette, la coque le note et n'ouvre rien.
+  const before = await asked();
+  await ask({ menu: "depot" });
+  const first = await until(async () => ((await asked()) === before + 1 ? true : null), 15_000, "la page n'ouvre pas son choix de fichiers").catch((e) => e);
+  const question = (await journal("choix-de-fichiers")).at(-1)?.["choix-de-fichiers"];
+  check(first === true && question?.plusieurs === true && question?.dossiers === false && (await screen()) === "/" && (await marked()), "Fichier → « Déposer un document… » : la page ouvre son choix de fichiers, pour plusieurs ; en recette rien ne s'ouvre, et l'écran ne bouge pas", `${first instanceof Error ? first.message : ""} ${JSON.stringify(question)}`);
+  const typed = await ask({ frappe: ["Fichier", "Déposer un document…"] });
+  const second = await until(async () => ((await asked()) === before + 2 ? true : null), 15_000, "le raccourci de « Déposer un document… » ne demande rien").catch((e) => e);
+  check(typed?.ok === true && second === true, `son raccourci, frappé au clavier, le demande aussi (touche « ${typed?.touche} » sur ce clavier, par ${typed?.chemin})`, JSON.stringify(typed));
+
+  // La coque est passée devant le choix de fichiers en gardant derrière elle celui du système : sans lui, plus aucun
+  // « Choisir des fichiers » de l'appli n'ouvrirait rien.
+  check((await journal("panneau")).at(-1)?.panneau === true, "la coque répond au choix de fichiers en gardant derrière elle le panneau du système", JSON.stringify(await journal("panneau")));
+  let questions = before + 2;
+  if (REAL_PANEL) {
+    // Sur cette machine jetable, une question va pour de bon jusqu'au panneau du système — le chemin de tout choix
+    // de fichiers de l'appli —, que la coque referme comme par « Annuler » : la page reprend la main.
+    const armed = await ask({ "panneau-reel": true });
+    await ask({ menu: "depot" });
+    questions += 1;
+    const real = await until(async () => (await journal("panneau-reel").catch(() => [])).find((x) => x["panneau-reel"].vu !== undefined)?.["panneau-reel"] ?? null, 60_000, "le panneau du système ne s'est pas ouvert, ou n'a pas été refermé").catch((e) => e);
+    const alive = await until(async () => (await js("1 + 1").catch(() => null)) === 2, 30_000, "la page ne répond plus après le panneau").catch((e) => e);
+    const asking = (await journal("choix-de-fichiers")).at(-1)?.["choix-de-fichiers"];
+    const forced = (await journal("panneau-reel")).some((x) => x["panneau-reel"].secours);
+    check(armed?.ok === true && asking?.reel === true && real?.vu === true && real.plusieurs === true && real.dossiers === false && !forced && alive === true, "sur cette machine, le choix de fichiers va pour de bon jusqu'au panneau du système, qui s'ouvre pour plusieurs fichiers ; refermé comme par « Annuler », la page reprend la main", `${JSON.stringify(armed)} · ${JSON.stringify(asking)} · ${real instanceof Error ? real.message : JSON.stringify(real)} · secours ${forced} · ${alive instanceof Error ? alive.message : alive}`);
+    check((await screen()) === "/" && (await marked()) && (await asked()) === questions, "… sans rien choisir : l'écran ne bouge pas, rien n'est pris", `${await screen()} · ${await asked()} question(s)`);
+  }
+
+  // Des fichiers et un dossier remis à l'appli, comme glissés sur son icône du Dock : la coque demande le geste à la
+  // page, et répond à son choix de fichiers par ceux qui ont été remis. Rien d'un fichier ne passe par la coque.
+  const dir = path.join(work, "depot");
+  const note = (name, content) => {
+    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    writeFileSync(path.join(dir, name), content);
+    return path.join(dir, name);
+  };
+  const one = note("note-seule.txt", "Une note d'essai : rien de réel.\n");
+  note("Papiers/a.txt", "La première note du dossier.\n");
+  note("Papiers/2026/a.txt", "Une autre note, du même nom, dans un sous-dossier.\n");
+  note("Papiers/.DS_Store", "x");
+  const rendered = (await given()).length;
+  const handed = await ask({ deposer: [one, path.join(dir, "Papiers")] });
+  const lot = await lotAfter([]).catch((e) => e);
+  check(handed?.fichiers === 3 && JSON.stringify((await given()).slice(rendered)) === "[3]" && JSON.stringify(lot.paths) === JSON.stringify(["a (2).txt", "a.txt", "note-seule.txt"]) && (await marked()), "des fichiers et un dossier remis à l'appli, comme glissés sur son icône : la page les reçoit — ceux du dossier compris, sans son fichier technique, deux du même nom distingués — et ouvre leur lot au Coffre, sans recharger", `${JSON.stringify(handed)} · rendus ${JSON.stringify((await given()).slice(rendered))} · ${lot instanceof Error ? lot.message : JSON.stringify(lot)}`);
+  check((await asked()) === questions, "… sans que le choix de fichiers du système soit demandé : la coque a répondu à sa place", `${await asked()} question(s), ${questions} attendue(s)`);
+  await capture("depot-lot");
+
+  // Hors d'une page de Pécule — l'écran du lieu —, des fichiers remis attendent : rien n'est demandé à cet écran.
+  // De retour devant Pécule, la page dit ce qu'elle sait faire, et ils lui sont remis.
+  await ask({ menu: "changer" });
+  await until(async () => (await text().catch(() => "")).includes("Y rester"), 30_000, "l'écran du lieu ne s'ouvre pas");
+  await sleep(600);
+  const waiting = await ask({ deposer: [one] });
+  await sleep(2_000);
+  check(waiting?.fichiers === 1 && (await given()).length === rendered + 1 && (await asked()) === questions && itemOf(await bar(), "Fichier", "Déposer un document…")?.actif === false, "sur l'écran du lieu, « Déposer un document… » est grisé et des fichiers remis attendent : rien n'est demandé à cet écran", JSON.stringify([waiting, await given(), await asked()]));
+  // Un fichier lâché sur cet écran, où rien ne l'attend : la fenêtre ne s'en va pas l'ouvrir à la place de son écran.
+  const there = (await windowOf("main"))?.url;
+  const stray = await ask({ glisser: [one] });
+  await sleep(800);
+  check(stray?.ok === true && (await windowOf("main"))?.url === there && (await text()).includes("Y rester") && (await given()).length === rendered + 1, "un fichier lâché sur l'écran du lieu n'y fait rien : la fenêtre garde son écran, rien n'est pris", `${JSON.stringify(stray)} · ${(await windowOf("main"))?.url} · refus ${JSON.stringify((await journal("refuse")).slice(-1))}`);
+  await press("Y rester", async () => (await windowOf("main"))?.url.startsWith(origin) && !(await text()).includes("Y rester"), "« Y rester » ne ramène pas devant Pécule");
+  const late = await lotAfter([lot.id]).catch((e) => e);
+  check(JSON.stringify((await given()).slice(rendered)) === "[3,1]" && JSON.stringify(late.paths) === JSON.stringify(["note-seule.txt"]) && (await asked()) === questions, "de retour devant Pécule, la page dit ce qu'elle sait faire et reçoit les fichiers qui l'attendaient : leur lot s'ouvre au Coffre", `rendus ${JSON.stringify((await given()).slice(rendered))} · ${late instanceof Error ? late.message : JSON.stringify(late)}`);
+
+  // Des fichiers glissés sur la fenêtre, comme depuis le Finder : ils arrivent à la page — la coque ne les retient
+  // pas —, qui dit où ils iront ; ressortis sans être lâchés, rien n'est pris.
+  await home();
+  await js(`(window.__essaiGlisser = [], ["dragover", "drop"].forEach((type) => addEventListener(type, (e) => window.__essaiGlisser.push([type, [...(e.dataTransfer?.types ?? [])].includes("Files"), !!document.querySelector(".drop-anywhere")]), true)), 1)`);
+  const hover = await ask({ glisser: [one], lacher: false });
+  const heard = await js("window.__essaiGlisser");
+  check(hover?.ok === true && hover.entree > 0 && hover.survols.every((op) => op > 0) && heard.some(([type, files, veil]) => type === "dragover" && files && veil) && !heard.some(([type]) => type === "drop"), "un fichier glissé sur la fenêtre arrive à la page, qui dit où il ira ; la fenêtre l'accepte", `${JSON.stringify(hover)} · ${JSON.stringify(heard.slice(0, 6))}`);
+  await capture("depot-survol");
+  await sleep(900);
+  check((await js(`!!document.querySelector(".drop-anywhere")`)) === false && (await screen()) === "/", "ressorti sans être lâché : l'écran reprend sa place, rien n'est pris", await screen());
+  // Un dossier lâché sur un écran quelconque part au Coffre, ses sous-dossiers gardés.
+  const refused = (await journal("refuse")).length;
+  const dropped = await ask({ glisser: [path.join(dir, "Papiers")] });
+  const third = await lotAfter([lot.id, late.id]).catch((e) => e);
+  check(dropped?.fin === true && JSON.stringify(third.paths) === JSON.stringify(["Papiers/2026/a.txt", "Papiers/a.txt"]) && (await marked()), "un dossier lâché sur un écran quelconque part au Coffre avec ses sous-dossiers, sans son fichier technique, et sans recharger la page", `${JSON.stringify(dropped)} · ${third instanceof Error ? third.message : JSON.stringify(third)}`);
+  check((await journal("refuse")).length === refused && (await asked()) === questions, "… sans que la fenêtre ait tenté d'ouvrir le dossier, ni demandé un choix de fichiers", JSON.stringify((await journal("refuse")).slice(refused)));
+
+  // Les lots de l'essai sont annulés : ce foyer n'en garde rien à relire.
+  for (const id of [lot.id, late.id, third.id].filter(Boolean)) await jsAsync(`return (await fetch("/api/imports/${id}", { method: "DELETE" })).status`).catch(() => null);
+  await home();
+}
+/**
  * La page de Pécule imprimée dans un fichier, sans dialogue (`{ imprimer }`) : ce que donne « Imprimer… » quand on
  * y choisit « Enregistrer au format PDF ». La fenêtre prévient la page un instant avant, avec la place que la
  * feuille laisse ; la page prend l'allure du papier — en clair, à la largeur que l'impression lui donnera —, et la
@@ -722,6 +848,7 @@ try {
       await menuBar();
       await fileMenu();
       await dockMenu();
+      await deposits();
     }
     await ask({ menu: "site" });
     await ask({ menu: "donnees" });

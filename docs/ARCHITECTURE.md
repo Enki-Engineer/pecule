@@ -596,6 +596,16 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   mesure de nouveau, les blocs hauts sont rangés pour se couper entre deux éléments (`tallBlock`,
   `stacksOneByOne`), et l'écran reprend son allure à la fin (`afterprint`). Un navigateur imprime sans prévenir :
   son impression n'est pas touchée.
+  Le dépôt d'un document : un fichier glissé sur la fenêtre est à la page, comme dans un navigateur — la coque ne
+  le retient pas (`disable_drag_drop_handler`) —, et la coquille le remet au Coffre d'où qu'on soit
+  (`components/DropAnywhere.tsx`, `src/client/deposit.ts` ; règles pures `src/lib/deposit.ts`), sauf ce qu'une
+  zone de l'écran prend déjà elle-même (l'assistant, le guide de la banque). Un fichier ou un dossier glissé sur
+  l'icône du Dock est remis à l'appli par macOS (`RunEvent::Opened`, types déclarés dans `Info.plist` sous
+  `LSHandlerRank` « None ») : la coque ne le lit pas (`bureau/src-tauri/src/depot.rs`). Elle demande à la page le
+  geste de « Déposer un document… » du menu « Fichier » (`depot`), la page ouvre son choix de fichiers, et la coque
+  répond à la question de WebKit (`runOpenPanelWithParameters`, où elle passe devant la bibliothèque) par les
+  fichiers remis ; hors de ce cas, le panneau du système s'ouvre comme avant. Des fichiers remis avant qu'une page
+  de Pécule écoute — au lancement, sur l'écran du lieu, avant la connexion — l'attendent trois minutes.
   Les notifications : la fenêtre embarquée ne reçoit pas les notifications web. L'appli s'inscrit comme un appareil
   du membre, sous une adresse à elle (`pecule-bureau://<identifiant>`, `src/lib/desktop-push.ts`) ; le serveur ne lui
   envoie rien et garde pour elle une courte file (`notify`, `pendingDesktop`, `src/server/notify.ts`). Toutes les

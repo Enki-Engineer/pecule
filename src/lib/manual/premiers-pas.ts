@@ -181,7 +181,7 @@ export const premiersPas: ManualTheme = {
         },
         tk("« G » puis une lettre ouvre un écran : D tableau de bord, O opérations, A analyse, B budget, F factures, P patrimoine, I immobilier, C crypto, R revenus, T impôts, K coffre, E échéancier, M manuel, S réglages."),
         tk("Dans le tableau des opérations : ↑ ↓ (ou J et K) changent de ligne, X coche l'opération, Maj + clic coche une plage. Sur l'écran [[À classer]] : 1, 2 ou 3 choisit une suggestion, → ou S passe à la suivante, / ouvre les autres catégories."),
-        { note: tk("Dans l'appli pour Mac, la barre des menus ajoute les siens : ⌘1 à ⌘9 pour les écrans du menu [[Aller##menu]], ⌘, pour les réglages, ⌘N pour une opération, ⇧⌘N pour une conversation avec l'assistant et ⌘P pour imprimer l'écran. Le menu les écrit pour ton clavier.") },
+        { note: tk("Dans l'appli pour Mac, la barre des menus ajoute les siens : ⌘1 à ⌘9 pour les écrans du menu [[Aller##menu]], ⌘, pour les réglages, ⌘N pour une opération, ⇧⌘N pour une conversation avec l'assistant, ⌘O pour déposer un document et ⌘P pour imprimer l'écran. Le menu les écrit pour ton clavier.") },
       ],
       words: tk("clavier touches raccourci commandes rapide cmd ctrl"),
     },

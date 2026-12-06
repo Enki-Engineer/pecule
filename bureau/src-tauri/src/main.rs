@@ -10,8 +10,10 @@
 
 mod apparence;
 mod connexion;
+mod depot;
 mod dialogues;
 mod dock;
+mod glisser;
 mod impression;
 #[cfg(any(windows, test))]
 mod instance;
@@ -1684,6 +1686,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let fichier = SubmenuBuilder::new(app, t("file"))
         .item(&element("operation", t("newOperation"), Some("CmdOrCtrl+N"))?)
         .item(&element("conversation", t("newConversation"), Some("CmdOrCtrl+Shift+N"))?)
+        .item(&element("depot", t("deposit"), Some("CmdOrCtrl+O"))?)
         .separator()
         .item(&element("synchroniser", t("sync"), None)?)
         .separator()
@@ -1788,22 +1791,43 @@ fn regler_le_menu(app: &AppHandle) {
 fn ecrans_retires(app: &AppHandle, sans: &str, avec: &str) {
     let coque = app.state::<Coque>();
     let dit = (coque.origine(), menus::retires(sans, avec, &menus::ecrans()));
-    {
+    let change = {
         let mut garde = coque.sans.lock().unwrap();
-        if *garde == dit {
-            return;
+        let change = *garde != dit;
+        if change {
+            coque.noter(json!({ "menu-sans": dit.1 }));
+            *garde = dit;
         }
-        coque.noter(json!({ "menu-sans": dit.1 }));
-        *garde = dit;
+        change
+    };
+    if change {
+        let pour_fil = app.clone();
+        let _ = app.run_on_main_thread(move || regler_le_menu(&pour_fil));
     }
-    let pour_fil = app.clone();
-    let _ = app.run_on_main_thread(move || regler_le_menu(&pour_fil));
+    // La page vient de dire ce qu'elle sait faire : c'est le moment de lui remettre un dépôt qui l'attendait.
+    depot::la_page_ecoute(app);
+}
+
+/// La page du Pécule ouvert a-t-elle dit savoir faire ce geste (`QUE_LA_PAGE_NOMME`) ?
+pub(crate) fn la_page_sait(app: &AppHandle, geste: &str) -> bool {
+    let coque = app.state::<Coque>();
+    let (ou, retires) = &*coque.sans.lock().unwrap();
+    fenetre_sur_pecule(app).is_some() && *ou == coque.origine() && !retires.iter().any(|retire| retire == geste)
+}
+
+/// La fenêtre principale revient devant.
+pub(crate) fn montrer_la_principale(app: &AppHandle) {
+    if let Some(principale) = fenetre(app, PRINCIPALE) {
+        let _ = principale.unminimize();
+        let _ = principale.show();
+        let _ = principale.set_focus();
+    }
 }
 
 /// Dit à la page de Pécule ce que le menu lui demande (`menus::script`) : ouvrir un écran sans recharger la page,
 /// la recherche, l'assistant… La fenêtre revient devant. Hors d'une page de Pécule, seul un écran peut encore
 /// s'ouvrir : par son adresse.
-fn demander_a_la_page(app: &AppHandle, demande: &str) {
+pub(crate) fn demander_a_la_page(app: &AppHandle, demande: &str) {
     let Some(principale) = fenetre_sur_pecule(app) else {
         if let Some(vers) = demande.strip_prefix("aller:") {
             aller(app, vers);
@@ -2059,7 +2083,10 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
     if let Some((x, y)) = place {
         constructeur = constructeur.position(x, y);
     }
+    // Un fichier glissé sur la fenêtre est à la page, comme dans un navigateur : la bibliothèque, laissée faire, le
+    // retient pour l'appli et la page n'en voit rien — ni la zone de dépôt du Coffre, ni l'assistant.
     let constructeur = constructeur
+        .disable_drag_drop_handler()
         .user_agent(&annonce)
         .title("Pécule")
         .inner_size(largeur, hauteur)
@@ -2087,7 +2114,10 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
         .on_page_load(move |window, charge| {
             let coque = d.state::<Coque>();
             match charge.event() {
-                PageLoadEvent::Started => coque.commencee.store(true, Ordering::SeqCst),
+                PageLoadEvent::Started => {
+                    coque.commencee.store(true, Ordering::SeqCst);
+                    depot::la_page_part();
+                }
                 PageLoadEvent::Finished => {
                     // Sous Windows, « fini » est dit de toute navigation, même de celle que la coque vient de refuser —
                     // et c'est par une navigation refusée (« pecule-action://… ») que la page lui parle : y voir une
@@ -2109,6 +2139,7 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
         sans_demande_refusee(&principale, move |url| hors_du_web(url) || est_accueil(url) || meme_origine(&pour_demandes, url));
     }
     dialogues::pour_les_pages(&principale);
+    depot::pour_les_pages(&principale);
     if app.state::<Coque>().recette {
         recette::fenetres_sans_geste(&principale);
     }
@@ -2253,6 +2284,7 @@ fn main() {
             });
             let app = app.handle().clone();
             dialogues::preparer(&app);
+            depot::preparer(&app);
             notifications::preparer(&app);
             app.set_menu(menu(&app)?)?;
             dock::poser(&app);
@@ -2283,11 +2315,17 @@ fn main() {
                 let _ = principale.set_focus();
             }
         }
-        // Une adresse au schéma de l'appli (« pecule://… »), ouverte par le navigateur : le retour d'une connexion.
+        // Ce que macOS fait ouvrir à l'appli. Une adresse à son schéma (« pecule://… »), ouverte par le navigateur :
+        // le retour d'une connexion. Des fichiers ou un dossier, glissés sur son icône du Dock : un dépôt.
         #[cfg(target_os = "macos")]
         RunEvent::Opened { urls } => {
-            for adresse in urls {
+            let (fichiers, adresses): (Vec<Url>, Vec<Url>) = urls.into_iter().partition(|adresse| adresse.scheme() == "file");
+            for adresse in adresses {
                 retour_du_navigateur(app, &adresse);
+            }
+            let deposes: Vec<PathBuf> = fichiers.iter().filter_map(|adresse| adresse.to_file_path().ok()).collect();
+            if !deposes.is_empty() {
+                depot::arrivent(app, deposes);
             }
         }
         // Tous les chemins de sortie passent ici (menu, Dock, extinction du Mac) : rien ne reste derrière l'appli.

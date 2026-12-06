@@ -94,7 +94,7 @@ Fermer la fenêtre ne quitte pas l'appli : elle reste dans le Dock et continue d
 
 **La barre des menus** porte tout Pécule, rangé comme macOS range les menus d'une appli. « Fichier » crée et
 lance : « Nouvelle opération… » (⌘N) dans un compte tenu à la main, « Nouvelle conversation » avec l'assistant
-(⇧⌘N), « Synchroniser les banques » et « Imprimer… » (⌘P). « Aller » ouvre chaque
+(⇧⌘N), « Déposer un document… » (⌘O), « Synchroniser les banques » et « Imprimer… » (⌘P). « Aller » ouvre chaque
 écran, les plus courants par un raccourci, de ⌘1 à ⌘9 — macOS écrit ces raccourcis pour votre clavier : sur un
 clavier français, ce sont les touches des chiffres sans Maj, et le menu affiche « ⌘& » pour la première.
 « Réglages… » (⌘,) est dans le menu Pécule, « Rechercher… » (⌘K) dans Édition ; l'assistant (⌘J), le menu replié
@@ -110,6 +110,14 @@ par le dialogue de macOS : sur papier, ou en PDF. L'écran se range un instant �
 clair, puis reprend son allure : tableaux et graphiques sont mesurés pour la feuille, et une longue liste se coupe
 entre deux lignes. Une fiche ouverte par-dessus l'écran n'est pas imprimée. L'écran est rangé pour la feuille que
 le Mac propose, avant que le dialogue s'ouvre : le sens couché choisi dans le dialogue ne l'élargit pas.
+
+**Un document se dépose d'où que l'on soit** : glissé sur la fenêtre de Pécule, quel que soit l'écran, ou sur son
+icône dans le Dock — un fichier, plusieurs, ou un dossier entier —, ou choisi par « Déposer un document… » (⌘O).
+Il part au Coffre, qui s'ouvre : Pécule l'y range et le lit comme tout dépôt, et rien n'est écrit sans validation.
+Un fichier glissé sur l'assistant reste sa pièce jointe. Pécule ne devient pour autant l'appli d'aucun type de
+fichier : il n'apparaît ni dans « Ouvrir avec », ni comme appli par défaut. Un dossier glissé sur la fenêtre garde
+ses sous-dossiers ; glissé sur l'icône, il arrive par ses fichiers seuls. Des fichiers déposés sur l'icône avant
+que Pécule soit ouvert et la session reconnue l'attendent quelques minutes.
 
 **Le menu du Dock** (clic droit sur l'icône de Pécule) mène droit à la recherche, à une conversation neuve, aux
 cinq premiers écrans et à la synchronisation des banques ; fenêtre fermée, elle revient sur ce qu'on a choisi.

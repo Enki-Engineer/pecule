@@ -614,8 +614,9 @@ describe("fenêtre de l'appli ouverte sur un Pécule en ligne", () => {
     for (const other of ["aller", "aller:", "recherche:/budget", "aller:budget", "aller://ailleurs.exemple", "aller:/\\ailleurs.exemple", "aller:https://ailleurs.exemple", "aller:/a b", "quitter", "", "Recherche"])
       expect(shellMenuCommand(other), other).toBeNull();
     for (const other of [undefined, null, 3, { name: "recherche" }, ["recherche"]]) expect(shellMenuCommand(other)).toBeNull();
-    // Les gestes du menu « Fichier » : une opération à saisir, une conversation neuve, la synchronisation.
-    for (const geste of ["operation", "conversation", "synchroniser"]) expect(shellMenuCommand(geste)).toEqual({ name: geste, path: "" });
+    // Les gestes du menu « Fichier » : une opération à saisir, une conversation neuve, la synchronisation, un
+    // document à déposer.
+    for (const geste of ["operation", "conversation", "synchroniser", "depot"]) expect(shellMenuCommand(geste)).toEqual({ name: geste, path: "" });
     // Imprimer est le geste de la fenêtre : rien n'en est demandé à la page.
     expect(shellMenuCommand("imprimer")).toBeNull();
     // La coque demande à la page les mêmes gestes, plus les deux qu'elle lui dit comme un écran à ouvrir.
@@ -625,9 +626,9 @@ describe("fenêtre de l'appli ouverte sur un Pécule en ligne", () => {
     expect(list("QUE_LA_PAGE_NOMME")).toEqual([...SHELL_MENU_NAMED]);
   });
   it("nomme à la fenêtre les gestes du menu que la page sait faire chez ce foyer", () => {
-    expect(shellMenuGestures({ manual: true })).toBe("operation,conversation,synchroniser");
+    expect(shellMenuGestures({ manual: true })).toBe("operation,conversation,synchroniser,depot");
     // Aucun compte tenu à la main : « Nouvelle opération… » ne mènerait nulle part, elle n'est pas nommée.
-    expect(shellMenuGestures({ manual: false })).toBe("conversation,synchroniser");
+    expect(shellMenuGestures({ manual: false })).toBe("conversation,synchroniser,depot");
     // Chacun a quelqu'un qui le retient dans la coquille, sans quoi la fenêtre proposerait un élément qui ne fait rien.
     const shell = read("src/client/components/Layout.tsx");
     for (const geste of SHELL_MENU_NAMED) expect(shell, geste).toMatch(new RegExp(`\\n    ${geste}: `));

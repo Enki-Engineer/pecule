@@ -4775,4 +4775,6 @@ export const es: Dict = {
   "Nouvelle opération…": "Nuevo movimiento…",
   "Nouvelle conversation": "Nueva conversación",
   "Imprimer…": "Imprimir…",
+  "Déposer un document…": "Subir un documento…",
+  "Tes fichiers vont au Coffre. Rien n'est écrit sans ta validation.": "Tus archivos van a la Caja fuerte. Nada se escribe sin tu validación.",
 };

@@ -210,6 +210,25 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         };
     }
 
+    // { "deposer": ["/chemin.pdf"] } : des fichiers ou un dossier remis à l'appli, comme glissés sur son icône du Dock.
+    if let Some(deposes) = demande["deposer"].as_array() {
+        let deposes: Vec<PathBuf> = deposes.iter().filter_map(|chemin| chemin.as_str().map(PathBuf::from)).collect();
+        return json!({ "ok": true, "fichiers": crate::depot::arrivent(app, deposes) });
+    }
+
+    // { "panneau-reel": true } : la prochaine question d'une page — son choix de fichiers — va pour de bon au
+    // panneau du système, que la coque referme elle-même. Refusé hors d'une machine jetable, à qui on l'a dit.
+    if demande["panneau-reel"] == json!(true) {
+        return json!({ "ok": crate::depot::panneau_reel() });
+    }
+
+    // { "glisser": ["/chemin.pdf"] } : des fichiers glissés au milieu de la fenêtre, comme depuis le Finder, puis
+    // déposés — ou ressortis, avec "lacher": false. Sans la souris : la vue reçoit ce que macOS lui en dirait.
+    if let Some(glisses) = demande["glisser"].as_array() {
+        let glisses: Vec<PathBuf> = glisses.iter().filter_map(|chemin| chemin.as_str().map(PathBuf::from)).collect();
+        return crate::glisser::jouer(app, glisses, demande["lacher"] != json!(false));
+    }
+
     // { "menu": "oubli" } : l'élément de menu, comme si on l'avait choisi.
     if let Some(id) = demande["menu"].as_str() {
         let (pour_menu, id) = (app.clone(), id.to_string());

@@ -21,6 +21,7 @@ export const SHELL_TEXTS = {
   file: tk("Fichier"),
   newOperation: tk("Nouvelle opération…"),
   newConversation: tk("Nouvelle conversation"),
+  deposit: tk("Déposer un document…"),
   sync: tk("Synchroniser les banques"),
   print: tk("Imprimer…"),
   // Sous Windows, « Affichage » à la place de « Présentation »

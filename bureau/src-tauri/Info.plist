@@ -30,6 +30,50 @@
 			</array>
 		</dict>
 	</array>
+	<!-- Ce qu'on peut déposer sur l'icône de l'appli, dans le Dock : les documents que Pécule sait lire (les types de
+	     src/lib/imports.ts ; un test compare), ou un dossier entier — ils vont au Coffre (src/depot.rs). « None » :
+	     l'appli ne se propose pas pour ouvrir ces fichiers — ni dans « Ouvrir avec », ni comme appli par défaut —,
+	     elle accepte seulement qu'on les lui dépose. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>None</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>pdf</string>
+				<string>jpg</string>
+				<string>jpeg</string>
+				<string>png</string>
+				<string>webp</string>
+				<string>gif</string>
+				<string>heic</string>
+				<string>heif</string>
+				<string>txt</string>
+				<string>md</string>
+				<string>csv</string>
+				<string>ofx</string>
+				<string>qfx</string>
+				<string>qif</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Dossier</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>None</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.folder</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Pécule se sert du micro pour le mode vocal de l'assistant, quand tu le lances. / Pécule uses the microphone for the assistant's voice mode, when you start it.</string>
 </dict>

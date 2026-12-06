@@ -4775,4 +4775,6 @@ export const en: Dict = {
   "Nouvelle opération…": "New transaction…",
   "Nouvelle conversation": "New conversation",
   "Imprimer…": "Print…",
+  "Déposer un document…": "Drop in a document…",
+  "Tes fichiers vont au Coffre. Rien n'est écrit sans ta validation.": "Your files go to the Vault. Nothing is written without your approval.",
 };

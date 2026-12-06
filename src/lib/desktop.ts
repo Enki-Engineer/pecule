@@ -190,6 +190,23 @@ export function mysqlArgs(p: MysqlPaths): string[] {
   ];
 }
 
+/**
+ * Le chemin qu'on donne à MySQL pour Windows. Il ne lit un chemin que dans les lettres de la page de codes du système :
+ * le dossier d'un compte dont le nom s'écrit dans un autre alphabet que celui de son Windows lui échappe, et il
+ * s'arrête sans un mot. Windows garde, sur la plupart des volumes, un nom court à côté du vrai
+ * (« C:\Users\UKASZ~1 ») : il mène au même dossier, et ne porte que des lettres que toute page de codes connaît.
+ * `reads` : ce chemin se lit-il tel quel ? `short` : son nom court, s'il en a un. Rien : MySQL ne peut pas y aller —
+ * le volume ne garde pas de noms courts —, et c'est au superviseur de le dire avant de le lancer.
+ */
+export function pathForMysql(place: string, reads: (text: string) => boolean, short: (place: string) => string | null): string | null {
+  if (reads(place)) return place;
+  const other = short(place);
+  return other && other !== place && reads(other) ? other : null;
+}
+
+/** Un chemin placé sous `root`, redit sous `as` — le même dossier, par un autre nom ; ailleurs, il ne change pas. */
+export const underName = (place: string, root: string, as: string, sep: string): string => (place === root ? as : place.startsWith(root + sep) ? as + place.slice(root.length) : place);
+
 /** Les mots de passe de la base de l'appli de bureau : les mêmes secrets que le conteneur MariaDB de `compose.yaml`. */
 export type DatabasePasswords = Record<Extract<SecretName, "DB_PASSWORD" | "DEMO_DB_PASSWORD" | "DB_ROOT_PASSWORD">, string>;
 
@@ -524,4 +541,86 @@ export const ZOOM_EVENT = "pecule-zoom";
 export function shownZoom(written: string | undefined): number {
   const value = Number(written);
   return Number.isFinite(value) && value >= 25 && value <= 400 ? Math.round(value) : 100;
+}
+
+// ---------- « Ctrl » et la molette, sous Windows ----------
+
+/** Ce qu'un cran d'une souris tourne, en points, quand l'affichage est à 100 % ; un pavé tactile y vient par petits pas. */
+export const WHEEL_NOTCH = 100;
+/**
+ * Ce qu'il faut de molette pour un palier : un cran, à peu de chose près. La page ramène ce qu'elle reçoit à la taille
+ * que la fenêtre lui a dite, et cette taille retarde d'un instant sur un cran qui suit de près le précédent — deux
+ * paliers voisins diffèrent d'un quart au plus : sans cette marge, le second de deux crans rapprochés serait perdu.
+ */
+export const WHEEL_STEP = 70;
+/** Passé ce silence, en millisecondes, un geste de molette est fini : ce qui restait du précédent ne compte plus. */
+export const WHEEL_REST_MS = 400;
+
+/** Où en est le geste : ce que la molette a tourné depuis le dernier palier, et l'instant de son dernier mouvement. */
+export type WheelZoom = { sum: number; at: number };
+export const WHEEL_IDLE: WheelZoom = { sum: 0, at: 0 };
+
+/**
+ * Ce qu'un évènement de molette a tourné, en points d'un affichage à 100 %, quelle que soit l'unité que le navigateur
+ * lui donne (points, lignes, pages). WebView2 compte en points de la page, qui rapetissent quand l'affichage grandit :
+ * un cran y vaut 100 à 100 %, 80 à 125 %, 50 à 200 %, et 133 à 75 % (relevé le 06/12/2026 dans la fenêtre de Windows,
+ * la vraie molette tournée à chaque palier) — comptés tels quels, un cran ne faisait plus un palier au-dessus de
+ * 100 %. `zoom` est la taille de l'affichage que la fenêtre a dite à la page, en pour cent.
+ */
+export const wheelPoints = (delta: number, mode: number, zoom = 100): number => (mode === 1 ? (delta * WHEEL_NOTCH) / 3 : mode === 2 ? delta * WHEEL_NOTCH : (delta * zoom) / 100);
+
+/**
+ * « Ctrl » et la molette, dans la fenêtre de Windows : la taille de l'affichage monte ou descend d'un palier par cran,
+ * comme par « Ctrl++ » et « Ctrl+- » — vers le haut, plus grand. Rend l'état d'après et le palier à demander à la
+ * fenêtre (1 : plus grand, -1 : plus petit, 0 : rien encore). Un cran vaut un palier, si long soit-il ; les petits pas
+ * d'un pavé tactile s'ajoutent jusqu'à en faire un ; un geste repris dans l'autre sens, ou après un silence, repart de
+ * rien.
+ */
+export function wheelZoom(state: WheelZoom, delta: number, at: number): [WheelZoom, -1 | 0 | 1] {
+  if (!Number.isFinite(delta) || delta === 0) return [state, 0];
+  const fresh = at - state.at > WHEEL_REST_MS || Math.sign(state.sum) === -Math.sign(delta);
+  const sum = (fresh ? 0 : state.sum) + delta;
+  if (Math.abs(sum) < WHEEL_STEP) return [{ sum, at }, 0];
+  return [{ sum: 0, at }, sum < 0 ? 1 : -1];
+}
+
+// ---------- Fermeture de la fenêtre, sous Windows ----------
+
+/**
+ * Sous Windows, fermer la fenêtre de l'appli quitte Pécule — à moins que la personne ait choisi de le garder ouvert
+ * dans la zone de notification, près de l'horloge (`bureau/src-tauri/src/zone.rs`). La fenêtre écrit sur la page ce
+ * qu'il en est (`data-pecule-fermeture`) et le dit par cet événement. Là où le choix n'existe pas — le Mac, où le Dock
+ * tient ce rôle, ou une fenêtre d'avant ce réglage — elle n'écrit rien : le réglage ne s'y propose pas.
+ */
+export const CLOSING_DATASET = "peculeFermeture";
+export const CLOSING_EVENT = "pecule-fermeture";
+export type ShellClosing = "quitter" | "garder";
+
+/** Ce que la fenêtre a écrit sur la page pour la fermeture ; rien si elle n'a rien dit, ou rien de lisible. */
+export function shownClosing(written: string | undefined): ShellClosing | null {
+  return written === "quitter" || written === "garder" ? written : null;
+}
+
+/**
+ * Sous Windows, l'allure que la fenêtre de l'appli porte — celle du système, claire ou sombre. Sa barre de titre et
+ * sa barre de menus sont dans la fenêtre : claires au-dessus d'un Pécule sombre, elles jurent. La fenêtre écrit donc
+ * sur la page l'allure qu'elle porte (`data-pecule-allure`) et prévient quand elle change ; la page lui dit celle
+ * qu'elle veut quand ce n'est pas la même (`src/client/shellTheme.ts`). Là où la fenêtre n'écrit rien — le Mac, dont
+ * la barre des menus est hors de la fenêtre, ou une fenêtre d'avant —, rien ne lui est demandé.
+ */
+export const WINDOW_THEME_DATASET = "peculeAllure";
+export const WINDOW_THEME_EVENT = "pecule-allure";
+export type WindowTheme = "auto" | "clair" | "sombre";
+
+/** Ce que la fenêtre a écrit sur la page pour son allure ; rien si elle n'a rien dit, ou rien de lisible. */
+export function shownWindowTheme(written: string | undefined): WindowTheme | null {
+  return written === "auto" || written === "clair" || written === "sombre" ? written : null;
+}
+
+/**
+ * L'allure que la page demande à sa fenêtre : sombre quand le style de l'appli l'impose ou que le membre l'a choisi,
+ * claire quand il l'a choisie, sinon celle du système — que Pécule suit alors lui-même (`darkFor`, src/lib/styles.ts).
+ */
+export function wantedWindowTheme(styleDark: boolean, pref: WindowTheme): WindowTheme {
+  return styleDark ? "sombre" : pref;
 }

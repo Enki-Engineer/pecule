@@ -38,6 +38,7 @@ import {
   mayRestart,
   mysqlArgs,
   mysqlInitArgs,
+  pathForMysql,
   parseLock,
   parseSid,
   parseWindowsProcess,
@@ -49,6 +50,15 @@ import {
   provisionSql,
   RESTART_LIMIT,
   RESTART_WINDOW_MS,
+  shownClosing,
+  shownWindowTheme,
+  underName,
+  wantedWindowTheme,
+  WHEEL_IDLE,
+  WHEEL_NOTCH,
+  WHEEL_REST_MS,
+  wheelPoints,
+  wheelZoom,
   shownZoom,
   SOCKET_PATH_MAX,
   VC_RUNTIME,
@@ -56,6 +66,7 @@ import {
   ZOOM_LEVELS,
 } from "./desktop.ts";
 import { isVcRuntime } from "./pe-file.ts";
+import { darkFor, styleOf } from "./styles.ts";
 
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
 const paths = { basedir: "/appli/mysql", datadir: "/donnees/base", socket: "/donnees/base.sock", log: "/donnees/journaux/mysql.log" };
@@ -191,6 +202,32 @@ describe("MySQL embarqué", () => {
     expect(init).toContain("--initialize-insecure");
     expect(init).toContain("--datadir=/donnees/base.partiel");
     expect(init.some((a) => a.startsWith("--socket") || a.startsWith("--port"))).toBe(false);
+  });
+
+  it("sous Windows, va par son nom court dans un dossier que la page de codes du système ne lit pas", () => {
+    // Un Windows d'Europe de l'Ouest lit « é », pas « Ł » : le dossier du compte « Łukasz » se donne par son nom court.
+    const reads = (text: string) => !/[^\x20-\x7eé]/.test(text);
+    const short = (place: string) => (place.startsWith("C:\\Users\\Łukasz") ? place.replace("Łukasz", "UKASZ~1") : null);
+    const data = "C:\\Users\\Łukasz\\AppData\\Local\\Pecule";
+    expect(pathForMysql("C:\\Users\\Léo\\AppData\\Local\\Pecule", reads, short)).toBe("C:\\Users\\Léo\\AppData\\Local\\Pecule");
+    expect(pathForMysql(data, reads, short)).toBe("C:\\Users\\UKASZ~1\\AppData\\Local\\Pecule");
+    // Un volume qui ne garde pas de noms courts, ou dont le nom court ne se lit pas mieux : MySQL n'y va pas.
+    expect(pathForMysql(data, reads, () => null)).toBeNull();
+    expect(pathForMysql(data, reads, (place) => place)).toBeNull();
+    expect(pathForMysql("D:\\Ωμέγα\\Pecule", reads, (place) => place.replace("Ωμέγα", "Ωμ~1"))).toBeNull();
+    // Ce qui est sous le dossier des données le suit, par le même nom ; rien d'autre ne change — pas même un dossier voisin.
+    const as = "C:\\Users\\UKASZ~1\\AppData\\Local\\Pecule";
+    expect(underName(`${data}\\base`, data, as, "\\")).toBe(`${as}\\base`);
+    expect(underName(`${data}\\journaux\\mysql.log`, data, as, "\\")).toBe(`${as}\\journaux\\mysql.log`);
+    expect(underName(data, data, as, "\\")).toBe(as);
+    expect(underName(`${data}-autre\\base`, data, as, "\\")).toBe(`${data}-autre\\base`);
+    expect(underName("/donnees/base", "/donnees", "/donnees", "/")).toBe("/donnees/base");
+    // Le superviseur donne à MySQL le dossier de sa base et son journal par ce nom, à la création comme au démarrage,
+    // et reconnaît par lui la base restée d'un lancement tué.
+    const supervisor = read("scripts/bureau.mjs");
+    expect(supervisor).toContain("mysqlInitArgs({ basedir: mysql.basedir, datadir: forMysql(layout.databaseDraft), log: forMysql(log) })");
+    expect(supervisor).toContain("mysqlArgs({ basedir: mysql.basedir, datadir: forMysql(layout.database), socket, log: forMysql(log) })");
+    expect(supervisor).toContain("[layout.database, forMysql(layout.database)].some((named) => hasArgument(command, `--datadir=${named}`))");
   });
 });
 
@@ -471,7 +508,7 @@ describe("fabrication de l'appli", () => {
     // Un secret d'environnement ne se lit que d'une étape du flux appelant : la signature n'est pas dans le flux appelé.
     expect(signing).toContain("environment: publication");
     expect(signing).toContain("pnpm install --frozen-lockfile --ignore-scripts");
-    expect(signing).toContain("needs: bureau");
+    expect(signing).toContain("needs: [bureau, windows]");
     expect(publication).toMatch(/\n  publication:\n    needs: signature\n/);
     expect(publication.replace(signing, "")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
     expect(read(".github/workflows/bureau.yml")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
@@ -481,13 +518,19 @@ describe("fabrication de l'appli", () => {
 
   type WindowsConf = {
     plugins: { updater: { endpoints: string[]; pubkey?: string; dangerousInsecureTransportProtocol?: boolean }; "deep-link": { desktop: { schemes: string[] } } };
-    bundle: { targets: string[]; windows: { nsis: { installMode: string; installerHooks: string } } };
+    bundle: { targets: string[]; copyright: string; windows: { nsis: { installMode: string; installerHooks: string; installerIcon: string; uninstallerIcon: string; sidebarImage: string; languages: string[]; displayLanguageSelector: boolean; customLanguageFiles: Record<string, string> } } };
   };
   const windowsConf = JSON.parse(read("bureau/src-tauri/tauri.windows.conf.json")) as WindowsConf;
 
   it("sous Windows, s'installe dans le compte, sans droits d'administrateur, et se met à jour par la page des versions", () => {
     expect(windowsConf.bundle.targets).toEqual(["nsis"]);
     expect(windowsConf.bundle.windows.nsis.installMode).toBe("currentUser");
+    // L'installateur et le désinstallateur portent l'icône de Pécule, et les pages d'accueil et de fin son logo :
+    // sans ces réglages, NSIS pose les siens. La fabrication écrit l'image avec les icônes.
+    expect(windowsConf.bundle.windows.nsis.installerIcon).toBe("icons/icon.ico");
+    expect(windowsConf.bundle.windows.nsis.uninstallerIcon).toBe("icons/icon.ico");
+    expect(windowsConf.bundle.windows.nsis.sidebarImage).toBe("icons/installateur.bmp");
+    expect(read("bureau/fabriquer.mjs")).toContain('path.join(tauri, "icons", "installateur.bmp")');
     // Le schéma d'adresse que l'installateur inscrit est celui que la coque attend au retour du navigateur.
     expect(windowsConf.plugins["deep-link"].desktop.schemes).toEqual(["pecule"]);
     expect(read("bureau/src-tauri/src/connexion.rs")).toContain('pub const SCHEMA: &str = "pecule";');
@@ -497,6 +540,29 @@ describe("fabrication de l'appli", () => {
     expect(windowsConf.plugins.updater.pubkey).toBeUndefined();
     expect(windowsConf.plugins.updater.dangerousInsecureTransportProtocol).toBeUndefined();
     expect(read("bureau/fabriquer.mjs")).toContain('manifest: "pecule-windows.json", platform: "windows-x86_64"');
+  });
+
+  it("sous Windows, l'installateur parle les cinq langues de Pécule, et sa case de désinstallation dit ce qu'elle retire", () => {
+    // Les textes du modèle de Tauri sont repris dans le dépôt : sa case « supprimer les données de l'application » ne
+    // retire que la session et le cache de la fenêtre, et le laissait croire du foyer.
+    const files = windowsConf.bundle.windows.nsis.customLanguageFiles;
+    expect(Object.keys(files)).toEqual(windowsConf.bundle.windows.nsis.languages);
+    const texts = (language: string) => [...read(`bureau/src-tauri/${files[language]}`).matchAll(/^LangString (\w+) \$\{LANG_(\w+)\} "(.*)"$/gm)];
+    const french = texts("French").map((line) => line[1]);
+    expect(french.length).toBeGreaterThanOrEqual(28);
+    for (const language of Object.keys(files)) {
+      const lines = texts(language);
+      // Les mêmes chaînes dans chaque langue — une chaîne absente s'afficherait vide —, chacune dans la sienne.
+      expect(lines.map((line) => line[1]), language).toEqual(french);
+      expect(lines.every((line) => line[2] === language.toUpperCase()), language).toBe(true);
+      expect(lines.every((line) => line[3]!.trim() !== ""), language).toBe(true);
+      expect(lines.find((line) => line[1] === "deleteAppData")?.[3], language).toContain("Pécule");
+    }
+    // L'appli ouverte se ferme d'elle-même (« --quitter ») : la question ne parle pas de l'arrêter d'office.
+    expect(texts("English").find((line) => line[1] === "appRunningOkKill")?.[3]).toContain("close it");
+    // Le pied de chaque page est la mention de l'appli, que le modèle recopie telle quelle dans les cinq langues :
+    // sous Windows elle ne porte que le nom et la licence, sans un mot d'aucune langue.
+    expect(windowsConf.bundle.copyright).toBe(`Pécule · ${(JSON.parse(read("package.json")) as { license: string }).license.replace(/-only$/, "")}`);
   });
 
   it("sous Windows, l'installateur ferme l'appli par elle-même, attend ses programmes et ne touche pas aux données", () => {
@@ -515,6 +581,55 @@ describe("fabrication de l'appli", () => {
     expect(hooks).toContain(`$INSTDIR\\${conf.bundle.resources["ressources/mysql"]}\\${pieces.mysql!.programme.replace("/", "\\")}`);
     // La version en place est retirée par son propre désinstallateur, en mode « mise à jour » : il garde les raccourcis.
     expect(hooks).toContain('uninstall.exe" /S /UPDATE _?=$INSTDIR');
+    // Désinstallée pour de bon, l'appli retire ses notifications du centre de notifications : la demande est celle
+    // que la coque comprend, et elle part avant que ses fichiers s'en aillent. « Pour de bon » : pas pendant une
+    // mise à jour, ni quand l'installateur d'une autre version lance ce désinstallateur sur place, avec ses
+    // fenêtres, pour la poser dans l'instant (la page « une autre version est installée » du modèle de Tauri, qui
+    // ne dit pas « /UPDATE ») — un outil qui le lance sur place sans fenêtre, lui, désinstalle.
+    const gone = /!macro PECULE_POUR_DE_BON\n([\s\S]*?)!macroend/.exec(hooks)?.[1] ?? "";
+    expect(gone).toMatch(/StrCpy \$R6 1\n\s*\$\{If\} \$UpdateMode = 1\n\s*StrCpy \$R6 0\n\s*\$\{ElseIf\} \$EXEDIR == \$INSTDIR\n\s*\$\{IfNot\} \$\{Silent\}\n\s*StrCpy \$R6 0\n/);
+    const leaving = /!macro NSIS_HOOK_PREUNINSTALL\n([\s\S]*?)!macroend/.exec(hooks)?.[1] ?? "";
+    expect(leaving).toMatch(/PECULE_FERMER\n\s*Push \$R6\n\s*!insertmacro PECULE_POUR_DE_BON\n\s*\$\{If\} \$R6 = 1\n[\s\S]*--oublier-notifications/);
+    expect(read("bureau/src-tauri/src/main.rs")).toContain('a == "--oublier-notifications"');
+    // Elle ne reste pas inscrite à l'ouverture de session non plus : la commande que l'appli a écrite au registre du
+    // compte s'en va avec elle, et ce que Windows avait retenu de son côté — sous le nom et dans les clés que la
+    // coque écrit.
+    const login = read("bureau/src-tauri/src/ouverture.rs");
+    const defined = (name: string) => new RegExp(`!define ${name} "([^"]+)"`).exec(hooks)?.[1] ?? "";
+    expect(login).toContain(`const NOM: PCWSTR = w!("${defined("PECULE_OUVERTURE")}");`);
+    expect(login).toContain(`const LANCEMENTS: PCWSTR = w!("${defined("PECULE_LANCEMENTS").replaceAll("\\", "\\\\")}");`);
+    expect(login).toContain(`const RETENUS: PCWSTR = w!("${defined("PECULE_RETENUS").replaceAll("\\", "\\\\")}");`);
+    expect(defined("PECULE_LANCEMENTS")).toMatch(/\\CurrentVersion\\Run$/);
+    // Dans le même cas seulement — pour de bon —, et le registre de l'accroche est rendu au modèle.
+    expect(leaving).toMatch(/\$\{If\} \$R6 = 1\n[\s\S]*DeleteRegValue HKCU "\$\{PECULE_LANCEMENTS\}" "\$\{PECULE_OUVERTURE\}"\n\s*DeleteRegValue HKCU "\$\{PECULE_RETENUS\}" "\$\{PECULE_OUVERTURE\}"\n\s*\$\{EndIf\}\n\s*Pop \$R6\n/);
+    expect(leaving).not.toMatch(/UpdateMode/);
+    // Le modèle demande, sitôt finie une accroche d'avant — avant d'installer, avant de désinstaller —, si le
+    // programme de l'appli tourne encore, et s'arrête dès qu'il y trouve quelqu'un — or Windows y compte encore un
+    // instant le lancement que l'accroche vient de faire, et un de ses services ouvre ce fichier par rafales après
+    // une installation : la désinstallation s'arrêtait. Ces deux accroches finissent donc par l'accalmie, et
+    // l'appli n'est dite ouverte que d'un fichier tenu sans interruption.
+    const macro = (name: string) => new RegExp(`!macro ${name}[^\\n]*\\n([\\s\\S]*?)!macroend`).exec(hooks)?.[1] ?? "";
+    for (const hook of ["NSIS_HOOK_PREINSTALL", "NSIS_HOOK_PREUNINSTALL"]) expect(macro(hook).trimEnd().split("\n").at(-1)?.trim(), hook).toBe("!insertmacro PECULE_LIBRE");
+    expect(macro("PECULE_LIBRE")).toContain("RSTRTMGR::RmGetList");
+    // Une accalmie ne dit rien de l'instant d'après : la question du modèle, posée d'un coup d'œil, retrouvait
+    // parfois le fichier rouvert par un service de Windows, et la désinstallation s'arrêtait sans rien demander.
+    // Les deux accroches retirent donc d'abord le programme de l'appli — un fichier retiré n'est tenu par
+    // personne —, après tout ce qui le lance, et lui seul : jamais un dossier.
+    for (const hook of ["NSIS_HOOK_PREINSTALL", "NSIS_HOOK_PREUNINSTALL"]) {
+      const lines = macro(hook).trimEnd().split("\n").map((line) => line.trim());
+      expect(lines.at(-2), hook).toBe("!insertmacro PECULE_SANS_PROGRAMME");
+      expect(lines.findLastIndex((line) => /ExecWait|PECULE_FERMER/.test(line)), hook).toBeLessThan(lines.length - 2);
+    }
+    expect(macro("PECULE_SANS_PROGRAMME")).toMatch(/\$\{DoWhile\} \$\{FileExists\} "\$INSTDIR\\\$\{MAINBINARYNAME\}\.exe"\n\s*Delete "\$INSTDIR\\\$\{MAINBINARYNAME\}\.exe"\n/);
+    expect([...hooks.matchAll(/^\s*Delete (.*)$/gm)].map(([, what]) => what)).toEqual(['"$INSTDIR\\${MAINBINARYNAME}.exe"']);
+    expect(macro("PECULE_FERMER")).toMatch(/^\s*(Push \$R\d\s*)+!insertmacro PECULE_OUVERTE \$R4\s*\$\{If\} \$R4 = 1/);
+    // Aucune accroche ne lance le programme de l'appli hors de ces deux-là : ce qui le lancerait finirait de même.
+    const launchers = [...hooks.matchAll(/!macro (\w+)[^\n]*\n([\s\S]*?)!macroend/g)].filter(([, , body]) => body!.includes("ExecWait '\"$INSTDIR\\${MAINBINARYNAME}.exe\"")).map(([, name]) => name);
+    expect(launchers.sort()).toEqual(["NSIS_HOOK_PREUNINSTALL", "PECULE_FERMER"]);
+    // La langue de l'installateur est notée là où le désinstallateur du modèle la relit : sans elle — après une
+    // installation sans fenêtre, que NSIS ne note pas —, il ouvrait d'abord « Installer Language », en anglais.
+    expect(macro("NSIS_HOOK_POSTINSTALL")).toContain('WriteRegStr "${MUI_LANGDLL_REGISTRY_ROOT}" "${MUI_LANGDLL_REGISTRY_KEY}" "${MUI_LANGDLL_REGISTRY_VALUENAME}" $LANGUAGE');
+    expect(windowsConf.bundle.windows.nsis.displayLanguageSelector).toBe(false);
     // Rien, dans ces accroches, n'efface un dossier entier ni ne nomme celui des données.
     expect(hooks).not.toMatch(/\$APPDATA|RMDir \/r/);
   });
@@ -540,15 +655,156 @@ describe("fabrication de l'appli", () => {
   });
 
   it("les essais qui installent pour de vrai ne se jouent que sur une machine jetable, où rien de Pécule n'est installé", () => {
-    for (const essai of ["bureau/essais/installateur.mjs", "bureau/essais/maj.mjs"]) {
+    for (const essai of ["bureau/essais/installateur.mjs", "bureau/essais/pages.mjs", "bureau/essais/maj.mjs"]) {
       const text = read(essai);
       expect(text, essai).toContain('argv.includes("--machine-jetable")');
       expect(text, essai).toContain("peculeFound()");
     }
   });
 
+  it("l'installateur de Windows est aussi joué avec ses fenêtres, par un script que PowerShell lit sans se tromper", () => {
+    // PowerShell 5 lit un fichier sans marque d'ordre en ANSI : hors de ses commentaires, le script reste en ASCII —
+    // une lettre accentuée dans une de ses chaînes y deviendrait autre chose, sous Windows seulement.
+    const script = read("bureau/essais/lib/pages.ps1");
+    expect(script.charCodeAt(0)).not.toBe(0xfeff);
+    const code = script.split("\n").filter((line) => !line.trim().startsWith("#"));
+    expect(code.filter((line) => [...line].some((letter) => letter.charCodeAt(0) > 127))).toEqual([]);
+    // Ses fenêtres se reconnaissent à leur programme, pas à leur titre : « Installer Language » ne porte pas le nom
+    // de l'appli, et c'est justement ce que l'essai doit voir.
+    expect(script).toContain("~nsu");
+    expect(read("bureau/essais/pages.mjs")).toContain("!page.titre.includes(NAME)");
+    // Le flux Windows le joue et son bilan le compte : une version ne joint pas un installateur dont les fenêtres
+    // ne passent pas.
+    const windows = read(".github/workflows/bureau-windows.yml");
+    expect(windows).toContain("run: node bureau/essais/pages.mjs --machine-jetable");
+    expect(windows).toContain("fenêtres de l'installateur : ${{ steps.pages.outcome }}");
+  });
+
   it("montre au démarrage le logo de l'appli", () => {
     expect(read("bureau/src-tauri/demarrage/logo.svg")).toBe(read("public/icons/icon.svg"));
+  });
+});
+
+describe("fermeture de la fenêtre, sous Windows", () => {
+  it("lit les deux choix que la fenêtre écrit sur la page, et rien d'autre", () => {
+    expect(shownClosing("garder")).toBe("garder");
+    expect(shownClosing("quitter")).toBe("quitter");
+    // Rien d'écrit — le Mac, une fenêtre d'avant ce réglage — : il ne se propose pas.
+    for (const wrong of [undefined, "", "Garder", "oui", "true", "garder "]) expect(shownClosing(wrong)).toBeNull();
+  });
+});
+
+describe("« Ctrl » et la molette, sous Windows", () => {
+  it("un cran vaut un palier : vers le haut plus grand, vers le bas plus petit", () => {
+    expect(wheelZoom(WHEEL_IDLE, -100, 1_000)).toEqual([{ sum: 0, at: 1_000 }, 1]);
+    expect(wheelZoom(WHEEL_IDLE, 100, 1_000)).toEqual([{ sum: 0, at: 1_000 }, -1]);
+    // Un cran plus long (une molette réglée pour défiler davantage) reste un palier, pas deux.
+    expect(wheelZoom(WHEEL_IDLE, -360, 1_000)).toEqual([{ sum: 0, at: 1_000 }, 1]);
+    // Rien de lisible, ou rien de tourné : rien ne change.
+    expect(wheelZoom({ sum: -40, at: 900 }, 0, 1_000)).toEqual([{ sum: -40, at: 900 }, 0]);
+    expect(wheelZoom({ sum: -40, at: 900 }, Number.NaN, 1_000)).toEqual([{ sum: -40, at: 900 }, 0]);
+  });
+
+  it("les petits pas d'un pavé tactile s'ajoutent jusqu'à un palier ; un autre sens ou un silence repartent de rien", () => {
+    let state = WHEEL_IDLE;
+    const steps: number[] = [];
+    for (let i = 0; i < 9; i++) {
+      const [next, step] = wheelZoom(state, -12, 1_000 + i * 16);
+      state = next;
+      steps.push(step);
+    }
+    // Neuf pas de douze points, un peu plus d'un cran : un palier, un seul — il vient au sixième, et ce qui suit n'en fait pas un second.
+    expect(steps).toEqual([0, 0, 0, 0, 0, 1, 0, 0, 0]);
+    expect(state.sum).toBe(-36);
+    // Le sens change : ce qui était tourné dans l'autre ne se retranche pas, on repart de rien.
+    expect(wheelZoom({ sum: -60, at: 1_000 }, 30, 1_010)).toEqual([{ sum: 30, at: 1_010 }, 0]);
+    // Un silence : le reste du geste d'avant ne compte plus.
+    expect(wheelZoom({ sum: -60, at: 1_000 }, -30, 1_000 + WHEEL_REST_MS + 1)).toEqual([{ sum: -30, at: 1_401 }, 0]);
+    expect(wheelZoom({ sum: -60, at: 1_000 }, -30, 1_000 + WHEEL_REST_MS)).toEqual([{ sum: 0, at: 1_400 }, 1]);
+  });
+
+  it("un cran vaut un palier à toute taille de l'affichage : la page le reçoit en points qui rapetissent quand elle grandit", () => {
+    // Ce que la fenêtre de Windows remet à la page pour un cran de la vraie molette, relevé palier par palier.
+    const seen: [number, number][] = [[50, 200], [67, 149.25], [75, 133.33], [80, 125], [90, 111.11], [100, 100], [110, 90.91], [125, 80], [150, 66.67], [175, 57.14], [200, 50]];
+    for (const [zoom, delta] of seen) {
+      expect(Math.abs(wheelPoints(delta, 0, zoom) - WHEEL_NOTCH)).toBeLessThan(0.5);
+      expect(wheelZoom(WHEEL_IDLE, wheelPoints(-delta, 0, zoom), 1_000)[1]).toBe(1);
+      expect(wheelZoom(WHEEL_IDLE, wheelPoints(delta, 0, zoom), 1_000)[1]).toBe(-1);
+    }
+    // Comptés tels quels, ces crans ne faisaient plus un palier quand l'affichage est grand : 50 points à 200 %.
+    expect(wheelZoom(WHEEL_IDLE, wheelPoints(-50, 0), 1_000)[1]).toBe(0);
+    // Un cran qui suit de près le précédent est encore compté à la taille d'avant — la fenêtre n'a pas fini de dire
+    // la nouvelle. Entre deux paliers voisins, l'écart est d'un quart au plus : il reste un palier.
+    const steps = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
+    for (let i = 0; i + 1 < steps.length; i++) {
+      const [low, high] = [steps[i]!, steps[i + 1]!];
+      // La page est déjà plus grande, la fenêtre dit encore la taille d'avant ; puis l'inverse, en redescendant.
+      expect(wheelZoom(WHEEL_IDLE, wheelPoints(-(100 * 100) / high, 0, low), 1_000)[1]).toBe(1);
+      expect(wheelZoom(WHEEL_IDLE, wheelPoints((100 * 100) / low, 0, high), 1_000)[1]).toBe(-1);
+      expect(wheelZoom(WHEEL_IDLE, wheelPoints((100 * 100) / high, 0, low), 1_000)[1]).toBe(-1);
+    }
+    // Sans taille dite, ou à 100 % : les points tels quels.
+    expect(wheelPoints(-100, 0)).toBe(-100);
+    expect(wheelPoints(-100, 0, 100)).toBe(-100);
+  });
+
+  it("lit ce que la molette a tourné quelle que soit l'unité : trois lignes, ou une page, valent un cran", () => {
+    expect(wheelPoints(-100, 0)).toBe(-100);
+    expect(wheelPoints(-3, 1)).toBe(-WHEEL_NOTCH);
+    expect(wheelPoints(1, 2)).toBe(WHEEL_NOTCH);
+  });
+
+  it("n'écoute que dans la fenêtre de Windows, et dit le palier sans navigation", () => {
+    const page = read("src/client/shellWheel.ts");
+    expect(page).toContain('if (!isShellAgent(navigator.userAgent) || shellSystem(navigator.userAgent) !== "windows") return;');
+    expect(page).toContain('shellNote("molette", { v: step > 0 ? "plus" : "moins" })');
+    expect(page).not.toContain("shellAction");
+    // Sans « Ctrl », la molette fait défiler : la page n'y touche pas.
+    expect(page).toContain("if (!event.ctrlKey) return;");
+    // Un cran se compte à la taille que la fenêtre a dite à la page.
+    expect(page).toContain("wheelPoints(event.deltaY, event.deltaMode, zoom)");
+    expect(page).toContain("shownZoom(document.documentElement.dataset[ZOOM_DATASET])");
+  });
+});
+
+describe("allure de la fenêtre, sous Windows", () => {
+  it("lit l'allure que la fenêtre écrit sur la page, et rien d'autre", () => {
+    for (const worn of ["auto", "clair", "sombre"] as const) expect(shownWindowTheme(worn)).toBe(worn);
+    // Rien d'écrit — le Mac, un navigateur, une fenêtre d'avant — : rien ne lui est demandé.
+    for (const wrong of [undefined, "", "dark", "Sombre", "sombre "]) expect(shownWindowTheme(wrong)).toBeNull();
+  });
+  it("demande à la fenêtre le clair ou le sombre de Pécule, et celle du système quand Pécule le suit", () => {
+    expect(wantedWindowTheme(false, "auto")).toBe("auto");
+    expect(wantedWindowTheme(false, "clair")).toBe("clair");
+    expect(wantedWindowTheme(false, "sombre")).toBe("sombre");
+    // Un style qui impose le sombre l'emporte sur le réglage du membre, comme à l'écran (`darkFor`).
+    for (const pref of ["auto", "clair", "sombre"] as const) {
+      expect(wantedWindowTheme(true, pref)).toBe("sombre");
+      for (const deviceDark of [false, true]) {
+        const wanted = wantedWindowTheme(styleOf("neon").scheme === "sombre", pref);
+        expect(wanted === "sombre", `${pref} ${deviceDark}`).toBe(darkFor("neon", pref, deviceDark));
+      }
+    }
+    // Hors d'un tel style, la fenêtre et l'écran disent la même chose, que l'appareil soit clair ou sombre.
+    for (const pref of ["clair", "sombre"] as const) for (const deviceDark of [false, true]) expect(wantedWindowTheme(false, pref) === "sombre").toBe(darkFor("papier", pref, deviceDark));
+  });
+  it("le dit sans geste, par une demande de fenêtre, et seulement à une fenêtre qui a écrit la sienne", () => {
+    const page = read("src/client/shellTheme.ts");
+    expect(page).toContain('shellNote("allure", { v: wants })');
+    expect(page).toContain("has !== null && has !== wants");
+    expect(page).not.toContain("shellAction");
+    // À la racine de l'appli : l'écran de connexion et la présentation de bienvenue la disent aussi.
+    expect(read("src/client/app.tsx")).toContain("useShellWindowTheme();");
+    // Et c'est à la racine que le thème « auto » suit le système : rendue à l'allure du système, la fenêtre fait
+    // changer celle que la page lit — l'écran de connexion d'un autre Pécule ne reste pas à celle d'avant. Ni la
+    // coquille ni la présentation ne le font plus de leur côté : un écran hors d'elles serait oublié.
+    expect(read("src/client/app.tsx")).toMatch(/function App\(\) \{[^}]*\buseTheme\(\);/);
+    for (const file of ["src/client/components/Layout.tsx", "src/client/pages/Onboarding.tsx"]) expect(read(file), file).not.toContain("useTheme()");
+    // La coque : elle l'écrit sur chaque page de Pécule, la lit parmi ce qui se dit sans geste, et la garde.
+    const shell = read("bureau/src-tauri/src/main.rs");
+    expect(shell).toContain("let _ = window.eval(ALLURE.lock().unwrap().dire());");
+    expect(shell).toContain('("allure", _, _) => {');
+    expect(read("bureau/src-tauri/src/apparence.rs")).toContain("dataset.peculeAllure = '{}'; window.dispatchEvent(new Event('pecule-allure'));");
   });
 });
 
@@ -655,7 +911,7 @@ describe("fenêtre de l'appli ouverte sur un Pécule en ligne", () => {
     expect(shellAtLeast(`PeculeBureau/${SHELL_MENU_SINCE}`, SHELL_NOTE_SINCE)).toBe(true);
     // La coque : elle ne lit ainsi que ce qui se dit sans geste, et la relève des notifications revient de même.
     const shell = read("bureau/src-tauri/src/main.rs");
-    expect(shell).toContain('["menu", "icone", "pastille"].into_iter().find(|nom| adresse.host_str() == Some(nom))');
+    expect(shell).toContain('["menu", "icone", "pastille", "allure", "molette"].into_iter().find(|nom| adresse.host_str() == Some(nom))');
     expect(shell).toContain("if let Some(quoi) = dit_sans_geste(&url) {");
     expect(read("bureau/src-tauri/src/notifications.rs")).toContain('const RENDRE: &str = "window.open";');
   });

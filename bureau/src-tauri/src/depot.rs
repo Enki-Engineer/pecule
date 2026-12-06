@@ -11,6 +11,13 @@
 //! dit (`PECULE_PANNEAU_REEL`) : l'essai y fait passer une question jusqu'au panneau du système, que la coque
 //! referme elle-même comme par son bouton « Annuler » — c'est le seul essai du chemin que prend tout choix de
 //! fichiers de l'appli.
+//!
+//! Sous Windows, il n'y a pas d'icône du Dock : des fichiers sont remis à l'appli par un lancement qui porte leurs
+//! chemins — glissés sur le raccourci de Pécule, ou qu'on lui fait ouvrir (« Ouvrir avec »). Le programme lancé les
+//! garde s'il est le premier, ou les passe à la fenêtre déjà ouverte et s'arrête (`instance.rs`). Et WebView2 n'a
+//! pas de délégué devant qui passer : la coque ne répond pas au choix de fichiers de la page, elle donne les
+//! fichiers au champ que ce choix remplit (`remettre_au_champ_de_depot`, main.rs), sans qu'aucun dialogue s'ouvre.
+//! Le reste est le même : ils attendent une page de Pécule qui écoute, et elle les range comme tout dépôt.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -51,7 +58,7 @@ pub fn preparer(app: &AppHandle) {
 
 /// Un nom que l'import ne lit pas (`acceptFile`, src/lib/imports.ts) : fichier ou dossier technique.
 fn technique(nom: &str) -> bool {
-    nom.starts_with('.') || nom.starts_with("~$") || nom == "node_modules" || nom == "__MACOSX"
+    nom.starts_with('.') || nom.starts_with("~$") || nom == "node_modules" || nom == "__MACOSX" || nom.eq_ignore_ascii_case("thumbs.db") || nom.eq_ignore_ascii_case("desktop.ini")
 }
 
 /// Les fichiers d'un dépôt, dans l'ordre : chaque fichier déposé, et ceux des dossiers déposés, parcourus par ordre
@@ -129,6 +136,13 @@ fn proposer(app: &AppHandle) {
         }
         depot.demande = Some(Instant::now());
     }
+    // Sous Windows, la coque ne répond pas au choix de fichiers de la page : elle donne elle-même les fichiers
+    // remis au champ que ce choix remplit (`remettre_au_champ_de_depot`), sans qu'aucun dialogue s'ouvre.
+    #[cfg(windows)]
+    if let Some(fichiers) = reponse(true) {
+        crate::remettre_au_champ_de_depot(app, fichiers);
+    }
+    #[cfg(not(windows))]
     crate::demander_a_la_page(app, "depot");
 }
 
@@ -151,11 +165,21 @@ static REEL: AtomicBool = AtomicBool::new(false);
 
 /// `{ "panneau-reel": true }` de la recette : faux — et rien n'est armé — hors d'une machine à qui on l'a dit.
 pub fn panneau_reel() -> bool {
-    let permis = cfg!(target_os = "macos") && std::env::var_os("PECULE_PANNEAU_REEL").is_some();
+    let permis = cfg!(any(target_os = "macos", windows)) && std::env::var_os("PECULE_PANNEAU_REEL").is_some();
     if permis {
         REEL.store(true, Ordering::SeqCst);
     }
     permis
+}
+
+/// Sous Windows, la coque ne passe pas devant le choix de fichiers de WebView2 : en recette, c'est la demande faite
+/// à la page qu'elle retient (`demander_a_la_page`) — elle n'est jouée que si l'essai vient d'armer le vrai
+/// dialogue, une fois. Rend ce qu'il en est, et le note comme le fait la coque du Mac (`choix-de-fichiers`).
+#[cfg(windows)]
+pub fn reel_en_recette(app: &AppHandle) -> bool {
+    let reel = REEL.swap(false, Ordering::SeqCst);
+    app.state::<Coque>().noter(json!({ "choix-de-fichiers": { "reel": reel } }));
+    reel
 }
 
 /// Referme le panneau de choix qu'un essai a fait ouvrir pour de bon, comme par son bouton « Annuler », et note ce
@@ -308,7 +332,7 @@ mod tests {
         std::fs::create_dir_all(dossier.join("2026")).unwrap();
         std::fs::create_dir_all(dossier.join(".cache")).unwrap();
         std::fs::create_dir_all(dossier.join("node_modules")).unwrap();
-        for nom in ["b.pdf", "a.pdf", ".DS_Store", "~$brouillon.txt", "2026/bulletin.pdf", ".cache/x.pdf", "node_modules/y.pdf"] {
+        for nom in ["b.pdf", "a.pdf", ".DS_Store", "~$brouillon.txt", "Thumbs.db", "desktop.ini", "2026/bulletin.pdf", ".cache/x.pdf", "node_modules/y.pdf"] {
             std::fs::write(dossier.join(nom), b"x").unwrap();
         }
         let seul = racine.join("facture.pdf");

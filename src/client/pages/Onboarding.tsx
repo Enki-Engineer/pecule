@@ -16,7 +16,7 @@ import { arrived, passage } from "../passage.ts";
 import { TOUR_LINK } from "../tour.ts";
 import { NAV } from "../nav.ts";
 import { region } from "../region.ts";
-import { useAppearance, useDensity, useStyle, useTheme } from "../theme.ts";
+import { useAppearance, useDensity, useStyle } from "../theme.ts";
 import { useMedia } from "../useMedia.ts";
 import { AiSettings } from "../components/AiSettings.tsx";
 import { BankGuide } from "../components/BankGuide.tsx";
@@ -90,7 +90,6 @@ const sectionTitle = "mb-2 px-1 text-[13px] font-medium text-muted";
 const warnBox = "flex items-start gap-2.5 rounded-xl bg-[color-mix(in_srgb,var(--color-warn)_10%,var(--color-card))] px-3.5 py-3 text-[13.5px] leading-snug text-warn";
 
 export function Onboarding() {
-  useTheme(); // applique le thème choisi et suit le système (hors de la coquille, personne d'autre ne le fait)
   const me = useMe();
   const user = me.data?.user;
   const admin = user?.admin === true;

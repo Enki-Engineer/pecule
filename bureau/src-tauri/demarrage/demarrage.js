@@ -9,6 +9,13 @@ window.afficher = function (etat) {
   titre.className = etat.erreur ? "erreur" : "";
   detail.textContent = etat.detail || "";
   detail.hidden = !etat.erreur || !etat.detail;
+  // Les lignes du journal, repliées : la coque les sépare de ce qui dit l'erreur.
+  var technique = document.getElementById("technique");
+  var montre = !!(etat.erreur && etat.technique);
+  document.getElementById("voir").textContent = etat.voir || "";
+  document.getElementById("journal").textContent = montre ? etat.technique : "";
+  technique.hidden = !montre;
+  if (!montre) technique.open = false;
   boutons.hidden = !etat.erreur;
   document.getElementById("reessayer").textContent = etat.reessayer || "";
   document.getElementById("journaux").textContent = etat.journaux || "";

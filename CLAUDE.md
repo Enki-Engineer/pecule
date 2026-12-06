@@ -146,7 +146,23 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   la main : `git tag v1.22.0 && git push origin v1.22.0`, une publication à la fois.
   `.github/workflows/publication.yml` refuse une étiquette qui n'est pas la version du paquet, publie l'image
   (`ghcr.io/enki-engineer/pecule`), joint à la version ses formats (`compose.yaml`, `pecule.tar.gz`, `pecule.zip`,
-  `SHA256SUMS`, fabriqués par `scripts/paquet.mjs`), crée la version sur GitHub et avance la branche `stable`. Sa
+  `SHA256SUMS`, fabriqués par `scripts/paquet.mjs`), crée la version sur GitHub et avance la branche `stable`.
+  **Les deux applis de bureau retiennent une version** : sans l'appli pour Mac ou sans l'appli pour Windows, rien
+  n'est publié — les guides renvoient à l'installateur de la dernière version, et l'appli installée y lit ses mises à
+  jour : une version sortie sans l'une laisserait ces adresses sans rien au bout. Le flux appelle celui de Windows
+  (`bureau-windows.yml`, `publication: true`) : ses étapes y restent souples, pour que son bilan les dise toutes, et
+  c'est sa dernière étape — rien de ce qui peut échouer ne la suit, et elle compte l'installateur remis — qui fait
+  échouer la tâche si l'une n'est pas passée. La signature attend les deux applis et la version attend la
+  signature, sans condition écrite qui laisserait passer l'une sans l'autre : aucune étape de la publication n'est
+  écrite « si l'appli pour Windows est là » (un test le garde). Un essai de l'appli pour Windows qui ne passe pas
+  est donc un échec de la publication, comme sur Mac : `etiquette.mjs` dit quelles étapes l'ont retenue, on lit le
+  journal ; un essai qui a flanché sans que le code soit en cause se rejoue sur la même étiquette
+  (`gh run rerun <flux> --failed`), sinon le correctif est une nouvelle version ; une tâche restée sans machine, du
+  Mac ou de Windows, se redemande d'elle-même (`publicationOutcome`, `src/lib/release-queue.ts`). Une version d'avant l'appli pour Windows, ou celle d'une copie du projet, ne porte pas
+  forcément les deux : le tableau des notes ne propose l'appli pour Windows que si la version la porte
+  (`installBlock`, `WINDOWS_FILES`, `src/lib/release-notes.ts`), et le serveur, qui retient ce qu'une version porte
+  (`apps`), ne l'annonce ni à la fenêtre d'un système dont elle n'a pas l'appli, ni dans l'appli de bureau de ce
+  système (`appCarried`, `src/lib/update-notice.ts`). Sa
   dernière tâche inscrit la version à la fiche de Pécule au registre officiel des serveurs MCP
   (`scripts/registre-mcp.mjs` ; ce que dit la fiche et ses règles : `src/lib/mcp-registry.ts`) : les annuaires y
   lisent le nom et la version de Pécule. Elle ne fait jamais échouer une version publiée, et la clé qui prouve le
@@ -170,10 +186,12 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
 ## Installation
 
 - **Trois formats, une seule façon de faire** : `compose.yaml` seul (Docker), l'archive prête à l'emploi
-  (`scripts/paquet.mjs`), les sources — et l'appli pour Mac (`bureau/`), qui est l'archive avec Node et MySQL
-  fournis (`docs/guide/appli-mac.md`). Une étape ajoutée à l'installation se reporte dans `AGENTS.md` (la marche à
-  suivre des agents IA, lisible par son adresse sans cloner le dépôt), `docs/guide/installation.md` et la compétence
-  `skills/pecule/SKILL.md`, recopiée dans `.claude/skills/pecule/` (un test compare).
+  (`scripts/paquet.mjs`), les sources — et l'appli de bureau (`bureau/`), pour Mac et pour Windows, qui est l'archive
+  avec Node et MySQL fournis (`docs/guide/appli-mac.md`, `docs/guide/appli-windows.md` : ce qui vaut pour les deux
+  s'écrit dans le premier, le second ne dit que ce qui est propre à Windows). Une étape ajoutée à l'installation se
+  reporte dans `AGENTS.md` (la marche à suivre des agents IA, lisible par son adresse sans cloner le dépôt),
+  `docs/guide/installation.md` et la compétence `skills/pecule/SKILL.md`, recopiée dans `.claude/skills/pecule/` (un
+  test compare).
 - **Le paquet npm « create-pecule » n'est que l'installateur** (`scripts/pecule.mjs`, fabriqué par
   `node scripts/paquet.mjs --npm` ; commande `npm create pecule` — npm refuse le nom « pecule », trop proche d'un
   autre paquet) : il télécharge l'archive de la dernière version et contrôle son empreinte, par les mêmes fonctions
@@ -194,7 +212,12 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   ne reçoit aucune API de la coque, tout ce qui peut se décider hors d'elle vit dans le superviseur
   (`scripts/bureau.mjs`, règles pures dans `src/lib/desktop.ts`), et chaque comportement de la coque a son essai
   rejouable (`bureau/essais/`) — lancée pour un essai (`--recette`), elle ne sort rien d'elle-même et n'installe
-  aucune mise à jour : ce qu'elle trouve est noté (seul `maj.mjs` le lui demande, par `PECULE_RECETTE_MAJ`). Ce que
+  aucune mise à jour : ce qu'elle trouve est noté (seul `maj.mjs` le lui demande, par `PECULE_RECETTE_MAJ`). Son
+  écran d'erreur parle dans les mots de l'appli : le titre distingue un démarrage qui n'a pas abouti (« Pécule n'a
+  pas pu démarrer ») d'un arrêt en cours de route (« Pécule s'est arrêté » : la coque avait reconnu son serveur), la
+  phrase dit ce qui est arrivé et quoi faire, et les lignes de journal que le superviseur joint à son message — ce
+  qui suit sa première ligne — restent repliées sous « Détail technique » (`evenement_superviseur`, `main.rs` ;
+  `bureau/src-tauri/demarrage/`), jamais montrées d'emblée. Ce que
   la coque garde sur l'ordinateur s'écrit d'une pièce (`ecrire_prive`, `lieu.rs` : un fichier voisin, puis mis à sa
   place), et un essai qui le relit attend ce qu'il doit y trouver (`keptWhen`, `bureau/essais/lib/coque.mjs`), jamais
   une lecture faite une fois aussitôt le geste. Ce qu'elle retient de plus est une clé de `fenetre.json`, jamais un
@@ -203,15 +226,19 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   pixels : la même d'un écran à l'autre) : écrite une fois le geste fini (`fenetre_changee`, `main.rs` — jamais à
   chaque évènement de taille, il en vient des dizaines par seconde, ni seulement à la sortie, qu'une mise à jour ou
   un installateur ne laissent pas passer), jamais celle d'un plein écran, d'une fenêtre réduite ni, sous Windows,
-  agrandie ; elle s'y rouvre (`apparence::ouverture`), ramenée à l'écran principal sous Windows, où elle s'ouvre —
-  sur Mac, c'est macOS qui la ramène à l'écran où l'on travaille, qui n'est pas toujours le principal : l'y borner
-  rétrécissait la fenêtre agrandie sur un grand écran. Sous Windows, la barre de menus se pose après la création de
-  la fenêtre et prend sa hauteur : la taille gardée lui est redonnée ensuite. Tant qu'on ne l'a pas retaillée, rien
-  n'est retenu. Sa place suit le même chemin (`place` : son coin haut gauche, `coin_de`, dans les unités du bureau
-  du système — des points sur Mac, des pixels sous Windows, où deux écrans n'ont pas toujours la même échelle :
-  jamais comparée à une taille) : gardée une fois la fenêtre posée, et rendue seulement si un écran branché montre
-  encore sa barre de titre (`apparence::en_vue`) — une fenêtre rouverte hors de vue ne se rattrape pas ; sans écran
-  à lire, ou l'écran parti, le système la pose et la place gardée n'est pas récrite. L'écran où l'on quitte est
+  agrandie ; elle s'y rouvre (`apparence::ouverture`), jamais bornée à l'écran principal (`ecran_d_ouverture`) : elle
+  s'ouvre sur l'écran où l'on travaille, ou sur celui où on l'avait posée, et l'y borner rétrécissait la fenêtre
+  agrandie sur un grand écran — c'est macOS qui la ramène à son écran sur Mac, la coque sous Windows. Sous Windows, la
+  barre de menus se pose après la création de la fenêtre et prend sa hauteur, et rien ne ramène à l'écran une fenêtre
+  qui n'y tient pas : la taille voulue lui est redonnée ensuite, bornée à la place de son écran, barre des tâches
+  exclue, et la fenêtre y est ramenée (`tenir_dans_l_ecran`, `main.rs` ; règle pure `apparence::dans_la_zone`) — à la
+  première ouverture comme à la taille gardée. Tant qu'on ne l'a pas retaillée, rien n'est retenu. Sa place suit le
+  même chemin (`place` : son coin haut gauche, `coin_de`, dans les unités du bureau du système — des points sur Mac,
+  des pixels sous Windows, où deux écrans n'ont pas toujours la même échelle : jamais comparée à une taille) : gardée
+  une fois la fenêtre posée, et rendue seulement si un écran branché montre encore sa barre de titre
+  (`apparence::en_vue`) — une fenêtre rouverte hors de vue ne se rattrape pas ; sans écran à lire, ou l'écran parti,
+  le système la pose et la place gardée n'est pas récrite. Une place rendue est un choix : sous Windows, la coque y
+  borne la taille de la fenêtre à son écran sans la déplacer (`choisi`). L'écran où l'on quitte est
   gardé de même (`ecran` : son chemin seul — ni filtre ni fiche —, et le Pécule pour lequel il vaut, « local » ou
   l'adresse du serveur) : la coque le lit dans l'adresse de sa fenêtre (`garder_l_ecran`, `main.rs`), la page n'a
   rien à en dire ; il est gardé quand la fenêtre se ferme ou passe derrière, en quittant et chaque minute
@@ -232,7 +259,10 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   dit ce qui part, jamais le geste d'une page —, et il part à la corbeille, pas au néant. « Changer de Pécule… »
   n'arrête rien et ne passe par aucune fenêtre de question : l'écran du lieu montre par un schéma où l'appli est
   reliée et où elle le serait, dans les mots de l'appli, et le Pécule ouvert le reste tant qu'un autre n'est pas
-  choisi. Un texte de la coque se déclare dans
+  choisi. Cet écran montre ses deux choix d'un coup, boutons compris : dans une fenêtre large et basse — un écran de
+  1 280 × 720 points n'en laisse que 618 à la page sous Windows —, le schéma passe à gauche des cartes au lieu de les
+  pousser sous le bas de la fenêtre (`demarrage.css` ; l'essai de la fenêtre le contrôle).
+  Un texte de la coque se déclare dans
   `src/lib/desktop-texts.ts` et se traduit comme les autres (`pnpm exec tsx scripts/bureau-textes.ts` refait son
   fichier ; un test compare). Ce que macOS ajoute de lui-même à l'appli — « Tout fermer » et la liste des fenêtres
   du menu « Fenêtre », la recherche du menu « Aide » — s'écrit dans une des langues qu'elle déclare
@@ -250,9 +280,8 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   les jumeaux de quelques éléments de la barre, sous le préfixe `dock:` : le même geste, le même grisage, et la
   fenêtre fermée revient devant. Le signe d'un raccourci est écrit par macOS pour le clavier de la
   machine (« ⌘& » pour « ⌘1 » sur un clavier français) : un essai contrôle qu'il y en a un, jamais lequel.
-- **Le superviseur et la coque valent pour Mac et pour Windows** (portage en cours : le socle, la fenêtre,
-  l'installateur et les notifications sont là ; la publication suit). Ce qui diffère d'un système à l'autre se garde
-  par `process.platform === "win32"` dans le superviseur, par `cfg(windows)` et `cfg(unix)` dans la coque ; les règles
+- **Le superviseur et la coque valent pour Mac et pour Windows.** Ce qui diffère d'un système à l'autre se garde par
+  `process.platform === "win32"` dans le superviseur, par `cfg(windows)` et `cfg(unix)` dans la coque ; les règles
   restent pures, dans `src/lib/desktop.ts`, essayées sur Mac comme les autres. Sous Windows rien ne s'arrête par un
   signal : la base par une requête (`SHUTDOWN`), le serveur par son canal rompu, un superviseur resté par le fichier
   de demande (`bureau.arret`). La base n'a toujours aucun port : un canal nommé, au nom tiré à chaque lancement
@@ -262,8 +291,14 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   aucune bibliothèque de l'outillage C++ de Microsoft (`VC_RUNTIME`) : la licence de MySQL ne permet de s'appuyer sur
   elles que si elles n'accompagnent pas le programme ; le superviseur contrôle leur présence avant de lancer la base,
   et la fabrication lit dans les fichiers de MySQL qu'il n'attend rien d'autre (`peImports`, `src/lib/pe-file.ts`). Ce
-  que MySQL pour Windows ne sait pas faire se dit avant de le lancer (un dossier dont le nom sort de la page de codes
-  du système), jamais par un arrêt sans un mot. Un essai de l'appli ne suppose pas le Mac : ce qu'il demande au
+  que MySQL pour Windows ne sait pas faire se contourne ou se dit avant de le lancer, jamais par un arrêt sans un
+  mot : il ne lit un chemin que dans la page de codes du système, et un dossier dont le nom en sort — le compte de
+  quelqu'un dont le nom s'écrit dans un autre alphabet que son Windows — lui est donné par son nom court
+  (`pathForMysql`, `underName`, `src/lib/desktop.ts` ; `forMysql`, `scripts/bureau.mjs`) : tout chemin remis à
+  MySQL passe par là — ses données, son journal, son dossier, et son propre programme, lancé par ce nom : l'appli
+  s'installe dans le compte, elle aussi —, et ce qui reconnaît une base restée d'un lancement d'avant la cherche
+  sous les deux noms. Un
+  volume qui ne garde pas de noms courts : le superviseur s'arrête en disant quoi faire, et le guide a sa page. Un essai de l'appli ne suppose pas le Mac : ce qu'il demande au
   système passe par `bureau/essais/lib/systeme.mjs`, et il joint la coque en recette par `reach` (`lib/coque.mjs` : un
   socket sur Mac, un port de la machine et un jeton sous Windows). Une branche `bureau/…` joue les deux flux, « Appli
   de bureau » (Mac) et « Appli de bureau (Windows) ».
@@ -271,7 +306,8 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   l'adresse d'une fenêtre qui vient d'être créée est une page vide tant que rien n'est chargé (ce qu'on veut en
   retenir se prend à son premier chargement, `page_chargee`) ; une navigation que le réseau refuse remplace la page
   par une page d'erreur (ce qui ne doit pas s'afficher se refuse dans `on_navigation`, `retour_sans_suite`) ; fermer
-  la fenêtre quitte l'appli, puisque rien ne la rappellerait. « Fini » y est dit de toute navigation, même de celle
+  la fenêtre quitte l'appli, puisque rien ne la rappellerait — à moins que la personne ait choisi de garder Pécule
+  ouvert, fenêtre fermée (plus bas). « Fini » y est dit de toute navigation, même de celle
   que la coque vient de refuser : seule une page qui a commencé à s'afficher a fini de se charger (`commencee`) —
   sans quoi ce que la page rend à la coque par une adresse refusée lui serait redemandé sans fin. Refuser une
   navigation n'y retient pas sa demande, que WebView2 a pu envoyer au serveur pendant que la coque tranchait
@@ -282,7 +318,11 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   en cours — dans la fenêtre du Mac aussi : ce que la page dit à la coque sans geste de la personne passe par une
   demande de fenêtre (`window.open` ; voir « Une chose que l'écran demande à la fenêtre », plus bas), et une
   demande de fenêtre se refuse à même WebView2, dans l'appel qui l'annonce (`sans_fenetre_de_plus`), jamais au tour
-  suivant. Le code propre à Windows ne se compile que sur le flux
+  suivant. Une taille de l'affichage donnée à WebView2 ne se tient pas pour prise : donnée pendant qu'une page finit
+  de se charger, elle est parfois notée sans que la page la prenne (relevé le 06/12/2026) — la coque relit dans la
+  page l'échelle qu'elle a vraiment et redonne la taille tant qu'elle n'y est pas, quelques fois au plus
+  (`tenir_le_zoom`, `main.rs` ; règle pure `zoom_pris`, `apparence.rs`). Le code propre à Windows ne se compile que
+  sur le flux
   « Appli de bureau (Windows) » : ce qui peut y être une règle pure l'est, sous `cfg(any(windows, test))`, et
   s'essaie sur Mac par `cargo test` (les points d'une icône, `apparence.rs` ; le dialogue de l'instance unique,
   `instance.rs`). Une seule appli s'ouvre par dossier de données (`instance.rs`) : Windows remet une adresse
@@ -290,41 +330,166 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   connexion — et s'arrête ; un second lancement sans adresse ramène de même la fenêtre devant. Le premier se
   reconnaît à un verrou du dossier des données et se joint sur la machine seule, par deux mots tirés au sort que
   seul ce dossier, fermé aux autres comptes, connaît : jamais par un nom qu'un autre compte devinerait (canal nommé,
-  socket du dossier temporaire). Tout fichier que la coque pose dans le dossier des données s'ajoute à
+  socket du dossier temporaire). Son écoute est un port de la machine, que n'importe quel programme de n'importe
+  quel compte peut joindre : qui s'y présente sans le mot ne retient personne — chaque arrivée a son fil
+  (`A_LA_FOIS` au plus), et un délai pour dire sa ligne entière (`ligne_avant` : une échéance, pas un délai par
+  lecture, qu'un programme qui égrène ses octets repousserait sans fin) ; le mot se compare sans s'arrêter à la
+  première lettre fausse (`meme_mot`). Un autre compte ne peut pas prendre ce port à la place de l'appli : Windows
+  refuse à un compte de se lier à une adresse précise qu'un autre tient déjà. Tout fichier que la coque pose dans le dossier des données s'ajoute à
   `SHELL_ENTRIES` (`src/lib/desktop.ts` : le superviseur refuse un dossier qui porte autre chose) et à ce que
   `mettre_de_cote` laisse en place (`lieu.rs`). À l'écran, ce qui nomme une chose du système — le Dock ou la barre
   des tâches, un menu de l'appli, « ⌘ » ou « Ctrl » — se choisit par `shellOnWindows()` (`src/client/desktop.ts`),
-  d'après ce que la fenêtre annonce (`shellSystem`).
-- **L'installateur de Windows ne touche qu'à l'appli, jamais aux données.** Il est fabriqué par Tauri sur son
-  modèle NSIS (`bureau/src-tauri/tauri.windows.conf.json`) et pose l'appli dans le compte, sans droits
-  d'administrateur. Ce que le modèle ne fait pas vit dans les accroches de Pécule
+  d'après ce que la fenêtre annonce (`shellSystem`). La barre de titre et la barre de menus sont dans la fenêtre :
+  elle prend le clair ou le sombre de Pécule. Elle écrit sur la page l'allure qu'elle porte (`data-pecule-allure`),
+  la page dit celle qu'elle veut quand ce n'est pas la même (`src/client/shellTheme.ts`, à la racine de l'appli ;
+  `wantedWindowTheme`, `src/lib/desktop.ts`) — le réglage du membre ou le sombre qu'un style impose, jamais le
+  clair ou le sombre calculé à l'écran : donner un thème à la fenêtre fixe aussi celui que WebView2 annonce à la
+  page, et « auto » ne suivrait plus Windows — ; la coque la donne à ses fenêtres et la garde (`regler_l_allure`,
+  `main.rs` ; `allure`, clé de `fenetre.json`, règles pures `apparence::Allure`) : la fenêtre naît avec elle, un
+  Pécule sombre ne s'ouvre pas sous une barre claire. Le thème de la page, lui, s'applique à la racine de l'appli
+  (`useTheme()`, `src/client/app.tsx`), jamais dans la coquille seule : l'écran de connexion, monté sans elle, ne
+  suivait pas le système en « auto », et gardait le thème de la page d'avant — une fenêtre passée au sombre le
+  restait jusqu'à l'écran de connexion d'un autre Pécule. « Ctrl » et la molette y changent la taille de l'affichage,
+  par les paliers du menu : la fenêtre ne zoome jamais d'elle-même (ni par la molette ni par un pincement — sa
+  taille est celle que Pécule garde), la page retient le geste et demande le palier voisin par `shellNote`
+  (`src/client/shellWheel.ts` ; règle pure `wheelZoom`, `src/lib/desktop.ts` : un cran de molette, un palier ; les
+  petits pas d'un pavé tactile s'additionnent) — un geste de la personne, mais qui se répète par crans rapprochés :
+  une navigation à chaque cran chasserait un chargement en cours. WebView2 dit un cran en points de la page, qui
+  rapetissent quand l'affichage grandit — 100 à 100 %, 80 à 125 %, 50 à 200 % (relevé le 06/12/2026 à la vraie
+  molette : neuf crans sur vingt et un restaient sans effet au-dessus de 100 %) : le pas est ramené à la taille de
+  l'affichage avant d'être compté (`wheelPoints`), et l'essai tourne la vraie molette au-dessus de 100 %.
+- **Sous Windows, la barre de menus est dans la fenêtre, et le clavier est à la page.** Elle est décrite par
+  `menus::barre_de_fenetre` (`bureau/src-tauri/src/menus.rs`) — Fichier, Édition, Affichage, Aller, Aide, rangés
+  comme Windows range les siens —, avec les éléments du Mac sous les mêmes identifiants : un élément ajouté au menu
+  du Mac y prend sa place, et un essai compare les deux. Chaque titre et chaque élément reçoit sa lettre d'accès
+  (`avec_lettres`), et un raccourci s'écrit à la suite du texte dans la langue de la personne (`ecrit`), jamais par
+  la bibliothèque des menus. WebView2 ne rend pas à la fenêtre une touche dont la page n'a pas voulu : la coque
+  reconnaît ses raccourcis dans ce que WebView2 lui annonce avant la page (`touches_du_menu`, `main.rs` ; règles
+  pures `raccourcis` et `prise`) et joue l'élément — sauf ceux que la page écoute déjà (`ECOUTES_PAR_LA_PAGE`), qui
+  joueraient deux fois. Un raccourci d'un chiffre se reconnaît à sa touche, pas à son signe (un clavier français
+  l'écrit avec Maj) — sauf là où le clavier de la personne pose deux raccourcis sur la même frappe
+  (`menus::prise_au_clavier`, d'après `clavier_de_la_personne`, `main.rs`) : sur un clavier français, « - » s'écrit
+  par la touche du « 6 », et « Ctrl+- » ouvrait les factures (relevé le 06/12/2026). La frappe va au signe que la
+  touche écrit — l'affichage se réduit, comme le menu l'écrit —, et « Ctrl+Maj » avec la touche d'un chiffre, le
+  chiffre frappé à la lettre, vaut son raccourci. La lettre d'accès d'un menu est une touche de lettre, « Alt » seule
+  tenue (`menus::lettre_d_acces`) : un code de touche n'est pas un signe — « Alt » et un chiffre du pavé numérique,
+  par quoi on écrit un signe par son numéro, ouvraient un menu. Ce qui est d'un navigateur ne se montre pas. Ses touches sont coupées dans la fenêtre de
+  Pécule (`sans_touches_de_navigateur`, `main.rs` : chercher dans la page, l'enregistrer, l'imprimer telle quelle,
+  la recharger) : ce qui a un sens dans l'appli est un élément de la barre, que la coque joue — « Ctrl+P » imprime
+  l'écran rangé pour le papier, jamais la page avec son menu ; « Fermer la fenêtre » ferme celle qui est devant,
+  puisque la barre est sur chacune (la fenêtre d'un document, celle de la banque), jamais d'office la principale,
+  ce qui quitterait Pécule ; quelle fenêtre est devant se demande à Windows (`fenetre_devant`, `main.rs` ; règle pure
+  `menus::fenetre_devant` : le premier plan, à défaut la fenêtre active du fil de l'appli), jamais à `is_focused()`
+  de Tauri, qui dit sans clavier une fenêtre dont la page l'a pris — c'est-à-dire presque toujours (relevé le
+  06/12/2026 : la règle retombait sur la principale, et l'essai qui devait la jouer se taisait faute de fenêtre
+  « devant » — un contrôle qui ne peut pas se jouer échoue, il ne se saute pas) ; dans ces autres fenêtres, les
+  touches restent à la page — chercher dans un document, l'imprimer —, sauf les raccourcis de ce que leur barre fait
+  pour elles seules, que la coque y prend (`touches_d_une_autre_fenetre`, `menus::prise_ailleurs`) : « Fermer la
+  fenêtre » ferme celle où il est frappé, « F11 » la met en plein écran et l'en retire —, ou une touche de plus de `raccourcis` (« F5 »
+  recharge, « Ctrl+F » ouvre la recherche de Pécule, les touches « page précédente », « page suivante » et
+  « actualiser » d'un clavier font ce qu'elles disent) ; une touche qu'on voudrait rendre à la fenêtre s'y ajoute,
+  elle ne se rend pas à WebView2. Les boutons du pouce d'une souris ne sont pas des touches : WebView2 les garde. Le menu du clic droit ne garde que ce qui touche
+  au texte, à un lien ou à une image qu'on copie (`menus::clic_droit`, une liste de ce qui reste — ce que WebView2
+  ajoutera un jour n'y entre pas de lui-même). Mais ce qu'une page sait faire d'un fichier déposé lui est laissé :
+  la coque ne remplace pas la cible de dépôt de WebView2 (`disable_drag_drop_handler` ; sans lui, Tauri la prend et
+  la page ne reçoit plus rien — le Coffre, l'assistant, la clé d'une banque). **Fermer la fenêtre ne la cache que
+  si quelque chose peut la ramener** : la personne l'a choisi (« Garder Pécule ouvert, fenêtre fermée », Réglages →
+  Cet appareil ; clé `fermeture` de `fenetre.json`), l'icône de la zone de notification est posée et une barre des
+  tâches la montre (`zone.rs`, règle pure `cache`) — sinon fermer quitte, comme toujours. Sans ce choix, aucune
+  icône. Le menu de l'icône porte ce que porte le menu du Dock sur Mac (`menus::du_dock`, sous le préfixe `zone:`),
+  grisé sous la règle de la barre (`zone::offrir`) : fenêtre fermée, un écran choisi là la ramène. **La liste de
+  raccourcis de la barre des tâches** (`liste.rs`) porte les mêmes gestes, en tâches : des raccourcis que Windows
+  garde hors du dossier de l'appli et lance lui-même, appli ouverte ou non (« pecule.exe --geste … », `instance.rs` :
+  `Message::Geste`). Rien ne s'y grise : elle ne porte que ce que la page du Pécule ouvert a dit savoir faire, et
+  un nom reçu par la ligne de commande ne se joue que s'il est celui d'une tâche (`liste::connu` — n'importe quel
+  programme du compte peut lancer l'appli avec un autre) et si la fenêtre l'offre à cet instant, par le chemin de
+  l'élément de menu du même nom. Elle n'est donnée à Windows que par l'appli installée (`reelle` : en recette, elle
+  est seulement retenue) — une liste qu'il refuse lui est redonnée à la page suivante, quelques fois au plus
+  (`liste::a_donner`), jamais tenue pour donnée —, et retirée par son désinstallateur — ce que le modèle fait de lui-même, lu dans le
+  modèle, et que l'essai de l'installateur contrôle. Ce qui joint l'appli ouverte — un second lancement, le clic d'une notification, « --quitter » — vaut
+  fenêtre cachée comme fenêtre ouverte, et un essai le joue. Quittée agrandie, la fenêtre se rouvre agrandie (clé
+  `agrandie`), une fois sa taille et sa place d'ouverture notées : ce sont elles qu'elle reprend. **En recette, ce
+  qui demande la main d'une personne** — une touche frappée au clavier de la machine, un clic, un fichier tiré sur
+  la page — **n'est joué que si l'essai le demande et que la fenêtre de Pécule est devant, sur le bureau que
+  l'écran montre** (`clavier`, `recette.rs`) : sur la machine de GitHub, jamais sur l'écran de quelqu'un ; ailleurs,
+  l'essai joue l'élément par le chemin de la coque et le dit.
+- **L'installateur de Windows ne touche qu'à l'appli, jamais aux données.** Il est fabriqué par Tauri sur son modèle
+  NSIS (`bureau/src-tauri/tauri.windows.conf.json`) et pose l'appli dans le compte, sans droits d'administrateur. Il
+  porte l'icône de Pécule, et son logo sur ses pages d'accueil et de fin (`installerIcon`, `uninstallerIcon`,
+  `sidebarImage` ; l'image est fabriquée avec les icônes, règles pures `src/lib/installer-art.ts`) : sans ces
+  réglages, NSIS pose les siens. Ses textes sont ceux du modèle, repris dans le dépôt (`windows/langues/`,
+  `customLanguageFiles`) pour que la case du désinstallateur dise ce qu'elle retire — la session et le cache de la
+  fenêtre, jamais le foyer ; une chaîne que Tauri ajoute à son modèle s'y ajoute, dans les cinq langues (un essai
+  compare leurs clés). Ce qu'il recopie tel quel dans toutes — la mention au pied de ses pages, `copyright` — ne porte
+  aucun mot d'une langue. Ce que le modèle ne fait pas vit dans les accroches de Pécule
   (`bureau/src-tauri/windows/accroches.nsh`), et ce qu'il fait se lit dans son modèle avant d'être supposé : le
-  dossier de l'appli s'écrit sans accent, comme celui des données (`PECULE_DOSSIER`, `lieu.rs`) ; l'appli ouverte
-  est fermée par elle-même avant qu'un fichier soit touché (`pecule.exe --quitter`, par le chemin de l'instance
-  unique : serveur et base arrêtés comme par son menu), arrêtée d'office seulement à défaut, et l'installateur
-  attend que ses programmes aient rendu leurs fichiers — un programme de plus que l'appli lance s'ajoute à ce qu'il
-  attend ; une version en place est retirée par son propre désinstallateur avant que la nouvelle soit posée. Rien
-  n'y nomme le dossier des données ni n'efface un dossier entier (un essai le garde) : le Pécule de l'ordinateur
-  ne s'efface que depuis l'appli. Sous Windows, une mise à jour est l'installateur de la nouvelle version, que
-  l'appli lance avant de s'en aller : `download_and_install` n'y revient pas — ce qui doit être fait avant
-  d'installer l'est avant de l'appeler, et c'est l'installateur qui rouvre l'appli. Les réglages de Windows ne
-  portent ni clé ni adresse d'essai : ce que l'appli installée lit pour se mettre à jour est ce que la fabrication
-  signe (`pecule-windows.json`), sous la clé du projet, qui reste dans la seule tâche « signature » de la
-  publication. Un essai qui installe pour de vrai (`bureau/essais/installateur.mjs`, `maj.mjs` sous Windows) ne se
-  joue que sur une machine jetable, à qui on le dit (`--machine-jetable`), refuse un compte qui porte Pécule ou ses
-  données (`peculeFound`) et retire ce qu'il a posé ; l'essai des mises à jour tire sa propre clé
-  (`maj.mjs --fabriquer`), qui ne signe que pour lui et ne quitte pas la machine.
+  dossier de l'appli s'écrit sans accent, comme celui des données (`PECULE_DOSSIER`, `lieu.rs`) ; l'appli ouverte est
+  fermée par elle-même avant qu'un fichier soit touché (`pecule.exe --quitter`, par le chemin de l'instance unique :
+  serveur et base arrêtés comme par son menu), arrêtée d'office seulement à défaut, et l'installateur attend que ses
+  programmes aient rendu leurs fichiers — un programme de plus que l'appli lance s'ajoute à ce qu'il attend ; une
+  version en place est retirée par son propre désinstallateur avant que la nouvelle soit posée ; désinstallée pour de
+  bon, l'appli retire du centre de notifications ce qu'elle y a laissé (`pecule.exe --oublier-notifications` : leur
+  clic ne mènerait plus nulle part) et son inscription à l'ouverture de session, ce qu'une mise à jour ne fait pas.
+  « Pour de bon » se décide en un endroit (`PECULE_POUR_DE_BON`) : pas pendant une mise à jour, ni quand
+  l'installateur d'une autre version lance ce désinstallateur sur place, avec ses fenêtres et sans « /UPDATE »,
+  pour la poser dans l'instant — la page « une autre version est installée » du modèle, le chemin de qui a
+  téléchargé un installateur et le lance : un réglage de la personne ne se perd pas en chemin ; lancé par la
+  personne, ou sur place sans fenêtre par un outil, il désinstalle. Un désinstallateur déjà publié ne se corrige
+  plus : ce qu'il doit garder se décide avant la version qui le porte. Sitôt finie une accroche d'avant — avant
+  d'installer, avant de désinstaller —, le modèle demande à Windows si le programme de l'appli tourne encore
+  (`CheckIfAppIsRunning`) et s'arrête, ou demande de la fermer, dès qu'il y trouve quelqu'un — or Windows y compte
+  encore un instant un lancement à peine fini, et son inventaire des programmes (`InventorySvc`) ouvre ce fichier par
+  rafales dans les secondes qui suivent une installation (relevé le 05/12/2026 : la désinstallation s'arrêtait sur
+  « Autorisations insuffisantes pour fermer Pécule ») : ces deux accroches retirent d'abord elles-mêmes le
+  programme de l'appli, une fois qu'elle est fermée (`PECULE_SANS_PROGRAMME` : un fichier retiré n'est tenu par
+  personne, et le modèle allait le retirer ou le remplacer), puis finissent par l'accalmie (`PECULE_LIBRE` :
+  personne sur le programme, six fois de suite) pour le cas où il ne s'est pas laissé retirer — l'accalmie seule ne
+  dit rien de l'instant d'après : le désinstallateur s'arrêtait encore, une fois sur trois passages le 06/12/2026.
+  Ce qui tient à l'état d'un fichier entre une accroche et le modèle se règle par un état qui ne bouge plus, pas par
+  une attente. L'appli n'est dite ouverte que d'un programme tenu sans interruption (`PECULE_OUVERTE`), jamais
+  d'un seul coup d'œil. L'installation note la langue de l'installateur là où
+  son désinstallateur la relit (`NSIS_HOOK_POSTINSTALL`) : NSIS ne l'écrit qu'en quittant la page des fichiers, qu'une
+  installation sans fenêtre ne montre pas — désinstallée ensuite par ses fenêtres, l'appli ouvrait d'abord une boîte
+  « Installer Language », en anglais. Rien n'y nomme le dossier des données ni n'efface un dossier entier (un essai le
+  garde) : le Pécule de l'ordinateur ne s'efface que depuis l'appli. Sous Windows, une mise à jour est l'installateur
+  de la nouvelle version, que l'appli lance avant de s'en aller : `download_and_install` n'y revient pas — ce qui doit
+  être fait avant d'installer l'est avant de l'appeler, et c'est l'installateur qui rouvre l'appli. Une recherche de
+  mise à jour qui n'a rien pu lire ne dit ni « à jour » ni de vérifier sa connexion, sur Mac comme sous Windows : la
+  bibliothèque rend toute réponse qui n'est pas celle d'une version — un fichier absent comme une panne du serveur
+  qui la porte — autrement qu'un réseau en panne (`ReleaseNotFound`), sans dire son code ; l'appli dit alors qu'elle
+  n'a pas pu lire la page de ses versions, rappelle la version qu'on a (`updateNoAnswer`, « sans-reponse » au
+  journal), et la recherche se refait plus tard. Les réglages de
+  Windows ne portent ni clé ni adresse d'essai : ce que l'appli installée lit pour se mettre à jour est ce que la
+  fabrication signe (`pecule-windows.json`), sous la clé du projet, qui reste dans la seule tâche « signature » de la
+  publication. L'installateur s'essaie sans fenêtre (`bureau/essais/installateur.mjs`) et avec ses fenêtres
+  (`pages.mjs` : chaque page décrite, gardée en image, passée par son bouton par défaut — `lib/pages.ps1`, qui
+  reconnaît ses fenêtres à leur programme, jamais à leur titre) : ce que son modèle ne fait qu'avec elles — ses
+  questions, le contrôle de l'appli encore ouverte, la langue de son désinstallateur — ne se voit que là, et une
+  accroche changée s'y rejoue. Un essai qui installe pour de vrai (ces deux-là, `maj.mjs` sous Windows) ne se joue que
+  sur une machine jetable, à qui on le dit (`--machine-jetable`), refuse un compte qui porte Pécule ou ses données
+  (`peculeFound`) et retire ce qu'il a posé ; l'essai des mises à jour tire sa propre clé (`maj.mjs --fabriquer`), qui
+  ne signe que pour lui et ne quitte pas la machine.
 - **Une adresse au schéma de l'appli ne vaut que ce que la coque peut vérifier.** N'importe quel site peut faire
   ouvrir « pecule://… » : le retour d'une connexion n'est rendu à la page que s'il répond à la demande partie d'elle
   (`connexion.rs`), et le clic d'une notification de Windows — qui revient par une telle adresse, faute de revenir à
   l'appli elle-même comme sur Mac — ne mène à son écran que s'il porte le mot tiré à ce lancement et un chemin de
   Pécule (`clic`, `notifications.rs`). Une adresse de plus au schéma de l'appli se donne de même de quoi la
-  reconnaître, et son essai joue celle qu'un site écrirait. Sous Windows, les notifications passent par le centre de
+  reconnaître, et son essai joue celle qu'un site écrirait. Sous Windows, où l'adresse arrive par la ligne de
+  commande d'un lancement, ce lancement ne fait que la remettre (`par_adresse`, `main.rs`) : un programme qui la
+  passerait sans protéger ses guillemets laisserait écrire des options à sa suite — il n'arrête rien (« --quitter »),
+  n'oublie rien, ne se laisse pas piloter (« --recette »), et dans un dossier nommé à sa suite il ne joint qu'une
+  appli déjà ouverte, sans rien y créer (`instance::joindre`). La ligne de commande se lit par `arguments()`, qui ne
+  s'arrête pas sur un argument que Windows ne sait pas écrire en Unicode. Sous Windows, les notifications passent par le centre de
   notifications sous l'identifiant de l'appli, que seul l'installateur fait connaître : elles s'essaient donc sur
   l'appli installée (`installateur.mjs`, `PECULE_NOTIFICATIONS_REELLES`), qui se sait installée parce que Windows la
   range parmi les applis de l'ordinateur (`en_paquet`) — jamais d'après le réglage de ses notifications, que Windows
   Server ne tient pour aucune appli : un réglage absent ne coupe rien ; ce qu'une notification dit s'écrit par la
-  règle qui l'échappe (`toast`), jamais par un texte collé dans du XML.
+  règle qui l'échappe (`toast`), jamais par un texte collé dans du XML. Cet identifiant, le programme le déclare
+  lui-même à Windows avant sa première fenêtre (`declarer_l_appli`, `main.rs`) : la bibliothèque ne le fait pas, et
+  Windows ne rattache alors la fenêtre au raccourci de l'appli — à l'icône qu'on épingle à la barre des tâches — que
+  si c'est par lui qu'elle a été lancée ; ouverte avec la session, par une mise à jour ou par une adresse
+  « pecule://… », elle y prendrait un second bouton. Un essai relit ce que Windows en tient, dans la fenêtre comme
+  dans l'appli installée, et le compare à l'identifiant du raccourci.
 
 ## Interface
 
@@ -555,12 +720,12 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
 | Une étape de la visite guidée | son identifiant et sa place dans `tourSteps` (`src/lib/tour.ts`), son repère `data-tour` dans la coquille (`components/Layout.tsx`, `MobileShell.tsx` : un test vérifie qu'il existe), son titre et son texte dans `words` (`components/Tour.tsx`) ; la visite ne fait que montrer : elle n'écrit rien et rend l'écran d'où l'on est parti |
 | Une option de la mise à jour | `scripts/maj.mjs` (Node seul, sans dépendance) et `docs/guide/mise-a-jour.md` |
 | Une commande de l'installation | `scripts/<nom>.mjs` (Node seul, `--help`, `--json`) ; pour qu'elle existe avec Docker et dans l'archive : la ligne `COPY` du `Dockerfile` et `SCRIPTS` de `scripts/paquet.mjs` |
-| Une pièce de l'appli de bureau (Node, MySQL) ou sa version | `bureau/pieces.json`, pour chaque système (`darwin-arm64`, `win32-x64`) et à la même version sur tous (un test compare) : adresse chez l'éditeur, empreinte SHA-256 du fichier, fichiers gardés, programme que la fabrication lance pour le contrôler ; puis `node bureau/fabriquer.mjs` et les six essais de `bureau/essais/`. Sous Windows, ce que MySQL attend de Microsoft reste égal à `VC_RUNTIME` (`src/lib/desktop.ts`) : la fabrication s'arrête sinon |
+| Une pièce de l'appli de bureau (Node, MySQL) ou sa version | `bureau/pieces.json`, pour chaque système (`darwin-arm64`, `win32-x64`) et à la même version sur tous (un test compare) : adresse chez l'éditeur, empreinte SHA-256 du fichier, fichiers gardés, programme que la fabrication lance pour le contrôler ; puis `node bureau/fabriquer.mjs` et les essais de `bureau/essais/`. Sous Windows, ce que MySQL attend de Microsoft reste égal à `VC_RUNTIME` (`src/lib/desktop.ts`) : la fabrication s'arrête sinon |
 | Une chose que l'écran demande à la fenêtre de l'appli de bureau | son nom dans `shellAction` (`src/client/desktop.ts`, gardé par `useShell()` — et par `shellAtLeast` : l'appli se met à jour à son rythme, une demande nouvelle ne se propose qu'à une fenêtre qui la connaît), son traitement sous « pecule-action » dans `naviguer_principale` (`bureau/src-tauri/src/main.rs` : seulement venue d'une page de Pécule, valeurs contrôlées), son essai dans `bureau/essais/fenetre.mjs` ; la page n'apprend rien de la fenêtre, sinon ce que celle-ci écrit sur elle (`data-pecule-zoom`, `data-pecule-notifications`) et le geste qu'un élément de son menu lui demande (l'évènement `pecule-menu`, qui ne porte qu'un nom de geste ou un chemin de Pécule). `shellAction` est une navigation que la coque refuse : elle ne vaut que pour le geste de la personne (un bouton, un choix). **Ce qui se dit sans elle** — au montage d'un écran, à l'arrivée d'une donnée, au retour d'une demande que la coque a fait jouer à la page — **ne part jamais par une navigation** : même refusée, elle chasse celle que la fenêtre a en cours, sur Mac comme sous Windows, et un chargement de page demandé au même instant ne mène nulle part (relevé le 05/12/2026 dans la fenêtre du Mac : la liste des écrans du foyer, dite ainsi au montage de la coquille, a fait échouer la publication de la 1.105.0). La page demande une fenêtre à cette adresse (`shellNote`, `window.open` ; à une fenêtre d'avant `SHELL_NOTE_SINCE`, la navigation d'avant), que la coque lit et refuse sans rien toucher : son nom s'ajoute à ce qu'elle lit ainsi (`dit_sans_geste`, `main.rs`), la coque le note (« dit »), et son essai demande une page dans le même tour (`saidWhileLeaving`, `fenetre.mjs`) |
-| Une chose que l'appli de bureau fait hors de sa fenêtre (la pastille de son icône, son ouverture avec la session) | ce que la coque sait faire, elle l'écrit sur la page de Pécule (`data-pecule-pastille`, `data-pecule-ouverture`, par `dire_a_la_page`) : l'écran ne le propose que là — jamais d'après le système (`shellOnWindows()` ne choisit que les mots) —, dans Réglages → Cet appareil (`ShellComfortSetting`, `pages/Settings.tsx`). Ce que la page dit sans geste part par `shellNote` : la pastille ne porte qu'un nombre, celui des lignes de « À traiter » (`useShellBadge`, `src/client/shellBadge.ts` ; règles pures `badgeCount`, `badgeStale` ; côté coque `apparence::pastille`), et c'est la coque qui donne le rythme auquel la page relit sa liste (`chaque_minute`) — un minuteur de la page est ralenti par le système dès que la fenêtre n'est plus à l'écran ; une page qui arrive la relit toujours, même gardée à l'instant sur l'appareil (« ouverture instantanée » : sans cela, la fenêtre rechargée redit le nombre d'avant). Ce que le système tient lui-même ne se garde pas dans `fenetre.json` : pour l'ouverture avec la session (`bureau/src-tauri/src/ouverture.rs`), la coque écrit ce que le système répond, à chaque page et à chaque retour devant la fenêtre, et l'interrupteur montre cette réponse, jamais le geste qu'on vient de faire. En recette, le registre du système est joué : un essai n'y inscrit l'appli pour de bon que sur une machine jetable, à qui on le dit (`fenetre.mjs --ouverture-reelle`) — jamais sur l'ordinateur de quelqu'un |
-| Un élément du menu de l'appli de bureau | son texte dans `SHELL_TEXTS` (`src/lib/desktop-texts.ts`), l'élément dans `menu`, dans le menu où macOS range ce genre de geste, et son geste dans `action_menu` (`bureau/src-tauri/src/main.rs`), son essai dans `bureau/essais/fenetre.mjs` (la recette lit la barre telle que macOS la tient, `{ barre: true }`, et frappe le raccourci d'un élément par la touche qui l'écrit sur le clavier de la machine, `{ frappe: [menu, élément] }`). Un geste qui est à l'écran — ouvrir un écran, la recherche, l'assistant — ne donne aucune API à la page : son nom dans `SHELL_MENU_COMMANDS` (`src/lib/desktop.ts`) et dans `A_LA_PAGE` (`bureau/src-tauri/src/menus.rs` : ce qui se grise hors d'une page de Pécule, ce que la coque fait jouer à la page), et le composant qui sait le faire le retient par `useShellMenu` (`src/client/shellMenu.ts`), sans recharger la page ; personne ne le retient, un écran s'ouvre par son adresse et un geste reste sans effet. Un raccourci que la page écoute déjà n'est qu'annoncé par le menu : elle reçoit la touche d'abord, et la retient (`preventDefault`) — sans quoi le geste jouerait deux fois ; son essai le frappe et lit au journal de la coque que le menu ne l'a pas rejoué. Un écran du menu « Aller » : sa ligne dans `SHELL_SCREENS`, à sa place dans l'ordre de `NAV`, puis `pnpm exec tsx scripts/bureau-textes.ts` (`ecrans.json`) ; un écran facultatif n'y porte pas de raccourci, il se retrouverait grisé. Un geste ajouté au menu après la 1.106.1, ou qui dépend du foyer, s'ajoute aussi à `SHELL_MENU_NAMED` et à `QUE_LA_PAGE_NOMME` : la page le nomme quand elle sait le faire (`shellMenuGestures`, d'après ce qu'elle lit du foyer), la coque le grise sinon — son essai le contrôle grisé, puis offert sans recharger la page. Son jumeau dans le menu du Dock : une ligne dans `menus::du_dock` ; la recette lit ce menu là où macOS le demande et y choisit un élément par son rang (`{ "menu-dock": true }`, `{ "menu-dock": 3 }`) |
-| Ce que l'appli de bureau imprime (« Imprimer… », ⌘P) | l'écran où l'on est, et lui seul, rangé pour la feuille. La coque prévient la page un instant avant d'imprimer (`pecule-impression`, `bureau/src-tauri/src/impression.rs` : la place que la feuille laisse, en points) ; la page prend l'allure du papier (`data-paper`, `--paper`, `src/client/print.ts` ; règles pures `src/lib/print.ts`) — thème clair, style d'origine, ni menu ni barre ni assistant —, ce qui se mesure à l'écran se mesure de nouveau, et c'est cet écran-là que l'impression lit ; puis elle rend son allure (`afterprint`, que la coque joue elle-même si l'impression n'a pas pu partir). **Une règle d'impression s'écrit sous `:root[data-paper]`** (`src/styles/impression.css`), jamais sous `@media print` seul (un test le refuse) : rien ne se mesure de nouveau pendant une impression, l'écran et la feuille sont donc rangés par les mêmes règles. La page prend exactement la largeur que WebKit donne à une impression (`paperSheet` : un quart de plus que ce que la feuille laisse, 638 points pour une A4 debout) — plus large, elle est bien réduite à la feuille mais ses coupures tombent au milieu des lignes (relevé le 06/12/2026). WebKit ne coupe ni une grille ni une rangée souple d'une feuille à l'autre : un bloc haut qui empile ses éléments un à un devient une suite de blocs (`data-paper-flow`, règle `stacksOneByOne`), ce qui tient sur une feuille y reste d'une pièce (`data-paper-whole`, règle `tallBlock`), et un écran dont la grille pose côte à côte ce qui doit s'empiler sur le papier a sa règle dans `impression.css` (le tableau de bord, `.dash-grid`). Une couleur en transition s'imprime telle que l'impression la trouve : l'allure du papier coupe transitions et animations. L'impression d'un navigateur, qui ne prévient pas la page, n'est pas touchée. La feuille dite à la page est celle que le système propose avant le dialogue : le sens qu'on y choisit ensuite, la page ne l'apprend pas — l'écran s'imprime à la même largeur, centré, sans s'élargir (relevé le 06/12/2026 ; l'essai le rejoue, `"couchee": true`). Essai : la recette écrit le PDF sans dialogue (`{ "imprimer": fichier }`, `printed`, `bureau/essais/fenetre.mjs`) ; en recette, « Imprimer… » du menu ne fait que noter le geste — le dialogue du système ne s'ouvre jamais pour un essai |
-| Un document déposé d'où qu'on soit (glissé sur la fenêtre, remis à l'appli de bureau, « Déposer un document… ») | il va au Coffre, et c'est le Coffre qui le prend. **Une seule écoute de la fenêtre** (`components/DropAnywhere.tsx`, dans la coquille), en phase de remontée : elle ne prend que ce qu'aucune zone de l'écran n'a retenu (`dropGoesTo`, `src/lib/deposit.ts`) — l'assistant garde ses pièces jointes, le guide de la banque sa clé ; une zone qui prend des fichiers retient `dragover` et `drop` (`preventDefault`), sans quoi son fichier partirait aussi au Coffre. Les fichiers sont remis (`handOver`, `src/client/deposit.ts`) à la liste du Coffre (`useHandedOver`, dans `useDeposit`), que la coquille ouvre si l'on n'y est pas (`atVaultList` : un lot qu'on relit en a pris la place), sous des chemins tous différents (`uniquePaths`) ; un écran qui a sa zone de dépôt le dit (`useDropZone`) : elle s'allume à la place du voile. Un dépôt ne se lit que pendant son évènement : tout ce qu'il porte se relève avant la première attente, et une entrée qui ne se lit pas — un fichier sans chemin, glissé depuis une autre appli — ne fait pas perdre le reste (`droppedFiles`). **Dans l'appli de bureau, la coque ne retient pas le glisser** (`disable_drag_drop_handler`, `main.rs`) : la bibliothèque, laissée faire, le garde pour l'appli et la page n'en voit rien — ni la zone du Coffre, ni l'assistant (mesuré le 06/12/2026 dans la fenêtre du Mac). **Un fichier que le système fait ouvrir à l'appli — glissé sur son icône du Dock — n'est que déposé** (`bureau/src-tauri/src/depot.rs`) : rien du fichier ne passe par la coque, et la page ne reçoit aucune API. La coque demande à la page le geste de « Déposer un document… » (`depot`, que la page nomme), la page ouvre son propre choix de fichiers, et la coque répond à la question que WebKit pose alors à l'appli par les fichiers remis — une fois, et seulement si c'est le geste qu'elle vient de demander (`reponse`) ; sinon le panneau du système, comme toujours. Elle n'attend qu'une page qui écoute (`la_page_ecoute`, `la_page_part` : ce qu'elle a retenu d'une page d'avant ne le dit pas), trois minutes au plus. Un dossier remis ainsi arrive par ses fichiers, sans ses sous-dossiers (un choix de fichiers n'en porte pas) ; glissé sur la fenêtre, il les garde. L'`Info.plist` déclare ce qui se dépose sur l'icône (`CFBundleDocumentTypes` : les types de `IMPORT_EXTENSIONS` et un dossier, sous `LSHandlerRank` « None » — Pécule ne devient l'appli d'aucun fichier ; un test compare, la fabrication le relit dans l'appli fabriquée). Essais : `{ "deposer": [...] }` et `{ "glisser": [...] }` de la recette (`deposits`, `bureau/essais/fenetre.mjs`) — le second joue un glisser du système sans la souris (`glisser.rs`, pour la recette seulement : un faux glisser qui porte de vrais fichiers, sur un presse-papiers à lui) ; en recette, le choix de fichiers du système ne s'ouvre jamais, la question de la page est notée (`choix-de-fichiers`) — sauf sur une machine jetable, à qui on le dit (`fenetre.mjs --panneau-reel`) : une question y va pour de bon jusqu'au panneau, que la coque referme comme par « Annuler ». C'est le chemin de tout choix de fichiers de l'appli, puisque la coque est passée devant : elle note à la pose qu'elle a gardé derrière elle la réponse de la bibliothèque (`panneau`), et l'essai le lit sur toute machine. **Aucun verrou n'est tenu pendant qu'on interroge une fenêtre** : hors du fil principal, ce qu'une fenêtre dit d'elle — son adresse (`url()`, donc `fenetre_sur_pecule`), sa taille — est demandé au fil principal, qui ne répond pas s'il attend lui-même ce verrou. La 1.110.0 se figeait ainsi, lancée par un fichier lâché sur son icône : le dépôt était remis à la première page au moment où le menu se réglait sur le foyer — `la_page_sait` interrogeait la fenêtre sous `coque.sans`, que `regler_le_menu` attendait sur le fil principal (pile relevée le 06/12/2026 dans la fenêtre du Mac). La question se pose d'abord, le verrou se prend ensuite (`la_page_sait`, `proposer`) ; l'essai « lancée par un dépôt » (`fenetre.mjs`) remet un fichier à l'appli avant sa première page, comme macOS le fait d'une appli fermée. Plus largement, **un verrou de la coque ne couvre que la lecture ou l'écriture de ce qu'il garde** — jamais un appel qui en prend un autre : deux fils qui les prennent dans l'ordre inverse s'attendent sans fin. Et un verrou pris dans la condition d'un « if let » ou d'un « match » est tenu jusqu'au bout du bloc (édition 2021 de Rust) : la valeur se sort d'abord dans une variable (`let dossier = coque.dossier.lock().unwrap().clone();`), comme pour « inscrit », où le verrou du dossier était tenu pendant que `file_neuve` attendait celui des notifications montrées, qu'une relève tient en attendant celui du dossier (`recues`, `consigner`) |
+| Une chose que l'appli de bureau fait hors de sa fenêtre (la pastille de son icône, son ouverture avec la session) | ce que la coque sait faire, elle l'écrit sur la page de Pécule (`data-pecule-pastille`, `data-pecule-ouverture`, par `dire_a_la_page`) : l'écran ne le propose que là — jamais d'après le système (`shellOnWindows()` ne choisit que les mots) —, dans Réglages → Cet appareil (`ShellComfortSetting`, `pages/Settings.tsx`). Ce que la page dit sans geste part par `shellNote` : la pastille ne porte qu'un nombre, celui des lignes de « À traiter » (`useShellBadge`, `src/client/shellBadge.ts` ; règles pures `badgeCount`, `badgeStale` ; côté coque `apparence::pastille`), et c'est la coque qui donne le rythme auquel la page relit sa liste (`chaque_minute`) — un minuteur de la page est ralenti par le système dès que la fenêtre n'est plus à l'écran ; une page qui arrive la relit toujours, même gardée à l'instant sur l'appareil (« ouverture instantanée » : sans cela, la fenêtre rechargée redit le nombre d'avant). Ce que le système tient lui-même ne se garde pas dans `fenetre.json` : pour l'ouverture avec la session (`bureau/src-tauri/src/ouverture.rs`), la coque écrit ce que le système répond, à chaque page et à chaque retour devant la fenêtre, et l'interrupteur montre cette réponse, jamais le geste qu'on vient de faire. En recette, le registre du système est joué : un essai n'y inscrit l'appli pour de bon que sur une machine jetable, à qui on le dit (`fenetre.mjs --ouverture-reelle` ; sous Windows, où seule l'appli installée s'inscrit, `installateur.mjs`) — jamais sur l'ordinateur de quelqu'un. Sous Windows, ce que le système ne sait pas montrer d'un mot se dessine par une règle pure, essayée sur Mac : la pastille est une icône posée sur le bouton de la barre des tâches (`apparence::points_de_pastille` — et `cargo test regarder_les_pastilles -- --ignored` l'écrit en image, pour la regarder avant de la changer), redonnée chaque minute et au retour de la fenêtre puisque Windows l'oublie avec le bouton, et portée par l'icône de la zone de notification, d'un point, quand la fenêtre est fermée (`zone::suivre`) ; la barre des tâches ne rend pas ce qu'elle montre : la recette dit ce que la coque lui a donné et ce que Windows a répondu, jamais plus. L'ouverture avec la session y est une commande au registre du compte (`ouverture.rs`, module `systeme` de Windows), qui porte `PAR_LA_SESSION` — lancée ainsi, l'appli gardée ouverte, fenêtre fermée, ne montre pas sa fenêtre (`zone::discrete`) — ; ce que l'appli inscrit auprès de Windows, son désinstallateur le retire (`accroches.nsh` ; un test compare les noms), et `peculeFound` le compte parmi ce qu'un compte porte de Pécule |
+| Un élément du menu de l'appli de bureau | son texte dans `SHELL_TEXTS` (`src/lib/desktop-texts.ts`), l'élément dans `menu`, dans le menu où macOS range ce genre de geste, et son geste dans `action_menu` (`bureau/src-tauri/src/main.rs`), son essai dans `bureau/essais/fenetre.mjs` (la recette lit la barre telle que macOS la tient, `{ barre: true }`, et frappe le raccourci d'un élément par la touche qui l'écrit sur le clavier de la machine, `{ frappe: [menu, élément] }`). Un geste qui est à l'écran — ouvrir un écran, la recherche, l'assistant — ne donne aucune API à la page : son nom dans `SHELL_MENU_COMMANDS` (`src/lib/desktop.ts`) et dans `A_LA_PAGE` (`bureau/src-tauri/src/menus.rs` : ce qui se grise hors d'une page de Pécule, ce que la coque fait jouer à la page), et le composant qui sait le faire le retient par `useShellMenu` (`src/client/shellMenu.ts`), sans recharger la page ; personne ne le retient, un écran s'ouvre par son adresse et un geste reste sans effet. Un raccourci que la page écoute déjà n'est qu'annoncé par le menu : elle reçoit la touche d'abord, et la retient (`preventDefault`) — sans quoi le geste jouerait deux fois ; son essai le frappe et lit au journal de la coque que le menu ne l'a pas rejoué. Un écran du menu « Aller » : sa ligne dans `SHELL_SCREENS`, à sa place dans l'ordre de `NAV`, puis `pnpm exec tsx scripts/bureau-textes.ts` (`ecrans.json`) ; un écran facultatif n'y porte pas de raccourci, il se retrouverait grisé. Un geste ajouté au menu après la 1.106.1, ou qui dépend du foyer, s'ajoute aussi à `SHELL_MENU_NAMED` et à `QUE_LA_PAGE_NOMME` : la page le nomme quand elle sait le faire (`shellMenuGestures`, d'après ce qu'elle lit du foyer), la coque le grise sinon — son essai le contrôle grisé, puis offert sans recharger la page. Son jumeau dans le menu du Dock : une ligne dans `menus::du_dock` ; la recette lit ce menu là où macOS le demande et y choisit un élément par son rang (`{ "menu-dock": true }`, `{ "menu-dock": 3 }`). Sous Windows, cette ligne entre d'elle-même dans le menu de l'icône de la zone de notification (`zone.rs`) et dans la liste de raccourcis de la barre des tâches (`liste.rs`) : les essais qui les lisent en nomment chaque élément (`fenetre.mjs`), et ce qui s'y ajoute doit pouvoir se jouer appli fermée — une tâche de la liste la lance. Sous Windows, l'élément se range aussi dans `menus::barre_de_fenetre` (`menus.rs`), dans le menu où Windows range ce genre de geste, sous le même identifiant ; son raccourci, s'il en a un, est joué par la coque — ou laissé à la page, par `ECOUTES_PAR_LA_PAGE`, si elle l'écoute déjà —, et son essai le frappe au clavier de la machine là où il y en a un (`windowsKeys`, `fenetre.mjs`) |
+| Ce que l'appli de bureau imprime (« Imprimer… », ⌘P) | l'écran où l'on est, et lui seul, rangé pour la feuille. La coque prévient la page un instant avant d'imprimer (`pecule-impression`, `bureau/src-tauri/src/impression.rs` : la place que la feuille laisse, en points) ; la page prend l'allure du papier (`data-paper`, `--paper`, `src/client/print.ts` ; règles pures `src/lib/print.ts`) — thème clair, style d'origine, ni menu ni barre ni assistant —, ce qui se mesure à l'écran se mesure de nouveau, et c'est cet écran-là que l'impression lit ; puis elle rend son allure (`afterprint`, que la coque joue elle-même si l'impression n'a pas pu partir). **Une règle d'impression s'écrit sous `:root[data-paper]`** (`src/styles/impression.css`), jamais sous `@media print` seul (un test le refuse) : rien ne se mesure de nouveau pendant une impression, l'écran et la feuille sont donc rangés par les mêmes règles. La page prend exactement la largeur que WebKit donne à une impression (`paperSheet` : un quart de plus que ce que la feuille laisse, 638 points pour une A4 debout) — plus large, elle est bien réduite à la feuille mais ses coupures tombent au milieu des lignes (relevé le 06/12/2026). WebKit ne coupe ni une grille ni une rangée souple d'une feuille à l'autre : un bloc haut qui empile ses éléments un à un devient une suite de blocs (`data-paper-flow`, règle `stacksOneByOne`), ce qui tient sur une feuille y reste d'une pièce (`data-paper-whole`, règle `tallBlock`), et un écran dont la grille pose côte à côte ce qui doit s'empiler sur le papier a sa règle dans `impression.css` (le tableau de bord, `.dash-grid`). Une couleur en transition s'imprime telle que l'impression la trouve : l'allure du papier coupe transitions et animations. L'impression d'un navigateur, qui ne prévient pas la page, n'est pas touchée. La feuille dite à la page est celle que le système propose avant le dialogue : le sens qu'on y choisit ensuite, la page ne l'apprend pas — l'écran s'imprime à la même largeur, centré, sans s'élargir (relevé le 06/12/2026 ; l'essai le rejoue, `"couchee": true`). Essai : la recette écrit le PDF sans dialogue (`{ "imprimer": fichier }`, `printed`, `bureau/essais/fenetre.mjs`) ; en recette, « Imprimer… » du menu ne fait que noter le geste — le dialogue du système ne s'ouvre jamais pour un essai. Sous Windows, la fenêtre n'apprend la feuille que dans son dialogue, une fois ouvert : elle n'en dit rien à la page, qui prend celle d'une feuille A4 debout (`paperSheet(null)`) ; le dialogue est celui de WebView2, que la page ouvre elle-même une fois rangée (`window.print()`), et l'essai écrit le PDF par WebView2 (`PrintToPdf`, sur cette feuille-là). Ce dialogue écrirait sur chaque feuille la date, le titre et l'adresse de la page, comme un navigateur : le temps de l'impression, la page réclame les bords de la feuille (`data-paper-dialog`, `@page dialogue`, `src/styles/impression.css` : les marges de l'appli, une boîte de marge vide en haut et en bas) — pour cette fenêtre seule, l'impression du Mac et celle d'un navigateur n'en savent rien. Sur une machine à lui seul, l'essai ouvre aussi le vrai dialogue, une fois, et le referme (`{ "imprimer-dialogue": true }`, `printDialog`) |
+| Un document déposé d'où qu'on soit (glissé sur la fenêtre, remis à l'appli de bureau, « Déposer un document… ») | il va au Coffre, et c'est le Coffre qui le prend. **Une seule écoute de la fenêtre** (`components/DropAnywhere.tsx`, dans la coquille), en phase de remontée : elle ne prend que ce qu'aucune zone de l'écran n'a retenu (`dropGoesTo`, `src/lib/deposit.ts`) — l'assistant garde ses pièces jointes, le guide de la banque sa clé ; une zone qui prend des fichiers retient `dragover` et `drop` (`preventDefault`), sans quoi son fichier partirait aussi au Coffre. Les fichiers sont remis (`handOver`, `src/client/deposit.ts`) à la liste du Coffre (`useHandedOver`, dans `useDeposit`), que la coquille ouvre si l'on n'y est pas (`atVaultList` : un lot qu'on relit en a pris la place), sous des chemins tous différents (`uniquePaths`) ; un écran qui a sa zone de dépôt le dit (`useDropZone`) : elle s'allume à la place du voile. Un dépôt ne se lit que pendant son évènement : tout ce qu'il porte se relève avant la première attente, et une entrée qui ne se lit pas — un fichier sans chemin, glissé depuis une autre appli — ne fait pas perdre le reste (`droppedFiles`). **Dans l'appli de bureau, la coque ne retient pas le glisser** (`disable_drag_drop_handler`, `main.rs`) : la bibliothèque, laissée faire, le garde pour l'appli et la page n'en voit rien — ni la zone du Coffre, ni l'assistant (mesuré le 06/12/2026 dans la fenêtre du Mac). **Un fichier que le système fait ouvrir à l'appli — glissé sur son icône du Dock — n'est que déposé** (`bureau/src-tauri/src/depot.rs`) : rien du fichier ne passe par la coque, et la page ne reçoit aucune API. La coque demande à la page le geste de « Déposer un document… » (`depot`, que la page nomme), la page ouvre son propre choix de fichiers, et la coque répond à la question que WebKit pose alors à l'appli par les fichiers remis — une fois, et seulement si c'est le geste qu'elle vient de demander (`reponse`) ; sinon le panneau du système, comme toujours. Elle n'attend qu'une page qui écoute (`la_page_ecoute`, `la_page_part` : ce qu'elle a retenu d'une page d'avant ne le dit pas), trois minutes au plus. Un dossier remis ainsi arrive par ses fichiers, sans ses sous-dossiers (un choix de fichiers n'en porte pas) ; glissé sur la fenêtre, il les garde. L'`Info.plist` déclare ce qui se dépose sur l'icône (`CFBundleDocumentTypes` : les types de `IMPORT_EXTENSIONS` et un dossier, sous `LSHandlerRank` « None » — Pécule ne devient l'appli d'aucun fichier ; un test compare, la fabrication le relit dans l'appli fabriquée). Essais : `{ "deposer": [...] }` et `{ "glisser": [...] }` de la recette (`deposits`, `bureau/essais/fenetre.mjs`) — le second joue un glisser du système sans la souris (`glisser.rs`, pour la recette seulement : un faux glisser qui porte de vrais fichiers, sur un presse-papiers à lui) ; en recette, le choix de fichiers du système ne s'ouvre jamais, la question de la page est notée (`choix-de-fichiers`) — sauf sur une machine jetable, à qui on le dit (`fenetre.mjs --panneau-reel`) : une question y va pour de bon jusqu'au panneau, que la coque referme comme par « Annuler ». C'est le chemin de tout choix de fichiers de l'appli, puisque la coque est passée devant : elle note à la pose qu'elle a gardé derrière elle la réponse de la bibliothèque (`panneau`), et l'essai le lit sur toute machine. **Aucun verrou n'est tenu pendant qu'on interroge une fenêtre** : hors du fil principal, ce qu'une fenêtre dit d'elle — son adresse (`url()`, donc `fenetre_sur_pecule`), sa taille — est demandé au fil principal, qui ne répond pas s'il attend lui-même ce verrou. La 1.110.0 se figeait ainsi, lancée par un fichier lâché sur son icône : le dépôt était remis à la première page au moment où le menu se réglait sur le foyer — `la_page_sait` interrogeait la fenêtre sous `coque.sans`, que `regler_le_menu` attendait sur le fil principal (pile relevée le 06/12/2026 dans la fenêtre du Mac). La question se pose d'abord, le verrou se prend ensuite (`la_page_sait`, `proposer`) ; l'essai « lancée par un dépôt » (`fenetre.mjs`) remet un fichier à l'appli avant sa première page, comme macOS le fait d'une appli fermée. Plus largement, **un verrou de la coque ne couvre que la lecture ou l'écriture de ce qu'il garde** — jamais un appel qui en prend un autre : deux fils qui les prennent dans l'ordre inverse s'attendent sans fin. Et un verrou pris dans la condition d'un « if let » ou d'un « match » est tenu jusqu'au bout du bloc (édition 2021 de Rust) : la valeur se sort d'abord dans une variable (`let dossier = coque.dossier.lock().unwrap().clone();`), comme pour « inscrit », où le verrou du dossier était tenu pendant que `file_neuve` attendait celui des notifications montrées, qu'une relève tient en attendant celui du dossier (`recues`, `consigner`) **Sous Windows**, la coque ne passe pas devant le choix de fichiers de WebView2, qu'un navigateur n'ouvre que sur le geste d'une personne : un geste du menu qui ouvre le choix de fichiers s'inscrit dans `PAR_UN_GESTE` (`menus.rs`) et lui est demandé comme un geste (`jouer_comme_un_geste`, `main.rs` : `Runtime.evaluate`, `userGesture`) — sans compter sur ce que WebView2 laisse passer (relevé le 06/12/2026 : il l'ouvre aussi pour un script joué tel quel, ce que rien ne documente). En recette, cette demande est notée (`choix-de-fichiers`) et n'est pas jouée — aucun dialogue ne s'ouvre sur l'écran de quelqu'un —, sauf armée par l'essai sur une machine à lui (`REAL_KEYS`, `{ "panneau-reel": true }`), où il referme le dialogue par « Échap ». Le fichier tiré pour de vrai sur la page y est la demande `{ "tirer": … }` de la recette (`DoDragDrop`). Des fichiers remis à l'appli y arrivent par la ligne de commande d'un lancement — glissés sur son raccourci, ou qu'on lui fait ouvrir (`fichiers_portes`, `porte`, `instance.rs` : des chemins entiers de choses qui existent ; une option qui porte une valeur s'ajoute à `AVEC_VALEUR`, un test compare ; **un lancement qui porte une adresse « pecule:// » ne remet aucun fichier** — n'importe quel site peut en faire ouvrir une). Le premier programme les garde, un second les passe à la fenêtre ouverte (`Message::Depot`) et s'arrête. La coque ne répond pas au choix de fichiers de la page : elle donne les fichiers au champ de dépôt de la page, qui porte un repère (`data-shell="depot"`, `components/Layout.tsx`), par le protocole de mise au point de WebView2 (`remettre_au_champ_de_depot`, `main.rs` : `DOM.setFileInputFiles`), sans dialogue — la page ne reçoit toujours aucune API, elle les lit comme ceux qu'on y aurait choisis ; sans ce champ (un Pécule en ligne d'avant lui), elle ouvre son choix de fichiers. Essai : « fichiers remis à l'appli » (`fenetre.mjs`), par de vrais lancements du programme, sans rien frapper ni cliquer |
 | Une commande que l'appli affiche à celui qui l'héberge | `src/lib/install.ts` (une par façon d'installer), jamais écrite en dur dans un écran |
 | Un objet du patrimoine saisi à la main | sa feuille dans `components/WealthAdd.tsx` (ajouter, corriger, « Retirer » après `ask()`) et son choix dans `AddChoice` ; ses écritures dans `src/server/` (`properties.ts`, `loans.ts` : toujours par `(owner_user_id IS NULL OR owner_user_id = ?)`, « commun » ou le membre qui saisit, puis `snapshotWealth`) ; ses règles pures dans `src/lib/` ; son outil d'ajout pour l'assistant (`src/server/tools/patrimoine.ts`) ; son article du manuel |
 | Un type de placement (livret, plan, contrat…) | `ASSET_KIND_IDS` et `ASSET_KIND_INFO` (`src/lib/assets.ts`) : son libellé, sa poche, `france` s'il n'existe qu'en France (il n'est alors proposé qu'à un foyer qui y vit), `named` si son nom se propose tel quel, `invested` si le montant versé vaut d'être demandé ; la feuille, la ligne, la fiche, la route et l'outil `add_asset` le lisent là — rien d'autre à écrire, sinon son nom dans l'article du manuel |

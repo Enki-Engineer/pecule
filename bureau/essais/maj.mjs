@@ -29,7 +29,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { again, forgetApp, recette, sleep, socketOpen, until } from "./lib/coque.mjs";
-import { commandOf, fileVersion, installedApp, peculeFound, runningFrom, shortcutFolders, stopFrom, WINDOWS } from "./lib/systeme.mjs";
+import { commandOf, fileVersion, installedApp, peculeFound, runningFrom, shortcutFolders, stopFrom, UPDATE_SEARCHED, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -121,10 +121,13 @@ const check = (ok, what, detail = "") => {
 };
 
 // ---------- La page des versions, jouée sur cette machine ----------
-/** Ce que la « page des versions » sert : la vraie mise à jour, une archive abîmée, ou une version qui demande un palier. */
+/** Ce que la « page des versions » sert : la vraie mise à jour, une archive abîmée, une version qui demande un palier — ou rien pour ce système. */
 let served = "vraie";
 const releases = http.createServer((req, res) => {
   if (req.url.startsWith(`/${KIT.manifest}`)) {
+    // Une version sortie sans l'appli de ce système : sa page n'a pas le fichier que l'appli y cherche.
+    if (served === "absente") return void res.writeHead(404).end();
+    if (served === "panne") return void res.writeHead(503).end();
     const body = { ...manifest, platforms: { [KIT.platform]: { ...manifest.platforms[KIT.platform], url: `http://127.0.0.1:${port}/${KIT.archive}` } } };
     // L'ancienne appli de l'essai est une 0.9.0 : « depuis » la laisse passer, sauf pour l'essai du palier.
     body.depuis = served === "palier" ? "0.9.5" : "0.1.0";
@@ -209,10 +212,26 @@ try {
   await r.press("Créer le foyer", async () => (await r.mainPath()) === "/inscription", "le foyer ne se crée pas");
   await r.press("Plus tard", async () => ((await r.mainPath()) ?? "").startsWith("/bienvenue"), "la présentation ne s'ouvre pas");
 
+  // ---------- 0. Une page des versions qui répond autre chose qu'une version : ni « à jour », ni la connexion ----------
+  // Un fichier absent (la dernière version n'a rien pour cette appli), puis un service en panne : la recherche n'a
+  // rien pu lire, elle le dit — sans prétendre que Pécule est à jour, ni renvoyer à une connexion qui marche.
+  for (const [answer, what] of [["absente", "un fichier absent"], ["panne", "un service en panne"]]) {
+    served = answer;
+    const before = (await r.journal("maj")).length;
+    await r.ask({ menu: "maj" });
+    const said = await until(async () => { const notes = (await r.journal("maj")).slice(before).filter((j) => UPDATE_SEARCHED.includes(j.maj)); return notes.at(-1) ?? null; }, 30_000, `${what} à la page des versions ne fait rien dire`);
+    check(
+      said.maj === "sans-reponse" && /versions/.test(said.texte) && !/connexion|à jour\./.test(said.texte) && said.texte.includes("0.9.0") && versionOnDisk() === "0.9.0",
+      `${what} à la page des versions : l'appli dit qu'elle n'a pas pu la lire, sans parler de connexion ni se dire à jour, et rien ne s'installe`,
+      `${said.maj} : ${said.texte}`,
+    );
+  }
+  let said;
+
   // ---------- 1. Une version qui demande un palier : rien ne s'installe ----------
   served = "palier";
   await r.ask({ menu: "maj" });
-  let said = await until(async () => ((await lastUpdate())?.maj === "palier" ? lastUpdate() : null), 30_000, "le palier n'est pas dit");
+  said = await until(async () => ((await lastUpdate())?.maj === "palier" ? lastUpdate() : null), 30_000, "le palier n'est pas dit");
   check(said.texte.includes(manifest.version) && said.texte.includes("0.9.5") && versionOnDisk() === "0.9.0", "une version qui demande un palier : l'appli le dit et ne s'installe pas", said.texte);
 
   // ---------- 2. Une archive abîmée : la signature ne la couvre pas, l'appli la refuse et reprend ----------
@@ -248,8 +267,11 @@ try {
   check(!commandOf(before).includes("pecule"), "l'ancienne appli n'est plus là", commandOf(before));
 
   // ---------- 4. La nouvelle appli cherche à son tour : sur la vraie page des versions, cette fois ----------
+  // Si la page porte une version plus récente que celle de l'essai — une branche en retard sur la dernière
+  // publication —, l'appli la trouve : la question est refusée, rien de vrai ne s'installe ici.
+  await r.ask({ dialogues: false });
   await r.ask({ menu: "maj" });
-  said = await until(async () => (["a-jour", "injoignable", "palier"].includes((await lastUpdate())?.maj) ? lastUpdate() : null), 60_000, "la nouvelle appli ne dit rien de sa recherche");
+  said = await until(async () => (UPDATE_SEARCHED.includes((await lastUpdate())?.maj) ? lastUpdate() : null), 60_000, "la nouvelle appli ne dit rien de sa recherche");
   check(true, `une nouvelle recherche, sur la page des versions de GitHub, répond sans rien casser (« ${said.maj} »)`);
 } catch (e) {
   failures++;

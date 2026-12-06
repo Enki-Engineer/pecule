@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { SHELL_MENU_EVENT, SHELL_MENU_SINCE, shellAtLeast, shellMenuCommand, shellMenuGestures, type ShellMenuCommand } from "../lib/desktop.ts";
-import { shellNote, shellOnWindows, useShell } from "./desktop.ts";
+import { shellNote, useShell } from "./desktop.ts";
 import { useAccounts } from "./api.ts";
 import { useModulesOff } from "./modules.ts";
 import { tourActive } from "./tour.ts";
@@ -36,14 +36,14 @@ export function useShellMenu(handlers: Partial<Record<ShellMenuCommand, (path: s
 /**
  * Dit à la fenêtre de l'appli de bureau ce qu'il en est du foyer : les écrans qu'il a retirés (`sans`), que son menu
  * « Aller » grise, et les gestes que la page sait faire chez lui (`avec`, `shellMenuGestures`) — ceux qu'elle ne
- * nomme pas sont grisés : « Nouvelle opération… » sans compte tenu à la main. Sur Mac seulement — la barre de menus
- * de la fenêtre de Windows ne porte ni les uns ni les autres —, et à une fenêtre qui connaît cette demande
- * (`SHELL_MENU_SINCE`). C'est dit au montage de la coquille, puis quand cela change, sans geste de la personne : par
- * `shellNote`, jamais par une navigation.
+ * nomme pas sont grisés : « Nouvelle opération… » sans compte tenu à la main. Dans la barre des menus du Mac comme
+ * dans celle de la fenêtre, sous Windows, et à une fenêtre qui connaît cette demande (`SHELL_MENU_SINCE`). C'est dit
+ * au montage de la coquille, puis quand cela change, sans geste de la personne : par `shellNote`, jamais par une
+ * navigation.
  */
 export function useShellScreens(): void {
   const shell = useShell();
-  const on = shell && !shellOnWindows() && shellAtLeast(navigator.userAgent, SHELL_MENU_SINCE);
+  const on = shell && shellAtLeast(navigator.userAgent, SHELL_MENU_SINCE);
   const sans = useModulesOff().join(",");
   // Les comptes ne sont demandés que pour ce menu : ailleurs, la coquille n'en a pas besoin.
   const manual = (useAccounts(on).data?.accounts ?? []).some((a) => a.source === "manuel");

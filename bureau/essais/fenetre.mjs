@@ -15,7 +15,12 @@
 // Options : --captures <dossier> (une image de la fenêtre à chaque étape), --garder (laisse le dossier de données),
 // --ouverture-reelle (machine jetable seulement : l'appli fabriquée s'inscrit pour de bon à l'ouverture de session, puis s'en retire),
 // --panneau-reel (machine jetable seulement : le choix de fichiers du système s'ouvre pour de bon, la coque le referme),
-// --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »).
+// --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »),
+// --clavier (sous Windows, sur une machine où personne ne travaille : la fenêtre vient devant, les touches de
+// l'essai sont frappées pour de vrai, sa souris clique et dépose un fichier, comme sur la machine des contrôles
+// automatiques ; avec --captures, des images de l'écran entier s'ajoutent à celles de la page),
+// --sans-pouce (avec --clavier, sur une machine où un outil de la souris donne un autre geste à ses boutons du
+// pouce : ils n'y sont pas cliqués — le clic irait à cet outil, pas à Pécule).
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
@@ -23,7 +28,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { again, forgetApp, keptWhen, reach, socketOpen, SPY, SPY_READ } from "./lib/coque.mjs";
-import { WINDOWS } from "./lib/systeme.mjs";
+import { screenShot, UPDATE_SEARCHED, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -65,9 +70,18 @@ const REAL_LOGIN = argv.includes("--ouverture-reelle") && bundled && !WINDOWS;
  * « --panneau-reel » : une question de la page va pour de bon jusqu'au panneau de choix de fichiers du système, que
  * la coque referme elle-même. Seulement sur une machine jetable : ailleurs, il s'ouvrirait sur l'écran de quelqu'un.
  * Sans cela, la coque en recette note la question et n'ouvre rien.
+ * Sous Windows, c'est la machine à l'essai seul qui le dit (`REAL_KEYS`) : le dialogue s'y referme par « Échap ».
  */
 const REAL_PANEL = argv.includes("--panneau-reel") && !WINDOWS;
 if (shots) mkdirSync(shots, { recursive: true });
+/**
+ * Sous Windows, les touches de l'essai sont frappées au clavier de la machine quand elle est à l'essai seul — celle
+ * des contrôles automatiques, ou « --clavier » — : la fenêtre de Pécule vient alors devant. Ailleurs, rien n'est
+ * frappé ni amené devant : la recette suit le chemin que la coque donne à une touche (bureau/src-tauri/src/recette.rs).
+ */
+const REAL_KEYS = WINDOWS && (process.env.GITHUB_ACTIONS === "true" || argv.includes("--clavier"));
+/** « --sans-pouce » : les boutons du pouce de la souris ne sont pas cliqués (un outil de la machine les détourne). */
+const NO_THUMB = argv.includes("--sans-pouce");
 
 let failures = 0;
 const check = (ok, what, detail = "") => {
@@ -98,19 +112,22 @@ const RECETTE_STORE = "70656375-6c65-2d72-6563-657474652d31"; // « pecule-recet
 for (const owner of ["pecule", "org.pecule.bureau"]) rmSync(path.join(os.homedir(), "Library", "WebKit", owner, "WebsiteDataStore", RECETTE_STORE), { recursive: true, force: true });
 
 let shell = null;
-/** Lance la coque ; `env` : ce qui change pour ce lancement (un MySQL introuvable, par exemple). */
+/**
+ * Lance la coque ; `env` : ce qui change pour ce lancement (un MySQL introuvable, par exemple) ; `more` : ce que sa
+ * commande porte de plus (« --session » : lancée par l'ouverture de session de Windows).
+ */
 /** Ce que la coque reçoit de l'essai par son environnement : la langue, et où sont Node, MySQL et Pécule. */
 function shellEnv(env = {}) {
   const node = prepared ? path.join(prepared, "node", process.platform === "win32" ? "node.exe" : path.join("bin", "node")) : process.execPath;
   const dev = bundled ? {} : { PECULE_COQUE_NODE: node, PECULE_COQUE_MYSQL: path.resolve(mysql), PECULE_COQUE_PECULE: prepared ? path.join(prepared, "pecule") : root };
   // Les mots de la coque suivent la langue du système : la recette les lit en français, où qu'elle soit jouée.
-  return { ...process.env, PECULE_COQUE_LANGUE: "fr", ...(REAL_LOGIN ? { PECULE_OUVERTURE_REELLE: "1" } : {}), ...(REAL_PANEL ? { PECULE_PANNEAU_REEL: "1" } : {}), ...dev, ...env };
+  return { ...process.env, PECULE_COQUE_LANGUE: "fr", ...(REAL_LOGIN ? { PECULE_OUVERTURE_REELLE: "1" } : {}), ...(REAL_PANEL || REAL_KEYS ? { PECULE_PANNEAU_REEL: "1" } : {}), ...dev, ...env };
 }
-async function launch(env = {}) {
+async function launch(env = {}, more = []) {
   // Une coque restée d'un scénario qui a échoué laisse la place.
   if (shell && shell.exitCode === null) await quit();
   rmSync(socket, { force: true });
-  shell = spawn(binary, ["--recette", socket, "--donnees", data], { env: shellEnv(env), stdio: "ignore" });
+  shell = spawn(binary, ["--recette", socket, "--donnees", data, ...more], { env: shellEnv(env), stdio: "ignore" });
   shell.exited = new Promise((resolve) => shell.once("exit", (code) => resolve(code)));
   return socketOpen(socket, shell);
 }
@@ -159,6 +176,27 @@ async function capture(name, fenetre = "main") {
   const r = await ask({ capture: path.join(shots, `${String(++shot).padStart(2, "0")}-${name}.png`), fenetre });
   if (r.erreur) console.log(`  (capture « ${name} » impossible : ${r.erreur})`);
 }
+/**
+ * Une image de tout l'écran : ce que la barre des tâches, la zone de notification, un menu ouvert montrent pour de
+ * bon — ce que l'image de la page ne dit pas. Elle montre tout ce qui est à l'écran : seulement sous Windows, sur
+ * une machine que l'essai a pour lui (celle des contrôles automatiques, ou « --clavier »).
+ */
+async function screenImage(name, wait = 700) {
+  if (!shots || !REAL_KEYS) return;
+  await sleep(wait);
+  if (!screenShot(path.join(shots, `${String(++shot).padStart(2, "0")}-ecran-${name}.png`))) console.log(`  (image de l'écran « ${name} » impossible)`);
+}
+/** Sous Windows, sur une machine à l'essai seul : referme par « Échap », frappée au clavier, le dialogue venu devant la fenêtre de Pécule. */
+async function escapeDialog() {
+  let shut = false;
+  for (let i = 0; i < 3 && !shut; i++) {
+    const r = await ask({ frappe: "Escape", reelle: true });
+    await sleep(1_500);
+    const k = await ask({ clavier: true });
+    shut = r?.chemin === "le clavier de la machine" && k.devant === true && k.autre === null;
+  }
+  return shut;
+}
 const windowOf = async (label) => (await state()).fenetres.find((f) => f.label === label);
 const mainPath = async () => {
   const main = await windowOf("main");
@@ -172,64 +210,118 @@ const click = (label, fenetre = "main") =>
   js(`(() => { const el = [...document.querySelectorAll("button, a")].find((b) => b.innerText.trim() === ${JSON.stringify(label)} && !b.disabled); if (!el) return false; el.click(); return true; })()`, fenetre);
 const waitText = (needle, fenetre = "main") => until(async () => (await text(fenetre)).includes(needle), 20_000, `« ${needle} » n'apparaît pas`);
 const waitPath = (test, what) => until(async () => test((await mainPath()) ?? ""), 20_000, what);
+/**
+ * La page elle-même est à ce chemin, chargée — pas seulement l'adresse que la fenêtre annonce : celle-ci dit la page
+ * demandée dès qu'elle part, alors que c'est encore la page d'avant qui répond (relevé le 06/12/2026 dans la fenêtre
+ * du Mac, sur une machine lente : une page demandée à cet instant l'était à la page qui s'en allait, et se perdait).
+ */
+const pageAt = (wanted, what, ms = 30_000) => until(async () => (await mainPath()) === wanted && (await js("location.pathname + ' ' + document.readyState").catch(() => "")) === `${wanted} complete`, ms, what);
 /** La fenêtre principale est sur Pécule, page chargée : avant cela, ce qu'on y lance part avec l'écran de démarrage. */
 const waitApp = () =>
   until(async () => (await windowOf("main"))?.url.startsWith(origin) && (await js("document.readyState === 'complete' && location.origin")) === origin, 120_000, "la fenêtre ne revient pas sur Pécule");
 const journal = async (kind) => (await state()).journal.filter((j) => kind in j);
-// La barre des menus du Mac, telle que macOS la tient (la recette la lit dans `NSApplication.mainMenu`).
+// La barre des menus telle que le système la tient : celle du Mac (la recette la lit dans `NSApplication.mainMenu`),
+// celle de la fenêtre sous Windows (lue dans le menu de la fenêtre).
 const bar = () => ask({ barre: true });
 const menuOf = (b, title) => b.menus.find((m) => m.titre === title);
 const itemOf = (b, menu, title) => menuOf(b, menu)?.elements.find((e) => e.titre === title);
-/** Un raccourci, sous ces modificateurs. Son signe dépend du clavier de la machine : seul compte qu'il y en ait un. */
-const keyed = (e, signs = "⌘") => !!e && e.touche.startsWith(signs) && [...e.touche].length === [...signs].length + 1;
+/** Les menus de la barre, dans l'ordre de chaque système : la fenêtre de Windows n'a ni menu au nom de l'appli ni menu « Fenêtre ». */
+const MENUS = WINDOWS ? ["Fichier", "Édition", "Affichage", "Aller", "Aide"] : ["Pécule", "Fichier", "Édition", "Présentation", "Aller", "Fenêtre", "Aide"];
+/** Le menu qui porte les réglages, et celui qui change l'allure de l'écran. */
+const [APP_MENU, VIEW_MENU] = [MENUS[0], WINDOWS ? "Affichage" : "Présentation"];
+/**
+ * Un raccourci. Sur Mac, sous ces modificateurs : son signe dépend du clavier de la machine, seul compte qu'il y en
+ * ait un. Sous Windows, c'est la coque qui l'écrit, dans la langue de la recette : tel quel.
+ */
+const keyed = (e, signs = "⌘") => !!e && (WINDOWS ? e.touche === signs : e.touche.startsWith(signs) && [...e.touche].length === [...signs].length + 1);
 /**
  * Ce qui ne vaut que devant une page de Pécule, hors des écrans de « Aller » : grisé hors d'elle. Les gestes de
  * « Fichier » sont ceux que la page nomme à la fenêtre ; « Nouvelle opération… », que le foyer n'a pas toujours,
  * a ses contrôles à part (`fileMenu`).
  */
-const PAGE_BOUND = [
-  ["Pécule", "Réglages…", "⌘"],
-  ["Fichier", "Nouvelle conversation", "⇧⌘"],
-  ["Fichier", "Déposer un document…", "⌘"],
-  ["Fichier", "Synchroniser les banques", ""],
-  ["Fichier", "Imprimer…", "⌘"],
-  ["Édition", "Rechercher…", "⌘"],
-  ["Présentation", "Assistant", "⌘"],
-  ["Présentation", "Assistant en plein écran", "⇧⌘"],
-  ["Présentation", "Replier le menu", ""],
-  ["Présentation", "Masquer ou afficher les montants", ""],
-  ["Aide", "Manuel de Pécule", ""],
-  ["Aide", "Raccourcis clavier", ""],
-];
+const PAGE_BOUND = WINDOWS
+  ? [
+      ["Fichier", "Nouvelle conversation", "Ctrl+Maj+N"],
+      ["Fichier", "Déposer un document…", "Ctrl+O"],
+      ["Fichier", "Synchroniser les banques", ""],
+      ["Fichier", "Imprimer…", "Ctrl+P"],
+      ["Fichier", "Réglages…", "Ctrl+,"],
+      ["Édition", "Rechercher…", "Ctrl+K"],
+      ["Affichage", "Assistant", "Ctrl+J"],
+      ["Affichage", "Assistant en plein écran", "Ctrl+Maj+J"],
+      ["Affichage", "Replier le menu", ""],
+      ["Affichage", "Masquer ou afficher les montants", ""],
+      ["Aide", "Manuel de Pécule", "F1"],
+      ["Aide", "Raccourcis clavier", ""],
+    ]
+  : [
+      ["Pécule", "Réglages…", "⌘"],
+      ["Fichier", "Nouvelle conversation", "⇧⌘"],
+      ["Fichier", "Déposer un document…", "⌘"],
+      ["Fichier", "Synchroniser les banques", ""],
+      ["Fichier", "Imprimer…", "⌘"],
+      ["Édition", "Rechercher…", "⌘"],
+      ["Présentation", "Assistant", "⌘"],
+      ["Présentation", "Assistant en plein écran", "⇧⌘"],
+      ["Présentation", "Replier le menu", ""],
+      ["Présentation", "Masquer ou afficher les montants", ""],
+      ["Aide", "Manuel de Pécule", ""],
+      ["Aide", "Raccourcis clavier", ""],
+    ];
 /** Les écrans du menu « Aller » : tout, sauf ses filets et les deux sens de l'historique, qui sont à la coque. */
 const screensOf = (b) => (menuOf(b, "Aller")?.elements ?? []).filter((e) => !e.filet && !e.titre.startsWith("Page "));
 const greyed = async () => screensOf(await bar()).filter((e) => !e.actif).map((e) => e.titre);
 
 /**
- * La barre des menus du Mac : ce qu'elle porte, ce que ses éléments demandent à l'écran, ses raccourcis frappés au
- * clavier, et ce qui s'y grise. La fenêtre est sur Pécule, session ouverte ; elle y revient, sur l'accueil.
+ * La barre des menus — celle du Mac, celle de la fenêtre sous Windows : ce qu'elle porte, ce que ses éléments
+ * demandent à l'écran, ses raccourcis frappés au clavier, et ce qui s'y grise. La fenêtre est sur Pécule, session
+ * ouverte ; elle y revient, sur l'accueil.
  */
 async function menuBar() {
-  // La barre des menus du Mac : ce qu'elle porte. Le signe d'un raccourci dépend du clavier de la machine (macOS
-  // écrit « ⌘& » pour « ⌘1 » sur un clavier français) : seul compte qu'il y en ait un.
-  // La page nomme à la fenêtre les gestes qu'elle sait faire, en montant sa coquille : jusque-là, « Fichier » les grise.
-  const b = await until(async () => {
+  // Ce que la barre porte. Sur Mac, le signe d'un raccourci dépend du clavier de la machine (macOS écrit « ⌘& » pour
+  // « ⌘1 » sur un clavier français) : seul compte qu'il y en ait un. Sous Windows, la coque l'écrit elle-même, par
+  // le nom de ses touches dans la langue de la personne.
+  // La page nomme à la fenêtre les gestes qu'elle sait faire, en montant sa coquille : jusque-là, « Fichier » les
+  // grise.
+  const named = async () => {
     const seen = await bar();
     return itemOf(seen, "Fichier", "Nouvelle conversation")?.actif ? seen : null;
-  }, 30_000, "la page ne nomme pas ses gestes à la fenêtre").catch(() => bar());
-  check(JSON.stringify(b.menus.map((m) => m.titre)) === JSON.stringify(["Pécule", "Fichier", "Édition", "Présentation", "Aller", "Fenêtre", "Aide"]), "la barre des menus porte sept menus, rangés comme macOS range les siens", JSON.stringify(b.menus?.map((m) => m.titre) ?? b));
-  // « Fichier » : ce qui crée, la lecture des banques, l'impression, puis la fenêtre qu'on ferme — à la suite de
-  // laquelle macOS ajoute de lui-même de quoi les fermer toutes.
-  const file = (menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : e.titre));
-  check(JSON.stringify(file.slice(0, 9)) === JSON.stringify(["Nouvelle opération…", "Nouvelle conversation", "Déposer un document…", "—", "Synchroniser les banques", "—", "Imprimer…", "—", "Fermer la fenêtre"]) && keyed(itemOf(b, "Fichier", "Nouvelle opération…")) && keyed(itemOf(b, "Fichier", "Fermer la fenêtre")), "« Fichier » porte une opération, une conversation, un document à déposer, la lecture des banques, l'impression, puis « Fermer la fenêtre »", JSON.stringify((menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : [e.titre, e.touche]))));
-  check(!menuOf(b, "Fenêtre")?.elements.some((e) => e.titre === "Fermer la fenêtre"), "… qui n'est plus dans « Fenêtre »", JSON.stringify(menuOf(b, "Fenêtre")?.elements.map((e) => e.titre)));
-  check(b.aide === "Aide" && b.fenetres === "Fenêtre" && b.services === true, "macOS reconnaît les menus « Aide » et « Fenêtre » — il y pose sa recherche et la liste des fenêtres — et celui des services", JSON.stringify({ aide: b.aide, fenetres: b.fenetres, services: b.services }));
+  };
+  const b = await until(named, 30_000, "la page ne nomme pas ses gestes à la fenêtre").catch(() => bar());
+  check(JSON.stringify(b.menus.map((m) => m.titre)) === JSON.stringify(MENUS), WINDOWS ? "la barre de menus de la fenêtre porte cinq menus, rangés comme Windows range les siens" : "la barre des menus porte sept menus, rangés comme macOS range les siens", JSON.stringify(b.menus?.map((m) => m.titre) ?? b));
+  if (!WINDOWS) {
+    // « Fichier » : ce qui crée, la lecture des banques, l'impression, puis la fenêtre qu'on ferme — à la suite de
+    // laquelle macOS ajoute de lui-même de quoi les fermer toutes.
+    const file = (menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : e.titre));
+    check(JSON.stringify(file.slice(0, 9)) === JSON.stringify(["Nouvelle opération…", "Nouvelle conversation", "Déposer un document…", "—", "Synchroniser les banques", "—", "Imprimer…", "—", "Fermer la fenêtre"]) && keyed(itemOf(b, "Fichier", "Nouvelle opération…")) && keyed(itemOf(b, "Fichier", "Fermer la fenêtre")), "« Fichier » porte une opération, une conversation, un document à déposer, la lecture des banques, l'impression, puis « Fermer la fenêtre »", JSON.stringify((menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : [e.titre, e.touche]))));
+    check(!menuOf(b, "Fenêtre")?.elements.some((e) => e.titre === "Fermer la fenêtre"), "… qui n'est plus dans « Fenêtre »", JSON.stringify(menuOf(b, "Fenêtre")?.elements.map((e) => e.titre)));
+    check(b.aide === "Aide" && b.fenetres === "Fenêtre" && b.services === true, "macOS reconnaît les menus « Aide » et « Fenêtre » — il y pose sa recherche et la liste des fenêtres — et celui des services", JSON.stringify({ aide: b.aide, fenetres: b.fenetres, services: b.services }));
+  } else {
+    // « Fichier », sous Windows : les mêmes gestes, puis les réglages, ce qui ouvre, ce qui ferme et ce qui quitte.
+    const file = (menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : e.titre));
+    const wanted = ["Nouvelle opération…", "Nouvelle conversation", "Déposer un document…", "—", "Synchroniser les banques", "—", "Imprimer…", "—", "Réglages…", "—", "Changer de Pécule…", "—", "Fermer la fenêtre", "Quitter Pécule"];
+    check(JSON.stringify(file) === JSON.stringify(wanted) && keyed(itemOf(b, "Fichier", "Nouvelle opération…"), "Ctrl+N") && keyed(itemOf(b, "Fichier", "Fermer la fenêtre"), "Ctrl+W"), "« Fichier » porte une opération, une conversation, un document à déposer, la lecture des banques, l'impression, les réglages, puis ce qui change de Pécule, ferme la fenêtre et quitte", JSON.stringify((menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : [e.titre, e.touche]))));
+  }
   const go = menuOf(b, "Aller")?.elements.filter((e) => !e.filet) ?? [];
   const keys = go.map((e) => e.touche).filter(Boolean);
-  check(go.length === 18 && go[0].titre === "Page précédente" && go[2].titre === "Tableau de bord" && go.at(-1).titre === "Échéancier" && keys.length === 11 && go.every((e) => !e.touche || keyed(e)) && new Set(keys).size === 11, "« Aller » porte les deux sens de l'historique puis les seize écrans de Pécule, dans l'ordre de son menu, neuf avec leur raccourci", JSON.stringify(go.map((e) => [e.titre, e.touche])));
+  const goKeys = WINDOWS ? JSON.stringify(keys) === JSON.stringify(["Alt+←", "Alt+→", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Ctrl+${n}`)]) : go.every((e) => !e.touche || keyed(e));
+  check(go.length === 18 && go[0].titre === "Page précédente" && go[2].titre === "Tableau de bord" && go.at(-1).titre === "Échéancier" && keys.length === 11 && goKeys && new Set(keys).size === 11, "« Aller » porte les deux sens de l'historique puis les seize écrans de Pécule, dans l'ordre de son menu, neuf avec leur raccourci", JSON.stringify(go.map((e) => [e.titre, e.touche])));
   check(menuOf(b, "Aller")?.elements.filter((e) => e.filet).length === 5, "… un filet sépare l'historique et chaque famille d'écrans");
   check(go.every((e) => e.actif) && PAGE_BOUND.every(([m, t, k]) => itemOf(b, m, t)?.actif === true && (k ? keyed(itemOf(b, m, t), k) : itemOf(b, m, t)?.touche === "")), "devant Pécule, ses écrans et ses gestes sont offerts, chacun avec son raccourci", JSON.stringify([go.filter((e) => !e.actif).map((e) => e.titre), PAGE_BOUND.map(([m, t]) => [t, itemOf(b, m, t)?.actif, itemOf(b, m, t)?.touche])]));
-  check(menuOf(b, "Fenêtre")?.elements.some((e) => e.titre.startsWith("Pécule")) && itemOf(b, "Pécule", "Services")?.sous_menu === true, "macOS range la fenêtre de Pécule dans « Fenêtre », et le menu de l'appli porte les services du Mac", JSON.stringify(menuOf(b, "Fenêtre")?.elements.map((e) => e.titre)));
+  if (WINDOWS) {
+    // L'identifiant d'appli que Windows tient pour le programme : celui que l'installateur écrit sur ses raccourcis.
+    const appId = JSON.parse(readFileSync(path.join(root, "bureau", "src-tauri", "tauri.conf.json"), "utf8")).identifier;
+    const declared = (await state()).identifiant;
+    check(declared === appId, "le programme déclare à Windows l'identifiant de l'appli, celui des raccourcis que l'installateur pose : sa fenêtre et l'icône épinglée n'y font qu'un bouton, d'où qu'elle soit lancée", `${declared} / ${appId}`);
+    // Ce qui est à l'appli, là où Windows le range, et les lettres d'accès : « Alt », puis la lettre soulignée.
+    const own = [["Fichier", "Changer de Pécule…", ""], ["Fichier", "Quitter Pécule", "Ctrl+Q"], ["Affichage", "Recharger", "Ctrl+R"], ["Affichage", "Taille réelle", "Ctrl+0"], ["Affichage", "Agrandir", "Ctrl+="], ["Affichage", "Rétrécir", "Ctrl+-"], ["Affichage", "Plein écran", "F11"], ["Aide", "Rechercher une mise à jour…", ""], ["Aide", "À propos de Pécule", ""]];
+    check(own.every(([m, t, k]) => itemOf(b, m, t)?.actif === true && itemOf(b, m, t)?.touche === k) && ["Annuler", "Rétablir", "Couper", "Copier", "Coller", "Tout sélectionner"].every((t) => itemOf(b, "Édition", t)), "« Fichier » porte ce qui ouvre et ce qui quitte, « Affichage » la taille de l'affichage et le plein écran, « Aide » la mise à jour et l'« À propos »", JSON.stringify(own.map(([m, t]) => [t, itemOf(b, m, t)?.actif, itemOf(b, m, t)?.touche])));
+    const letters = b.menus.map((m) => m.lettre);
+    const twice = b.menus.filter((m) => ((l) => new Set(l).size !== l.length)(m.elements.filter((e) => !e.filet).map((e) => e.lettre).filter(Boolean))).map((m) => m.titre);
+    const none = b.menus.flatMap((m) => m.elements.filter((e) => !e.filet && !e.lettre).map((e) => e.titre));
+    check(letters.every(Boolean) && new Set(letters).size === letters.length && twice.length === 0, "chaque menu a sa lettre d'accès, et dans un menu aucune lettre ne sert deux éléments", JSON.stringify({ menus: b.menus.map((m) => [m.titre, m.lettre]), deux_fois: twice }));
+    if (none.length) console.log(`  (sans lettre d'accès, toutes celles de leur nom étant prises : ${none.join(", ")})`);
+  } else check(menuOf(b, "Fenêtre")?.elements.some((e) => e.titre.startsWith("Pécule")) && itemOf(b, "Pécule", "Services")?.sous_menu === true, "macOS range la fenêtre de Pécule dans « Fenêtre », et le menu de l'appli porte les services du Mac", JSON.stringify(menuOf(b, "Fenêtre")?.elements.map((e) => e.titre)));
 
   // Ce que le menu demande à l'écran. Une marque posée sur la page ne survit pas à un rechargement : les écrans
   // s'ouvrent sans recharger, comme d'un clic dans le menu de l'appli.
@@ -248,7 +340,7 @@ async function menuBar() {
   await waitScreen((p) => p === "/patrimoine", "« Page précédente » ne revient pas au patrimoine");
   await ask({ menu: "suivante" });
   await waitScreen((p) => p.startsWith("/reglages"), "« Page suivante » ne retourne pas aux réglages");
-  check(await marked(), "Pécule → « Réglages… » ouvre les réglages ; « Page précédente » et « Page suivante » suivent l'historique de ces écrans");
+  check(await marked(), `${APP_MENU} → « Réglages… » ouvre les réglages ; « Page précédente » et « Page suivante » suivent l'historique de ces écrans`);
   await ask({ menu: "aller:/" });
   await waitScreen((p) => p === "/", "« Aller → Tableau de bord » ne ramène pas à l'accueil");
 
@@ -281,7 +373,7 @@ async function menuBar() {
   await until(async () => (await folded()) !== wasFolded && (await kept("pecule.menu.replie")) !== rail, 10_000, "« Replier le menu » ne replie rien");
   await ask({ menu: "replier" });
   await until(async () => (await folded()) === wasFolded && ((await kept("pecule.menu.replie")) ?? "false") === (rail ?? "false"), 10_000, "« Replier le menu » ne le déplie pas");
-  check(true, "Présentation → « Masquer ou afficher les montants » et « Replier le menu » font le geste, puis le défont");
+  check(true, `${VIEW_MENU} → « Masquer ou afficher les montants » et « Replier le menu » font le geste, puis le défont`);
 
   // L'assistant : à côté de l'écran si la fenêtre en a la place, en plein écran sinon — comme par ses touches.
   const panel = () => js(`getComputedStyle(document.documentElement).getPropertyValue("--assistant-panel").trim()`);
@@ -295,21 +387,33 @@ async function menuBar() {
   const opened = await until(async () => ((await full()) ? "plein écran" : (await panel()) !== closed ? "panneau" : null), 15_000, "« Assistant » n'ouvre pas l'assistant");
   await ask({ menu: "assistant" });
   await until(async () => (await left()) && (await panel()) === closed, 15_000, "« Assistant » ne referme pas l'assistant");
-  check(true, `Présentation → « Assistant » l'ouvre (${opened}), puis le referme`);
+  check(true, `${VIEW_MENU} → « Assistant » l'ouvre (${opened}), puis le referme`);
   await ask({ menu: "assistant-plein" });
   await until(full, 15_000, "« Assistant en plein écran » n'ouvre pas l'assistant");
   await ask({ menu: "assistant-plein" });
   await until(left, 20_000, "« Assistant en plein écran » ne rend pas l'écran d'avant");
-  check(await marked(), "Présentation → « Assistant en plein écran » l'ouvre, puis rend l'écran d'où l'on venait — toujours sans recharger");
+  check(await marked(), `${VIEW_MENU} → « Assistant en plein écran » l'ouvre, puis rend l'écran d'où l'on venait — toujours sans recharger`);
   // En le quittant, l'assistant reste à portée dans son panneau si la fenêtre en a la place : il est refermé.
   if ((await panel()) !== closed) await ask({ menu: "assistant" });
   await until(async () => (await panel()) === closed, 10_000, "le panneau de l'assistant ne se referme pas");
 
-  // Les raccourcis, frappés au clavier : la recette fabrique la touche d'un élément, telle que macOS l'écrit pour
-  // ce clavier, et la remet à l'appli. La page la reçoit avant le menu : un raccourci qu'elle écoute déjà — la
+  // Les raccourcis, frappés au clavier. Sur Mac, la recette fabrique la touche d'un élément, telle que macOS l'écrit
+  // pour ce clavier, et la remet à l'appli. La page la reçoit avant le menu : un raccourci qu'elle écoute déjà — la
   // recherche, l'assistant — ne joue qu'une fois, et le journal de la coque dit que le menu ne l'a pas rejoué.
+  // Sous Windows, le clavier est à la page, qui ne rend rien à la barre de menus : WebView2 annonce chaque touche à
+  // la coque, qui prend celles de la barre et laisse à la page celles qu'elle écoute. Sur une machine à l'essai
+  // seul, les touches sont frappées pour de vrai (`REAL_KEYS`), la fenêtre devant ; ailleurs la recette suit le
+  // chemin de la coque, et ce que la page écoute n'est pas frappé.
+  let real = false;
+  if (REAL_KEYS) {
+    const front = await until(async () => ((k) => (k.devant && k.bureau ? k : null))(await ask({ devant: true })), 20_000, "la fenêtre ne vient pas devant").catch((e) => e);
+    real = !(front instanceof Error);
+    check(real, "la fenêtre de Pécule vient devant, sur le bureau à l'écran : ses touches peuvent être frappées au clavier de la machine", front instanceof Error ? `${front.message} — ${JSON.stringify(await ask({ clavier: true }))}` : "");
+    const page = await until(async () => ((await ask({ clavier: true })).page ? true : null), 5_000, "").catch(() => false);
+    console.log(`  (clavier : ${JSON.stringify(await ask({ clavier: true }))}${page ? "" : " — la page ne dit pas avoir le clavier"})`);
+  }
   const strike = async (menu, title) => {
-    const r = await ask({ frappe: [menu, title] });
+    const r = await ask(WINDOWS ? { frappe: [menu, title], reelle: real } : { frappe: [menu, title] });
     if (!r?.ok) throw new Error(`le raccourci de « ${title} » n'a pas pu être frappé : ${JSON.stringify(r)}`);
     return r;
   };
@@ -320,28 +424,39 @@ async function menuBar() {
   const first = await strike("Aller", "Tableau de bord");
   await waitScreen((p) => p === "/", "le raccourci de « Tableau de bord » ne l'ouvre pas");
   check((await marked()) && (await played("aller:/")) === n + 1, `le raccourci du premier écran de « Aller », frappé au clavier, l'ouvre sans recharger (touche « ${first.touche} » sur ce clavier, par ${first.chemin})`);
+  // Ce que la page écoute ne se frappe que pour de vrai : sous Windows, hors d'une machine à l'essai seul, non.
+  const byHand = !WINDOWS || first.chemin === "le clavier de la machine";
+  if (REAL_KEYS) check(byHand, "… et c'est bien le clavier de la machine qui l'a frappé", JSON.stringify(first));
   n = await played("reglages");
-  await strike("Pécule", "Réglages…");
+  await strike(APP_MENU, "Réglages…");
   await waitScreen((p) => p.startsWith("/reglages"), "le raccourci de « Réglages… » ne les ouvre pas");
   await strike("Aller", "Page précédente");
   await waitScreen((p) => p === "/", "le raccourci de « Page précédente » ne revient pas");
   check((await played("reglages")) === n + 1, "ceux de « Réglages… » et de « Page précédente » aussi");
-  n = await played("recherche");
-  await strike("Édition", "Rechercher…");
-  await until(palette, 15_000, "le raccourci de la recherche ne l'ouvre pas");
-  await sleep(700);
-  check((await palette()) && (await played("recherche")) === n, "le raccourci de la recherche l'ouvre : la page a pris la touche, le menu ne l'a pas rejouée", `menu joué ${(await played("recherche")) - n} fois`);
-  await strike("Édition", "Rechercher…");
-  const shut = await until(async () => !(await palette()), 10_000, "le raccourci de la recherche ne la referme pas").catch((e) => e);
-  check(shut === true && (await played("recherche")) === n, "… frappé de nouveau, il la referme, comme avant ces menus", shut instanceof Error ? shut.message : "");
-  if (await palette()) await js(`(document.querySelector('[role="dialog"][aria-label="Rechercher"]').parentElement.click(), 1)`);
-  n = await played("assistant");
-  await strike("Présentation", "Assistant");
-  await until(async () => (await full()) || (await panel()) !== closed, 15_000, "le raccourci de l'assistant ne l'ouvre pas");
-  await sleep(1_000);
-  check(((await full()) || (await panel()) !== closed) && (await played("assistant")) === n, "le raccourci de l'assistant l'ouvre et le laisse ouvert : une seule bascule, celle de la page", `menu joué ${(await played("assistant")) - n} fois`);
-  await strike("Présentation", "Assistant");
-  await until(async () => (await left()) && (await panel()) === closed, 15_000, "le raccourci de l'assistant ne le referme pas");
+  if (byHand) {
+    n = await played("recherche");
+    await strike("Édition", "Rechercher…");
+    await until(palette, 15_000, "le raccourci de la recherche ne l'ouvre pas");
+    await sleep(700);
+    check((await palette()) && (await played("recherche")) === n, "le raccourci de la recherche l'ouvre : la page a pris la touche, le menu ne l'a pas rejouée", `menu joué ${(await played("recherche")) - n} fois`);
+    await strike("Édition", "Rechercher…");
+    const shut = await until(async () => !(await palette()), 10_000, "le raccourci de la recherche ne la referme pas").catch((e) => e);
+    check(shut === true && (await played("recherche")) === n, "… frappé de nouveau, il la referme, comme avant ces menus", shut instanceof Error ? shut.message : "");
+    if (await palette()) await js(`(document.querySelector('[role="dialog"][aria-label="Rechercher"]').parentElement.click(), 1)`);
+    n = await played("assistant");
+    await strike(VIEW_MENU, "Assistant");
+    await until(async () => (await full()) || (await panel()) !== closed, 15_000, "le raccourci de l'assistant ne l'ouvre pas");
+    await sleep(1_000);
+    check(((await full()) || (await panel()) !== closed) && (await played("assistant")) === n, "le raccourci de l'assistant l'ouvre et le laisse ouvert : une seule bascule, celle de la page", `menu joué ${(await played("assistant")) - n} fois`);
+    await strike(VIEW_MENU, "Assistant");
+    await until(async () => (await left()) && (await panel()) === closed, 15_000, "le raccourci de l'assistant ne le referme pas");
+    // Sous Windows, la coque a vu ces touches avant la page — WebView2 les lui annonce — et les lui a laissées.
+    if (WINDOWS) {
+      const left_ = (await journal("touche")).filter((j) => j.touche[1] === true && [74, 75].includes(j.touche[0]));
+      check(left_.length >= 4 && left_.every((j) => j.joue === null && j.ouvre === null), "la coque a vu passer les touches de la recherche et de l'assistant, et les a laissées à la page", JSON.stringify(left_));
+    }
+  } else console.log("  (pas de touche frappée pour de vrai sur cette machine : la recherche et l'assistant, que la page écoute, ne sont pas joués au clavier)");
+  if (WINDOWS) await windowsKeys(real, { screen, waitScreen, played });
 
   // Un écran que le foyer retire est grisé dans « Aller » : c'est sa page qui le dit à la fenêtre, à son chargement.
   const household = (modulesOff) =>
@@ -363,6 +478,385 @@ async function menuBar() {
   check(settled === true, "… puis la page arrivée redit les écrans du foyer : aucun ne reste grisé", settled instanceof Error ? `${settled.message} — grisés : ${JSON.stringify(await greyed())}` : "");
   await waitApp();
 }
+/**
+ * Sous Windows, fermer la fenêtre quitte l'appli — à moins que la personne ait choisi de garder Pécule ouvert : il
+ * pose alors son icône dans la zone de notification, près de l'horloge, d'où la fenêtre revient
+ * (bureau/src-tauri/src/zone.rs). Le choix est demandé ici comme le fait le réglage de l'écran. Rend la main avec
+ * l'appli ouverte, le choix revenu à « quitter ».
+ */
+async function keptOpen() {
+  const zoneNow = () => ask({ zone: true });
+  const said = () => js("document.documentElement.dataset.peculeFermeture ?? ''").catch(() => "");
+  const shown = async (visible) => until(async () => ((await windowOf("main"))?.visible === visible ? true : null), 15_000, "").catch(() => false);
+  const size = async () => (await windowOf("main"))?.taille;
+  const before = await held();
+  const first = await zoneNow();
+  check(first.choisie === false && first.posee === false && (await said()) === "quitter" && !("fermeture" in before), "tant qu'on ne l'a pas choisi, Pécule ne pose aucune icône dans la zone de notification, et la page sait que fermer quitte", JSON.stringify({ first, dit: await said(), fermeture: before.fermeture }));
+  // Ce que la page ne peut pas demander : autre chose que l'un des deux choix.
+  await js(`(location.assign("pecule-action://fermeture?geste=toujours"), 1)`);
+  await sleep(800);
+  check((await zoneNow()).posee === false && !("fermeture" in (await held())), "une demande qui n'est pas l'un des deux choix ne change rien", JSON.stringify(await zoneNow()));
+  // Le choix, par le réglage de l'écran : Réglages → Cet appareil.
+  const toggle = `document.querySelector('button[role="switch"][aria-label="Garder Pécule ouvert, fenêtre fermée"]')`;
+  const openSetting = async () => {
+    await js(`(location.assign(${JSON.stringify(`${origin}/reglages/appareil`)}), 1)`);
+    await waitPath((p) => p === "/reglages/appareil", "les réglages de cet appareil ne s'ouvrent pas");
+    await waitApp();
+    return until(async () => js(`${toggle}?.getAttribute("aria-checked") ?? null`), 20_000, "").catch(() => null);
+  };
+  const offered = await openSetting();
+  check(offered === "false" && (await text()).includes("L'appli sur cet ordinateur"), "le réglage « Garder Pécule ouvert, fenêtre fermée » est proposé dans Réglages → Cet appareil, sous « L'appli sur cet ordinateur », éteint", String(offered));
+  await capture("fenetre-fermee-reglage");
+  await js(`(${toggle}?.click(), 1)`);
+  const kept = await held((k) => k.fermeture === "garder");
+  const zone = await until(async () => { const z = await zoneNow(); return z.posee ? z : null; }, 10_000, "").catch(() => zoneNow());
+  const told = await until(async () => ((await said()) === "garder" ? true : null), 10_000, "").catch(() => false);
+  const lit = await until(async () => ((await js(`${toggle}?.getAttribute("aria-checked") ?? null`)) === "true" ? true : null), 10_000, "").catch(() => false);
+  check(kept.fermeture === "garder" && zone.choisie === true && zone.posee === true && told === true && lit === true, "allumé, le choix est gardé dans le dossier des données, l'icône posée, et l'écran le montre", JSON.stringify({ fermeture: kept.fermeture, zone, dit: await said(), allume: lit }));
+  check(kept.zoom === before.zoom && kept.appareil === before.appareil && kept.lieu === before.lieu && JSON.stringify(kept.taille) === JSON.stringify(before.taille), "… à côté de ce que la fenêtre gardait, sans rien en effacer", JSON.stringify(kept));
+  console.log(`  (zone de notification : ${JSON.stringify(zone)})`);
+  // Fenêtre fermée, le bouton de la barre des tâches n'est plus là pour porter la pastille : ce qu'il y a à
+  // traiter se lit sur l'icône — un point rouge, et le nombre dans sa bulle. Dit ici comme la page le dit.
+  const badge = () => ask({ pastille: true });
+  const say = (n) => js(`(window.open(${JSON.stringify(`pecule-action://pastille?n=${n}`)}), 1)`);
+  const marked = (point, bulle) => until(async () => { const z = await zoneNow(); return z.point === point && z.bulle === bulle ? z : null; }, 10_000, "").catch(() => zoneNow());
+  await say(7);
+  const dotted = await marked(true, "Pécule — À traiter : 7");
+  check(dotted.point === true && dotted.bulle === "Pécule — À traiter : 7", "quelque chose attend : l'icône de la zone de notification porte un point, et sa bulle dit combien", JSON.stringify(dotted));
+  await say(0);
+  const plain = await marked(false, "Pécule");
+  check(plain.point === false && plain.bulle === "Pécule", "plus rien n'attend : ni point, ni nombre dans la bulle", JSON.stringify(plain));
+  await say(7);
+  await marked(true, "Pécule — À traiter : 7");
+  const lock = lockOf();
+  const stopped = async (code) => code === 0 && !alive(lock.pid) && !alive(lock.mysql) && !alive(lock.server) && !existsSync(path.join(data, "bureau.json"));
+  // Quittée agrandie, la fenêtre se rouvre agrandie : elle l'est avant le dernier arrêt, et c'est contrôlé au retour.
+  const normal = await size();
+  const maximize = async () => (await ask({ agrandir: true }), held((k) => k.agrandie === true).catch(() => null));
+  let maximized = null;
+  if (zone.barre) {
+    const opened = await size();
+    const close = async () => (await ask({ fermer: true }), shown(false));
+    check((await close()) && alive(lock.pid) && alive(lock.mysql) && alive(lock.server) && (await journal("zone")).some((j) => j.zone === "fenetre-cachee"), "fermer la fenêtre la cache : Pécule tourne toujours, son serveur et sa base aussi", JSON.stringify(await windowOf("main")));
+    check((await js("document.visibilityState !== undefined && 1 + 1").catch(() => null)) === 2, "… et sa page répond toujours : les notifications de l'ordinateur continuent d'être relevées");
+    await screenImage("fenetre-fermee-icone");
+    const givenBefore = (await badge()).barre?.fois ?? 0;
+    await ask({ zone: "clic" });
+    check((await shown(true)) && sameSizeOf(await size(), opened), "un clic sur l'icône ramène la fenêtre, à la taille qu'elle avait", JSON.stringify({ opened, fenetre: await size() }));
+    // Windows a refait le bouton de la barre des tâches, sans la pastille : elle lui est redonnée.
+    const regiven = await until(async () => { const b = await badge(); return (b.barre?.fois ?? 0) > givenBefore ? b : null; }, 10_000, "").catch(() => badge());
+    check((regiven.barre?.fois ?? 0) > givenBefore && regiven.barre?.ecrit === "7" && regiven.barre?.ok === true, "la fenêtre revenue, sa pastille est redonnée au bouton de la barre des tâches, que Windows a refait sans elle", JSON.stringify({ avant: givenBefore, barre: regiven.barre }));
+    await close();
+    await ask({ menu: "ouvrir" });
+    check(await shown(true), "« Ouvrir Pécule », dans le menu de l'icône, la ramène aussi");
+    // Le menu de l'icône porte aussi ce que le menu du Dock porte sur Mac : la recherche, une conversation neuve,
+    // les écrans les plus courants, la lecture des banques — offerts devant Pécule, comme dans la barre de menus.
+    await js(`(location.assign(${JSON.stringify(`${origin}/`)}), 1)`);
+    await waitPath((p) => p === "/", "l'accueil ne s'ouvre pas");
+    await waitApp();
+    await shellUp();
+    const tray = await until(async () => { const m = (await zoneNow()).menu ?? []; return m.length && m.every((e) => e.actif) ? m : null; }, 30_000, "").catch(async () => (await zoneNow()).menu ?? []);
+    check(JSON.stringify(tray.map((e) => e.titre)) === JSON.stringify(["Rechercher…", "Nouvelle conversation", "Tableau de bord", "Opérations", "Analyse", "Budget", "Soldes à venir", "Synchroniser les banques"]) && tray.every((e) => e.actif === true), "le menu de l'icône porte la recherche, une conversation, les cinq premiers écrans et la lecture des banques, tous offerts devant Pécule", JSON.stringify(tray));
+    await js("(window.__essaiZone = 1, 1)");
+    // « Fermer la fenêtre » (Ctrl+W), dans « Fichier » : ce que fait sa croix.
+    await ask({ menu: "fermer" });
+    check((await shown(false)) && alive(lock.pid) && alive(lock.server), "Fichier → « Fermer la fenêtre » la cache comme sa croix : Pécule tourne toujours", JSON.stringify(await windowOf("main")));
+    // Fenêtre fermée, un écran choisi dans le menu de l'icône la ramène, sur cet écran.
+    await ask({ menu: "zone:aller:/budget" });
+    const there = await until(async () => ((await windowOf("main"))?.visible === true && (await js("location.pathname")) === "/budget" ? true : null), 20_000, "la fenêtre fermée ne revient pas sur le budget").catch((e) => e);
+    check(there === true && (await js("window.__essaiZone === 1")) && (await journal("menu")).some((x) => x.menu === "zone:aller:/budget"), "fenêtre fermée, un écran choisi dans le menu de l'icône la ramène, sur cet écran, sans recharger la page — et le journal dit d'où vient le geste", there instanceof Error ? `${there.message} — ${JSON.stringify(await windowOf("main"))}` : JSON.stringify((await journal("menu")).slice(-2)));
+    // Fenêtre fermée, une tâche de la liste de raccourcis de la barre des tâches la ramène de même, sur son écran :
+    // Windows lance le programme avec le nom du geste, qui le remet à l'appli restée ouverte.
+    await close();
+    const task = await again(binary, ["--donnees", data, "--geste", "aller:/operations"], shellEnv());
+    const brought = await until(async () => ((await windowOf("main"))?.visible === true && (await js("location.pathname")) === "/operations" ? true : null), 20_000, "la fenêtre fermée ne revient pas sur les opérations").catch((e) => e);
+    check(task === 0 && brought === true && (await js("window.__essaiZone === 1")) && (await journal("menu")).some((x) => x.menu === "liste:aller:/operations"), "fenêtre fermée, une tâche de la liste de raccourcis la ramène aussi, sur son écran, sans recharger la page", brought instanceof Error ? `${brought.message} — ${JSON.stringify(await windowOf("main"))}` : JSON.stringify({ task, menu: (await journal("menu")).slice(-2) }));
+    await close();
+    const again2 = await again(binary, ["--donnees", data], shellEnv());
+    check(again2 === 0 && (await shown(true)) && lockOf().pid === lock.pid, "l'appli lancée une seconde fois ramène la fenêtre cachée, sans rien lancer d'autre", String(again2));
+    // L'installateur d'une mise à jour trouve Pécule dans la zone de notification, fenêtre fermée : il se ferme de même.
+    maximized = await maximize();
+    await close();
+    const t0 = Date.now();
+    const code = await again(binary, ["--donnees", data, "--quitter"], shellEnv(), 150_000);
+    const ended = await Promise.race([shell.exited, sleep(10_000).then(() => "toujours là")]);
+    check((await stopped(code)) && ended === 0, `« --quitter » ferme aussi un Pécule resté ouvert fenêtre fermée : le serveur et la base s'arrêtent (${((Date.now() - t0) / 1000).toFixed(1)} s)`, JSON.stringify({ code, ended }));
+  } else {
+    // Un bureau sans barre des tâches (celui d'un essai joué à l'écart de l'écran) : l'icône n'est montrée nulle
+    // part. Une fenêtre cachée y serait perdue : la fermer quitte, quoi qu'on ait choisi.
+    console.log("  (pas de barre des tâches sur ce bureau : l'icône n'est montrée nulle part)");
+    maximized = await maximize();
+    const t0 = Date.now();
+    await ask({ fermer: true });
+    const code = await Promise.race([shell.exited, sleep(100_000).then(() => "toujours là")]);
+    check(await stopped(code), `sans barre des tâches pour montrer l'icône, fermer la fenêtre quitte quand même : une fenêtre cachée serait perdue (${((Date.now() - t0) / 1000).toFixed(1)} s)`, String(code));
+  }
+  await launch();
+  await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
+  await waitApp();
+  const back = await until(async () => { const z = await zoneNow(); return z.posee ? z : null; }, 15_000, "").catch(() => zoneNow());
+  const tellsBack = await until(async () => ((await said()) === "garder" ? true : null), 15_000, "").catch(() => false);
+  check(back.choisie === true && back.posee === true && (await windowOf("main"))?.visible === true && tellsBack === true, "à la réouverture, le choix est toujours là : l'icône est posée dès le lancement, la fenêtre ouverte, et la page le sait", JSON.stringify({ back, dit: await said() }));
+  const wide = await until(async () => { const w = await windowOf("main"); return w?.agrandie ? w : null; }, 15_000, "").catch(() => windowOf("main"));
+  check(maximized?.agrandie === true && wide?.agrandie === true && JSON.stringify((await held()).taille) === JSON.stringify(before.taille), "quittée agrandie, la fenêtre se rouvre agrandie, et la taille gardée reste celle d'avant", JSON.stringify({ gardee: maximized, fenetre: wide, avant: before.taille }));
+  // Lancée par l'ouverture de session (« --session »), l'appli qu'on garde ouverte ne montre pas sa fenêtre : elle
+  // est là, près de l'horloge, et Pécule tourne. Sans barre des tâches pour montrer son icône, elle s'ouvre. Elle
+  // est quittée agrandie : c'est ainsi qu'elle doit revenir, une fois demandée.
+  await quit();
+  await launch({}, ["--session"]);
+  await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
+  const quiet = await until(async () => { const z = await zoneNow(); return z.posee ? z : null; }, 15_000, "").catch(() => zoneNow());
+  if (quiet.barre) {
+    const loaded = await until(async () => ((await mainPath()) && (await js("document.readyState").catch(() => "")) === "complete" && (await js("!!document.documentElement.dataset.peculeFermeture").catch(() => false)) ? true : null), 90_000, "").catch(() => false);
+    const unseen = await windowOf("main");
+    check(unseen?.visible === false && quiet.posee === true && loaded === true && (await journal("zone")).some((j) => j.zone === "ouverture-discrete"), "lancée par l'ouverture de session, l'appli qu'on garde ouverte ne montre pas sa fenêtre : son icône est posée, Pécule tourne, sa page est chargée", JSON.stringify({ fenetre: unseen, zone: quiet, chargee: loaded }));
+    // Sa page vit sans être vue : elle dit ce qu'il y a à traiter, que l'icône porte.
+    const counted = await until(async () => {
+      const n = (await jsAsync(`return (await fetch("/api/attention")).json()`).catch(() => null))?.items?.length;
+      const [b, z] = [await badge(), await zoneNow()];
+      return n != null && (b.posee ?? null) === (n > 0 ? String(n) : null) && z.point === n > 0 ? { n, z } : null;
+    }, 60_000, "").catch(() => null);
+    check(counted != null, `… et sans être vue, sa page dit ce qu'il y a à traiter (${counted?.n ?? "?"}) : l'icône ${counted?.n ? "porte son point" : "ne porte rien"}`, JSON.stringify({ badge: await badge(), zone: await zoneNow() }));
+    await ask({ zone: "clic" });
+    check((await shown(true)) && (await mainPath()) != null, "un clic sur son icône montre la fenêtre, ouverte sur Pécule", JSON.stringify(await windowOf("main")));
+    // Quittée agrandie, elle l'est en venant à l'écran, pas avant : agrandir une fenêtre cachée la montrerait.
+    const wideAtLast = await until(async () => { const w = await windowOf("main"); return w?.agrandie ? w : null; }, 15_000, "").catch(() => windowOf("main"));
+    check(unseen?.agrandie === false && wideAtLast?.agrandie === true && (await journal("agrandie")).some((j) => j.agrandie === "rouverte"), "… et agrandie, comme on l'avait quittée : elle ne l'est qu'en venant à l'écran", JSON.stringify({ cachee: unseen, montree: wideAtLast, notes: await journal("agrandie") }));
+  } else {
+    check((await windowOf("main"))?.visible === true, "lancée par l'ouverture de session sur un bureau sans barre des tâches, l'appli montre sa fenêtre : rien ne ramènerait une fenêtre jamais montrée", JSON.stringify({ fenetre: await windowOf("main"), zone: quiet }));
+  }
+  // Rendue à sa taille : celle d'avant, et elle ne se rouvrira plus agrandie.
+  await ask({ agrandir: false });
+  const smaller = await until(async () => { const w = await windowOf("main"); return w && !w.agrandie && sameSizeOf(w.taille, normal) ? w : null; }, 15_000, "").catch(() => null);
+  const unkept = await held((k) => k.agrandie === false).catch(() => null);
+  check(smaller != null && unkept?.agrandie === false && JSON.stringify(unkept.taille) === JSON.stringify(before.taille), "rendue à sa taille, elle reprend celle qu'elle avait avant d'être agrandie, et ne se rouvrira plus agrandie", JSON.stringify({ normal, fenetre: await windowOf("main"), gardee: await held() }));
+  await waitApp();
+  // Revenir à « quitter », par le même réglage : il se montre allumé, et l'éteindre retire l'icône.
+  const still = await openSetting();
+  check(still === "true", "… et le réglage se montre allumé", String(still));
+  await js(`(${toggle}?.click(), 1)`);
+  const left = await held((k) => k.fermeture === "quitter");
+  const gone = await until(async () => { const z = await zoneNow(); return z.posee ? null : z; }, 10_000, "").catch(() => zoneNow());
+  const toldBack = await until(async () => ((await said()) === "quitter" ? true : null), 10_000, "").catch(() => false);
+  check(left.fermeture === "quitter" && gone.choisie === false && gone.posee === false && toldBack === true, "éteint, le choix est gardé, l'icône retirée, et la page l'apprend", JSON.stringify({ fermeture: left.fermeture, gone, dit: await said() }));
+  await js(`(location.assign(${JSON.stringify(`${origin}/`)}), 1)`);
+  await waitPath((p) => p === "/", "l'accueil ne revient pas");
+  await waitApp();
+}
+const sameSizeOf = (a, b) => Array.isArray(a) && Array.isArray(b) && Math.abs(a[0] - b[0]) <= 1 && Math.abs(a[1] - b[1]) <= 1;
+/**
+ * Sous Windows, ce que le clavier fait de plus dans la fenêtre : « F1 », la taille de l'affichage, le plein écran,
+ * « F5 » et « Ctrl+F », « Alt » puis la lettre d'un menu, le clic droit, et les touches d'un navigateur, qui n'y
+ * font plus rien. `real` : les touches sont frappées au clavier de la machine.
+ */
+async function windowsKeys(real, { screen, waitScreen, played }) {
+  const strike = async (what) => {
+    const r = await ask({ frappe: what, reelle: real });
+    if (!r?.ok) throw new Error(`« ${[what].flat().at(-1)} » n'a pas pu être frappé : ${JSON.stringify(r)}`);
+    return r;
+  };
+  // « F1 » : le manuel, comme dans toute appli de Windows.
+  let n = await played("manuel");
+  await strike(["Aide", "Manuel de Pécule"]);
+  await waitScreen((p) => p.startsWith("/manuel"), "« F1 » n'ouvre pas le manuel");
+  check((await played("manuel")) === n + 1, "« F1 » ouvre le manuel");
+  await ask({ menu: "aller:/" });
+  await waitScreen((p) => p === "/", "l'accueil ne revient pas");
+  // La taille de l'affichage : un palier de plus, puis celui d'avant.
+  const zoom = async () => (await state()).zoom;
+  const z0 = await zoom();
+  await strike(["Affichage", "Agrandir"]);
+  const up = await until(async () => ((z) => (z > z0 ? z : null))(await zoom()), 10_000, "le raccourci « Agrandir » n'agrandit rien").catch((e) => e);
+  await strike(["Affichage", "Rétrécir"]);
+  const down = await until(async () => ((await zoom()) === z0 ? true : null), 10_000, "le raccourci « Rétrécir » ne rend pas la taille").catch((e) => e);
+  check(typeof up === "number" && down === true, `les raccourcis de la taille de l'affichage l'agrandissent (${z0} → ${up}), puis la rendent`, [up, down].filter((x) => x instanceof Error).map((e) => e.message).join(" ; "));
+  // Le clavier de la personne. Là où « - » s'écrit par la touche d'un chiffre — le clavier français, sur celle du
+  // « 6 » —, « Ctrl » et cette touche sont « Ctrl+- » : l'affichage se réduit, comme le menu l'écrit, au lieu que
+  // l'écran du chiffre s'ouvre ; et « Ctrl+Maj » avec elle, le chiffre frappé à la lettre, ouvre cet écran. Ailleurs,
+  // la touche du chiffre ouvre son écran. Joué par le chemin que la coque donne à une touche annoncée, sur la
+  // disposition que Windows tient sur cette machine.
+  const keyboard = await ask({ clavier: true });
+  const [minusKey, minusShift] = keyboard.moins ?? [];
+  const onDigit = minusKey >= 0x30 && minusKey <= 0x39 && minusShift === false;
+  const digit = onDigit ? String.fromCharCode(minusKey) : "6";
+  const lastKey = async () => (await journal("touche")).at(-1)?.joue ?? null;
+  const landed = () => waitScreen((p) => p !== "/", "").then(screen, () => null);
+  await ask({ frappe: `Ctrl+${digit}`, reelle: false });
+  const plain = await lastKey();
+  if (onDigit) {
+    const shrunk = await until(async () => ((z) => (z < z0 ? z : null))(await zoom()), 10_000, "la touche qui écrit « - » ne réduit pas l'affichage").catch((e) => e);
+    await ask({ frappe: `Ctrl+Shift+${digit}`, reelle: false });
+    const shifted = await lastKey();
+    const there = await landed();
+    check(
+      plain === "zoom-moins" && typeof shrunk === "number" && typeof shifted === "string" && shifted === `aller:${there}`,
+      `sur ce clavier, « - » s'écrit par la touche du « ${digit} » : « Ctrl » et cette touche réduisent l'affichage (${z0} → ${shrunk}), « Ctrl+Maj » et elle ouvrent l'écran du chiffre (${there})`,
+      JSON.stringify({ clavier: keyboard.moins, joue: [plain, shifted], taille: shrunk instanceof Error ? shrunk.message : shrunk, ecran: there }),
+    );
+    for (let i = 0; i < 12 && (await zoom()) < z0; i++) (await ask({ menu: "zoom-plus" }), await sleep(400));
+  } else {
+    const there = await landed();
+    check(
+      typeof plain === "string" && plain === `aller:${there}` && (await zoom()) === z0,
+      `sur ce clavier, « - » a sa touche : « Ctrl+${digit} » ouvre l'écran du chiffre (${there}), sans toucher à la taille de l'affichage`,
+      JSON.stringify({ clavier: keyboard.moins ?? null, joue: plain, ecran: there, taille: await zoom() }),
+    );
+  }
+  await ask({ menu: "aller:/" });
+  await waitScreen((p) => p === "/", "l'accueil ne revient pas");
+  await until(async () => ((await zoom()) === z0 ? true : null), 10_000, "la taille de l'affichage ne revient pas");
+  // « F11 » : le plein écran, que Windows laisse à l'appli ; frappé de nouveau, la fenêtre reprend sa taille.
+  const size = async () => (await windowOf("main")).taille;
+  const [before, f11] = [await size(), await played("plein-ecran")];
+  await strike(["Affichage", "Plein écran"]);
+  const fullscreen = await until(async () => ((s) => (s[1] > before[1] + 20 ? s : null))(await size()), 10_000, "« F11 » ne met pas la fenêtre en plein écran").catch((e) => e);
+  await strike(["Affichage", "Plein écran"]);
+  const restored = await until(async () => ((s) => (Math.abs(s[0] - before[0]) <= 2 && Math.abs(s[1] - before[1]) <= 2 ? true : null))(await size()), 10_000, "« F11 » ne rend pas la fenêtre").catch((e) => e);
+  check(Array.isArray(fullscreen) && restored === true && (await played("plein-ecran")) === f11 + 2, "« F11 » met la fenêtre en plein écran, puis la rend à sa taille", JSON.stringify({ avant: before, plein: fullscreen instanceof Error ? fullscreen.message : fullscreen, rendue: restored instanceof Error ? restored.message : await size() }));
+  // « F5 » recharge la page, comme dans toute fenêtre de Windows : la coque le joue, comme « Ctrl+R ».
+  n = await played("recharger");
+  await js("(window.__essaiF5 = 1, 1)");
+  await strike("F5");
+  const reloaded = await until(async () => ((await js("window.__essaiF5 === 1").catch(() => true)) === false ? true : null), 40_000, "« F5 » ne recharge pas la page").catch((e) => e);
+  await waitApp();
+  await shellUp();
+  check(reloaded === true && (await played("recharger")) === n + 1, "« F5 » recharge la page : c'est la coque qui le joue, comme « Ctrl+R »", reloaded instanceof Error ? reloaded.message : `joué ${(await played("recharger")) - n} fois`);
+  // « Ctrl+F » ouvre la recherche de Pécule — celle d'un navigateur ne chercherait que dans ce que l'écran montre.
+  const palette = () => js(`!!document.querySelector('[role="dialog"][aria-label="Rechercher"]')`);
+  n = await played("recherche");
+  await strike("Ctrl+F");
+  const sought = await until(palette, 15_000, "« Ctrl+F » n'ouvre pas la recherche de Pécule").catch((e) => e);
+  const frontAfter = await ask({ clavier: true });
+  check(sought === true && (await played("recherche")) === n + 1 && (!real || frontAfter.devant === true), "« Ctrl+F » ouvre la recherche de Pécule, pas celle d'un navigateur : la fenêtre reste devant", sought instanceof Error ? sought.message : JSON.stringify(frontAfter));
+  await screenImage("ctrl-f");
+  if (await palette()) await js(`(document.querySelector('[role="dialog"][aria-label="Rechercher"]').parentElement.click(), 1)`);
+  await until(async () => !(await palette()), 10_000, "la recherche ne se referme pas");
+  if (!real) return void console.log("  (pas de touche frappée pour de vrai sur cette machine : « Alt » et la lettre d'un menu ne sont pas joués)");
+
+  // « Alt » et la lettre d'un menu l'ouvrent ; « Échap » le referme et rend le clavier à la page.
+  const letter = menuOf(await bar(), "Aller").lettre;
+  const opened = async () => (await journal("touche")).filter((j) => j.ouvre === letter).length;
+  n = await opened();
+  await strike(`Alt+${letter.toUpperCase()}`);
+  const open = await until(async () => ((await ask({ clavier: true })).menu ? true : null), 8_000, "le menu ne s'ouvre pas").catch((e) => e);
+  check(open === true && (await opened()) === n + 1, `« Alt » et la lettre d'un menu (« ${letter.toUpperCase()} », pour « Aller ») l'ouvrent`, JSON.stringify({ ouvert: open instanceof Error ? open.message : open, clavier: await ask({ clavier: true }), vues: (await journal("touche")).slice(-3) }));
+  await screenImage("menu-aller");
+  for (let i = 0; i < 2 && (await ask({ clavier: true })).menu; i++) {
+    await strike("Escape").catch(() => undefined);
+    await sleep(500);
+  }
+  const shut = !(await ask({ clavier: true })).menu;
+  // Un menu resté ouvert retiendrait la fenêtre : la recette le referme, et l'essai le dit.
+  if (!shut) await ask({ "menu-ferme": true });
+  await sleep(500);
+  const back = await ask({ clavier: true });
+  check(shut && back.page === true, "« Échap » le referme, et le clavier revient à la page", JSON.stringify(back));
+
+  // Le menu du clic droit : WebView2 y met ce qu'un navigateur propose ; la coque n'y laisse que ce qui touche au
+  // texte. Un bloc posé par l'essai au milieu de la page : son fond, puis un champ de saisie.
+  await js(`(() => { const b = document.createElement("div"); b.id = "essai-clic"; b.style.cssText = "position:fixed;left:30%;top:30%;width:40%;height:40%;z-index:2147483647;background:#fff;color:#000"; b.innerHTML = '<input id="essai-champ" value="Camille" style="position:absolute;left:25%;top:50%;width:50%;height:20%;font-size:16px">'; document.body.append(b); return 1; })()`);
+  const rightClick = async (sur, name) => {
+    const seen = (await journal("clic-droit")).length;
+    const r = await ask({ souris: "droit", sur });
+    const menu = await until(async () => (await journal("clic-droit"))[seen] ?? null, 6_000, "").catch(() => null);
+    await screenImage(name);
+    // Un menu ouvert se referme avant la suite.
+    await sleep(300);
+    await strike("Escape").catch(() => undefined);
+    await sleep(300);
+    return { r, menu };
+  };
+  const browserish = ["back", "forward", "reload", "saveAs", "print", "share", "inspectElement", "openLinkInNewWindow", "saveLinkAs", "searchWeb"];
+  const onPage = await rightClick([0.5, 0.36], "clic-droit-fond");
+  console.log(`  (clic droit sur le fond de la page : ${JSON.stringify(onPage)})`);
+  check(onPage.menu != null && onPage.menu.reste.length === 0 && onPage.menu["clic-droit"].length > 0, "un clic droit sur le fond de la page n'ouvre pas le menu d'un navigateur : rien de ce que WebView2 y proposait n'est gardé", JSON.stringify(onPage));
+  const onField = await rightClick([0.5, 0.56], "clic-droit-champ");
+  console.log(`  (clic droit dans un champ de saisie : ${JSON.stringify(onField)})`);
+  check(onField.menu != null && onField.menu.reste.some((nom) => nom === "paste" || nom === "selectAll") && !onField.menu.reste.some((nom) => browserish.includes(nom)), "dans un champ de saisie, le menu du clic droit garde ce qui touche au texte, et rien d'un navigateur", JSON.stringify(onField));
+  await js(`(document.getElementById("essai-clic")?.remove(), 1)`);
+  const afterClicks = await ask({ clavier: true });
+  if (!afterClicks.devant) await ask({ devant: true });
+
+  // Les touches d'un navigateur : la fenêtre ne les laisse plus à WebView2 (`sans_touches_de_navigateur`, main.rs).
+  // Aucune n'ouvre plus rien — ni recherche dans la page, ni dialogue, ni fenêtre —, et la page reste là.
+  await ask({ menu: "aller:/budget" });
+  await waitScreen((p) => p === "/budget", "le budget ne s'ouvre pas");
+  console.log(`  (touches de navigateur : ${JSON.stringify((await journal("touches-de-navigateur")).at(-1) ?? null)})`);
+  const loud = [];
+  for (const key of ["F3", "Ctrl+G", "F7", "Ctrl+U", "Ctrl+S", "Ctrl+T", "Ctrl+H", "Ctrl+L", "Ctrl+D", "Ctrl+E", "Ctrl+Shift+P", "F12", "Ctrl+Shift+I"]) {
+    try {
+      await js("(window.__essaiTouche = 1, 1)");
+      const before_ = await state();
+      const r = await strike(key);
+      await sleep(1_200);
+      const k = await ask({ clavier: true });
+      const after = await state();
+      // Une fenêtre venue devant peut retenir la page : elle n'est interrogée que si rien n'est venu.
+      const kept = k.devant && !k.menu ? await js("window.__essaiTouche === 1").catch(() => "?") : "?";
+      if (k.devant === true && k.menu === false && kept === true && after.fenetres.length === before_.fenetres.length) continue;
+      loud.push(key);
+      await screenImage(`touche-${key.replace(/\W+/g, "-").toLowerCase()}`, 0);
+      console.log(`  (relevé « ${key} », par ${r.chemin} : fenêtres ${before_.fenetres.length} → ${after.fenetres.length}, page ${kept === true ? "gardée" : kept === false ? "rechargée" : "illisible"}, clavier ${JSON.stringify(k)}, noté ${JSON.stringify(after.journal.slice(before_.journal.length))})`);
+      if (k.menu) await ask({ "menu-ferme": true });
+      // Ce qui s'est ouvert tient à la fenêtre de Pécule : « Échap » le referme.
+      if (k.autre?.a_pecule) await strike("Escape").catch(() => undefined);
+      await sleep(500);
+      if (!(await ask({ clavier: true })).devant) await ask({ devant: true });
+      if (kept !== true) await waitApp().catch(() => undefined);
+    } catch (e) {
+      loud.push(`${key} (${e.message})`);
+    }
+  }
+  check(loud.length === 0, "les touches d'un navigateur — chercher dans la page, l'enregistrer, en voir le code, ouvrir ses outils — n'ouvrent plus rien, et la page reste là", loud.join(", "));
+  await ask({ devant: true });
+  await ask({ menu: "aller:/" });
+  await waitScreen((p) => p === "/", "l'accueil ne revient pas après les touches d'un navigateur");
+
+  // La page d'avant et celle d'après, comme on les demande à une fenêtre de Windows sans passer par un menu : les
+  // touches d'un clavier qui les porte — la coque les joue, WebView2 ne les reçoit plus —, puis les boutons du pouce
+  // d'une souris. Un seul pas chaque fois, et sans recharger la page.
+  await ask({ menu: "aller:/operations" });
+  await waitScreen((p) => p === "/operations", "les opérations ne s'ouvrent pas");
+  await ask({ menu: "aller:/budget" });
+  await waitScreen((p) => p === "/budget", "le budget ne s'ouvre pas");
+  await js("(window.__essaiPas = 1, 1)");
+  const pace = async (act, to) => {
+    const r = await act();
+    const there = await waitScreen((p) => p === to, "").then(
+      () => true,
+      () => false,
+    );
+    // Un pas de trop se verrait ici : la page est la même un instant plus tard.
+    await sleep(800);
+    return { ok: there && (await screen()) === to && (await js("window.__essaiPas === 1").catch(() => false)) === true, r, ecran: await screen().catch(() => "?") };
+  };
+  const [backs, forwards] = [await played("precedente"), await played("suivante")];
+  const keyBack = await pace(() => strike("BrowserBack").catch((e) => ({ erreur: e.message })), "/operations");
+  const keyForward = await pace(() => strike("BrowserForward").catch((e) => ({ erreur: e.message })), "/budget");
+  check(
+    keyBack.ok && keyForward.ok && (await played("precedente")) === backs + 1 && (await played("suivante")) === forwards + 1,
+    "les touches « page précédente » et « page suivante » d'un clavier mènent à l'écran d'avant, puis à celui d'après : la coque les joue, d'un seul pas",
+    JSON.stringify({ retour: keyBack, avance: keyForward, vues: (await journal("touche")).slice(-2) }),
+  );
+  if (!keyForward.ok) {
+    await ask({ menu: "aller:/budget" });
+    await waitScreen((p) => p === "/budget", "le budget ne s'ouvre pas");
+  }
+  const thumb = (bouton) => async () => {
+    if (!(await ask({ clavier: true })).devant) await ask({ devant: true });
+    return ask({ souris: bouton, sur: [0.5, 0.5] });
+  };
+  if (NO_THUMB) console.log("  (boutons du pouce de la souris : pas cliqués sur cette machine, --sans-pouce)");
+  else {
+    const mouseBack = await pace(thumb("precedent"), "/operations");
+    const mouseForward = await pace(thumb("suivant"), "/budget");
+    console.log(`  (boutons du pouce de la souris : ${JSON.stringify({ retour: mouseBack, avance: mouseForward, joues: [(await played("precedente")) - backs - 1, (await played("suivante")) - forwards - 1] })})`);
+    check(mouseBack.ok && mouseForward.ok, "les boutons du pouce d'une souris mènent à l'écran d'avant, puis à celui d'après, d'un seul pas et sans recharger", JSON.stringify({ retour: mouseBack, avance: mouseForward }));
+  }
+  await ask({ devant: true });
+  await ask({ menu: "aller:/" });
+  await waitScreen((p) => p === "/", "l'accueil ne revient pas après la page d'avant et celle d'après");
+}
 /** Ce que la page a dit à la fenêtre par une demande de fenêtre (`shellNote`, la relève rendue) : la coque le note. */
 const said = async (what) => (await journal("dit")).filter((x) => x.dit === what).length;
 /**
@@ -378,6 +872,84 @@ async function saidWhileLeaving(to, address, what) {
   const landed = await until(async () => (await js("location.pathname + ' ' + (window.__essaiDit === 1)").catch(() => "")) === `${to} false`, 20_000, "la page demandée ne s'ouvre pas").catch((e) => e);
   return { landed: landed === true, heard: (await said(what)) - heard, page: await js("location.pathname").catch(() => "?") };
 }
+/**
+ * Sous Windows, « Ctrl » et la molette : un cran agrandit ou réduit l'affichage d'un palier, comme « Ctrl++ » et
+ * « Ctrl+- ». La page écoute la molette et demande le palier à la fenêtre, sans navigation (src/client/shellWheel.ts).
+ * La fenêtre est sur Réglages → Apparence, à 75 % ; elle y revient. Les crans sont ceux que la page recevrait d'une
+ * souris ; sur une machine que l'essai a pour lui, la molette de la machine est tournée pour de bon.
+ */
+async function wheelZoom(chosen) {
+  const zoomIs = (z, why) => until(async () => ((await state()).zoom === z ? true : null), 10_000, why).catch((e) => e);
+  // Ce que la page recevrait d'une souris : WebView2 compte un cran en points de la page, qui rapetissent quand
+  // l'affichage grandit — 100 à 100 %, 133 à 75 %, 80 à 125 %. Les pas sont donnés ici pour un affichage à 100 %.
+  const turn = async (steps, ctrl = true) => {
+    const zoom = (await state()).zoom;
+    return js(`(() => { let kept = 0; for (const d of ${JSON.stringify(steps.map((d) => d / zoom))}) kept += window.dispatchEvent(new WheelEvent("wheel", { deltaY: d, ctrlKey: ${ctrl}, cancelable: true, bubbles: true })) ? 0 : 1; return kept; })()`);
+  };
+  const told = await said("molette");
+  await js("(window.__essaiMolette = 1, 1)");
+  // Vers le haut : plus grand. La page retient le cran — un navigateur, lui, changerait sa propre taille.
+  const taken = await turn([-100]);
+  const up = await zoomIs(0.8, "un cran de molette vers le haut, « Ctrl » tenu, n'agrandit pas l'affichage");
+  const shown = await until(async () => ((await chosen()) === "80 %" ? true : null), 10_000, "le réglage ne suit pas la molette").catch((e) => e);
+  await turn([100]);
+  const down = await zoomIs(0.75, "un cran de molette vers le bas, « Ctrl » tenu, ne réduit pas l'affichage");
+  check(
+    up === true && down === true && shown === true && taken === 1 && (await said("molette")) === told + 2 && (await held((k) => k.zoom === 0.75)).zoom === 0.75 && (await js("window.__essaiMolette === 1")),
+    "« Ctrl » et la molette : un cran vers le haut agrandit l'affichage d'un palier, un cran vers le bas le réduit — la page le demande à la fenêtre sans navigation, le réglage suit, la taille est gardée",
+    JSON.stringify({ up: String(up), down: String(down), shown: String(shown), taken, dit: (await said("molette")) - told, zoom: (await state()).zoom }),
+  );
+  // Les petits pas d'un pavé tactile s'ajoutent jusqu'à un palier ; sans « Ctrl », la molette fait défiler et rien ne change.
+  const before = await said("molette");
+  await turn(Array(9).fill(-12));
+  const small = await zoomIs(0.8, "neuf petits pas de molette ne font pas un palier");
+  const free = await turn([-100, -100], false);
+  await sleep(800);
+  check(
+    small === true && (await said("molette")) === before + 1 && free === 0 && (await state()).zoom === 0.8,
+    "… les petits pas d'un pavé tactile s'ajoutent jusqu'à un palier, un seul ; sans « Ctrl », la molette est laissée à la page et la taille ne bouge pas",
+    JSON.stringify({ small: String(small), dit: (await said("molette")) - before, free, zoom: (await state()).zoom }),
+  );
+  await turn([100]);
+  await zoomIs(0.75, "la taille ne revient pas à 75 %");
+  // Dit pendant qu'une page est demandée : la page arrive, et la fenêtre a lu le cran.
+  const leaving = await saidWhileLeaving("/reglages/apparence", "pecule-action://molette?v=plus", "molette");
+  const stepped = await zoomIs(0.8, "le cran dit pendant qu'une page s'en va n'est pas lu");
+  check(leaving.landed && leaving.heard === 1 && stepped === true, "… dit par une demande de fenêtre : une page demandée dans le même tour s'ouvre, et la fenêtre a lu le cran", JSON.stringify(leaving));
+  await waitText("Taille de l'affichage");
+  await until(async () => (await js("document.documentElement.dataset.peculeZoom ?? ''")) === "80", 15_000, "la fenêtre ne dit pas sa taille à la page");
+  if (REAL_KEYS) {
+    // La molette de la machine, « Ctrl » tenu, au milieu de la page : c'est WebView2 qui remet le geste à la page.
+    await ask({ devant: true });
+    const real = await ask({ molette: -1, ctrl: true });
+    const realDown = await zoomIs(0.75, "la molette de la machine, « Ctrl » tenu, ne réduit pas l'affichage");
+    const again = await ask({ molette: 1, ctrl: true });
+    const realUp = await zoomIs(0.8, "la molette de la machine, « Ctrl » tenu, n'agrandit pas l'affichage");
+    check(real?.ok === true && again?.ok === true && realDown === true && realUp === true, "sur cette machine, la molette de la souris tournée pour de bon, « Ctrl » tenu, réduit puis agrandit l'affichage d'un palier", JSON.stringify({ real, again, realDown: String(realDown), realUp: String(realUp), zoom: (await state()).zoom }));
+    // Au-dessus de 100 %, un cran vaut moins de points pour la page (80 à 125 %) : il reste un palier, dans les deux
+    // sens — de 80 % à 125 %, puis retour, la vraie molette tournée cran par cran.
+    const climbed = [];
+    for (const z of [0.9, 1, 1.1, 1.25]) {
+      await ask({ molette: 1, ctrl: true });
+      climbed.push((await zoomIs(z, `un cran de la vraie molette ne mène pas à ${z}`)) === true ? z : (await state()).zoom);
+      if (climbed.at(-1) !== z) break;
+    }
+    const descended = [];
+    if (climbed.at(-1) === 1.25)
+      for (const z of [1.1, 1, 0.9, 0.8]) {
+        await ask({ molette: -1, ctrl: true });
+        descended.push((await zoomIs(z, `un cran de la vraie molette ne ramène pas à ${z}`)) === true ? z : (await state()).zoom);
+        if (descended.at(-1) !== z) break;
+      }
+    check(JSON.stringify(climbed) === "[0.9,1,1.1,1.25]" && JSON.stringify(descended) === "[1.1,1,0.9,0.8]", "… et à toute taille de l'affichage : de 80 % à 125 % puis retour, chaque cran de la vraie molette vaut un palier", JSON.stringify({ climbed, descended }));
+    // La taille revient à 80 %, quoi qu'il soit arrivé.
+    for (let i = 0; i < 12 && (await state()).zoom > 0.8; i++) (await ask({ menu: "zoom-moins" }), await sleep(300));
+    await zoomIs(0.8, "la taille ne revient pas à 80 %");
+  } else console.log("  (la molette de la machine n'est tournée pour de bon que sur une machine que l'essai a pour lui, --clavier)");
+  await turn([100]);
+  await zoomIs(0.75, "la taille ne revient pas à 75 %");
+  await until(async () => (await chosen()) === "75 %", 10_000, "le réglage ne revient pas à 75 %");
+}
 /** La coquille de Pécule est montée : avant elle, personne dans la page ne retient ce que le menu demande. */
 const shellUp = async () => {
   await until(async () => (await js(`document.readyState === "complete" && !!document.querySelector("[data-menu] main")`)) === true, 40_000, "la coquille de Pécule ne s'affiche pas");
@@ -385,9 +957,9 @@ const shellUp = async () => {
   await sleep(800);
 };
 /**
- * Le menu « Fichier » du Mac : ses gestes — que la page nomme à la fenêtre : celui qu'un foyer n'a pas reste grisé —
- * et « Imprimer… », qui est à la coque. La fenêtre est sur Pécule, session ouverte ; elle y revient, sur l'accueil.
- * Le foyer en garde un compte tenu à la main.
+ * Le menu « Fichier » — celui du Mac, celui de la fenêtre sous Windows : ses gestes — que la page nomme à la
+ * fenêtre : celui qu'un foyer n'a pas reste grisé — et « Imprimer… », qui est à la coque. La fenêtre est sur
+ * Pécule, session ouverte ; elle y revient, sur l'accueil. Le foyer en garde un compte tenu à la main.
  */
 async function fileMenu() {
   const screen = () => js("location.pathname");
@@ -398,6 +970,9 @@ async function fileMenu() {
   await until(async () => (await screen()) === "/", 20_000, "l'accueil ne s'ouvre pas");
   await shellUp();
   await js("(window.__essaiFichier = 1, 1)");
+  // Sous Windows, sur une machine à l'essai seul, les touches sont frappées pour de vrai, la fenêtre devant.
+  const real = REAL_KEYS && (await ask({ devant: true }))?.devant === true;
+  const strike = (title) => ask(WINDOWS ? { frappe: ["Fichier", title], reelle: real } : { frappe: ["Fichier", title] });
 
   // La lecture des banques : le geste du bouton de la barre du haut, et sa réponse.
   await js(`(window.__essaiLectures = 0, ((lire) => { window.fetch = (...a) => { if (String(a[0]?.url ?? a[0]).includes("/api/sync")) window.__essaiLectures++; return lire(...a); }; })(window.fetch.bind(window)), 1)`);
@@ -448,7 +1023,7 @@ async function fileMenu() {
   await capture("nouvelle-operation");
   await shut();
   // Le raccourci, frappé au clavier : au menu seul, la page ne l'écoute pas.
-  const typed = await ask({ frappe: ["Fichier", "Nouvelle opération…"] });
+  const typed = await strike("Nouvelle opération…");
   const byKey = await until(sheet, 30_000, "le raccourci de « Nouvelle opération… » n'ouvre rien").catch((e) => e);
   check(typed?.ok === true && byKey === true, `son raccourci, frappé au clavier, l'ouvre aussi (touche « ${typed?.touche} » sur ce clavier, par ${typed?.chemin})`, JSON.stringify(typed));
   await shut();
@@ -460,6 +1035,24 @@ async function fileMenu() {
   await sleep(600);
   const print = await journal("imprimer");
   check(print.length === noted + 1 && print.at(-1)?.imprimer === "/" && (await js("document.documentElement.dataset.paper ?? null")) === null, "Fichier → « Imprimer… » : la coque note la page à imprimer ; en recette, rien ne s'ouvre et l'écran ne change pas", JSON.stringify(print.slice(-2)));
+  if (WINDOWS) {
+    // Sous Windows, WebView2 imprimerait de lui-même la page telle quelle — son menu, sa barre du haut — à
+    // « Ctrl+P » : la coque prend la touche, et c'est l'écran rangé pour le papier qu'elle imprime.
+    const struck = await strike("Imprimer…");
+    const taken = await until(async () => ((await journal("imprimer")).length === noted + 2 ? true : null), 10_000, "« Ctrl+P » n'arrive pas à la coque").catch((e) => e);
+    await sleep(600);
+    const front = await ask({ clavier: true });
+    check(struck?.ok === true && taken === true && (!real || (front.devant === true && front.autre === null)) && (await js("document.documentElement.dataset.paper ?? null")) === null, `« Ctrl+P », frappé au clavier, est pris par la coque (par ${struck?.chemin}) : le dialogue de WebView2 ne s'ouvre pas de lui-même sur la page telle quelle`, JSON.stringify({ struck, taken: String(taken), front }));
+    // « Ctrl+Maj+N » : une conversation neuve, par la touche.
+    await js(`(localStorage.setItem("pecule.assistant.thread", "999999"), 1)`);
+    const talk = await strike("Nouvelle conversation");
+    // La conversation gardée est quittée d'abord, l'assistant prend l'écran ensuite : les deux s'attendent.
+    const fresh2 = await until(async () => ((await kept("pecule.assistant.thread")) === null ? true : null), 15_000, "le raccourci de « Nouvelle conversation » n'ouvre rien").catch((e) => e);
+    const opened2 = await until(async () => ((await full()) ? "plein écran" : (await panel()) !== closed ? "panneau" : null), 20_000, "le raccourci de « Nouvelle conversation » n'ouvre pas l'assistant").catch((e) => e);
+    check(talk?.ok === true && fresh2 === true && typeof opened2 === "string", `le raccourci de « Nouvelle conversation », frappé au clavier, ouvre l'assistant (${opened2}) sur une conversation neuve`, JSON.stringify({ talk, fresh: String(fresh2), ouvert: String(opened2) }));
+    await ask({ menu: "assistant" });
+    await until(async () => (await left()) && (await panel()) === closed, 20_000, "l'assistant ne se referme pas");
+  }
   // Le thème de l'écran est celui de la machine tant que rien n'est choisi : clair ici, sombre là.
   const [theme, look] = [await kept("pecule.theme"), await js("document.documentElement.dataset.theme ?? null")];
   check((await printed("ecran")) === true, "l'écran s'imprime dans un fichier : prévenue par la fenêtre, la page se range à la largeur de la feuille, en clair, puis retrouve son allure");
@@ -470,12 +1063,116 @@ async function fileMenu() {
   await ask({ menu: "recharger" });
   await until(async () => (await js("document.documentElement.dataset.theme").catch(() => null)) === "dark", 40_000, "le thème sombre n'est pas pris");
   await shellUp();
+  // Sous Windows, la barre de titre et la barre de menus sont dans la fenêtre : elle prend le sombre de Pécule, que
+  // la page lui dit sans geste, le garde pour sa prochaine ouverture, et écrit sur la page l'allure qu'elle porte.
+  const worn = () => js("document.documentElement.dataset.peculeAllure ?? null").catch(() => undefined);
+  if (WINDOWS) {
+    const dark = await until(async () => ((await windowOf("main"))?.sombre === true && (await worn()) === "sombre" ? true : null), 20_000, "").catch(() => false);
+    const saved = await held((k) => k.allure === "sombre");
+    check(dark === true && saved.allure === "sombre" && (await journal("allure")).at(-1)?.allure === "sombre" && (await journal("dit")).some((j) => j.dit === "allure"), "en thème sombre, la fenêtre prend l'allure sombre — sa barre de titre, sa barre de menus —, que la page lui dit sans geste ; elle la garde pour sa prochaine ouverture", JSON.stringify({ fenetre: (await windowOf("main"))?.sombre, page: await worn(), gardee: saved.allure ?? null, journal: (await journal("allure")).slice(-2) }));
+    if (real) await screenImage("allure-sombre", 800);
+  }
   check((await printed("ecran-sombre", true)) === true, "en thème sombre, le papier reste clair et l'écran retrouve son thème");
   await js(theme === null ? `(localStorage.removeItem("pecule.theme"), 1)` : `(localStorage.setItem("pecule.theme", ${JSON.stringify(theme)}), 1)`);
   await ask({ menu: "recharger" });
   await until(async () => (await js("document.documentElement.dataset.theme ?? null").catch(() => undefined)) === look, 40_000, "le thème d'avant n'est pas rendu");
   await waitApp();
   await shellUp();
+  if (WINDOWS) {
+    // Rendue au réglage d'avant — celui du système, tant que rien n'est choisi —, la fenêtre reprend l'allure de Windows.
+    const wanted = theme ?? "auto";
+    const back = await until(async () => ((await worn()) === wanted ? true : null), 20_000, "").catch(() => false);
+    const saved = await held((k) => k.allure === wanted);
+    const system = (await windowOf("main"))?.sombre;
+    check(back === true && saved.allure === wanted && (wanted !== "auto" || system === (look === "dark")), "le thème rendu, la fenêtre reprend l'allure d'avant : celle de Windows tant que Pécule suit le système", JSON.stringify({ page: await worn(), gardee: saved.allure ?? null, fenetre: system, ecran: look }));
+  }
+  if (WINDOWS) await depositMenu(real);
+  if (real) await printDialog();
+}
+/**
+ * Sous Windows, « Déposer un document… » : la page ouvre son choix de fichiers — ce que la coque lui demande comme
+ * le geste d'une personne, ce qu'un navigateur exige pour l'ouvrir (`PAR_UN_GESTE`, menus.rs). En recette, la coque note la
+ * demande et ne la joue pas : rien ne s'ouvre sur l'écran de personne. Sur une machine à l'essai seul, l'essai arme
+ * le vrai dialogue de Windows : il s'ouvre, par l'élément du menu puis par sa touche, et « Échap » le referme. La
+ * fenêtre est sur l'accueil, et y reste.
+ */
+async function depositMenu(real) {
+  const asked = async () => (await journal("choix-de-fichiers")).map((x) => x["choix-de-fichiers"]);
+  // Sa propre marque : celle de l'essai d'avant ne survit pas aux rechargements du thème sombre.
+  await js("(window.__essaiDeposer = 1, 1)");
+  const still = async () => (await js("location.pathname")) === "/" && (await js("window.__essaiDeposer === 1")) === true;
+  const before = (await asked()).length;
+  await ask({ menu: "depot" });
+  const noted = await until(async () => ((await asked()).length === before + 1 ? true : null), 15_000, "la coque ne note pas la demande").catch((e) => e);
+  await sleep(1_000);
+  const quiet = await ask({ clavier: true });
+  check(
+    noted === true && (await asked()).at(-1)?.reel === false && (quiet.autre ?? null) === null && (await still()),
+    "Fichier → « Déposer un document… » : en recette, la coque note la demande et ne la joue pas — aucun dialogue ne s'ouvre, l'écran ne bouge pas",
+    `${noted instanceof Error ? noted.message : JSON.stringify((await asked()).at(-1))} · ${JSON.stringify(quiet)}`,
+  );
+  if (!real) return void console.log("  (le vrai choix de fichiers de Windows ne s'ouvre que sur une machine que l'essai a pour lui, --clavier)");
+  const ways = [
+    ["choisi dans le menu", () => ask({ menu: "depot" })],
+    ["demandé par sa touche, « Ctrl+O », frappée au clavier", () => ask({ frappe: ["Fichier", "Déposer un document…"], reelle: true })],
+  ];
+  for (const [how, act] of ways) {
+    await ask({ devant: true });
+    const armed = await ask({ "panneau-reel": true });
+    const done = await act();
+    const dialog = armed?.ok ? await until(async () => ((k) => (k.autre ? k : null))(await ask({ clavier: true })), 12_000, "").catch(() => null) : null;
+    if (how === ways[0][0]) await screenImage("deposer-dialogue", 1_500);
+    const shut = dialog ? await escapeDialog() : false;
+    check(
+      armed?.ok === true && (await asked()).at(-1)?.reel === true && dialog?.autre?.a_pecule === true && shut,
+      `sur cette machine, « Déposer un document… » ${how} ouvre pour de bon le choix de fichiers de Windows, tenu par la fenêtre de Pécule ; « Échap » le referme`,
+      JSON.stringify({ armed, done, dialog: dialog ?? (await ask({ clavier: true })), shut, refus: (await journal("geste-refuse")).slice(-1) }),
+    );
+  }
+  check(await still(), "… sans rien choisir : l'écran ne bouge pas, rien n'est pris", String(await js("location.pathname")));
+  await ask({ devant: true });
+}
+/**
+ * Sous Windows, sur une machine à l'essai seul : le vrai dialogue d'impression de WebView2, une fois — ouvert comme
+ * par « Imprimer… » hors recette, vu à l'écran, puis refermé par « Échap ». Tant qu'il est ouvert, la page ne répond
+ * pas (`window.print()` la retient) : seule la coque est interrogée. La fenêtre est sur l'accueil, devant.
+ */
+async function printDialog() {
+  await js(
+    `(window.__essaiDialogue = [], ["pecule-impression", "beforeprint", "afterprint"].forEach((n) => addEventListener(n, () => window.__essaiDialogue.push({ n, papier: document.documentElement.dataset.paper ?? null, large: document.documentElement.style.getPropertyValue("--paper"), bords: document.documentElement.dataset.paperDialog ?? null, feuille: getComputedStyle(document.body).page }), { once: true })), 1)`,
+  );
+  await ask({ devant: true });
+  const asked = await ask({ "imprimer-dialogue": true });
+  // Le dialogue est une fenêtre de WebView2 qui tient à celle de Pécule, ou se dessine dans la sienne.
+  const dialog = asked?.ok ? await until(async () => ((k) => (k.autre ? k : null))(await ask({ clavier: true })), 12_000, "").catch(() => null) : null;
+  await screenImage("imprimer-dialogue", 4_000);
+  console.log(`  (dialogue d'impression : demandé ${JSON.stringify(asked)}, devant ${JSON.stringify(dialog ?? (await ask({ clavier: true })))}, refus ${JSON.stringify((await journal("imprimer-refuse")).slice(-1))})`);
+  let shut = false;
+  for (let i = 0; i < 3 && !shut; i++) {
+    const r = await ask({ frappe: "Escape", reelle: true });
+    await sleep(1_500);
+    const k = await ask({ clavier: true });
+    shut = r?.chemin === "le clavier de la machine" && k.devant === true && k.autre === null;
+  }
+  // La page répond-elle de nouveau ? Sinon le dialogue la retient encore : la fenêtre repart sur l'accueil.
+  const answers = (await js("1 + 1").catch(() => null)) === 2;
+  if (!answers) {
+    await ask({ naviguer: `${origin}/` });
+    await waitApp().catch(() => undefined);
+  }
+  const over = answers ? await until(async () => ((await js("window.__essaiDialogue.length")) === 3 && (await js("document.documentElement.dataset.paper ?? null")) === null ? true : null), 20_000, "la page ne retrouve pas son allure").catch((e) => e) : new Error("la page ne répond plus");
+  const seen = answers ? await js("window.__essaiDialogue") : [];
+  check(
+    asked?.ok === true && shut && over === true && seen.map((e) => e.n).join() === "pecule-impression,beforeprint,afterprint" && seen[1]?.papier === "" && seen[1]?.large === "638px" && seen[2]?.papier === null,
+    "le vrai dialogue d'impression s'ouvre sur l'écran rangé pour le papier (une feuille A4 debout) ; « Échap » le referme, et l'écran retrouve son allure",
+    JSON.stringify({ asked, dialog, shut, answers, over: String(over), seen }),
+  );
+  // Le dialogue écrirait sur chaque feuille la date, le titre et l'adresse de la page : la page lui prend les bords
+  // de la feuille le temps de l'impression (`@page dialogue`, src/styles/impression.css). Ce que le dialogue montre
+  // se lit sur l'image de l'écran.
+  check(seen[1]?.bords === "" && seen[1]?.feuille === "dialogue" && seen[2]?.bords === null, "… et la page réclame les bords de la feuille le temps de l'impression : ni date, ni titre, ni adresse écrits par la fenêtre", JSON.stringify(seen));
+  await ask({ devant: true });
+  await shellUp().catch(() => undefined);
 }
 /** Le lot que le Coffre montre, d'après l'adresse de la page. */
 const lotOf = async () => Number(new URLSearchParams(await js("location.search")).get("lot")) || null;
@@ -616,7 +1313,8 @@ async function printed(name, dark = false, flat = false) {
   const [told, before, after] = seen;
   const sheet = Array.isArray(told?.feuille) && told.feuille.length === 2 && told.feuille.every((side) => Number.isFinite(side) && side > 0) ? told.feuille : null;
   // La largeur que l'impression donnera à la page : un quart de plus que ce que la feuille laisse (src/lib/print.ts).
-  const paper = sheet ? Math.min(1200, Math.max(480, Math.floor(sheet[0] * 1.25))) : null;
+  // Sous Windows, la fenêtre ne dit pas la feuille : la page prend celle d'une feuille A4 debout, 638 points.
+  const paper = sheet ? Math.min(1200, Math.max(480, Math.floor(sheet[0] * 1.25))) : WINDOWS && told && told.feuille === null ? 638 : null;
   // Les feuilles du fichier, telles que le PDF les déclare : large, haut.
   const sheets = done === true ? [...readFileSync(file).toString("latin1").matchAll(/\/MediaBox\s*\[\s*[\d.]+\s+[\d.]+\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map((m) => [Number(m[1]), Number(m[2])]) : [];
   const ok =
@@ -632,11 +1330,13 @@ async function printed(name, dark = false, flat = false) {
     after.large === "" &&
     (!dark || was === "dark") &&
     // Tournée après coup : la feuille est couchée, l'écran reste rangé pour la feuille debout qu'on lui a dite.
-    (!flat || (sheet[0] < sheet[1] && sheets.length > 0 && sheets.every(([l, h]) => l > h))) &&
+    (!flat || (WINDOWS ? sheets.every(([l, h]) => l > h) : sheet[0] < sheet[1] && sheets.length > 0 && sheets.every(([l, h]) => l > h))) &&
+    // Debout, sous Windows : la feuille A4 que la coque demande à WebView2 — si le fichier dit ses feuilles en clair.
+    (!WINDOWS || flat || sheets.every(([l, h]) => l < h && Math.abs(l - 595) <= 2 && Math.abs(h - 842) <= 2)) &&
     after.theme === was &&
     (await js(`document.querySelector(".shell-page")?.clientWidth ?? null`)) === wide;
-  if (!ok) console.log(`  (${name} : ${JSON.stringify({ asked, done: String(done), over: String(over), seen, wide, was, sheets, refus: (await journal("imprimer-refuse")).slice(-1) })})`);
-  else console.log(`  (${name} : feuille de ${sheet.join(" × ")} points, page de ${paper} points, ${statSync(file).size} octets${flat ? `, feuilles du fichier de ${sheets[0].join(" × ")} points` : ""})`);
+  if (!ok) console.log(`  (${name} : ${JSON.stringify({ asked, done: String(done), over: String(over), seen, wide, was, sheets, refus: (await journal("imprimer-refuse")).slice(-1), fin: (await journal("imprime")).slice(-1) })})`);
+  else console.log(`  (${name} : ${sheet ? `feuille de ${sheet.join(" × ")} points` : "feuille non dite par la fenêtre"}, page de ${paper} points, ${statSync(file).size} octets, ${sheets.length ? `${sheets.length} feuille(s) de ${sheets[0].join(" × ")} points` : "feuilles non lues dans le fichier : leur taille et leur sens ne sont pas contrôlés"})`);
   return ok;
 }
 /**
@@ -759,12 +1459,22 @@ try {
     check(asked.titre === "Où vivront tes données ?" && question.includes("Sur cet ordinateur") && question.includes("Créer mon Pécule ici") && question.includes("rien n'est copié ni gardé sur cet ordinateur"), "au premier lancement, l'appli demande où vivront les données : sur cet ordinateur, ou en ligne", question.replace(/\n+/g, " | ").slice(0, 300));
     check(!existsSync(path.join(data, "bureau.json")) && !existsSync(path.join(data, "base")), "rien n'est lancé ni créé tant que la question n'a pas sa réponse");
     await capture("ou-vivront-tes-donnees");
+    // Les deux choix se voient d'un coup, boutons compris : dans une fenêtre large et basse — un écran de 1 280 × 720
+    // points n'en laisse que 618 à la page sous Windows —, le schéma passe à gauche des cartes au lieu de les pousser
+    // sous le bas de la fenêtre (demarrage.css). Une fenêtre basse et étroite défile : rien n'y est contrôlé.
+    const inView = async (what) => {
+      const fold = await js(`(() => { const b = [...document.querySelectorAll(".lieux a:not([hidden]), .lieux button")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0); return { vue: [innerWidth, innerHeight], haut: document.documentElement.scrollHeight, bas: Math.round(Math.max(...b.map((r) => r.bottom))), boutons: b.length }; })()`);
+      if (fold.vue[0] < 896 && fold.vue[1] < 824) return void console.log(`  (fenêtre basse et étroite, ${fold.vue.join(" × ")} points : l'écran du lieu y défile)`);
+      check(fold.boutons >= 2 && fold.bas <= fold.vue[1] && fold.haut <= fold.vue[1] + 1, `${what} (${fold.vue.join(" × ")} points)`, JSON.stringify(fold));
+    };
+    await inView("les deux choix tiennent dans la fenêtre, boutons compris, sans défiler");
     // Une adresse qui n'en est pas une, puis une adresse en clair hors de la maison : la question revient, avec la raison.
     await js(`(location.assign("pecule-action://choisir?lieu=en-ligne&adresse=" + encodeURIComponent("pas une adresse")), 1)`);
     await waitText("Cette adresse n'est pas lisible");
     await js(`(location.assign("pecule-action://choisir?lieu=en-ligne&adresse=" + encodeURIComponent("http://pecule.exemple.invalid")), 1)`);
     await waitText("Cette adresse est en http");
     check(true, "une adresse illisible, ou en http hors de la maison, est refusée avec sa raison");
+    await inView("… et encore avec la raison d'un refus au-dessus du schéma");
     check(await click("Créer mon Pécule ici"), "« Créer mon Pécule ici » se touche");
     await until(async () => (await state()).origine, 180_000, "Pécule n'est pas prêt");
     origin = (await state()).origine.replace(/\/$/, "");
@@ -776,9 +1486,23 @@ try {
     // moins que les 1 280 d'avant (`apparence::ouverture`). La taille de l'affichage est encore celle d'origine.
     const size = await js("({ dedans: window.innerWidth, ecran: window.screen.width })");
     const wanted = Math.min(1440, Math.max(1280, size.ecran));
-    check(Math.abs(size.dedans - wanted) <= 2 || (size.ecran < 1280 && size.dedans <= 1280), `la fenêtre s'ouvre à la largeur que l'écran permet (${size.dedans} points sur un écran de ${size.ecran})`, JSON.stringify(size));
+    // Sur Mac, le système ramène de lui-même à l'écran une fenêtre qui n'y tient pas. Sous Windows, rien ne le fait :
+    // la coque la borne à la zone de travail de l'écran — sans la barre des tâches —, cadre de la fenêtre déduit
+    // (`apparence::dans_la_zone`), et lui redonne sa hauteur une fois les menus posés.
+    const first = await windowOf("main");
+    const [zoneX, zoneY, zoneW, zoneH] = first?.place?.zone ?? [];
+    const [frameX, frameY, frameW, frameH] = first?.place?.fenetre ?? [];
+    const [pageW, pageH] = first?.taille ?? [];
+    const room = WINDOWS && first?.place ? zoneW - (frameW - pageW) : Infinity;
+    check(Math.abs(size.dedans - Math.min(wanted, room)) <= 2 || (!WINDOWS && size.ecran < 1280 && size.dedans <= 1280), `la fenêtre s'ouvre à la largeur que l'écran permet (${size.dedans} points sur un écran de ${size.ecran})`, JSON.stringify({ ...size, taille: first?.taille, place: first?.place }));
+    if (WINDOWS) {
+      const inside = !!first?.place && frameX >= zoneX - 1 && frameY >= zoneY - 1 && frameX + frameW <= zoneX + zoneW + 1 && frameY + frameH <= zoneY + zoneH + 1;
+      check(inside, `sous Windows, la fenêtre tient tout entière dans la place de l'écran, barre des tâches exclue (${Math.round(frameW)} × ${Math.round(frameH)} dans ${Math.round(zoneW)} × ${Math.round(zoneH)})`, JSON.stringify(first?.place));
+      check(Math.abs(pageH - Math.min(860, zoneH - (frameH - pageH))) <= 1, `… et sa page a la hauteur voulue, menus posés, ou ce que l'écran en laisse (${pageH} points)`, JSON.stringify({ taille: first?.taille, place: first?.place }));
+    }
     check((await text()).includes("Code d'installation reçu avec le lien"), "le code d'installation est venu avec le lien : seul le prénom est demandé");
     await capture("premier-demarrage");
+    await screenImage("premier-demarrage");
     const facts = await js("({ sur: window.isSecureContext, ipc: typeof window.__TAURI_INTERNALS__, tauri: typeof window.__TAURI__ })");
     check(facts.tauri === "undefined", "la page de Pécule ne reçoit aucune API de la coque", JSON.stringify(facts));
     // Ce que la fenêtre gardait d'une recette précédente ne compte pas.
@@ -845,9 +1569,9 @@ try {
     await until(async () => (await js("document.readyState === 'complete' && location.pathname")) === "/manuel", 30_000, "le manuel ne s'affiche pas");
     check((await js("window.__essaiMenu === 1")) === true, "Aide → « Manuel de Pécule » ouvre le manuel, sans recharger la page");
 
+    await menuBar();
+    await fileMenu();
     if (!WINDOWS) {
-      await menuBar();
-      await fileMenu();
       await dockMenu();
       await deposits();
     }
@@ -894,6 +1618,23 @@ try {
       const other = await again(binary, ["--donnees", data, "https://exemple.org/connexion?code=x"], shellEnv());
       await until(async () => (await journal("second-lancement")).length === told + 3, 10_000, "le troisième lancement n'arrive pas");
       check(other === 0 && (await journal("second-lancement")).at(-1)["second-lancement"] === false && (await journal("retour")).length === returns + 1, "une adresse d'un autre schéma n'est pas remise à la fenêtre");
+      // Une adresse suivie d'options, comme la remettrait un programme qui ne protège pas ses guillemets : le
+      // lancement ne fait que la remettre — il n'arrête pas l'appli ouverte, ne se laisse pas piloter, et n'ouvre
+      // ni ne crée rien dans un dossier nommé à sa suite.
+      const address = `pecule://connexion?code=${"c".repeat(43)}&etat=${"e".repeat(43)}`;
+      const quitting = await again(binary, [address, "--donnees", data, "--quitter"], shellEnv());
+      const heard = await until(async () => (await journal("second-lancement")).length === told + 4, 10_000, "").then(
+        () => true,
+        () => false,
+      );
+      const elsewhere = mkdtempSync(path.join(os.tmpdir(), "pecule-recette-ailleurs-"));
+      const opening = await again(binary, [address, "--donnees", elsewhere, "--recette", path.join(elsewhere, "recette.json")], shellEnv(), 20_000);
+      check(
+        quitting === 0 && heard && (await journal("second-lancement")).at(-1)["second-lancement"] === true && lockOf().pid === first.pid && alive(first.server) && opening === 0 && readdirSync(elsewhere).length === 0,
+        "une adresse « pecule:// » suivie d'options ne fait que se remettre : « --quitter » n'arrête pas l'appli ouverte, et rien ne s'ouvre ni ne s'écrit dans un dossier nommé à sa suite",
+        JSON.stringify({ quitting, heard, opening, ailleurs: readdirSync(elsewhere), verrou: lockOf().pid === first.pid }),
+      );
+      rmSync(elsewhere, { recursive: true, force: true });
       // Le dossier des données ne porte, pour cela, que deux fichiers de la fenêtre — que le superviseur admet.
       check(existsSync(path.join(data, "instance.json")) && existsSync(path.join(data, "instance.verrou")), "la fenêtre tient son verrou et son annonce dans le dossier des données");
     });
@@ -937,7 +1678,45 @@ try {
     check(doc.url === `${origin}/api/health`, "un fichier de Pécule s'ouvre dans une fenêtre de l'appli", doc.url);
     await until(async () => (await text(doc.label)).includes('"pret"'), 10_000, "le fichier ne s'affiche pas");
     check(true, "… et s'y affiche");
-    await ask({ fermer: true, fenetre: doc.label });
+    if (WINDOWS) {
+      // La fenêtre d'un document porte la barre de menus de l'appli : « Fermer la fenêtre » y ferme le document,
+      // jamais la fenêtre principale — qui quitterait Pécule derrière lui. La coque le demande à Windows, pas à
+      // Tauri, qui dit sans clavier une fenêtre dont la page l'a pris (`selon_tauri`, dit ici pour mémoire).
+      const where = (taken) => (taken?.premier_plan ? "au premier plan du bureau" : "active dans le fil de l'appli, ce bureau n'ayant pas de premier plan");
+      const taken = await ask({ focus: true, fenetre: doc.label });
+      check(taken?.prise === true, `la fenêtre du document passe devant (${where(taken)} ; selon Tauri : ${taken?.selon_tauri})`, JSON.stringify(taken));
+      await ask({ menu: "fermer" });
+      const gone = await until(async () => ((await state()).fenetres.some((f) => f.label === doc.label) ? null : true), 10_000, "").catch(() => false);
+      let main = await windowOf("main");
+      check(gone === true && main?.visible === true && main.url.startsWith(origin) && alive(lockOf().pid) && alive(lockOf().server), "Fichier → « Fermer la fenêtre », devant la fenêtre d'un document, ne ferme qu'elle : la fenêtre principale reste, Pécule aussi", JSON.stringify({ gone, main: main?.visible, url: main?.url }));
+      // Son raccourci, que la barre de cette fenêtre annonce : frappé dans un document, il le ferme — lui seul. Une
+      // autre touche de la barre n'y est pas prise : elle est au document (l'imprimer, y chercher).
+      const before = (await state()).fenetres.map((f) => f.label);
+      await js(`(window.open("/api/health", "_blank", "noopener"), 1)`);
+      const second = await until(async () => (await state()).fenetres.find((f) => f.label.startsWith("document-") && !before.includes(f.label)), 10_000, "un second document ne s'ouvre pas");
+      await until(async () => (await text(second.label)).includes('"pret"'), 10_000, "le second document ne s'affiche pas");
+      const front = await ask({ focus: true, fenetre: second.label });
+      const printed = (await journal("imprimer")).length;
+      const other = await ask({ frappe: "Ctrl+P", reelle: false, fenetre: second.label });
+      check(other?.prise === false && (await journal("imprimer")).length === printed && (await state()).fenetres.some((f) => f.label === second.label), "dans la fenêtre d'un document, la coque ne prend pas « Ctrl+P » : la touche est au document", JSON.stringify(other));
+      // « F11 », que la barre annonce aussi : le plein écran de cette fenêtre-là, d'où la même touche fait revenir.
+      const real = REAL_KEYS && front?.premier_plan === true;
+      const fullOf = async (label) => (await windowOf(label))?.plein;
+      const f11 = await ask({ frappe: "F11", reelle: real, fenetre: second.label });
+      const full = await until(async () => ((await fullOf(second.label)) === true ? true : null), 10_000, "").catch(() => false);
+      const mainFull = await fullOf("main");
+      await ask({ frappe: "F11", reelle: real, fenetre: second.label });
+      const back = await until(async () => ((await fullOf(second.label)) === false ? true : null), 10_000, "").catch(() => false);
+      check(full === true && back === true && mainFull === false, `« F11 », frappé dans la fenêtre d'un document (${f11?.chemin}), la met en plein écran — elle, pas la fenêtre de Pécule —, puis l'en retire`, JSON.stringify({ f11, full, back, mainFull }));
+      const struck = await ask({ frappe: "Ctrl+W", reelle: real, fenetre: second.label });
+      const closed = await until(async () => ((await state()).fenetres.some((f) => f.label === second.label) ? null : true), 10_000, "").catch(() => false);
+      main = await windowOf("main");
+      const said = (await journal("ferme")).some((x) => x.ferme === second.label);
+      check(closed === true && said && main?.visible === true && main.url.startsWith(origin) && alive(lockOf().pid) && alive(lockOf().server), `« Ctrl+W », frappé dans la fenêtre d'un document (${struck?.chemin}), ne ferme qu'elle`, JSON.stringify({ front, struck, closed, said, main: main?.visible }));
+      if (REAL_KEYS) check(front?.premier_plan === true && struck?.chemin === "le clavier de la machine", "… et c'est bien le clavier de la machine qui l'a frappé, la fenêtre du document au premier plan", JSON.stringify({ front, struck }));
+      if ((await state()).fenetres.some((f) => f.label === second.label)) await ask({ fermer: true, fenetre: second.label });
+    }
+    if ((await state()).fenetres.some((f) => f.label === doc.label)) await ask({ fermer: true, fenetre: doc.label });
   });
 
   // ---------- 4 bis. Les confirmations des pages : une vraie question, une vraie réponse ----------
@@ -997,6 +1776,301 @@ try {
     check(done.ok === true && existsSync(file) && readFileSync(file, "utf8") === "essai de la recette", "un fichier fabriqué par la page se télécharge", JSON.stringify(done));
   });
 
+  // ---------- 6 bis. Sous Windows : un fichier déposé dans la fenêtre ----------
+  // Tauri y remplace d'office la cible de dépôt de WebView2 par la sienne : la page ne recevrait plus les fichiers
+  // qu'on y dépose. La coque la lui laisse. Le fichier est tiré pour de vrai — c'est Windows qui joue le
+  // glisser-déposer, souris de la machine au-dessus de la page — : seulement sur une machine que l'essai a pour lui.
+  if (WINDOWS)
+    await scenario("fichier déposé", async () => {
+      if (!REAL_KEYS) return void console.log("  (le dépôt d'un fichier se joue avec la souris de la machine : seulement sur une machine que l'essai a pour lui, --clavier)");
+      await js(`(location.assign(${JSON.stringify(`${origin}/documents`)}), 1)`);
+      await waitPath((p) => p === "/documents", "le Coffre ne s'ouvre pas");
+      await waitApp();
+      await sleep(800);
+      // Un PDF d'une page vide : un genre de fichier que le Coffre prend.
+      const file = path.join(work, "document-depose.pdf");
+      writeFileSync(file, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/MediaBox[0 0 200 200]/Parent 2 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+      // Ce que la page reçoit, lu avant l'écran : l'entrée, le survol, puis le dépôt et ses fichiers.
+      await js(`(window.__depot = { entrees: 0, survols: 0, depot: null }, ["dragenter", "dragover", "drop"].forEach((nom) => window.addEventListener(nom, (e) => { const d = window.__depot; if (nom === "dragenter") d.entrees++; else if (nom === "dragover") d.survols++; else d.depot = { fichiers: [...(e.dataTransfer?.files ?? [])].map((f) => f.name + " (" + f.size + ")"), genres: [...(e.dataTransfer?.types ?? [])] }; }, true)), 1)`);
+      const batches = async () => (await jsAsync(`return (await (await fetch("/api/imports")).json()).batches ?? []`)).length;
+      const before = await batches();
+      let front = await ask({ devant: true });
+      for (let turn = 0; turn < 20 && !(front.devant && front.bureau); turn++) {
+        await sleep(250);
+        front = await ask({ devant: true });
+      }
+      // Pendant que le fichier est tenu au-dessus de la page (une seconde après le début, pour deux secondes), une
+      // image de l'écran : ce que Pécule montre à qui tire un fichier.
+      const [dropped] = await Promise.all([ask({ tirer: file }), screenImage("depot-survol", 900)]);
+      await sleep(1_500);
+      const seen = await js("window.__depot");
+      // Le fichier est parti d'une fenêtre que la recette a mise devant, comme on le tire de l'Explorateur : la
+      // fenêtre de Pécule reprend le devant ensuite — la suite de l'essai y compte.
+      const again = await until(async () => { const f = await ask({ devant: true }); return f.devant && f.bureau ? f : null; }, 5_000, "").catch(() => ask({ devant: true }));
+      console.log(`  (dépôt : ${JSON.stringify(dropped)} ; la page : ${JSON.stringify(seen)} ; ensuite, la fenêtre de Pécule est ${again.devant ? "de nouveau devant" : `derrière : ${JSON.stringify(again)}`})`);
+      if (!dropped.lache) {
+        // Le glisser-déposer de Windows n'a pas pu être joué sur cette machine : rien n'est prouvé, dans un sens ni dans l'autre.
+        check(false, "le glisser-déposer de Windows n'a pas pu être joué : le dépôt d'un fichier n'est pas essayé", JSON.stringify(dropped));
+        return;
+      }
+      check(seen.entrees > 0 && seen.survols > 0, "un fichier tiré au-dessus de la fenêtre arrive à la page : elle voit l'entrée et le survol", JSON.stringify(seen));
+      check(dropped.ok === true && seen.depot?.fichiers?.[0] === `document-depose.pdf (${statSync(file).size})`, "lâché, il est remis à la page, avec son nom et sa taille", JSON.stringify({ dropped, seen }));
+      const taken = await until(async () => ((await batches()) === before + 1 ? true : null), 30_000, "").catch(() => false);
+      check(taken === true, "… et le Coffre le prend : un import s'ouvre", `${before} → ${await batches()}`);
+      // L'import de l'essai est retiré : la suite retrouve le Coffre comme il était.
+      await jsAsync(`const all = (await (await fetch("/api/imports")).json()).batches ?? []; for (const b of all) await fetch("/api/imports/" + b.id, { method: "DELETE" }); return all.length`).catch(() => null);
+      check((await mainPath())?.startsWith("/documents") === true || (await mainPath())?.startsWith("/import") === true, "la fenêtre est restée sur Pécule : elle n'est pas partie afficher le fichier", String(await mainPath()));
+
+      // D'où qu'on soit : tiré au-dessus d'un autre écran que le Coffre, le fichier fait dire à l'écran où il ira ;
+      // lâché là, il est remis au Coffre, qui s'ouvre et le prend.
+      await js(`(location.assign(${JSON.stringify(`${origin}/budget`)}), 1)`);
+      await waitPath((p) => p === "/budget", "le budget ne s'ouvre pas");
+      await waitApp();
+      await sleep(800);
+      const other = path.join(work, "document-ailleurs.pdf");
+      writeFileSync(other, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/MediaBox[0 0 300 300]/Parent 2 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+      // Le voile que l'écran pose pendant le survol, relevé par la page elle-même : il n'est là que le temps du geste.
+      await js(`(window.__voile = [], new MutationObserver(() => { const v = document.querySelector(".drop-anywhere"); if (v && !window.__voile.includes(v.innerText)) window.__voile.push(v.innerText); }).observe(document.body, { childList: true, subtree: true }), window.__essaiAilleurs = 1, 1)`);
+      const lots = await batches();
+      front = await ask({ devant: true });
+      for (let turn = 0; turn < 20 && !(front.devant && front.bureau); turn++) {
+        await sleep(250);
+        front = await ask({ devant: true });
+      }
+      const [elsewhere] = await Promise.all([ask({ tirer: other }), screenImage("depot-ailleurs", 900)]);
+      const veil = await js("window.__voile").catch(() => []);
+      await until(async () => { const f = await ask({ devant: true }); return f.devant && f.bureau ? f : null; }, 5_000, "").catch(() => null);
+      check(elsewhere.lache === true && veil.some((said) => said.includes("Pécule s'occupe du reste")), "tiré au-dessus d'un autre écran que le Coffre, le fichier fait dire à l'écran où il ira : « Dépose : Pécule s'occupe du reste »", JSON.stringify({ elsewhere, veil }));
+      const there = await until(async () => ((await mainPath()) === "/documents" ? true : null), 20_000, "").catch(() => false);
+      const kept = await until(async () => ((await batches()) === lots + 1 ? true : null), 30_000, "").catch(() => false);
+      check(there === true && kept === true && (await js("window.__essaiAilleurs === 1")) === true, "lâché là, il est remis au Coffre, qui s'ouvre sans recharger la page et le prend : un import s'ouvre", `${await mainPath()} · ${lots} → ${await batches()}`);
+      await jsAsync(`const all = (await (await fetch("/api/imports")).json()).batches ?? []; for (const b of all) await fetch("/api/imports/" + b.id, { method: "DELETE" }); return all.length`).catch(() => null);
+      await js(`(location.assign(${JSON.stringify(`${origin}/`)}), 1)`);
+      await waitPath((p) => p === "/", "l'accueil ne revient pas");
+      await waitApp();
+    });
+
+  // ---------- 6 ter. Sous Windows : le choix de fichiers de la page, quand c'est la coque qui le demande ----------
+  // Un navigateur n'ouvre le choix de fichiers d'une page que sur le geste d'une personne : la coque joue donc
+  // cette demande comme un geste (`jouer_comme_un_geste`, main.rs), et c'est ce qui est contrôlé ici. Ce que
+  // WebView2 fait d'un script joué tel quel est relevé à côté, sans être contrôlé : le 06/12/2026, sur la machine
+  // de GitHub, il ouvrait le dialogue aussi — rien ne le documente, la coque n'en dépend pas. C'est le vrai
+  // dialogue de Windows qui s'ouvre : seulement sur une machine que l'essai a pour lui, où il le referme.
+  if (WINDOWS)
+    await scenario("choix de fichiers", async () => {
+      if (!REAL_KEYS) return void console.log("  (le choix de fichiers ouvre un vrai dialogue de Windows : seulement sur une machine que l'essai a pour lui, --clavier)");
+      await js(
+        `(() => { const c = document.createElement("input"); c.type = "file"; c.id = "essai-choix"; c.hidden = true; window.__choix = []; for (const n of ["cancel", "change"]) c.addEventListener(n, () => window.__choix.push(n)); document.body.append(c); return 1; })()`,
+      );
+      let front = await ask({ devant: true });
+      for (let turn = 0; turn < 20 && !(front.devant && front.bureau); turn++) {
+        await sleep(250);
+        front = await ask({ devant: true });
+      }
+      // Plus aucun geste récent : la page ne tient plus rien d'une touche ou d'un clic d'avant.
+      await sleep(6_000);
+      // Sans geste, d'abord : ce que WebView2 fait d'un script que la coque joue tel quel. Relevé, pas contrôlé.
+      await js(`(document.getElementById("essai-choix").click(), 1)`);
+      await sleep(2_500);
+      const plain = await ask({ clavier: true });
+      console.log(`  (choix de fichiers demandé par un script joué tel quel : ${plain.autre ? `un dialogue s'ouvre ${JSON.stringify(plain.autre)}` : "rien ne s'ouvre"})`);
+      if (plain.autre) await escapeDialog();
+      await js("(window.__choix.length = 0, 1)");
+      const asked = await ask({ geste: `document.getElementById("essai-choix").click()` });
+      const dialog = asked?.ok ? await until(async () => ((k) => (k.autre ? k : null))(await ask({ clavier: true })), 12_000, "").catch(() => null) : null;
+      await screenImage("choix-de-fichiers", 1_500);
+      check(
+        asked?.ok === true && dialog?.autre?.a_pecule === true,
+        "le choix de fichiers de la page s'ouvre quand la coque joue sa demande comme le geste d'une personne : le dialogue de Windows, tenu par la fenêtre de Pécule",
+        JSON.stringify({ asked, dialog: dialog ?? (await ask({ clavier: true })), refus: (await journal("geste-refuse")).slice(-1) }),
+      );
+      const shut = dialog ? await escapeDialog() : false;
+      const told = await until(async () => ((t) => (t.length ? t : null))(await js("window.__choix")), 5_000, "").catch(() => []);
+      check(shut && told.join() === "cancel", "« Échap » le referme : la page apprend qu'aucun fichier n'a été choisi, et la fenêtre de Pécule reprend le devant", JSON.stringify({ shut, told }));
+      await js(`(document.getElementById("essai-choix")?.remove(), delete window.__choix, 1)`);
+      await ask({ devant: true });
+    });
+
+  // ---------- 6 quater. Sous Windows : des fichiers remis à l'appli ----------
+  // Windows n'a pas d'icône du Dock où lâcher un fichier : on le glisse sur le raccourci de Pécule, ou on le lui
+  // fait ouvrir — ce qui lance un second programme, qui porte son chemin. Il le remet à la fenêtre ouverte et
+  // s'arrête (instance.rs) ; la coque donne alors les fichiers au champ de dépôt de la page, sans dialogue
+  // (`remettre_au_champ_de_depot`, main.rs), et leur lot s'ouvre au Coffre. Rien ici n'est frappé ni cliqué : ce
+  // sont de vrais lancements du programme, comme Windows les fait.
+  if (WINDOWS)
+    await scenario("fichiers remis à l'appli", async () => {
+      const screen = () => js("location.pathname + location.search");
+      const home = async () => {
+        await ask({ menu: "aller:/" });
+        await until(async () => (await screen()) === "/", 20_000, "l'accueil ne s'ouvre pas");
+        await shellUp();
+        await js("(window.__essaiRemis = 1, 1)");
+      };
+      const marked = () => js("window.__essaiRemis === 1");
+      const count = async (kind) => (await journal(kind)).length;
+      const last = async (kind) => (await journal(kind)).at(-1)?.[kind];
+      const given = async () => (await journal("depot-rendu")).map((x) => x["depot-rendu"]);
+      const dir = path.join(work, "remis");
+      const note = (name, content) => {
+        mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+        writeFileSync(path.join(dir, name), content);
+        return path.join(dir, name);
+      };
+      const one = note("note-seule.txt", "Une note d'essai : rien de réel.\n");
+      note("Papiers/a.txt", "La première note du dossier.\n");
+      note("Papiers/2026/a.txt", "Une autre note, du même nom, dans un sous-dossier.\n");
+      // Ce que Windows range de lui-même dans un dossier : la coque ne le remet pas.
+      note("Papiers/desktop.ini", "[.ShellClassInfo]\n");
+      note("Papiers/Thumbs.db", "x");
+      await home();
+      check((await js(`document.querySelectorAll('input[type="file"][data-shell="depot"]').length`)) === 1, "la page porte le champ de dépôt que la fenêtre sait remplir, et un seul");
+      const [asked, rendered, launches] = [await count("choix-de-fichiers"), (await given()).length, await count("second-lancement")];
+
+      // Un fichier et un dossier glissés sur le raccourci : le programme lancé les remet à la fenêtre ouverte.
+      const carried = await again(binary, ["--donnees", data, one, path.join(dir, "Papiers")], shellEnv());
+      const lot = await lotAfter([]).catch((e) => e);
+      check(
+        carried === 0 && (await last("second-lancement")) === "depot" && JSON.stringify((await given()).slice(rendered)) === "[3]" && JSON.stringify(lot.paths) === JSON.stringify(["a (2).txt", "a.txt", "note-seule.txt"]) && (await marked()),
+        "un fichier et un dossier remis à l'appli, comme glissés sur son raccourci : le programme lancé les passe à la fenêtre ouverte et s'arrête ; la page les reçoit — ceux du dossier compris, sans ce que Windows y range de lui-même, deux du même nom distingués — et ouvre leur lot au Coffre, sans recharger",
+        `${carried} · ${JSON.stringify(await last("second-lancement"))} · rendus ${JSON.stringify((await given()).slice(rendered))} · ${lot instanceof Error ? lot.message : JSON.stringify(lot)} · ${JSON.stringify((await journal("depot-refuse")).concat(await journal("depot-sans-champ")).slice(-2))}`,
+      );
+      const quiet = await ask({ clavier: true });
+      const windows = (await state()).fenetres.filter((f) => f.label === "main");
+      check(
+        (await count("choix-de-fichiers")) === asked && (quiet.autre ?? null) === null && (await count("depot-sans-champ")) === 0 && (await count("depot-refuse")) === 0 && windows.length === 1 && windows[0].visible === true,
+        "… sans dialogue : aucun choix de fichiers n'est demandé ni ouvert, et la fenêtre déjà ouverte reste la seule, à l'écran",
+        JSON.stringify({ questions: await count("choix-de-fichiers"), quiet, windows: windows.length }),
+      );
+      await capture("remis-lot");
+
+      // Un lancement qui porte une adresse de l'appli — le retour d'un navigateur, que n'importe quel site peut
+      // proposer — ne remet aucun fichier, quoi qu'il porte d'autre.
+      const [deposits, returns] = [await count("depot"), await count("retour")];
+      const both = await again(binary, ["--donnees", data, `pecule://connexion?code=${"c".repeat(43)}&etat=${"e".repeat(43)}`, one], shellEnv());
+      await until(async () => (await count("retour")) === returns + 1, 10_000, "l'adresse portée par le lancement n'arrive pas à la fenêtre ouverte").catch(() => null);
+      check(both === 0 && (await last("second-lancement")) === true && (await count("depot")) === deposits && (await given()).length === rendered + 1, "un lancement qui porte une adresse « pecule:// » ne remet aucun fichier, quoi qu'il porte d'autre", JSON.stringify({ both, porte: await last("second-lancement"), depots: await count("depot") }));
+      // Un chemin qui n'existe pas, un nom sans son chemin : rien n'est remis, la fenêtre revient seulement devant.
+      const none = await again(binary, ["--donnees", data, path.join(dir, "n-existe-pas.pdf"), "note-seule.txt"], shellEnv());
+      await until(async () => (await count("second-lancement")) === launches + 3, 10_000, "le troisième lancement n'arrive pas").catch(() => null);
+      check(none === 0 && (await last("second-lancement")) === false && (await count("depot")) === deposits, "un chemin qui n'existe pas, ou un nom sans son chemin, n'est pas un fichier remis : la fenêtre revient seulement devant", JSON.stringify({ none, porte: await last("second-lancement"), depots: await count("depot") }));
+
+      // Hors d'une page de Pécule — l'écran du lieu —, des fichiers remis attendent : rien n'est demandé à cet écran.
+      // De retour devant Pécule, la page dit ce qu'elle sait faire, et ils lui sont remis.
+      await ask({ menu: "changer" });
+      await until(async () => (await text().catch(() => "")).includes("Y rester"), 30_000, "l'écran du lieu ne s'ouvre pas");
+      await sleep(600);
+      const waiting = await again(binary, ["--donnees", data, one], shellEnv());
+      await until(async () => (await count("depot")) === deposits + 1, 10_000, "les fichiers remis n'arrivent pas à la fenêtre").catch(() => null);
+      await sleep(2_000);
+      check(waiting === 0 && (await last("depot")) === 1 && (await given()).length === rendered + 1 && (await count("choix-de-fichiers")) === asked && (await text()).includes("Y rester"), "sur l'écran du lieu, des fichiers remis attendent : rien n'est demandé à cet écran, qui reste", JSON.stringify([waiting, await last("depot"), await given()]));
+      await press("Y rester", async () => (await windowOf("main"))?.url.startsWith(origin) && !(await text()).includes("Y rester"), "« Y rester » ne ramène pas devant Pécule");
+      const late = await lotAfter([lot.id].filter(Boolean)).catch((e) => e);
+      check(JSON.stringify((await given()).slice(rendered)) === "[3,1]" && JSON.stringify(late.paths) === JSON.stringify(["note-seule.txt"]) && (await count("choix-de-fichiers")) === asked, "de retour devant Pécule, la page dit ce qu'elle sait faire et reçoit les fichiers qui l'attendaient : leur lot s'ouvre au Coffre", `rendus ${JSON.stringify((await given()).slice(rendered))} · ${late instanceof Error ? late.message : JSON.stringify(late)}`);
+
+      // Les lots de l'essai sont annulés : ce foyer n'en garde rien à relire.
+      for (const id of [lot.id, late.id].filter(Boolean)) await jsAsync(`return (await fetch("/api/imports/${id}", { method: "DELETE" })).status`).catch(() => null);
+      await home();
+    });
+
+  // ---------- 6 quater. La liste de raccourcis de la barre des tâches (Windows) ----------
+  // Ce que montre un clic droit sur le bouton de Pécule dans la barre des tâches : des tâches que Windows garde et
+  // lance lui-même — le programme, avec le nom du geste (« --geste », liste.rs). Windows ne rend pas la liste qu'il
+  // tient, et en recette elle ne lui est pas donnée : l'essai lit ce que la coque lui aurait donné, et joue chaque
+  // tâche comme Windows la jouerait, par un vrai lancement du programme. La liste donnée pour de bon, sur l'appli
+  // installée, et retirée avec elle : `installateur.mjs`.
+  if (WINDOWS)
+    await scenario("liste de raccourcis", async () => {
+      const screen = () => js("location.pathname + location.search");
+      const count = async (kind) => (await journal(kind)).length;
+      const last = async (kind) => (await journal(kind)).at(-1)?.[kind];
+      const played = async (id) => (await journal("menu")).filter((j) => j.menu === id).length;
+      const palette = () => js(`!!document.querySelector('[role="dialog"][aria-label="Rechercher"]')`);
+      const task = (...more) => again(binary, ["--donnees", data, ...more], shellEnv());
+      const listed = () => ask({ liste: true });
+      const shape = (l) => JSON.stringify((l.taches ?? []).map((t) => t?.geste ?? "—"));
+      const home = async () => {
+        await ask({ menu: "aller:/" });
+        await until(async () => (await screen()) === "/", 20_000, "l'accueil ne s'ouvre pas");
+        await shellUp();
+        await js("(window.__essaiListe = 1, 1)");
+      };
+      const marked = () => js("window.__essaiListe === 1");
+      await home();
+
+      const FULL = ["recherche", "conversation", "—", "aller:/", "aller:/operations", "aller:/mois", "aller:/budget", "aller:/soldes", "—", "synchroniser"];
+      const list = await until(async () => { const l = await listed(); return shape(l) === JSON.stringify(FULL) ? l : null; }, 20_000, "").catch(() => listed());
+      const tasks = (list.taches ?? []).filter(Boolean);
+      const quoted = /[ \t"]/.test(data) ? `"${data}"` : data;
+      check(
+        list.donnee === true && list.reelle === false && (list.refus ?? null) === null && shape(list) === JSON.stringify(FULL) && JSON.stringify((list.taches ?? []).map((t) => t?.titre ?? "—")) === JSON.stringify(["Rechercher…", "Nouvelle conversation", "—", "Tableau de bord", "Opérations", "Analyse", "Budget", "Soldes à venir", "—", "Synchroniser les banques"]),
+        "la liste de raccourcis porte ce que porte le menu de l'icône — la recherche, une conversation, les cinq premiers écrans, la lecture des banques, sous les mêmes noms — et, en recette, elle n'est pas donnée à Windows",
+        JSON.stringify(list),
+      );
+      check(tasks.length === 8 && tasks.every((t) => t.arguments === `--donnees ${quoted} --geste ${t.geste}`), "chaque tâche relance le programme sur le même Pécule, avec le nom de son geste", JSON.stringify(tasks.map((t) => t.arguments)));
+
+      // Une tâche choisie : Windows lance le programme, qui remet le geste à la fenêtre ouverte et s'arrête.
+      const launches = await count("second-lancement");
+      const went = await task("--geste", "aller:/budget");
+      const there = await until(async () => ((await screen()) === "/budget" ? true : null), 20_000, "le budget ne s'ouvre pas").catch((e) => e);
+      const windows = (await state()).fenetres.filter((f) => f.label === "main");
+      check(
+        went === 0 && there === true && (await last("second-lancement")) === "geste" && (await played("liste:aller:/budget")) === 1 && (await marked()) && windows.length === 1 && windows[0].visible === true,
+        "une tâche de la liste — un vrai lancement du programme, comme Windows le fait — ouvre son écran dans la fenêtre déjà ouverte, sans recharger la page ; le programme lancé s'arrête, et le journal dit d'où vient le geste",
+        JSON.stringify({ went, there: there instanceof Error ? there.message : there, porte: await last("second-lancement"), menu: (await journal("menu")).slice(-2), fenetres: windows.length }),
+      );
+      const found = await task("--geste", "recherche");
+      const open = await until(async () => ((await palette()) ? true : null), 15_000, "").catch(() => false);
+      check(found === 0 && open === true && (await played("liste:recherche")) === 1 && (await screen()) === "/budget", "« Rechercher… », dans la liste, ouvre la recherche de Pécule sur l'écran où l'on est", JSON.stringify({ found, open, menu: (await journal("menu")).slice(-2) }));
+      await js(`(document.querySelector('[role="dialog"][aria-label="Rechercher"]')?.parentElement.click(), 1)`);
+      await until(async () => !(await palette()), 10_000, "la recherche ne se referme pas").catch(() => null);
+
+      // N'importe quel programme du compte peut lancer l'appli avec un autre nom : seul celui d'une tâche se joue.
+      // Ni ce qui quitte, ni un geste d'un autre menu, ni un écran que la liste ne porte pas — la fenêtre revient
+      // seulement devant. Et un nom mal écrit n'est pas un nom : un simple lancement.
+      const OTHERS = ["quitter", "fermer", "maj", "imprimer", "depot", "aller:/reglages"];
+      const [menus, refused] = [await count("menu"), await count("liste-geste")];
+      for (const other of OTHERS) await task("--geste", other);
+      await until(async () => (await count("liste-geste")) === refused + OTHERS.length, 15_000, "").catch(() => null);
+      const notes = (await journal("liste-geste")).slice(refused);
+      check(
+        shell.exitCode === null && (await count("menu")) === menus && notes.length === OTHERS.length && notes.every((j) => j["liste-geste"] === "inconnu" && !("geste" in j)) && (await screen()) === "/budget" && (await marked()),
+        "un nom qui n'est pas celui d'une tâche — « quitter », un geste d'un autre menu, un écran que la liste ne porte pas — ne joue rien : la fenêtre revient seulement devant, l'appli tourne toujours, et le nom reçu n'est pas noté",
+        JSON.stringify({ vivante: shell.exitCode === null, menus: (await count("menu")) - menus, notes }),
+      );
+      const before = await count("second-lancement");
+      const bad = await task("--geste", "aller:/budget?x=1");
+      await until(async () => (await count("second-lancement")) === before + 1, 10_000, "").catch(() => null);
+      check(bad === 0 && (await last("second-lancement")) === false && (await count("liste-geste")) === refused + OTHERS.length, "un nom mal écrit n'est pas un geste : ce lancement ne fait que ramener la fenêtre", JSON.stringify({ bad, porte: await last("second-lancement") }));
+      // Un lancement qui porte une adresse de l'appli — le retour d'un navigateur, que n'importe quel site peut
+      // proposer — ne joue aucun geste, quoi qu'il porte d'autre.
+      const returns = await count("retour");
+      const both = await task("--geste", "aller:/operations", `pecule://connexion?code=${"c".repeat(43)}&etat=${"e".repeat(43)}`);
+      await until(async () => (await count("retour")) === returns + 1, 10_000, "l'adresse portée par le lancement n'arrive pas à la fenêtre ouverte").catch(() => null);
+      check(both === 0 && (await last("second-lancement")) === true && (await played("liste:aller:/operations")) === 0 && (await screen()) === "/budget", "un lancement qui porte une adresse « pecule:// » ne joue aucun geste, quoi qu'il porte d'autre", JSON.stringify({ both, porte: await last("second-lancement"), ecran: await screen() }));
+      check((await count("second-lancement")) === launches + 2 + OTHERS.length + 2, "… et chacun de ces lancements est arrivé à la fenêtre ouverte, sans en ouvrir d'autre", `${(await count("second-lancement")) - launches}`);
+
+      // La liste suit ce que la page dit savoir faire. Une page qui ne nomme ni la conversation ni les banques — un
+      // Pécule en ligne d'avant ces gestes — : la liste ne les porte plus, et ne garde pas un filet seul en queue.
+      const given = await count("liste");
+      await js(`(window.open("pecule-action://menu?sans=&avec="), 1)`);
+      const LESS = ["recherche", "—", "aller:/", "aller:/operations", "aller:/mois", "aller:/budget", "aller:/soldes"];
+      const less = await until(async () => { const l = await listed(); return shape(l) === JSON.stringify(LESS) ? l : null; }, 10_000, "").catch(() => listed());
+      check(shape(less) === JSON.stringify(LESS) && (await count("liste")) === given + 1, "une page qui ne nomme ni la conversation ni les banques : la liste est refaite sans elles", `${shape(less)} · refaite ${(await count("liste")) - given} fois`);
+      // Hors d'une page de Pécule — l'écran du lieu —, une tâche ne joue rien : la fenêtre revient devant, l'écran reste.
+      await ask({ menu: "changer" });
+      await until(async () => (await text().catch(() => "")).includes("Y rester"), 30_000, "l'écran du lieu ne s'ouvre pas");
+      await sleep(600);
+      const away = await task("--geste", "aller:/operations");
+      await until(async () => (await last("liste-geste")) === "pas-offert", 10_000, "").catch(() => null);
+      await sleep(1_000);
+      check(away === 0 && (await last("liste-geste")) === "pas-offert" && (await played("liste:aller:/operations")) === 0 && (await text()).includes("Y rester"), "sur l'écran du lieu, une tâche ne joue rien : la fenêtre revient devant, et cet écran reste", JSON.stringify({ away, note: (await journal("liste-geste")).at(-1) }));
+      await press("Y rester", async () => (await windowOf("main"))?.url.startsWith(origin) && !(await text()).includes("Y rester"), "« Y rester » ne ramène pas devant Pécule");
+      // De retour devant Pécule, sa page redit ce qu'elle sait faire : la liste retrouve toutes ses tâches.
+      const back = await until(async () => { const l = await listed(); return shape(l) === JSON.stringify(FULL) ? l : null; }, 40_000, "").catch(() => listed());
+      check(shape(back) === JSON.stringify(FULL) && (await count("liste")) === given + 2, "de retour devant Pécule, sa page redit ce qu'elle sait faire, et la liste retrouve toutes ses tâches — refaite seulement quand elles changent", `${shape(back)} · refaite ${(await count("liste")) - given} fois`);
+      await home();
+    });
+
   // ---------- 7. Taille de l'affichage et icône du Dock (sous Windows : de la barre des tâches) ----------
   await scenario("taille de l'affichage et icône du Dock", async () => {
     // Où l'ordinateur montre l'icône de l'appli, et le nom que le réglage lui donne.
@@ -1008,8 +2082,8 @@ try {
     await waitPath((p) => p === "/reglages/apparence", "les réglages de l'apparence ne s'ouvrent pas");
     await waitText("Taille de l'affichage");
     // La fenêtre a fini de recevoir cette page : elle lui a dit sa taille. Avant cela, un geste de l'essai arriverait
-    // pendant que la page se charge encore — relevé le 05/12/2026 sous Windows, une fois sur six : la taille choisie
-    // était notée par la fenêtre, et la page restait à 100 %.
+    // pendant que la page se charge encore — et sous Windows, une taille donnée à ce moment-là n'est pas toujours
+    // prise par la page (plus bas).
     await until(async () => (await js("document.documentElement.dataset.peculeZoom ?? ''")) === "100", 15_000, "la fenêtre ne dit pas sa taille à la page");
     // Au chargement, la fenêtre a posé dans le Dock le logo que la page annonce.
     const first = await until(async () => (await journal("icone")).at(-1), 15_000, "le logo de la page n'arrive pas à la fenêtre");
@@ -1024,6 +2098,18 @@ try {
     await until(async () => (await chosen()) === "75 %", 10_000, "le réglage ne montre pas la taille en cours");
     check(true, "le réglage montre la taille en cours");
     await capture("taille-75");
+    if (WINDOWS) {
+      // WebView2 ne prend pas toujours la taille qu'on lui donne : relevé le 06/12/2026, une taille demandée pendant
+      // qu'une page finit de se charger était notée par la fenêtre, dite à la page, et la page restait à 100 %. La
+      // fenêtre relit donc la taille que la page a vraiment, et la redonne. Ici la recette remet la page à 100 % à
+      // l'insu de la coque, puis lui fait relire.
+      const given = (await journal("zoom_redonne")).length;
+      await ask({ zoom_perdu: 1 });
+      await until(async () => Math.abs((await widths()).dedans / before.dedans - 1) < 0.03, 10_000, "la recette ne remet pas la page à 100 %");
+      await ask({ zoom_relu: true });
+      const back = await until(async () => ((await journal("zoom_redonne")).length > given && Math.abs((await widths()).dedans / after.dedans - 1) < 0.03 ? journal("zoom_redonne") : null), 15_000, "la fenêtre ne redonne pas à la page la taille qu'elle n'a pas prise");
+      check((await state()).zoom === 0.75 && back.at(-1).zoom_redonne === 0.75 && back.at(-1).vu === 1, "une taille que la page n'a pas prise lui est redonnée par la fenêtre, qui l'a relue", JSON.stringify(back.slice(given)));
+    }
     await ask({ menu: "zoom-plus" });
     await until(async () => (await state()).zoom === 0.8, 10_000, "le menu Présentation n'agrandit plus");
     check((await held((k) => k.zoom === 0.8)).zoom === 0.8, "une taille prise par le menu est gardée elle aussi");
@@ -1031,6 +2117,7 @@ try {
     check(true, "le réglage suit le menu Présentation");
     await js(`(location.assign("pecule-action://zoom?niveau=75"), 1)`);
     await until(async () => (await state()).zoom === 0.75, 10_000, "la page ne peut pas redemander 75 %");
+    if (WINDOWS) await wheelZoom(chosen);
     // Le logo : celui d'une fête, choisi à l'écran. Les icônes sont repliées (on n'en change presque jamais) : la
     // ligne dit celle qui sert, et se déplie pour en choisir une autre.
     const christmas = `[...document.querySelectorAll("button")].filter((x) => x.innerText.trim() === "Noël").at(-1)`;
@@ -1086,7 +2173,7 @@ try {
     const before = (await journal("maj")).length;
     const builtAt = statSync(binary).mtimeMs;
     check(await click("Mettre à jour"), "le bouton se touche");
-    const said = await until(async () => (await journal("maj")).slice(before).find((x) => ["a-jour", "injoignable", "disponible", "palier"].includes(x.maj)), 60_000, "la fenêtre ne cherche pas la mise à jour");
+    const said = await until(async () => (await journal("maj")).slice(before).find((x) => UPDATE_SEARCHED.includes(x.maj)), 60_000, "la fenêtre ne cherche pas la mise à jour");
     check(true, `la fenêtre cherche la mise à jour sur la page des versions (« ${said.maj} ») : c'est elle qui installe, pas la page`);
     check((await mainPath()) === "/reglages/mises-a-jour", "la page n'a pas bougé");
     // En recette, une version trouvée est notée, jamais installée : l'appli qu'on essaie reste celle qu'on essaie
@@ -1114,7 +2201,7 @@ try {
     await capture("annonce");
     const again = (await journal("maj")).length;
     check(await cardClick("Mettre à jour"), "« Mettre à jour » se touche, sur l'annonce");
-    const told = await until(async () => (await journal("maj")).slice(again).find((x) => ["a-jour", "injoignable", "disponible", "palier"].includes(x.maj)), 60_000, "la fenêtre ne cherche pas la mise à jour demandée par l'annonce");
+    const told = await until(async () => (await journal("maj")).slice(again).find((x) => UPDATE_SEARCHED.includes(x.maj)), 60_000, "la fenêtre ne cherche pas la mise à jour demandée par l'annonce");
     check((await mainPath()) === "/", `la fenêtre cherche la mise à jour (« ${told.maj} ») : la page n'a pas bougé`);
     await sleep(2000);
     const then = (await journal("maj")).slice(again).map((x) => x.maj);
@@ -1202,33 +2289,36 @@ try {
     };
     await settings();
     const written = (name) => js(`document.documentElement.dataset.${name} ?? null`);
-    if (WINDOWS) {
-      // Sous Windows, la fenêtre ne porte pas encore de pastille et ne s'inscrit pas à l'ouverture de session : elle
-      // n'en écrit rien sur la page, qui ne propose ni l'un ni l'autre.
-      await sleep(1_500);
-      check((await written("peculePastille")) === null && (await written("peculeOuverture")) === null && !(await text()).includes("L'appli sur cet ordinateur"), "sous Windows, la fenêtre n'en dit rien et l'écran ne propose ni pastille ni ouverture avec la session");
-      return;
-    }
-    // --- La pastille : le nombre de lignes de « À traiter », dit par la page, porté par l'icône du Dock.
+    // --- La pastille : le nombre de lignes de « À traiter », dit par la page, porté par l'icône du Dock — sous
+    // Windows, par le bouton de la barre des tâches, où la pastille est une petite icône que la coque dessine.
     const badge = () => ask({ pastille: true });
     const lines = async () => (await jsAsync(`return (await fetch("/api/attention")).json()`)).items.length;
     const label = (n) => (n > 0 ? String(n) : null);
-    const carried = (b, n) => !!b && (b.posee ?? null) === label(n) && (b.dock || null) === label(n);
+    // Sur Mac, ce que le Dock tient pour de bon. La barre des tâches de Windows, elle, ne rend pas ce qu'elle
+    // montre : c'est ce que la coque lui a donné — le nombre jusqu'à 99, « 99+ » au-delà — et que Windows l'a pris,
+    // là où une barre des tâches existe. Rien ne lui est donné tant qu'il n'y a jamais rien eu à porter.
+    const taskbar = WINDOWS && (await ask({ zone: true })).barre === true;
+    const onButton = (n) => (n > 99 ? "99+" : label(n));
+    const given = (b, n) => (n === 0 && b.barre == null) || ((b.barre?.ecrit ?? null) === onButton(n) && (b.barre?.ok === true || !taskbar));
+    const carried = (b, n) => !!b && (b.posee ?? null) === label(n) && (WINDOWS ? given(b, n) : (b.dock || null) === label(n));
     const settled = (n, what) => until(async () => (carried(await badge(), n) ? true : null), 30_000, what).catch((e) => e);
-    const able = await until(async () => (await written("peculePastille")) === "1" && (await text()).includes("Pastille sur l'icône du Dock"), 20_000, "la fenêtre ne dit pas qu'elle porte une pastille").catch((e) => e);
+    const [icon, ofIcon] = WINDOWS ? ["le bouton de la barre des tâches", "de la barre des tâches"] : ["l'icône du Dock", "du Dock"];
+    const able = await until(async () => (await written("peculePastille")) === "1" && (await text()).includes(WINDOWS ? "Pastille sur l'icône de la barre des tâches" : "Pastille sur l'icône du Dock"), 20_000, "la fenêtre ne dit pas qu'elle porte une pastille").catch((e) => e);
     check(able === true, "la fenêtre dit qu'elle sait porter une pastille, et l'écran en propose le réglage, dans « Cet appareil »", able instanceof Error ? able.message : "");
     const before = await lines();
     const told = await until(async () => ((await said("pastille")) >= 1 ? true : null), 30_000, "la page ne dit pas ce qu'il y a à traiter").catch((e) => e);
     const first = await settled(before, "l'icône ne porte pas ce que la liste compte");
-    check(told === true && first === true, `la page dit à la fenêtre ce qu'il y a à traiter (${before} ligne${before > 1 ? "s" : ""}), par une demande de fenêtre : l'icône du Dock ${before ? "le porte" : "ne porte rien"}`, JSON.stringify({ told: String(told), badge: await badge() }));
+    check(told === true && first === true, `la page dit à la fenêtre ce qu'il y a à traiter (${before} ligne${before > 1 ? "s" : ""}), par une demande de fenêtre : ${icon} ${before ? "le porte" : "ne porte rien"}`, JSON.stringify({ told: String(told), badge: await badge() }));
     // Une tâche en retard : une ligne de plus dans « À traiter », et la pastille suit à la page suivante.
     const task = await jsAsync(`const r = await fetch("/api/agenda", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "Essai de la pastille", dueDate: "2020-01-15" }) }); return r.json()`);
     try {
       const more = await lines();
       await settings();
       const shown = await settled(more, "la pastille ne suit pas la liste");
-      check(more === before + 1 && shown === true, `une ligne de plus dans « À traiter » : la pastille du Dock dit ${more}`, JSON.stringify({ before, more, badge: await badge() }));
+      check(more === before + 1 && shown === true, `une ligne de plus dans « À traiter » : la pastille ${ofIcon} dit ${more}`, JSON.stringify({ before, more, badge: await badge() }));
+      if (WINDOWS) console.log(`  (pastille — ce que la coque a donné à la barre des tâches : ${JSON.stringify((await badge()).barre)}${taskbar ? "" : " ; pas de barre des tâches sur ce bureau"})`);
       await capture("pastille");
+      await screenImage("pastille");
       // Dire le nombre ne retient pas la fenêtre : une page demandée dans le même tour s'ouvre, et la coque a lu.
       const leaving = await saidWhileLeaving("/reglages/appareil", `pecule-action://pastille?n=${more + 6}`, "pastille");
       // La page arrivée redit aussitôt le sien : ce que l'icône a porté entre-temps se lit au journal de la coque.
@@ -1241,6 +2331,14 @@ try {
       for (const odd of ["-1", "1e3", "12abc", ""]) await js(`(window.open(${JSON.stringify(`pecule-action://pastille?n=${odd}`)}), 1)`);
       await sleep(800);
       check(carried(await badge(), more), "ce qui n'est pas un nombre de lignes n'écrit rien sur l'icône", JSON.stringify(await badge()));
+      if (WINDOWS) {
+        // Seize points de côté : le bouton de la barre des tâches n'a pas la place de l'étiquette du Dock.
+        await js(`(window.open("pecule-action://pastille?n=250"), 1)`);
+        const many = await settled(250, "le bouton de la barre des tâches n'écrit pas « 99+ »");
+        check(many === true && (await badge()).barre?.ecrit === "99+", "au-delà de 99 lignes, le bouton de la barre des tâches écrit « 99+ »", JSON.stringify(await badge()));
+        await js(`(window.open(${JSON.stringify(`pecule-action://pastille?n=${more}`)}), 1)`);
+        await settled(more, "la pastille ne revient pas au nombre de lignes");
+      }
       // Le réglage : coupée, la pastille s'efface ; rallumée, elle revient. Il est gardé par l'appareil.
       const toggle = `document.querySelector("#pastille [role=switch]")`;
       await until(async () => (await js(`${toggle}?.getAttribute("aria-checked") ?? null`)) === "true", 20_000, "l'interrupteur de la pastille n'est pas à l'écran");
@@ -1439,8 +2537,15 @@ try {
     const onScreen = (coin, screens) => Array.isArray(coin) && (screens ?? []).some(([x, y, w, h]) => coin[0] >= x - 16 && coin[0] < x + w && coin[1] >= y - 16 && coin[1] < y + h);
     const cornerOpened = await cornerNow();
     check(Array.isArray(cornerOpened) && !("place" in untouched), "… ni sa place", JSON.stringify({ cornerOpened, place: untouched.place }));
-    // Une taille qui tient sur le plus petit écran des machines d'essai (1 024 × 768 points).
+    // Une taille qui tient sur le plus petit écran des machines d'essai (1 024 × 768 points). Sous Windows, la fenêtre
+    // se rouvre bornée à la place de son écran (`tenir_dans_l_ecran`) : là où cette place est plus basse — une
+    // télévision réglée à 300 % n'a que 672 points sous sa barre des tâches —, elle se rouvre à ce que l'écran en
+    // laisse (`fitted`), et la taille gardée, elle, n'est pas oubliée.
     const chosen = [900, 620];
+    const place = (await windowOf("main"))?.place;
+    const room = WINDOWS && place && Array.isArray(opened) ? Math.round(place.zone[3] - (place.fenetre[3] - opened[1])) : Infinity;
+    const fitted = [chosen[0], Math.min(chosen[1], room)];
+    const bounded = fitted[1] < chosen[1];
     // Tirer sur le bord d'une fenêtre, c'est une rafale de tailles : seule la dernière est gardée, le geste fini.
     const told = (await journal("taille")).length;
     let slowest = 0;
@@ -1480,7 +2585,7 @@ try {
     // garde pas.
     const LEFT = "/echeancier";
     await js(`(location.assign(${JSON.stringify(`${origin}${LEFT}?retard=1`)}), 1)`);
-    await until(async () => (await mainPath()) === LEFT && (await js("document.readyState")) === "complete", 30_000, "l'échéancier ne s'ouvre pas");
+    await pageAt(LEFT, "l'échéancier ne s'ouvre pas");
     if (WINDOWS) {
       // Sous Windows, rien ne ramènerait une fenêtre cachée : la fermer quitte l'appli, qui arrête tout.
       const lock = lockOf();
@@ -1500,9 +2605,12 @@ try {
     }
     const leftAt = await held((k) => k.ecran?.chemin === LEFT);
     check(leftAt.ecran?.chemin === LEFT && leftAt.ecran?.ou === "local" && sameSize(leftAt.taille, chosen), "en quittant, la fenêtre garde l'écran où elle était — son chemin, pour ce Pécule —, à côté du reste", JSON.stringify(leftAt));
-    await launch();
+    // Sous Windows, l'appli est relancée comme le fait l'ouverture de session (« --session ») : tant que la personne
+    // n'a pas choisi de garder Pécule ouvert, fenêtre fermée, cela ne change rien — la fenêtre s'ouvre.
+    await launch({}, WINDOWS ? ["--session"] : []);
     await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
     await waitApp();
+    if (WINDOWS) check((await windowOf("main"))?.visible === true && !(await journal("zone")).some((j) => j.zone === "ouverture-discrete") && (await ask({ zone: true })).posee === false, "lancée par l'ouverture de session sans que la personne ait choisi de la garder ouverte, l'appli montre sa fenêtre, comme toujours", JSON.stringify({ fenetre: await windowOf("main"), zone: await ask({ zone: true }) }));
     const me = await until(() => jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 60_000, "la page ne répond pas");
     check(me.user?.name === "Alex", "à la réouverture, la session est toujours là : Pécule s'ouvre sans rien demander", JSON.stringify(me).slice(0, 120));
     const reopened = await until(async () => (await mainPath()) === LEFT && (await text()).includes("Échéancier"), 30_000, "la fenêtre ne se rouvre pas sur l'écran quitté").catch((e) => e);
@@ -1510,22 +2618,23 @@ try {
     // Une page hors de la coquille de l'appli — ici une page publique — n'est pas un écran où revenir : la fenêtre
     // n'en garde rien, et l'écran d'avant reste celui où elle se rouvrirait.
     await js(`(location.assign(${JSON.stringify(`${origin}/confidentialite`)}), 1)`);
-    await until(async () => (await mainPath()) === "/confidentialite" && (await js("document.readyState")) === "complete", 30_000, "la page publique ne s'ouvre pas");
+    await pageAt("/confidentialite", "la page publique ne s'ouvre pas");
     // (« relever » : ce que la coque fait chaque minute, sans l'attendre — dont garder l'écran où la fenêtre est.)
     await ask({ relever: true });
     await sleep(1_200);
     check((await held()).ecran?.chemin === LEFT && !(await journal("ecran")).some((j) => j.ecran === "/confidentialite"), "une page hors de la coquille de l'appli n'est pas gardée : la fenêtre se rouvrirait sur l'écran d'avant", JSON.stringify((await held()).ecran));
     // Un écran de l'appli l'est, sans attendre qu'on quitte : une extinction ou une mise à jour ne préviennent pas.
     await js(`(location.assign(${JSON.stringify(`${origin}/budget`)}), 1)`);
-    await until(async () => (await mainPath()) === "/budget" && (await js("document.readyState")) === "complete", 30_000, "le budget ne s'ouvre pas");
+    await pageAt("/budget", "le budget ne s'ouvre pas");
     await ask({ relever: true });
     const minute = await held((k) => k.ecran?.chemin === "/budget");
     check(minute.ecran?.chemin === "/budget" && sameSize(minute.taille, chosen), "un écran de l'appli est gardé sans attendre qu'on quitte, à côté du reste", JSON.stringify(minute));
     await js(`(location.assign(${JSON.stringify(`${origin}/`)}), 1)`);
-    await until(async () => (await mainPath()) === "/" && (await js("document.readyState")) === "complete", 30_000, "l'accueil ne revient pas");
+    await pageAt("/", "l'accueil ne revient pas");
     const back = await state();
     check(back.zoom === 0.75 && (await until(async () => (await journal("icone")).at(-1), 15_000, "le logo ne revient pas")).icone === "noel", `à la réouverture, la taille de l'affichage et le logo ${WINDOWS ? "de la barre des tâches" : "du Dock"} sont ceux qu'on avait choisis`, JSON.stringify({ zoom: back.zoom, icone: back.icone }));
-    check(sameSize(await sizeNow(), chosen), "à la réouverture, la fenêtre a la taille qu'on lui avait donnée", JSON.stringify(await sizeNow()));
+    check(sameSize(await sizeNow(), fitted), bounded ? `à la réouverture, la fenêtre a la taille qu'on lui avait donnée, bornée à la place de cet écran (${fitted.join(" × ")} points pour ${chosen.join(" × ")})` : "à la réouverture, la fenêtre a la taille qu'on lui avait donnée", JSON.stringify({ fenetre: await sizeNow(), attendue: fitted }));
+    if (bounded) check(sameSize((await held()).taille, chosen), "… et la taille gardée n'est pas oubliée : elle reviendra sur un écran qui a la place", JSON.stringify((await held()).taille));
     if (corner) check(samePlace(await cornerNow(), corner), "… et elle est à la place où on l'avait posée", JSON.stringify({ corner, fenetre: await cornerNow(), gardee: (await held()).place }));
     // Réduite, en plein écran ou — sous Windows — agrandie, la fenêtre a la taille de l'écran, ou aucune : ce n'est
     // pas un choix, et la taille gardée reste celle d'avant. Chaque état est joué à part : un échec dit ce qu'il voit
@@ -1538,15 +2647,22 @@ try {
         const seen = entered ? await until(entered, 20_000, "la fenêtre n'y passe pas") : null;
         check(await stillChosen(), `${name}${seen ? ` (${seen.join(" × ")} points)` : ""}, la fenêtre ne change rien à la taille gardée`, JSON.stringify(await held()));
         await ask(leave);
-        await until(async () => sameSize(await sizeNow(), chosen), 20_000, "la fenêtre ne reprend pas sa taille");
+        await until(async () => sameSize(await sizeNow(), fitted), 20_000, "la fenêtre ne reprend pas sa taille");
       } catch (e) {
         check(false, `${name} : ${e instanceof Error ? e.message.split("\n")[0] : e}`, JSON.stringify({ fenetre: await sizeNow().catch(() => null), gardee: (await held()).taille }));
       }
     };
     await aside(`réduite dans ${WINDOWS ? "la barre des tâches" : "le Dock"}`, { reduire: true }, { reduire: false });
     await aside("en plein écran", { menu: "plein-ecran" }, { menu: "plein-ecran" }, larger);
-    if (WINDOWS) await aside("agrandie", { agrandir: true }, { agrandir: false }, larger);
-    check((await stillChosen()) && sameSize(await sizeNow(), chosen), "revenue à elle, la fenêtre a toujours la taille choisie, et rien d'autre n'a été gardé", JSON.stringify({ gardee: (await held()).taille, fenetre: await sizeNow() }));
+    if (WINDOWS) {
+      await aside("agrandie", { agrandir: true }, { agrandir: false }, larger);
+      // Agrandie est un choix à part, que la prochaine ouverture reprend (joué plus bas, à la réouverture).
+      // La coque garde ce choix une fois la fenêtre immobile : le fichier d'abord, attendu, puis ce qu'elle en a noté.
+      const unkept = await held((k) => k.agrandie === false).catch(() => null);
+      const notes = await until(async () => { const seen = (await journal("agrandie")).map((j) => j.agrandie); return seen.at(-1) === false ? seen : null; }, 5_000, "").catch(async () => (await journal("agrandie")).map((j) => j.agrandie));
+      check(notes.at(-2) === true && notes.at(-1) === false && unkept?.agrandie === false, "agrandie, la fenêtre le retient à part ; rendue à sa taille, elle retient qu'elle ne l'est plus", JSON.stringify({ notes, gardee: await held() }));
+    }
+    check((await stillChosen()) && sameSize(await sizeNow(), fitted), "revenue à elle, la fenêtre a toujours la taille choisie, et rien d'autre n'a été gardé", JSON.stringify({ gardee: (await held()).taille, fenetre: await sizeNow() }));
     if (corner) {
       const back = await until(async () => samePlace(await cornerNow(), corner), 10_000, "la fenêtre ne revient pas à sa place").catch(() => false);
       check(back === true && samePlace((await held()).place, corner), "… ni d'autre place : elle est revenue où on l'avait posée", JSON.stringify({ corner, fenetre: await cornerNow(), gardee: (await held()).place }));
@@ -1563,6 +2679,8 @@ try {
       await held((k) => samePlace(k.place, cornerOpened));
     }
     if (!WINDOWS) return void (await quit());
+    // Sous Windows, Pécule peut rester ouvert fenêtre fermée, dans la zone de notification.
+    await keptOpen();
     // Ce que l'installateur demande avant de toucher aux fichiers de l'appli (« --quitter », src-tauri/windows/accroches.nsh) :
     // qu'elle se ferme d'elle-même, son serveur et sa base arrêtés, et qu'on ne lui rende la main qu'après.
     const lock = lockOf();
@@ -1626,16 +2744,65 @@ try {
       check((await held((k) => k.ecran?.chemin === kept)).ecran?.chemin === kept, "l'appli quittée, l'écran où elle se rouvrira est celui d'avant le dépôt", JSON.stringify((await held()).ecran));
     });
 
+  // ---------- 10 ter. L'appli fermée, lancée par une tâche de sa liste de raccourcis (Windows) ----------
+  // La liste reste au bouton de l'appli épinglée, fermée : la tâche lance alors le programme lui-même, et son geste
+  // attend la page de Pécule — elle se rouvre d'abord où on l'avait quittée, puis fait le geste.
+  if (WINDOWS)
+    await scenario("lancée par une tâche de la liste de raccourcis", async () => {
+      if (shell && shell.exitCode === null) await quit();
+      // L'écran où l'appli se rouvrirait : il est rendu à la fin, la suite n'en saura rien.
+      const kept = (await held()).ecran?.chemin ?? "/";
+      await launch({}, ["--geste", "aller:/budget"]);
+      const early = await ask({ liste: true });
+      await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
+      await waitApp();
+      const there = await until(async () => ((await js("location.pathname").catch(() => null)) === "/budget" ? true : null), 40_000, "le budget ne s'ouvre pas").catch((e) => e);
+      const played = (await journal("menu")).filter((j) => j.menu === "liste:aller:/budget").length;
+      const after = await ask({ liste: true });
+      check(
+        early.attend === true && early.donnee === false && (await journal("liste-attend")).at(-1)?.["liste-attend"] === true && there === true && played === 1 && after.attend === false && (await journal("second-lancement")).length === 0,
+        "lancée par une tâche de sa liste de raccourcis, l'appli garde le geste le temps de démarrer, puis le demande à sa page, une fois : l'écran de la tâche s'ouvre",
+        JSON.stringify({ early, there: there instanceof Error ? there.message : there, played, attend: after.attend, ecran: await js("location.pathname").catch(() => null) }),
+      );
+      check(after.donnee === true && (after.taches ?? []).filter(Boolean).length === 8 && (await journal("liste")).length === 1, "… et sa liste est donnée une fois sa première page de Pécule arrivée", JSON.stringify({ taches: (after.taches ?? []).length, fois: (await journal("liste")).length }));
+      // La fenêtre est rendue à l'écran où elle se serait rouverte.
+      await js(`(location.assign(${JSON.stringify(`${origin}${kept}`)}), 1)`);
+      await until(async () => (await js("document.readyState === 'complete' && location.pathname + location.search").catch(() => null)) === kept, 30_000, "l'écran d'avant ne revient pas");
+      await quit();
+      check((await held((k) => k.ecran?.chemin === kept)).ecran?.chemin === kept, "l'appli quittée, l'écran où elle se rouvrira est celui d'avant la tâche", JSON.stringify((await held()).ecran));
+    });
+
   // ---------- 11. « Changer de Pécule… » depuis les réglages, puis effacer le Pécule de cet ordinateur ----------
   await scenario("changer et effacer", async () => {
     // Une place gardée que plus aucun écran ne montre — celui où vivait la fenêtre a été débranché — n'est pas
     // rendue : la fenêtre s'ouvre où le système la pose, et la place gardée attend que son écran revienne. L'appli
     // est arrêtée : le fichier se complète ici comme elle le ferait.
     const gone = [50_000, 50_000];
-    writeFileSync(path.join(data, "fenetre.json"), `${JSON.stringify({ ...(await held()), place: gone })}\n`);
-    await launch();
+    // Sous Windows, la fenêtre naît aussi avec l'allure gardée — ici sombre, comme la laisse un Pécule en thème
+    // sombre — : sa barre de titre n'attend pas que la page ait dit la sienne.
+    writeFileSync(path.join(data, "fenetre.json"), `${JSON.stringify({ ...(await held()), place: gone, ...(WINDOWS ? { allure: "sombre" } : {}) })}\n`);
+    // Sous Windows, ce lancement porte un fichier, comme si l'appli, fermée, était lancée par un fichier glissé sur
+    // son raccourci : il attend que Pécule ait démarré.
+    const atLaunch = path.join(work, "remis-au-lancement.txt");
+    if (WINDOWS) writeFileSync(atLaunch, "Une note d'essai, remise au lancement : rien de réel.\n");
+    await launch({}, WINDOWS ? [atLaunch] : []);
+    // Lue dès que la fenêtre répond, avant qu'une page de Pécule ait rien pu dire.
+    const born = WINDOWS ? { sombre: (await windowOf("main"))?.sombre, dit: (await journal("allure")).length } : null;
     await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
     await waitApp();
+    if (WINDOWS) {
+      // Pécule suit ici le système : la page le dit, et la fenêtre rend l'allure à Windows.
+      const given = await until(async () => ((await js("document.documentElement.dataset.peculeAllure ?? null").catch(() => null)) === "auto" ? true : null), 30_000, "").catch(() => false);
+      const kept = await held((k) => k.allure === "auto");
+      check(born.sombre === true && born.dit === 0 && given === true && kept.allure === "auto" && (await journal("allure")).at(-1)?.allure === "auto", "la fenêtre naît avec l'allure gardée, sombre ici, avant que la page ait rien dit ; Pécule suivant le système, la page le dit et la fenêtre rend l'allure à Windows", JSON.stringify({ born, page: await js("document.documentElement.dataset.peculeAllure ?? null").catch(() => null), gardee: kept.allure ?? null, journal: await journal("allure") }));
+      const lot = await lotAfter([]).catch((e) => e);
+      check(
+        JSON.stringify((await journal("depot")).map((x) => x.depot)) === "[1]" && JSON.stringify((await journal("depot-rendu")).map((x) => x["depot-rendu"])) === "[1]" && JSON.stringify(lot.paths) === JSON.stringify(["remis-au-lancement.txt"]) && (await journal("choix-de-fichiers")).length === 0,
+        "lancée par un fichier glissé sur son raccourci, l'appli le garde le temps de démarrer, puis le remet à la page : son lot s'ouvre au Coffre, sans dialogue",
+        `${JSON.stringify((await journal("depot")).map((x) => x.depot))} · ${JSON.stringify((await journal("depot-rendu")).map((x) => x["depot-rendu"]))} · ${lot instanceof Error ? lot.message : JSON.stringify(lot)} · ${JSON.stringify((await journal("depot-refuse")).concat(await journal("depot-sans-champ")).slice(-2))}`,
+      );
+      if (lot.id) await jsAsync(`return (await fetch("/api/imports/${lot.id}", { method: "DELETE" })).status`).catch(() => null);
+    }
     {
       const now = await state();
       const coin = now.fenetres.find((f) => f.label === "main")?.coin;
@@ -1675,15 +2842,24 @@ try {
       const b = await bar();
       return [...screensOf(b), ...PAGE_BOUND.map(([m, t]) => itemOf(b, m, t))].map((e) => e?.actif);
     };
-    if (!WINDOWS) {
+    {
       const off = await until(async () => ((await offered()).every((a) => a === false) ? true : null), 15_000, "les écrans de Pécule restent offerts").catch((e) => e);
       const b = await bar();
-      check(off === true && itemOf(b, "Aller", "Page précédente")?.actif === true && itemOf(b, "Pécule", "Changer de Pécule…")?.actif === true, "hors d'une page de Pécule, la barre des menus grise ses écrans et ses gestes ; ce qui est à l'appli reste offert", off instanceof Error ? `${off.message} — ${JSON.stringify(await offered())}` : "");
-      check(itemOf(b, "Fichier", "Nouvelle opération…")?.actif === false && itemOf(b, "Fichier", "Fermer la fenêtre")?.actif === true, "… « Nouvelle opération… » aussi, que ce foyer avait ; « Fermer la fenêtre » reste", JSON.stringify(menuOf(b, "Fichier")?.elements.map((e) => [e.titre, e.actif])));
-      // Le menu du Dock suit la même règle : rien ne s'y choisit qui parlerait à une page de Pécule.
-      const dock = await ask({ "menu-dock": true });
-      const refused = await ask({ "menu-dock": 0 });
-      check((dock.elements ?? []).length > 0 && (dock.elements ?? []).filter((e) => !e.filet).every((e) => e.actif === false) && refused?.ok !== true, "… et le menu du Dock est grisé en entier : un élément grisé ne se choisit pas", JSON.stringify([dock.elements?.map((e) => [e.titre, e.actif]), refused]));
+      check(off === true && itemOf(b, "Aller", "Page précédente")?.actif === true && itemOf(b, APP_MENU, "Changer de Pécule…")?.actif === true, "hors d'une page de Pécule, la barre des menus grise ses écrans et ses gestes ; ce qui est à l'appli reste offert", off instanceof Error ? `${off.message} — ${JSON.stringify(await offered())}` : "");
+      if (!WINDOWS) {
+        check(itemOf(b, "Fichier", "Nouvelle opération…")?.actif === false && itemOf(b, "Fichier", "Fermer la fenêtre")?.actif === true, "… « Nouvelle opération… » aussi, que ce foyer avait ; « Fermer la fenêtre » reste", JSON.stringify(menuOf(b, "Fichier")?.elements.map((e) => [e.titre, e.actif])));
+        // Le menu du Dock suit la même règle : rien ne s'y choisit qui parlerait à une page de Pécule.
+        const dock = await ask({ "menu-dock": true });
+        const refused = await ask({ "menu-dock": 0 });
+        check((dock.elements ?? []).length > 0 && (dock.elements ?? []).filter((e) => !e.filet).every((e) => e.actif === false) && refused?.ok !== true, "… et le menu du Dock est grisé en entier : un élément grisé ne se choisit pas", JSON.stringify([dock.elements?.map((e) => [e.titre, e.actif]), refused]));
+      }
+    }
+    if (WINDOWS) {
+      // Le raccourci d'un élément grisé ne joue pas, comme d'un clic — la coque prend la touche, et n'en fait rien.
+      const n = (await journal("menu")).length;
+      const struck = await ask({ frappe: ["Aller", "Opérations"], reelle: REAL_KEYS });
+      await sleep(1_000);
+      check(struck.ok === true && (await journal("menu")).length === n && (await place_())?.courant === "ici", "le raccourci d'un écran grisé ne joue pas : l'écran du lieu reste", JSON.stringify(struck));
     }
     const now = await drawn();
     check(now.ici === "actuel" && now.ligne === "repos" && now.legende.includes("l'appli ouvre le Pécule de cet ordinateur"), "le schéma montre où l'appli est reliée en ce moment", JSON.stringify(now));
@@ -1700,7 +2876,7 @@ try {
     await waitApp();
     const still = await until(() => jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 30_000, "la page ne répond pas");
     check(still.user?.name === "Alex" && alive(lockOf().mysql), "« Y rester » ramène à l'écran d'où l'on venait : même Pécule, même session", JSON.stringify(still).slice(0, 120));
-    if (!WINDOWS) {
+    {
       const on = await until(async () => ((await offered()).every((a) => a === true) ? true : null), 15_000, "les écrans de Pécule restent grisés").catch((e) => e);
       check(on === true, "… et la barre des menus propose de nouveau ses écrans", on instanceof Error ? `${on.message} — ${JSON.stringify(await offered())}` : "");
     }
@@ -1735,6 +2911,33 @@ try {
     await waitApp();
     const fresh = await until(() => jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 60_000, "la page ne répond pas");
     check(!fresh.user && existsSync(path.join(data, "reglages", "pecule.env")), "un Pécule neuf démarre, sans membre ni session de l'ancien", JSON.stringify(fresh).slice(0, 160));
+    // La base tuée pendant que Pécule tourne. L'écran dit qu'il s'est arrêté — pas qu'il n'a pas pu démarrer —, ce
+    // qui est arrivé en une phrase, et garde les lignes du journal de la base repliées sous « Détail technique ».
+    process.kill(lockOf().mysql, "SIGKILL");
+    const fallen = await until(async () => ((await state()).statut.erreur ? (await state()).statut : null), 60_000, "une base tuée en service n'est pas dite");
+    await waitText("Réessayer");
+    await capture("base-arretee");
+    let fallenScreen = await text();
+    check(
+      fallen.titre === "Pécule s'est arrêté" && fallenScreen.includes("Pécule s'est arrêté") && !fallenScreen.includes("n'a pas pu démarrer") && (await journal("erreur")).at(-1)?.erreur === "arret",
+      "une base tuée en service : l'écran dit que Pécule s'est arrêté, pas qu'il n'a pas pu démarrer",
+      JSON.stringify({ titre: fallen.titre, ecran: fallenScreen.replace(/\n+/g, " | ").slice(0, 160) }),
+    );
+    const logLine = String(fallen.technique ?? "").split("\n").map((line) => line.trim()).find((line) => line.length > 12) ?? "";
+    check(
+      /^La base s'est arrêtée/.test(fallen.detail ?? "") && !String(fallen.detail).includes(logLine || "\u0000") && !!logLine && fallenScreen.includes("Détail technique") && !fallenScreen.includes(logLine),
+      "… ce qui est arrivé tient en une phrase, et les lignes du journal sont repliées sous « Détail technique »",
+      JSON.stringify({ detail: fallen.detail, technique: String(fallen.technique ?? "").slice(0, 120), ecran: fallenScreen.replace(/\n+/g, " | ").slice(0, 200) }),
+    );
+    await js(`document.querySelector("#technique summary").click()`);
+    fallenScreen = await until(async () => ((await text()).includes(logLine) ? text() : null), 5_000, "« Détail technique » ne se déplie pas").catch(() => "");
+    const fits = await js(`(() => { const j = document.getElementById("journal").getBoundingClientRect(); return j.width > 0 && j.left >= 0 && j.right <= document.documentElement.clientWidth + 1; })()`);
+    check(fallenScreen.includes(logLine) && fits === true, "… dépliées, elles se lisent sans sortir de la fenêtre", fallenScreen.replace(/\n+/g, " | ").slice(0, 200));
+    // « Réessayer » : la base repart (elle se répare d'elle-même), Pécule revient.
+    await click("Réessayer");
+    origin = new URL(await until(async () => (await state()).origine, 180_000, "« Réessayer » ne relance pas Pécule après une base tuée")).origin;
+    await waitApp();
+    check(!(await state()).statut.erreur && !(await state()).statut.technique, "… « Réessayer » relance Pécule, et l'écran d'erreur ne laisse rien derrière lui", JSON.stringify((await state()).statut).slice(0, 160));
     await quit();
   });
 
@@ -1751,6 +2954,18 @@ try {
     await until(async () => (await journal("dossier")).length > 0, 5_000, "« Ouvrir les journaux » ne fait rien");
     check(true, "« Ouvrir les journaux » ouvre le dossier des journaux");
     await quit();
+    if (WINDOWS) {
+      // Lancée par l'ouverture de session, l'appli qu'on garde ouverte ne montre pas sa fenêtre — sauf si Pécule ne
+      // démarre pas : personne n'irait chercher son erreur derrière une icône près de l'horloge.
+      writeFileSync(path.join(data, "fenetre.json"), `${JSON.stringify({ ...(await held()), fermeture: "garder" })}\n`);
+      await launch({ PECULE_COQUE_MYSQL: path.join(work, "pas-de-mysql") }, ["--session"]);
+      await until(async () => ((await state()).statut.erreur ? true : null), 30_000, "l'échec n'est pas dit, lancée par l'ouverture de session");
+      const seen = await until(async () => ((await windowOf("main"))?.visible ? true : null), 10_000, "").catch(() => false);
+      const notes = (await journal("zone")).map((j) => j.zone);
+      if (notes.includes("ouverture-discrete")) check(seen === true && notes.includes("erreur-montree"), "ouverte sans montrer sa fenêtre par l'ouverture de session, l'appli qui ne démarre pas la montre : son erreur ne reste pas derrière une icône", JSON.stringify({ fenetre: await windowOf("main"), notes }));
+      else check(seen === true, "lancée par l'ouverture de session sur un bureau sans barre des tâches, l'appli qui ne démarre pas montre sa fenêtre d'emblée", JSON.stringify({ fenetre: await windowOf("main"), notes }));
+      await quit();
+    }
   });
 
   // ---------- 13. Quitter sitôt ouverte ----------

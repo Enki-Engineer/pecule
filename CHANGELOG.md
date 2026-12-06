@@ -3,6 +3,165 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.111.0
+
+Pécule a son appli pour Windows : `Pecule-windows-setup.exe`, joint à cette version, installe sur un PC le même
+Pécule que l'appli pour Mac — sans serveur ni Docker, les données sur l'ordinateur, ou comme fenêtre d'un Pécule en
+ligne. Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **L'appli pour Windows** (Windows 10 ou 11, 64 bits) s'installe dans ton compte, sans droits d'administrateur :
+  l'installateur se télécharge depuis la page de la version et se lance. Il n'est pas signé par un certificat
+  d'éditeur : Windows affiche « Windows a protégé votre ordinateur », que « Informations complémentaires » puis
+  « Exécuter quand même » passent ; son empreinte se compare à `SHA256SUMS-windows`. Marche à suivre :
+  `docs/guide/appli-windows.md`, et dans le manuel « L'appli pour Windows ».
+- **Une barre de menus rangée comme Windows range les siennes** — Fichier, Édition, Affichage, Aller, Aide.
+  « Fichier » porte ce qui crée et ce qui lance : « Nouvelle opération… » (Ctrl+N) dans un compte tenu à la main,
+  « Nouvelle conversation » avec l'assistant (Ctrl+Maj+N), « Déposer un document… » (Ctrl+O), « Synchroniser les
+  banques », « Imprimer… » (Ctrl+P), « Réglages… » (Ctrl+,), « Changer de Pécule… », « Fermer la fenêtre »
+  (Ctrl+W) et « Quitter Pécule ». « Aller » ouvre chaque écran, les plus courants de Ctrl+1 à Ctrl+9 ;
+  « Rechercher… » est dans Édition, l'assistant, le menu replié et les montants masqués dans Affichage, le manuel
+  (F1) et les raccourcis clavier dans Aide. Chaque menu s'ouvre par Alt et sa lettre soulignée ; un écran que le
+  foyer a retiré est grisé, et tout ce qui parle à l'écran l'est hors d'une page de Pécule.
+- **« Imprimer… »** (Ctrl+P) imprime l'écran où l'on est, et lui seul — sans le menu, la barre du haut ni
+  l'assistant, en clair —, par le dialogue d'impression de la fenêtre : aperçu, imprimante, « Enregistrer au format
+  PDF ». Les feuilles ne portent ni la date, ni le titre, ni l'adresse qu'un navigateur écrit en haut et en bas.
+- **Un document se dépose d'où qu'on soit**, comme sur Mac : glissé sur la fenêtre, quel que soit l'écran, il part
+  au Coffre, qui s'ouvre ; « Déposer un document… » ouvre le choix de fichiers de Windows pour le même dépôt ; et
+  des fichiers ou un dossier glissés sur le raccourci de Pécule, sur le Bureau, partent de même au Coffre — l'appli
+  s'ouvre si elle ne l'était pas. Pécule ne devient l'appli d'aucun type de fichier.
+- **Garder Pécule ouvert, fenêtre fermée** (Réglages → Cet appareil ; éteint d'origine : fermer la fenêtre quitte
+  l'appli, et Pécule ne synchronise et n'envoie d'alertes que tant qu'il est ouvert). Allumé, Pécule garde son
+  icône près de l'horloge, dans la zone de notification — un clic rouvre la fenêtre —, la base tourne et les
+  notifications de l'ordinateur continuent d'arriver. Le menu de l'icône, au clic droit, mène droit à la recherche,
+  à une conversation neuve, aux cinq écrans les plus courants et à la synchronisation des banques — ce que fait le
+  menu du Dock sur Mac.
+- **La pastille de « À traiter »** sur le bouton de la barre des tâches : le nombre de lignes, jusqu'à 99 (fenêtre
+  fermée, un point rouge sur l'icône de la zone de notification). Et **la liste de raccourcis** : un clic droit sur
+  le bouton de Pécule propose les mêmes gestes que le menu de l'icône ; Pécule épinglé, elle sert aussi quand il
+  est fermé — il s'ouvre, puis fait ce qui a été choisi.
+- **Ouvrir Pécule à l'ouverture de session** (Réglages → Cet appareil) : Windows le lance avec ta session — sans
+  montrer sa fenêtre si tu le gardes ouvert, fenêtre fermée. Coupé dans les paramètres de Windows (Applications →
+  Démarrage), il s'y rétablit : l'écran le dit et y renvoie.
+- **La fenêtre s'ouvre dans la place de l'écran**, barre des tâches exclue — sur un petit écran (1 366 × 768, ou
+  un écran affiché à 150 %), elle prend ce qu'il laisse au lieu de dépasser —, puis garde la taille et la place
+  qu'on lui donne, et se rouvre agrandie si tu l'as quittée agrandie. Elle se rouvre aussi sur l'écran de Pécule
+  où tu l'as quittée — le budget si tu y étais, plutôt que le tableau de bord. Sa barre de titre et sa barre de
+  menus prennent le clair ou le sombre de Pécule. Épinglée à la barre des tâches, elle n'y a qu'un bouton, d'où
+  qu'elle soit lancée.
+- **La taille de l'affichage** se règle par le menu Affichage, au pavé numérique, et par Ctrl et la molette de la
+  souris : un cran, un palier, et l'appli retient le choix. F11 met la fenêtre en plein écran.
+- **Les touches d'un navigateur n'y font rien** — chercher dans la page, l'enregistrer, en voir le code : Pécule
+  est une appli. F5 recharge l'écran, Ctrl+F ouvre la recherche de Pécule, les touches « page précédente » et
+  « page suivante » d'un clavier et les boutons du pouce d'une souris font ce qu'ils disent. Le clic droit ne
+  propose que ce qui touche au texte.
+- **Elle se met à jour quand tu le demandes** : l'accueil annonce la version, « Mettre à jour » télécharge son
+  installateur, vérifie sa signature — celle du projet — et remplace l'appli, puis la rouvre. Le menu Aide →
+  « Rechercher une mise à jour… » pose la question à tout moment.
+- **Son installateur ne touche qu'à l'appli, jamais à tes données.** Il porte le logo de Pécule et parle la langue
+  de ton Windows. Désinstallée, l'appli ne laisse derrière elle que tes données : ses raccourcis, son inscription
+  auprès de Windows, ses notifications, sa liste de raccourcis et son ouverture de session s'en vont. Sa case de
+  désinstallation dit ce qu'elle retire : « Effacer aussi la session et le cache de la fenêtre (les données de
+  Pécule restent) ». Pour effacer un Pécule : « Effacer ce Pécule… », dans l'appli — il part à la corbeille de
+  Windows.
+- **Ce qu'elle attend de Windows** : sa fenêtre web (WebView2, celle d'Edge, que l'installateur télécharge si elle
+  manque) et les bibliothèques Visual C++ de Microsoft, presque toujours déjà là. L'appli ne les embarque pas — la
+  licence de MySQL ne le permet pas — ; si elles manquent, elle le dit au démarrage et donne où les prendre.
+- **Un compte dont le nom s'écrit dans un autre alphabet que son Windows** (grec, polonais, japonais sur un Windows
+  en français) : Pécule démarre, en joignant sa base par le nom court du dossier, que Windows garde à côté du
+  vrai. Sur un disque qui ne garde pas de noms courts, l'appli le dit avant de lancer la base, et le guide a sa
+  page (« Un nom de compte que Windows n'écrit pas »).
+- **Sur Mac aussi, et dans un navigateur** :
+  - **L'écran « Où vivront tes données ? » montre ses deux choix d'un coup** : dans une fenêtre large et basse,
+    le schéma passe à gauche des cartes. Avant, il fallait y défiler pour trouver « Créer mon Pécule ici ».
+  - **Une recherche de mise à jour qui n'a rien pu lire le dit** : « Pécule n'a pas pu lire la page de ses versions
+    pour l'instant : réessaie un peu plus tard. Tu as la version … », au lieu de « vérifie ta connexion » quand
+    c'est la page des versions qui ne répond pas. Et les écrans nomment le bon menu pour « Rechercher une mise à
+    jour… » : « Aide » dans la fenêtre de Windows, « Pécule » dans celle du Mac.
+  - **Quand la base ou le serveur s'arrête en cours de route**, l'écran dit « Pécule s'est arrêté » — plus
+    « Pécule n'a pas pu démarrer » —, puis ce qui est arrivé et quoi faire ; les lignes du journal de la base,
+    qui s'affichaient telles quelles, sont repliées sous « Détail technique ».
+  - **L'écran de connexion suit le thème** : en « auto », il passe au sombre et revient au clair avec le système,
+    sans rechargement — dans un navigateur aussi.
+  - **La présentation de bienvenue ne revient pas après s'être fermée** : quand le navigateur refusait le
+    changement d'écran de sa sortie, elle s'en allait par un chargement de page, qui y renvoyait parfois.
+- **Toute version porte désormais les deux applis** : une version de Pécule n'est publiée que si l'appli pour
+  Windows et celle pour Mac ont toutes deux passé leurs essais.
+- À savoir : c'est la première version de l'appli pour Windows. Elle a été essayée sur Windows 11 et sur Windows
+  Server 2025, pas sur Windows 10 ; avec un clavier français et un clavier américain ; sur un seul écran. Comme sur
+  Mac, elle n'a ni l'accès depuis le téléphone ni la clé d'accès (on y entre par un mot de passe, si l'on en
+  choisit un). Le menu du clic droit et le dialogue d'impression sont dans la langue de Windows, pas dans celle de
+  Pécule. Sur un clavier français, la touche du 6 écrit « - » sans Maj : Ctrl et elle réduisent l'affichage, et le
+  sixième écran demande Maj. Les phrases de l'écran de démarrage et d'arrêt qui viennent de la base ne sont écrites
+  qu'en français. Sur un disque sans noms courts, un compte au nom hors de l'alphabet de son Windows garde l'arrêt
+  expliqué, et le détour du guide ne vaut pas pour le clic d'une notification.
+
+Pour qui modifie le code :
+
+- **L'appli pour Windows retient une version, comme celle du Mac.** Le flux de publication appelle le flux « Appli
+  de bureau (Windows) » (`publication: true`) : ses étapes restent souples, pour que son bilan les dise toutes, et
+  c'est le bilan — sa dernière étape — qui fait échouer la tâche si l'une n'est pas passée. La tâche « signature »
+  attend les deux applis, la tâche « publication » attend la signature, sans condition écrite. L'installateur est
+  signé par la clé du projet avec l'archive du Mac (`pecule-windows.json`), joint à la version avec
+  `SHA256SUMS-windows`, attesté, et proposé dans ses notes (`installBlock`, `WINDOWS_FILES`,
+  `src/lib/release-notes.ts`). `scripts/etiquette.mjs` dit quelles étapes de Windows ont retenu une version
+  (`windowsBilan`, `src/lib/release-queue.ts`) et comment rejouer un essai qui a flanché sans que le code soit en
+  cause (`gh run rerun <flux> --failed`, sur la même étiquette) ; `--controle <nom>` attend les deux flux d'une
+  branche `bureau/…`.
+- **Le serveur retient ce qu'une version porte** (`latest.apps`, lu dans ses pièces jointes : `appSystems`,
+  `src/lib/update-notice.ts`) : une version sans l'appli d'un système — celles d'avant celle-ci, pour Windows —
+  n'est annoncée ni à sa fenêtre, ni dans l'appli de bureau de ce système (`appCarried`, `stateOf`).
+- **La fenêtre** (`bureau/src-tauri/src/main.rs`, règles pures dans `apparence.rs`) : sous Windows rien ne ramène
+  une fenêtre à son écran comme sur Mac — `tenir_dans_l_ecran` (`apparence::dans_la_zone`), dans la zone de travail
+  de l'écran où elle se trouve (`ecran_d_ouverture`), sans déplacer une place choisie ; `agrandie`, `fermeture`
+  et `allure` sont des clés de `fenetre.json` ; l'allure est dite par la page (`src/client/shellTheme.ts`,
+  `regler_l_allure`, `apparence::Allure`) ; le programme se présente à Windows sous l'identifiant de son raccourci
+  (`declarer_l_appli`).
+- **La barre de menus et ses touches** (`menus::barre_de_fenetre`, `touches_du_menu`) : WebView2 ne rend pas les
+  touches à la fenêtre, la coque les lit avant la page. Une frappe va au signe que la touche écrit sur le clavier
+  de la personne (`menus::prise_au_clavier`, `menus::lettre_d_acces`) ; les touches d'un navigateur sont coupées
+  (`sans_touches_de_navigateur`) ; la fenêtre de devant se demande à Windows, jamais à la bibliothèque, qui dit
+  sans clavier une fenêtre dont la page l'a pris (`fenetre_devant`, `touches_d_une_autre_fenetre`,
+  `menus::prise_ailleurs`).
+- **La zone de notification, la pastille, la liste de raccourcis** : `zone.rs` (son menu repris de
+  `menus::du_dock`), `apparence::points_de_pastille` (dessinée par une règle pure), `liste.rs` (des tâches
+  « pecule.exe --geste <nom> » données à Windows par `ICustomDestinationList` ; `instance.rs` ne retient qu'un nom
+  de `menus::du_dock` — une ligne de commande s'écrit par n'importe qui). `ouverture.rs` : le registre du compte.
+- **Le dépôt** : les fichiers que porte la ligne de commande d'un lancement sont gardés par le premier programme
+  ou passés à la fenêtre ouverte (`instance.rs` : `fichiers_portes`, `Message::Depot`), puis donnés par la coque
+  au champ de dépôt de la page (`remettre_au_champ_de_depot`, `DOM.setFileInputFiles`) : la page ne reçoit aucune
+  API. Ce que la coque demande à la page est joué comme le geste d'une personne (`jouer_comme_un_geste`).
+- **L'impression** : `impression.rs` (le dialogue de WebView2, ouvert par la page rangée ; `PrintToPdf` pour
+  l'essai), `src/client/print.ts`, `src/styles/impression.css`.
+- **La taille de l'affichage** : WebView2 ne prend pas toujours la taille qu'on lui donne pendant qu'une page finit
+  de se charger — la coque relit l'échelle de la page et la redonne (`tenir_le_zoom` ; `zoom_pris`,
+  `zoom_relu_apres`). La molette est comptée en crans par la page et dite à la coque (`src/client/shellWheel.ts`,
+  `wheelZoom`, `wheelPoints`, `shellNote("molette")`) : WebView2 ne grossit rien de lui-même.
+- **L'installateur** (`bureau/src-tauri/tauri.windows.conf.json`, `windows/accroches.nsh`, `windows/langues/`) :
+  son image est écrite par la fabrication (`src/lib/installer-art.ts`) ; les textes du modèle de Tauri sont repris
+  pour la case du désinstallateur ; l'installation note sa langue, que le désinstallateur relit ; le
+  désinstallateur fait retirer ses notifications à l'appli (`pecule.exe --oublier-notifications`). Le modèle
+  s'arrête sans question quand le programme de l'appli est tenu par quelqu'un qu'il ne peut pas fermer — un service
+  de Windows qui inventorie le fichier : l'accroche attend l'accalmie (`PECULE_LIBRE`, `PECULE_OUVERTE`) et retire
+  elle-même le programme, l'appli une fois fermée (`PECULE_SANS_PROGRAMME`). Une version remplacée par
+  l'installateur d'une autre garde l'ouverture de session et les notifications ; « pour de bon » se décide en un
+  endroit (`PECULE_POUR_DE_BON`).
+- **MySQL pour Windows ne lit un chemin que dans la page de codes du système** : ses données, son journal, son
+  dossier et son propre programme passent par le nom court du dossier (`pathForMysql`, `underName`,
+  `src/lib/desktop.ts` ; `forMysql`, `dataForMysql`, `findMysql`, `scripts/bureau.mjs`).
+- **L'écoute de l'instance unique** (`instance.rs`) : chaque arrivée a son fil (`A_LA_FOIS`) et un délai pour dire
+  sa ligne entière (`ligne_avant`) — qui se tait ne retient plus l'écoute.
+- **La recherche de mise à jour** : la bibliothèque ne distingue pas un fichier absent d'une panne
+  (`ReleaseNotFound` pour toute réponse qui n'est pas un succès) : un seul message, `updateNoAnswer`
+  (`src/lib/desktop-texts.ts`). L'écran d'arrêt : `evenement_superviseur` (`stopped`, `technique`),
+  `bureau/src-tauri/demarrage/`. Le thème s'applique à la racine de l'appli (`useTheme()`, `src/client/app.tsx`),
+  plus dans la coquille seule. La fin de la présentation de bienvenue est retenue par l'onglet
+  (`src/lib/welcome-close.ts`).
+- **Essais** (`bureau/essais/`) : l'installateur est aussi joué avec ses fenêtres, page par page (`pages.mjs`,
+  `lib/pages.ps1`) ; `fenetre.mjs --clavier` frappe de vraies touches et tourne la vraie molette, seulement devant
+  sa propre fenêtre ; `installateur.mjs --notifications-coupees` joue un compte qui a coupé ses notifications ;
+  `cycle.mjs` joue un dossier au nom hors de la page de codes. Un contrôle qui ne peut pas se jouer échoue, il ne
+  se tait pas. Le flux Windows compte seize étapes à son bilan.
+
 ## 1.110.1
 
 Un correctif de l'appli pour Mac : la 1.110.0 pouvait se figer quand on la lançait en glissant un fichier sur son

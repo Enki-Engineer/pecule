@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { ArrowDownToLine, ChevronRight, ExternalLink, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../api.ts";
-import { shellAction, useShell } from "../desktop.ts";
+import { shellAction, updateMenu, useShell } from "../desktop.ts";
 import { Card } from "./ui.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { ServerCommand } from "./ServerCommand.tsx";
@@ -126,8 +126,8 @@ export function UpdateSettings() {
                 {newer.kind === "palier"
                   ? t("Ta version est trop ancienne pour y passer d'un coup : installe d'abord la version {palier} (sa page, sur GitHub, dit comment), puis reviens ici.", { palier: newer.palier })
                   : installable
-                    ? t("« {bouton} », ci-dessus, l'installe ; le menu Pécule de l'appli le fait aussi, par « {menu} ».", { bouton: t("Mettre à jour"), menu: t("Rechercher une mise à jour…") })
-                    : t("Pour l'installer, ouvre le menu Pécule de l'appli, puis « {menu} ».", { menu: t("Rechercher une mise à jour…") })}
+                    ? t("« {bouton} », ci-dessus, l'installe ; le menu {lieu} de l'appli le fait aussi, par « {menu} ».", { bouton: t("Mettre à jour"), lieu: updateMenu(), menu: t("Rechercher une mise à jour…") })
+                    : t("Pour l'installer, ouvre le menu {lieu} de l'appli, puis « {menu} ».", { lieu: updateMenu(), menu: t("Rechercher une mise à jour…") })}
               </p>
             ) : newer.kind === "palier" ? (
               <>

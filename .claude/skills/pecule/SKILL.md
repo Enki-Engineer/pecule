@@ -42,6 +42,9 @@ Réponds à la personne dans sa langue. Ce qui suit est l'essentiel, si le fichi
    Sur un Mac à puce Apple, pour une personne seule, sans serveur ni téléphone : l'appli pour Mac, qui porte sa
    base — `curl -fsSL https://github.com/Enki-Engineer/pecule/releases/latest/download/pecule-mac.sh | sh`, puis
    l'appli demande un prénom (`docs/guide/appli-mac.md` ; rien d'autre de cette marche à suivre ne s'y applique).
+   Sur un PC sous Windows 10 ou 11 (64 bits), dans le même cas : l'appli pour Windows — l'installateur
+   `https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe`, lancé dans le compte
+   de la personne, sans droits d'administrateur (`docs/guide/appli-windows.md` ; rien d'autre ne s'y applique non plus).
 3. Pas de Docker, mais Node 24 et une base MariaDB ou MySQL vide : l'archive prête à l'emploi.
    ```sh
    npm create pecule && cd pecule      # ou : curl -fsSLO https://github.com/Enki-Engineer/pecule/releases/latest/download/pecule.tar.gz && tar -xzf pecule.tar.gz && cd pecule

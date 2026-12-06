@@ -1,5 +1,8 @@
 import "./clipboard.ts";
 import { useDiscreet } from "./discret.ts";
+import { useShellWindowTheme } from "./shellTheme.ts";
+import { useTheme } from "./theme.ts";
+import { useShellWheelZoom } from "./shellWheel.ts";
 import { Fragment, StrictMode, Suspense, useEffect, useState } from "react";
 import { TooltipLayer } from "./components/Tooltip.tsx";
 import { createRoot } from "react-dom/client";
@@ -102,6 +105,12 @@ function RequireAuth({ children, bare = false }: { children: React.ReactNode; ba
 function App() {
   // Mode discret : les montants sont formatés partout par `money()` — rendre l'appli de nouveau les réécrit tous.
   const discreet = useDiscreet();
+  // Le thème choisi, et celui du système en mode « auto », suivi en direct — ici, pour tout écran : celui de la
+  // connexion le suit comme les autres (posé dans la coquille seule, il y restait tel qu'à son chargement).
+  useTheme();
+  // Dans l'appli pour Windows, la fenêtre prend le clair ou le sombre de Pécule : dit ici, pour tout écran.
+  useShellWindowTheme();
+  useShellWheelZoom();
   return (
     <Routes key={discreet ? "discret" : "lisible"}>
       <Route path="/connexion" element={<Login />} />

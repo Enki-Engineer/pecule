@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { again, forgetApp, keptWhen, recette, sleep, socketOpen, SPY, SPY_READ, until } from "./lib/coque.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import mysql2 from "mysql2/promise";
-import { bySocket, socketOf, WINDOWS } from "./lib/systeme.mjs";
+import { bySocket, socketOf, UPDATE_SEARCHED, WINDOWS } from "./lib/systeme.mjs";
 import { desktopDatabaseUrls, inheritedEnv } from "../../src/lib/desktop.ts";
 import { base64Url, returnLink, shownCode, shownCodeInput } from "../../src/lib/window-login.ts";
 import { parseSettings } from "../../src/lib/settings-file.ts";
@@ -296,14 +296,14 @@ try {
     await capture("annonce");
     const searches = (await r.journal("maj")).length;
     check(await cardClick("Mettre à jour"), "« Mettre à jour » se touche");
-    const found = await until(async () => (await r.journal("maj")).slice(searches).find((x) => ["a-jour", "injoignable", "disponible", "palier"].includes(x.maj)), 60_000, "la fenêtre ne cherche pas la mise à jour");
+    const found = await until(async () => (await r.journal("maj")).slice(searches).find((x) => UPDATE_SEARCHED.includes(x.maj)), 60_000, "la fenêtre ne cherche pas la mise à jour");
     check(true, `la fenêtre cherche la mise à jour sur la page des versions (« ${found.maj} ») : c'est elle qui installe, pas la page ni le serveur`);
     await sleep(1500);
     const noted = (await r.journal("maj")).slice(searches).map((x) => x.maj);
     check(!noted.includes("installee") && !noted.includes("echec") && (await r.mainPath()) === "/", "en recette, rien n'est installé, et la page n'a pas bougé", noted.join(" · "));
     check(await cardClick("Plus tard"), "« Plus tard » se touche");
     await until(async () => (await cardSeen()) === null, 10_000, "« Plus tard » ne retire pas l'annonce");
-    check((await r.js(`localStorage.getItem("pecule-maj-plus-tard")`)) === "99.0.0" && (await r.text()).includes("Tu la retrouves dans le menu Pécule de l'appli"), "« Plus tard » la retire de cet ordinateur jusqu'à la version suivante, et dit où la retrouver");
+    check((await r.js(`localStorage.getItem("pecule-maj-plus-tard")`)) === "99.0.0" && (await r.text()).includes(`Tu la retrouves dans le menu ${WINDOWS ? "Aide" : "Pécule"} de l'appli`), `« Plus tard » la retire de cet ordinateur jusqu'à la version suivante, et dit où la retrouver : le menu « ${WINDOWS ? "Aide" : "Pécule"} », celui de cette fenêtre`);
   } finally {
     // La suite retrouve un serveur qui ne connaît aucune version plus récente, et un appareil qui n'a rien retenu.
     await publish(null).catch(() => undefined);

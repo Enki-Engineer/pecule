@@ -180,7 +180,11 @@ async function peculeVersion(admin: boolean) {
     newer_version: u.state.kind === "a-jour" ? null : u.state.version,
     ...(u.state.kind === "palier" ? { install_first: u.state.palier, why: "la dernière version ne reprend pas une base aussi ancienne : passer d'abord par celle-ci" } : {}),
     checked: u.enabled ? (u.checkedAt ?? "pas encore") : "jamais : la vérification est coupée sur ce serveur (UPDATE_CHECK=0)",
-    how: `Rien ne s'installe depuis l'appli ni par l'assistant : la mise à jour se lance sur le serveur, dans le dossier de Pécule, par \`${u.commandPalier ?? u.command}\` (une sauvegarde complète est prise avant que la base ne soit modifiée). Article du manuel : mise-a-jour.`,
+    // L'appli de bureau n'a ni serveur ni commande (`updateCommand("bureau")` est nul) : c'est elle qui s'installe sa version.
+    how:
+      u.install === "bureau"
+        ? "L'assistant n'installe rien. Dans l'appli de bureau, c'est l'appli qui installe sa mise à jour, sans commande à lancer : le bouton « Mettre à jour » de l'accueil ou de Réglages → Mises à jour, ou « Rechercher une mise à jour… » dans la barre des menus (menu Pécule sur Mac, menu Aide sous Windows) ; elle télécharge la version, vérifie sa signature, se ferme et se rouvre. Articles du manuel : appli-mac, appli-windows."
+        : `Rien ne s'installe depuis l'appli ni par l'assistant : la mise à jour se lance sur le serveur, dans le dossier de Pécule, par \`${u.commandPalier ?? u.command}\` (une sauvegarde complète est prise avant que la base ne soit modifiée). Article du manuel : mise-a-jour.`,
   };
 }
 

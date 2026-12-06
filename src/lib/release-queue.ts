@@ -17,20 +17,31 @@ export const MAC_WORKFLOWS = ["Publication", "Appli de bureau"] as const;
 /** Ceux qui ne sont pas finis : tant qu'il y en a, une étiquette de plus attendrait la machine — peut-être en vain. */
 export const busyRuns = <T extends QueueRun>(runs: T[]): T[] => runs.filter((r) => (MAC_WORKFLOWS as readonly string[]).includes(r.name) && r.status !== "completed");
 
+/** La tâche du flux « Publication » qui crée la version sur GitHub et avance « stable » (`publication.yml`). */
+export const PUBLISHING_JOB = "publication";
+
 /**
  * Ce qu'une publication terminée a donné :
- *  - « publiee » : tout est passé ;
+ *  - « publiee » : tout est passé — ou la tâche qui crée la version est passée, quoi qu'il soit arrivé à ce qui la
+ *    suit sans la retenir (la fiche du registre MCP) : la version est là, et la redemander rejouerait ses tâches
+ *    sur une version déjà créée ;
  *  - « sans-machine » : rien n'a échoué, mais une tâche a été annulée avant sa première étape — elle n'a pas eu de
- *    machine. La redemander suffit ;
- *  - « echec » : une tâche a joué et n'est pas passée (un essai, une fabrication) : il faut lire son journal, et un
- *    correctif est une nouvelle version.
+ *    machine, celle du Mac ou celle de Windows. La redemander suffit ;
+ *  - « echec » : une tâche a joué et n'est pas passée (un essai de l'appli pour Mac ou pour Windows, une
+ *    fabrication) : rien n'est publié, il faut lire son journal, et un correctif est une nouvelle version.
  */
 export function publicationOutcome(conclusion: string | null, jobs: QueueJob[]): "publiee" | "sans-machine" | "echec" {
-  if (conclusion === "success") return "publiee";
+  if (conclusion === "success" || jobs.some((j) => j.name === PUBLISHING_JOB && j.conclusion === "success")) return "publiee";
   const failed = jobs.some((j) => j.conclusion === "failure" || j.conclusion === "timed_out");
   const neverRan = jobs.some((j) => j.conclusion === "cancelled" && (j.steps?.length ?? 0) === 0);
   return !failed && neverRan ? "sans-machine" : "echec";
 }
+
+/** Les tâches annulées avant leur première étape : celles qui n'ont pas eu de machine. */
+export const unserved = <T extends QueueJob>(jobs: T[]): T[] => jobs.filter((j) => j.conclusion === "cancelled" && (j.steps?.length ?? 0) === 0);
+
+/** Dans une publication faite, ce qui n'est pas passé à côté d'elle : à dire, sans dire la version en échec. */
+export const besides = <T extends QueueJob>(jobs: T[]): T[] => jobs.filter((j) => j.name !== PUBLISHING_JOB && j.conclusion !== null && !["success", "skipped", "neutral"].includes(j.conclusion));
 
 /** Le temps laissé à une publication restée sans machine pour être redemandée, avant qu'un essai de contrôle passe. */
 export const OWED_MS = 30 * 60_000;
@@ -42,6 +53,24 @@ export const OWED_MS = 30 * 60_000;
  */
 export const recentFailures = <T extends QueueRun & { conclusion?: string | null; updatedAt?: string }>(runs: T[], now: number): T[] =>
   runs.filter((r) => r.name === "Publication" && r.status === "completed" && r.conclusion !== "success" && r.conclusion !== "skipped" && !!r.updatedAt && now - Date.parse(r.updatedAt) < OWED_MS);
+
+/** Le flux qui essaie l'appli pour Windows sur une branche « bureau/… », à côté de celui du Mac. Il ne prend pas de machine Mac. */
+export const WINDOWS_WORKFLOW = "Appli de bureau (Windows)";
+
+/**
+ * Le bilan que le flux Windows écrit à sa dernière étape (« windows — essais de Pécule : success · préparation :
+ * success · … »), lu dans son journal : chaque étape et ce qu'elle a donné. Sur une branche de contrôle, une étape
+ * en échec ne fait pas échouer le flux : c'est cette ligne qui dit ce qui est passé. Rien si le journal ne la porte pas.
+ */
+export function windowsBilan(log: string): { steps: { name: string; outcome: string }[]; good: boolean } | null {
+  const line = [...log.matchAll(/windows — ([^·\n:]+ : [a-z]+(?: · [^·\n:]+ : [a-z]+)*)/g)].at(-1);
+  if (!line) return null;
+  const steps = line[1].split(" · ").map((part) => {
+    const at = part.lastIndexOf(" : ");
+    return { name: part.slice(0, at).trim(), outcome: part.slice(at + 3).trim() };
+  });
+  return { steps, good: steps.every((step) => step.outcome === "success") };
+}
 
 /** L'étiquette d'une version (« v1.22.0 »), ou rien si la version n'en est pas une. */
 export const tagOf = (version: string): string | null => (/^\d+\.\d+\.\d+$/.test(version) ? `v${version}` : null);

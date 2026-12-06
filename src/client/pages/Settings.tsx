@@ -12,7 +12,7 @@ import { AccessPolicy, PasswordSettings } from "../components/PasswordSettings.t
 import { BackLink, Card, PageHeader, Segmented } from "../components/ui.tsx";
 import { AccentChoice, DensityChoice, SeasonChoice, StyleChoice, ThemeChoice } from "../components/LookChoice.tsx";
 import { useAppearance, useTheme } from "../theme.ts";
-import { shellAction, shellOnWindows, useDesktop, useShell, useShellBadgeAble, useShellLogin, useZoom } from "../desktop.ts";
+import { shellAction, shellOnWindows, useDesktop, useShell, useShellBadgeAble, useShellClosing, useShellLogin, useZoom } from "../desktop.ts";
 import { setBadgeWanted, useBadgeWanted } from "../shellBadge.ts";
 import { useDevicePush } from "../push-device.ts";
 import { ZOOM_LEVELS } from "../../lib/desktop.ts";
@@ -906,16 +906,20 @@ function MemorySection() {
  * la session. Une ligne ne se montre que si la fenêtre dit savoir le faire (`data-pecule-pastille`,
  * `data-pecule-ouverture`), quel que soit le système. L'ouverture avec la session est tenue par le système :
  * l'interrupteur montre ce qu'il en dit — que la fenêtre récrit après chaque geste et à chaque retour devant elle —,
- * jamais ce qu'on vient de demander.
+ * jamais ce qu'on vient de demander. Sous Windows, fermer la fenêtre quitte Pécule — rien n'y ramènerait une fenêtre
+ * cachée, là où le Mac a son Dock — : la dernière ligne le garde ouvert, fenêtre fermée, dans la zone de notification
+ * (`useShellClosing` : elle ne se montre que là où la fenêtre sait le faire).
  */
 function ShellComfortSetting() {
   const shell = useShell();
   const badgeAble = useShellBadgeAble();
   const badge = useBadgeWanted();
   const login = useShellLogin();
-  if (!shell || (!badgeAble && !login)) return null;
+  const closing = useShellClosing();
+  if (!shell || (!badgeAble && !login && !closing)) return null;
   const badgeLabel = shellOnWindows() ? t("Pastille sur l'icône de la barre des tâches") : t("Pastille sur l'icône du Dock");
   const loginLabel = t("Ouvrir Pécule à l'ouverture de session");
+  const closingLabel = t("Garder Pécule ouvert, fenêtre fermée");
   return (
     <Section id="ordinateur" title={t("L'appli sur cet ordinateur")} scope="appareil">
       <Card className="divide-y divide-line">
@@ -936,6 +940,16 @@ function ShellComfortSetting() {
               <Power size={16} /> {t("Ouvrir les réglages de l'ordinateur")}
             </button>
           </div>
+        )}
+        {closing && (
+          <SettingRow
+            toggle
+            id="fenetre-fermee"
+            label={closingLabel}
+            hint={t("Fermer la fenêtre ne quitte plus Pécule : il reste ouvert près de l'horloge, dans la zone de notification de Windows — sous sa flèche, si son icône n'y est pas en vue. Ses notifications continuent d'arriver, et un clic sur son icône le rouvre aussitôt. Pour l'arrêter : « Quitter Pécule », dans le menu de cette icône ou dans le menu Fichier.")}
+          >
+            <Switch checked={closing === "garder"} label={closingLabel} onChange={(on) => shellAction("fermeture", { geste: on ? "garder" : "quitter" })} />
+          </SettingRow>
         )}
       </Card>
     </Section>
@@ -1018,7 +1032,7 @@ function LookSettings() {
             hint={
               // Le menu de l'appli et ses touches ne portent pas le même nom sur un Mac et sous Windows.
               shellOnWindows()
-                ? t("Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Affichage de l'appli (Ctrl + et Ctrl −).")
+                ? t("Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Affichage de l'appli (Ctrl + et Ctrl −), ou par Ctrl et la molette de la souris.")
                 : t("Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Présentation de l'appli (⌘+ et ⌘−).")
             }
           >

@@ -5,14 +5,14 @@
 //
 //   node bureau/essais/cycle.mjs --mysql <dossier de MySQL> [--port 47900] [--garder]
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmdirSync, rmSync, symlinkSync } from "node:fs";
 import http from "node:http";
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasArgument } from "../../src/lib/desktop.ts";
-import { allCommands, closedToOthers, commandOf, listeners, portsOf, socketLeft, WINDOWS } from "./lib/systeme.mjs";
+import { allCommands, closedToOthers, codePageReads, commandOf, listeners, portsOf, shortPath, socketLeft, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -25,6 +25,13 @@ const port = Number(value("port") ?? 47900);
 const root = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 const script = path.join(root, "scripts", "bureau.mjs");
 const data = mkdtempSync(path.join(os.tmpdir(), "pecule-essai-bureau-"));
+// Sous Windows : un dossier de données sous le nom d'un compte qu'aucune page de codes n'écrit en entier (du
+// polonais, du grec et du russe) — MySQL ne sait pas le lire par ce nom.
+const lettersRoot = WINDOWS ? mkdtempSync(path.join(os.tmpdir(), "pecule-essai-lettres-")) : null;
+const letters = lettersRoot ? path.join(lettersRoot, "Łukasz Ωμέγα дом", "Pecule") : null;
+// L'appli s'installe dans le compte : ses programmes sont alors sous ce nom, eux aussi. Une jonction les y met sans
+// rien copier.
+const mysqlThere = lettersRoot ? path.join(lettersRoot, "Łukasz Ωμέγα дом", "appli", "mysql") : null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const alive = (pid) => {
   try {
@@ -50,8 +57,8 @@ const check = (ok, what, detail = "") => {
 };
 
 /** Lance le superviseur ; rend ses événements au fil de l'eau. */
-function launch(extra = [], { attached = false } = {}) {
-  const child = spawn(process.execPath, [script, "--mysql", mysql, "--donnees", data, "--port", String(port), "--json", ...(attached ? ["--attache"] : []), ...extra], { stdio: [attached ? "pipe" : "ignore", "pipe", "pipe"] });
+function launch(extra = [], { attached = false, dir = data, from = mysql } = {}) {
+  const child = spawn(process.execPath, [script, "--mysql", from, "--donnees", dir, "--port", String(port), "--json", ...(attached ? ["--attache"] : []), ...extra], { stdio: [attached ? "pipe" : "ignore", "pipe", "pipe"] });
   const events = [];
   let buffer = "";
   let stderr = "";
@@ -244,13 +251,75 @@ try {
     end = await a.exit;
     check(ready?.etat === "pret" && end.code === 0 && !alive(now.mysql) && !alive(now.server), "Ctrl-C : arrêt propre");
   }
+
+  // ---------- 11. Sous Windows : un dossier que MySQL ne sait pas lire par son nom ----------
+  // Le dossier d'un compte dont le nom s'écrit dans un autre alphabet que celui de son Windows. MySQL y va par le nom
+  // court que Windows garde à côté du vrai ; sur un volume qui n'en garde pas, le superviseur le dit avant de le
+  // lancer. L'essai joue ce que cette machine permet, et dit lequel des deux.
+  if (letters) {
+    mkdirSync(letters, { recursive: true });
+    mkdirSync(path.dirname(mysqlThere), { recursive: true });
+    symlinkSync(path.resolve(mysql), mysqlThere, "junction");
+    const [reads, short] = [codePageReads(letters), shortPath(letters)];
+    const reachable = reads || (!!short && short !== letters && /^[\x20-\x7e]+$/.test(short));
+    console.log(`– dossier hors de la page de codes : ${reads ? "ce Windows le lit tel quel" : reachable ? `nom court gardé par le volume (${path.basename(path.dirname(short))})` : "aucun nom court sur ce volume"}`);
+    const lockOf = () => JSON.parse(readFileSync(path.join(letters, "bureau.json"), "utf8"));
+    const runIn = (...args) => spawnSync(process.execPath, [script, "--donnees", letters, ...args], { encoding: "utf8" });
+    t0 = Date.now();
+    a = launch([], { dir: letters, from: mysqlThere });
+    said = await a.settle();
+    if (!reachable) {
+      end = await a.exit;
+      check(said?.etat === "erreur" && /lettre que la base de Pécule ne sait pas lire/.test(said.message) && end.code === 1 && !existsSync(path.join(letters, "base")), "dossier hors de la page de codes, sans nom court : dit avant de lancer la base, rien n'est créé", JSON.stringify(said));
+    } else {
+      check(said?.etat === "pret" && a.events.some((e) => e.etape === "creation"), `dossier hors de la page de codes : la base est créée et Pécule démarre (${((Date.now() - t0) / 1000).toFixed(1)} s)`, JSON.stringify(a.events.at(-1)) + a.stderr());
+      if (said?.etat === "pret") {
+        now = lockOf();
+        const named = /--datadir=([^"]*?)"?(?: "?--|$)/.exec(commandOf(now.mysql))?.[1] ?? "";
+        check((await health()) === "pret" && existsSync(path.join(letters, "base", "mysqld.pid")), "… il répond, et la base est bien dans ce dossier", named);
+        check(reads ? named.startsWith(letters) : /^[\x20-\x7e]+$/.test(named) && named.toLowerCase().startsWith(short.toLowerCase()), reads ? "… la base a reçu le dossier par son nom" : "… la base a reçu le dossier par son nom court", named);
+        check(reads || /nom court/.test(readFileSync(path.join(letters, "journaux", "bureau.log"), "utf8")), "… et le journal le dit");
+        // Ses programmes sont sous le même nom : rien de ce que MySQL reçoit — son propre chemin, son dossier, ses
+        // données, son journal — ne porte une lettre qu'il ne lit pas.
+        check(reads || /^[\x20-\x7e]+$/.test(commandOf(now.mysql)), "… ses programmes aussi : rien de ce que la base reçoit ne porte une lettre qu'elle ne lit pas", commandOf(now.mysql));
+        // Le superviseur tué : la base restée est reconnue par le nom qu'elle a reçu, et arrêtée.
+        process.kill(now.pid, "SIGKILL");
+        await a.exit;
+        await until(() => !alive(now.server), 15_000, "le serveur reste après son superviseur");
+        r = runIn("--etat", "--json");
+        check(JSON.parse(r.stdout).leftovers?.includes("base"), "… une base restée d'un superviseur tué est reconnue", r.stdout);
+        r = runIn("--arreter", "--json");
+        check(JSON.parse(r.stdout).stopped === true && !alive(now.mysql), "… et arrêtée", r.stdout);
+        // Reprise : la même base, sans la recréer.
+        a = launch([], { dir: letters, from: mysqlThere });
+        ready = await a.settle();
+        check(ready?.etat === "pret" && !a.events.some((e) => e.etape === "creation"), "… reprise sur la même base, sans la recréer", JSON.stringify(a.events.at(-1)) + a.stderr());
+        r = runIn("--arreter");
+        end = await a.exit;
+        check(r.status === 0 && end.code === 0 && !existsSync(path.join(letters, "bureau.json")), "… arrêt propre", r.stdout + r.stderr);
+      }
+    }
+  }
 } catch (e) {
   failures++;
   console.error(`✗ ${e instanceof Error ? e.message : e}`);
 } finally {
   spawnSync(process.execPath, [script, "--donnees", data, "--arreter"]);
+  if (letters) spawnSync(process.execPath, [script, "--donnees", letters, "--arreter"]);
   if (argv.includes("--garder")) console.log(`Dossier gardé : ${data}`);
-  else rmSync(data, { recursive: true, force: true });
+  else {
+    rmSync(data, { recursive: true, force: true });
+    if (lettersRoot) {
+      // La jonction d'abord, elle seule : ce qu'elle désigne — les pièces de MySQL — n'est pas à l'essai.
+      try {
+        if (lstatSync(mysqlThere).isSymbolicLink()) rmdirSync(mysqlThere);
+      } catch {
+        // Elle n'a pas été posée.
+      }
+      if (existsSync(mysqlThere)) console.log(`Dossier gardé (sa jonction n'a pas pu être retirée) : ${lettersRoot}`);
+      else rmSync(lettersRoot, { recursive: true, force: true });
+    }
+  }
 }
 console.log(failures ? `\n${failures} contrôle(s) en échec` : "\nTout est bon.");
 process.exit(failures ? 1 : 0);

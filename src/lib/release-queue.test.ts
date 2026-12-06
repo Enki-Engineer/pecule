@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { busyRuns, OWED_MS, publicationOutcome, recentFailures, tagOf } from "./release-queue.ts";
+import { readFileSync } from "node:fs";
+import { besides, busyRuns, OWED_MS, publicationOutcome, PUBLISHING_JOB, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "./release-queue.ts";
 
 describe("file des publications", () => {
   it("compte ce qui occupe la machine Mac : publications et essais de l'appli, pas les contrôles", () => {
@@ -43,6 +44,40 @@ describe("file des publications", () => {
     expect(publicationOutcome("success", [{ name: "publication", conclusion: "success", steps: [{}] }])).toBe("publiee");
   });
 
+  it("l'appli pour Windows retient une version, comme celle du Mac ; ce qui suit la version créée ne la retient pas", () => {
+    const passed = [
+      { name: "etiquette", conclusion: "success", steps: [{}] },
+      { name: "bureau / mac", conclusion: "success", steps: [{}, {}] },
+      { name: "windows / windows", conclusion: "success", steps: [{}, {}] },
+      { name: "signature", conclusion: "success", steps: [{}] },
+      { name: "publication", conclusion: "success", steps: [{}, {}] },
+      { name: "registre", conclusion: "success", steps: [{}] },
+    ];
+    // Un essai de l'appli pour Windows ne passe pas : sa tâche échoue, la signature et la version sont sautées.
+    const held = passed.map((j) => (j.name === "windows / windows" ? { ...j, conclusion: "failure" } : ["signature", "publication", "registre"].includes(j.name) ? { ...j, conclusion: "skipped", steps: [] } : j));
+    expect(publicationOutcome("failure", held)).toBe("echec");
+    // La machine Windows n'est pas venue : rien n'a échoué, rien n'est publié — la version se redemande.
+    const unservedMachine = held.map((j) => (j.name === "windows / windows" ? { ...j, conclusion: "cancelled", steps: [] } : j));
+    expect(publicationOutcome("cancelled", unservedMachine)).toBe("sans-machine");
+    expect(unserved(unservedMachine).map((j) => j.name)).toEqual(["windows / windows"]);
+    // La version créée, une tâche d'après elle échoue (la fiche du registre) : elle est publiée, et ne se redemande pas.
+    const jobs = passed.map((j) => (j.name === "registre" ? { ...j, conclusion: "failure" } : j));
+    expect(publicationOutcome("failure", jobs)).toBe("publiee");
+    expect(besides(jobs).map((j) => j.name)).toEqual(["registre"]);
+    // La machine de cette tâche n'est pas venue : la version est là quand même, et ne se redemande pas — ses tâches
+    // rejoueraient sur une version déjà créée.
+    const unservedAfter = passed.map((j) => (j.name === "registre" ? { ...j, conclusion: "cancelled", steps: [] } : j));
+    expect(publicationOutcome("cancelled", unservedAfter)).toBe("publiee");
+    expect(unserved(unservedAfter).map((j) => j.name)).toEqual(["registre"]);
+    // Sans la tâche de publication passée, rien ne change : un échec reste un échec.
+    expect(publicationOutcome("failure", jobs.map((j) => (j.name === PUBLISHING_JOB ? { ...j, conclusion: "failure" } : j)))).toBe("echec");
+    // Le nom est celui de la tâche dans le flux, qui ne lui en donne pas d'autre.
+    const flow = readFileSync(new URL("../../.github/workflows/publication.yml", import.meta.url), "utf8");
+    const at = flow.indexOf(`\n  ${PUBLISHING_JOB}:\n`);
+    expect(at).toBeGreaterThan(0);
+    expect(flow.slice(at, flow.indexOf("\n    steps:", at))).not.toMatch(/\n    name:/);
+  });
+
   it("retient les publications qui viennent d'échouer : celles qu'un essai de contrôle laisse passer d'abord", () => {
     const now = Date.parse("2026-12-01T22:45:00Z");
     const runs = [
@@ -61,5 +96,26 @@ describe("file des publications", () => {
     expect(tagOf("1.89")).toBeNull();
     expect(tagOf("v1.89.0")).toBeNull();
     expect(tagOf("1.89.0-essai")).toBeNull();
+  });
+  it("le flux Windows ne prend pas la machine Mac, et son bilan se lit dans son journal", () => {
+    expect(busyRuns([{ databaseId: 9, name: WINDOWS_WORKFLOW, status: "in_progress", headBranch: "bureau/essai" }])).toEqual([]);
+    const head = "windows\tBilan des essais\t2026-12-05T02:20:00.0000000Z ";
+    const passed = `${head}windows — essais de Pécule : success · préparation : success · règles de la coque : success · mise à jour : success`;
+    expect(windowsBilan(`autre ligne\n${passed}\n`)).toEqual({
+      steps: [
+        { name: "essais de Pécule", outcome: "success" },
+        { name: "préparation", outcome: "success" },
+        { name: "règles de la coque", outcome: "success" },
+        { name: "mise à jour", outcome: "success" },
+      ],
+      good: true,
+    });
+    // Une étape en échec, ou sautée parce que celle dont elle dépend n'est pas passée : le bilan n'est pas bon.
+    const failed = windowsBilan(`${head}windows — essais de Pécule : success · fabrication : failure · fenêtre : skipped`);
+    expect(failed?.good).toBe(false);
+    expect(failed?.steps.filter((step) => step.outcome !== "success").map((step) => step.name)).toEqual(["fabrication", "fenêtre"]);
+    // La dernière ligne compte (le journal la porte deux fois : la variable de l'étape, puis ce qu'elle écrit).
+    expect(windowsBilan(`${head}windows — fenêtre : failure\n${head}windows — fenêtre : success`)?.good).toBe(true);
+    expect(windowsBilan("rien de tel")).toBeNull();
   });
 });

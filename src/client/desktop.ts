@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMe } from "./api.ts";
-import { SHELL_NOTE_SINCE, shellAtLeast, shellSystem, shownZoom, ZOOM_DATASET, ZOOM_EVENT } from "../lib/desktop.ts";
+import { CLOSING_DATASET, CLOSING_EVENT, SHELL_NOTE_SINCE, type ShellClosing, shellAtLeast, shellSystem, shownClosing, shownZoom, ZOOM_DATASET, ZOOM_EVENT } from "../lib/desktop.ts";
 import { t } from "../lib/i18n.ts";
 import { asDesktopDevice } from "../lib/desktop-push.ts";
 
@@ -18,15 +18,21 @@ export const useShell = (): boolean => useMe().data?.shell === true;
 export const shellOnWindows = (): boolean => shellSystem(navigator.userAgent) === "windows";
 
 /**
+ * Le menu de l'appli de bureau qui porte « Rechercher une mise à jour… » : le menu « Pécule » de la barre du Mac,
+ * le menu « Aide » de la barre de la fenêtre sous Windows, qui n'a pas de menu au nom de l'appli (`menus.rs`).
+ */
+export const updateMenu = (): string => (shellOnWindows() ? t("Aide") : "Pécule");
+
+/**
  * Demande quelque chose à la fenêtre de l'appli de bureau : la taille de l'affichage, l'icône du Dock, sa mise à jour,
  * les notifications de cet ordinateur (la question du système, une relève, ses réglages), « Changer de Pécule… »
  * (la fenêtre pose alors sa propre question avant de quitter ce Pécule), l'ouverture du navigateur pour s'y connecter
- * (`src/client/window-login.ts`), l'ouverture de l'appli avec la session. La page n'a aucune API de la fenêtre ; elle part vers une adresse à elle
+ * (`src/client/window-login.ts`), l'ouverture de l'appli avec la session, ce que fait la fermeture de la fenêtre sous Windows (`useShellClosing`). La page n'a aucune API de la fenêtre ; elle part vers une adresse à elle
  * (« pecule-action://… »), que la fenêtre reconnaît et n'ouvre pas — rien ne bouge à l'écran. À n'appeler que si
  * `useShell()` : un navigateur n'en ferait rien — et que pour le geste de la personne (un bouton, un choix) : ce qui
  * se dit sans elle passe par `shellNote`.
  */
-export function shellAction(action: "zoom" | "icone" | "maj" | "notifications" | "changer" | "connexion" | "ouverture", params: Record<string, string | number> = {}): void {
+export function shellAction(action: "zoom" | "icone" | "maj" | "notifications" | "changer" | "connexion" | "ouverture" | "fermeture", params: Record<string, string | number> = {}): void {
   window.location.assign(shellAddress(action, params));
 }
 
@@ -36,13 +42,14 @@ const shellAddress = (action: string, params: Record<string, string | number>): 
 /**
  * Dit quelque chose à la fenêtre de l'appli de bureau sans geste de la personne — au montage d'un écran, quand une
  * donnée arrive : l'icône choisie, les écrans que le foyer a retirés (`src/client/shellMenu.ts`), le nombre de lignes
- * de « À traiter » pour la pastille de l'icône (`src/client/shellBadge.ts`). Jamais par une
+ * de « À traiter » pour la pastille de l'icône (`src/client/shellBadge.ts`), le clair ou le sombre de Pécule pour la
+ * fenêtre de Windows (`src/client/shellTheme.ts`), un cran de « Ctrl » et de la molette (`src/client/shellWheel.ts`). Jamais par une
  * navigation : même refusée par la fenêtre, elle chasse celle qui est en cours, et un chargement de page demandé au
  * même instant ne mènerait nulle part. La page demande une fenêtre à cette adresse (`window.open`), que la coque lit
  * et n'ouvre pas — ce qui ne touche à rien de ce que fait la fenêtre. Une fenêtre d'avant `SHELL_NOTE_SINCE` ne lit
  * pas une telle demande : elle garde la navigation.
  */
-export function shellNote(action: "icone" | "menu" | "pastille", params: Record<string, string | number> = {}): void {
+export function shellNote(action: "icone" | "menu" | "pastille" | "allure" | "molette", params: Record<string, string | number> = {}): void {
   const address = shellAddress(action, params);
   if (shellAtLeast(navigator.userAgent, SHELL_NOTE_SINCE)) window.open(address);
   else window.location.assign(address);
@@ -90,6 +97,24 @@ export function useShellNotifications(): { state: ShellNotifications | null; dev
     const onChange = () => setNow(shellNotificationsNow());
     window.addEventListener(SHELL_NOTIFICATIONS_EVENT, onChange);
     return () => window.removeEventListener(SHELL_NOTIFICATIONS_EVENT, onChange);
+  }, []);
+  return now;
+}
+
+/**
+ * Sous Windows, ce que fait la fermeture de la fenêtre de l'appli — quitter Pécule, ou le garder ouvert dans la zone
+ * de notification —, tel que la fenêtre l'annonce ; suit ses changements. Rien là où le choix n'existe pas (le Mac,
+ * un navigateur, une fenêtre d'avant ce réglage) : il ne s'y propose pas.
+ */
+export function useShellClosing(): ShellClosing | null {
+  const read = () => shownClosing(document.documentElement.dataset[CLOSING_DATASET]);
+  const [now, setNow] = useState(read);
+  useEffect(() => {
+    const onChange = () => setNow(read());
+    // La fenêtre a pu l'écrire entre le premier rendu et cet effet.
+    onChange();
+    window.addEventListener(CLOSING_EVENT, onChange);
+    return () => window.removeEventListener(CLOSING_EVENT, onChange);
   }, []);
   return now;
 }

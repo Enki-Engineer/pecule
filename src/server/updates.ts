@@ -5,9 +5,10 @@ import { runReal } from "./demo-context.ts";
 import { backupDir, listServerBackups, type ServerBackup } from "./pre-migration.ts";
 import { installKind } from "./install.ts";
 import { NOTES, VERSION } from "./version.ts";
+import type { ShellSystem } from "../lib/desktop.ts";
 import { updateCommand, versionCommand, type InstallKind } from "../lib/install.ts";
 import { householdChanges, releaseChanges } from "../lib/release-notes.ts";
-import { noticeTargets, type UpdateNotice } from "../lib/update-notice.ts";
+import { appCarried, appSystems, noticeTargets, type UpdateNotice } from "../lib/update-notice.ts";
 import { cleanVersion, DOCKER_IMAGE, updateState, type UpdateState } from "../lib/version.ts";
 
 /*
@@ -16,7 +17,9 @@ import { cleanVersion, DOCKER_IMAGE, updateState, type UpdateState } from "../li
  * notification s'il les a activées, et l'accueil la lui annonce (`updateNotice`). Rien n'est installé d'ici : la
  * mise à jour se lance sur le serveur, par la commande que l'appli affiche — celle de son installation
  * (`src/lib/install.ts`, docs/guide/mise-a-jour.md). Seule l'appli de bureau s'installe une version : c'est sa
- * fenêtre qui le fait, sur l'ordinateur de celui qui s'en sert, quand l'écran le lui demande.
+ * fenêtre qui le fait, sur l'ordinateur de celui qui s'en sert, quand l'écran le lui demande. Une version publiée
+ * sans l'appli d'un système (`apps` : une version d'avant l'appli pour Windows, celle d'une copie du projet) n'est pas annoncée à sa fenêtre,
+ * ni dans l'appli de bureau de ce système, où Pécule ne se met à jour qu'avec elle.
  *
  * Seule la question part vers GitHub (qui voit, comme tout site, l'adresse IP du serveur) : aucune donnée du foyer,
  * ni l'adresse de l'installation, ni sa version.
@@ -38,6 +41,11 @@ export type Release = {
   publishedAt: string | null;
   /** Plus ancienne version depuis laquelle celle-ci se met à jour directement, si elle le dit. */
   depuis: string | null;
+  /**
+   * Les systèmes dont cette version porte l'appli de bureau, lus dans ses pièces jointes (`appSystems`) : toutes ne
+   * portent pas les deux. Absent d'une réponse gardée par une version d'avant, relue au prochain essai.
+   */
+  apps?: ShellSystem[];
 };
 
 /** Pourquoi le dernier essai a manqué : GitHub n'a pas répondu, a refusé (trop de demandes), ou a répondu autre chose qu'une version. */
@@ -65,6 +73,7 @@ const releaseShape = z.object({
   html_url: z.string().optional(),
   body: z.string().nullish(),
   published_at: z.string().nullish(),
+  assets: z.array(z.object({ name: z.string() })).optional(),
 });
 
 const headers = { "User-Agent": "Pecule", Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
@@ -87,7 +96,8 @@ async function ask(prev: Stored): Promise<Stored> {
   let res: Response;
   try {
     res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-      headers: { ...headers, ...(prev.etag && prev.latest ? { "If-None-Match": prev.etag } : {}) },
+      // Une réponse gardée sans ses pièces jointes (version d'avant) est relue en entier, même inchangée.
+      headers: { ...headers, ...(prev.etag && prev.latest?.apps ? { "If-None-Match": prev.etag } : {}) },
       signal: AbortSignal.timeout(10_000),
     });
   } catch (e) {
@@ -115,7 +125,15 @@ async function ask(prev: Stored): Promise<Stored> {
     checkedAt: now,
     etag: res.headers.get("etag"),
     // Le tableau des formats de la version n'est pas gardé : l'écran affiche la commande de cette installation.
-    latest: { version, tag, url, notes: releaseChanges(parsed.data.body ?? "").slice(0, NOTES_MAX), publishedAt: parsed.data.published_at ?? null, depuis },
+    latest: {
+      version,
+      tag,
+      url,
+      notes: releaseChanges(parsed.data.body ?? "").slice(0, NOTES_MAX),
+      publishedAt: parsed.data.published_at ?? null,
+      depuis,
+      ...(parsed.data.assets ? { apps: appSystems(parsed.data.assets.map((file) => file.name)) } : {}),
+    },
     error: null,
   };
 }
@@ -133,8 +151,8 @@ export function checkUpdates({ force = false } = {}): Promise<Stored> {
     if (!force && prev.checkedAt && Date.now() - Date.parse(prev.checkedAt) < FRESH) return prev;
     const next = await ask(prev);
     await save(next);
-    const before = updateState(VERSION, prev.latest?.version);
-    const after = updateState(VERSION, next.latest?.version);
+    const before = stateOf(prev);
+    const after = stateOf(next);
     if (after.kind !== "a-jour" && (before.kind === "a-jour" || before.version !== after.version)) console.log(`[mise à jour] Pécule ${after.version} est publiée (en service : ${VERSION})`);
     return next;
   })().finally(() => {
@@ -172,7 +190,18 @@ export type UpdateStatus = {
   backupBeforeMigration: boolean;
 };
 
-const stateOf = (s: Stored): UpdateState => (env.UPDATE_CHECK ? updateState(VERSION, s.latest?.version, s.latest?.depuis) : { kind: "a-jour" });
+/** Le système de cet ordinateur, pour l'appli de bureau qui porte son Pécule : elle n'existe que pour ces deux-là. */
+const hostSystem = (): ShellSystem => (process.platform === "win32" ? "windows" : "mac");
+
+/**
+ * Où en est cette installation. Dans l'appli de bureau, Pécule ne se met à jour qu'avec elle : une version publiée
+ * sans l'appli de cet ordinateur n'y est pas une mise à jour — ni annoncée, ni proposée, ni notifiée.
+ */
+function stateOf(s: Stored): UpdateState {
+  if (!env.UPDATE_CHECK) return { kind: "a-jour" };
+  if (installKind() === "bureau" && !appCarried(s.latest?.apps, hostSystem())) return { kind: "a-jour" };
+  return updateState(VERSION, s.latest?.version, s.latest?.depuis);
+}
 
 /** Une version plus récente est-elle publiée ? Lecture de ce qui est gardé, rien d'autre (menu, notification). */
 export const updateAvailable = async (): Promise<UpdateState> => stateOf(await read());
@@ -183,10 +212,13 @@ export const updateAvailable = async (): Promise<UpdateState> => stateOf(await r
  * (`shell` : la version qu'elle annonce) — pour tout membre, c'est son ordinateur. Règles : `src/lib/update-notice.ts`.
  * Un membre ordinaire n'y lit rien du serveur : la version publiée et ses notes sont publiques, la sienne vient de lui.
  */
-export async function updateNotice(who: { admin: boolean; shell: string | null }): Promise<UpdateNotice | null> {
+export async function updateNotice(who: { admin: boolean; shell: string | null; system: ShellSystem }): Promise<UpdateNotice | null> {
   if (!env.UPDATE_CHECK) return null;
   const { latest } = await read();
-  const found = noticeTargets({ latest: latest?.version, server: VERSION, install: installKind(), admin: who.admin, shell: who.shell });
+  const install = installKind();
+  // L'appli qui porte son Pécule est celle de cet ordinateur ; ailleurs, la fenêtre dit son système en s'annonçant.
+  const appFiles = appCarried(latest?.apps, install === "bureau" ? hostSystem() : who.system);
+  const found = noticeTargets({ latest: latest?.version, server: VERSION, install, admin: who.admin, shell: who.shell, appFiles });
   return found && latest ? { ...found, notes: latest.notes, url: latest.url, publishedAt: latest.publishedAt } : null;
 }
 

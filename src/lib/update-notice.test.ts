@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { shellVersion } from "./desktop.ts";
-import { noticeActions, noticeOnScreen, noticeShown, noticeTargets, type NoticeFacts } from "./update-notice.ts";
+import { MAC_FILES, RELEASE_FILES, WINDOWS_FILES } from "./release-notes.ts";
+import { appCarried, appSystems, noticeActions, noticeOnScreen, noticeShown, noticeTargets, type NoticeFacts } from "./update-notice.ts";
 
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
 
@@ -40,6 +41,34 @@ describe("annonce d'une version plus récente : qui est prévenu, et de quoi", (
     expect(noticeTargets(facts({ install: "bureau", server: "1.97.1", admin: true, shell: "1.97.1" }))).toEqual({ version: "1.99.0", app: { current: "1.97.1" }, server: null });
     // Un navigateur ouvert sur ce Pécule, sans la fenêtre : l'administrateur garde le chemin des réglages.
     expect(noticeTargets(facts({ install: "bureau", server: "1.97.1", admin: true }))).toEqual({ version: "1.99.0", app: null, server: { current: "1.97.1", install: "bureau" } });
+  });
+
+  it("une version publiée sans l'appli d'un système n'est pas annoncée à sa fenêtre", () => {
+    // Le serveur est à jour, la version ne porte pas l'appli de cette fenêtre : rien à lui dire.
+    expect(noticeTargets(facts({ shell: "1.97.1", appFiles: false }))).toBeNull();
+    // Le serveur est en retard aussi : l'administrateur l'apprend, sans bouton pour une appli qui n'aurait rien à installer.
+    expect(noticeTargets(facts({ server: "1.98.0", admin: true, shell: "1.97.1", appFiles: false }))).toEqual({ version: "1.99.0", app: null, server: { current: "1.98.0", install: "docker" } });
+    // L'appli qui porte son Pécule ne se met à jour qu'avec elle : rien, dans sa fenêtre comme dans un navigateur.
+    expect(noticeTargets(facts({ install: "bureau", server: "1.97.1", admin: true, shell: "1.97.1", appFiles: false }))).toBeNull();
+    expect(noticeTargets(facts({ install: "bureau", server: "1.97.1", admin: true, appFiles: false }))).toBeNull();
+    // Dit ou non dit, une version qui la porte s'annonce comme avant.
+    expect(noticeTargets(facts({ shell: "1.97.1", appFiles: true }))).toEqual(noticeTargets(facts({ shell: "1.97.1" })));
+  });
+
+  it("ce qu'une version porte se lit dans ses pièces jointes : ce que l'appli de chaque système lit pour se mettre à jour", () => {
+    const base = Object.values(RELEASE_FILES);
+    expect(appSystems([...base, ...Object.values(MAC_FILES), ...Object.values(WINDOWS_FILES)])).toEqual(["mac", "windows"]);
+    // Une version d'avant l'appli pour Windows, ou celle d'une copie du projet, ne la porte pas.
+    expect(appSystems([...base, ...Object.values(MAC_FILES)])).toEqual(["mac"]);
+    // L'installateur sans ce qui l'annonce ne sert pas une mise à jour.
+    expect(appSystems([...base, ...Object.values(MAC_FILES), WINDOWS_FILES.setup, WINDOWS_FILES.sums])).toEqual(["mac"]);
+    expect(appSystems([])).toEqual([]);
+    expect(appCarried(["mac"], "mac")).toBe(true);
+    expect(appCarried(["mac"], "windows")).toBe(false);
+    expect(appCarried([], "mac")).toBe(false);
+    // Une réponse gardée d'avant que le serveur le retienne : comme avant, la version est annoncée.
+    expect(appCarried(undefined, "windows")).toBe(true);
+    expect(appCarried(null, "windows")).toBe(true);
   });
 
   it("une préversion n'est jamais annoncée, ni une version plus ancienne que celle qu'on a", () => {
@@ -114,6 +143,18 @@ describe("annonce d'une version plus récente : ce que le code doit garder", () 
     expect(route).toMatch(/updatesApi\.get\("\/updates\/notice", requireAuth, async/);
     expect(route).toMatch(/updatesApi\.get\("\/updates", requireAdmin,/);
     expect(route).toMatch(/updatesApi\.post\("\/updates\/check", requireAdmin,/);
+  });
+
+  it("le serveur retient ce que la version porte, et l'appli de bureau ne se voit proposer que ce qu'elle peut installer", () => {
+    const server = read("src/server/updates.ts");
+    expect(server).toContain("apps: appSystems(parsed.data.assets.map((file) => file.name))");
+    // Une réponse gardée sans ses pièces jointes est relue, même inchangée chez GitHub.
+    expect(server).toContain('prev.etag && prev.latest?.apps ? { "If-None-Match": prev.etag } : {}');
+    // Dans l'appli qui porte son Pécule : ni écran, ni pastille, ni notification pour une version sans elle.
+    expect(server).toContain('if (installKind() === "bureau" && !appCarried(s.latest?.apps, hostSystem())) return { kind: "a-jour" };');
+    expect(server).toContain('appCarried(latest?.apps, install === "bureau" ? hostSystem() : who.system)');
+    // Le système de la fenêtre vient de ce qu'elle annonce, comme sa version.
+    expect(route).toContain("system: shellSystem(agent)");
   });
 
   it("l'annonce reste fermée en démo, comme tout ce qui touche aux mises à jour", () => {

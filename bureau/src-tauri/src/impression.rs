@@ -8,6 +8,11 @@
 //! Un essai fait écrire l'impression dans un fichier (`{ "imprimer": "/chemin.pdf" }`) par la même opération, sans
 //! dialogue : c'est ce que la personne obtient par « Enregistrer au format PDF ». `couchee` y tourne la feuille une fois
 //! l'écran rangé — ce que fait qui choisit le sens couché dans le dialogue, que la page n'apprend pas.
+//!
+//! Sous Windows, le dialogue est celui de WebView2 — son aperçu, le choix de l'imprimante, « Enregistrer au format
+//! PDF » —, que la page ouvre elle-même une fois rangée ; la feuille ne s'y apprend qu'une fois le dialogue ouvert :
+//! la page prend celle d'une feuille A4 debout. Un essai écrit le fichier par WebView2 (`PrintToPdf`), sur cette
+//! feuille-là ; sur une machine à lui, il peut aussi ouvrir le vrai dialogue (`dialogue`), qu'il referme.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -52,6 +57,15 @@ pub fn imprimer(app: &AppHandle) {
 pub fn vers_fichier(app: &AppHandle, fichier: PathBuf, couchee: bool) -> Result<(), String> {
     let fenetre = crate::fenetre_sur_pecule(app).ok_or_else(|| "la fenêtre n'est pas sur une page de Pécule".to_string())?;
     ranger_puis_lancer(app, fenetre, Some(fichier), couchee);
+    Ok(())
+}
+
+/// Pour un essai, sous Windows, sur une machine à lui : le vrai dialogue d'impression de la page de Pécule, comme par
+/// « Imprimer… » hors recette. C'est l'essai qui le referme.
+#[cfg(windows)]
+pub fn dialogue(app: &AppHandle) -> Result<(), String> {
+    let fenetre = crate::fenetre_sur_pecule(app).ok_or_else(|| "la fenêtre n'est pas sur une page de Pécule".to_string())?;
+    ranger_puis_lancer(app, fenetre, None, false);
     Ok(())
 }
 
@@ -150,13 +164,77 @@ mod systeme {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+mod systeme {
+    use std::path::PathBuf;
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    use serde_json::json;
+    use tauri::{AppHandle, Manager, WebviewWindow};
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Environment6, ICoreWebView2_7, COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE};
+    use webview2_com::PrintToPdfCompletedHandler;
+    use windows::core::{Interface, HSTRING};
+
+    use crate::Coque;
+
+    /// Une feuille A4, en pouces — ce que WebView2 attend : large, haute.
+    const FEUILLE: (f64, f64) = (8.27, 11.69);
+    /// Les marges de l'appli de bureau, un centimètre et demi (42 points), en pouces.
+    const MARGE: f64 = 42.0 / 72.0;
+
+    /// La fenêtre de Windows n'apprend la feuille que dans son dialogue d'impression, une fois ouvert : la page
+    /// prend celle d'une feuille A4 debout.
+    pub fn imprimable(_: &AppHandle) -> Option<(f64, f64)> {
+        None
+    }
+
+    /// Le dialogue d'impression de WebView2, que la page ouvre elle-même ; ou, pour un essai, la page écrite dans un
+    /// fichier par WebView2, sans dialogue, sur une feuille A4 aux marges de l'appli. L'écriture se fait après le
+    /// retour : sa fin est notée (« imprime »).
+    pub fn lancer(fenetre: &WebviewWindow, fichier: Option<PathBuf>, couchee: bool) -> Result<(), String> {
+        let Some(fichier) = fichier else { return fenetre.print().map_err(|e| e.to_string()) };
+        let app = fenetre.app_handle().clone();
+        let (envoi, reception) = channel::<Result<(), String>>();
+        fenetre
+            .with_webview(move |webview| {
+                let lance = || -> windows::core::Result<()> {
+                    unsafe {
+                        let vue: ICoreWebView2_7 = webview.controller().CoreWebView2()?.cast()?;
+                        let reglages = webview.environment().cast::<ICoreWebView2Environment6>()?.CreatePrintSettings()?;
+                        reglages.SetPageWidth(FEUILLE.0)?;
+                        reglages.SetPageHeight(FEUILLE.1)?;
+                        reglages.SetMarginTop(MARGE)?;
+                        reglages.SetMarginBottom(MARGE)?;
+                        reglages.SetMarginLeft(MARGE)?;
+                        reglages.SetMarginRight(MARGE)?;
+                        // Les aplats s'impriment, comme la feuille de style le demande ; ni titre ni adresse en marge.
+                        reglages.SetShouldPrintBackgrounds(true)?;
+                        reglages.SetShouldPrintHeaderAndFooter(false)?;
+                        if couchee {
+                            reglages.SetOrientation(COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE)?;
+                        }
+                        let fin = PrintToPdfCompletedHandler::create(Box::new(move |fait, ecrit| {
+                            app.state::<Coque>().noter(json!({ "imprime": fait.is_ok() && ecrit }));
+                            Ok(())
+                        }));
+                        vue.PrintToPdf(&HSTRING::from(fichier.as_os_str()), &reglages, &fin)
+                    }
+                };
+                let _ = envoi.send(lance().map_err(|e| e.to_string()));
+            })
+            .map_err(|e| e.to_string())?;
+        reception.recv_timeout(Duration::from_secs(15)).map_err(|_| "la fenêtre n'a pas répondu".to_string())?
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod systeme {
     use std::path::PathBuf;
 
     use tauri::{AppHandle, WebviewWindow};
 
-    /// Hors du Mac, la fenêtre ne sait rien de la feuille : la page prend celle d'une feuille A4 debout.
+    /// Ailleurs, la fenêtre ne sait rien de la feuille : la page prend celle d'une feuille A4 debout.
     pub fn imprimable(_: &AppHandle) -> Option<(f64, f64)> {
         None
     }
@@ -164,7 +242,7 @@ mod systeme {
     /// Elle n'a qu'un geste : ouvrir le dialogue d'impression de sa page.
     pub fn lancer(fenetre: &WebviewWindow, fichier: Option<PathBuf>, _: bool) -> Result<(), String> {
         if fichier.is_some() {
-            return Err("sur Mac seulement".to_string());
+            return Err("sur Mac et sous Windows seulement".to_string());
         }
         fenetre.print().map_err(|e| e.to_string())
     }

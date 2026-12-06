@@ -3,12 +3,20 @@
 // les outils d'Unix (ps, lsof, les modes) ; sous Windows, ce que PowerShell en dit.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { PIPE_PREFIX, pipeOf } from "../../../src/lib/desktop.ts";
 
 export const WINDOWS = process.platform === "win32";
+
+/**
+ * Ce que la coque note quand elle a fini de chercher une mise à jour. « sans-reponse » : la page des versions a
+ * répondu autre chose qu'une version à lire — un fichier absent, un service en panne. Ce n'est pas une panne de
+ * connexion (« injoignable »), et tant que l'appli pour Windows n'est pas publiée, c'est ce que répond la vraie page.
+ */
+export const UPDATE_SEARCHED = ["a-jour", "injoignable", "sans-reponse", "disponible", "palier"];
 
 /** Ce que PowerShell répond (Windows). `env` : ce qu'on lui donne sans l'écrire sur la ligne de commande. */
 function powershell(script, env = {}) {
@@ -17,6 +25,20 @@ function powershell(script, env = {}) {
   return (r.stdout ?? "").trim();
 }
 const lines = (text) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+
+/**
+ * Une image de tout l'écran, sous Windows : ce que la barre des tâches, la zone de notification, un menu ouvert
+ * montrent pour de bon — ce que l'image d'une page ne dit pas. Elle montre tout ce qui est à l'écran : un essai ne la
+ * prend que sur une machine qu'il a pour lui. C'est l'essai qui la prend, jamais l'appli. Rend vrai si elle est écrite.
+ */
+export function screenShot(file) {
+  if (!WINDOWS) return false;
+  const said = powershell(
+    "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $e = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $e.Width, $e.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($e.Location, [System.Drawing.Point]::Empty, $e.Size); $i.Save($env:PECULE_IMAGE, [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $i.Dispose(); 'ok'",
+    { PECULE_IMAGE: file },
+  );
+  return said === "ok" && existsSync(file);
+}
 
 /** Ligne de commande d'un processus ; vide s'il n'existe plus. */
 export function commandOf(pid) {
@@ -93,20 +115,97 @@ export function installedApp() {
   return { ...app, dossier: String(app.dossier ?? "").replace(/^"|"$/g, "") };
 }
 
+/** Où l'installateur garde ce qu'il sait de lui-même (le modèle de Tauri : éditeur, puis produit). */
+const INSTALLER_KEY = "'HKCU:\\Software\\Pécule\\Pécule'";
+
+/**
+ * La langue que le désinstallateur de Pécule relira : le numéro de langue que l'installateur note dans le registre
+ * (1036 pour le français). Vide s'il n'y en a pas — lancé par ses fenêtres, il la demanderait d'abord, en anglais.
+ */
+export const installerLanguage = () => powershell(`(Get-ItemProperty -LiteralPath ${INSTALLER_KEY} -ErrorAction SilentlyContinue).'Installer Language'`);
+
+/** Retire la langue qu'une installation d'avant aurait laissée : le modèle ne retire cette clé que case cochée. */
+export const forgetInstallerLanguage = () => void powershell(`Remove-ItemProperty -LiteralPath ${INSTALLER_KEY} -Name 'Installer Language' -ErrorAction SilentlyContinue`);
+
 /** La commande que Windows lance pour une adresse « pecule://… » ; vide si aucun programme n'y répond. */
 export const schemeCommand = () => powershell("(Get-ItemProperty -LiteralPath 'HKCU:\\Software\\Classes\\pecule\\shell\\open\\command' -ErrorAction SilentlyContinue).'(default)'");
+
+/** Où Windows garde ce qu'il lance à l'ouverture de session de ce compte, et ce que la personne y a coupé. */
+const LOGIN_KEY = "'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'";
+const LOGIN_CUT_KEY = "'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run'";
+
+/** La commande que Windows lance pour Pécule à l'ouverture de session de ce compte ; vide s'il n'y en a pas. */
+export const loginCommand = () => powershell(`(Get-ItemProperty -LiteralPath ${LOGIN_KEY} -ErrorAction SilentlyContinue).Pecule`);
+
+/**
+ * Ce que Windows a retenu si la personne a coupé ou rétabli Pécule dans ses réglages (Paramètres → Applications →
+ * Démarrage) : le premier octet de sa note — impair, coupé ; pair, rétabli. Vide s'il n'a rien retenu.
+ */
+export const loginCut = () => powershell(`$v = (Get-ItemProperty -LiteralPath ${LOGIN_CUT_KEY} -ErrorAction SilentlyContinue).Pecule; if ($v) { $v[0] }`);
+
+/**
+ * Coupe Pécule à l'ouverture de session comme le font les réglages de Windows : la note qu'ils écrivent — 3, puis le
+ * moment. La clé n'est créée que si elle manque — avec celles qui la portent : un compte qui n'a jamais rien coupé
+ * n'en a aucune —, la refaire effacerait ce que le compte y a retenu d'autres applis. Rend « ok », ou ce que
+ * Windows a refusé.
+ */
+export const cutLogin = () =>
+  powershell(
+    `try { if (-not (Test-Path -LiteralPath ${LOGIN_CUT_KEY})) { New-Item -Path ${LOGIN_CUT_KEY} -Force -ErrorAction Stop | Out-Null }; ` +
+      `Set-ItemProperty -LiteralPath ${LOGIN_CUT_KEY} -Name Pecule -Type Binary -Value ([byte[]]((3, 0, 0, 0) + [BitConverter]::GetBytes((Get-Date).ToFileTime()))) -ErrorAction Stop; 'ok' } catch { $_.Exception.Message }`,
+  );
+
+/**
+ * Inscrit Pécule à l'ouverture de session comme l'appli le fait quand on le lui demande : sa commande, au registre
+ * du compte (« installateur.mjs » le joue par l'interrupteur de l'appli, et contrôle que c'est bien ce qu'elle écrit).
+ */
+export const setLogin = (command) => void powershell(`Set-ItemProperty -LiteralPath ${LOGIN_KEY} -Name Pecule -Value $env:PECULE_COMMANDE`, { PECULE_COMMANDE: command });
+
+/** Retire ce qu'un essai aurait laissé de l'ouverture de session. */
+export const forgetLogin = () => void powershell(`Remove-ItemProperty -LiteralPath ${LOGIN_KEY} -Name Pecule -ErrorAction SilentlyContinue; Remove-ItemProperty -LiteralPath ${LOGIN_CUT_KEY} -Name Pecule -ErrorAction SilentlyContinue`);
 
 /** Fait ouvrir une adresse par Windows, comme un navigateur qui rend la main à l'appli. */
 export const openBySystem = (address) => void powershell("Start-Process -FilePath $env:PECULE_ADRESSE", { PECULE_ADRESSE: address });
 
 /**
- * Ce que ce compte porte déjà de Pécule : une appli installée, son dossier, les données d'un foyer. Vide s'il n'y a
- * rien — la seule machine où un essai qui installe pour de vrai a le droit de se jouer.
+ * Ce que ce compte porte déjà de Pécule : une appli installée, son dossier, les données d'un foyer, son inscription
+ * à l'ouverture de session. Vide s'il n'y a rien — la seule machine où un essai qui installe pour de vrai a le droit de se jouer.
  */
 export function peculeFound() {
   const dirs = [path.join(process.env.LOCALAPPDATA ?? "", "Pecule"), path.join(process.env.LOCALAPPDATA ?? "", "Pécule"), path.join(process.env.APPDATA ?? "", "Pecule")];
-  return [...(installedApp() ? ["un Pécule est installé dans ce compte"] : []), ...dirs.filter((dir) => existsSync(dir)).map((dir) => `${dir} existe`)];
+  return [
+    ...(installedApp() ? ["un Pécule est installé dans ce compte"] : []),
+    ...dirs.filter((dir) => existsSync(dir)).map((dir) => `${dir} existe`),
+    ...(loginCommand() || loginCut() ? ["un Pécule est inscrit à l'ouverture de session de ce compte"] : []),
+    ...(taskLists().length ? ["la barre des tâches de ce compte garde une liste de raccourcis de Pécule"] : []),
+  ];
 }
+
+/**
+ * Les listes de raccourcis que Windows garde pour Pécule — ce que montre un clic droit sur son bouton de la barre
+ * des tâches (liste.rs). Windows ne rend pas une liste à qui la demande : il la range dans un fichier du dossier des
+ * éléments récents du compte, sous un nom tiré de l'identifiant de l'appli. Sont rendus les fichiers dont une tâche
+ * lance « pecule.exe » avec le nom d'un geste (« --geste ») : rien d'autre n'écrit cela.
+ */
+export function taskLists() {
+  const dir = path.join(process.env.APPDATA ?? "", "Microsoft", "Windows", "Recent", "CustomDestinations");
+  if (!WINDOWS || !existsSync(dir)) return [];
+  const wide = (text) => Buffer.from(text, "utf16le");
+  const carries = (file) => {
+    try {
+      const bytes = readFileSync(file);
+      return bytes.includes(wide("--geste")) && (bytes.includes(wide("pecule.exe")) || bytes.includes(Buffer.from("pecule.exe", "latin1")));
+    } catch {
+      return false;
+    }
+  };
+  return readdirSync(dir).map((name) => path.join(dir, name)).filter(carries);
+}
+
+/** Retire ces listes : un essai arrêté en chemin n'en laisse pas dans le compte. */
+export const forgetTaskLists = () => {
+  for (const file of taskLists()) rmSync(file, { force: true });
+};
 
 /**
  * Windows range-t-il une appli, sous cet identifiant, parmi celles de l'ordinateur — le dossier des applis, que montre
@@ -125,6 +224,10 @@ export function knownApp(identifier) {
 }
 
 /** La version qu'un programme de Windows porte dans ses propriétés. */
+/** Le nom court d'un dossier, tel que Windows le garde à côté du vrai (« C:\\Users\\UKASZ~1 ») ; vide si le volume n'en garde pas. */
+export const shortPath = (dir) => powershell("try { (New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:PECULE_CHEMIN).ShortPath } catch { '' }", { PECULE_CHEMIN: dir });
+/** Ce Windows lit-il ce chemin dans sa page de codes — celle où MySQL lit les siens ? */
+export const codePageReads = (dir) => powershell("$e = [Text.Encoding]::Default; if ($e.GetString($e.GetBytes($env:PECULE_CHEMIN)) -ceq $env:PECULE_CHEMIN) { 'oui' } else { 'non' }", { PECULE_CHEMIN: dir }) === "oui";
 export const fileVersion = (file) => powershell("(Get-Item -LiteralPath $env:PECULE_CHEMIN).VersionInfo.ProductVersion", { PECULE_CHEMIN: file });
 
 /**
@@ -137,6 +240,13 @@ export const toastsOf = (identifier) =>
       "[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]; [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($env:PECULE_IDENTIFIANT) | ForEach-Object { $_.Content.GetXml() -replace '\\s+', ' ' }",
       { PECULE_IDENTIFIANT: identifier },
     ),
+  );
+
+/** Retire du centre de notifications de Windows ce qu'il garde pour une appli : un essai n'y laisse pas les siennes. */
+export const clearToasts = (identifier) =>
+  void powershell(
+    "[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; try { [Windows.UI.Notifications.ToastNotificationManager]::History.Clear($env:PECULE_IDENTIFIANT) } catch { }",
+    { PECULE_IDENTIFIANT: identifier },
   );
 
 /**
@@ -173,6 +283,46 @@ export function shortcutFolders() {
   const [menu, desk] = lines(powershell("[Environment]::GetFolderPath('Programs'); [Environment]::GetFolderPath('DesktopDirectory')"));
   return { menu, desk };
 }
+
+/**
+ * Joue un installateur ou un désinstallateur avec ses fenêtres, sans personne devant l'écran (`pages.ps1`) : chaque
+ * page est décrite, gardée en image dans `out`, puis passée par son bouton par défaut ; `tick` : une case dont le
+ * texte contient ces mots est cochée avant. Rend les pages vues (`titre`, `programme`, `elements`), les cases cochées,
+ * les boutons touchés et la fin (`sorti`, `code`, `restes` : les fenêtres qu'il a fallu arrêter, délai passé).
+ */
+export function installerPages(program, out, { tick = "", limit = 240 } = {}) {
+  const exe = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const script = fileURLToPath(new URL("./pages.ps1", import.meta.url));
+  const r = spawnSync(exe, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Programme", program, "-Sortie", out, "-Delai", String(limit)], {
+    encoding: "utf8",
+    timeout: (limit + 90) * 1000,
+    env: { ...process.env, PECULE_PAGES_COCHER: tick },
+  });
+  const facts = lines(r.stdout ?? "").map((line) => {
+    try {
+      return JSON.parse(line);
+    } catch {
+      return { dit: line };
+    }
+  });
+  const errors = [...facts.filter((fact) => fact.dit).map((fact) => fact.dit), ...lines(r.stderr ?? "")];
+  return {
+    pages: facts.filter((fact) => fact.page && fact.titre !== undefined),
+    ticked: facts.filter((fact) => fact.case !== undefined),
+    pressed: facts.filter((fact) => fact.touche !== undefined),
+    end: facts.find((fact) => fact.fin)?.fin ?? null,
+    errors,
+  };
+}
+
+/** Une page d'installateur dite en une ligne : son titre, son en-tête ou sa question, et le bouton touché. */
+export const pageLine = (page, pressed) => {
+  const texts = page.elements.filter((e) => e.genre === "Static" && e.actif && e.texte.length > 3).map((e) => e.texte);
+  const boxes = page.elements.filter((e) => e.genre === "case" || e.genre === "choix").map((e) => `${e.coche ? "[x]" : "[ ]"} ${e.texte}`);
+  const button = pressed.find((press) => press.page === page.page)?.touche;
+  const short = (text) => (text.length > 110 ? `${text.slice(0, 109)}…` : text);
+  return `page ${page.page} (${page.a} s, ${page.programme}) « ${page.titre.trim()} » : ${[...texts.slice(0, 2), ...boxes].map(short).join(" | ")}${button ? ` → ${button}` : ""}`;
+};
 
 // Le dossier lui-même, pas un voisin dont le nom commence pareil. Windows rend le chemin d'un programme tel qu'il a
 // été lancé : sous sa forme longue (« \\?\C:\… ») s'il l'a été ainsi — relevé le 05/12/2026 sur la machine de GitHub,

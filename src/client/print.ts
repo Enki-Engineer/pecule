@@ -1,4 +1,5 @@
 import { paperSheet, PRINT_EVENT, stacksOneByOne, tallBlock, type Sheet } from "../lib/print.ts";
+import { shellOnWindows } from "./desktop.ts";
 
 /*
  * L'écran sur papier : « Imprimer… » de l'appli de bureau (⌘P). Le temps d'une impression, la page prend l'allure
@@ -35,6 +36,9 @@ export function paperLook(to: Sheet | null): void {
     delete data.season;
     root.style.setProperty("--paper", `${to.width}px`);
     data.paper = "";
+    // La fenêtre de l'appli pour Windows imprime par son dialogue, qui écrirait sur chaque feuille la date, le titre
+    // et l'adresse de la page : la feuille de style lui prend ses marges (`@page dialogue`, impression.css).
+    if (shellOnWindows()) data.paperDialog = "";
   } else if (!to && aside) {
     for (const name of KEPT) {
       if (aside[name] === undefined) delete data[name];
@@ -44,6 +48,7 @@ export function paperLook(to: Sheet | null): void {
     sheet = null;
     root.style.removeProperty("--paper");
     delete data.paper;
+    delete data.paperDialog;
     disarrange();
   }
 }

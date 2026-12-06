@@ -16,22 +16,39 @@
 // Ce que l'adresse vaut n'est pas décidé ici : elle est traitée comme celle que macOS remet (`retour_du_navigateur`),
 // c'est-à-dire comme ce que n'importe quel site peut fabriquer.
 //
+// L'écoute est sur la machine, donc à la portée de tout programme qui y tourne, d'un autre compte aussi. Il ne peut
+// pas la prendre — Windows refuse à un autre compte un port déjà pris sur cette adresse (« enhanced socket
+// security », documentation de Winsock) — ni rien y dire sans le mot. Reste à ne pas se laisser occuper : chaque
+// lancement est écouté dans son fil, quelques-uns à la fois (`A_LA_FOIS`), et une ligne se lit avant une échéance qui
+// vaut pour elle entière (`ligne_avant`). Lue morceau par morceau, chacun avec son délai, une seule connexion qui
+// égrenait un signe de temps en temps tenait l'écoute des heures : ni la fenêtre ramenée devant, ni le retour d'une
+// connexion, ni la demande de l'installateur ne passaient plus.
+//
 // Le même chemin sert à l'installateur (« pecule.exe --quitter ») : avant de remplacer ou de retirer les fichiers de
 // l'appli, il lui demande de se fermer — la base arrêtée proprement, comme par son menu — et attend qu'elle l'ait
 // fait. Tuée, l'appli laisserait un instant derrière elle Node et MySQL, dont les fichiers ne se remplacent pas tant
 // qu'ils tournent.
-use std::io::{BufRead, BufReader, Read, Write};
+//
+// Et à la liste de raccourcis de la barre des tâches (`liste.rs`) : chacune de ses tâches lance le programme avec le
+// nom d'un geste (« pecule.exe --geste aller:/budget »), que la fenêtre déjà ouverte reçoit et joue.
+use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::path::Path;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tauri::Url;
 
 use crate::lieu::ANNONCE;
 
-/// Ce qu'on laisse à l'autre bout pour répondre.
+/// Ce qu'on laisse à l'autre bout pour dire une ligne entière.
 const DELAI: Duration = Duration::from_secs(2);
+/// Combien de lancements sont écoutés à la fois. Au-delà, celui qui arrive est laissé là — un vrai lancement y
+/// revient de lui-même (`prendre`, tous les `PAS`) — : un programme qui ouvre des connexions sans rien dire ne fait
+/// pas grossir l'appli.
+const A_LA_FOIS: usize = 16;
 /// Combien de temps un second lancement cherche le premier — qui peut être en train de s'ouvrir — avant d'ouvrir sa
 /// propre fenêtre : on ne laisse jamais la personne sans rien.
 #[cfg(windows)]
@@ -40,10 +57,25 @@ const PATIENCE: Duration = Duration::from_secs(8);
 const PAS: Duration = Duration::from_millis(200);
 /// La plus longue ligne lue : une adresse de retour tient en quelques centaines de signes.
 const LIGNE: u64 = 4096;
+/// La plus longue ligne lue d'un lancement qui a dit le mot : les chemins d'un dépôt — la ligne de commande de
+/// Windows, d'où ils viennent, ne porte pas plus de 32 767 signes.
+const LONGUE: u64 = 131_072;
 /// Ce que le premier répond une fois le message reçu.
 const RECU: &str = "recu";
 /// La ligne qui demande à l'appli de se fermer. Ce n'est pas une adresse : aucune ne s'écrit ainsi.
 const QUITTER: &str = "quitter";
+/// Le mot qui ouvre la ligne d'un dépôt : il est suivi des chemins remis, chacun après une tabulation — aucun chemin
+/// de Windows n'en porte. Ce n'est pas une adresse non plus.
+const DEPOT: &str = "depot";
+/// Le mot qui ouvre la ligne d'un geste : il est suivi, après une tabulation, du nom du geste.
+const GESTE: &str = "geste";
+/// L'option de la ligne de commande qui nomme un geste : celle qu'écrit une tâche de la liste de raccourcis.
+pub const OPTION_DU_GESTE: &str = "--geste";
+/// Le plus long nom de geste lu.
+const LONGUEUR_D_UN_GESTE: usize = 64;
+/// Les options de la ligne de commande qui portent une valeur : ce qui les suit n'est pas un fichier remis (un test
+/// les compare à celles que la coque lit).
+const AVEC_VALEUR: [&str; 3] = ["--donnees", "--recette", OPTION_DU_GESTE];
 /// Combien de temps on laisse à l'appli pour se fermer : elle en laisse 80 secondes à sa base (`arreter_superviseur`).
 #[cfg(windows)]
 const FERMETURE: Duration = Duration::from_secs(100);
@@ -57,22 +89,38 @@ pub enum Message {
     Adresse(Url),
     /// Se fermer, comme par son menu : l'installateur va toucher à ses fichiers.
     Quitter,
+    /// Des fichiers ou des dossiers à déposer : ceux qu'on a glissés sur le raccourci de l'appli, ou qu'on lui a
+    /// fait ouvrir.
+    Depot(Vec<PathBuf>),
+    /// Un geste à jouer, par son nom : celui d'une tâche de la liste de raccourcis. Ce qu'il vaut se décide à
+    /// l'arrivée (`liste::connu`) : ici, ce n'est qu'un nom bien écrit.
+    Geste(String),
 }
 
 impl Message {
-    fn ligne(&self) -> &str {
+    fn ligne(&self) -> String {
         match self {
-            Message::Devant => "",
-            Message::Adresse(adresse) => adresse.as_str(),
-            Message::Quitter => QUITTER,
+            Message::Devant => String::new(),
+            Message::Adresse(adresse) => adresse.to_string(),
+            Message::Quitter => QUITTER.to_string(),
+            Message::Depot(remis) => std::iter::once(DEPOT.to_string()).chain(remis.iter().map(|chemin| chemin.to_string_lossy().into_owned())).collect::<Vec<_>>().join("\t"),
+            Message::Geste(geste) => format!("{GESTE}\t{geste}"),
         }
     }
 
-    /// Ce que dit une ligne reçue : ce qui n'est ni la demande de fermeture ni une adresse au schéma de l'appli ne
-    /// vaut qu'un lancement.
+    /// Ce que dit une ligne reçue : ce qui n'est ni la demande de fermeture, ni un dépôt, ni un geste, ni une adresse
+    /// au schéma de l'appli ne vaut qu'un lancement. D'un dépôt, seuls des chemins entiers sont retenus ; d'un geste,
+    /// un nom bien écrit.
     fn lu(ligne: &str) -> Message {
         if ligne == QUITTER {
             return Message::Quitter;
+        }
+        if let Some(chemins) = ligne.strip_prefix(DEPOT).and_then(|reste| reste.strip_prefix('\t')) {
+            let remis: Vec<PathBuf> = chemins.split('\t').map(PathBuf::from).filter(|chemin| chemin.is_absolute()).collect();
+            return if remis.is_empty() { Message::Devant } else { Message::Depot(remis) };
+        }
+        if let Some(geste) = ligne.strip_prefix(GESTE).and_then(|reste| reste.strip_prefix('\t')) {
+            return if nom_de_geste(geste) { Message::Geste(geste.to_string()) } else { Message::Devant };
         }
         Url::parse(ligne).ok().filter(|a| a.scheme() == crate::connexion::SCHEMA).map_or(Message::Devant, Message::Adresse)
     }
@@ -102,6 +150,59 @@ pub fn adresse_portee<I: IntoIterator<Item = String>>(arguments: I) -> Option<Ur
     arguments.into_iter().filter_map(|a| Url::parse(&a).ok()).find(|adresse| adresse.scheme() == crate::connexion::SCHEMA)
 }
 
+/// Les fichiers et les dossiers que porte la ligne de commande : c'est ainsi que Windows remet au programme ce qu'on
+/// glisse sur son raccourci, ou ce qu'on lui fait ouvrir (« pecule.exe "C:\…\facture.pdf" »). Seulement des chemins
+/// entiers, de choses qui existent — ni une option, ni la valeur qui la suit.
+pub fn fichiers_portes<I: IntoIterator<Item = String>>(arguments: I) -> Vec<PathBuf> {
+    let (mut remis, mut valeur) = (Vec::new(), false);
+    for argument in arguments {
+        if std::mem::take(&mut valeur) {
+            continue;
+        }
+        if argument.starts_with("--") {
+            valeur = AVEC_VALEUR.contains(&argument.as_str());
+            continue;
+        }
+        let chemin = PathBuf::from(&argument);
+        if chemin.is_absolute() && chemin.exists() {
+            remis.push(chemin);
+        }
+    }
+    remis
+}
+
+/// Un nom de geste bien écrit : des lettres sans accent, des chiffres, et les signes qu'un nom de geste porte
+/// (« aller:/budget », « assistant-plein ») — ni espace, ni rien qu'un script ou une ligne de commande lirait
+/// autrement, et une lettre d'abord : une option qui suivrait n'est pas un nom.
+fn nom_de_geste(texte: &str) -> bool {
+    texte.len() <= LONGUEUR_D_UN_GESTE && texte.bytes().next().is_some_and(|signe| signe.is_ascii_alphabetic()) && texte.bytes().all(|signe| signe.is_ascii_alphanumeric() || b"-:/".contains(&signe))
+}
+
+/// Le geste que nomme la ligne de commande : c'est ainsi qu'une tâche de la liste de raccourcis revient à l'appli
+/// (« pecule.exe --geste aller:/budget »). Un nom bien écrit, rien de plus : ce qu'il vaut se décide à l'arrivée.
+pub fn geste_porte(arguments: &[String]) -> Option<String> {
+    let rang = arguments.iter().position(|argument| argument == OPTION_DU_GESTE)?;
+    arguments.get(rang + 1).filter(|geste| nom_de_geste(geste)).cloned()
+}
+
+/// Ce que porte ce lancement, d'après sa ligne de commande : une adresse au schéma de l'appli d'abord — un
+/// lancement qui en porte une ne remet rien d'autre —, sinon le geste qu'il nomme, sinon les fichiers qu'on lui fait
+/// ouvrir, sinon rien.
+pub fn porte(arguments: &[String]) -> Message {
+    if let Some(adresse) = adresse_portee(arguments.iter().cloned()) {
+        return Message::Adresse(adresse);
+    }
+    if let Some(geste) = geste_porte(arguments) {
+        return Message::Geste(geste);
+    }
+    let remis = fichiers_portes(arguments.iter().cloned());
+    if remis.is_empty() {
+        Message::Devant
+    } else {
+        Message::Depot(remis)
+    }
+}
+
 /// Un mot de 32 signes tiré au sort.
 fn mot() -> String {
     let mut octets = [0u8; 16];
@@ -125,14 +226,43 @@ fn annoncer(dossier: &Path, verrou: Option<std::fs::File>) -> Option<Garde> {
     Some(garde)
 }
 
-/// Une ligne de l'autre bout, sans son retour à la ligne — et jamais plus longue que `LIGNE`. Rien de lu : l'autre
-/// bout est parti, ce n'est pas une ligne vide.
-fn ligne<R: BufRead>(lecture: &mut R) -> std::io::Result<String> {
-    let mut lue = String::new();
-    if lecture.take(LIGNE).read_line(&mut lue)? == 0 {
-        return Err(std::io::ErrorKind::UnexpectedEof.into());
+/// Une ligne de l'autre bout, sans son retour à la ligne, lue avant `echeance` et jamais plus longue que `longueur`.
+/// L'échéance vaut pour la ligne entière, pas pour chacun de ses morceaux. Rien de lu : l'autre bout est parti, ce
+/// n'est pas une ligne vide.
+fn ligne_avant(lecture: &mut BufReader<TcpStream>, longueur: u64, echeance: Instant) -> std::io::Result<String> {
+    let mut lue: Vec<u8> = Vec::new();
+    loop {
+        let reste = echeance.saturating_duration_since(Instant::now());
+        if reste.is_zero() {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        lecture.get_ref().set_read_timeout(Some(reste))?;
+        let morceau = lecture.fill_buf()?;
+        if morceau.is_empty() {
+            // L'autre bout est parti : ce qu'il a dit jusque-là, s'il a dit quelque chose.
+            if lue.is_empty() {
+                return Err(std::io::ErrorKind::UnexpectedEof.into());
+            }
+            break;
+        }
+        let fin = morceau.iter().position(|octet| *octet == b'\n');
+        lue.extend_from_slice(&morceau[..fin.unwrap_or(morceau.len())]);
+        let pris = fin.map_or(morceau.len(), |f| f + 1);
+        lecture.consume(pris);
+        if lue.len() as u64 > longueur {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        if fin.is_some() {
+            break;
+        }
     }
-    Ok(lue.trim_end_matches(['\r', '\n']).to_string())
+    let texte = String::from_utf8(lue).map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidData))?;
+    Ok(texte.trim_end_matches('\r').to_string())
+}
+
+/// Deux mots comparés sans s'arrêter au premier signe qui diffère : le temps mis ne dit rien du mot.
+fn meme_mot(dit: &str, attendu: &str) -> bool {
+    dit.len() == attendu.len() && dit.bytes().zip(attendu.bytes()).fold(0u8, |ecart, (a, b)| ecart | (a ^ b)) == 0
 }
 
 /// Remet au premier lancement ce que porte celui-ci. Vrai s'il l'a reçu.
@@ -147,16 +277,15 @@ fn remettre(dossier: &Path, message: &Message) -> bool {
     }
     let dire = || -> std::io::Result<bool> {
         let mut flux = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), DELAI)?;
-        flux.set_read_timeout(Some(DELAI))?;
         flux.set_write_timeout(Some(DELAI))?;
         let mut lecture = BufReader::new(flux.try_clone()?);
         writeln!(flux, "{appel}")?;
         // Qui ne connaît pas l'autre mot n'est pas l'appli de ce dossier : l'adresse ne lui est pas dite.
-        if ligne(&mut lecture)? != reponse {
+        if !meme_mot(&ligne_avant(&mut lecture, LIGNE, Instant::now() + DELAI)?, &reponse) {
             return Ok(false);
         }
         writeln!(flux, "{}", message.ligne())?;
-        Ok(ligne(&mut lecture)? == RECU)
+        Ok(ligne_avant(&mut lecture, LIGNE, Instant::now() + DELAI)? == RECU)
     };
     dire().unwrap_or(false)
 }
@@ -174,27 +303,50 @@ fn ceder_le_premier_plan(_: Option<u64>) {}
 
 /// Ce qu'un second lancement dit au premier : `None`, il n'avait pas le mot ; sinon ce qu'il portait.
 fn recevoir(flux: TcpStream, garde: &Garde) -> std::io::Result<Option<Message>> {
-    flux.set_read_timeout(Some(DELAI))?;
     flux.set_write_timeout(Some(DELAI))?;
     let mut lecture = BufReader::new(flux.try_clone()?);
     let mut flux = flux;
-    if ligne(&mut lecture)? != garde.appel {
+    if !meme_mot(&ligne_avant(&mut lecture, LIGNE, Instant::now() + DELAI)?, &garde.appel) {
         return Ok(None);
     }
     writeln!(flux, "{}", garde.reponse)?;
-    let message = Message::lu(&ligne(&mut lecture)?);
+    // Il a dit le mot : sa ligne peut être longue, celle d'un dépôt porte des chemins.
+    let message = Message::lu(&ligne_avant(&mut lecture, LONGUE, Instant::now() + DELAI)?);
     writeln!(flux, "{RECU}")?;
     Ok(Some(message))
 }
 
+/// Une place parmi les lancements écoutés à la fois, rendue quand son fil finit — quoi qu'il lui arrive.
+struct Place(Arc<AtomicUsize>);
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// Écoute les lancements suivants, tant que l'appli vit : chacun est rendu à `a_l_arrivee`, avec ce qu'il portait.
-/// Un à la fois — et qui n'a pas le mot, ou se tait, est laissé là.
+/// Chacun dans son fil — celui qui se tait ne retient pas le suivant —, rendus un à la fois ; qui n'a pas le mot, se
+/// tait ou arrive quand la place manque est laissé là.
 pub fn ecouter<F: Fn(Message) + Send + 'static>(garde: Garde, a_l_arrivee: F) {
     std::thread::spawn(move || {
+        let garde = Arc::new(garde);
+        let a_l_arrivee = Arc::new(Mutex::new(a_l_arrivee));
+        let ecoutes = Arc::new(AtomicUsize::new(0));
         for flux in garde.ecoute.incoming() {
-            if let Some(message) = flux.and_then(|flux| recevoir(flux, &garde)).ok().flatten() {
-                a_l_arrivee(message);
+            let Ok(flux) = flux else { continue };
+            let place = Place(ecoutes.clone());
+            if ecoutes.fetch_add(1, Ordering::SeqCst) >= A_LA_FOIS {
+                continue;
             }
+            let (garde, a_l_arrivee) = (garde.clone(), a_l_arrivee.clone());
+            std::thread::spawn(move || {
+                let _place = place;
+                if let Ok(Some(message)) = recevoir(flux, &garde) {
+                    // Un fil que `a_l_arrivee` aurait fait tomber ne ferme pas la porte aux suivants.
+                    let rendre = a_l_arrivee.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    rendre(message);
+                }
+            });
         }
     });
 }
@@ -212,8 +364,7 @@ const TENU: i32 = 32;
 
 /// Ce lancement est-il le premier sur ce dossier de données ? Sinon, ce qu'il portait est remis à celui qui l'est.
 #[cfg(windows)]
-pub fn prendre(dossier: &Path, adresse: Option<Url>) -> Prise {
-    let message = adresse.map_or(Message::Devant, Message::Adresse);
+pub fn prendre(dossier: &Path, message: &Message) -> Prise {
     crate::lieu::dossier_prive(dossier);
     let debut = std::time::Instant::now();
     loop {
@@ -222,7 +373,7 @@ pub fn prendre(dossier: &Path, adresse: Option<Url>) -> Prise {
             // Tenu : par l'appli déjà ouverte — qui, si elle s'ouvre à peine, n'écoute pas encore : on y revient —,
             // ou un instant par un autre programme (un antivirus qui le lit) : le verrou se reprend au tour suivant.
             Err(erreur) if erreur.raw_os_error() == Some(TENU) => {
-                if remettre(dossier, &message) {
+                if remettre(dossier, message) {
                     return Prise::Seconde;
                 }
             }
@@ -231,6 +382,30 @@ pub fn prendre(dossier: &Path, adresse: Option<Url>) -> Prise {
         }
         if debut.elapsed() >= PATIENCE {
             return Prise::Premiere(None);
+        }
+        std::thread::sleep(PAS);
+    }
+}
+
+/// Remet ce que porte ce lancement à l'appli ouverte sur ce dossier, s'il y en a une — sans rien y créer ni y
+/// prendre : pour un lancement qui ne doit rien ouvrir (une adresse « pecule:// » suivie d'un dossier, `main.rs`).
+#[cfg(windows)]
+pub fn joindre(dossier: &Path, message: &Message) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    let debut = std::time::Instant::now();
+    loop {
+        match std::fs::OpenOptions::new().write(true).share_mode(0).open(dossier.join(crate::lieu::VERROU)) {
+            // Tenu : l'appli y est ouverte — qui, si elle s'ouvre à peine, n'écoute pas encore : on y revient.
+            Err(erreur) if erreur.raw_os_error() == Some(TENU) => {
+                if remettre(dossier, message) {
+                    return true;
+                }
+            }
+            // Personne ne tient ce dossier, ou il ne se lit pas : il n'y a personne à joindre.
+            _ => return false,
+        }
+        if debut.elapsed() >= PATIENCE {
+            return false;
         }
         std::thread::sleep(PAS);
     }
@@ -286,15 +461,77 @@ mod tests {
         assert_eq!(Message::lu(""), Message::Devant);
         assert_eq!(Message::lu("quitter"), Message::Quitter);
         assert_eq!(Message::lu("pecule://connexion?code=abc").ligne(), "pecule://connexion?code=abc");
-        // Ni une autre casse, ni la demande glissée dans une adresse, ni un autre schéma : un simple lancement.
-        for ligne in ["Quitter", "quitter ", "https://exemple.org/quitter", "fichier.txt", "--quitter"] {
+        // Ni une autre casse, ni la demande glissée dans une adresse, ni un autre schéma : un simple lancement. Ni un
+        // dépôt sans chemin, ou dont les chemins ne sont pas entiers.
+        for ligne in ["Quitter", "quitter ", "https://exemple.org/quitter", "fichier.txt", "--quitter", "depot", "depot\t", "depot\tfacture.pdf\t..\\ailleurs.pdf", "Depot\t/tmp/a.pdf", "depot /tmp/a.pdf", "geste", "geste\t", "geste aller:/budget", "Geste\trecherche", "geste\taller:/budget\tquitter", "geste\tréglages", "geste\tlocation.assign('x')"] {
             assert_eq!(Message::lu(ligne), Message::Devant, "{ligne}");
         }
         // Une adresse de l'appli reste une adresse, quoi qu'elle porte : elle n'est jamais lue comme une demande.
         assert!(matches!(Message::lu("pecule://quitter"), Message::Adresse(_)));
         for message in [Message::Devant, Message::Quitter, Message::Adresse(Url::parse("pecule://connexion?code=abc&etat=def").unwrap())] {
-            assert_eq!(Message::lu(message.ligne()), message);
+            assert_eq!(Message::lu(&message.ligne()), message);
         }
+        // Un dépôt : ses chemins entiers, dans l'ordre ; les autres n'y sont pas, et une adresse n'en est jamais un.
+        let (un, deux) = (std::env::temp_dir().join("facture d'essai.pdf"), std::env::temp_dir().join("Papiers"));
+        let depot = Message::Depot(vec![un.clone(), deux.clone()]);
+        assert_eq!(Message::lu(&depot.ligne()), depot);
+        assert_eq!(Message::lu(&format!("depot\tnote.txt\t{}", un.display())), Message::Depot(vec![un.clone()]));
+        assert!(matches!(Message::lu("pecule://depot"), Message::Adresse(_)));
+        // Un geste : son nom, tel quel — bien écrit, sans quoi ce n'est qu'un lancement. Ce qu'il vaut n'est pas
+        // décidé ici : « quitter » y est un nom comme un autre, que la fenêtre ne jouera pas (`liste::connu`).
+        for geste in ["aller:/budget", "aller:/", "recherche", "assistant-plein", "quitter"] {
+            let message = Message::Geste(geste.to_string());
+            assert_eq!(Message::lu(&message.ligne()), message, "{geste}");
+        }
+        assert_eq!(Message::lu(&format!("geste\t{}", "a".repeat(65))), Message::Devant);
+        assert!(matches!(Message::lu("pecule://geste"), Message::Adresse(_)));
+    }
+
+    #[test]
+    fn lit_le_geste_que_nomme_la_ligne_de_commande() {
+        let lance = |arguments: &[&str]| porte(&arguments.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+        // Ce qu'écrit une tâche de la liste de raccourcis, avec ou sans dossier des données.
+        assert_eq!(lance(&["--geste", "aller:/budget"]), Message::Geste("aller:/budget".into()));
+        assert_eq!(lance(&["--donnees", "C:\\Users\\Alex\\Pecule", "--geste", "recherche"]), Message::Geste("recherche".into()));
+        // Sans nom, ou un nom mal écrit : un simple lancement — et le nom n'est jamais pris pour un fichier remis.
+        assert_eq!(lance(&["--geste"]), Message::Devant);
+        assert_eq!(lance(&["--geste", "aller:/budget; del"]), Message::Devant);
+        assert_eq!(lance(&["--geste", "--donnees"]), Message::Devant);
+        let dossier = dossier("geste");
+        let facture = dossier.join("facture.pdf");
+        std::fs::write(&facture, b"x").unwrap();
+        let chemin = facture.to_string_lossy().into_owned();
+        assert_eq!(lance(&["--geste", &chemin]), Message::Devant);
+        // Le geste passe avant un fichier remis, une adresse de l'appli avant le geste : c'est le retour d'un
+        // navigateur, qui ne porte rien d'autre.
+        assert_eq!(lance(&[&chemin, "--geste", "recherche"]), Message::Geste("recherche".into()));
+        assert!(matches!(lance(&["--geste", "recherche", "pecule://connexion?code=abc"]), Message::Adresse(_)));
+        assert!(matches!(lance(&["--geste", "pecule://connexion?code=abc"]), Message::Adresse(_)));
+        let _ = std::fs::remove_dir_all(&dossier);
+    }
+
+    #[test]
+    fn lit_les_fichiers_que_porte_la_ligne_de_commande() {
+        let dossier = dossier("fichiers");
+        let (facture, papiers) = (dossier.join("facture.pdf"), dossier.join("Papiers"));
+        std::fs::write(&facture, b"x").unwrap();
+        std::fs::create_dir_all(&papiers).unwrap();
+        let texte = |chemin: &Path| chemin.to_string_lossy().into_owned();
+        let lance = |arguments: &[String]| porte(arguments);
+        // Ce qu'on glisse sur le raccourci : Windows lance le programme avec les chemins, dans l'ordre.
+        assert_eq!(lance(&[texte(&facture), texte(&papiers)]), Message::Depot(vec![facture.clone(), papiers.clone()]));
+        // Ni une option, ni la valeur qui la suit — le dossier des données existe, et n'est pas un dépôt —, ni ce
+        // qui n'existe pas, ni un chemin qui n'est pas entier.
+        assert_eq!(lance(&["--donnees".into(), texte(&dossier), "--session".into(), texte(&facture)]), Message::Depot(vec![facture.clone()]));
+        assert_eq!(lance(&["--recette".into(), texte(&facture), "--donnees".into(), texte(&dossier)]), Message::Devant);
+        assert_eq!(lance(&[texte(&dossier.join("absent.pdf")), "facture.pdf".into(), "--session".into()]), Message::Devant);
+        assert_eq!(lance(&[]), Message::Devant);
+        // Un lancement qui porte une adresse de l'appli ne remet rien d'autre : c'est le retour d'un navigateur.
+        assert!(matches!(lance(&[texte(&facture), "pecule://connexion?code=abc".into()]), Message::Adresse(_)));
+        // Les options qui portent une valeur sont celles que la coque lit ainsi.
+        let lues: Vec<&str> = include_str!("main.rs").split("option(\"").skip(1).filter_map(|suite| suite.split('"').next()).filter(|nom| nom.starts_with("--")).collect();
+        assert!(!lues.is_empty() && lues.iter().all(|nom| AVEC_VALEUR.contains(nom)), "{lues:?}");
+        let _ = std::fs::remove_dir_all(&dossier);
     }
 
     #[test]
@@ -339,7 +576,9 @@ mod tests {
         for glisse in ["pecule://connexion?code=abc&etat=def", QUITTER] {
             let mut intrus = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
             intrus.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-            writeln!(intrus, "{}\n{glisse}", "0".repeat(32)).unwrap();
+            // D'une seule écriture, et sans en attendre le succès : l'écoute ferme dès qu'elle a lu un mot faux, et
+            // une écriture en plusieurs fois trouvait parfois la connexion déjà rompue (vu une fois sous Windows).
+            let _ = intrus.write_all(format!("{}\n{glisse}\n", "0".repeat(32)).as_bytes());
             let mut rendu = String::new();
             let _ = BufReader::new(&intrus).read_line(&mut rendu);
             assert_eq!(rendu, "");
@@ -357,6 +596,87 @@ mod tests {
         assert!(!remettre(&dossier, &Message::Quitter));
         assert!(entendu.recv_timeout(Duration::from_millis(300)).is_err());
         let _ = std::fs::remove_dir_all(&dossier);
+    }
+
+    #[test]
+    fn qui_se_tait_ne_retient_pas_l_ecoute() {
+        use std::io::Read;
+        let dossier = dossier("silence");
+        let garde = annoncer(&dossier, None).expect("une écoute sur la machine");
+        let port = garde.ecoute.local_addr().unwrap().port();
+        let (dit, entendu) = channel();
+        ecouter(garde, move |message| dit.send(message).unwrap());
+        let venir = || TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        // Des programmes de la machine trouvent le port et ne disent rien ; un autre égrène un mot, signe à signe.
+        let muets: Vec<TcpStream> = (0..4).map(|_| venir()).collect();
+        let mut lent = venir();
+        lent.set_read_timeout(Some(Duration::from_millis(20))).unwrap();
+        lent.write_all(b"0").unwrap();
+        // Le lancement de la personne passe aussitôt : il n'attend pas son tour derrière eux.
+        let debut = Instant::now();
+        assert!(remettre(&dossier, &Message::Devant));
+        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), Message::Devant);
+        assert!(debut.elapsed() < DELAI, "le lancement a attendu {:?} derrière ceux qui se taisent", debut.elapsed());
+        // Celui qui égrène son mot est laissé là à l'échéance de la ligne — pas un délai de plus à chaque signe.
+        let mut laisse = false;
+        while debut.elapsed() < DELAI * 3 && !laisse {
+            let _ = lent.write_all(b"0");
+            std::thread::sleep(Duration::from_millis(200));
+            laisse = matches!(lent.read(&mut [0u8; 1]), Ok(0)) || lent.write_all(b"0").is_err();
+        }
+        assert!(laisse, "une ligne dite signe à signe tient encore l'écoute après {:?}", debut.elapsed());
+        assert!(debut.elapsed() < DELAI * 2, "laissé là après {:?} seulement", debut.elapsed());
+        // Plus de visiteurs que l'appli n'en écoute à la fois : celui qui arrive alors est laissé là, sans attendre…
+        let foule: Vec<TcpStream> = (0..A_LA_FOIS + 4).map(|_| venir()).collect();
+        std::thread::sleep(Duration::from_millis(200));
+        let plein = Instant::now();
+        let mut passe = remettre(&dossier, &Message::Devant);
+        assert!(plein.elapsed() < DELAI, "un lancement de trop a attendu {:?}", plein.elapsed());
+        // … et il passe dès que ceux qui se taisent sont arrivés à leur échéance : un vrai lancement y revient.
+        while !passe && plein.elapsed() < DELAI * 3 {
+            std::thread::sleep(Duration::from_millis(200));
+            passe = remettre(&dossier, &Message::Devant);
+        }
+        assert!(passe, "l'écoute reste tenue par ceux qui se taisent");
+        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), Message::Devant);
+        drop((muets, foule));
+        let _ = std::fs::remove_dir_all(&dossier);
+    }
+
+    #[test]
+    fn une_ligne_se_lit_entiere_ou_pas_du_tout() {
+        let ecoute = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = ecoute.local_addr().unwrap().port();
+        let dire = |morceaux: Vec<&'static [u8]>| {
+            let mut dit = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+            let (flux, _) = ecoute.accept().unwrap();
+            std::thread::spawn(move || {
+                for morceau in morceaux {
+                    let _ = dit.write_all(morceau);
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+                // Il ne s'en va pas aussitôt : qui attend la suite l'attend jusqu'à son échéance.
+                std::thread::sleep(Duration::from_millis(400));
+            });
+            BufReader::new(flux)
+        };
+        let dans = |millisecondes| Instant::now() + Duration::from_millis(millisecondes);
+        // Dite en plusieurs fois, la ligne est rendue entière, sans son retour à la ligne ; ce qui la suit reste à lire.
+        let mut lecture = dire(vec![b"pecule://conn", b"exion?code=abc\r\nrec", b"u\n"]);
+        assert_eq!(ligne_avant(&mut lecture, LIGNE, dans(2000)).unwrap(), "pecule://connexion?code=abc");
+        assert_eq!(ligne_avant(&mut lecture, LIGNE, dans(2000)).unwrap(), "recu");
+        // L'autre bout parti sans rien dire : ce n'est pas une ligne vide.
+        assert_eq!(ligne_avant(&mut lecture, LIGNE, dans(2000)).unwrap_err().kind(), std::io::ErrorKind::UnexpectedEof);
+        // Une ligne trop longue n'est pas rendue coupée : elle n'est pas rendue.
+        let mut lecture = dire(vec![b"0123456789abcdef\n"]);
+        assert_eq!(ligne_avant(&mut lecture, 8, dans(2000)).unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+        // Passée l'échéance, rien n'est attendu de plus — même d'un bout qui vient de dire un morceau.
+        let mut lecture = dire(vec![b"le", b"nt"]);
+        let debut = Instant::now();
+        assert!(ligne_avant(&mut lecture, LIGNE, dans(150)).is_err());
+        assert!((Duration::from_millis(140)..Duration::from_millis(390)).contains(&debut.elapsed()), "rendu après {:?}", debut.elapsed());
+        // Deux mots se comparent d'un bout à l'autre.
+        assert!(meme_mot("abcd", "abcd") && !meme_mot("abcd", "abce") && !meme_mot("abc", "abcd") && !meme_mot("", "a"));
     }
 
     #[test]

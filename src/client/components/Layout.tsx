@@ -13,7 +13,7 @@ import { Spinner } from "./ui.tsx";
 import { cn } from "../cn.ts";
 import { api, useDemo, useMe } from "../api.ts";
 import { useBankRefresh } from "../bankRefresh.ts";
-import { useStyle, useTheme } from "../theme.ts";
+import { useStyle } from "../theme.ts";
 import { styleOf } from "../../lib/styles.ts";
 import { Dock } from "./Dock.tsx";
 import { CommandPalette, openPalette } from "./CommandPalette.tsx";
@@ -142,7 +142,6 @@ function PageRuler() {
 export function Layout() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  useTheme(); // applique le thème choisi et suit le système en mode « auto »
   useBirthdays(); // anniversaires du foyer recopiés sur l'appareil : le thème du jour J s'applique dès l'ouverture
   // Couleur et saison : déjà posées par theme-init.js ; recalculées si l'appli reste ouverte d'un jour à l'autre.
   useEffect(() => {
@@ -351,11 +350,14 @@ export function Layout() {
       {/* Pas pendant la visite guidée : le geste écoute la fenêtre, il synchroniserait les banques sous le voile. */}
       <PullToRefresh enabled={mobile && top && pathname !== "/assistant" && !touring} />
       <CommandPalette />
-      {/* Un document déposé d'où qu'on soit : glissé sur la fenêtre, ou choisi par « Déposer un document… ». */}
+      {/* Un document déposé d'où qu'on soit : glissé sur la fenêtre, ou choisi par « Déposer un document… ». Le champ
+          porte un repère (`data-shell`) : sous Windows, c'est à lui que la fenêtre de l'appli donne les fichiers qu'on
+          lui a remis — glissés sur son raccourci — ; la page les lit comme ceux qu'on y aurait choisis. */}
       <DropAnywhere onFiles={toVault} />
       <input
         ref={picker}
         type="file"
+        data-shell="depot"
         multiple={!demo}
         className="hidden"
         tabIndex={-1}

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { requireAdmin, requireAuth } from "../auth.ts";
 import { checkUpdates, updateNotice, updateStatus } from "../updates.ts";
-import { shellVersion } from "../../lib/desktop.ts";
+import { shellSystem, shellVersion } from "../../lib/desktop.ts";
 import { t } from "../../lib/i18n.ts";
 
 /*
@@ -32,7 +32,8 @@ const limiter = rateLimit({
  * bureau qui fait la demande — sa fenêtre dit sa version en s'annonçant, ce qui ne donne aucun droit.
  */
 updatesApi.get("/updates/notice", requireAuth, async (req, res) => {
-  res.json({ notice: await updateNotice({ admin: !!req.user!.admin, shell: shellVersion(req.get("user-agent")) }) });
+  const agent = req.get("user-agent");
+  res.json({ notice: await updateNotice({ admin: !!req.user!.admin, shell: shellVersion(agent), system: shellSystem(agent) }) });
 });
 
 /** Où en est l'installation, d'après la dernière réponse gardée. */

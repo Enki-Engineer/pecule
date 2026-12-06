@@ -18,10 +18,14 @@ mod impression;
 #[cfg(any(windows, test))]
 mod instance;
 mod lieu;
+#[cfg(any(windows, test))]
+mod liste;
 mod menus;
 mod notifications;
 mod ouverture;
 mod recette;
+#[cfg(any(windows, test))]
+mod zone;
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -176,9 +180,16 @@ fn charger_textes() -> (String, HashMap<String, String>) {
     (langue, textes)
 }
 
+/// Ce que la ligne de commande donne au programme, sans son propre nom. Un argument que Windows ne sait pas écrire
+/// en Unicode — un nom de fichier abîmé, glissé sur le raccourci — est lu au plus près : `std::env::args` arrêterait
+/// le programme sur lui, sans un mot.
+fn arguments() -> impl Iterator<Item = String> {
+    std::env::args_os().skip(1).map(|argument| argument.to_string_lossy().into_owned())
+}
+
 /// Valeur d'une option « --nom valeur » de la ligne de commande.
 fn option(nom: &str) -> Option<String> {
-    let args: Vec<String> = std::env::args().collect();
+    let args: Vec<String> = arguments().collect();
     args.iter().position(|a| a == nom).and_then(|i| args.get(i + 1)).cloned()
 }
 
@@ -209,7 +220,18 @@ fn montrer_demarrage(app: &AppHandle) {
         // La page dira son état en finissant de se charger (`page_chargee`).
         let _ = principale.navigate(a);
     }
+    // Sous Windows, une fenêtre que l'ouverture de session a ouverte sans la montrer ne vient pas à l'écran pour
+    // dire que Pécule démarre (`zone::se_montre`) : seulement pour une erreur, ou pour le lieu à choisir.
+    #[cfg(windows)]
+    {
+        let statut = coque.statut();
+        if !zone::demarrage_montre(statut["erreur"] == json!(true) || statut["choix"].is_object()) {
+            return;
+        }
+    }
     let _ = principale.show();
+    #[cfg(windows)]
+    premiere_vue(app, &principale);
 }
 
 fn dire(app: &AppHandle, titre: &str, detail: Option<String>, erreur: bool) {
@@ -237,6 +259,10 @@ fn demarrer(app: &AppHandle) {
         *coque.dossier.lock().unwrap() = Some(d.clone());
         *coque.zoom.lock().unwrap() = apparence::zoom_garde(d);
     }
+    // Sous Windows, Pécule garde son icône dans la zone de notification si la personne a choisi de le garder ouvert,
+    // fenêtre fermée.
+    #[cfg(windows)]
+    zone::au_lancement(app);
     let garde = dossier.as_deref().and_then(lieu::lieu_garde);
     let deja_ici = dossier.as_deref().is_some_and(lieu::installation_locale);
     match garde.or(deja_ici.then_some(lieu::Lieu::Local)) {
@@ -534,22 +560,61 @@ fn second_lancement(app: &AppHandle, message: instance::Message) {
             instance::Message::Devant => json!(false),
             instance::Message::Adresse(_) => json!(true),
             instance::Message::Quitter => json!("quitter"),
+            instance::Message::Depot(_) => json!("depot"),
+            instance::Message::Geste(_) => json!("geste"),
         };
         coque.noter(json!({ "second-lancement": porte }));
     }
-    let adresse = match message {
-        instance::Message::Quitter => return quitter(app),
-        instance::Message::Adresse(adresse) => Some(adresse),
-        instance::Message::Devant => None,
-    };
+    match message {
+        instance::Message::Quitter => quitter(app),
+        instance::Message::Devant => ramener(app),
+        instance::Message::Adresse(adresse) => {
+            ramener(app);
+            retour_du_navigateur(app, &adresse);
+        }
+        // Des fichiers glissés sur le raccourci de l'appli, ou qu'on lui fait ouvrir : un dépôt, comme sur l'icône
+        // du Dock d'un Mac.
+        instance::Message::Depot(remis) => {
+            ramener(app);
+            depot::arrivent(app, remis);
+        }
+        // Une tâche de la liste de raccourcis de la barre des tâches : la fenêtre revient, et le geste est joué
+        // comme par l'élément de menu du même nom — s'il est celui d'une tâche, et offert (`liste::jouer`).
+        instance::Message::Geste(geste) => {
+            ramener(app);
+            liste::jouer(app, &geste);
+        }
+    }
+}
+
+/// Sous Windows, la fenêtre vient à l'écran. Si l'ouverture de session l'avait ouverte sans la montrer
+/// (`zone::discrete`), c'est sa première vue : elle reçoit ce qu'on lui devait à l'ouverture — agrandie, si on
+/// l'avait quittée ainsi. Agrandir une fenêtre cachée la montrerait : cela ne se fait pas à sa création.
+#[cfg(windows)]
+pub(crate) fn premiere_vue(app: &AppHandle, principale: &WebviewWindow) {
+    if zone::montree() && dossier_des_donnees(app).is_some_and(|d| apparence::agrandie_gardee(&d)) {
+        let _ = principale.maximize();
+        app.state::<Coque>().noter(json!({ "agrandie": "rouverte" }));
+    }
+}
+
+/// Ramène la fenêtre de Pécule devant : cachée (fermée, quand Pécule reste ouvert dans la zone de notification),
+/// rangée dans la barre des tâches, ou derrière une autre.
+#[cfg(windows)]
+pub fn ramener(app: &AppHandle) {
     if let Some(principale) = fenetre(app, PRINCIPALE) {
         let _ = principale.show();
+        premiere_vue(app, &principale);
         let _ = principale.unminimize();
         let _ = principale.set_focus();
     }
-    if let Some(adresse) = adresse {
-        retour_du_navigateur(app, &adresse);
-    }
+    // Une fenêtre cachée n'avait plus de bouton dans la barre des tâches : celui qui revient ne porte pas la
+    // pastille. Elle lui est redonnée une fois le bouton refait — Windows ne dit pas quand, d'où l'attente.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(900));
+        montrer_la_pastille(&app, false);
+    });
 }
 
 /// La fenêtre principale, si elle montre un Pécule reconnu : c'est à cette page-là, et à elle seule, que la coque écrit.
@@ -766,7 +831,11 @@ fn evenement_superviseur(app: &AppHandle, e: Value) {
             }
         }
         "erreur" => {
-            let mut detail = e["message"].as_str().unwrap_or("").to_string();
+            // La première ligne dit ce qui est arrivé, et la suite ce qu'on peut y faire ; les lignes suivantes sont
+            // celles du journal — de MySQL, du serveur —, gardées pour qui veut les lire (« Détail technique »).
+            let message = e["message"].as_str().unwrap_or("");
+            let (arrive, journal) = message.split_once('\n').map_or((message, ""), |(arrive, journal)| (arrive, journal.trim()));
+            let mut detail = arrive.to_string();
             if let Some(fix) = e["fix"].as_str() {
                 detail.push_str("\n→ ");
                 detail.push_str(fix);
@@ -774,8 +843,26 @@ fn evenement_superviseur(app: &AppHandle, e: Value) {
             if let Some(j) = e["journaux"].as_str() {
                 *coque.dossier.lock().unwrap() = PathBuf::from(j).parent().map(PathBuf::from);
             }
-            dire(app, &coque.texte("failed"), Some(detail), true);
+            // Pécule tournait — le superviseur l'avait dit prêt — : il s'est arrêté, ce n'est pas un démarrage manqué.
+            let tournait = coque.origine.lock().unwrap().is_some();
+            dire(app, &coque.texte(if tournait { "stopped" } else { "failed" }), Some(detail), true);
+            if !journal.is_empty() {
+                let mut statut = coque.statut.lock().unwrap();
+                statut["technique"] = json!(journal);
+                statut["voir"] = json!(coque.texte("technical"));
+            }
+            coque.noter(json!({ "erreur": if tournait { "arret" } else { "demarrage" }, "journal": !journal.is_empty() }));
+            // Sous Windows, la fenêtre peut ne pas être à l'écran — fermée quand Pécule reste ouvert, ou jamais
+            // montrée quand c'est l'ouverture de session qui l'a lancé : un Pécule qui ne démarre pas se montre,
+            // personne n'irait chercher son erreur derrière une icône près de l'horloge.
+            #[cfg(windows)]
+            let cachee = fenetre(app, PRINCIPALE).is_some_and(|f| !f.is_visible().unwrap_or(true));
             montrer_demarrage(app);
+            #[cfg(windows)]
+            if cachee {
+                coque.noter(json!({ "zone": "erreur-montree" }));
+                ramener(app);
+            }
         }
         "reponse" => {
             if let Some(id) = e["id"].as_u64() {
@@ -984,6 +1071,14 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                 let (defi, etat) = (demande("defi").unwrap_or_default(), demande("etat").unwrap_or_default());
                 let (sans, avec) = (demande("sans").unwrap_or_default(), demande("avec").unwrap_or_default());
                 let nombre = demande("n").unwrap_or_default();
+                #[cfg(windows)]
+                let allure = demande("v").and_then(|dit| apparence::Allure::lue(&dit));
+                #[cfg(windows)]
+                let molette = demande("v").and_then(|dit| match dit.as_str() {
+                    "plus" => Some(true),
+                    "moins" => Some(false),
+                    _ => None,
+                });
                 plus_tard(move || match (quoi.as_str(), niveau, logo) {
                     // « Activer sur cet ordinateur » : la question du système, puis la page apprend la réponse.
                     ("notifications", _, _) if geste == "demander" => {
@@ -1016,6 +1111,28 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                     ("notifications", _, _) if geste == "reglages" => {
                         notifications::ouvrir_reglages(&app);
                         notifications::veiller(&app, notifications::Etat::Refusees);
+                    }
+                    // « Garder Pécule ouvert, fenêtre fermée », dans les réglages de l'appli pour Windows.
+                    #[cfg(windows)]
+                    ("fermeture", _, _) => {
+                        if let Some(garder) = zone::geste(&geste) {
+                            zone::regler(&app, garder);
+                        }
+                    }
+                    // Le clair ou le sombre de Pécule : sous Windows, la barre de titre et la barre de menus le suivent.
+                    #[cfg(windows)]
+                    ("allure", _, _) => {
+                        if let Some(allure) = allure {
+                            regler_l_allure(&app, allure);
+                        }
+                    }
+                    // « Ctrl » et la molette, sous Windows : le palier voisin, comme par « Ctrl++ » et « Ctrl+- ».
+                    #[cfg(windows)]
+                    ("molette", _, _) => {
+                        if let Some(plus_grand) = molette {
+                            let zoom = *app.state::<Coque>().zoom.lock().unwrap();
+                            regler_zoom(&app, apparence::palier_voisin(zoom, plus_grand));
+                        }
                     }
                     // « Changer de Pécule… », dans les réglages : le même geste que dans le menu, avec sa question.
                     ("changer", _, _) => changer_de_pecule(&app),
@@ -1067,7 +1184,8 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
 /// Un lien qui demande une nouvelle fenêtre : un fichier de Pécule (document, facture) s'ouvre dans une fenêtre de
 /// l'appli, tout le reste dans le navigateur.
 /// Ce que la page dit à la coque sans geste de la personne — la relève des notifications qu'elle rend, les écrans que
-/// le foyer a retirés, le logo choisi, le nombre de lignes de « À traiter » — passe par une demande de fenêtre (`window.open`), jamais par une navigation :
+/// le foyer a retirés, le logo choisi, le nombre de lignes de « À traiter » — ou qu'elle redit par crans rapprochés,
+/// « Ctrl » et la molette sous Windows — passe par une demande de fenêtre (`window.open`), jamais par une navigation :
 /// même refusée, une navigation chasse celle que la fenêtre a en cours, et un chargement de page demandé au même
 /// instant ne mènerait nulle part. Vrai de WebView2 comme de WKWebView (relevé le 05/12/2026 dans la fenêtre du
 /// Mac : une demande à la coque partie dans les vingt millisecondes qui suivent un `location.assign` le fait perdre ;
@@ -1079,7 +1197,7 @@ fn dit_sans_geste(adresse: &Url) -> Option<&'static str> {
     if adresse.scheme() != "pecule-action" {
         return None;
     }
-    ["menu", "icone", "pastille"].into_iter().find(|nom| adresse.host_str() == Some(nom))
+    ["menu", "icone", "pastille", "allure", "molette"].into_iter().find(|nom| adresse.host_str() == Some(nom))
 }
 
 fn nouvelle_fenetre(app: &AppHandle, url: Url) {
@@ -1106,6 +1224,11 @@ fn nouvelle_fenetre(app: &AppHandle, url: Url) {
         if coque.recette {
             constructeur = a_part(&app, constructeur, MAGASIN_RECETTE);
         }
+        // Sous Windows, la fenêtre d'un document prend l'allure de la principale.
+        #[cfg(windows)]
+        {
+            constructeur = constructeur.theme(theme_de(*ALLURE.lock().unwrap()));
+        }
         let document = constructeur
             .title("Pécule")
             .inner_size(900.0, 1000.0)
@@ -1125,6 +1248,9 @@ fn nouvelle_fenetre(app: &AppHandle, url: Url) {
             #[cfg(windows)]
             sans_demande_refusee(&document, move |u| hors_du_web(u) || meme_origine(&pour_demandes, u));
             dialogues::pour_les_pages(&document);
+            // « Ctrl+W », que sa barre de menus annonce, la ferme — et elle seule ; « F11 » la met en plein écran.
+            #[cfg(windows)]
+            touches_d_une_autre_fenetre(&app, &document);
             let _ = document.set_zoom(*coque.zoom.lock().unwrap());
         }
     });
@@ -1212,6 +1338,8 @@ fn ouvrir_banque(app: &AppHandle, url: Url) {
                 let chez_pecule = retour_banque(&pour_demandes, u).is_some() || meme_origine(&pour_demandes, u) || retour_sans_suite(&pour_demandes, u);
                 hors_du_web(u) || (!chez_pecule && (u.scheme() == "https" || recette))
             });
+            // « Ctrl+W », que sa barre de menus annonce, la ferme comme sa croix.
+            touches_d_une_autre_fenetre(app, &banque);
         }
         dialogues::pour_les_pages(&banque);
     }
@@ -1404,12 +1532,21 @@ fn dire_a_la_page(app: &AppHandle, window: &WebviewWindow) {
     let zoom = *app.state::<Coque>().zoom.lock().unwrap();
     let _ = window.set_zoom(zoom);
     let _ = window.eval(apparence::dire_zoom(zoom));
+    #[cfg(windows)]
+    tenir_le_zoom(app, window, apparence::ZOOM_RELECTURES, false);
+    // Sous Windows, ce que fait la fermeture de la fenêtre : quitter, ou garder Pécule ouvert.
+    #[cfg(windows)]
+    zone::dire_a(app, window);
+    // … et l'allure que la fenêtre porte — claire, sombre, celle du système : la page dit celle qu'elle veut.
+    #[cfg(windows)]
+    let _ = window.eval(ALLURE.lock().unwrap().dire());
     // Les notifications de cet ordinateur : où en est leur autorisation.
     notifications::dire_a(app, window);
     // L'ouverture de session : la page apprend si le système y lance déjà l'appli.
     ouverture::dire_a(app, window);
-    // L'icône de l'appli sait porter une pastille : la page peut dire ce qu'il y a à traiter.
-    if cfg!(target_os = "macos") {
+    // L'icône de l'appli sait porter une pastille — celle du Dock, ou celle du bouton de la barre des tâches — : la
+    // page peut dire ce qu'il y a à traiter.
+    if cfg!(any(target_os = "macos", windows)) {
         let _ = window.eval(apparence::DIRE_PASTILLE);
     }
     // Le logo que la page annonce pour l'écran d'accueil est celui que la personne a choisi : c'est celui du Dock.
@@ -1441,17 +1578,20 @@ fn relever_les_notifications(app: &AppHandle) {
 }
 
 /// Ce que la coque fait chaque minute tant qu'un Pécule est ouvert, fenêtre fermée comprise : relever les
-/// notifications, garder l'écran où la fenêtre est — une extinction ou une mise à jour ne préviennent pas — et, sur
-/// Mac, redire à la page qu'elle porte une pastille : c'est à ce rythme que la page relit ce qu'il y a à traiter
-/// (ses propres minuteurs sont ralentis par le système dès que la fenêtre n'est plus à l'écran).
+/// notifications, garder l'écran où la fenêtre est — une extinction ou une mise à jour ne préviennent pas — et
+/// redire à la page que son icône porte une pastille : c'est à ce rythme que la page relit ce qu'il y a à traiter
+/// (ses propres minuteurs sont ralentis par le système dès que la fenêtre n'est plus à l'écran). Sous Windows, la
+/// pastille est aussi redonnée à la barre des tâches, qui l'oublie quand elle refait son bouton.
 pub fn chaque_minute(app: &AppHandle) {
     notifications::relever(app);
     garder_l_ecran(app);
-    if cfg!(target_os = "macos") {
+    if cfg!(any(target_os = "macos", windows)) {
         if let Some(page) = fenetre_sur_pecule(app) {
             let _ = page.eval(apparence::DIRE_PASTILLE);
         }
     }
+    #[cfg(windows)]
+    montrer_la_pastille(app, false);
 }
 
 // ---------- Taille de l'affichage ----------
@@ -1465,8 +1605,55 @@ fn appliquer_zoom(app: &AppHandle) {
             if f.url().is_ok_and(|u| meme_origine(app, &u)) {
                 let _ = f.eval(apparence::dire_zoom(zoom));
             }
+            #[cfg(windows)]
+            tenir_le_zoom(app, &f, apparence::ZOOM_RELECTURES, false);
         }
     }
+}
+
+/// Sous Windows, WebView2 ne prend pas toujours la taille qu'on lui donne. Relevé le 06/12/2026 : une taille demandée
+/// pendant qu'une page finit de se charger est notée par la fenêtre et dite à la page, qui reste pourtant à la taille
+/// d'avant — ou y revient, vu une fois — : une fois sur quarante en répétant le geste sur un PC pendant le
+/// chargement, une fois sur quatre-vingts page chargée, deux fois en une vingtaine de passages sur la machine de
+/// GitHub ; la même taille, redonnée un instant plus tard, est prise. Pourquoi, WebView2 ne le dit pas. Une taille
+/// donnée ne se tient donc pas pour prise : la fenêtre relit dans la page l'échelle qu'elle a vraiment
+/// (`apparence::zoom_pris`) et redonne la taille tant qu'elle n'y est pas, quelques fois au plus, en le notant à son
+/// journal. Une seule lecture ne prouve rien — la page met un instant à prendre une taille qu'on vient de lui
+/// donner : c'est à la seconde lecture de suite (`doute`) que la taille est redonnée.
+#[cfg(windows)]
+fn tenir_le_zoom(app: &AppHandle, fenetre: &WebviewWindow, reste: u8, doute: bool) {
+    use webview2_com::ExecuteScriptCompletedHandler;
+    use windows::core::HSTRING;
+
+    let (app, fenetre) = (app.clone(), fenetre.clone());
+    plus_tard(move || {
+        std::thread::sleep(Duration::from_millis(if doute { apparence::ZOOM_DOUTE } else { apparence::zoom_relu_apres(reste) }));
+        let (pour_la_fin, cible) = (app.clone(), fenetre.clone());
+        let _ = fenetre.with_webview(move |webview| {
+            let fin = ExecuteScriptCompletedHandler::create(Box::new(move |rendu, valeur: String| {
+                let (Ok(()), Ok(vue), Ok(ecran)) = (rendu, valeur.trim().parse::<f64>(), cible.scale_factor()) else { return Ok(()) };
+                let voulu = *pour_la_fin.state::<Coque>().zoom.lock().unwrap();
+                if apparence::zoom_pris(vue, ecran, voulu) {
+                    return Ok(());
+                }
+                // Hors de cet appel : rien ne se demande à WebView2 depuis l'intérieur de son rappel.
+                let (app, cible) = (pour_la_fin.clone(), cible.clone());
+                if !doute {
+                    plus_tard(move || tenir_le_zoom(&app, &cible, reste, true));
+                    return Ok(());
+                }
+                pour_la_fin.state::<Coque>().noter(json!({ "zoom_redonne": voulu, "vu": (vue / ecran * 100.0).round() / 100.0, "reste": reste }));
+                if reste > 0 {
+                    plus_tard(move || {
+                        let _ = cible.set_zoom(voulu);
+                        tenir_le_zoom(&app, &cible, reste - 1, false);
+                    });
+                }
+                Ok(())
+            }));
+            let _ = unsafe { webview.controller().CoreWebView2().and_then(|vue| vue.ExecuteScript(&HSTRING::from("window.devicePixelRatio"), &fin)) };
+        });
+    });
 }
 
 /// Change la taille de l'affichage, et la garde pour la prochaine ouverture.
@@ -1505,7 +1692,8 @@ fn garder_l_ecran(app: &AppHandle) {
 }
 
 /// La pastille de l'icône de l'appli : ce que la page a dit du nombre de lignes de « À traiter »
-/// (`apparence::pastille`), ou rien. Sur Mac, c'est celle du Dock ; ailleurs, la page ne le dit pas.
+/// (`apparence::pastille`), ou rien. Sur Mac, c'est celle du Dock ; sous Windows, celle du bouton de la barre des
+/// tâches (`montrer_la_pastille`) ; ailleurs, la page ne le dit pas.
 fn poser_pastille(app: &AppHandle, pastille: Option<String>) {
     let coque = app.state::<Coque>();
     {
@@ -1520,6 +1708,31 @@ fn poser_pastille(app: &AppHandle, pastille: Option<String>) {
     if let Some(principale) = fenetre(app, PRINCIPALE) {
         let _ = principale.set_badge_label(pastille);
     }
+    #[cfg(windows)]
+    montrer_la_pastille(app, true);
+}
+
+/// Sous Windows, la pastille que la coque tient est montrée là où elle peut l'être : sur le bouton de la barre des
+/// tâches — une petite icône, rouge, qui écrit le nombre jusqu'à 99 (`apparence::poser_pastille_de_barre`) — et,
+/// pour la fenêtre fermée qui n'a plus de bouton, par un point sur l'icône de la zone de notification, dont la
+/// bulle dit le nombre (`zone::suivre`). Redonnée chaque minute et au retour de la fenêtre : Windows oublie la
+/// pastille d'un bouton qu'il refait — une fenêtre cachée puis remontrée, un Explorateur relancé — et ne dit pas ce
+/// qu'il montre. `note` : c'est un changement, la recette le note.
+#[cfg(windows)]
+fn montrer_la_pastille(app: &AppHandle, note: bool) {
+    let pour_fil = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let coque = pour_fil.state::<Coque>();
+        let pastille = coque.pastille.lock().unwrap().clone();
+        let dit = pastille.as_ref().map(|nombre| coque.texte("toDoCount").replace("{n}", nombre)).unwrap_or_default();
+        let donnee = apparence::poser_pastille_de_barre(&pour_fil, pastille.as_deref(), &dit);
+        if note {
+            coque.noter(json!({ "pastille-barre": donnee }));
+            // L'icône de la zone de notification ne change que si la pastille change : elle n'est pas un bouton
+            // que Windows refait.
+            zone::suivre(&pour_fil);
+        }
+    });
 }
 
 // ---------- Taille et place de la fenêtre ----------
@@ -1530,6 +1743,50 @@ fn poser_pastille(app: &AppHandle, pastille: Option<String>) {
 pub fn taille_de(f: &WebviewWindow) -> Option<(f64, f64)> {
     let (pixels, echelle) = (f.inner_size().ok()?, f.scale_factor().ok()?);
     (echelle.is_finite() && echelle > 0.0).then(|| ((f64::from(pixels.width) / echelle).round(), (f64::from(pixels.height) / echelle).round()))
+}
+
+/// La place d'une fenêtre sur son écran, en points : la zone de travail de cet écran (sans barre des tâches ni
+/// Dock), coin et taille ; ce que la fenêtre ajoute autour de sa page ; et le coin de la fenêtre.
+#[allow(clippy::type_complexity)]
+pub fn place_de(f: &WebviewWindow) -> Option<((f64, f64, f64, f64), (f64, f64), (f64, f64))> {
+    let ecran = f.current_monitor().ok().flatten().or_else(|| f.primary_monitor().ok().flatten())?;
+    let echelle = ecran.scale_factor();
+    if !(echelle.is_finite() && echelle > 0.0) {
+        return None;
+    }
+    let (dedans, dehors, coin, zone) = (f.inner_size().ok()?, f.outer_size().ok()?, f.outer_position().ok()?, ecran.work_area());
+    let points = |pixels: f64| pixels / echelle;
+    Some((
+        (points(f64::from(zone.position.x)), points(f64::from(zone.position.y)), points(f64::from(zone.size.width)), points(f64::from(zone.size.height))),
+        (points(f64::from(dehors.width.saturating_sub(dedans.width))), points(f64::from(dehors.height.saturating_sub(dedans.height)))),
+        (points(f64::from(coin.x)), points(f64::from(coin.y))),
+    ))
+}
+
+/// Sous Windows, donne à la fenêtre la taille voulue pour sa page, et la tient dans son écran
+/// (`apparence::dans_la_zone`) — deux choses que le système n'y fait pas de lui-même. La barre de menus se pose une
+/// fois la fenêtre créée et prend sa hauteur dans celle qu'on vient de demander : vingt points de moins que voulu
+/// (relevé le 05/12/2026 sur la machine de GitHub). Et rien ne ramène à l'écran une fenêtre qui n'y tient pas : sur
+/// un écran de 1 024 points, elle s'ouvrait plus large que lui, le bas sous la barre des tâches. `choisi` : la
+/// fenêtre vient d'être reposée à la place qu'on lui avait donnée — sa taille est bornée à son écran, mais elle
+/// n'est pas déplacée. Sur Mac, une fenêtre plus petite que demandé l'est parce que l'écran n'a pas la place : on
+/// n'y revient pas.
+#[cfg(windows)]
+fn tenir_dans_l_ecran(f: &WebviewWindow, voulue: (f64, f64), choisi: bool) {
+    let (taille, coin) = match place_de(f) {
+        Some((zone, cadre, coin)) => {
+            let (taille, ou) = apparence::dans_la_zone(zone, cadre, voulue, coin, choisi);
+            (taille, (ou != coin).then_some(ou))
+        }
+        // Un écran qui ne se laisse pas lire : la taille voulue, sans plus.
+        None => (voulue, None),
+    };
+    if taille_de(f) != Some(taille) {
+        let _ = f.set_size(tauri::LogicalSize::new(taille.0, taille.1));
+    }
+    if let Some((x, y)) = coin {
+        let _ = f.set_position(tauri::LogicalPosition::new(x, y));
+    }
 }
 
 /// Le coin haut gauche d'une fenêtre, dans les unités du bureau du système (`apparence::place_valable`) : des
@@ -1562,15 +1819,25 @@ pub fn poser_a(f: &WebviewWindow, (x, y): (f64, f64)) {
 /// Garde la taille et la place que la fenêtre de Pécule a maintenant, si ce ne sont plus celles de son ouverture
 /// ni les dernières gardées : ce sont celles de sa prochaine ouverture (`apparence::ouverture`, `creer_fenetre`).
 /// En plein écran, réduite, ou — sous Windows — agrandie, sa taille et sa place sont celles de l'écran, pas un
-/// choix : celles d'avant restent.
+/// choix : celles d'avant restent. Sous Windows, agrandie se garde à part : la fenêtre se rouvre agrandie, et
+/// reprend la taille d'avant quand on la rend à elle-même.
 fn garder_la_fenetre(app: &AppHandle) {
     let coque = app.state::<Coque>();
     let Some(principale) = fenetre(app, PRINCIPALE) else { return };
-    let hors_d_elle = principale.is_fullscreen().unwrap_or(true) || principale.is_minimized().unwrap_or(true) || (cfg!(windows) && principale.is_maximized().unwrap_or(true));
+    let ailleurs = principale.is_fullscreen().unwrap_or(true) || principale.is_minimized().unwrap_or(true);
+    let Some(dossier) = dossier_des_donnees(app) else { return };
+    // Sous Windows, agrandie est un choix à part, que la prochaine ouverture reprend (`apparence::agrandie_gardee`) :
+    // réduite ou en plein écran, la fenêtre n'en dit rien, et ce qui était gardé reste.
+    #[cfg(windows)]
+    if let (false, Ok(agrandie)) = (ailleurs, principale.is_maximized()) {
+        if apparence::garder_agrandie(&dossier, agrandie) {
+            coque.noter(json!({ "agrandie": agrandie }));
+        }
+    }
+    let hors_d_elle = ailleurs || (cfg!(windows) && principale.is_maximized().unwrap_or(true));
     if hors_d_elle {
         return;
     }
-    let Some(dossier) = dossier_des_donnees(app) else { return };
     if let Some(taille) = taille_de(&principale).and_then(apparence::taille_valable) {
         let mut posee = coque.taille.lock().unwrap();
         if *posee != Some(taille) && apparence::garder_taille(&dossier, taille).is_some() {
@@ -1627,45 +1894,53 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         e.build(app)
     };
     let a_propos = AboutMetadata { name: Some("Pécule".into()), version: Some(app.package_info().version.to_string()), website: Some(SITE.into()), ..Default::default() };
-    // Hors du Mac, le menu est la barre de la fenêtre, rangée comme Windows range les siennes : pas de menu au nom de
-    // l'appli ni de menu « Fenêtre » — « Fichier » porte ce qui ouvre et ce qui quitte, « Aide » la mise à jour et
-    // l'« À propos ». Les éléments sont les mêmes, sous les mêmes noms (`action_menu`) ; seuls changent les
-    // raccourcis qui ne sont pas ceux de Windows, et le plein écran, que Windows laisse à l'appli.
+    // Hors du Mac, le menu est la barre de la fenêtre, décrite par `menus::barre_de_fenetre` : cinq menus, rangés comme
+    // Windows range les siens, dont les éléments sont ceux du Mac, sous les mêmes noms (`action_menu`). Chaque titre
+    // et chaque élément y reçoit sa lettre d'accès (« Alt », puis la lettre). Un raccourci s'écrit à la suite du
+    // texte, dans la langue de la personne (`menus::ecrit`) — pas par la bibliothèque des menus, qui l'écrirait en
+    // anglais et dont la table de raccourcis ne servirait pas : le clavier est à la page, et c'est la coque qui
+    // joue l'élément d'une touche (`touches_du_menu`).
     if !cfg!(target_os = "macos") {
-        let fichier = SubmenuBuilder::new(app, t("file")).item(&element("changer", t("switch"), None)?).separator().item(&element("quitter", t("quit"), Some("CmdOrCtrl+Q"))?).build()?;
-        let edition = SubmenuBuilder::new(app, t("edit"))
-            .undo_with_text(t("undo"))
-            .redo_with_text(t("redo"))
-            .separator()
-            .cut_with_text(t("cut"))
-            .copy_with_text(t("copy"))
-            .paste_with_text(t("paste"))
-            .select_all_with_text(t("selectAll"))
-            .build()?;
-        let affichage = SubmenuBuilder::new(app, t("viewPc"))
-            .item(&element("recharger", t("reload"), Some("CmdOrCtrl+R"))?)
-            .item(&element("precedente", t("back"), Some("Alt+Left"))?)
-            .item(&element("suivante", t("forward"), Some("Alt+Right"))?)
-            .separator()
-            .item(&element("zoom-reel", t("zoomReset"), Some("CmdOrCtrl+0"))?)
-            .item(&element("zoom-plus", t("zoomIn"), Some("CmdOrCtrl+="))?)
-            .item(&element("zoom-moins", t("zoomOut"), Some("CmdOrCtrl+-"))?)
-            .separator()
-            .item(&element("plein-ecran", t("fullscreen"), Some("F11"))?)
-            .build()?;
-        let aide = SubmenuBuilder::new(app, t("help"))
-            .item(&element("manuel", t("manual"), None)?)
-            .item(&element("oubli", t("forgot"), None)?)
-            .separator()
-            .item(&element("donnees", t("dataFolder"), None)?)
-            .item(&element("journaux", t("logs"), None)?)
-            .separator()
-            .item(&element("site", t("site"), None)?)
-            .item(&element("maj", t("update"), None)?)
-            .separator()
-            .about_with_text(t("about"), Some(a_propos))
-            .build()?;
-        return MenuBuilder::new(app).items(&[&fichier, &edition, &affichage, &aide]).build();
+        let barre = menus::barre_de_fenetre(&menus::ecrans());
+        let titres = menus::avec_lettres(&barre.iter().map(|(titre, _)| t(titre)).collect::<Vec<_>>());
+        let (ctrl, maj) = (t("keyCtrl"), t("keyShift"));
+        let mut constructeur = MenuBuilder::new(app);
+        for ((_, pieces), titre) in barre.iter().zip(titres) {
+            let textes: Vec<String> = pieces
+                .iter()
+                .filter_map(|piece| match piece {
+                    menus::Piece::Element(_, texte, _) => Some(t(texte)),
+                    menus::Piece::Fait(_, texte) => Some(t(texte)),
+                    menus::Piece::Filet => None,
+                })
+                .collect();
+            let mut textes = menus::avec_lettres(&textes).into_iter();
+            let mut sous_menu = SubmenuBuilder::new(app, titre);
+            for piece in pieces {
+                sous_menu = match piece {
+                    menus::Piece::Filet => sous_menu.separator(),
+                    menus::Piece::Element(id, _, raccourci) => {
+                        let texte = textes.next().unwrap_or_default();
+                        let texte = raccourci.as_ref().map_or(texte.clone(), |r| format!("{texte}\t{}", menus::ecrit(r, &ctrl, &maj)));
+                        sous_menu.item(&element(id, texte, None)?)
+                    }
+                    menus::Piece::Fait(nom, _) => {
+                        let texte = textes.next().unwrap_or_default();
+                        match *nom {
+                            "annuler" => sous_menu.undo_with_text(texte),
+                            "retablir" => sous_menu.redo_with_text(texte),
+                            "couper" => sous_menu.cut_with_text(texte),
+                            "copier" => sous_menu.copy_with_text(texte),
+                            "coller" => sous_menu.paste_with_text(texte),
+                            "tout" => sous_menu.select_all_with_text(texte),
+                            _ => sous_menu.about_with_text(texte, Some(a_propos.clone())),
+                        }
+                    }
+                };
+            }
+            constructeur = constructeur.item(&sous_menu.build()?);
+        }
+        return constructeur.build();
     }
     // Sur Mac, la barre des menus du système, rangée comme macOS range les siennes : le menu de l'appli (ses
     // réglages, « ⌘, »), « Fichier » (ce qui crée, la lecture des banques, l'impression, et la fenêtre qu'on ferme),
@@ -1763,15 +2038,10 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     MenuBuilder::new(app).items(&[&appli, &fichier, &edition, &presentation, &aller, &fenetres, &aide]).build()
 }
 
-/// Le menu suit ce que la fenêtre montre : devant un Pécule, ses écrans et ses gestes ; sur l'écran de démarrage
-/// ou celui du lieu, ils sont grisés — comme l'écran que le foyer a retiré, ou le geste qu'il n'a pas
-/// (`menus::offert`). Le menu du Dock suit la même règle. Sur Mac seulement : la barre de menus de la fenêtre de
-/// Windows ne porte pas ces éléments.
-fn regler_le_menu(app: &AppHandle) {
-    if !cfg!(target_os = "macos") {
-        return;
-    }
-    let Some(barre) = app.menu() else { return };
+/// Ce que la barre de menus propose en ce moment (`menus::offert`) : devant un Pécule, ses écrans et ses gestes ;
+/// sur l'écran de démarrage ou celui du lieu, rien de ce qui parle à sa page ; et jamais l'écran que le foyer a
+/// retiré, ni le geste que sa page ne nomme pas. Rien pour un élément qui ne dépend pas de ce que la fenêtre montre.
+fn offre(app: &AppHandle) -> impl Fn(&str) -> Option<bool> {
     let coque = app.state::<Coque>();
     let sur_pecule = fenetre_sur_pecule(app).is_some();
     // Ce qu'une page a dit d'un autre Pécule ne vaut pas pour celui-ci : tant que la sienne n'a rien dit, aucun
@@ -1781,16 +2051,295 @@ fn regler_le_menu(app: &AppHandle) {
         let (ou, retires) = &*coque.sans.lock().unwrap();
         if *ou == coque.origine() { retires.clone() } else { menus::retires("", "", &ecrans) }
     };
+    move |id| menus::offert(id, sur_pecule, &retires, &ecrans)
+}
+
+/// Le menu suit ce que la fenêtre montre : ce qui n'est pas offert (`offre`) est grisé — dans la barre des menus du
+/// Mac comme dans celle de la fenêtre, sous Windows. Le menu du Dock suit la même règle.
+fn regler_le_menu(app: &AppHandle) {
+    let Some(barre) = app.menu() else { return };
+    let offert = offre(app);
     for menu in barre.items().unwrap_or_default() {
         let MenuItemKind::Submenu(menu) = menu else { continue };
         for element in menu.items().unwrap_or_default() {
             let MenuItemKind::MenuItem(element) = element else { continue };
-            if let Some(offert) = menus::offert(element.id().as_ref(), sur_pecule, &retires, &ecrans) {
+            if let Some(offert) = offert(element.id().as_ref()) {
                 let _ = element.set_enabled(offert);
             }
         }
     }
-    dock::regler(|id| menus::offert(id, sur_pecule, &retires, &ecrans));
+    // Le menu de l'icône de la zone de notification, sous Windows, suit la même règle.
+    #[cfg(windows)]
+    zone::offrir(&offert);
+    dock::regler(offert);
+}
+
+/// Les touches que la coque prend à la page, et les lettres d'accès des menus de la barre, dans la langue de la
+/// coque : tirées une fois de la description de la barre (`menus::barre_de_fenetre`).
+#[cfg(windows)]
+fn clavier_de_la_barre(app: &AppHandle) -> &'static (Vec<(menus::Touche, String)>, Vec<char>) {
+    static CLAVIER: std::sync::OnceLock<(Vec<(menus::Touche, String)>, Vec<char>)> = std::sync::OnceLock::new();
+    CLAVIER.get_or_init(|| {
+        let coque = app.state::<Coque>();
+        let barre = menus::barre_de_fenetre(&menus::ecrans());
+        let titres = menus::avec_lettres(&barre.iter().map(|(titre, _)| coque.texte(titre)).collect::<Vec<_>>());
+        (menus::raccourcis(&barre), titres.iter().filter_map(|titre| menus::lettre_de(titre).1).collect())
+    })
+}
+
+/// Sous Windows, le clavier est à la page, et WebView2 ne rend pas à la fenêtre une touche dont la page n'a pas
+/// voulu : les raccourcis d'une barre de menus n'y joueraient que le clavier hors de la page, c'est-à-dire jamais —
+/// la fenêtre le lui rend sitôt qu'elle le reçoit. WebView2 annonce en revanche à la coque chaque touche qui peut
+/// être un raccourci (« Ctrl » ou « Alt » tenue, une touche de fonction) avant de la donner à la page : la coque y
+/// reconnaît les siennes (`touche_frappee`) et les prend ; les autres vont à la page, comme avant.
+#[cfg(windows)]
+fn touches_du_menu(app: &AppHandle, fenetre: &WebviewWindow) {
+    use webview2_com::AcceleratorKeyPressedEventHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PHYSICAL_KEY_STATUS};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
+
+    // « Alt » est tenue, et la coque vient de prendre la lettre d'un menu.
+    static ALT_PRISE: AtomicBool = AtomicBool::new(false);
+    let app = app.clone();
+    let _ = fenetre.with_webview(move |webview| {
+        let ecoute = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, frappe| {
+            let Some(frappe) = frappe else { return Ok(()) };
+            let (mut genre, mut code, mut etat) = (COREWEBVIEW2_KEY_EVENT_KIND::default(), 0u32, COREWEBVIEW2_PHYSICAL_KEY_STATUS::default());
+            unsafe { frappe.KeyEventKind(&mut genre) }?;
+            unsafe { frappe.VirtualKey(&mut code) }?;
+            if genre != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && genre != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN {
+                // « Alt » relâchée après la lettre d'un menu : WebView2 n'a pas vu cette lettre, et prendrait ce
+                // relâchement pour celui d'une touche « Alt » frappée seule — qui va à la barre de menus, et
+                // refermerait le menu qui vient de s'ouvrir.
+                if code == u32::from(VK_MENU.0) && ALT_PRISE.swap(false, Ordering::SeqCst) {
+                    unsafe { frappe.SetHandled(true) }?;
+                }
+                return Ok(());
+            }
+            unsafe { frappe.PhysicalKeyStatus(&mut etat) }?;
+            // Les touches tenues avec elle se lisent dans l'état du clavier à cette frappe.
+            let tenue = |touche: VIRTUAL_KEY| unsafe { GetKeyState(i32::from(touche.0)) } < 0;
+            let frappee = menus::Touche { ctrl: tenue(VK_CONTROL), maj: tenue(VK_SHIFT), alt: etat.IsMenuKeyDown.as_bool() || tenue(VK_MENU), code: u16::try_from(code).unwrap_or(0) };
+            let prise = touche_frappee(&app, frappee, etat.WasKeyDown.as_bool());
+            if prise != Prise::Non {
+                unsafe { frappe.SetHandled(true) }?;
+            }
+            if !SEULES.contains(&frappee.code) {
+                ALT_PRISE.store(prise == Prise::Menu, Ordering::SeqCst);
+            }
+            Ok(())
+        }));
+        let mut jeton = 0i64;
+        let _ = unsafe { webview.controller().add_AcceleratorKeyPressed(&ecoute, &mut jeton) };
+    });
+}
+
+/// La fenêtre d'un document, ou celle de la banque, porte la barre de menus de l'appli, mais ses touches restent à
+/// sa page : chercher dans un document, l'imprimer. La coque n'y prend que les raccourcis de ce que sa barre fait
+/// pour elle seule (`menus::prise_ailleurs`) : « Fermer la fenêtre » — qui, sans cela, n'y ferait rien — ferme
+/// cette fenêtre-là, comme sa croix, jamais la fenêtre de Pécule derrière elle ; le plein écran s'y met et s'en
+/// retire. Une touche tenue enfoncée ne rejoue rien.
+#[cfg(windows)]
+fn touches_d_une_autre_fenetre(app: &AppHandle, fenetre: &WebviewWindow) {
+    use webview2_com::AcceleratorKeyPressedEventHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_PHYSICAL_KEY_STATUS};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
+
+    let (app, label) = (app.clone(), fenetre.label().to_string());
+    let _ = fenetre.with_webview(move |webview| {
+        let ecoute = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, frappe| {
+            let Some(frappe) = frappe else { return Ok(()) };
+            let (mut genre, mut code, mut etat) = (COREWEBVIEW2_KEY_EVENT_KIND::default(), 0u32, COREWEBVIEW2_PHYSICAL_KEY_STATUS::default());
+            unsafe { frappe.KeyEventKind(&mut genre) }?;
+            if genre != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && genre != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN {
+                return Ok(());
+            }
+            unsafe { frappe.VirtualKey(&mut code) }?;
+            unsafe { frappe.PhysicalKeyStatus(&mut etat) }?;
+            let tenue = |touche: VIRTUAL_KEY| unsafe { GetKeyState(i32::from(touche.0)) } < 0;
+            let frappee = menus::Touche { ctrl: tenue(VK_CONTROL), maj: tenue(VK_SHIFT), alt: etat.IsMenuKeyDown.as_bool() || tenue(VK_MENU), code: u16::try_from(code).unwrap_or(0) };
+            if touche_d_une_autre_fenetre(&app, &label, frappee, etat.WasKeyDown.as_bool()) {
+                unsafe { frappe.SetHandled(true) }?;
+            }
+            Ok(())
+        }));
+        let mut jeton = 0i64;
+        let _ = unsafe { webview.controller().add_AcceleratorKeyPressed(&ecoute, &mut jeton) };
+    });
+}
+
+/// Ce que la coque fait d'une touche frappée dans la fenêtre d'un document ou de la banque : elle la ferme, ou la
+/// met en plein écran et l'en retire, si c'est le raccourci de l'un ou de l'autre, et dit alors qu'elle a pris la
+/// touche ; sinon rien, la page la reçoit.
+#[cfg(windows)]
+pub fn touche_d_une_autre_fenetre(app: &AppHandle, label: &str, frappee: menus::Touche, tenue: bool) -> bool {
+    if label == PRINCIPALE {
+        return false;
+    }
+    let Some(id) = menus::prise_ailleurs(&clavier_de_la_barre(app).0, frappee, clavier_de_la_personne()) else { return false };
+    if !tenue {
+        let ferme = id == "fermer";
+        app.state::<Coque>().noter(json!({ "touche": [frappee.code, frappee.ctrl, frappee.maj, frappee.alt], if ferme { "ferme" } else { "plein" }: label }));
+        let (app, label) = (app.clone(), label.to_string());
+        // Hors de l'appel de WebView2, qui attend la réponse pour reprendre.
+        plus_tard(move || {
+            let Some(devant) = fenetre(&app, &label) else { return };
+            let _ = if ferme { devant.close() } else { devant.set_fullscreen(!devant.is_fullscreen().unwrap_or(false)) };
+        });
+    }
+    true
+}
+
+/// Sous Windows, le menu du clic droit est celui de WebView2 : il propose ce qu'un navigateur propose — page
+/// précédente, actualiser, enregistrer sous, imprimer, partager. La coque n'y laisse que ce qui touche au texte, à
+/// un lien ou à une image qu'on copie (`menus::clic_droit`) ; s'il n'en reste rien, aucun menu ne s'ouvre. En
+/// recette, ce que WebView2 proposait et ce qui en reste est noté.
+#[cfg(windows)]
+fn clic_droit(app: &AppHandle, fenetre: &WebviewWindow) {
+    use webview2_com::ContextMenuRequestedEventHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_11, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR};
+    use windows::core::{Interface, PWSTR};
+
+    let app = app.clone();
+    let _ = fenetre.with_webview(move |webview| {
+        let Ok(vue) = unsafe { webview.controller().CoreWebView2() }.and_then(|vue| vue.cast::<ICoreWebView2_11>()) else { return };
+        let ecoute = ContextMenuRequestedEventHandler::create(Box::new(move |_, demande| {
+            let Some(demande) = demande else { return Ok(()) };
+            let elements = unsafe { demande.MenuItems() }?;
+            let mut nombre = 0u32;
+            unsafe { elements.Count(&mut nombre) }?;
+            let mut proposes = Vec::new();
+            for rang in 0..nombre {
+                let element = unsafe { elements.GetValueAtIndex(rang) }?;
+                let (mut nom, mut genre) = (PWSTR::null(), COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND::default());
+                unsafe { element.Name(&mut nom) }?;
+                unsafe { element.Kind(&mut genre) }?;
+                proposes.push((webview2_com::take_pwstr(nom), genre == COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR));
+            }
+            let gardes = menus::clic_droit(&proposes);
+            // Du dernier au premier : retirer un élément ne déplace pas ceux d'avant.
+            for rang in (0..proposes.len()).rev().filter(|rang| !gardes.contains(rang)) {
+                unsafe { elements.RemoveValueAtIndex(rang as u32) }?;
+            }
+            if gardes.is_empty() {
+                unsafe { demande.SetHandled(true) }?;
+            }
+            let coque = app.state::<Coque>();
+            if coque.recette {
+                let nom = |rang: &usize| if proposes[*rang].1 { "-".to_string() } else { proposes[*rang].0.clone() };
+                coque.noter(json!({ "clic-droit": (0..proposes.len()).map(|rang| nom(&rang)).collect::<Vec<_>>(), "reste": gardes.iter().map(nom).collect::<Vec<_>>() }));
+            }
+            Ok(())
+        }));
+        let mut jeton = 0i64;
+        let _ = unsafe { vue.add_ContextMenuRequested(&ecoute, &mut jeton) };
+    });
+}
+
+/// Sous Windows, WebView2 a les touches d'un navigateur : chercher dans la page (« Ctrl+F », « F3 »), l'imprimer
+/// telle quelle (« Ctrl+P »), l'enregistrer, la recharger (« F5 »), sa taille. La fenêtre de Pécule ne les lui
+/// laisse pas : ce qui a un sens dans l'appli est à sa barre de menus, et c'est la coque qui le joue
+/// (`touches_du_menu`) — « Ctrl+P » imprime l'écran rangé pour le papier, pas la page avec son menu ; « F5 »
+/// recharge ; « Ctrl+F » ouvre la recherche de Pécule (`menus::raccourcis`). Ce qui édite un texte — copier, coller,
+/// annuler, tout sélectionner — n'en est pas : WebView2 le garde. Le réglage vaut dès la page suivante : la fenêtre
+/// vient d'être créée, rien n'y est encore chargé. En recette, ce qui a été réglé est noté.
+#[cfg(windows)]
+fn sans_touches_de_navigateur(app: &AppHandle, fenetre: &WebviewWindow) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows::core::Interface;
+
+    let app = app.clone();
+    let _ = fenetre.with_webview(move |webview| {
+        let regle = unsafe { webview.controller().CoreWebView2() }
+            .and_then(|vue| unsafe { vue.Settings() })
+            .and_then(|reglages| reglages.cast::<ICoreWebView2Settings3>())
+            .and_then(|reglages| unsafe { reglages.SetAreBrowserAcceleratorKeysEnabled(false) });
+        let coque = app.state::<Coque>();
+        if coque.recette {
+            coque.noter(json!({ "touches-de-navigateur": if regle.is_ok() { "coupées".to_string() } else { format!("{regle:?}") } }));
+        }
+    });
+}
+
+/// Ce que la coque fait d'une touche frappée dans la page : rien — la page la reçoit —, l'élément de la barre de
+/// menus qui porte ce raccourci, ou le menu que désigne cette lettre.
+#[cfg(windows)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Prise {
+    Non,
+    Element,
+    Menu,
+}
+
+/// Les touches qu'on tient avec une autre — « Maj », « Ctrl », « Alt », la touche Windows : seules, elles ne sont pas
+/// une frappe.
+#[cfg(windows)]
+const SEULES: [u16; 11] = [0x10, 0x11, 0x12, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5];
+
+/// Ce que la coque fait d'une touche frappée dans la page de Pécule, sous Windows : ce qu'elle prend, la page ne le
+/// reçoit pas. « Alt » et la lettre d'un menu de la barre l'ouvrent, comme dans toute appli de Windows ; le
+/// raccourci d'un élément de la barre le joue (`menus::prise`) — s'il est offert : un élément grisé ne joue pas,
+/// comme d'un clic, et sa touche n'est pas rendue à la page pour autant. Une touche tenue enfoncée ne rejoue rien.
+/// En recette, chaque touche annoncée est notée, avec ce que la coque en fait.
+#[cfg(windows)]
+pub fn touche_frappee(app: &AppHandle, frappee: menus::Touche, tenue: bool) -> Prise {
+    let (raccourcis, lettres) = clavier_de_la_barre(app);
+    let lettre = menus::lettre_d_acces(frappee).filter(|l| lettres.contains(l));
+    let element = if lettre.is_some() { None } else { menus::prise_au_clavier(raccourcis, frappee, clavier_de_la_personne()) };
+    if !tenue && !SEULES.contains(&frappee.code) {
+        app.state::<Coque>().noter(json!({ "touche": [frappee.code, frappee.ctrl, frappee.maj, frappee.alt], "ouvre": lettre.map(String::from), "joue": element }));
+    }
+    if let Some(lettre) = lettre {
+        if !tenue {
+            ouvrir_le_menu(app, lettre);
+        }
+        return Prise::Menu;
+    }
+    let Some(id) = element else { return Prise::Non };
+    if !tenue {
+        let (app, id) = (app.clone(), id.to_string());
+        // Hors de l'appel de WebView2, qui attend la réponse pour reprendre.
+        plus_tard(move || {
+            let pour_fil = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if offre(&pour_fil)(&id) != Some(false) {
+                    action_menu(&pour_fil, &id);
+                }
+            });
+        });
+    }
+    Prise::Element
+}
+
+/// Le clavier de la personne, tel que Windows le tient pour ce qui a le clavier (`menus::Clavier`) : la touche qui
+/// écrit « - », et si un chiffre s'écrit avec « Maj ». La disposition est celle du fil qui reçoit la frappe — la
+/// page vit dans un autre programme que la fenêtre —, à défaut celle de ce fil-ci.
+#[cfg(windows)]
+pub fn clavier_de_la_personne() -> menus::Clavier {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayout, VkKeyScanExW};
+    use windows::Win32::UI::WindowsAndMessaging::{GetGUIThreadInfo, GetWindowThreadProcessId, GUITHREADINFO};
+
+    let mut devant = GUITHREADINFO { cbSize: u32::try_from(std::mem::size_of::<GUITHREADINFO>()).unwrap_or(0), ..Default::default() };
+    let fil = if unsafe { GetGUIThreadInfo(0, &mut devant) }.is_ok() && !devant.hwndFocus.is_invalid() { unsafe { GetWindowThreadProcessId(devant.hwndFocus, None) } } else { 0 };
+    let disposition = unsafe { GetKeyboardLayout(fil) };
+    // Octet bas : la touche. Octet haut : ce qu'on tient avec elle — 1 pour « Maj » seule ; le reste (« Ctrl »,
+    // « AltGr ») n'est pas une touche qu'un raccourci pourrait porter.
+    let ecrit = |signe: char| {
+        let lu = unsafe { VkKeyScanExW(signe as u16, disposition) };
+        (lu != -1 && (lu >> 8) & !1 == 0).then(|| ((lu & 0xFF) as u16, (lu >> 8) & 1 == 1))
+    };
+    menus::Clavier { moins: ecrit('-'), chiffres_avec_maj: ecrit('1') == Some((0x31, true)) }
+}
+
+/// Ouvre un menu de la barre par sa lettre, comme Windows le fait de « Alt » et de cette lettre quand le clavier
+/// est à la fenêtre : la demande lui est postée, elle la traite une fois la touche rendue à WebView2.
+#[cfg(windows)]
+fn ouvrir_le_menu(app: &AppHandle, lettre: char) {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, SC_KEYMENU, WM_SYSCOMMAND};
+
+    let Some(principale) = fenetre(app, PRINCIPALE).and_then(|f| f.hwnd().ok()) else { return };
+    let _ = unsafe { PostMessageW(Some(principale), WM_SYSCOMMAND, WPARAM(SC_KEYMENU as usize), LPARAM(lettre as isize)) };
 }
 
 /// Ce que la page dit du foyer (`shellNote("menu")`) — les écrans qu'il a retirés (`sans`), les gestes qu'elle sait
@@ -1813,6 +2362,10 @@ fn ecrans_retires(app: &AppHandle, sans: &str, avec: &str) {
     }
     // La page vient de dire ce qu'elle sait faire : c'est le moment de lui remettre un dépôt qui l'attendait.
     depot::la_page_ecoute(app);
+    // Sous Windows, la liste de raccourcis de la barre des tâches suit ce qu'elle a dit, et le geste d'une tâche
+    // qui a lancé l'appli lui est demandé.
+    #[cfg(windows)]
+    liste::la_page_ecoute(app);
 }
 
 /// La page du Pécule ouvert a-t-elle dit savoir faire ce geste (`QUE_LA_PAGE_NOMME`) ? Ce que la fenêtre montre se
@@ -1848,15 +2401,230 @@ pub(crate) fn demander_a_la_page(app: &AppHandle, demande: &str) {
         }
         return;
     };
+    // Fenêtre fermée, Pécule gardé ouvert : un geste demandé depuis l'icône de la zone de notification la ramène,
+    // avec sa pastille.
+    #[cfg(windows)]
+    if !principale.is_visible().unwrap_or(true) {
+        ramener(app);
+    }
     let _ = principale.unminimize();
     let _ = principale.show();
     let _ = principale.set_focus();
+    // Sous Windows, ce qui ouvre le choix de fichiers de la page lui est demandé comme le geste d'une personne,
+    // ce qu'un navigateur exige pour l'ouvrir. En recette, personne n'est là pour refermer un dialogue : la demande
+    // est notée et rien ne s'ouvre — sauf sur une machine jetable, quand l'essai l'a armé.
+    #[cfg(windows)]
+    if menus::PAR_UN_GESTE.contains(&demande) {
+        if !app.state::<Coque>().recette || depot::reel_en_recette(app) {
+            jouer_comme_un_geste(app, &principale, &menus::script(demande));
+        }
+        return;
+    }
     let _ = principale.eval(menus::script(demande));
 }
 
+/// Sous Windows, ce que la coque demande à la page quand la personne vient de choisir un élément du menu ou de
+/// frapper sa touche, joué comme son geste, par le protocole de mise au point de WebView2 (`Runtime.evaluate`,
+/// `userGesture`). Un navigateur réserve à un geste ce que ces demandes ouvrent — le choix de fichiers d'une page
+/// (« File chooser dialog can only be shown with a user activation »). Relevé le 06/12/2026 sur une machine de
+/// GitHub : WebView2 l'ouvre aussi pour un script joué tel quel, sans geste depuis six secondes ; rien ne le
+/// documente, et la coque n'en dépend pas — elle dit le geste. La page n'y gagne aucune API : le script est celui
+/// de la coque, joué une fois, et ce que WebView2 en dit de travers est noté.
+#[cfg(windows)]
+pub(crate) fn jouer_comme_un_geste(app: &AppHandle, fenetre: &WebviewWindow, script: &str) {
+    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+    use windows::core::HSTRING;
+
+    let demande = json!({ "expression": script, "userGesture": true }).to_string();
+    let (pour_la_fin, pour_le_refus) = (app.clone(), app.clone());
+    let lance = fenetre.with_webview(move |webview| {
+        let fin = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |rendu, valeur: String| {
+            // Une demande que WebView2 n'a pas jouée, ou un script qui a levé une erreur : la réponse la porte.
+            let leve = serde_json::from_str::<Value>(&valeur).ok().is_some_and(|v| v.get("exceptionDetails").is_some());
+            if rendu.is_err() || leve {
+                pour_la_fin.state::<Coque>().noter(json!({ "geste-refuse": rendu.err().map(|e| e.to_string()).unwrap_or_else(|| "le script a levé une erreur".into()) }));
+            }
+            Ok(())
+        }));
+        let demandee = unsafe { webview.controller().CoreWebView2().and_then(|vue| vue.CallDevToolsProtocolMethod(&HSTRING::from("Runtime.evaluate"), &HSTRING::from(demande), &fin)) };
+        if let Err(e) = demandee {
+            pour_le_refus.state::<Coque>().noter(json!({ "geste-refuse": e.to_string() }));
+        }
+    });
+    if let Err(e) = lance {
+        app.state::<Coque>().noter(json!({ "geste-refuse": e.to_string() }));
+    }
+}
+
+/// Sous Windows, l'allure que la fenêtre porte : celle du système tant que la page n'en a pas demandé d'autre.
+#[cfg(windows)]
+static ALLURE: Mutex<apparence::Allure> = Mutex::new(apparence::Allure::Systeme);
+
+#[cfg(windows)]
+fn theme_de(allure: apparence::Allure) -> Option<tauri::Theme> {
+    match allure {
+        apparence::Allure::Systeme => None,
+        apparence::Allure::Claire => Some(tauri::Theme::Light),
+        apparence::Allure::Sombre => Some(tauri::Theme::Dark),
+    }
+}
+
+/// Sous Windows, la page dit le clair ou le sombre de Pécule — le thème choisi dans ses réglages, ou celui qu'un
+/// style impose —, et ses fenêtres le prennent : la barre de titre, la barre de menus, et ce que WebView2 dessine de
+/// lui-même (ses menus, son dialogue d'impression). « Celle du système » leur rend la main de Windows. L'allure est
+/// gardée pour la prochaine ouverture, et la page apprend celle que la fenêtre porte : elle ne la redemande pas.
+#[cfg(windows)]
+fn regler_l_allure(app: &AppHandle, allure: apparence::Allure) {
+    let coque = app.state::<Coque>();
+    *ALLURE.lock().unwrap() = allure;
+    let dossier = coque.dossier.lock().unwrap().clone();
+    if let Some(dossier) = dossier {
+        apparence::garder_allure(&dossier, allure);
+    }
+    coque.noter(json!({ "allure": allure.nom() }));
+    for fenetre in app.webview_windows().values() {
+        let _ = fenetre.set_theme(theme_de(allure));
+    }
+    if let Some(page) = fenetre_sur_pecule(app) {
+        let _ = page.eval(allure.dire());
+    }
+}
+
+/// Sous Windows, des fichiers remis à l'appli — glissés sur son raccourci, ou qu'on lui fait ouvrir — sont donnés au
+/// champ de dépôt de la page (`data-shell="depot"`, components/Layout.tsx : celui que « Déposer un document… »
+/// ouvre), comme si la personne les y avait choisis. La coque ne lit rien des fichiers : c'est WebView2 qui les
+/// ouvre à la page (`DOM.setFileInputFiles` de son protocole de mise au point), et la page ne reçoit aucune API —
+/// elle les range comme tout dépôt. Sans ce champ — la page d'un Pécule en ligne d'avant lui —, elle ouvre son
+/// choix de fichiers : la personne les y choisit.
+#[cfg(windows)]
+pub(crate) fn remettre_au_champ_de_depot(app: &AppHandle, fichiers: Vec<PathBuf>) {
+    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+    use windows::core::HSTRING;
+
+    let Some(principale) = fenetre_sur_pecule(app) else { return };
+    let noter = |app: &AppHandle, quoi: Value| app.state::<Coque>().noter(quoi);
+    // Ce que WebView2 répond à une demande de son protocole : la réponse, ou pourquoi il n'y en a pas.
+    fn demander(fenetre: &WebviewWindow, methode: &'static str, demande: Value, fin: Box<dyn FnOnce(Result<Value, String>) + Send + 'static>) {
+        let pour_l_echec = std::sync::Arc::new(Mutex::new(Some(fin)));
+        let pour_la_fin = pour_l_echec.clone();
+        let rendre = move |rendu: Result<Value, String>| {
+            if let Some(fin) = pour_la_fin.lock().unwrap().take() {
+                fin(rendu);
+            }
+        };
+        let (dans_le_rappel, hors_du_rappel) = (rendre.clone(), rendre);
+        let lance = fenetre.with_webview(move |webview| {
+            let fin = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |rendu, valeur: String| {
+                dans_le_rappel(rendu.map_err(|e| e.to_string()).and_then(|()| serde_json::from_str::<Value>(&valeur).map_err(|e| e.to_string())));
+                Ok(())
+            }));
+            let demandee = unsafe { webview.controller().CoreWebView2().and_then(|vue| vue.CallDevToolsProtocolMethod(&HSTRING::from(methode), &HSTRING::from(demande.to_string()), &fin)) };
+            if let Err(e) = demandee {
+                hors_du_rappel(Err(e.to_string()));
+            }
+        });
+        if let Err(e) = lance {
+            if let Some(fin) = pour_l_echec.lock().unwrap().take() {
+                fin(Err(e.to_string()));
+            }
+        }
+    }
+    let chemins: Vec<String> = fichiers.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+    let (app, cible) = (app.clone(), principale.clone());
+    demander(
+        &principale,
+        "Runtime.evaluate",
+        json!({ "expression": "document.querySelector('input[type=\"file\"][data-shell=\"depot\"]')" }),
+        Box::new(move |champ| {
+            let champ = champ.ok().and_then(|reponse| reponse["result"]["objectId"].as_str().map(str::to_owned));
+            // Hors de ce rappel : rien ne se demande à WebView2 depuis l'intérieur du sien.
+            plus_tard(move || match champ {
+                Some(champ) => {
+                    let (pour_la_fin, combien) = (app.clone(), chemins.len());
+                    demander(
+                        &cible,
+                        "DOM.setFileInputFiles",
+                        json!({ "files": chemins, "objectId": champ }),
+                        Box::new(move |rendu| match rendu {
+                            Ok(_) => noter(&pour_la_fin, json!({ "depot-rendu": combien })),
+                            Err(e) => noter(&pour_la_fin, json!({ "depot-refuse": e })),
+                        }),
+                    );
+                }
+                None => {
+                    noter(&app, json!({ "depot-sans-champ": true }));
+                    let pour_fil = app.clone();
+                    let _ = app.run_on_main_thread(move || demander_a_la_page(&pour_fil, "depot"));
+                }
+            });
+        }),
+    );
+}
+
+/// Sous Windows, le programme déclare l'identifiant de l'appli — celui que l'installateur écrit sur ses raccourcis
+/// (`identifier`, tauri.conf.json) et sous lequel partent ses notifications. La bibliothèque ne le fait pas, et
+/// Windows en déduit alors un du chemin du programme : il ne reconnaît le raccourci de l'appli que si c'est par lui
+/// qu'elle a été lancée. Ouverte avec la session, relancée par une mise à jour ou par une adresse « pecule://… »,
+/// sa fenêtre prendrait un second bouton dans la barre des tâches, à côté de l'icône qu'on y a épinglée. À faire
+/// avant la première fenêtre. Rend ce que Windows en a retenu.
+#[cfg(windows)]
+fn declarer_l_appli() -> Option<String> {
+    use windows::core::HSTRING;
+    use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
+
+    let identifiant = notifications::identifiant_des_reglages();
+    if identifiant.is_empty() {
+        return None;
+    }
+    let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(identifiant)) };
+    identifiant_declare()
+}
+
+/// L'identifiant d'appli que Windows tient pour ce programme, s'il en a déclaré un.
+#[cfg(windows)]
+pub(crate) fn identifiant_declare() -> Option<String> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::GetCurrentProcessExplicitAppUserModelID;
+
+    let tenu = unsafe { GetCurrentProcessExplicitAppUserModelID() }.ok()?;
+    let lu = unsafe { tenu.to_string() }.ok();
+    unsafe { CoTaskMemFree(Some(tenu.0.cast_const().cast())) };
+    lu
+}
+
 /// La fenêtre que la personne regarde (celle de Pécule, à défaut).
+#[cfg(not(windows))]
 fn fenetre_active(app: &AppHandle) -> Option<WebviewWindow> {
     app.webview_windows().into_values().find(|w| w.is_focused().unwrap_or(false)).or_else(|| fenetre(app, PRINCIPALE))
+}
+/// Sous Windows, c'est à Windows qu'on le demande (`menus::fenetre_devant`) : Tauri y dit sans clavier une fenêtre
+/// dont la page l'a pris.
+#[cfg(windows)]
+fn fenetre_active(app: &AppHandle) -> Option<WebviewWindow> {
+    fenetre_devant(app).0.and_then(|label| fenetre(app, &label)).or_else(|| fenetre(app, PRINCIPALE))
+}
+
+/// La fenêtre de l'appli qui est devant, sous Windows, et si c'est au premier plan du bureau — sinon, c'est celle
+/// que le fil de l'appli tient pour active (un autre programme est devant, ou l'appli tourne sur un bureau à part,
+/// qui n'a pas de premier plan). Personne, quand aucune fenêtre de l'appli n'est l'une ni l'autre.
+#[cfg(windows)]
+pub(crate) fn fenetre_devant(app: &AppHandle) -> (Option<String>, bool) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, GA_ROOTOWNER, GUITHREADINFO};
+
+    let fenetres: Vec<(String, isize)> = app.webview_windows().into_iter().filter_map(|(label, w)| Some((label, w.hwnd().ok()?.0 as isize))).collect();
+    // Ce qui est devant peut dépendre d'une fenêtre de l'appli sans en être une : c'est d'elle qu'il s'agit.
+    let racine = |poignee: HWND| if poignee.is_invalid() { 0 } else { unsafe { GetAncestor(poignee, GA_ROOTOWNER) }.0 as isize };
+    let premier_plan = racine(unsafe { GetForegroundWindow() });
+    // Toutes les fenêtres de l'appli sont à un même fil : celui de la première venue.
+    let mut fil = GUITHREADINFO { cbSize: u32::try_from(std::mem::size_of::<GUITHREADINFO>()).unwrap_or(0), ..Default::default() };
+    let active = fenetres.first().map_or(0, |(_, poignee)| {
+        let du_fil = unsafe { GetWindowThreadProcessId(HWND(*poignee as *mut core::ffi::c_void), None) };
+        if du_fil != 0 && unsafe { GetGUIThreadInfo(du_fil, &mut fil) }.is_ok() { racine(fil.hwndActive) } else { 0 }
+    });
+    let devant = menus::fenetre_devant(premier_plan, active, &fenetres).map(String::from);
+    let au_premier_plan = devant.as_deref().is_some_and(|label| menus::fenetre_devant(premier_plan, 0, &fenetres) == Some(label));
+    (devant, au_premier_plan)
 }
 
 /// Ramène la fenêtre principale sur un écran de Pécule.
@@ -1902,7 +2670,8 @@ fn mot_de_passe_oublie(app: &AppHandle, membre: Option<String>) {
             let Ok(entete) = MenuItemBuilder::with_id("membre-titre", titre).enabled(false).build(&app) else { return };
             let mut choix = MenuBuilder::new(&app).item(&entete).separator();
             for nom in membres.iter().filter_map(|m| m.as_str()) {
-                if let Ok(e) = MenuItemBuilder::with_id(format!("membre:{nom}"), nom).build(&app) {
+                // Dans un menu, « & » désigne une lettre d'accès : celui d'un prénom est doublé, pour rester un signe.
+                if let Ok(e) = MenuItemBuilder::with_id(format!("membre:{nom}"), nom.replace('&', "&&")).build(&app) {
                     choix = choix.item(&e);
                 }
             }
@@ -1916,8 +2685,9 @@ fn mot_de_passe_oublie(app: &AppHandle, membre: Option<String>) {
 pub fn action_menu(app: &AppHandle, id: &str) {
     let coque = app.state::<Coque>();
     coque.noter(json!({ "menu": id }));
-    // Un élément du menu du Dock fait le geste de son jumeau de la barre des menus.
-    let id = id.strip_prefix(menus::DU_DOCK).unwrap_or(id);
+    // Un élément du menu du Dock — ou, sous Windows, de l'icône de la zone de notification, ou une tâche de la liste
+    // de raccourcis de la barre des tâches — fait le geste de son jumeau de la barre des menus.
+    let id = id.strip_prefix(menus::DU_DOCK).or_else(|| id.strip_prefix(menus::DE_LA_ZONE)).or_else(|| id.strip_prefix(menus::DE_LA_LISTE)).unwrap_or(id);
     // Ce que la page sait faire — ouvrir un écran, la recherche, l'assistant : la coque le lui demande.
     if let Some(demande) = menus::demande(id) {
         return demander_a_la_page(app, &demande);
@@ -1928,6 +2698,19 @@ pub fn action_menu(app: &AppHandle, id: &str) {
     };
     match id {
         "quitter" => quitter(app),
+        // « Ouvrir Pécule », dans le menu de son icône de la zone de notification.
+        #[cfg(windows)]
+        "ouvrir" => ramener(app),
+        // « Fermer la fenêtre », dans le menu « Fichier » de Windows : ce que fait la croix de la fenêtre dont le
+        // menu a servi. La principale quitte, ou se cache quand la personne garde Pécule ouvert ; celle d'un
+        // document ou de la banque, qui porte la même barre, ne ferme qu'elle — fermer la principale à sa place
+        // quitterait Pécule derrière le document qu'on voulait refermer. Sur Mac, c'est un élément du système.
+        #[cfg(windows)]
+        "fermer" => {
+            if let Some(devant) = fenetre_active(app) {
+                let _ = devant.close();
+            }
+        }
         "maj" => mise_a_jour(app, false),
         "imprimer" => impression::imprimer(app),
         "recharger" => {
@@ -1995,6 +2778,13 @@ fn mise_a_jour(app: &AppHandle, accord_donne: bool) {
             Ok(None) => return annoncer(&app, "a-jour", format!("{} ({})", coque.texte("upToDate"), app.package_info().version)),
             Err(e) => {
                 coque.noter(json!({ "maj": "erreur", "detail": e.to_string() }));
+                // La page des versions a répondu, mais pas par une version à lire — un fichier absent, un service en
+                // panne, une demande refusée. La bibliothèque rend tout cela comme une version introuvable, sans dire
+                // le code de la réponse ; un réseau en panne a son erreur à lui. Ce n'est donc ni « à jour », ni la
+                // connexion qu'il faut vérifier : la recherche n'a rien pu lire, et se refait plus tard.
+                if matches!(e, tauri_plugin_updater::Error::ReleaseNotFound) {
+                    return annoncer(&app, "sans-reponse", coque.texte("updateNoAnswer").replace("{version}", &app.package_info().version.to_string()));
+                }
                 return annoncer(&app, "injoignable", coque.texte("updateUnreachable"));
             }
         };
@@ -2059,13 +2849,13 @@ pub fn quitter(app: &AppHandle) {
 // ---------- Lancement ----------
 
 /// L'écran dont dépend la taille de la fenêtre à son ouverture, en points (`apparence::ouverture`). Sans taille
-/// gardée, l'écran principal : elle prend la largeur qu'il permet. Avec une taille gardée, l'écran qui la borne —
-/// sous Windows, le principal encore : c'est là que la fenêtre s'ouvre, et rien ne l'y ramènerait. Sur Mac, aucun :
-/// la fenêtre s'ouvre sur l'écran où l'on travaille, qui n'est pas toujours le principal, et macOS ramène de
-/// lui-même à cet écran une fenêtre qui n'y tient pas. La borner au principal rendait rétrécie, sur un grand écran,
-/// la fenêtre qu'on y avait agrandie — un portable branché à son écran de bureau (relevé le 05/12/2026).
+/// gardée, l'écran principal : elle prend la largeur qu'il permet. Avec une taille gardée, aucun : la fenêtre
+/// s'ouvre sur l'écran où l'on travaille, ou sur celui où on l'avait posée, qui n'est pas toujours le principal. L'y
+/// borner rendait rétrécie, sur un grand écran, la fenêtre qu'on y avait agrandie — un portable branché à son écran
+/// de bureau (relevé le 05/12/2026). Ce qui la ramène à son écran vient ensuite : macOS de lui-même sur Mac, et sous
+/// Windows `tenir_dans_l_ecran`, une fois la fenêtre posée.
 fn ecran_d_ouverture(app: &AppHandle, gardee: bool) -> Option<(f64, f64)> {
-    if gardee && !cfg!(windows) {
+    if gardee {
         return None;
     }
     app.primary_monitor().ok().flatten().map(|m| (f64::from(m.size().width) / m.scale_factor(), f64::from(m.size().height) / m.scale_factor()))
@@ -2098,7 +2888,8 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
         constructeur = constructeur.position(x, y);
     }
     // Un fichier glissé sur la fenêtre est à la page, comme dans un navigateur : la bibliothèque, laissée faire, le
-    // retient pour l'appli et la page n'en voit rien — ni la zone de dépôt du Coffre, ni l'assistant.
+    // retient pour l'appli et la page n'en voit rien — ni la zone de dépôt du Coffre, ni l'assistant, ni la clé
+    // d'une banque. Sous Windows aussi : Tauri y remplace d'office la cible de dépôt de WebView2 par la sienne.
     let constructeur = constructeur
         .disable_drag_drop_handler()
         .user_agent(&annonce)
@@ -2106,6 +2897,21 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
         .inner_size(largeur, hauteur)
         .min_inner_size(apparence::LARGEUR_MIN, apparence::HAUTEUR_MIN)
         .on_navigation(move |url| naviguer_principale(&a, url));
+    // Sous Windows, lancée par l'ouverture de session, l'appli que la personne garde ouverte, fenêtre fermée,
+    // s'ouvre sans montrer sa fenêtre : personne ne vient de la demander, et son icône de la zone de notification
+    // est là pour la ramener (`zone::discrete` : sinon la fenêtre s'ouvre, comme toujours).
+    #[cfg(windows)]
+    let discrete = ouverture::par_la_session() && dossier_des_donnees(app).is_some_and(|dossier| zone::discrete(app, &dossier));
+    #[cfg(windows)]
+    let constructeur = constructeur.visible(!discrete);
+    // Sous Windows, la fenêtre naît avec l'allure gardée — claire, sombre, ou celle du système : sa barre de titre
+    // n'attend pas que la page ait dit la sienne (`regler_l_allure`).
+    #[cfg(windows)]
+    let constructeur = {
+        let allure = dossier_des_donnees(app).map_or(apparence::Allure::Systeme, |dossier| apparence::allure_gardee(&dossier));
+        *ALLURE.lock().unwrap() = allure;
+        constructeur.theme(theme_de(allure))
+    };
     // Une page qui demande une nouvelle fenêtre n'en obtient pas : la coque décide où va l'adresse. Sous Windows, la
     // demande se lit à même la fenêtre, une fois créée (`sans_fenetre_de_plus`).
     #[cfg(not(windows))]
@@ -2151,29 +2957,43 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
         // La fenêtre de Pécule ne demande que son écran de démarrage et Pécule (`naviguer_principale`).
         let pour_demandes = app.clone();
         sans_demande_refusee(&principale, move |url| hors_du_web(url) || est_accueil(url) || meme_origine(&pour_demandes, url));
+        // Les raccourcis de la barre de menus, que la page ne rendrait pas à la fenêtre.
+        touches_du_menu(app, &principale);
+        // Le menu du clic droit, sans ce qui est d'un navigateur.
+        clic_droit(app, &principale);
+        // Ni ses touches.
+        sans_touches_de_navigateur(app, &principale);
     }
     dialogues::pour_les_pages(&principale);
     depot::pour_les_pages(&principale);
     if app.state::<Coque>().recette {
         recette::fenetres_sans_geste(&principale);
     }
-    // Sous Windows, la barre de menus se pose une fois la fenêtre créée, et prend sa hauteur dans celle qu'on vient de
-    // demander : rouverte à la taille gardée, la fenêtre avait vingt points de moins (relevé le 05/12/2026 sur la
-    // machine de GitHub). La taille gardée lui est redonnée, menus posés. Sur Mac, une fenêtre plus petite que
-    // demandé l'est parce que l'écran n'a pas la place : on n'y revient pas.
     // Sous Windows, la place gardée se contrôle et se redonne ici : la largeur de la fenêtre se lit maintenant, dans
-    // les pixels de son bureau.
+    // les pixels de son bureau. Puis la taille voulue lui est redonnée, ses menus posés, et la fenêtre tenue dans la
+    // place de son écran, à sa première ouverture comme à la taille gardée (`tenir_dans_l_ecran`) — sans la déplacer
+    // si elle vient d'être reposée là où on l'avait laissée. Sur Mac, une fenêtre plus petite que demandé l'est parce
+    // que l'écran n'a pas la place : on n'y revient pas.
     #[cfg(windows)]
-    if let Some(ou) = place.filter(|ou| principale.outer_size().is_ok_and(|dehors| apparence::en_vue(*ou, f64::from(dehors.width), &ecrans(app)))) {
-        poser_a(&principale, ou);
-    }
-    if cfg!(windows) && gardee.is_some() && taille_de(&principale) != Some((largeur, hauteur)) {
-        let _ = principale.set_size(tauri::LogicalSize::new(largeur, hauteur));
+    {
+        let rendue = place.filter(|ou| principale.outer_size().is_ok_and(|dehors| apparence::en_vue(*ou, f64::from(dehors.width), &ecrans(app))));
+        if let Some(ou) = rendue {
+            poser_a(&principale, ou);
+        }
+        tenir_dans_l_ecran(&principale, (largeur, hauteur), rendue.is_some());
     }
     // La taille et la place qu'elle a en s'ouvrant — celles demandées, ou ce que l'écran en laisse — : seules d'autres
     // seront gardées.
     *app.state::<Coque>().taille.lock().unwrap() = taille_de(&principale);
     *app.state::<Coque>().place.lock().unwrap() = coin_de(&principale);
+    // Sous Windows, la fenêtre quittée agrandie se rouvre agrandie — une fois sa taille et sa place d'ouverture
+    // notées : ce sont elles qu'elle reprend quand on la rend à sa taille, sur l'écran où on l'avait laissée.
+    // Ouverte sans être montrée, elle le sera à sa première vue (`premiere_vue`) : l'agrandir la montrerait.
+    #[cfg(windows)]
+    if !discrete && dossier_des_donnees(app).is_some_and(|d| apparence::agrandie_gardee(&d)) {
+        let _ = principale.maximize();
+        app.state::<Coque>().noter(json!({ "agrandie": "rouverte" }));
+    }
     // L'adresse de l'écran de démarrage, pour y revenir (« Changer de Pécule… », un serveur qui ne répond plus). Sous
     // Windows, la fenêtre ne la dit pas encore à sa création — elle est sur une page vide tant que rien n'est
     // chargé — : c'est son premier chargement qui la donne (`page_chargee`).
@@ -2187,22 +3007,50 @@ fn main() {
     // s'arrête ici, avant d'avoir rien ouvert.
     // « --quitter » : l'installateur, avant de remplacer ou de retirer les fichiers de l'appli, lui demande de se
     // fermer et attend qu'elle l'ait fait. Ce lancement-là n'ouvre jamais rien.
+    // « --oublier-notifications » : le désinstallateur fait retirer du centre de notifications ce que l'appli y a
+    // laissé (`notifications::oublier`). Ce lancement-là non plus.
+    // Un lancement qui porte une adresse « pecule:// » ne fait que la remettre. N'importe quel site peut en faire
+    // ouvrir une, et un programme qui la remettrait sans protéger ses guillemets laisserait écrire des options à sa
+    // suite : ce lancement-là n'arrête rien, n'oublie rien, ne se laisse pas piloter (`--recette`), et n'ouvre
+    // jamais un Pécule dans un dossier que sa ligne de commande nomme — il n'y joint qu'une appli déjà ouverte.
     #[cfg(windows)]
-    if std::env::args().any(|a| a == "--quitter") {
+    let par_adresse = instance::adresse_portee(arguments()).is_some();
+    #[cfg(windows)]
+    if !par_adresse && arguments().any(|a| a == "--oublier-notifications") {
+        std::process::exit(if notifications::oublier() { 0 } else { 1 });
+    }
+    #[cfg(windows)]
+    if !par_adresse && arguments().any(|a| a == "--quitter") {
         let fermee = option("--donnees").map(PathBuf::from).or_else(lieu::dossier_par_defaut).is_none_or(|dossier| instance::faire_quitter(&dossier));
         std::process::exit(if fermee { 0 } else { 1 });
     }
+    // Avant la première fenêtre : l'identifiant sous lequel Windows range l'appli et ses fenêtres (la recette le relit).
     #[cfg(windows)]
-    let garde = match option("--donnees").map(PathBuf::from).or_else(lieu::dossier_par_defaut) {
-        Some(dossier) => match instance::prendre(&dossier, instance::adresse_portee(std::env::args().skip(1))) {
-            instance::Prise::Seconde => return,
-            instance::Prise::Premiere(garde) => garde,
+    let _ = declarer_l_appli();
+    // Ce que ce lancement porte : l'adresse qu'un navigateur ouvre, le geste d'une tâche de la liste de raccourcis,
+    // ou les fichiers qu'on a glissés sur le raccourci.
+    #[cfg(windows)]
+    let porte = instance::porte(&arguments().collect::<Vec<_>>());
+    #[cfg(windows)]
+    let garde = match option("--donnees").map(PathBuf::from) {
+        // Une adresse suivie d'un dossier : elle y joint l'appli déjà ouverte, s'il y en a une, sans rien y créer.
+        Some(dossier) if par_adresse => {
+            instance::joindre(&dossier, &porte);
+            return;
+        }
+        nomme => match nomme.or_else(lieu::dossier_par_defaut) {
+            Some(dossier) => match instance::prendre(&dossier, &porte) {
+                instance::Prise::Seconde => return,
+                instance::Prise::Premiere(garde) => garde,
+            },
+            None => None,
         },
-        None => None,
     };
 
     let (langue, textes) = charger_textes();
     let recette = option("--recette");
+    #[cfg(windows)]
+    let recette = recette.filter(|_| !par_adresse);
     let pour_recette = recette.clone();
 
     // Sur Mac, pas d'« instance unique » : macOS ramène de lui-même l'appli déjà ouverte et lui remet les adresses à
@@ -2215,11 +3063,17 @@ fn main() {
         .on_menu_event(|app, evenement| action_menu(app, evenement.id().as_ref()))
         .on_window_event(|window, evenement| {
             // Fermer la fenêtre de Pécule ne quitte pas : elle se cache, et le Dock la ramène. La base tourne toujours.
-            // Hors du Mac, rien ne ramènerait une fenêtre cachée : la fermer quitte l'appli, qui arrête tout proprement.
+            // Hors du Mac, rien ne ramènerait une fenêtre cachée : la fermer quitte l'appli, qui arrête tout proprement
+            // — sauf sous Windows quand la personne a choisi de garder Pécule ouvert : son icône de la zone de
+            // notification la ramène (`zone.rs`).
             if let (PRINCIPALE, WindowEvent::CloseRequested { api, .. }) = (window.label(), evenement) {
                 api.prevent_close();
                 garder_l_ecran(window.app_handle());
-                if cfg!(target_os = "macos") {
+                #[cfg(windows)]
+                let reste = zone::garde(window.app_handle());
+                #[cfg(not(windows))]
+                let reste = cfg!(target_os = "macos");
+                if reste {
                     let _ = window.hide();
                 } else {
                     quitter(window.app_handle());
@@ -2314,6 +3168,16 @@ fn main() {
                 let premiere = app.clone();
                 instance::ecouter(garde, move |message| second_lancement(&premiere, message));
             }
+            // L'appli a été lancée par des fichiers glissés sur son raccourci : ils attendent la page de Pécule.
+            // Ou par une tâche de la liste de raccourcis : son geste attend la page, lui aussi.
+            #[cfg(windows)]
+            match porte {
+                instance::Message::Depot(remis) => {
+                    depot::arrivent(&app, remis);
+                }
+                instance::Message::Geste(geste) => liste::attendre(&app, geste),
+                _ => {}
+            }
             demarrer(&app);
             Ok(())
         })
@@ -2359,6 +3223,8 @@ mod tests {
         assert_eq!(dit("pecule-action://menu?sans="), Some("menu"));
         assert_eq!(dit("pecule-action://icone?id=noel"), Some("icone"));
         assert_eq!(dit("pecule-action://pastille?n=3"), Some("pastille"));
+        assert_eq!(dit("pecule-action://allure?v=sombre"), Some("allure"));
+        assert_eq!(dit("pecule-action://molette?v=plus"), Some("molette"));
         assert_eq!(dit("pecule-action://notifications?geste=recues&d=%7B%22notifications%22%3A%5B%5D%7D"), Some("notifications"));
         // Ce qui demande un geste de la personne ne se demande pas ainsi, ni rien d'un autre schéma.
         for autre in [

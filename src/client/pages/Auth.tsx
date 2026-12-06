@@ -13,6 +13,7 @@ import { SetupCodeHelp } from "../components/SetupCodeHelp.tsx";
 import { forgetSetupCode, linkedSetupCode } from "../setup-code.ts";
 import { appLang, applyLang } from "../i18n.ts";
 import { clearOfflineCache } from "../offline.tsx";
+import { updateMenu } from "../desktop.ts";
 import { passage } from "../passage.ts";
 import { awaitReturn, canWindowLogin, openBrowser, startWindowLogin, type WindowLogin } from "../window-login.ts";
 import { LANGS, t } from "../../lib/i18n.ts";
@@ -274,7 +275,7 @@ export function Login() {
             ? t("Aucun membre n'a encore de mot de passe : pour entrer, ouvre le menu Aide de l'appli, puis « {menu} ».", { menu: t("Mot de passe oublié…") })
             : block === "fenetre"
               ? // L'appli est trop ancienne pour passer par le navigateur.
-                t("Mets l'appli à jour pour entrer avec ta clé d'accès : menu Pécule, « {menu} ».", { menu: t("Rechercher une mise à jour…") })
+                t("Mets l'appli à jour pour entrer avec ta clé d'accès : menu {lieu}, « {menu} ».", { lieu: updateMenu(), menu: t("Rechercher une mise à jour…") })
               : t("Aucun membre n'a encore de mot de passe : demande un lien d'inscription à l'administrateur du foyer. Si c'est toi, la commande « lien » de l'installation en donne un.")}
         </p>
       )}

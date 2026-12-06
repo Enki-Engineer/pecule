@@ -228,6 +228,10 @@ du Mac.
 
 - **L'appli dit qu'elle n'a pas pu démarrer** : l'écran donne la raison et ouvre les journaux. Le plus souvent, un
   autre programme tient son port : le fermer, puis « Réessayer ».
+- **L'appli dit que Pécule s'est arrêté** : sa base ou son serveur s'est arrêté pendant que vous vous en serviez.
+  L'écran dit lequel et ce qu'il y a à faire ; « Réessayer » relance Pécule, et rien de ce qui était enregistré n'est
+  perdu. Les dernières lignes du journal sont repliées sous « Détail technique » : c'est ce qu'il faut joindre si
+  vous demandez de l'aide.
 - **« Pécule » est endommagé, ou ne peut pas être ouvert** : l'appli a été téléchargée par un navigateur. Réglages
   Système → Confidentialité et sécurité → « Ouvrir quand même », ou réinstaller par la commande ci-dessus.
 - **Après une sauvegarde restaurée, la banque, l'IA ou les cryptos ne se lisent plus** : c'est attendu. Les clés

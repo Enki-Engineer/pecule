@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { householdChanges, INSTALL_END, INSTALL_START, installBlock, MAC_FILES, RELEASE_FILES, releaseChanges, releaseNotes } from "./release-notes.ts";
+import { householdChanges, INSTALL_END, INSTALL_START, installBlock, MAC_FILES, RELEASE_FILES, releaseChanges, releaseNotes, WINDOWS_FILES } from "./release-notes.ts";
 import { changelogSection } from "./version.ts";
 
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
@@ -44,8 +44,60 @@ describe("notes d'une version", () => {
     for (const name of [MAC_FILES.app, MAC_FILES.sums]) expect(installer).toContain(name);
     expect(read("bureau/src-tauri/tauri.conf.json")).toContain(`/releases/latest/download/${MAC_FILES.manifest}`);
     // La version n'est créée qu'une fois l'appli fabriquée : une version publiée ne reçoit plus de pièce jointe.
-    expect(publication).toMatch(/publication:\n\s+needs: signature\n/);
-    expect(publication).toMatch(/signature:\n\s+needs: bureau\n/);
+    expect(publication).toMatch(/\n  publication:\n\s+needs: signature\n/);
+    // … et elle attend les deux applis, sans condition écrite qui la ferait partir sans l'une : ni signature ni
+    // version tant que chacune n'a pas passé ses essais.
+    expect(publication).toMatch(/\n  signature:\n(?:\s+#[^\n]*\n)*\s+needs: \[bureau, windows\]\n/);
+    expect(publication).not.toContain("needs.bureau.result");
+    expect(publication).not.toContain("needs.signature.result");
+  });
+
+  it("l'appli pour Windows n'est proposée que par une version qui la porte", () => {
+    const without = installBlock("1.33.0");
+    expect(without).not.toContain("Windows");
+    const block = installBlock("1.33.0", undefined, true);
+    for (const name of [WINDOWS_FILES.setup, WINDOWS_FILES.sums]) expect(block).toContain(`https://github.com/Enki-Engineer/pecule/releases/download/v1.33.0/${name}`);
+    const rows = block.split("\n").filter((l) => l.startsWith("|"));
+    expect(rows.length).toBe(7);
+    const columns = (row: string) => row.split(/(?<!\\)\|/).length;
+    for (const row of rows) expect(columns(row), row).toBe(columns(rows[0]));
+    expect(releaseNotes("1.33.0", changes, undefined, true)).toContain(WINDOWS_FILES.setup);
+    expect(releaseNotes("1.33.0", changes)).not.toContain(WINDOWS_FILES.setup);
+  });
+
+  it("l'appli pour Windows est jointe sous les noms que l'appli et les notes attendent, et retient la version qui ne passe pas ses essais", () => {
+    const publication = read(".github/workflows/publication.yml");
+    const windows = read(".github/workflows/bureau-windows.yml");
+    const fabriquer = read("bureau/fabriquer.mjs");
+    for (const name of Object.values(WINDOWS_FILES)) {
+      expect(publication, `${name} : à joindre à la version`).toContain(`dist/bureau/${name}`);
+      expect(fabriquer, `${name} : à fabriquer`).toContain(`"${name}"`);
+    }
+    // Ce qui annonce la mise à jour est écrit à la signature, dans le flux de publication ; le reste vient de la machine Windows.
+    for (const name of [WINDOWS_FILES.setup, WINDOWS_FILES.sums]) expect(windows, `${name} : à transmettre au flux de publication`).toContain(`dist/bureau/${name}`);
+    expect(read("bureau/src-tauri/tauri.windows.conf.json")).toContain(`/releases/latest/download/${WINDOWS_FILES.manifest}`);
+    // Les guides renvoient à l'installateur de la dernière version, et l'appli installée y lit ses mises à jour : une
+    // version sortie sans lui laisserait ces adresses sans rien au bout. L'appli pour Windows retient donc une
+    // version, comme celle du Mac — pour une version, le bilan du flux Windows fait échouer sa tâche…
+    expect(windows).toContain("PUBLICATION: ${{ inputs.publication == true }}");
+    expect(windows).toMatch(/\*failure\*\|\*cancelled\*\|\*skipped\*\)\n\s+if \[ "\$PUBLICATION" = "true" \]; then echo "::error::[^"]*"; exit 1; fi/);
+    // … au lieu de le dire par une sortie que la publication aurait à lire : il n'y a plus rien à oublier de lire.
+    expect(windows).not.toContain("GITHUB_OUTPUT");
+    // … ses étapes restant souples, pour que le bilan les dise toutes…
+    expect(windows).toContain("SOUPLE: ${{ startsWith(github.ref, 'refs/heads/bureau/') || inputs.publication == true }}");
+    expect(publication).toMatch(/uses: \.\/\.github\/workflows\/bureau-windows\.yml\n\s+with:\n\s+publication: true\n/);
+    // … et rien de la publication ne part sans elle : la signature attend les deux applis, sans condition qui la
+    // laisserait passer, la version attend la signature, et aucune étape n'est écrite « si l'appli pour Windows est là ».
+    const job = (name: string) => publication.slice(publication.indexOf(`\n  ${name}:\n`), publication.indexOf("\n    steps:", publication.indexOf(`\n  ${name}:\n`)));
+    expect(job("signature")).toContain("needs: [bureau, windows]");
+    expect(job("signature")).not.toMatch(/\n    if:/);
+    expect(job("publication")).toContain("needs: signature");
+    expect(job("publication")).not.toMatch(/\n    if:/);
+    expect(publication).not.toContain("outputs.passe");
+    expect(publication).not.toContain("$WINDOWS");
+    expect(publication).toContain('node scripts/notes-de-version.mjs --etiquette "$GITHUB_REF_NAME" --windows');
+    // Les adresses que les guides donnent pour l'installer sont celles de la dernière version.
+    for (const guide of ["README.md", "README.fr.md", "skills/pecule/SKILL.md"]) expect(read(guide), guide).toContain(`/releases/latest/download/${WINDOWS_FILES.setup}`);
   });
 
   it("une copie du projet annonce ses propres adresses", () => {

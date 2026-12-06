@@ -182,6 +182,7 @@ export const premiersPas: ManualTheme = {
         tk("« G » puis une lettre ouvre un écran : D tableau de bord, O opérations, A analyse, B budget, F factures, P patrimoine, I immobilier, C crypto, R revenus, T impôts, K coffre, E échéancier, M manuel, S réglages."),
         tk("Dans le tableau des opérations : ↑ ↓ (ou J et K) changent de ligne, X coche l'opération, Maj + clic coche une plage. Sur l'écran [[À classer]] : 1, 2 ou 3 choisit une suggestion, → ou S passe à la suivante, / ouvre les autres catégories."),
         { note: tk("Dans l'appli pour Mac, la barre des menus ajoute les siens : ⌘1 à ⌘9 pour les écrans du menu [[Aller##menu]], ⌘, pour les réglages, ⌘N pour une opération, ⇧⌘N pour une conversation avec l'assistant, ⌘O pour déposer un document et ⌘P pour imprimer l'écran. Le menu les écrit pour ton clavier.") },
+        { note: tk("Dans l'appli pour Windows, la barre de menus de la fenêtre fait de même : Ctrl+1 à Ctrl+9 pour les écrans du menu [[Aller##menu]], Ctrl+, pour les réglages, Ctrl+N pour une opération, Ctrl+Maj+N pour une conversation avec l'assistant, Ctrl+O pour déposer un document, Ctrl+P pour imprimer l'écran, F1 pour le manuel, F5 pour recharger l'écran, F11 pour le plein écran — et Alt, puis la lettre soulignée d'un menu, l'ouvre. Ctrl+F y ouvre aussi la recherche. Les boutons « précédent » et « suivant » d'une souris, comme les touches d'un clavier qui les porte, mènent à l'écran d'avant et à celui d'après.") },
       ],
       words: tk("clavier touches raccourci commandes rapide cmd ctrl"),
     },

@@ -89,3 +89,28 @@ Son modèle n'est pas celui d'un serveur :
   épinglés par leur empreinte (`bureau/pieces.json`), avec leur signature d'origine.
 - La page de Pécule ne reçoit aucun pouvoir de l'appli : ni commande, ni accès aux fichiers. L'appli ne fait que
   regarder où la fenêtre veut aller — tout lien extérieur part dans le navigateur.
+
+### L'appli pour Windows
+
+La même appli, par son installateur (`docs/guide/appli-windows.md`). Le modèle est le même, avec ce qui tient à
+Windows :
+
+- **Le compte Windows est la seule frontière.** Les données sont dans `%APPDATA%\Pecule`, que l'appli ferme aux
+  autres comptes du PC par ses droits. Qui ouvre la session a tout : verrouille-la, et active le chiffrement du
+  disque (BitLocker, ou le chiffrement de l'appareil). Le menu Aide → « Mot de passe oublié… » y vaut ce qu'il vaut
+  sur un Mac.
+- **Rien ne sort de la machine.** Le serveur n'écoute que sur `127.0.0.1` ; la base n'a aucun port : elle se joint
+  par un canal nommé de la machine, dont le nom est tiré à chaque lancement, et demande son mot de passe, gardé dans
+  le dossier des données. L'appli écoute aussi sur `127.0.0.1` pour qu'un second lancement lui remette ce que
+  Windows lui confie (le retour d'une connexion par le navigateur, le clic d'une notification) : elle n'y répond
+  qu'à qui connaît les deux mots tirés au sort qu'elle garde dans ce même dossier.
+- **Une adresse « pecule:// » peut être écrite par n'importe quel site.** Le retour d'une connexion ne vaut que pour
+  la demande que la fenêtre a elle-même lancée ; le clic d'une notification porte un mot tiré à chaque lancement,
+  sans lequel la fenêtre revient seulement devant, sans changer d'écran.
+- **L'installateur n'est pas signé par un certificat d'éditeur** : Windows (SmartScreen) ne peut pas dire de qui il
+  vient, et le dit au premier lancement. Compare son empreinte à `SHA256SUMS-windows`, et vérifie au besoin
+  l'attestation de provenance de la version. Les mises à jour faites par l'appli sont, elles, **signées** : elle
+  refuse un installateur qui ne porte pas la signature du projet. Il s'installe dans le compte, sans droits
+  d'administrateur. Node.js et MySQL y sont ceux de leurs éditeurs, épinglés par leur empreinte
+  (`bureau/pieces.json`) ; les bibliothèques Visual C++ dont MySQL a besoin sont celles de Windows, que Microsoft
+  installe — l'appli ne les porte pas.

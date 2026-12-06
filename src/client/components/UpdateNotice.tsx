@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { ArrowDownToLine, ChevronDown, ChevronRight, CircleArrowUp, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
-import { shellAction, useDesktop, useShell } from "../desktop.ts";
+import { shellAction, updateMenu, useDesktop, useShell } from "../desktop.ts";
 import { noticeSaid, postponeNotice, sayNotice, useNoticeLater, useUpdateNotice } from "../updateNotice.ts";
 import { useMe } from "../api.ts";
 import { Card } from "./ui.tsx";
@@ -29,7 +29,7 @@ function words(notice: Notice, shell: boolean, desktop: boolean): string {
       ? `${t("Tu utilises la version {version}.", { version: app.current })} ${t("L'appli la télécharge, vérifie sa signature et se rouvre.")}`
       : t("L'appli de cet ordinateur est en version {version}. La mettre à jour ne change rien à ton Pécule, qui vit sur son serveur.", { version: app.current });
   if (!server) return "";
-  const how = server.install === "bureau" ? t("Pour l'installer, ouvre le menu Pécule de l'appli, puis « {menu} ».", { menu: t("Rechercher une mise à jour…") }) : t("Elle s'installe sur le serveur, par une commande.");
+  const how = server.install === "bureau" ? t("Pour l'installer, ouvre le menu {lieu} de l'appli, puis « {menu} ».", { lieu: updateMenu(), menu: t("Rechercher une mise à jour…") }) : t("Elle s'installe sur le serveur, par une commande.");
   return `${t("Tu utilises la version {version}.", { version: server.current })} ${how}`;
 }
 
@@ -66,7 +66,7 @@ export function UpdateNotice() {
   };
   const postpone = () => {
     postponeNotice(notice.version);
-    toast.message(installs ? t("Tu la retrouves dans le menu Pécule de l'appli, « {menu} ».", { menu: t("Rechercher une mise à jour…") }) : t("Tu la retrouves dans Réglages → Mises à jour."));
+    toast.message(installs ? t("Tu la retrouves dans le menu {lieu} de l'appli, « {menu} ».", { lieu: updateMenu(), menu: t("Rechercher une mise à jour…") }) : t("Tu la retrouves dans Réglages → Mises à jour."));
   };
   return (
     <section data-annonce-maj={notice.version} aria-label={title(notice)}>

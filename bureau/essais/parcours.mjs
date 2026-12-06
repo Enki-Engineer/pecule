@@ -279,7 +279,14 @@ try {
   await page.waitForTimeout(300);
   check((await page.locator("[data-reconnect]").count()) === 0, "« Plus tard » range le rappel de l'accueil sur cet appareil");
   await page.goto(`${url}/reglages/connexions`);
-  await page.locator("[data-reconnect]").first().waitFor();
+  // Cette attente a échoué une fois sur trois passages le 05/12/2026 (machine Windows de GitHub), sans rien dire de
+  // la page : elle dit maintenant ce que l'écran montre et ce que le serveur répond.
+  await page.locator("[data-reconnect]").first().waitFor().catch(async (e) => {
+    await shot("sans-rappel-dans-les-reglages");
+    const said = await page.evaluate(() => fetch("/api/reconnect").then(async (r) => `${r.status} ${(await r.text()).slice(0, 200)}`)).catch((failed) => `sans réponse (${failed instanceof Error ? failed.message.split("\n")[0] : failed})`);
+    console.log(`  (page : ${page.url()} — ${(await text()).replace(/\n+/g, " | ").slice(0, 300)} — /api/reconnect : ${said})`);
+    throw e;
+  });
   check(true, "… il reste dans Réglages → Comptes et banques, tant que la clé n'est pas redonnée");
 
   check(errors.length === 0, "aucune erreur dans la page", errors.join(" | ").slice(0, 300));

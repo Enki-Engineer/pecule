@@ -10,6 +10,9 @@ export type { Density, ThemePref };
 const KEY = "pecule.theme";
 const STYLE_KEY = "pecule.style";
 
+/** Le clair ou le sombre choisi sur cet appareil : « auto » — celui du système — tant que le membre n'a rien choisi. */
+export const themePref = (): ThemePref => (localStorage.getItem(KEY) as ThemePref) || "auto";
+
 /** Style choisi sur cet appareil (src/lib/styles.ts) : « Papier » tant que le membre n'en a pas pris un autre. */
 export const stylePref = (): StyleId => asStyle(localStorage.getItem(STYLE_KEY));
 

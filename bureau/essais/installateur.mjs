@@ -10,16 +10,21 @@
 //
 //   node bureau/fabriquer.mjs                                       fabrique dist/bureau/Pecule-windows-setup.exe
 //   node bureau/essais/installateur.mjs --machine-jetable [--installateur <Pecule-windows-setup.exe>] [--garder]
+//                                       [--notifications-coupees]
 //
-// Ce qui n'est pas joué ici : l'installateur avec sa fenêtre (ses pages, la question posée quand Pécule est ouvert),
-// qui demande quelqu'un devant l'écran ; la mise à jour par l'appli elle-même (bureau/essais/maj.mjs).
+// « --notifications-coupees » : pour un compte qui a coupé ses notifications dans Windows (Paramètres → Système →
+// Notifications, ou un Windows allégé qui les coupe d'office). L'appli installée doit alors le lire et le dire, et
+// aucune notification n'est demandée à Windows.
+//
+// Ce qui n'est pas joué ici : l'installateur avec ses fenêtres — ses pages, la question posée quand Pécule est
+// ouvert (bureau/essais/pages.mjs) ; la mise à jour par l'appli elle-même (bureau/essais/maj.mjs).
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { again, recette, sleep, socketOpen, until } from "./lib/coque.mjs";
-import { fileVersion, installedApp, knownApp, notificationFacts, openBySystem, peculeFound, programsOf, runningFrom, schemeCommand, shortcutFolders, stopFrom, toastsOf, WINDOWS } from "./lib/systeme.mjs";
+import { clearToasts, cutLogin, fileVersion, forgetInstallerLanguage, forgetLogin, forgetTaskLists, installedApp, installerLanguage, knownApp, loginCommand, loginCut, notificationFacts, openBySystem, peculeFound, programsOf, runningFrom, schemeCommand, shortcutFolders, stopFrom, taskLists, toastsOf, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -84,13 +89,16 @@ const r = recette(socket);
 let shell = null;
 // L'appli installée tourne sur ses propres pièces : rien, dans son environnement, ne lui en désigne d'autres. Ses
 // notifications, elles, sont de vraies notifications de Windows — c'est l'appli installée qu'il connaît, et c'est
-// ici seulement qu'elles peuvent s'essayer (en recette, la coque ne fait d'ordinaire que les noter).
-const plain = { ...process.env, PECULE_COQUE_LANGUE: "fr", PECULE_NOTIFICATIONS_REELLES: "1" };
+// ici seulement qu'elles peuvent s'essayer (en recette, la coque ne fait d'ordinaire que les noter). De même son
+// ouverture avec la session : elle s'inscrit pour de bon au registre de ce compte — celui d'une machine jetable. Et
+// sa liste de raccourcis, que Windows range sous son identifiant : donnée pour de bon, elle aussi.
+const plain = { ...process.env, PECULE_COQUE_LANGUE: "fr", PECULE_NOTIFICATIONS_REELLES: "1", PECULE_OUVERTURE_REELLE: "1", PECULE_LISTE_REELLE: "1" };
 for (const name of ["PECULE_COQUE_NODE", "PECULE_COQUE_MYSQL", "PECULE_COQUE_PECULE"]) delete plain[name];
-async function launch(exe) {
+/** `more` : ce que la commande porte de plus (« --session » : comme la lance l'ouverture de session). */
+async function launch(exe, more = []) {
   rmSync(socket, { force: true });
   // Sans « --donnees » : sur le dossier du compte, comme d'un double clic.
-  shell = spawn(exe, ["--recette", socket], { env: plain, stdio: "ignore" });
+  shell = spawn(exe, ["--recette", socket, ...more], { env: plain, stdio: "ignore" });
   shell.exited = new Promise((resolve) => shell.once("exit", (code) => resolve(code)));
   await socketOpen(socket, shell);
 }
@@ -115,6 +123,8 @@ try {
   // identifiant que rien ne porte.
   const unknown = [knownApp(identifier), knownApp(`${identifier}.essai-${Date.now()}`)];
   check(unknown.every((said) => said !== true), "avant l'installation, Windows ne range aucune appli sous l'identifiant de Pécule, ni sous un identifiant que rien ne porte", unknown.join(" ; "));
+  // Une installation d'avant a pu laisser sa langue dans le registre : retirée, pour que celle-ci la note.
+  forgetInstallerLanguage();
   let t0 = Date.now();
   const installed = await run(setup, ["/S"], 600_000);
   const app = installedApp();
@@ -131,6 +141,7 @@ try {
   const ranged = await until(() => knownApp(identifier) === true, 60_000, "").catch(() => false);
   check(ranged, "… et Windows la range, sous son identifiant, parmi les applis de l'ordinateur : c'est à cela qu'elle se sait installée", String(knownApp(identifier)));
   check(runningFrom(dir).length === 0, "installée sans fenêtre, elle n'est pas lancée", runningFrom(dir).join(", "));
+  check(/^\d+$/.test(installerLanguage()), "… et elle a noté la langue de son installation : son désinstallateur, lancé par ses fenêtres, ne la demandera pas", installerLanguage() || "rien de noté");
 
   // ---------- 2. L'appli installée s'ouvre, sur ses pièces et sur le dossier du compte ----------
   t0 = Date.now();
@@ -141,6 +152,10 @@ try {
   await until(async () => (await r.state()).origine, 300_000, "Pécule n'est pas prêt");
   await r.waitText("Bienvenue dans Pécule");
   check(true, `l'appli installée s'ouvre et lance Pécule (${seconds(t0)})`);
+  // Lancée ici par son programme, pas par son raccourci : Windows ne la rattache à l'icône du menu Démarrer — et à
+  // celle qu'on épingle à la barre des tâches — que si elle déclare elle-même l'identifiant que ce raccourci porte.
+  const declared = (await r.state()).identifiant;
+  check(declared === identifier && knownApp(identifier) === true, "… sous l'identifiant de son raccourci du menu Démarrer, qu'elle déclare à Windows : lancée sans passer par lui, elle n'a pas un second bouton dans la barre des tâches", `${declared} / ${identifier}`);
   const running = runningFrom(dir).map((program) => path.relative(dir, program).toLowerCase());
   // Ce que Windows dit des programmes que le verrou du dossier nomme : leur chemin, et la ligne qui les a lancés.
   const told = programsOf([shell.pid, lockOf().pid, lockOf().mysql, lockOf().server]);
@@ -181,14 +196,24 @@ try {
   await r.waitPath((p) => p === "/reglages/notifications", "les réglages des notifications ne s'ouvrent pas");
   const allowed = await until(() => r.js("document.documentElement.dataset.peculeNotifications ?? null"), 30_000, "la fenêtre ne dit pas où en sont les notifications");
   const said = () => (existsSync(path.join(household, "journaux", "coque.log")) ? readFileSync(path.join(household, "journaux", "coque.log"), "utf8").split("\n").filter((line) => line.includes("[notifications]")) : []);
+  // Un compte qui a coupé ses notifications dans Windows : l'appli installée lit ce réglage — celui que Windows
+  // Server ne tient pas — et dit à l'écran où elles se rétablissent. Rien n'est demandé à Windows.
+  const cutOff = argv.includes("--notifications-coupees");
+  if (cutOff) {
+    check(allowed === "refusees", "les notifications du compte sont coupées dans Windows : l'appli installée le lit, et les dit refusées", `${allowed} — journal de la coque : ${said().slice(-3).join(" | ") || "rien"}`);
+    const told = await until(async () => ((await r.text()).includes("Ouvrir les réglages de l'ordinateur") ? r.text() : null), 30_000, "l'écran ne propose pas d'ouvrir les réglages de l'ordinateur").catch(() => "");
+    check(told.includes("Paramètres → Système → Notifications") && !told.includes("Activer sur cet ordinateur"), "… et l'écran dit où elles se rétablissent, dans les mots de Windows, sans proposer de les activer ici", told.replace(/\s+/g, " ").slice(0, 300));
+  }
   // Le diagnostic montre lui-même une notification : il n'est demandé que si le contrôle échoue.
-  const facts = allowed === "accordees" ? [] : notificationFacts(identifier);
-  check(allowed === "accordees", "Windows connaît l'appli installée et permet ses notifications, sans poser de question", `${allowed} — ${facts.join(" | ")} — journal de la coque : ${said().slice(-3).join(" | ") || "rien"}`);
+  const facts = allowed === "accordees" || cutOff ? [] : notificationFacts(identifier);
+  if (!cutOff) check(allowed === "accordees", "Windows connaît l'appli installée et permet ses notifications, sans poser de question", `${allowed} — ${facts.join(" | ")} — journal de la coque : ${said().slice(-3).join(" | ") || "rien"}`);
   // Windows Server ne tient de réglage de notifications pour aucune appli : l'appli s'en tient alors à ce que Windows
   // la connaît, et le note à son journal. Le bilan dit lequel des deux cas cette machine a joué.
   const unset = said().find((line) => line.includes("ne tient pas de réglage"));
   if (allowed === "accordees") console.log(`  (${unset ? "cette machine ne tient pas de réglage de notifications pour l'appli : permises parce que Windows la connaît et que rien ne les coupe" : "réglage de notifications rendu par Windows : activées"})`);
-  if (allowed === "accordees") {
+  // Ce que l'appli a laissé au centre de notifications : une mise à jour le garde, une désinstallation le retire.
+  let toasted = 0;
+  if (allowed === "accordees" && !cutOff) {
     await r.waitText("Activer sur cet ordinateur");
     await r.press("Activer sur cet ordinateur", async () => (await r.text()).includes("Désactiver sur cet ordinateur"), "l'appli ne devient pas un appareil du membre");
     // « Essai » : le serveur garde la notification, l'appli la relève et la remet à Windows.
@@ -213,7 +238,58 @@ try {
     await until(async () => (await r.journal("notification-ouverte")).length === opened + 1, 60_000, "l'adresse d'une notification, ouverte par Windows, n'arrive pas à l'appli");
     await until(async () => (await r.js("location.pathname + location.search")) === where, 30_000, "le clic sur une notification n'ouvre pas son écran");
     check((await r.state()).fenetres.filter((f) => f.label === "main").length === 1, "son clic — l'adresse qu'elle porte, ouverte par Windows — mène la fenêtre ouverte à son écran, adresse intacte");
+    toasted = toastsOf(identifier).length;
   }
+
+  // ---------- 3 ter. Elle s'ouvre avec la session, si on le lui demande ----------
+  // C'est l'appli installée qui s'inscrit, au registre du compte ; Windows y lance sa commande à chaque ouverture de
+  // session, et la personne peut l'y couper sans passer par Pécule (Paramètres → Applications → Démarrage).
+  const openSettings = async () => {
+    await r.js(`(location.assign(${JSON.stringify(`${origin}/reglages/appareil`)}), 1)`);
+    await r.waitPath((p) => p === "/reglages/appareil", "les réglages de cet appareil ne s'ouvrent pas");
+  };
+  const login = `document.querySelector("#ouverture-session [role=switch]")`;
+  const loginIs = (state, checked) => until(async () => (await r.js("document.documentElement.dataset.peculeOuverture ?? null")) === state && (await r.js(`${login}?.getAttribute("aria-checked") ?? null`)) === checked, 30_000, `l'ouverture avec la session n'est pas « ${state} » à l'écran`).then(() => true, (e) => e.message);
+  await openSettings();
+  const offered = await loginIs("non", "false");
+  const read = await r.ask({ ouverture: true });
+  check(offered === true && read.jouee === false && read.brut === 0 && loginCommand() === "", "l'appli installée propose de s'ouvrir avec la session, et lit au registre de Windows qu'elle ne l'est pas", JSON.stringify({ offered, read, commande: loginCommand() }));
+  await r.js(`(${login}.click(), 1)`);
+  const registered = await loginIs("oui", "true");
+  check(registered === true && loginCommand() === `"${exe}" --session` && loginCut() === "", "allumé, l'interrupteur inscrit sa commande au registre du compte : le programme installé, et ce qui lui dit d'où vient le lancement", JSON.stringify({ registered, commande: loginCommand(), refus: (await r.journal("ouverture-refusee")).at(-1) ?? null }));
+  // La personne coupe Pécule dans les réglages de Windows : la note qu'ils écrivent. L'appli le lit à la page suivante.
+  const cutNote = cutLogin();
+  if (cutNote !== "ok") console.log(`  (la note de Windows n'a pas pu être écrite : ${cutNote})`);
+  await openSettings();
+  const cut = await until(async () => (await r.js("document.documentElement.dataset.peculeOuverture ?? null")) === "a-approuver" && (await r.js(`!!document.querySelector('[data-ouverture="a-approuver"]')`)), 30_000, "").then(() => true, () => false);
+  check(cut && (await r.ask({ ouverture: true })).brut === 2 && (await r.text()).includes("coupée dans les réglages de cet ordinateur"), "coupée dans les réglages de Windows, l'ouverture avec la session le dit à l'écran, qui renvoie là-bas", JSON.stringify({ note: cutNote, retenu: loginCut(), lu: await r.ask({ ouverture: true }) }));
+  // Éteinte ici, sa commande quitte le registre, et ce que Windows avait retenu avec elle : rallumée, elle repart de neuf.
+  await r.js(`(${login}.click(), 1)`);
+  const removed = await loginIs("non", "false");
+  check(removed === true && loginCommand() === "" && loginCut() === "", "éteint, l'interrupteur retire sa commande du registre, et ce que Windows en avait retenu", JSON.stringify({ removed, commande: loginCommand(), retenu: loginCut() }));
+  await r.js(`(${login}.click(), 1)`);
+  const again2 = await loginIs("oui", "true");
+  check(again2 === true && loginCommand() === `"${exe}" --session` && (await r.journal("ouverture-refusee")).length === 0, "rallumé, il l'y remet : c'est ainsi inscrite qu'elle est réinstallée, puis désinstallée", JSON.stringify({ again2, commande: loginCommand() }));
+
+  // ---------- 3 quater. Sa liste de raccourcis, dans la barre des tâches ----------
+  // Ce que montre un clic droit sur le bouton de Pécule. Windows la range sous l'identifiant de l'appli, hors de son
+  // dossier : c'est l'appli installée qui la lui donne (liste.rs), et ici seulement qu'elle s'essaie pour de bon.
+  // Windows ne la rend pas : l'essai lit le fichier où il la garde, et joue une tâche par la ligne de commande
+  // qu'elle porte, comme Windows la lancerait. La liste telle qu'il la dessine n'est pas regardée.
+  const listed = await until(async () => { const l = await r.ask({ liste: true }); return l.donnee ? l : null; }, 30_000, "").catch(() => r.ask({ liste: true }));
+  const tasks = (listed.taches ?? []).filter(Boolean);
+  check(listed.donnee === true && listed.reelle === true && (listed.refus ?? null) === null && tasks.length === 8 && tasks.every((t) => t.arguments === `--geste ${t.geste}`), "l'appli installée donne à Windows sa liste de raccourcis — la recherche, une conversation, cinq écrans, les banques —, et Windows l'accepte", JSON.stringify(listed));
+  const stored = await until(() => (taskLists().length ? taskLists() : null), 20_000, "").catch(() => []);
+  check(stored.length === 1, "… et Windows la garde, pour la barre des tâches : chaque tâche y lance le programme installé avec le nom de son geste", stored.map((file) => path.basename(file)).join(", ") || "aucun fichier de liste ne porte les tâches de Pécule");
+  const budget = tasks.find((t) => t.geste === "aller:/budget");
+  const playedBefore = (await r.journal("menu")).filter((j) => j.menu === "liste:aller:/budget").length;
+  const went = budget ? await again(exe, budget.arguments.split(" "), plain) : "pas de tâche";
+  const there = await until(async () => ((await r.js("location.pathname")) === "/budget" ? true : null), 30_000, "").catch(() => false);
+  check(
+    went === 0 && there === true && (await r.journal("menu")).filter((j) => j.menu === "liste:aller:/budget").length === playedBefore + 1 && (await r.state()).fenetres.filter((f) => f.label === "main").length === 1,
+    "une tâche lancée par sa ligne de commande, comme Windows la lance, ouvre son écran dans la fenêtre de l'appli installée",
+    JSON.stringify({ went, there, porte: (await r.journal("second-lancement")).at(-1) ?? null, ecran: await r.js("location.pathname").catch(() => null) }),
+  );
 
   // ---------- 4. Réinstallée par-dessus, pendant qu'elle tourne ----------
   // L'installateur lui demande de se fermer (« --quitter », windows/accroches.nsh) et attend que ses programmes
@@ -230,9 +306,18 @@ try {
   const gone = PIECES.filter((piece) => !existsSync(path.join(dir, piece)));
   check(!!after && same(after.dossier, dir) && after.version === version && gone.length === 0 && schemeCommand() === `"${exe}" "%1"` && shortcuts().menu && shortcuts().desk, "l'appli est de nouveau en place, au même endroit, avec ses pièces, son schéma d'adresse et ses raccourcis", `${JSON.stringify(after)} ; manquent : ${gone.join(", ")} ; ${JSON.stringify(shortcuts())}`);
   check(runningFrom(dir).length === 0, "… et n'est pas relancée : personne ne l'a demandé", runningFrom(dir).join(", "));
-  await launch(exe);
+  if (toasted) check(toastsOf(identifier).length === toasted, "… et ses notifications sont restées au centre de notifications : une version remise en place ne les retire pas", `${toastsOf(identifier).length} pour ${toasted}`);
+  if (stored.length) check(taskLists().length === stored.length, "… sa liste de raccourcis aussi, dans la barre des tâches", `${taskLists().length} pour ${stored.length}`);
+  // … et elle est toujours inscrite à l'ouverture de session. Elle est rouverte par cette commande, telle que
+  // Windows la lancerait : le programme, puis ce qui suit.
+  const kept = loginCommand();
+  const [, program = "", flags = ""] = /^"([^"]+)"\s*(.*)$/.exec(kept) ?? [];
+  check(same(program, exe) && flags === "--session", "… et elle est toujours inscrite à l'ouverture de session : une version remise en place garde ce réglage", kept);
+  await launch(program || exe, flags ? flags.split(" ") : []);
   await until(async () => (await r.state()).origine, 300_000, "Pécule ne revient pas après la réinstallation");
   check((await session()).user?.name === "Alex", "rouverte, elle retrouve le foyer et la session : les données n'ont pas été touchées");
+  check((await r.state()).fenetres.find((f) => f.label === "main")?.visible === true, "lancée par la commande de l'ouverture de session, elle montre sa fenêtre : personne n'a choisi de la garder ouverte, fenêtre fermée");
+  check((await r.state()).identifiant === identifier, "… et elle déclare le même identifiant que son raccourci : ouverte avec la session, sa fenêtre rejoint l'icône épinglée à la barre des tâches", String((await r.state()).identifiant));
 
   // ---------- 5. Désinstallée pendant qu'elle tourne ----------
   lock = lockOf();
@@ -248,6 +333,12 @@ try {
   check(!installedApp() && schemeCommand() === "" && !shortcuts().menu && !shortcuts().desk, "Windows ne la connaît plus : ni dans ses applications, ni pour « pecule:// », ni par un raccourci", `${JSON.stringify(installedApp())} ; ${schemeCommand()} ; ${JSON.stringify(shortcuts())}`);
   const forgotten = await until(() => knownApp(identifier) !== true, 60_000, "").catch(() => false);
   check(forgotten, "… ni parmi les applis de l'ordinateur, où elle était rangée sous son identifiant", String(knownApp(identifier)));
+  if (toasted) check(toastsOf(identifier).length === 0, "… et elle a retiré ses notifications du centre de notifications : leur clic ne mènerait plus nulle part", `${toastsOf(identifier).length} sur ${toasted}`);
+  // Sa liste de raccourcis part avec elle : le désinstallateur retire ce que la barre des tâches gardait sous son
+  // identifiant. Ses tâches lanceraient un programme qui n'est plus là.
+  const unlisted = await until(() => taskLists().length === 0, 30_000, "").catch(() => false);
+  check(unlisted === true, "… et sa liste de raccourcis a quitté la barre des tâches", taskLists().map((file) => path.basename(file)).join(", "));
+  check(loginCommand() === "" && loginCut() === "", "… et elle n'est plus inscrite à l'ouverture de session : Windows ne lancera pas un programme qui n'est plus là", JSON.stringify({ commande: loginCommand(), retenu: loginCut() }));
   check(existsSync(path.join(household, "base")) && existsSync(path.join(household, "fenetre.json")), "les données du foyer restent : désinstaller l'appli n'efface pas le Pécule de l'ordinateur", leftIn(household));
 } catch (e) {
   failures++;
@@ -271,8 +362,15 @@ try {
   if (argv.includes("--garder")) console.log(`Gardés : ${work} et ${household}`);
   else {
     for (const created of [household, work]) rmSync(created, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
-    const remains = peculeFound();
-    check(remains.length === 0, "l'essai ne laisse rien de Pécule dans ce compte", remains.join(" ; "));
+    // Ce qu'un essai arrêté en chemin aurait laissé de l'ouverture de session.
+    forgetLogin();
+    // Les notifications de l'essai restent au centre de notifications de Windows, même l'appli désinstallée : il les
+    // retire aussi (relevé le 05/12/2026 sur un Windows 11 de bureau, deux notifications restées après l'essai).
+    clearToasts(identifier);
+    // Ni sa liste de raccourcis, si la désinstallation n'est pas allée au bout.
+    forgetTaskLists();
+    const remains = [...peculeFound(), ...(toastsOf(identifier).length ? [`${toastsOf(identifier).length} notification(s) au centre de notifications`] : [])];
+    check(remains.length === 0, "l'essai ne laisse rien de Pécule dans ce compte, ni au centre de notifications", remains.join(" ; "));
   }
 }
 console.log(failures ? `\n${failures} contrôle(s) en échec` : "\nTout est bon.");

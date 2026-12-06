@@ -152,12 +152,15 @@ Chaque version est livrée sous trois formats, joints à [sa page](https://githu
 | **Archive prête à l'emploi** — `npm create pecule`, ou `pecule.tar.gz` / `pecule.zip` à la main | Un hébergement Node.js sans Docker. Le serveur est déjà construit. | Node.js 24, MariaDB 10.6+ ou MySQL 8+ |
 | **Sources** — `git clone -b stable` | Contribuer, ou un hébergeur qui construit depuis GitHub. | Node.js 24, pnpm, une base |
 | **Appli pour Mac** — une commande dans le Terminal ([guide](docs/guide/appli-mac.md)) | Suivre ses finances depuis un seul Mac, sans serveur ni Docker : l'appli porte sa propre base. | Un Mac à puce Apple, macOS 14 |
+| **Appli pour Windows** — un installateur ([guide](docs/guide/appli-windows.md)) | Suivre ses finances depuis un seul PC, sans serveur ni Docker : l'appli porte sa propre base. | Windows 10 ou 11, 64 bits |
 
 Sur un Mac à puce Apple, sans serveur ni Docker — l'appli porte sa propre base, et tout reste sur l'ordinateur :
 
 ```sh
 curl -fsSL https://github.com/Enki-Engineer/pecule/releases/latest/download/pecule-mac.sh | sh
 ```
+
+Sous Windows, la même appli s'installe par [`Pecule-windows-setup.exe`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe), dans ton compte et sans droits d'administrateur ([guide](docs/guide/appli-windows.md)).
 
 Avec Docker, trois commandes — rien à cloner, pas de Node, aucun fichier de réglages à écrire :
 

@@ -26,6 +26,11 @@ export const SHELL_TEXTS = {
   print: tk("Imprimer…"),
   // Sous Windows, « Affichage » à la place de « Présentation »
   viewPc: tk("Affichage##menu"),
+  // … où un raccourci s'écrit par le nom de ses touches, dans la langue de la personne — les mots de l'écran (`keys`, src/client/keys.ts)
+  keyCtrl: tk("Ctrl##touche"),
+  keyShift: tk("Maj##touche"),
+  // … et, quand Pécule reste ouvert fenêtre fermée, le menu de son icône dans la zone de notification
+  openApp: tk("Ouvrir Pécule"),
   // Menu « Édition »
   edit: tk("Édition"),
   undo: tk("Annuler##défaire"),
@@ -88,6 +93,7 @@ export const SHELL_TEXTS = {
   failed: tk("Pécule n'a pas pu démarrer"),
   stopped: tk("Pécule s'est arrêté"),
   retry: tk("Réessayer"),
+  technical: tk("Détail technique"),
   // Mise à jour
   upToDate: tk("Pécule est à jour."),
   updateAvailable: tk("Pécule {version} est disponible."),
@@ -97,6 +103,9 @@ export const SHELL_TEXTS = {
   updating: tk("Mise à jour de Pécule…"),
   updateFailed: tk("La mise à jour n'a pas abouti. Pécule reprend avec la version en place."),
   updateUnreachable: tk("La recherche de mise à jour n'a pas abouti : vérifie ta connexion, puis réessaie."),
+  // La page des versions a répondu autre chose qu'une version à lire (fichier absent, service en panne) : ce n'est
+  // ni « à jour », ni la connexion à vérifier.
+  updateNoAnswer: tk("Pécule n'a pas pu lire la page de ses versions pour l'instant : réessaie un peu plus tard. Tu as la version {version}."),
   updateStep: tk("Ta version est trop ancienne pour passer d'un coup à la {version} : installe d'abord la version {palier}. La page de Pécule dit comment."),
   // Questions d'une page (`confirm`), et de la coque
   cancel: tk("Annuler"),
@@ -149,6 +158,9 @@ export const SHELL_TEXTS = {
   eraseRunning: tk("Pécule tourne encore sur cet ordinateur : quitte l'appli, rouvre-la, puis réessaie."),
   eraseFailed: tk("Le Pécule de cet ordinateur n'a pas pu être effacé : rien n'a été touché."),
   eraseKept: tk("Le Pécule de cet ordinateur n'a pas pu aller à la corbeille : il est dans le dossier {dossier}."),
+  // La pastille sous Windows : ce qu'un lecteur d'écran en lit sur le bouton de la barre des tâches, et ce que dit
+  // l'icône de la zone de notification quand la souris s'y arrête
+  toDoCount: tk("À traiter : {n}"),
   // Ouverture de l'appli avec la session
   loginItemFailed: tk("Pécule n'a pas pu régler son ouverture avec la session : {raison}"),
   forgotOnline: tk("Ce Pécule vit sur un serveur : c'est son administrateur qui te redonne un accès, depuis Réglages → Membres."),

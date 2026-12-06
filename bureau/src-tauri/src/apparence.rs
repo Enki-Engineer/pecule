@@ -23,6 +23,31 @@ pub fn palier_voisin(zoom: f64, plus_grand: bool) -> f64 {
     voisin.copied().unwrap_or(if plus_grand { ZOOM_MAX } else { ZOOM_MIN })
 }
 
+/// La page a-t-elle pris la taille voulue ? Son échelle (`devicePixelRatio`) est celle de l'écran multipliée par la
+/// taille de l'affichage : à deux centièmes près, c'est elle — deux paliers voisins sont à plus de six centièmes
+/// l'un de l'autre. Une échelle qui ne se lit pas ne prouve rien : rien n'est alors redonné.
+#[cfg(any(windows, test))]
+pub fn zoom_pris(vue: f64, ecran: f64, voulu: f64) -> bool {
+    let attendue = ecran * voulu;
+    !(vue.is_finite() && vue > 0.0 && attendue.is_finite() && attendue > 0.0) || (vue / attendue - 1.0).abs() < 0.02
+}
+
+/// Combien de fois la fenêtre relit la taille que la page a prise, et la redonne si elle n'y est pas.
+#[cfg(any(windows, test))]
+pub const ZOOM_RELECTURES: u8 = 4;
+
+/// Le temps laissé avant de relire une taille que la page n'avait pas, en millisecondes : elle met un instant à
+/// prendre celle qu'on vient de lui donner, et ce n'est qu'à la seconde lecture de suite qu'on la lui redonne.
+#[cfg(any(windows, test))]
+pub const ZOOM_DOUTE: u64 = 250;
+
+/// Le temps laissé à la page avant de relire sa taille, en millisecondes : de plus en plus long — une page qui n'a
+/// pas fini de se charger ne prend pas mieux la taille au second coup qu'au premier.
+#[cfg(any(windows, test))]
+pub fn zoom_relu_apres(reste: u8) -> u64 {
+    250 << u32::from(ZOOM_RELECTURES.saturating_sub(reste).min(3))
+}
+
 /// Ce que la fenêtre écrit sur une page de Pécule pour lui dire la taille en cours : la page n'a pas d'autre moyen
 /// de la connaître, et ses réglages la montrent.
 pub fn dire_zoom(zoom: f64) -> String {
@@ -81,6 +106,34 @@ pub fn ouverture(ecran: Option<(f64, f64)>, gardee: Option<(f64, f64)>) -> (f64,
         (None, Some((ecran_l, _))) => (ecran_l.clamp(LARGEUR, LARGEUR_AISEE), HAUTEUR),
         (None, None) => (LARGEUR, HAUTEUR),
     }
+}
+
+/// Sous Windows, la taille et le coin d'une fenêtre pour qu'elle tienne dans la zone de travail de son écran —
+/// l'écran sans la barre des tâches. Rien ne l'y ramène d'office comme sur Mac : sur un écran de 1 024 points, elle
+/// s'ouvrait à 1 028, le bas sous la barre des tâches (relevé le 05/12/2026 sur la machine de GitHub). `zone` : le
+/// coin et la taille de cette zone ; `cadre` : ce que la fenêtre ajoute autour de sa page (titre, menus, bords) ;
+/// `voulue` : la taille demandée pour la page ; `coin` : où est la fenêtre ; `choisi` : c'est la place qu'on lui
+/// avait donnée (`place_gardee`), pas celle où Windows vient de la poser. Tout en points. La page garde la taille
+/// voulue si la zone en a la place, sinon ce que la zone en laisse — jamais moins que la plus petite fenêtre. Le
+/// coin que Windows a choisi ne bouge que s'il laissait la fenêtre dépasser ; celui qu'on a choisi ne bouge pas :
+/// `en_vue` a dit que la fenêtre s'y laisse reprendre, et c'est là qu'on l'attend. Une mesure illisible ne change
+/// rien.
+#[cfg(any(windows, test))]
+pub fn dans_la_zone(zone: (f64, f64, f64, f64), cadre: (f64, f64), voulue: (f64, f64), coin: (f64, f64), choisi: bool) -> ((f64, f64), (f64, f64)) {
+    let (zone_x, zone_y, zone_l, zone_h) = zone;
+    let lisible = [zone_x, zone_y, zone_l, zone_h, cadre.0, cadre.1, voulue.0, voulue.1, coin.0, coin.1].iter().all(|mesure| mesure.is_finite());
+    if !lisible || zone_l <= 0.0 || zone_h <= 0.0 || cadre.0 < 0.0 || cadre.1 < 0.0 {
+        return (voulue, coin);
+    }
+    let largeur = voulue.0.min(zone_l - cadre.0).max(LARGEUR_MIN).round();
+    let hauteur = voulue.1.min(zone_h - cadre.1).max(HAUTEUR_MIN).round();
+    if choisi {
+        return ((largeur, hauteur), coin);
+    }
+    // Le coin le plus loin où la fenêtre tient encore ; dans une zone plus petite qu'elle, le coin de la zone.
+    let x = coin.0.min(zone_x + zone_l - (largeur + cadre.0)).max(zone_x).round();
+    let y = coin.1.min(zone_y + zone_h - (hauteur + cadre.1)).max(zone_y).round();
+    ((largeur, hauteur), (x, y))
 }
 
 /// Au-delà, ce n'est pas le coin d'une fenêtre : un fichier abîmé, pas une place.
@@ -187,6 +240,96 @@ pub fn garder_place(dossier: &Path, place: (f64, f64)) -> Option<(f64, f64)> {
     Some((x, y))
 }
 
+/// Sous Windows, fermer la fenêtre quitte l'appli, à moins que la personne ait choisi de garder Pécule ouvert dans
+/// la zone de notification (`zone.rs`) : vrai seulement si elle l'a choisi.
+#[cfg(any(windows, test))]
+pub fn fermeture_gardee(dossier: &Path) -> bool {
+    retenu(dossier).get("fermeture").and_then(Value::as_str) == Some("garder")
+}
+
+/// Garde ce choix pour les prochaines ouvertures ; le fichier n'est pas récrit pour celui qu'il porte déjà, ni pour
+/// dire « quitter » là où rien n'a jamais été choisi.
+#[cfg(any(windows, test))]
+pub fn garder_fermeture(dossier: &Path, garder: bool) {
+    if fermeture_gardee(dossier) != garder {
+        retenir(dossier, "fermeture", json!(if garder { "garder" } else { "quitter" }));
+    }
+}
+
+/// Sous Windows, la fenêtre quittée agrandie se rouvre agrandie : beaucoup la gardent ainsi, et la retrouver en
+/// petit à chaque lancement oblige à refaire le geste. Vrai seulement si elle l'était la dernière fois. Sur Mac, la
+/// fenêtre agrandie n'est qu'une taille, gardée comme les autres.
+#[cfg(any(windows, test))]
+pub fn agrandie_gardee(dossier: &Path) -> bool {
+    retenu(dossier).get("agrandie").and_then(Value::as_bool) == Some(true)
+}
+
+/// Garde si la fenêtre est agrandie. Rend vrai si le fichier a été écrit : il ne l'est pas pour ce qu'il porte
+/// déjà, ni pour dire « non » là où elle ne l'a jamais été — tant qu'on ne touche pas à la fenêtre, rien n'est retenu.
+#[cfg(any(windows, test))]
+pub fn garder_agrandie(dossier: &Path, agrandie: bool) -> bool {
+    if agrandie_gardee(dossier) == agrandie {
+        return false;
+    }
+    retenir(dossier, "agrandie", json!(agrandie));
+    true
+}
+
+/// Sous Windows, la barre de titre et la barre de menus sont dans la fenêtre : claires au-dessus d'un Pécule sombre —
+/// le thème choisi dans ses réglages, ou un style qui l'impose —, ou sombres au-dessus d'un Pécule clair, elles
+/// jurent. La fenêtre prend donc l'allure que la page lui dit : claire, sombre, ou celle du système tant que Pécule
+/// le suit. (Sur Mac, la barre des menus est hors de la fenêtre et la barre de titre suit le système : rien à régler.)
+#[cfg(any(windows, test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Allure {
+    Systeme,
+    Claire,
+    Sombre,
+}
+
+#[cfg(any(windows, test))]
+impl Allure {
+    /// Ce que la page demande (`wantedWindowTheme`, src/lib/desktop.ts) : rien d'autre ne se lit.
+    pub fn lue(dit: &str) -> Option<Self> {
+        match dit {
+            "auto" => Some(Self::Systeme),
+            "clair" => Some(Self::Claire),
+            "sombre" => Some(Self::Sombre),
+            _ => None,
+        }
+    }
+
+    pub fn nom(self) -> &'static str {
+        match self {
+            Self::Systeme => "auto",
+            Self::Claire => "clair",
+            Self::Sombre => "sombre",
+        }
+    }
+
+    /// Ce que la fenêtre écrit sur une page de Pécule : l'allure qu'elle porte. C'est ce qui fait dire à la page
+    /// celle qu'elle veut, quand ce n'est pas la même — une fenêtre qui n'écrit rien ne reçoit rien.
+    pub fn dire(self) -> String {
+        format!("document.documentElement.dataset.peculeAllure = '{}'; window.dispatchEvent(new Event('pecule-allure'));", self.nom())
+    }
+}
+
+/// L'allure gardée pour la fenêtre : celle du système tant que rien d'autre n'a été demandé, ou rien de lisible.
+#[cfg(any(windows, test))]
+pub fn allure_gardee(dossier: &Path) -> Allure {
+    retenu(dossier).get("allure").and_then(Value::as_str).and_then(Allure::lue).unwrap_or(Allure::Systeme)
+}
+
+/// Garde l'allure pour les prochaines ouvertures : la fenêtre la prend dès sa création, avant que la page ait rien
+/// dit — sans quoi un Pécule sombre s'ouvrirait chaque fois sous une barre claire. Le fichier n'est pas récrit pour
+/// celle qu'il porte déjà, ni pour dire « celle du système » là où rien n'a jamais été demandé.
+#[cfg(any(windows, test))]
+pub fn garder_allure(dossier: &Path, allure: Allure) {
+    if allure_gardee(dossier) != allure {
+        retenir(dossier, "allure", json!(allure.nom()));
+    }
+}
+
 /// Ce que la fenêtre écrit sur une page de Pécule quand l'icône de l'appli sait porter une pastille : c'est ce qui
 /// fait dire à la page le nombre de lignes de « À traiter », et proposer le réglage qui la coupe.
 pub const DIRE_PASTILLE: &str = "document.documentElement.dataset.peculePastille = '1'; window.dispatchEvent(new Event('pecule-pastille'));";
@@ -202,6 +345,108 @@ pub fn pastille(dit: &str) -> Option<Option<String>> {
         n @ 1..=999 => Some(n.to_string()),
         _ => Some("999+".to_string()),
     })
+}
+
+/// Sous Windows, la pastille est une petite icône posée sur le bouton de la barre des tâches : seize points de côté,
+/// pas la place de l'étiquette du Dock. Elle écrit le nombre jusqu'à 99, « 99+ » au-delà.
+#[cfg(any(windows, test))]
+pub fn pastille_de_barre(pastille: &str) -> String {
+    match pastille.parse::<u32>() {
+        Ok(n @ 1..=99) => n.to_string(),
+        _ => "99+".to_string(),
+    }
+}
+
+/// La couleur de la pastille de Windows : le rouge que le système donne à ce qui attend, lisible sur une barre des
+/// tâches claire comme sur une sombre, et sous des chiffres blancs.
+#[cfg(any(windows, test))]
+const ROUGE_PASTILLE: [u8; 3] = [196, 43, 28];
+
+/// Les signes que la pastille sait écrire, sur trois points par cinq : les chiffres et « + ». Une rangée par
+/// élément, le point de gauche au bit de poids fort.
+#[cfg(any(windows, test))]
+fn signe(c: char) -> Option<[u8; 5]> {
+    Some(match c {
+        '0' => [0b111, 0b101, 0b101, 0b101, 0b111],
+        '1' => [0b010, 0b110, 0b010, 0b010, 0b111],
+        '2' => [0b111, 0b001, 0b111, 0b100, 0b111],
+        '3' => [0b111, 0b001, 0b111, 0b001, 0b111],
+        '4' => [0b101, 0b101, 0b111, 0b001, 0b001],
+        '5' => [0b111, 0b100, 0b111, 0b001, 0b111],
+        '6' => [0b111, 0b100, 0b111, 0b101, 0b111],
+        '7' => [0b111, 0b001, 0b010, 0b010, 0b010],
+        '8' => [0b111, 0b101, 0b111, 0b101, 0b111],
+        '9' => [0b111, 0b101, 0b111, 0b001, 0b111],
+        '+' => [0b000, 0b010, 0b111, 0b010, 0b000],
+        _ => return None,
+    })
+}
+
+/// Combien de fois chaque point est sondé, par côté, pour adoucir un bord.
+#[cfg(any(windows, test))]
+const SONDES: usize = 4;
+
+/// Les points de la pastille de Windows : un disque rouge qui va d'un bord à l'autre, ce qu'elle écrit en blanc au
+/// milieu, à la taille que le disque laisse (un chiffre seul est grand, « 99+ » tient juste). Rouge, vert, bleu et
+/// opacité, de haut en bas ; un signe qu'elle ne sait pas écrire est laissé de côté.
+#[cfg(any(windows, test))]
+pub fn points_de_pastille(ecrit: &str, cote: usize) -> Vec<u8> {
+    let signes: Vec<[u8; 5]> = ecrit.chars().filter_map(signe).collect();
+    let rayon = cote as f64 / 2.0;
+    // Trois points par signe et un entre deux, cinq de haut : le pas est le plus grand, au demi-point près, qui
+    // garde les coins du texte dans le disque — sans dépasser celui d'un chiffre seul.
+    let (large, haut) = ((signes.len() * 4).saturating_sub(1) as f64, 5.0);
+    let pas = if signes.is_empty() { 0.0 } else { ((0.88 * rayon / (large / 2.0).hypot(haut / 2.0)).min(cote as f64 / 8.0) * 2.0).floor() / 2.0 };
+    // Le texte commence sur un point entier : ses bords restent nets.
+    let (gauche, dessus) = ((rayon - large * pas / 2.0).round(), (rayon - haut * pas / 2.0).round());
+    let blanc = |x: f64, y: f64| {
+        if pas <= 0.0 || x < gauche || y < dessus {
+            return false;
+        }
+        let (colonne, rangee) = (((x - gauche) / pas) as usize, ((y - dessus) / pas) as usize);
+        rangee < 5 && colonne % 4 < 3 && signes.get(colonne / 4).is_some_and(|s| s[rangee] & (0b100 >> (colonne % 4)) != 0)
+    };
+    let mut points = Vec::with_capacity(cote * cote * 4);
+    for y in 0..cote {
+        for x in 0..cote {
+            let (mut dans, mut ecrits) = (0usize, 0usize);
+            for sonde in 0..SONDES * SONDES {
+                let (sx, sy) = (x as f64 + ((sonde % SONDES) as f64 + 0.5) / SONDES as f64, y as f64 + ((sonde / SONDES) as f64 + 0.5) / SONDES as f64);
+                if (sx - rayon).hypot(sy - rayon) <= rayon {
+                    dans += 1;
+                    ecrits += usize::from(blanc(sx, sy));
+                }
+            }
+            // La couleur est celle des sondes tombées dans le disque ; l'opacité, leur part.
+            let teinte = |rouge: u8| if dans == 0 { 0 } else { ((255 * ecrits + rouge as usize * (dans - ecrits)) as f64 / dans as f64).round() as u8 };
+            points.extend([teinte(ROUGE_PASTILLE[0]), teinte(ROUGE_PASTILLE[1]), teinte(ROUGE_PASTILLE[2]), (255.0 * dans as f64 / (SONDES * SONDES) as f64).round() as u8]);
+        }
+    }
+    points
+}
+
+/// L'icône de la zone de notification quand quelque chose attend : la même, un point rouge dans son coin bas droit —
+/// fenêtre fermée, le bouton de la barre des tâches n'est plus là pour porter la pastille.
+#[cfg(any(windows, test))]
+pub fn avec_point(points: &[u8], cote: usize) -> Vec<u8> {
+    let rayon = cote as f64 * 0.3;
+    let centre = cote as f64 - rayon;
+    let mut marquee = points.to_vec();
+    for (i, p) in marquee.chunks_exact_mut(4).enumerate() {
+        let (x, y) = (i % cote, i / cote);
+        let dans = (0..SONDES * SONDES).filter(|sonde| (x as f64 + ((sonde % SONDES) as f64 + 0.5) / SONDES as f64 - centre).hypot(y as f64 + ((sonde / SONDES) as f64 + 0.5) / SONDES as f64 - centre) <= rayon).count();
+        if dans == 0 {
+            continue;
+        }
+        // Le point par-dessus l'image, pour la part de ce point qu'il couvre.
+        let (part, dessous) = (dans as f64 / (SONDES * SONDES) as f64, p[3] as f64 / 255.0);
+        let opacite = part + dessous * (1.0 - part);
+        for (c, rouge) in ROUGE_PASTILLE.into_iter().enumerate() {
+            p[c] = ((rouge as f64 * part + p[c] as f64 * dessous * (1.0 - part)) / opacite).round() as u8;
+        }
+        p[3] = (255.0 * opacite).round() as u8;
+    }
+    marquee
 }
 
 /// Des octets tirés au sort, sans paquet de plus : ceux du système sur Mac et Linux ; ailleurs (Windows), ce que la
@@ -429,15 +674,24 @@ fn reduire(points: &[u8], cote: usize, vers: usize) -> Vec<u8> {
 
 /// Les icônes que la coque a données à sa fenêtre sous Windows, qui ne les copie pas : elles vivent tant qu'elles
 /// servent. `origine` : celles que la fenêtre portait avant le premier choix (l'icône de l'appli) ; `posees` : les
-/// nôtres, la petite et la grande ; `image` : les points de la grande et son côté, que la recette relit.
+/// nôtres, la petite et la grande ; `image` : les points de la grande et son côté, que la recette relit ; `petite` :
+/// ceux de la petite, que prend l'icône de la zone de notification (`zone.rs`).
 #[cfg(windows)]
 struct Icones {
     origine: Option<(isize, isize)>,
     posees: Option<(isize, isize)>,
     image: Option<(Vec<u8>, usize)>,
+    petite: Option<(Vec<u8>, usize)>,
 }
 #[cfg(windows)]
-static ICONES: std::sync::Mutex<Icones> = std::sync::Mutex::new(Icones { origine: None, posees: None, image: None });
+static ICONES: std::sync::Mutex<Icones> = std::sync::Mutex::new(Icones { origine: None, posees: None, image: None, petite: None });
+
+/// Le logo choisi à l'écran, à la taille des petites icônes de Windows : rouge, vert, bleu et opacité, et son côté.
+/// Rien tant que la fenêtre porte l'icône de l'appli.
+#[cfg(windows)]
+pub fn petite_icone() -> Option<(Vec<u8>, usize)> {
+    ICONES.lock().unwrap().petite.clone()
+}
 
 /// Une icône de Windows faite de ces points : bleu, vert, rouge et opacité, de haut en bas, et le masque d'un bit
 /// par point (1 : transparent), aux rangées alignées sur seize bits.
@@ -482,36 +736,43 @@ fn dessiner(app: &AppHandle, octets: Option<&[u8]>) {
         let taille = |mesure| (unsafe { GetSystemMetrics(mesure) }.max(16) as usize).min(cote);
         let (petit, grand) = (taille(SM_CXSMICON), taille(SM_CXICON));
         let image = reduire(&points, cote, grand);
-        let petite = icone_de(&reduire(&points, cote, petit), petit)?;
+        let reduite = reduire(&points, cote, petit);
+        let petite = icone_de(&reduite, petit)?;
         let Some(grande) = icone_de(&image, grand) else {
             detruire((petite, 0));
             return None;
         };
-        Some((petite, grande, image, grand))
+        Some((petite, grande, image, grand, reduite, petit))
     });
-    let mut icones = ICONES.lock().unwrap();
-    match nouvelles {
-        Some((petite, grande, image, cote)) => {
-            let avant = (poser(ICON_SMALL, petite), poser(ICON_BIG, grande));
-            if icones.origine.is_none() {
-                icones.origine = Some(avant);
+    {
+        let mut icones = ICONES.lock().unwrap();
+        match nouvelles {
+            Some((petite, grande, image, cote, reduite, petit)) => {
+                let avant = (poser(ICON_SMALL, petite), poser(ICON_BIG, grande));
+                if icones.origine.is_none() {
+                    icones.origine = Some(avant);
+                }
+                if let Some(anciennes) = icones.posees.replace((petite, grande)) {
+                    detruire(anciennes);
+                }
+                icones.image = Some((image, cote));
+                icones.petite = Some((reduite, petit));
             }
-            if let Some(anciennes) = icones.posees.replace((petite, grande)) {
-                detruire(anciennes);
+            None => {
+                if let Some((petite, grande)) = icones.origine {
+                    poser(ICON_SMALL, petite);
+                    poser(ICON_BIG, grande);
+                }
+                if let Some(anciennes) = icones.posees.take() {
+                    detruire(anciennes);
+                }
+                icones.image = None;
+                icones.petite = None;
             }
-            icones.image = Some((image, cote));
-        }
-        None => {
-            if let Some((petite, grande)) = icones.origine {
-                poser(ICON_SMALL, petite);
-                poser(ICON_BIG, grande);
-            }
-            if let Some(anciennes) = icones.posees.take() {
-                detruire(anciennes);
-            }
-            icones.image = None;
         }
     }
+    // L'icône de la zone de notification, si Pécule y est, prend le même logo.
+    crate::zone::suivre(app);
 }
 
 /// Pour la recette : l'image de la grande icône donnée à la fenêtre, en PNG — si c'est bien elle que la fenêtre porte.
@@ -521,13 +782,76 @@ pub fn icone_posee(app: &AppHandle) -> Result<Vec<u8>, String> {
     use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, ICON_BIG, WM_GETICON};
 
     let fenetre = app.get_webview_window(crate::PRINCIPALE).and_then(|f| f.hwnd().ok()).ok_or("pas de fenêtre")?;
-    let icones = ICONES.lock().unwrap();
-    let (Some((_, grande)), Some((points, cote))) = (icones.posees, icones.image.as_ref()) else { return Err("la fenêtre porte l'icône de l'appli".into()) };
+    // Ce qu'on en retient est sorti d'abord, le verrou rendu : la question est posée au fil de la fenêtre, qui
+    // attend peut-être ce verrou pour dessiner une icône (`dessiner`).
+    let retenu = {
+        let icones = ICONES.lock().unwrap();
+        icones.posees.zip(icones.image.clone())
+    };
+    let Some(((_, grande), (points, cote))) = retenu else { return Err("la fenêtre porte l'icône de l'appli".into()) };
     let portee = unsafe { SendMessageW(fenetre, WM_GETICON, Some(WPARAM(ICON_BIG as usize)), Some(LPARAM(0))) }.0;
     if portee != grande {
         return Err("la fenêtre ne porte pas l'icône que l'appli lui a donnée".into());
     }
-    en_png(points, *cote)
+    en_png(&points, cote)
+}
+
+/// Ce que la coque a donné en dernier à la barre des tâches pour la pastille, ce que Windows en a répondu, et
+/// combien de fois elle la lui a donnée : c'est tout ce qui s'en sait — la barre des tâches ne rend pas ce qu'elle
+/// montre.
+#[cfg(windows)]
+static PASTILLE_DE_BARRE: std::sync::Mutex<(Option<serde_json::Value>, u32)> = std::sync::Mutex::new((None, 0));
+
+/// Sous Windows, pose la pastille sur le bouton de la barre des tâches de la fenêtre — une petite icône que le
+/// système dessine dans son coin, à la taille de ses petites icônes pour l'écran où elle est —, ou la retire.
+/// Windows en garde sa copie : l'icône donnée est détruite aussitôt. `dit` est ce qu'un lecteur d'écran en lit. Sur
+/// le fil de la fenêtre. Rend ce qui a été donné et ce que Windows a répondu.
+#[cfg(windows)]
+pub fn poser_pastille_de_barre(app: &AppHandle, pastille: Option<&str>, dit: &str) -> serde_json::Value {
+    use serde_json::json;
+    use windows::core::HSTRING;
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::UI::Shell::{ITaskbarList3, TaskbarList};
+    use windows::Win32::UI::WindowsAndMessaging::HICON;
+
+    let ecrit = pastille.map(pastille_de_barre);
+    let pose = (|| -> Result<usize, String> {
+        let fenetre = app.get_webview_window(crate::PRINCIPALE).ok_or("pas de fenêtre")?;
+        let poignee = fenetre.hwnd().map_err(|e| e.to_string())?;
+        let cote = ((16.0 * fenetre.scale_factor().unwrap_or(1.0)).round() as usize).clamp(16, 64);
+        let icone = match &ecrit {
+            Some(ecrit) => icone_de(&points_de_pastille(ecrit, cote), cote).ok_or("Windows n'a pas fait l'icône")?,
+            None => 0,
+        };
+        let donnee = unsafe {
+            CoCreateInstance::<_, ITaskbarList3>(&TaskbarList, None, CLSCTX_INPROC_SERVER).and_then(|barre| {
+                barre.HrInit()?;
+                barre.SetOverlayIcon(poignee, HICON(icone as *mut core::ffi::c_void), &HSTRING::from(dit))
+            })
+        };
+        if icone != 0 {
+            detruire((icone, 0));
+        }
+        donnee.map(|()| cote).map_err(|e| e.to_string())
+    })();
+    let rendu = match pose {
+        Ok(cote) => json!({ "ecrit": ecrit, "cote": cote, "ok": true }),
+        Err(erreur) => json!({ "ecrit": ecrit, "ok": false, "erreur": erreur }),
+    };
+    let mut donnee = PASTILLE_DE_BARRE.lock().unwrap();
+    *donnee = (Some(rendu.clone()), donnee.1 + 1);
+    rendu
+}
+
+/// Pour la recette : ce que la coque a donné en dernier à la barre des tâches pour la pastille.
+#[cfg(windows)]
+pub fn pastille_de_la_barre() -> serde_json::Value {
+    let (donnee, fois) = PASTILLE_DE_BARRE.lock().unwrap().clone();
+    let mut rendu = donnee.unwrap_or(serde_json::Value::Null);
+    if let Some(objet) = rendu.as_object_mut() {
+        objet.insert("fois".into(), fois.into());
+    }
+    rendu
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
@@ -652,6 +976,44 @@ mod tests {
     }
 
     #[test]
+    fn tient_dans_la_zone_de_travail_de_l_ecran() {
+        // Un cadre de Windows : seize points de bords, le titre, les menus et le bord du bas.
+        let cadre = (16.0, 59.0);
+        // Un grand écran (1 920 × 1 080, barre des tâches de 40 points) : la taille voulue, là où Windows l'a posée.
+        let grand = (0.0, 0.0, 1920.0, 1040.0);
+        assert_eq!(dans_la_zone(grand, cadre, (1440.0, 860.0), (26.0, 26.0), false), ((1440.0, 860.0), (26.0, 26.0)));
+        // … ramenée dans l'écran si son coin la faisait dépasser, sans changer de taille.
+        assert_eq!(dans_la_zone(grand, cadre, (1440.0, 860.0), (600.0, 400.0), false), ((1440.0, 860.0), (464.0, 121.0)));
+        // L'écran de la machine d'essai (1 024 × 768) : ce que la zone laisse à la page, cadre déduit.
+        let petit = (0.0, 0.0, 1024.0, 728.0);
+        assert_eq!(dans_la_zone(petit, cadre, (1280.0, 860.0), (26.0, 26.0), false), ((1008.0, 669.0), (0.0, 0.0)));
+        // Un portable de 1 366 × 768 : toute la largeur moins le cadre, et la hauteur qui reste.
+        assert_eq!(dans_la_zone((0.0, 0.0, 1366.0, 728.0), cadre, (1366.0, 860.0), (52.0, 52.0), false), ((1350.0, 669.0), (0.0, 0.0)));
+        // Une taille gardée qui tient : rien ne bouge.
+        assert_eq!(dans_la_zone(petit, cadre, (900.0, 620.0), (40.0, 30.0), false), ((900.0, 620.0), (40.0, 30.0)));
+        // Une barre des tâches posée à gauche ou en haut décale la zone : le coin la suit.
+        assert_eq!(dans_la_zone((60.0, 0.0, 1860.0, 1080.0), cadre, (1440.0, 860.0), (0.0, 0.0), false), ((1440.0, 860.0), (60.0, 0.0)));
+        assert_eq!(dans_la_zone((0.0, 48.0, 1920.0, 1032.0), cadre, (1440.0, 860.0), (26.0, 0.0), false), ((1440.0, 860.0), (26.0, 48.0)));
+        // Un second écran, à gauche du principal : ses points sont négatifs.
+        assert_eq!(dans_la_zone((-1280.0, 0.0, 1280.0, 984.0), cadre, (1440.0, 860.0), (-1200.0, 300.0), false), ((1264.0, 860.0), (-1280.0, 65.0)));
+        // Une zone plus petite que la plus petite fenêtre : celle-ci, au coin de la zone.
+        assert_eq!(dans_la_zone((0.0, 0.0, 320.0, 480.0), cadre, (1280.0, 860.0), (10.0, 10.0), false), ((LARGEUR_MIN, HAUTEUR_MIN), (0.0, 0.0)));
+        // Une place qu'on lui avait donnée ne bouge pas, même si la fenêtre y dépasse : seule sa taille est bornée.
+        assert_eq!(dans_la_zone(grand, cadre, (1440.0, 860.0), (600.0, 400.0), true), ((1440.0, 860.0), (600.0, 400.0)));
+        assert_eq!(dans_la_zone(petit, cadre, (1280.0, 860.0), (41.0, 31.0), true), ((1008.0, 669.0), (41.0, 31.0)));
+        // Une télévision réglée à 300 % (1 280 × 672 points sous sa barre des tâches, cadre de 12 × 54) : 900 × 620
+        // gardés s'y rouvrent à 900 × 618, là où on avait posé la fenêtre — ou ramenés en haut, posés par Windows.
+        let tele = (0.0, 0.0, 1280.0, 672.0);
+        assert_eq!(dans_la_zone(tele, (12.0, 54.0), (900.0, 620.0), (51.0, 29.0), true), ((900.0, 618.0), (51.0, 29.0)));
+        assert_eq!(dans_la_zone(tele, (12.0, 54.0), (900.0, 620.0), (51.0, 29.0), false), ((900.0, 618.0), (51.0, 0.0)));
+        // Une mesure illisible, une zone vide : rien n'est changé.
+        for zone in [(0.0, 0.0, 0.0, 0.0), (0.0, 0.0, f64::NAN, 728.0), (0.0, f64::INFINITY, 1024.0, 728.0)] {
+            assert_eq!(dans_la_zone(zone, cadre, (1280.0, 860.0), (26.0, 26.0), false), ((1280.0, 860.0), (26.0, 26.0)));
+        }
+        assert_eq!(dans_la_zone(petit, (-1.0, 59.0), (1280.0, 860.0), (26.0, 26.0), false), ((1280.0, 860.0), (26.0, 26.0)));
+    }
+
+    #[test]
     fn ne_retient_qu_une_taille_de_fenetre() {
         assert_eq!(taille_valable((1100.0, 720.0)), Some((1100.0, 720.0)));
         // En points entiers : une taille lue sur un écran à 125 ou 150 % ne tombe pas juste.
@@ -707,6 +1069,27 @@ mod tests {
     }
 
     #[test]
+    fn la_taille_que_la_page_a_prise_se_lit_a_son_echelle() {
+        // Un écran à 300 % : à 75 %, la page a une échelle de 2,25 ; restée à 3, elle n'a pas pris la taille.
+        assert!(zoom_pris(2.25, 3.0, 0.75));
+        assert!(!zoom_pris(3.0, 3.0, 0.75));
+        assert!(zoom_pris(1.0, 1.0, 1.0) && zoom_pris(0.7500001, 1.0, 0.75) && zoom_pris(1.875, 1.25, 1.5));
+        // Deux paliers voisins ne se confondent jamais, à aucune échelle d'écran.
+        for ecran in [1.0, 1.25, 1.5, 2.0, 3.0] {
+            for paire in PALIERS.windows(2) {
+                assert!(!zoom_pris(ecran * paire[0], ecran, paire[1]) && !zoom_pris(ecran * paire[1], ecran, paire[0]), "{ecran} {paire:?}");
+            }
+        }
+        // Une échelle qui ne se lit pas ne fait rien redonner.
+        assert!(zoom_pris(f64::NAN, 1.0, 0.75) && zoom_pris(0.0, 1.0, 0.75) && zoom_pris(1.0, 0.0, 0.75));
+        // Quatre tailles redonnées au plus, après des lectures de plus en plus espacées, chacune confirmée par une
+        // seconde : sept secondes en tout, au plus.
+        let lectures = (0..=ZOOM_RELECTURES).rev().map(zoom_relu_apres).collect::<Vec<_>>();
+        assert_eq!(lectures, vec![250, 500, 1000, 2000, 2000]);
+        assert_eq!(lectures.iter().map(|attente| attente + ZOOM_DOUTE).sum::<u64>(), 7000);
+    }
+
+    #[test]
     fn ne_rend_sa_place_qu_a_une_fenetre_en_vue() {
         // Un portable (1 512 × 982) et, à sa droite, un écran de bureau (2 880 × 1 620).
         let portable = (0.0, 0.0, 1512.0, 982.0);
@@ -739,6 +1122,100 @@ mod tests {
         assert!(!en_vue((200.0, 120.0), 0.0, &[portable]));
         assert!(!en_vue((f64::NAN, 120.0), 1100.0, &[portable]));
         assert!(!en_vue((200.0, 1e9), 1100.0, &[portable]));
+    }
+
+    #[test]
+    fn garde_l_allure_de_la_fenetre() {
+        let dossier = std::env::temp_dir().join(format!("pecule-essai-allure-{}", std::process::id()));
+        std::fs::create_dir_all(&dossier).unwrap();
+        // Rien n'est demandé : l'allure du système, et le dire n'écrit rien.
+        assert_eq!(allure_gardee(&dossier), Allure::Systeme);
+        garder_allure(&dossier, Allure::Systeme);
+        assert!(!dossier.join(FICHIER).exists());
+        // L'allure vit à côté du reste, sans rien en effacer — et le reste ne l'efface pas.
+        garder_zoom(&dossier, 0.75);
+        garder_allure(&dossier, Allure::Sombre);
+        garder_fermeture(&dossier, true);
+        assert_eq!((allure_gardee(&dossier), zoom_garde(&dossier), fermeture_gardee(&dossier)), (Allure::Sombre, 0.75, true));
+        // La même allure ne récrit pas le fichier.
+        let avant = std::fs::metadata(dossier.join(FICHIER)).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        garder_allure(&dossier, Allure::Sombre);
+        assert_eq!(std::fs::metadata(dossier.join(FICHIER)).unwrap().modified().unwrap(), avant);
+        // Claire, puis de nouveau celle du système : gardées aussi.
+        garder_allure(&dossier, Allure::Claire);
+        assert_eq!(allure_gardee(&dossier), Allure::Claire);
+        garder_allure(&dossier, Allure::Systeme);
+        assert_eq!((allure_gardee(&dossier), zoom_garde(&dossier)), (Allure::Systeme, 0.75));
+        // Un fichier qui dit autre chose : l'allure du système.
+        for abime in ["{\"allure\": true}", "{\"allure\": \"Sombre\"}", "{\"allure\": \"dark\"}", "{\"allure\": null}", "pas du JSON"] {
+            std::fs::write(dossier.join(FICHIER), abime).unwrap();
+            assert_eq!(allure_gardee(&dossier), Allure::Systeme, "{abime}");
+        }
+        let _ = std::fs::remove_dir_all(&dossier);
+        // La page ne demande que trois allures, et la fenêtre lui écrit celle qu'elle porte par les mêmes mots.
+        for allure in [Allure::Systeme, Allure::Claire, Allure::Sombre] {
+            assert_eq!(Allure::lue(allure.nom()), Some(allure));
+            assert!(allure.dire().contains(&format!("peculeAllure = '{}'", allure.nom())) && allure.dire().contains("new Event('pecule-allure')"));
+        }
+        for autre in ["", "dark", "Sombre", "sombre ", "auto'; alert(1); '"] {
+            assert_eq!(Allure::lue(autre), None, "{autre}");
+        }
+    }
+
+    #[test]
+    fn garde_le_choix_de_la_fermeture() {
+        let dossier = std::env::temp_dir().join(format!("pecule-essai-fermeture-{}", std::process::id()));
+        std::fs::create_dir_all(&dossier).unwrap();
+        // Rien n'est choisi : fermer quitte, et le dire n'écrit rien.
+        assert!(!fermeture_gardee(&dossier));
+        garder_fermeture(&dossier, false);
+        assert!(!dossier.join(FICHIER).exists());
+        // Le choix vit à côté du reste, sans rien en effacer — et le reste ne l'efface pas.
+        garder_zoom(&dossier, 0.75);
+        garder_fermeture(&dossier, true);
+        assert_eq!(garder_place(&dossier, (60.0, 80.0)), Some((60.0, 80.0)));
+        assert_eq!((fermeture_gardee(&dossier), zoom_garde(&dossier), place_gardee(&dossier)), (true, 0.75, Some((60.0, 80.0))));
+        // Le même choix ne récrit pas le fichier.
+        let avant = std::fs::metadata(dossier.join(FICHIER)).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        garder_fermeture(&dossier, true);
+        assert_eq!(std::fs::metadata(dossier.join(FICHIER)).unwrap().modified().unwrap(), avant);
+        // Revenir à « quitter » se garde aussi.
+        garder_fermeture(&dossier, false);
+        assert_eq!((fermeture_gardee(&dossier), zoom_garde(&dossier)), (false, 0.75));
+        // Un fichier qui dit autre chose : fermer quitte.
+        for abime in ["{\"fermeture\": true}", "{\"fermeture\": \"Garder\"}", "{\"fermeture\": 1}", "{\"fermeture\": null}", "pas du JSON"] {
+            std::fs::write(dossier.join(FICHIER), abime).unwrap();
+            assert!(!fermeture_gardee(&dossier), "{abime}");
+        }
+        std::fs::remove_dir_all(&dossier).unwrap();
+    }
+
+    #[test]
+    fn garde_la_fenetre_agrandie() {
+        let dossier = std::env::temp_dir().join(format!("pecule-essai-agrandie-{}", std::process::id()));
+        std::fs::create_dir_all(&dossier).unwrap();
+        // Tant qu'on ne l'a pas agrandie, rien n'est retenu : dire qu'elle ne l'est pas n'écrit rien.
+        assert!(!agrandie_gardee(&dossier));
+        assert!(!garder_agrandie(&dossier, false));
+        assert!(!dossier.join(FICHIER).exists());
+        // Agrandie : gardé à côté de la taille et de la place d'avant, qui restent celles qu'elle reprendra.
+        assert_eq!(garder_taille(&dossier, (1100.0, 700.0)), Some((1100.0, 700.0)));
+        assert_eq!(garder_place(&dossier, (60.0, 80.0)), Some((60.0, 80.0)));
+        assert!(garder_agrandie(&dossier, true));
+        assert_eq!((agrandie_gardee(&dossier), taille_gardee(&dossier), place_gardee(&dossier)), (true, Some((1100.0, 700.0)), Some((60.0, 80.0))));
+        // Le même état ne récrit pas le fichier.
+        assert!(!garder_agrandie(&dossier, true));
+        // Rendue à sa taille : elle ne se rouvrira plus agrandie.
+        assert!(garder_agrandie(&dossier, false));
+        assert_eq!((agrandie_gardee(&dossier), taille_gardee(&dossier)), (false, Some((1100.0, 700.0))));
+        // Un fichier qui dit autre chose : elle s'ouvre à sa taille.
+        for abime in ["{\"agrandie\": \"oui\"}", "{\"agrandie\": 1}", "{\"agrandie\": null}", "pas du JSON"] {
+            std::fs::write(dossier.join(FICHIER), abime).unwrap();
+            assert!(!agrandie_gardee(&dossier), "{abime}");
+        }
+        std::fs::remove_dir_all(&dossier).unwrap();
     }
 
     #[test]
@@ -803,6 +1280,118 @@ mod tests {
         // Ce qui n'est pas un nombre ne change rien.
         for autre in ["", "-1", "+3", "3.5", " 3", "trois", "3<b>"] {
             assert_eq!(pastille(autre), None, "{autre:?}");
+        }
+    }
+
+    #[test]
+    fn ecrit_moins_sur_la_pastille_de_windows_que_sur_celle_du_dock() {
+        assert_eq!(pastille_de_barre("1"), "1");
+        assert_eq!(pastille_de_barre("99"), "99");
+        // Trois chiffres ne tiennent pas dans seize points : « 99+ » dès cent, et pour ce que le Dock écrit « 999+ ».
+        assert_eq!(pastille_de_barre("100"), "99+");
+        assert_eq!(pastille_de_barre("999"), "99+");
+        assert_eq!(pastille_de_barre("999+"), "99+");
+    }
+
+    /// Un point de la pastille : ses trois couleurs et son opacité.
+    fn point(points: &[u8], cote: usize, x: usize, y: usize) -> [u8; 4] {
+        let i = (y * cote + x) * 4;
+        [points[i], points[i + 1], points[i + 2], points[i + 3]]
+    }
+
+    #[test]
+    fn dessine_la_pastille_de_windows_un_disque_rouge_et_son_nombre_en_blanc() {
+        // Aux tailles que Windows demande, de 100 % à 300 %, pour un chiffre, deux, et « 99+ ».
+        for cote in [16, 20, 24, 28, 32, 40, 48] {
+            let mut blancs_de = Vec::new();
+            for ecrit in ["1", "8", "42", "99+"] {
+                let points = points_de_pastille(ecrit, cote);
+                assert_eq!(points.len(), cote * cote * 4, "{ecrit} à {cote}");
+                // Un disque : les coins sont vides, le bord du milieu est plein.
+                for (x, y) in [(0, 0), (cote - 1, 0), (0, cote - 1), (cote - 1, cote - 1)] {
+                    assert_eq!(point(&points, cote, x, y)[3], 0, "coin de {ecrit} à {cote}");
+                }
+                assert_eq!(point(&points, cote, 0, cote / 2), [196, 43, 28, 255], "bord de {ecrit} à {cote}");
+                // Le texte est écrit, en blanc franc, et tout entier dans le disque : aucun point qui en porte n'est
+                // au bord (un point du bord est à moitié vide).
+                let blancs = points.chunks_exact(4).filter(|p| p[..3] == [255, 255, 255]).count();
+                assert!(blancs >= ecrit.len() * 5, "{ecrit} à {cote} : {blancs} points blancs");
+                assert!(points.chunks_exact(4).all(|p| p[3] == 255 || (p[0], p[1], p[2]) == (196, 43, 28) || p[3] == 0), "{ecrit} à {cote} : du texte au bord du disque");
+                // Rien que du rouge, du blanc et leurs mélanges.
+                assert!(points.chunks_exact(4).filter(|p| p[3] > 0).all(|p| p[0] >= 196 && p[1] >= 43 && p[2] >= 28), "{ecrit} à {cote}");
+                blancs_de.push(blancs);
+            }
+            // Un chiffre seul est écrit plus grand que deux, et deux plus grand que « 99+ » ne l'est par signe.
+            assert!(blancs_de[1] / 13 >= blancs_de[3] / 29, "à {cote} : {blancs_de:?}");
+        }
+        // Deux nombres ne font pas la même image, et un signe inconnu est laissé de côté sans rien casser.
+        assert_ne!(points_de_pastille("3", 16), points_de_pastille("8", 16));
+        assert_eq!(points_de_pastille("a3b", 16), points_de_pastille("3", 16));
+        assert!(points_de_pastille("", 16).chunks_exact(4).all(|p| p[3] == 0 || p[..3] == [196, 43, 28]));
+    }
+
+    #[test]
+    fn marque_l_icone_de_la_zone_de_notification_d_un_point_rouge() {
+        for cote in [16usize, 20, 24, 32] {
+            // Une icône bleue, opaque, au coin haut gauche vide.
+            let mut icone: Vec<u8> = [20u8, 60, 200, 255].repeat(cote * cote);
+            icone[..4].copy_from_slice(&[0, 0, 0, 0]);
+            let marquee = avec_point(&icone, cote);
+            assert_eq!(marquee.len(), icone.len());
+            // Le point est en bas à droite, rouge et opaque ; le reste de l'icône n'a pas bougé.
+            let centre = cote - (cote as f64 * 0.3) as usize - 1;
+            assert_eq!(point(&marquee, cote, centre, centre), [196, 43, 28, 255], "à {cote}");
+            assert_eq!(point(&marquee, cote, 0, 0), [0, 0, 0, 0]);
+            assert_eq!(point(&marquee, cote, cote / 4, cote / 4), [20, 60, 200, 255]);
+            assert_eq!(point(&marquee, cote, cote - 1, 0), [20, 60, 200, 255]);
+            assert_eq!(point(&marquee, cote, 0, cote - 1), [20, 60, 200, 255]);
+            // Sur une icône vide, le point se voit quand même.
+            let vide = avec_point(&vec![0u8; cote * cote * 4], cote);
+            assert_eq!(point(&vide, cote, centre, centre), [196, 43, 28, 255], "icône vide à {cote}");
+            assert_eq!(point(&vide, cote, 0, 0)[3], 0);
+        }
+    }
+
+    /// Pour regarder les pastilles à l'œil : `PECULE_PASTILLES=<dossier> cargo test regarder_les_pastilles -- --ignored`
+    /// écrit deux planches, sur une barre des tâches sombre et sur une claire : une rangée par taille (100 %, 125 %,
+    /// 150 %, 200 %), chaque point agrandi huit fois sans lissage, et l'icône de la zone de notification au bout.
+    #[test]
+    #[ignore = "écrit des images pour l'œil, rien à vérifier"]
+    fn regarder_les_pastilles() {
+        let Some(dossier) = std::env::var_os("PECULE_PASTILLES").map(std::path::PathBuf::from) else { return };
+        // Huit fois pour voir chaque point ; `PECULE_PASTILLES_FOIS=2` pour se rapprocher de ce que voit l'œil.
+        let fois: usize = std::env::var("PECULE_PASTILLES_FOIS").ok().and_then(|f| f.parse().ok()).unwrap_or(8);
+        let (cotes, ecrits) = ([16usize, 20, 24, 32], ["1", "3", "7", "12", "42", "88", "99+"]);
+        let case = 32 * fois + 16;
+        let (large, haut) = ((ecrits.len() + 1) * case, cotes.len() * case);
+        for (nom, fond) in [("planche-sombre.png", [32u8, 32, 32]), ("planche-claire.png", [238u8, 238, 238])] {
+            let mut planche: Vec<u8> = [fond[0], fond[1], fond[2], 255].repeat(large * haut);
+            let mut poser = |points: &[u8], cote: usize, colonne: usize, rangee: usize| {
+                for y in 0..cote * fois {
+                    for x in 0..cote * fois {
+                        let p = point(points, cote, x / fois, y / fois);
+                        let i = ((rangee * case + 8 + y) * large + colonne * case + 8 + x) * 4;
+                        for c in 0..3 {
+                            planche[i + c] = ((p[c] as usize * p[3] as usize + planche[i + c] as usize * (255 - p[3] as usize)) / 255) as u8;
+                        }
+                    }
+                }
+            };
+            for (rangee, cote) in cotes.into_iter().enumerate() {
+                for (colonne, ecrit) in ecrits.into_iter().enumerate() {
+                    poser(&points_de_pastille(ecrit, cote), cote, colonne, rangee);
+                }
+                let icone: Vec<u8> = [20u8, 96, 110, 255].repeat(cote * cote);
+                poser(&avec_point(&icone, cote), cote, ecrits.len(), rangee);
+            }
+            let mut fichier = Vec::new();
+            let mut ecrivain = png::Encoder::new(&mut fichier, large as u32, haut as u32);
+            ecrivain.set_color(png::ColorType::Rgba);
+            ecrivain.set_depth(png::BitDepth::Eight);
+            let mut ecrivain = ecrivain.write_header().unwrap();
+            ecrivain.write_image_data(&planche).unwrap();
+            ecrivain.finish().unwrap();
+            std::fs::write(dossier.join(format!("x{fois}-{nom}")), fichier).unwrap();
         }
     }
 }

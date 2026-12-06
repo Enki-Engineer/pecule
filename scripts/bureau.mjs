@@ -24,7 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { chooseSocket, closedAclArgs, defaultDataDir, foreignEntries, desktopLayout, desktopServerEnv, desktopUrl, firstPort, hasArgument, inheritedEnv, keptPort, lacksLibrary, mayRestart, mysqlArgs, mysqlInitArgs, parseLock, parseSid, parseWindowsProcess, pipeName, pipeOf, pipeOfCommand, pipePath, portCandidates, provisionSql, VC_RUNTIME, VC_RUNTIME_URL } from "../src/lib/desktop.ts";
+import { chooseSocket, closedAclArgs, defaultDataDir, foreignEntries, desktopLayout, desktopServerEnv, desktopUrl, firstPort, hasArgument, inheritedEnv, keptPort, lacksLibrary, mayRestart, mysqlArgs, mysqlInitArgs, pathForMysql, parseLock, parseSid, parseWindowsProcess, pipeName, pipeOf, pipeOfCommand, pipePath, portCandidates, provisionSql, VC_RUNTIME, VC_RUNTIME_URL, underName } from "../src/lib/desktop.ts";
 import { formatSettings, parseSettings, SETTINGS_FILE, settleSecrets, setupLink } from "../src/lib/settings-file.ts";
 
 const HELP = `Lance Pécule sur cet ordinateur, avec sa propre base : l'appli de bureau, sans sa fenêtre.
@@ -125,6 +125,24 @@ function powershell(script, env = {}) {
   const r = spawnSync(path.join(SYSTEM32, "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${script}`], { encoding: "utf8", windowsHide: true, timeout: 20_000, env: { ...process.env, ...env } });
   return (r.stdout ?? "").trim();
 }
+/**
+ * MySQL pour Windows ne lit un chemin que dans les lettres que connaît le système (sa « page de codes ») : un accent
+ * français passe sur un Windows français, pas une lettre d'un autre alphabet — le dossier d'un compte dont le nom
+ * s'écrit autrement que son Windows. Ce chemin s'y lit-il ? (Sans réponse de PowerShell, on le tient pour lisible.)
+ */
+const codePageReads = (place) => !/[^\x20-\x7e]/.test(place) || powershell("$e = [Text.Encoding]::Default; if ($e.GetString($e.GetBytes($env:PECULE_CHEMIN)) -ceq $env:PECULE_CHEMIN) { 'oui' } else { 'non' }", { PECULE_CHEMIN: place }) !== "non";
+/** Le nom court d'un dossier (« C:\Users\UKASZ~1 »), que Windows garde à côté du vrai sur la plupart des volumes ; rien s'il n'en a pas. */
+const shortName = (place) => powershell("try { (New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:PECULE_CHEMIN).ShortPath } catch { '' }", { PECULE_CHEMIN: place }) || null;
+/**
+ * Le dossier des données tel que MySQL le lit : lui-même, ou son nom court quand ses lettres sortent de la page de
+ * codes de ce Windows (`pathForMysql`) ; rien si MySQL ne peut pas y aller. Demandé une fois — et seulement à un
+ * dossier qui porte autre chose que des lettres sans accent.
+ */
+let dataName;
+const dataForMysql = () => (dataName === undefined ? (dataName = WINDOWS ? pathForMysql(dataDir, codePageReads, shortName) : dataDir) : dataName);
+/** Un chemin du dossier des données, tel qu'on le donne à MySQL. */
+const forMysql = (place) => underName(place, dataDir, dataForMysql() ?? dataDir, path.sep);
+
 /** Ce que Windows dit d'un processus. Gardé une seconde : sa ligne de commande et son heure de lancement se demandent à la suite. */
 let lastSeen = { pid: 0, at: 0, info: { started: "", command: "" } };
 function windowsProcess(pid) {
@@ -228,7 +246,8 @@ function leftovers(raw) {
     // Pas de base en marche d'après MySQL.
   }
   const command = Number.isInteger(pid) ? commandOf(pid) : "";
-  if (hasArgument(command, `--datadir=${layout.database}`)) {
+  // La base de ce dossier, par le nom qu'on lui a donné : le vrai, ou le nom court (`forMysql`).
+  if ([layout.database, forMysql(layout.database)].some((named) => hasArgument(command, `--datadir=${named}`))) {
     // Sous Windows, la base s'arrête sur une requête : son canal se lit sur sa ligne de commande.
     const pipe = WINDOWS ? pipeOfCommand(command) : null;
     out.push({ what: "base", pid, grace: 60_000, ask: pipe ? () => askDatabaseStop(pipe) : undefined });
@@ -432,16 +451,28 @@ function findMysql() {
   if (!existsSync(binary)) throw new Stop(`MySQL est introuvable (${binary}).`, "donner son dossier : --mysql <dossier qui porte bin/mysqld>");
   // Un MySQL qu'un autre compte de la machine pourrait remplacer ne se lance pas avec les données de celui-ci.
   if (!WINDOWS) for (const place of [basedir, path.dirname(binary), binary]) if (statSync(place).mode & 0o002) throw new Stop(`${place} peut être modifié par d'autres comptes de cet ordinateur : Pécule ne lance pas ce MySQL.`, "le déplier dans un dossier à soi");
-  // MySQL pour Windows ne lit un chemin que dans les lettres que connaît le système (sa « page de codes ») : un accent
-  // français passe sur un Windows français, pas une lettre d'un autre alphabet. Mieux vaut le dire que le laisser
-  // s'arrêter sans un mot (relevé sur MySQL 8.4.13 : il ne crée pas même son journal).
   if (WINDOWS) {
-    // Il s'appuie aussi sur des bibliothèques de Microsoft que l'appli ne porte pas (VC_RUNTIME) : sans elles, Windows
+    // MySQL s'appuie sur des bibliothèques de Microsoft que l'appli ne porte pas (VC_RUNTIME) : sans elles, Windows
     // refuse de le lancer, et lui n'écrit rien.
     const lacking = VC_RUNTIME.filter((dll) => !existsSync(path.join(SYSTEM32, dll)) && !existsSync(path.join(path.dirname(binary), dll)));
     if (lacking.length) throw runtimeStop(lacking);
-    const odd = [dataDir, basedir].find((place) => /[^\x20-\x7e]/.test(place) && powershell("$e = [Text.Encoding]::Default; if ($e.GetString($e.GetBytes($env:PECULE_CHEMIN)) -ceq $env:PECULE_CHEMIN) { 'oui' } else { 'non' }", { PECULE_CHEMIN: place }) === "non");
-    if (odd) throw new Stop(`Le dossier ${odd} porte dans son nom une lettre que la base de Pécule ne sait pas lire sur ce Windows.`, odd === dataDir ? "donner un dossier dont le nom s'écrit avec les lettres de ce Windows (--donnees, ou la variable PECULE_DONNEES)" : "installer Pécule dans un dossier dont le nom s'écrit avec les lettres de ce Windows");
+    // Un dossier dont le nom sort de la page de codes du système (`codePageReads`) : MySQL y va par son nom court.
+    // Un volume qui n'en garde pas : mieux vaut le dire que laisser MySQL s'arrêter sans un mot (relevé sur MySQL
+    // 8.4.13 : il ne crée pas même son journal).
+    const [data, base] = [dataForMysql(), pathForMysql(basedir, codePageReads, shortName)];
+    const odd = !data ? dataDir : !base ? basedir : null;
+    if (odd) {
+      const fix =
+        odd !== dataDir
+          ? "installer Pécule dans un dossier dont le nom s'écrit avec les lettres de ce Windows"
+          : flag("coque")
+            ? "ouvrir Pécule sur un dossier de données dont le nom s'écrit avec les lettres de ce Windows : le guide de l'appli pour Windows dit comment (« Un nom de compte que Windows n'écrit pas »)"
+            : "donner un dossier dont le nom s'écrit avec les lettres de ce Windows (--donnees, ou la variable PECULE_DONNEES)";
+      throw new Stop(`Le dossier ${odd} porte dans son nom une lettre que la base de Pécule ne sait pas lire sur ce Windows.`, fix);
+    }
+    if (data !== dataDir || base !== basedir) note("base jointe par le nom court de son dossier : ses lettres sortent de la page de codes de ce Windows");
+    // Le programme se lance par ce nom lui aussi : MySQL lit son propre chemin de la même façon.
+    return { basedir: base, binary: base === basedir ? binary : path.join(base, "bin", "mysqld.exe") };
   }
   return { basedir, binary };
 }
@@ -535,7 +566,7 @@ function initDatabase(mysql) {
   say({ etat: "demarrage", etape: "creation" }, "Création de la base (une seule fois)…");
   const log = path.join(layout.logs, "mysql-creation.log");
   rmSync(log, { force: true });
-  const r = spawnSync(mysql.binary, mysqlInitArgs({ basedir: mysql.basedir, datadir: layout.databaseDraft, log }), { stdio: "ignore", timeout: 300_000, env: inheritedEnv(process.env), windowsHide: true });
+  const r = spawnSync(mysql.binary, mysqlInitArgs({ basedir: mysql.basedir, datadir: forMysql(layout.databaseDraft), log: forMysql(log) }), { stdio: "ignore", timeout: 300_000, env: inheritedEnv(process.env), windowsHide: true });
   if (r.status !== 0) {
     rmSync(layout.databaseDraft, { recursive: true, force: true });
     if (lacksLibrary(r.status)) throw runtimeStop();
@@ -552,7 +583,7 @@ async function startDatabase(mysql) {
   rotate(log);
   say({ etat: "demarrage", etape: "base" }, "Démarrage de la base…");
   // Dans son propre groupe : un Ctrl-C du terminal n'arrive qu'au superviseur, qui arrête le serveur puis la base, dans cet ordre.
-  const child = spawn(mysql.binary, mysqlArgs({ basedir: mysql.basedir, datadir: layout.database, socket, log }), { stdio: "ignore", detached: true, env: inheritedEnv(process.env), windowsHide: true });
+  const child = spawn(mysql.binary, mysqlArgs({ basedir: mysql.basedir, datadir: forMysql(layout.database), socket, log: forMysql(log) }), { stdio: "ignore", detached: true, env: inheritedEnv(process.env), windowsHide: true });
   children.mysql = child;
   let exited = null;
   child.once("exit", (code, signal) => {

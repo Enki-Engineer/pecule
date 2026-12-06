@@ -85,3 +85,24 @@
     padding: 0 !important;
   }
 }
+
+/*
+ * L'appli pour Windows imprime par le dialogue de sa fenêtre (WebView2), qui écrit de lui-même sur chaque feuille ce
+ * qu'un navigateur y écrit : la date et le titre en haut, l'adresse de la page — « http://127.0.0.1:… » — et son
+ * rang en bas. Rien de cela n'a de sens pour une appli. La feuille prend donc les marges de l'appli de bureau (un
+ * centimètre et demi, celles que le Mac donne à la sienne), et la page réclame ses deux bords par une boîte de
+ * marge vide : là où la page en pose une, la fenêtre n'écrit plus rien. Seule cette fenêtre le demande
+ * (`data-paper-dialog`, posé par src/client/print.ts) : l'impression du Mac et celle d'un navigateur ne changent pas.
+ */
+@page dialogue {
+  margin: 42pt;
+  @top-left {
+    content: "";
+  }
+  @bottom-left {
+    content: "";
+  }
+}
+:root[data-paper][data-paper-dialog] body {
+  page: dialogue;
+}

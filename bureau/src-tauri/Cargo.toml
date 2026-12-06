@@ -40,8 +40,14 @@ objc2-web-kit = { version = "0.3", features = ["WKOpenPanelParameters", "WKWebVi
 
 # Sous Windows, la coque parle à Windows et à WebView2 eux-mêmes : questions de la coque et des pages
 # (src/dialogues.rs), corbeille (src/lieu.rs), heure de l'ordinateur (src/main.rs) ; en recette, capture de la page
-# (src/recette.rs), notifications de l'ordinateur (src/notifications.rs). Ce sont les paquets que la bibliothèque de
-# la fenêtre prend déjà, aux mêmes versions.
+# (src/recette.rs), notifications de l'ordinateur (src/notifications.rs), touches que la page ne rend pas à la barre
+# de menus (src/main.rs) ; en recette encore, la barre de menus telle que Windows la tient, une touche frappée au
+# clavier et un fichier déposé sur la page, sur le bureau à l'écran seulement. Ce sont les paquets que la bibliothèque de la fenêtre prend déjà, aux
+# mêmes versions. L'icône de la zone de notification (src/zone.rs) est celle de Tauri, que seul Windows prend : sur
+# Mac, le Dock tient ce rôle.
 [target.'cfg(windows)'.dependencies]
+tauri = { version = "2.12", features = ["tray-icon"] }
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Data_Xml_Dom", "UI_Notifications", "Win32_Foundation", "Win32_System_Com", "Win32_System_SystemInformation", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# Le paquet où l'objet que la recette donne à Windows (la source d'un fichier déposé) prend ses racines.
+windows-core = "0.62"
+windows = { version = "0.62", features = ["Data_Xml_Dom", "UI_Notifications", "Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_Registry", "Win32_System_StationsAndDesktops", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Controls", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }

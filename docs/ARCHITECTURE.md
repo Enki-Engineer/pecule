@@ -521,7 +521,10 @@ manuel de l'appli suit la même règle (`src/lib/manual/appli-bureau.ts`) : un a
 plan de points (`DESKTOP_POINTS`) et la fiche du système (`DESKTOP_ARTICLES`) — une fiche incomplète ne compile
 pas, et un test refuse, dans les cinq langues, qu'un article nomme un autre système (`foreignWords`). La page de
 sécurité (`SECURITY.fr.md`, `SECURITY.md`) dit sous « L'appli de bureau » ce qui vaut pour toutes, puis ce qui est
-propre à chaque système sous son nom.
+propre à chaque système sous son nom. La signature de l'installateur de Windows est demandée à SignPath
+Foundation : `docs/code-signing-policy.md` (en anglais, c'est elle qui la lit) dit ce qui est signé, par qui, et ce
+que le programme envoie hors de la machine ; la page d'accueil, le guide et les notes de version y mènent
+(`SIGNING_POLICY`, `src/lib/release-notes.ts` ; un test garde ces liens).
 
 Deux pièces, pour que presque tout se teste sans fenêtre :
 

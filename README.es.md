@@ -151,7 +151,7 @@ Cada versión se publica en tres formatos, adjuntos a [su página](https://githu
 | **Archivo listo para usar** — `npm create pecule`, o `pecule.tar.gz` / `pecule.zip` a mano | Un alojamiento Node.js sin Docker. El servidor ya está construido. | Node.js 24, MariaDB 10.6+ o MySQL 8+ |
 | **Código fuente** — `git clone -b stable` | Contribuir, o un alojamiento que construye desde GitHub. | Node.js 24, pnpm, una base de datos |
 | **App para Mac** — un comando en el Terminal ([guía, en francés](docs/guide/appli-mac.md)) | Seguir tus finanzas desde un solo Mac, sin servidor ni Docker: la app lleva su propia base de datos. | Un Mac con chip de Apple, macOS 14 |
-| **App para Windows** — un instalador ([guía, en francés](docs/guide/appli-windows.md)) | Seguir tus finanzas desde un solo PC, sin servidor ni Docker: la app lleva su propia base de datos. | Windows 10 u 11, 64 bits |
+| **App para Windows** — un instalador ([guía, en francés](docs/guide/appli-windows.md) · [Code signing policy](docs/code-signing-policy.md), en inglés) | Seguir tus finanzas desde un solo PC, sin servidor ni Docker: la app lleva su propia base de datos. | Windows 10 u 11, 64 bits |
 
 En tu ordenador, sin servidor ni Docker, la app de escritorio lleva su propia base de datos, y todo se queda en la máquina. En un Mac con chip de Apple se instala con un comando, en el Terminal ([guía, en francés](docs/guide/appli-mac.md)):
 

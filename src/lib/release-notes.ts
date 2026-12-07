@@ -24,6 +24,13 @@ export const MAC_FILES = { app: "Pecule-mac.zip", update: "Pecule-mac.app.tar.gz
  */
 export const WINDOWS_FILES = { setup: "Pecule-windows-setup.exe", manifest: "pecule-windows.json", sums: "SHA256SUMS-windows" } as const;
 
+/**
+ * La page que SignPath Foundation demande à un projet dont elle signe les programmes (https://signpath.org/terms) :
+ * sous ces mots-là, en anglais, liée depuis la page d'accueil du projet et depuis ses pages de téléchargement et de
+ * version. Un test garde ces liens (`signing-policy.test.ts`).
+ */
+export const SIGNING_POLICY = { term: "Code signing policy", page: "docs/code-signing-policy.md" } as const;
+
 /** L'image Docker d'un dépôt : celle du projet, ou celle d'une copie (`ghcr.io/<propriétaire>/<dépôt>`, en minuscules). */
 const imageOf = (repo: string) => (repo === DEFAULT_REPO ? DOCKER_IMAGE : `ghcr.io/${repo.toLowerCase()}`);
 
@@ -56,6 +63,9 @@ export function installBlock(version: string, repo: string = DEFAULT_REPO, windo
     "",
     `Pas à pas : [installer](${doc("installation")}) · [installer avec une IA](${doc("installer-avec-une-ia")}) · [mettre à jour](${doc("mise-a-jour")})`,
     "",
+    // SignPath Foundation, à qui le projet demande de signer son installateur, veut ces mots sur chaque page de version.
+    // Une copie du projet ne les porte pas : la demande, et ce que la page promet, ne valent que pour ce dépôt.
+    ...(windows && repo === DEFAULT_REPO ? [`Signature de l'installateur de Windows : [${SIGNING_POLICY.term}](${site}/blob/${tag}/${SIGNING_POLICY.page}) (en anglais)`, ""] : []),
     "## Ce qui change",
     INSTALL_END,
   ].join("\n");

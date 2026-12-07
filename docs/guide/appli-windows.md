@@ -22,8 +22,11 @@ et lancez-le. Il installe Pécule **dans votre compte**, sans demander de droits
 dans le menu Démarrer et sur le bureau, puis propose d'ouvrir l'appli. Relancé plus tard — le même fichier, ou
 celui d'une version plus récente —, il remplace l'appli sans toucher aux données.
 
-**« Windows a protégé votre ordinateur »** : l'installateur n'est pas signé par un certificat d'éditeur payant, et
+**« Windows a protégé votre ordinateur »** : l'installateur n'est pas encore signé par un certificat d'éditeur, et
 Windows (SmartScreen) le dit au premier lancement. « Informations complémentaires », puis « Exécuter quand même ».
+Le projet demande ce certificat à SignPath Foundation, qui signe gratuitement les logiciels libres : où en est la
+demande, ce qui sera signé et qui en répond se lit dans sa
+[Code signing policy](../code-signing-policy.md) (en anglais).
 Pour vous assurer que le fichier est bien celui que le projet a publié, comparez son empreinte à celle de
 `SHA256SUMS-windows`, jointe à la version :
 

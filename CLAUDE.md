@@ -170,18 +170,6 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   étiquette publiée ne se déplace pas : un correctif est une nouvelle version. Dans un flux, une action s'écrit par
   l'empreinte de son commit (version en commentaire, Dependabot la suit), jamais par une étiquette ; le flux de
   publication n'a ni cache partagé, ni jeton laissé dans le dépôt cloné.
-- **La signature de l'installateur de Windows est demandée à SignPath Foundation** (candidature du 07/12/2026), qui
-  signe gratuitement les logiciels libres ; tant qu'elle n'est pas en service, l'installateur n'est pas signé par un
-  certificat d'éditeur, et la page le dit. Ses conditions (<https://signpath.org/terms>) veulent une page « Code
-  signing policy » — ces mots, en anglais — : `docs/code-signing-policy.md`, qui porte leur mention à la lettre, dit
-  ce qui est signé (ce que ce dépôt fabrique, jamais Node.js ni MySQL, embarqués tels que leurs éditeurs les
-  publient), qui écrit, relit et approuve, et ce que le programme envoie hors de la machine. Elle est liée depuis
-  la page d'accueil (les cinq README, sur la ligne de l'appli pour Windows), le guide de l'appli pour Windows et les
-  notes de chaque version qui porte cette appli (`SIGNING_POLICY`, `installBlock`, `src/lib/release-notes.ts` —
-  celles du projet, pas celles d'une copie) : un test garde la mention et ces liens
-  (`src/lib/signing-policy.test.ts`). Ce que la page affirme se tient à jour dans le commit qui le change : une
-  pièce embarquée de plus, un service joint sans que la personne l'ait demandé, un compte de plus qui écrit dans le
-  dépôt.
 - Le serveur ne s'installe jamais lui-même une mise à jour : il annonce la version publiée (`src/server/updates.ts`,
   réservé à l'administrateur, fermé en démo) et affiche la commande de son installation (`src/lib/install.ts` :
   `docker compose pull && docker compose up -d`, ou `scripts/maj.mjs`). La version en service ne se lit que par une

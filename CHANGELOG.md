@@ -3,6 +3,30 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.111.2
+
+Entretien : huit paquets et une action des flux GitHub sont mis à jour. Rien ne change à l'usage, sinon une icône.
+Aucune migration, aucun réglage nouveau.
+
+- **Les briques de Pécule à jour.** Le client de l'IA (`@anthropic-ai/sdk` 1.14 → 1.17), le pilote de la base
+  (`mysql2` 3.26.0 → 3.26.1 : des correctifs pour la compression et les grappes de connexions, dont Pécule ne se sert
+  pas), et côté écran les icônes (`lucide-react` 1.82 → 1.87), les graphiques (`recharts` 3.11.3) et `tailwind-merge`
+  3.7.3 ; pour construire et essayer : `vite` 8.4.1, `@vitejs/plugin-react` 6.3.1 et `playwright-core` 1.65.2.
+- **IA : un refus du fournisseur se lit mieux, une réponse coupée est redemandée.** Pour un fournisseur qui parle
+  l'API de Claude (Claude, Foundry, un service compatible), le refus s'écrit en clair — « 400 max_tokens: … » au lieu
+  du JSON brut — à l'essai de la connexion et au suivi technique. Une réponse demandée d'un bloc et coupée en route
+  est redemandée, deux fois au plus, comme l'était déjà une connexion qui n'aboutit pas ; une réponse en flux coupée
+  ne l'est pas, comme avant. Les réponses se lisent comme avant.
+- **L'icône des virements est légèrement redessinée** par sa bibliothèque : c'est la seule différence visible.
+- **Ce qui a été comparé avant et après** : les réponses de l'IA en flux (140 passages rejoués devant un faux
+  fournisseur, clients direct et Foundry), ce que le client fait d'un refus et d'une connexion coupée (quatorze cas),
+  le texte tiré de six PDF déposés, soixante-huit réponses du serveur et vingt-six écrans, au point près.
+- **Laissé de côté, exprès : l'outil qui fabrique l'appli de bureau** (`@tauri-apps/cli` reste en 2.12.6). Sa version
+  2.13.0 refait le modèle de l'installateur de Windows, sur lequel reposent les accroches et les textes de Pécule :
+  elle sera reprise à part, avec ses essais sur une machine Windows.
+- Côté dépôt : `actions/setup-node` 7.1.0 → 7.2.0 dans les quatre flux, toujours épinglée par l'empreinte de son
+  commit.
+
 ## 1.111.1
 
 Le manuel et les documents qui parlent de l'appli de bureau ne s'écrivent plus « par rapport au Mac » : qui se sert

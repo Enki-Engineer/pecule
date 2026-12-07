@@ -9,7 +9,7 @@ publish = false
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2.12", features = [] }
+tauri = { version = "2.13", features = [] }
 tauri-plugin-opener = "2"
 tauri-plugin-updater = "2"
 # Rend un chemin de Windows sous sa forme courante (« C:\… », pas « \\?\C:\… ») : le paquet que Tauri prend déjà.
@@ -46,7 +46,7 @@ objc2-web-kit = { version = "0.3", features = ["WKOpenPanelParameters", "WKWebVi
 # mêmes versions. L'icône de la zone de notification (src/zone.rs) est celle de Tauri, que seul Windows prend : sur
 # Mac, le Dock tient ce rôle.
 [target.'cfg(windows)'.dependencies]
-tauri = { version = "2.12", features = ["tray-icon"] }
+tauri = { version = "2.13", features = ["tray-icon"] }
 webview2-com = "0.39"
 # Le paquet où l'objet que la recette donne à Windows (la source d'un fichier déposé) prend ses racines.
 windows-core = "0.62"

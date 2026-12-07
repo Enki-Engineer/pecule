@@ -3,6 +3,44 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.111.4
+
+La bibliothèque qui porte l'appli de bureau passe à sa version 2.13.0 (les paquets Rust de Tauri : la fenêtre, la
+page, les menus, l'icône de la zone de notification) — la suite de la 1.111.3, qui avait monté l'outil de
+fabrication. Un défaut de l'appli de bureau est corrigé en chemin : « Réessayer », touché sitôt l'erreur affichée,
+restait sans effet. Rien d'autre ne change dans ce que l'appli fait, ni sur un serveur. Aucune migration, aucun
+réglage nouveau.
+
+- **« Réessayer » ne reste plus sans effet.** Quand Pécule s'arrête ou ne démarre pas, l'appli de bureau le dit sur
+  un écran qui propose « Réessayer ». Ce qui tenait Pécule debout met alors encore un instant à tout arrêter — deux
+  dixièmes de seconde le plus souvent, plus d'une minute s'il doit attendre la base — et, touché pendant ce temps,
+  le bouton ne faisait rien, sans un mot. La relance est désormais retenue : l'écran dit aussitôt que Pécule
+  démarre, et elle part dès que l'arrêt est fini, une seule fois. Sur Mac comme sous Windows. Le défaut ne vient
+  pas de la bibliothèque — l'appli d'avant le montre aussi, une fois sur quatre passages de son essai sur un PC —,
+  mais sa boucle, plus vive sous Windows, le faisait rencontrer quatre fois sur six : c'est en l'essayant qu'il
+  s'est vu.
+- **Ce qui monte.** `tauri` 2.12.7 → 2.13.0, et avec lui `wry` (la page) 0.57 → 0.58, `tao` (la fenêtre) 0.37 →
+  0.38, `muda` (les menus) 0.20 → 0.22 et `tray-icon` (l'icône de la zone de notification, sous Windows) 0.25 →
+  0.27. Les greffons de l'appli (`tauri-plugin-opener`, `tauri-plugin-updater`) et les paquets par lesquels la coque
+  parle elle-même à Windows et à WebView2 (`windows` 0.62, `webview2-com` 0.39) ne bougent pas : ce sont ceux que
+  la bibliothèque prend toujours. Le verrou porte trente-quatre paquets de moins.
+- **Relu avant d'être essayé.** Les sources des deux versions ont été comparées, paquet par paquet, contre ce que la
+  coque fait à la main : la barre de menus de Windows et ses touches, les éléments tout faits du menu « Édition »,
+  le menu du Dock et celui de la zone de notification, les touches de navigateur coupées, les demandes de fenêtre
+  et de page refusées à même WebView2, la fenêtre de la banque. Rien de ce que la coque lit ou règle elle-même n'y
+  change de sens ; le code de WebView2 de `wry` n'est pas touché.
+- **La fenêtre de la banque garde ce qu'elle retient.** Sur Mac, la bibliothèque renomme le réglage par lequel une
+  fenêtre a son magasin à part (`profile_identifier` à la place de `data_store_identifier`, gardé mais déconseillé) :
+  la coque prend le nouveau nom, pour le même magasin — les mêmes seize octets. Sous Windows, ce nom ferait un profil
+  de WebView2, un autre endroit que le dossier où la fenêtre de la banque range déjà ses témoins : il n'y est pas
+  donné, et rien ne s'y déplace.
+- **Ce que la bibliothèque corrige au passage**, d'après ses notes, relues dans ses sources — aucun de ces défauts
+  n'avait été relevé dans Pécule. Sous Windows : la boucle de la fenêtre ne se fige plus en attendant un message
+  qu'un autre fil vient de lui remettre, et ne s'arrête plus sur un redessin qui se rappelle lui-même (un champ de
+  texte qui ouvre la saisie assistée). Sur Mac : des fuites de mémoire à chaque fenêtre créée.
+- Côté dépôt : `Cargo.toml` demande `tauri` 2.13, puisque la coque emploie un nom qui n'existe que là ; compiler
+  la coque demande désormais Rust 1.92 au moins (1.90 jusqu'ici ; les machines qui la fabriquent ont plus récent).
+
 ## 1.111.3
 
 L'outil qui fabrique l'appli de bureau passe à sa version 2.13.0 (`@tauri-apps/cli`, laissé en 2.12.6 par la

@@ -2375,6 +2375,10 @@ try {
     if (REAL_LOGIN) {
       // Sur une machine jetable, pour de vrai : l'appli s'inscrit auprès du système, puis se retire.
       check(system.jouee === false && system.etat === "non", "le système dit que l'appli ne s'ouvre pas avec la session, avant toute demande", JSON.stringify(system));
+      // La coque interroge le système hors du fil de la fenêtre (`ouverture::dire_a`), puis l'écrit sur la page :
+      // l'interrupteur n'est à l'écran qu'ensuite — il s'attend, comme dans le registre joué.
+      const offered = await loginIs("non", "false");
+      check(offered === true, "… et l'écran le montre : l'interrupteur est là, éteint", String(offered));
       await js(`(${login}.click(), 1)`);
       const registered = await loginIs("oui", "true");
       const after = await ask({ ouverture: true });
@@ -2941,7 +2945,61 @@ try {
     await quit();
   });
 
-  // ---------- 12. Un démarrage qui échoue se dit à l'écran ----------
+  // ---------- 12. « Réessayer », touché pendant que le superviseur s'en va ----------
+  // Le superviseur dit son erreur, puis arrête encore le serveur et la base avant de rendre la main : tant qu'il est
+  // là, la coque ne lance rien. Un faux superviseur le joue à coup sûr — il dit une erreur et met six secondes à s'en
+  // aller, la première fois — : le bouton touché à cet instant ne reste pas sans effet, la relance attend sa fin.
+  await scenario("réessayer sans attendre", async () => {
+    const fake = path.join(work, "faux-pecule");
+    const tally = path.join(work, "faux-lancements");
+    mkdirSync(path.join(fake, "scripts"), { recursive: true });
+    writeFileSync(tally, "");
+    writeFileSync(
+      path.join(fake, "scripts", "bureau.mjs"),
+      [
+        `import { appendFileSync, readFileSync } from "node:fs";`,
+        `appendFileSync(process.env.PECULE_ESSAI_LANCEMENTS, "x");`,
+        `const first = readFileSync(process.env.PECULE_ESSAI_LANCEMENTS, "utf8").length === 1;`,
+        `// La coque arrête son superviseur en fermant son entrée.`,
+        `process.stdin.on("end", () => process.exit(0)).resume();`,
+        `const said = JSON.stringify({ etat: "erreur", message: first ? "Essai : le superviseur finit de s'arrêter." : "Essai : relancé, une fois." });`,
+        `process.stdout.write(said + "\\n", () => setTimeout(() => process.exit(1), first ? 6000 : 0));`,
+        "",
+      ].join("\n"),
+    );
+    const launches = () => readFileSync(tally, "utf8").length;
+    await launch({ PECULE_COQUE_PECULE: fake, PECULE_ESSAI_LANCEMENTS: tally });
+    await until(async () => ((await state()).statut.erreur ? true : null), 30_000, "l'erreur du superviseur n'est pas dite");
+    await waitText("Réessayer");
+    const t0 = Date.now();
+    await click("Réessayer");
+    const deferred = await until(async () => ((await journal("relance")).some((j) => j.relance === "attendue") && !(await state()).statut.erreur ? true : null), 4_000, "la relance n'est pas retenue").catch((e) => e);
+    const waiting = await text();
+    check(
+      deferred === true && launches() === 1 && waiting.includes("Pécule démarre") && !waiting.includes("Réessayer"),
+      "touché pendant que le superviseur s'en va, « Réessayer » ne reste pas sans effet : l'écran dit que Pécule démarre, et rien n'est lancé à côté de lui",
+      JSON.stringify({ retenue: String(deferred), lancements: launches(), ecran: waiting.replace(/\n+/g, " | ").slice(0, 160) }),
+    );
+    // Le geste refait pendant l'attente — l'écran n'a plus le bouton : c'est son adresse — ne lance rien de plus.
+    await js(`(location.href = "pecule-action://reessayer", 1)`);
+    await sleep(500);
+    check(launches() === 1, "… refait pendant l'attente, le geste ne lance pas un second superviseur", String(launches()));
+    const relaunched = await until(() => (launches() === 2 ? true : null), 30_000, "la relance ne part pas quand le superviseur a rendu la main").catch((e) => e);
+    const waited = Date.now() - t0;
+    const told = await until(async () => {
+      const said = (await state()).statut;
+      return said.erreur && String(said.detail).includes("relancé") ? true : null;
+    }, 10_000, "l'écran ne dit pas ce que la relance a donné").catch((e) => e);
+    await sleep(800);
+    check(
+      relaunched === true && waited >= 2_000 && told === true && launches() === 2,
+      `… et la relance part quand il a rendu la main (${(waited / 1000).toFixed(1)} s après le geste), une seule fois : l'écran dit ce qu'elle a donné`,
+      JSON.stringify({ partie: String(relaunched), attente: waited, dite: String(told), lancements: launches() }),
+    );
+    await quit();
+  });
+
+  // ---------- 13. Un démarrage qui échoue se dit à l'écran ----------
   await scenario("échec au démarrage", async () => {
     if (bundled) return void console.log("  (sauté : l'appli livrée porte son MySQL)");
     await launch({ PECULE_COQUE_MYSQL: path.join(work, "pas-de-mysql") });
@@ -2968,7 +3026,7 @@ try {
     }
   });
 
-  // ---------- 13. Quitter sitôt ouverte ----------
+  // ---------- 14. Quitter sitôt ouverte ----------
   // Seulement quand il est demandé (« --seulement ouverture,quitter ») : là où les autres scénarios ne sont pas encore
   // joués, il dit que quitter l'appli arrête tout ce qu'elle a lancé. La recette entière le contrôle au scénario 10.
   if (only)

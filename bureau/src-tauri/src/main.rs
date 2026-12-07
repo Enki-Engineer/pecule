@@ -77,6 +77,10 @@ struct Superviseur {
     numero: u64,
     /// Arrêté par la coque elle-même (on quitte, on met à jour, on change de Pécule) : sa fin n'est pas une panne.
     voulu: std::sync::Arc<AtomicBool>,
+    /// « Réessayer » a été touché pendant qu'il finissait de s'arrêter : la relance est retenue, et c'est le fil qui
+    /// l'écoute qui la joue quand il a rendu la main (`reessayer`). Elle est à lui : elle ne vaut pour aucun autre, et
+    /// s'en va avec lui quand c'est la coque qui l'arrête.
+    relance: std::sync::Arc<AtomicBool>,
 }
 
 /// Ce que la coque sait, partagé entre ses fils d'exécution.
@@ -270,6 +274,42 @@ fn demarrer(app: &AppHandle) {
         Some(lieu::Lieu::EnLigne(adresse)) => ouvrir_en_ligne(app, adresse),
         None => proposer_le_choix(app, None),
     }
+}
+
+/// « Réessayer », sur l'écran d'erreur. Le superviseur qui vient de dire son erreur n'a pas fini pour autant : il
+/// arrête encore le serveur et la base (`shutdown`, scripts/bureau.mjs — deux dixièmes de seconde le plus souvent,
+/// plus d'une minute s'il doit attendre la base), et tant qu'il est là rien ne se lance (`lancer_superviseur`).
+/// Touché à cet instant, le bouton restait sans effet, sans un mot (relevé le 07/12/2026 sous Windows : l'essai le
+/// touche trois dixièmes de seconde après l'erreur). La relance est alors retenue : l'écran dit aussitôt que Pécule
+/// démarre, et le fil qui écoute ce superviseur la joue quand il a rendu la main.
+fn reessayer(app: &AppHandle) {
+    let coque = app.state::<Coque>();
+    let en_erreur = coque.statut()["erreur"] == json!(true);
+    // Retenue sous le verrou du superviseur, et portée par lui : le fil qui l'écoute le retire sous ce verrou, puis
+    // lit ce qui est retenu — il ne peut pas le manquer.
+    let retenue = {
+        let en_place = coque.superviseur.lock().unwrap();
+        let finit = finit_de_s_arreter(en_erreur, en_place.is_some());
+        en_place.as_ref().filter(|_| finit).map(|s| {
+            s.relance.store(true, Ordering::SeqCst);
+            s.numero
+        })
+    };
+    let Some(numero) = retenue else { return demarrer(app) };
+    coque.noter(json!({ "relance": "attendue" }));
+    // (S'il a rendu la main dans l'intervalle, la relance est déjà partie, et dit elle-même où elle en est.)
+    let encore_la = coque.superviseur.lock().unwrap().as_ref().is_some_and(|s| s.numero == numero);
+    if encore_la {
+        dire(app, &coque.texte("starting"), None, false);
+        montrer_demarrage(app);
+    }
+}
+
+/// Le superviseur en place finit-il de s'arrêter ? Il ne dit une erreur qu'en s'en allant (`fail`,
+/// scripts/bureau.mjs) : l'écran la montre encore, et il est toujours là. Sans erreur à l'écran, celui qui est en
+/// place démarre ou tourne — « Réessayer » touché deux fois de suite : rien à attendre, rien à lancer de plus.
+fn finit_de_s_arreter(erreur_a_l_ecran: bool, superviseur_en_place: bool) -> bool {
+    erreur_a_l_ecran && superviseur_en_place
 }
 
 /// La question du lieu quand aucun Pécule n'est ouvert : au premier lancement, après un serveur refusé (`erreur` dit
@@ -758,7 +798,8 @@ fn lancer_superviseur(app: &AppHandle) {
     let (Some(entree), Some(sortie)) = (enfant.stdin.take(), enfant.stdout.take()) else { return };
     let numero = coque.numero.fetch_add(1, Ordering::SeqCst) + 1;
     let voulu = std::sync::Arc::new(AtomicBool::new(false));
-    *coque.superviseur.lock().unwrap() = Some(Superviseur { enfant, entree, numero, voulu: voulu.clone() });
+    let relance = std::sync::Arc::new(AtomicBool::new(false));
+    *coque.superviseur.lock().unwrap() = Some(Superviseur { enfant, entree, numero, voulu: voulu.clone(), relance: relance.clone() });
 
     let app = app.clone();
     std::thread::spawn(move || {
@@ -779,6 +820,11 @@ fn lancer_superviseur(app: &AppHandle) {
         }
         if voulu.load(Ordering::SeqCst) || coque.quitte.load(Ordering::SeqCst) || coque.adopte.load(Ordering::SeqCst) {
             return;
+        }
+        // « Réessayer », touché pendant qu'il finissait (`reessayer`) : la relance retenue part maintenant. Arrêté par
+        // la coque, il n'en joue aucune — on vient de sortir.
+        if relance.load(Ordering::SeqCst) {
+            return demarrer(&app);
         }
         *coque.origine.lock().unwrap() = None;
         if coque.statut()["erreur"] != json!(true) {
@@ -980,10 +1026,13 @@ fn dossier_web(app: &AppHandle, nom: &str) -> Option<PathBuf> {
 }
 
 /// Garde à part ce que les pages d'une fenêtre retiennent (témoins, réponses gardées) : sur Mac, un magasin de WebKit
-/// sous son identifiant ; ailleurs, un dossier de données à elle.
+/// sous son identifiant ; ailleurs, un dossier de données à elle. L'identifiant se donne par `profile_identifier`,
+/// le nom que la bibliothèque a pris pour `data_store_identifier` : sur Mac, le même magasin pour les mêmes seize
+/// octets. Sous Windows, il ferait un profil de WebView2 au nom de l'identifiant — un autre endroit que le dossier
+/// où la fenêtre range déjà ses témoins : il n'y est donc jamais donné.
 fn a_part<'a, M: Manager<tauri::Wry>>(app: &AppHandle, constructeur: WebviewWindowBuilder<'a, tauri::Wry, M>, magasin: ([u8; 16], &str)) -> WebviewWindowBuilder<'a, tauri::Wry, M> {
     if cfg!(target_os = "macos") {
-        return constructeur.data_store_identifier(magasin.0);
+        return constructeur.profile_identifier(magasin.0);
     }
     match dossier_web(app, magasin.1) {
         Some(dossier) => constructeur.data_directory(dossier),
@@ -1023,7 +1072,7 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
             if sur_accueil {
                 let (lieu_voulu, adresse) = (demande("lieu").unwrap_or_default(), demande("adresse").unwrap_or_default());
                 plus_tard(move || match (quoi.as_str(), lieu_voulu.as_str()) {
-                    ("reessayer", _) => demarrer(&app),
+                    ("reessayer", _) => reessayer(&app),
                     ("journaux", _) => ouvrir_dossier(&app, Some("journaux")),
                     // « Effacer ce Pécule… », sous « Reprendre le Pécule de cet ordinateur ».
                     ("effacer", _) => effacer_le_pecule(&app),
@@ -3215,6 +3264,17 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reessayer_n_attend_que_le_superviseur_qui_s_en_va() {
+        // L'erreur est à l'écran et son superviseur est encore là : il finit de s'arrêter, la relance l'attend.
+        assert!(finit_de_s_arreter(true, true));
+        // Il a rendu la main, ou il n'y en a jamais eu (Node introuvable) : la relance part tout de suite.
+        assert!(!finit_de_s_arreter(true, false));
+        // Sans erreur à l'écran, celui qui est en place démarre ou tourne : rien à attendre — et rien de plus à lancer.
+        assert!(!finit_de_s_arreter(false, true));
+        assert!(!finit_de_s_arreter(false, false));
+    }
 
     #[test]
     fn ne_lit_d_une_demande_de_fenetre_que_ce_que_la_page_dit_sans_geste() {

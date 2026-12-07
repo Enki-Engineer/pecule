@@ -427,13 +427,27 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   l'écran montre** (`clavier`, `recette.rs`) : sur la machine de GitHub, jamais sur l'écran de quelqu'un ; ailleurs,
   l'essai joue l'élément par le chemin de la coque et le dit.
 - **L'installateur de Windows ne touche qu'à l'appli, jamais aux données.** Il est fabriqué par Tauri sur son modèle
-  NSIS (`bureau/src-tauri/tauri.windows.conf.json`) et pose l'appli dans le compte, sans droits d'administrateur. Il
+  NSIS (`bureau/src-tauri/tauri.windows.conf.json`) et pose l'appli dans le compte, sans droits d'administrateur. Le
+  NSIS qui le fabrique est celui que l'outil de Tauri épingle et télécharge (`INSTALLER_NSIS`, `src/lib/desktop.ts`),
+  jamais celui d'une machine : depuis sa version 2.13, l'outil prend d'abord un NSIS que désigne `NSIS_PATH` ou qu'il
+  trouve dans le `PATH` — parmi les machines de GitHub, l'image « windows-2022 » en porte un ; celle du flux,
+  « windows-2025 », n'en avait pas le 07/12/2026, et rien ne le promet de la suivante. La fabrication ne lui en
+  montre aucun (`withoutNsis`) et relit dans l'installateur fabriqué la version de NSIS qui l'a fait
+  (`installerNsis`) : elle s'arrête si ce n'est pas celle-là. **Une version de l'outil de Tauri (`@tauri-apps/cli`)
+  refait ce modèle** : elle ne se prend pas avec les autres mises à jour — Dependabot lui ouvre sa demande à part.
+  Le modèle se relit d'abord contre les accroches et les textes de Pécule, dans les sources de l'outil
+  (`crates/tauri-bundler/src/bundle/windows/nsis/`, à l'étiquette de sa version) ; les essais de l'installateur se
+  rejouent ; et l'installateur publié est mis à niveau par le nouveau, puis l'inverse — chacun retire la version en
+  place par le désinstallateur de celle-ci, c'est donc un modèle qui lance l'autre. Il
   porte l'icône de Pécule, et son logo sur ses pages d'accueil et de fin (`installerIcon`, `uninstallerIcon`,
   `sidebarImage` ; l'image est fabriquée avec les icônes, règles pures `src/lib/installer-art.ts`) : sans ces
   réglages, NSIS pose les siens. Ses textes sont ceux du modèle, repris dans le dépôt (`windows/langues/`,
   `customLanguageFiles`) pour que la case du désinstallateur dise ce qu'elle retire — la session et le cache de la
   fenêtre, jamais le foyer ; une chaîne que Tauri ajoute à son modèle s'y ajoute, dans les cinq langues (un essai
-  compare leurs clés). Ce qu'il recopie tel quel dans toutes — la mention au pied de ses pages, `copyright` — ne porte
+  compare leurs clés), et un texte n'y lit que ce que le modèle nomme (`$ExistingVersionKind`), jamais un registre
+  (« $R4 »), dont le sens tient à l'endroit du modèle qui l'affiche — les mêmes variables dans chaque langue. Cette
+  case se coche aussi sans fenêtre (`uninstall.exe /S /DELETEAPPDATA`) : l'essai de l'installateur désinstalle ainsi,
+  et contrôle que le foyer reste. Ce qu'il recopie tel quel dans toutes — la mention au pied de ses pages, `copyright` — ne porte
   aucun mot d'une langue. Ce que le modèle ne fait pas vit dans les accroches de Pécule
   (`bureau/src-tauri/windows/accroches.nsh`), et ce qu'il fait se lit dans son modèle avant d'être supposé : le
   dossier de l'appli s'écrit sans accent, comme celui des données (`PECULE_DOSSIER`, `lieu.rs`) ; l'appli ouverte est

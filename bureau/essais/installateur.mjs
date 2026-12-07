@@ -19,7 +19,7 @@
 // Ce qui n'est pas joué ici : l'installateur avec ses fenêtres — ses pages, la question posée quand Pécule est
 // ouvert (bureau/essais/pages.mjs) ; la mise à jour par l'appli elle-même (bureau/essais/maj.mjs).
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,6 +48,8 @@ const expected = path.join(process.env.LOCALAPPDATA, "Pecule");
 const accented = path.join(process.env.LOCALAPPDATA, "Pécule");
 /** Les données du foyer, là où l'appli les range quand on ne lui dit rien (lieu.rs). */
 const household = path.join(process.env.APPDATA, "Pecule");
+/** Ce que la fenêtre garde hors du foyer — sa session, son cache —, là où Windows range les données d'une appli. */
+const webData = [path.join(process.env.LOCALAPPDATA, identifier), path.join(process.env.APPDATA, identifier)];
 /** Ce que porte l'appli installée. */
 const PIECES = ["pecule.exe", "node\\node.exe", "mysql\\bin\\mysqld.exe", "appli\\scripts\\bureau.mjs", "appli\\dist\\server.mjs", "LICENCES.txt", "uninstall.exe"];
 const SHORTCUT = "Pécule.lnk";
@@ -322,8 +324,15 @@ try {
   // ---------- 5. Désinstallée pendant qu'elle tourne ----------
   lock = lockOf();
   t0 = Date.now();
+  // Sans fenêtre, le désinstallateur efface « les données de l'application » quand on le lui demande
+  // (« /DELETEAPPDATA » : la case de sa fenêtre, cochée d'avance — un outil qui prépare des postes le fait). Ce sont
+  // celles de la fenêtre, jamais le foyer. Un témoin y est posé : en recette, la fenêtre range les siennes ailleurs.
+  for (const where of webData) {
+    mkdirSync(where, { recursive: true });
+    writeFileSync(path.join(where, "temoin-de-l-essai.txt"), "essai de l'installateur\n");
+  }
   // Le désinstallateur se recopie ailleurs et rend la main aussitôt : c'est sa copie qui travaille.
-  const started = await run(path.join(dir, "uninstall.exe"), ["/S"], 120_000);
+  const started = await run(path.join(dir, "uninstall.exe"), ["/S", "/DELETEAPPDATA"], 120_000);
   noted = await notedQuit(300_000);
   ended = await Promise.race([shell.exited, sleep(120_000).then(() => "toujours là")]);
   await until(() => !installedApp() && !existsSync(exe), 300_000, "la désinstallation ne se termine pas");
@@ -339,7 +348,9 @@ try {
   const unlisted = await until(() => taskLists().length === 0, 30_000, "").catch(() => false);
   check(unlisted === true, "… et sa liste de raccourcis a quitté la barre des tâches", taskLists().map((file) => path.basename(file)).join(", "));
   check(loginCommand() === "" && loginCut() === "", "… et elle n'est plus inscrite à l'ouverture de session : Windows ne lancera pas un programme qui n'est plus là", JSON.stringify({ commande: loginCommand(), retenu: loginCut() }));
-  check(existsSync(path.join(household, "base")) && existsSync(path.join(household, "fenetre.json")), "les données du foyer restent : désinstaller l'appli n'efface pas le Pécule de l'ordinateur", leftIn(household));
+  const cleared = await until(() => webData.every((where) => !existsSync(where)), 30_000, "").catch(() => false);
+  check(cleared === true, "à qui lui demande d'effacer « les données de l'application », le désinstallateur retire ce que la fenêtre gardait hors du foyer : sa session et son cache", webData.filter((where) => existsSync(where)).join(", "));
+  check(existsSync(path.join(household, "base")) && existsSync(path.join(household, "fenetre.json")), "… et les données du foyer restent : désinstaller l'appli n'efface jamais le Pécule de l'ordinateur", leftIn(household));
 } catch (e) {
   failures++;
   console.error(`✗ ${e instanceof Error ? e.message.split("\n")[0] : e}`);
@@ -361,7 +372,7 @@ try {
   }
   if (argv.includes("--garder")) console.log(`Gardés : ${work} et ${household}`);
   else {
-    for (const created of [household, work]) rmSync(created, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+    for (const created of [household, ...webData, work]) rmSync(created, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
     // Ce qu'un essai arrêté en chemin aurait laissé de l'ouverture de session.
     forgetLogin();
     // Les notifications de l'essai restent au centre de notifications de Windows, même l'appli désinstallée : il les

@@ -523,6 +523,58 @@ export const VC_RUNTIME_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe";
  */
 export const lacksLibrary = (code: number | null | undefined): boolean => code === 0xc0000135 || code === 0xc0000139;
 
+/**
+ * Le NSIS qui fabrique l'installateur de Windows : celui que l'outil de Tauri épingle, télécharge et contrôle par
+ * son empreinte. Depuis sa version 2.13.0, cet outil prend d'abord un NSIS qu'il trouve sur la machine — celui que
+ * désigne `NSIS_PATH`, puis un « makensis » du `PATH` — et ne retombe sur le sien qu'à défaut : sur une machine qui
+ * en porte un, l'installateur publié ne serait plus fabriqué par le NSIS avec lequel il a été essayé. Parmi les
+ * machines de GitHub, l'image « windows-2022 » a le sien ; celle que prend le flux, « windows-2025 », n'en avait pas
+ * le 07/12/2026, et rien ne le promet de la suivante. La fabrication ne montre donc à l'outil aucun NSIS de la
+ * machine (`withoutNsis`, et `machineNsis` pour dire ce qu'elle écarte), et relit dans l'installateur fabriqué la
+ * version qui l'a fait (`installerNsis`) : elle s'arrête si ce n'est pas celle-ci.
+ * Quand Tauri épingle un autre NSIS, cette version change avec lui, une fois l'installateur rejoué.
+ */
+export const INSTALLER_NSIS = "3.13";
+
+/** Ce qui désigne un NSIS à l'outil de Tauri ou à NSIS lui-même, hors du `PATH`. */
+const NSIS_SETTINGS = ["NSIS_PATH", "NSISDIR", "NSISCONFDIR"];
+/** Un dossier du `PATH`, tel qu'il se lit : sans les guillemets qu'on y écrit parfois. */
+const pathDir = (entry: string): string => entry.trim().replace(/^"(.*)"$/, "$1");
+
+/**
+ * Ce qui, dans l'environnement d'une machine, désignerait un NSIS à l'outil de Tauri : un réglage, ou un dossier du
+ * `PATH` qui en porte un (`holds` : ce dossier porte-t-il « makensis » ?). Windows ne distingue pas la casse d'un nom
+ * de variable : « Path » est le `PATH`.
+ */
+export function machineNsis(env: Record<string, string | undefined>, holds: (dir: string) => boolean, separator = ";"): string[] {
+  const found: string[] = [];
+  for (const [name, value] of Object.entries(env)) {
+    if (value === undefined) continue;
+    const key = name.toUpperCase();
+    if (NSIS_SETTINGS.includes(key)) found.push(`${name}=${value}`);
+    else if (key === "PATH") found.push(...value.split(separator).map(pathDir).filter((dir) => dir !== "" && holds(dir)));
+  }
+  return found;
+}
+
+/** L'environnement remis à l'outil de Tauri pour fabriquer l'installateur : celui de la machine, sans rien de cela. */
+export function withoutNsis(env: Record<string, string | undefined>, holds: (dir: string) => boolean, separator = ";"): Record<string, string | undefined> {
+  const kept: Record<string, string | undefined> = {};
+  for (const [name, value] of Object.entries(env)) {
+    const key = name.toUpperCase();
+    if (NSIS_SETTINGS.includes(key)) continue;
+    if (key !== "PATH" || value === undefined) kept[name] = value;
+    else kept[name] = value.split(separator).filter((entry) => pathDir(entry) === "" || !holds(pathDir(entry))).join(separator);
+  }
+  return kept;
+}
+
+/**
+ * La version du NSIS qui a fabriqué un installateur, lue dans la fiche que NSIS écrit dans tout programme qu'il
+ * fabrique (« Nullsoft Install System v3.13 ») ; `null` si ces octets, lus comme du texte, n'en portent pas.
+ */
+export const installerNsis = (text: string): string | null => /Nullsoft Install System v(\d+(?:\.\d+)+)/.exec(text)?.[1] ?? null;
+
 /** Le port gardé dans les réglages ; `null` s'il n'y en a pas, ou s'il n'est pas un port. */
 export function keptPort(settings: Record<string, string | undefined>): number | null {
   const n = Number((settings.PORT ?? "").trim());

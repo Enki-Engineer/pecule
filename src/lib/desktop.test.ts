@@ -20,6 +20,8 @@ import {
   foreignEntries,
   hasArgument,
   inheritedEnv,
+  INSTALLER_NSIS,
+  installerNsis,
   isShellAgent,
   SHELL_MENU_COMMANDS,
   SHELL_MENU_NAMED,
@@ -35,6 +37,7 @@ import {
   shellVersion,
   keptPort,
   lacksLibrary,
+  machineNsis,
   mayRestart,
   mysqlArgs,
   mysqlInitArgs,
@@ -54,6 +57,7 @@ import {
   shownWindowTheme,
   underName,
   wantedWindowTheme,
+  withoutNsis,
   WHEEL_IDLE,
   WHEEL_NOTCH,
   WHEEL_REST_MS,
@@ -458,6 +462,40 @@ describe("fabrication de l'appli", () => {
     expect(read("scripts/bureau.mjs")).toMatch(/VC_RUNTIME\.filter\(/);
   });
 
+  it("sous Windows, l'installateur est fabriqué par le NSIS que l'outil de Tauri épingle, jamais par celui d'une machine", () => {
+    // L'outil ne voit ni réglage qui désigne un NSIS, ni dossier du PATH qui en porte un — sous le nom que Windows
+    // donne à la variable (« Path »), qu'il ne distingue pas de « PATH », et qu'un dossier y soit écrit entre guillemets.
+    const holds = (dir: string) => dir === "C:\\Program Files (x86)\\NSIS" || dir === "D:\\outils\\nsis\\Bin";
+    const env = {
+      Path: 'C:\\Windows\\System32;C:\\Program Files (x86)\\NSIS;"D:\\outils\\nsis\\Bin";C:\\Users\\alex\\.cargo\\bin',
+      NSIS_PATH: "C:\\NSIS",
+      NsisDir: "C:\\NSIS",
+      NSISCONFDIR: "C:\\NSIS",
+      SystemRoot: "C:\\Windows",
+      VIDE: undefined,
+    };
+    expect(withoutNsis(env, holds)).toEqual({ Path: "C:\\Windows\\System32;C:\\Users\\alex\\.cargo\\bin", SystemRoot: "C:\\Windows", VIDE: undefined });
+    // Ce qu'elle laisse de côté se dit, pour le journal de la fabrication.
+    expect(machineNsis(env, holds)).toEqual(["C:\\Program Files (x86)\\NSIS", "D:\\outils\\nsis\\Bin", "NSIS_PATH=C:\\NSIS", "NsisDir=C:\\NSIS", "NSISCONFDIR=C:\\NSIS"]);
+    // Rien à retirer : l'environnement est rendu tel quel, dans une copie.
+    const plain = { PATH: "C:\\Windows;;C:\\Windows\\System32", TEMP: "C:\\Temp" };
+    expect(withoutNsis(plain, () => false)).toEqual(plain);
+    expect(withoutNsis(plain, () => false)).not.toBe(plain);
+    expect(machineNsis(plain, () => false)).toEqual([]);
+    // Un PATH qui porte un dossier vide — deux séparateurs de suite — le garde, sans le prendre pour un dossier.
+    expect(withoutNsis(plain, (dir) => dir === "")).toEqual(plain);
+    // La version de NSIS se lit dans la fiche qu'il écrit dans tout installateur.
+    expect(installerNsis("<description>Nullsoft Install System v3.13</description>")).toBe("3.13");
+    expect(installerNsis("MZ… Nullsoft Install System v3.10.1 …")).toBe("3.10.1");
+    expect(installerNsis("MZ… rien de NSIS")).toBeNull();
+    expect(INSTALLER_NSIS).toMatch(/^\d+\.\d+$/);
+    // La fabrication s'en sert : l'outil de Tauri est lancé sans NSIS de la machine, et l'installateur est relu.
+    const build = read("bureau/fabriquer.mjs");
+    expect(build).toMatch(/const holds = [^\n]*makensis\.exe[^\n]*\n\s*const env = withoutNsis\(process\.env, holds\);/);
+    expect(build).toMatch(/runTauri\(\["build", "--bundles", "nsis"[^\n]*\{ cwd: tauri, env, /);
+    expect(build).toMatch(/installerNsis\(readFileSync\(setup\)[^\n]*\n\s*if \(nsis !== INSTALLER_NSIS\) fail\(/);
+  });
+
   it("reconnaît le code par lequel Windows dit qu'un programme n'a pas trouvé ses bibliothèques", () => {
     expect(lacksLibrary(3221225781)).toBe(true);
     expect(lacksLibrary(3221225785)).toBe(true);
@@ -549,6 +587,9 @@ describe("fabrication de l'appli", () => {
     expect(Object.keys(files)).toEqual(windowsConf.bundle.windows.nsis.languages);
     const texts = (language: string) => [...read(`bureau/src-tauri/${files[language]}`).matchAll(/^LangString (\w+) \$\{LANG_(\w+)\} "(.*)"$/gm)];
     const french = texts("French").map((line) => line[1]);
+    /** Ce qu'un texte lit : une variable de l'installateur, une constante du modèle, ou ce que Tauri y écrit. */
+    const variables = (text: string) => [...new Set(text.match(/\$[A-Za-z0-9]\w*|\$\{\w+\}|\{\{\w+\}\}/g) ?? [])].sort();
+    const MODEL_VARIABLES = ["$ExistingVersionKind", "$Webview2DownloadResult", "$Webview2InstallExitCode", "${PRODUCTNAME}", "${VERSION}", "{{product_name}}"];
     expect(french.length).toBeGreaterThanOrEqual(28);
     for (const language of Object.keys(files)) {
       const lines = texts(language);
@@ -557,6 +598,11 @@ describe("fabrication de l'appli", () => {
       expect(lines.every((line) => line[2] === language.toUpperCase()), language).toBe(true);
       expect(lines.every((line) => line[3]!.trim() !== ""), language).toBe(true);
       expect(lines.find((line) => line[1] === "deleteAppData")?.[3], language).toContain("Pécule");
+      // Un texte ne lit que ce que le modèle de Tauri nomme — jamais un registre (« $R4 », « $0 »), dont le sens tient
+      // à l'endroit du modèle qui l'affiche —, et les mêmes variables dans chaque langue : une variable oubliée
+      // laisserait un trou dans la phrase.
+      expect(lines.flatMap((line) => variables(line[3]!)).filter((name) => !MODEL_VARIABLES.includes(name)), language).toEqual([]);
+      expect(lines.map((line) => variables(line[3]!)), language).toEqual(texts("French").map((line) => variables(line[3]!)));
     }
     // L'appli ouverte se ferme d'elle-même (« --quitter ») : la question ne parle pas de l'arrêter d'office.
     expect(texts("English").find((line) => line[1] === "appRunningOkKill")?.[3]).toContain("close it");

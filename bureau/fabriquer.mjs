@@ -35,7 +35,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
-import { VC_RUNTIME } from "../src/lib/desktop.ts";
+import { INSTALLER_NSIS, installerNsis, machineNsis, VC_RUNTIME, withoutNsis } from "../src/lib/desktop.ts";
 import { bmp, readPng, rgbOf, SIDE_ART, sidePanel } from "../src/lib/installer-art.ts";
 import { looseImports, peImports } from "../src/lib/pe-file.ts";
 
@@ -296,13 +296,21 @@ function buildWindows() {
   // L'installateur d'une autre fabrication (une autre version, des réglages d'essai) ne passe pas pour celui-ci.
   const made = path.join(tauri, "target", "release", "bundle", "nsis");
   rmSync(made, { recursive: true, force: true });
-  runTauri(["build", "--bundles", "nsis", ...config, "--", "--locked"], { cwd: tauri, stdio: ["ignore", "inherit", "inherit"], encoding: undefined });
+  // L'outil de Tauri prend un NSIS de la machine avant le sien : il n'en voit aucun, et télécharge celui qu'il épingle.
+  const holds = (dir) => existsSync(path.join(dir, "makensis.exe"));
+  const env = withoutNsis(process.env, holds);
+  const set = machineNsis(process.env, holds);
+  if (set.length) say(`  (NSIS de cette machine, laissé de côté : ${set.join(", ")})`);
+  runTauri(["build", "--bundles", "nsis", ...config, "--", "--locked"], { cwd: tauri, env, stdio: ["ignore", "inherit", "inherit"], encoding: undefined });
   const setups = existsSync(made) ? readdirSync(made).filter((f) => f.endsWith("-setup.exe")) : [];
   if (setups.length !== 1) fail(`L'installateur n'a pas été fabriqué (${made} : ${setups.join(", ") || "rien"}).`);
   const setup = path.join(made, setups[0]);
   // Il porte tout : plus petit que ses pièces réunies, il lui en manquerait.
   if (statSync(setup).size < 40 * 1_048_576) fail(`${setups[0]} ne pèse que ${mo(statSync(setup).size)} : il ne porte pas l'appli.`);
-  say(`  ✓ ${setups[0]} (${mo(statSync(setup).size)})`);
+  // Il est fait par le NSIS que l'outil de Tauri épingle : celui avec lequel il a été essayé, pas celui d'une machine.
+  const nsis = installerNsis(readFileSync(setup).toString("latin1"));
+  if (nsis !== INSTALLER_NSIS) fail(`${setups[0]} est fabriqué par ${nsis ? `NSIS ${nsis}` : "un NSIS qui ne dit pas sa version"}, pas par le NSIS ${INSTALLER_NSIS} attendu (INSTALLER_NSIS, src/lib/desktop.ts) : l'outil de Tauri en a pris un autre que celui qu'il épingle, ou en épingle un nouveau.`);
+  say(`  ✓ ${setups[0]} (${mo(statSync(setup).size)}, NSIS ${nsis})`);
   return setup;
 }
 

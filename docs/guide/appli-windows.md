@@ -383,6 +383,10 @@ la fenêtre », ne retire que cela, jamais le foyer. Supprimer ce dossier efface
 sauvegardes locales : téléchargez d'abord une sauvegarde complète si vous pourriez y revenir. Avant de retirer
 l'appli, « Changer de Pécule… » puis « Effacer ce Pécule… » le fait depuis l'appli, en passant par la corbeille.
 
+Pour désinstaller sans aucune fenêtre (un script, un poste que l'on reprend) :
+`"%LOCALAPPDATA%\Pecule\uninstall.exe" /S`. Avec `/DELETEAPPDATA` en plus, la session et le cache de la fenêtre
+partent aussi — c'est la case du désinstallateur, cochée d'avance —, et vos données restent de même.
+
 ## Pour qui tient l'appli à la main
 
 L'appli lance un superviseur, `scripts/bureau.mjs`, qui fait tout sauf la fenêtre. Il se lance aussi seul, depuis

@@ -28,6 +28,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+        # L'outil qui fabrique l'appli de bureau a sa demande à lui : une de ses versions refait le modèle de
+        # l'installateur de Windows, sur lequel reposent les accroches et les textes de Pécule. Elle se relit et
+        # s'essaie à part (CLAUDE.md, « L'installateur de Windows »), sans retenir les autres mises à jour.
+        exclude-patterns:
+          - "@tauri-apps/cli"
 
   # Actions des flux (épinglées par l'empreinte de leur commit) : une demande de fusion par semaine les met à jour,
   # empreinte et commentaire de version ensemble.

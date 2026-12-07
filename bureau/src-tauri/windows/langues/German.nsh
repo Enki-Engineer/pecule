@@ -1,4 +1,4 @@
-; Textes de l'installateur de Pécule : ceux du modèle de Tauri (étiquette tauri-cli-v2.12.6), repris ici parce que la
+; Textes de l'installateur de Pécule : ceux du modèle de Tauri (étiquette tauri-cli-v2.13.0), repris ici parce que la
 ; case du désinstallateur y disait « supprimer les données de l'application » alors qu'elle ne retire que ce que la
 ; fenêtre gardait (session, cache) — jamais le Pécule de l'ordinateur, qui ne s'efface que depuis l'appli. Le refus
 ; de fermer l'appli y dit aussi quoi faire quand elle est déjà fermée : un service de Windows tient parfois son
@@ -18,17 +18,17 @@ LangString dontUninstallDowngrade ${LANG_GERMAN} "Nicht deinstallieren (Downgrad
 LangString failedToKillApp ${LANG_GERMAN} "Failed to kill {{product_name}}. Bitte schließen Sie es zuerst und versuchen Sie es dann erneut"
 LangString installingWebview2 ${LANG_GERMAN} "Installiere WebView2..."
 LangString newerVersionInstalled ${LANG_GERMAN} "Eine neuere Version von ${PRODUCTNAME} ist bereits installiert! Es wird nicht empfohlen, eine ältere Version zu installieren. Wenn Sie diese ältere Version wirklich installieren wollen, ist es besser, die aktuelle Version zuerst zu deinstallieren. Wählen Sie den gewünschten Vorgang aus und klicken Sie auf Weiter, um fortzufahren."
-LangString older ${LANG_GERMAN} "älter"
-LangString olderOrUnknownVersionInstalled ${LANG_GERMAN} "Eine $R4-Version von ${PRODUCTNAME} ist auf Ihrem System installiert. Es wird empfohlen, dass Sie die aktuelle Version vor der Installation deinstallieren. Wählen Sie den gewünschten Vorgang aus und klicken Sie auf Weiter, um fortzufahren."
+LangString older ${LANG_GERMAN} "ältere"
+LangString olderOrUnknownVersionInstalled ${LANG_GERMAN} "Eine $ExistingVersionKind Version von ${PRODUCTNAME} ist auf Ihrem System installiert. Es wird empfohlen, dass Sie die aktuelle Version vor der Installation deinstallieren. Wählen Sie den gewünschten Vorgang aus und klicken Sie auf Weiter, um fortzufahren."
 LangString silentDowngrades ${LANG_GERMAN} "Downgrades sind für dieses Installationsprogramm deaktiviert, Sie können nicht mit dem Silent-Installationsprogramm fortfahren, bitte verwenden Sie stattdessen das Installationsprogramm mit grafischer Benutzeroberfläche.$\n"
 LangString unableToUninstall ${LANG_GERMAN} "Unable to uninstall!"
 LangString uninstallApp ${LANG_GERMAN} "Deinstalliere ${PRODUCTNAME}"
 LangString uninstallBeforeInstalling ${LANG_GERMAN} "Vor der Installation deinstallieren"
-LangString unknown ${LANG_GERMAN} "unbekannt"
+LangString unknown ${LANG_GERMAN} "unbekannte"
 LangString webview2AbortError ${LANG_GERMAN} "Die Installation von WebView2 ist fehlgeschlagen! Die Anwendung kann ohne es nicht laufen. Versuchen Sie, das Installationsprogramm neu zu starten."
-LangString webview2DownloadError ${LANG_GERMAN} "Fehler: Herunterladen von WebView2 fehlgeschlagen - $0"
+LangString webview2DownloadError ${LANG_GERMAN} "Fehler: Herunterladen von WebView2 fehlgeschlagen - $Webview2DownloadResult"
 LangString webview2DownloadSuccess ${LANG_GERMAN} "WebView2 Bootstrapper erfolgreich heruntergeladen"
 LangString webview2Downloading ${LANG_GERMAN} "Herunterladen des WebView2 Bootstrappers..."
-LangString webview2InstallError ${LANG_GERMAN} "Fehler: Die Installation von WebView2 ist mit Exit Code $1 fehlgeschlagen"
+LangString webview2InstallError ${LANG_GERMAN} "Fehler: Die Installation von WebView2 ist mit Exit Code $Webview2InstallExitCode fehlgeschlagen"
 LangString webview2InstallSuccess ${LANG_GERMAN} "WebView2 erfolgreich installiert"
 LangString deleteAppData ${LANG_GERMAN} "Auch Sitzung und Cache des Fensters löschen (die Daten von Pécule bleiben erhalten)"

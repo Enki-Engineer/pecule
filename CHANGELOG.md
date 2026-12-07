@@ -3,6 +3,40 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.111.3
+
+L'outil qui fabrique l'appli de bureau passe à sa version 2.13.0 (`@tauri-apps/cli`, laissé en 2.12.6 par la
+1.111.2). Rien ne change dans l'appli ; l'installateur de Windows est fabriqué sur le modèle refait de cet outil.
+Aucune migration, aucun réglage nouveau.
+
+- **L'installateur de Windows fait ce qu'il faisait.** Le modèle de l'outil est refait de bout en bout ; les
+  accroches de Pécule — fermer l'appli avant de toucher à un fichier, garder l'ouverture de session et les
+  notifications d'une version à l'autre, ne jamais nommer le dossier des données — y tiennent sans retouche, relues
+  contre ce modèle puis rejouées sur un PC : installé, mis à niveau et désinstallé, sans fenêtre et avec ses fenêtres.
+- **D'une version à l'autre, dans les deux sens.** L'installateur de la 1.111.1, fabriqué par l'ancien outil, est
+  remplacé par le nouveau comme le fait une mise à jour depuis l'appli, puis le nouveau par l'ancien, puis l'inverse :
+  chacun retire la version en place par le désinstallateur de celle-ci. À chaque pas l'appli est entière, à sa
+  version, et ni le foyer, ni la session de la fenêtre, ni l'ouverture avec la session ne sont touchés.
+- **La page « une autre version est installée » est corrigée en français et en allemand.** Elle disait « La version
+  ancien de Pécule est installée » et « Eine älter-Version von Pécule » : elle dit « Une version plus ancienne de
+  Pécule est installée » et « Eine ältere Version von Pécule ». Son sous-titre français demandait de « choisir
+  l'emplacement d'installation », sur une page qui ne le propose pas : il demande de « choisir comment installer
+  Pécule ». En italien, la case du raccourci du Bureau reprend le texte du modèle (« Crea collegamento programma
+  sul desktop »).
+- **Désinstaller sans fenêtre, et ce que `/DELETEAPPDATA` efface.** Le désinstallateur reçoit du modèle une option
+  qui coche d'avance sa case : `uninstall.exe /S /DELETEAPPDATA` retire la session et le cache de la fenêtre — ce que
+  dit la case —, jamais le foyer. Un essai désinstalle désormais ainsi et contrôle que les données restent ; le
+  guide de l'appli pour Windows le dit sous « Désinstaller ».
+- **Le NSIS qui fabrique l'installateur reste celui que l'outil épingle** (3.13, téléchargé et contrôlé par son
+  empreinte : le même que pour les versions d'avant). Depuis cette version, l'outil prend d'abord un NSIS de la
+  machine qui fabrique, quand elle en porte un. La fabrication ne lui en montre aucun, relit dans l'installateur
+  fabriqué la version de NSIS qui l'a fait, et s'arrête si ce n'est pas celle-là : l'installateur publié est fait par
+  le NSIS avec lequel il a été essayé. C'est une garde : la machine de GitHub qui fabrique Pécule n'en porte pas
+  aujourd'hui.
+- Côté dépôt : les textes de l'installateur lisent les variables que le modèle nomme (`$ExistingVersionKind`), plus
+  ses registres, et un test le garde ; Dependabot ouvre désormais à cet outil une demande à part des autres mises à
+  jour.
+
 ## 1.111.2
 
 Entretien : huit paquets et une action des flux GitHub sont mis à jour. Rien ne change à l'usage, sinon une icône.

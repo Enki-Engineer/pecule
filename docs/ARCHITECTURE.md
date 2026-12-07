@@ -860,7 +860,15 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   retient pas un vrai lancement ; le mot se compare en temps constant (`meme_mot`).
   L'appli s'y installe par un installateur (`Pecule-windows-setup.exe`, fabriqué par Tauri sur son modèle NSIS ;
   réglages dans `bureau/src-tauri/tauri.windows.conf.json`), dans le compte de la personne et sans droits
-  d'administrateur. Il pose l'appli et ses pièces dans `%LOCALAPPDATA%\Pecule`, l'inscrit auprès de Windows — ses
+  d'administrateur. Le NSIS qui le fabrique est celui que l'outil de Tauri épingle et télécharge, contrôlé par son
+  empreinte (`INSTALLER_NSIS`, `src/lib/desktop.ts`) : depuis sa version 2.13, l'outil prend d'abord un NSIS de la
+  machine, quand elle en porte un — désigné par `NSIS_PATH`, ou trouvé dans le `PATH`. Parmi les machines de GitHub,
+  l'image « windows-2022 » a le sien ; celle du flux, « windows-2025 », n'en avait pas le 07/12/2026, et rien ne le
+  promet de la suivante. La fabrication (`bureau/fabriquer.mjs`) lance donc l'outil dans un environnement qui n'en
+  montre aucun (`withoutNsis` ; elle dit ce qu'elle laisse de côté, `machineNsis`), puis relit dans l'installateur
+  fabriqué la version de NSIS qui l'a fait — NSIS l'écrit dans la fiche de tout programme qu'il fabrique
+  (`installerNsis`) — et s'arrête si ce n'est pas celle-là : l'installateur publié est fait par le NSIS avec lequel
+  il a été essayé. Il pose l'appli et ses pièces dans `%LOCALAPPDATA%\Pecule`, l'inscrit auprès de Windows — ses
   applications, le schéma « pecule:// », un raccourci dans le menu Démarrer et sur le bureau — et pose son
   désinstallateur. Il porte l'icône de Pécule, et sur ses pages d'accueil et de fin son logo sur la couleur de l'appli
   (`installerIcon`, `uninstallerIcon`, `sidebarImage`) : la fabrication écrit cette image avec les icônes
@@ -870,7 +878,10 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   (`bureau/src-tauri/windows/langues/`, `customLanguageFiles`) : la case de son désinstallateur, « supprimer les
   données de l'application », ne retire que ce que la fenêtre gardait (`%LOCALAPPDATA%\org.pecule.bureau` : session,
   cache) et le laissait croire du foyer — elle dit maintenant ce qu'elle retire, et que les données de Pécule
-  restent ; les fautes du texte français sont corrigées au passage, la question de l'installateur anglais ne parle
+  restent ; elle se coche aussi sans fenêtre (`uninstall.exe /S /DELETEAPPDATA`), et n'efface pas davantage ; les
+  fautes du texte français sont corrigées au passage — celles de l'allemand aussi, dans la phrase de la page « une
+  autre version est installée » —, un texte n'y lit que les variables que le modèle nomme
+  (`$ExistingVersionKind`), jamais un registre, la question de l'installateur anglais ne parle
   plus d'arrêter l'appli d'office (« kill »), et la mention au pied des pages, que le modèle recopie telle quelle dans
   les cinq langues, n'y porte que le nom de l'appli et sa licence, sans un mot d'une langue (`copyright` des réglages
   de Windows). Ce que le modèle ne fait pas vit dans les accroches de Pécule

@@ -225,6 +225,10 @@ try {
     said = play(setup, "mettre-a-niveau", { limit: 300 });
     app = installedApp();
     check(through(said) && strangers(said).length === 0 && app?.version === version && same(app.dossier, dir), `la nouvelle version (${version}), posée par ses fenêtres sur la ${from}, va au bout et la remplace au même endroit`, `${ending(said)} ; ${strangers(said).join(", ")} ; ${JSON.stringify(app)}`);
+    // Sa deuxième page dit ce qui est en place, dans les mots du dépôt : le modèle y écrit ce qu'il a trouvé — une
+    // version plus ancienne — par la variable que le texte nomme (« $ExistingVersionKind »), jamais par un registre.
+    const told = words ? flat(words.olderOrUnknownVersionInstalled.replaceAll("$ExistingVersionKind", words.older)) : "";
+    check(!words || texts(said).some((text) => flat(text) === told), "… sa page « une autre version est installée » dit laquelle, dans les mots du dépôt, sans rien laisser d'une variable", `attendu : ${told} — lu : ${texts(said).filter((text) => text.length > 80).slice(0, 3).join(" | ")}`);
     const programs = [...new Set(said.pages.map((page) => page.programme))];
     check(programs.some((name) => /^uninstall(\.exe)?$/i.test(name)), "… après avoir retiré l'ancienne par son désinstallateur, lancé sur place avec ses fenêtres : le choix d'office de la page « une autre version est installée »", programs.join(", "));
     check(loginCommand() === `"${program}" --session`, "… et l'appli reste inscrite à l'ouverture de session : remplacée par une autre version, elle garde ce réglage", loginCommand() || "plus de commande");

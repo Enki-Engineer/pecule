@@ -993,7 +993,8 @@ contrôle, `etiquette.mjs --controle` attend les trois flux — Mac, Windows, Li
 (`flowBilan`, `src/lib/release-queue.ts`).
 
 Sous Linux, l'appli est en construction : son socle est là — les pièces, le superviseur, leurs essais, un flux —,
-sa fenêtre et son paquet à installer ne le sont pas encore, et rien n'en est publié. Les pièces sont celles de
+sa fenêtre s'ouvre et passe une partie de sa recette, son paquet à installer n'existe pas encore, et rien n'en est
+publié. Les pièces sont celles de
 `linux-x64` dans `bureau/pieces.json` : le Node et le MySQL que leurs éditeurs publient pour tout Linux (MySQL :
 l'archive « minimal », faite pour la glibc 2.28). Un programme de Linux cherche ses bibliothèques là où il le dit
 lui-même (son RUNPATH) puis dans le système : la fabrication ne s'en remet ni à l'un ni à l'autre sans les lire.
@@ -1024,9 +1025,32 @@ la plus ancienne que GitHub garde après le retrait d'`ubuntu-22.04`, le 17/04/2
 le même cycle de vie dans un conteneur nu de chaque distribution visée (Ubuntu 22.04, 24.04 et 26.04, Debian 12 et
 13, Fedora, openSUSE Tumbleweed, Arch), sous un compte ordinaire, avec le Node de l'appli, sans réseau et sans
 rien y installer : c'est là que se verrait une bibliothèque que la machine de GitHub, qui porte bien plus qu'un
-système neuf, prêtait par chance —, `parcours.mjs` et `mcp.mjs` dans le WebKit de Playwright, et les essais de la
-coque (`cargo test`). Ses étapes sont souples sur une branche de contrôle et son bilan se lit à la dernière, comme
-sous Windows ; rien ne l'appelle pour une version.
+système neuf, prêtait par chance —, `parcours.mjs` et `mcp.mjs` dans le WebKit de Playwright, les essais de la
+coque (`cargo test`), puis la coque compilée et `fenetre.mjs` dans sa vraie fenêtre, sous un écran virtuel (Xvfb,
+un gestionnaire de fenêtres, un bus de session). Ses étapes sont souples sur une branche de contrôle et son bilan
+se lit à la dernière, comme sous Windows ; rien ne l'appelle pour une version.
+
+La fenêtre de Linux est celle de WebKitGTK, dans une fenêtre de GTK. Ce que la coque y fait hors de la bibliothèque
+est dans `bureau/src-tauri/src/linux.rs` ; les règles, elles, sont celles de Windows, dans `menus.rs`, ouvertes à
+Linux (`cfg(any(windows, target_os = "linux", test))`). La barre de menus est dans la fenêtre, décrite par
+`menus::barre_de_fenetre`. Elle ne porte aucun raccourci de GTK : la coque écoute les touches de la fenêtre GTK
+(`key-press-event`, que GTK annonce à la fenêtre avant ses menus et avant ce qui a le clavier), traduit chacune
+dans les codes de touches de la barre (`signe_gdk`, `touche_de_gdk` — le chiffre d'une touche est lu dans le
+clavier de GDK, qu'il s'y écrive seul ou avec « Maj ») et joue l'élément par `prise_au_clavier`, ou
+`prise_ailleurs` dans la fenêtre d'un document ou de la banque ; ce que la page écoute déjà lui est laissé
+(`ECOUTES_PAR_LA_PAGE`). Le raccourci est écrit à droite de l'élément par son libellé (`AccelLabel::set_accel`),
+ce qui n'en fait pas un raccourci de GTK. Une fenêtre demandée par la page sans geste, que WebKitGTK retiendrait,
+est permise (`sans_geste`) : c'est le chemin de `shellNote`, et la coque refuse ensuite toute fenêtre, comme
+ailleurs. Les questions d'une page passent par `dialogues.rs` (le signal `script-dialog`, une fenêtre de question
+de GTK). La fenêtre s'annonce au serveur comme les autres (`apparence::annonce`, « X11; Linux x86_64 »). Pour la
+recette, `linux.rs` rend la barre telle que GTK la tient, frappe une touche par le chemin que GTK donne aux
+siennes (`gtk_main_do_event` : la fenêtre, les menus, la page — sans passer par le clavier de la machine) et dit
+où en est le clavier ; l'image d'une page est celle que WebKitGTK rend (`snapshot`). Ce que cette fenêtre ne sait
+pas encore — l'impression, le choix de fichiers et les documents glissés ou remis à l'appli, l'icône, la pastille
+et l'ouverture avec la session, les notifications, la taille et la place gardées d'une ouverture à l'autre,
+« Changer de Pécule… » et « Effacer ce Pécule… » d'un bout à l'autre, l'allure claire ou sombre, le menu du clic
+droit, les boutons du pouce d'une souris — est dit par l'essai lui-même (`notYet`, `LINUX_PENDING`, `fenetre.mjs`),
+qui ne le joue pas et le compte.
 
 ## Démarrage
 

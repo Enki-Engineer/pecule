@@ -2622,6 +2622,7 @@ version = "0.0.0"
 dependencies = [
  "block2",
  "dunce",
+ "gtk",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
@@ -2635,6 +2636,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-opener",
  "tauri-plugin-updater",
+ "webkit2gtk",
  "webview2-com",
  "windows",
  "windows-core",

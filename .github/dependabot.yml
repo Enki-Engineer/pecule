@@ -102,6 +102,11 @@ updates:
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "png"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Sous Linux : GTK et WebKitGTK, par lesquels la coque lit les touches de sa fenêtre et répond à sa page.
+      - dependency-name: "gtk"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "webkit2gtk"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       appli-de-bureau:
         patterns:

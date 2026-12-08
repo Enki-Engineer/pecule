@@ -73,13 +73,36 @@ const TAILLE_MAX: f64 = 20_000.0;
 /// annonce des dizaines par seconde, et seule la dernière compte.
 pub const REPOS: std::time::Duration = std::time::Duration::from_millis(400);
 
+/// Le système d'une fenêtre de l'appli : ce que sa page lit dans son annonce (`shellSystem`, src/lib/desktop.ts).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Systeme {
+    Mac,
+    Windows,
+    Linux,
+}
+
+impl Systeme {
+    /// Celui pour lequel cette coque est compilée.
+    pub const ICI: Systeme = if cfg!(windows) {
+        Systeme::Windows
+    } else if cfg!(target_os = "macos") {
+        Systeme::Mac
+    } else {
+        Systeme::Linux
+    };
+}
+
 /// Ce que la fenêtre annonce d'elle-même aux pages et au serveur (« User-Agent »). Le début est celui de toute
-/// fenêtre du système — WebKit sur Mac ; sous Windows celui d'Edge, dont `moteur` est la version (WebView2) —, pour
-/// que la page y lise le bon système : ses touches (« ⌘K » ou « Ctrl K »), le nom de l'appareil. La fin est à elle :
-/// c'est par elle qu'un Pécule en ligne sait qu'il est dans l'appli (`isShellAgent`, src/lib/desktop.ts).
-pub fn annonce(windows: bool, moteur: Option<&str>, agent: &str, version: &str) -> String {
-    if !windows {
-        return format!("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) {agent}/{version}");
+/// fenêtre du système — WebKit sur Mac ; sous Windows celui d'Edge, dont `moteur` est la version (WebView2) ; sous
+/// Linux celui de WebKitGTK —, pour que la page y lise le bon système : ses touches (« ⌘K » ou « Ctrl K »), le nom de
+/// l'appareil, les mots de ce que chaque ordinateur appelle à sa façon. La fin est à elle : c'est par elle qu'un
+/// Pécule en ligne sait qu'il est dans l'appli (`isShellAgent`, src/lib/desktop.ts). Sous Linux comme sur Mac, le
+/// début ne dit rien de la machine — ni son processeur, ni la version de son moteur.
+pub fn annonce(systeme: Systeme, moteur: Option<&str>, agent: &str, version: &str) -> String {
+    match systeme {
+        Systeme::Mac => return format!("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) {agent}/{version}"),
+        Systeme::Linux => return format!("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) {agent}/{version}"),
+        Systeme::Windows => {}
     }
     // Edge ne dit que son numéro majeur ; une version illisible : celui d'un Edge récent, sans rien inventer de plus.
     let majeur = moteur.and_then(|m| m.split('.').next()).filter(|m| !m.is_empty() && m.len() <= 4 && m.bytes().all(|c| c.is_ascii_digit())).unwrap_or("140");
@@ -864,15 +887,19 @@ mod tests {
     #[test]
     fn la_fenetre_annonce_son_systeme_puis_l_appli() {
         // Sur Mac : l'annonce de toujours, à l'octet près (des sessions gardées la portent).
-        assert_eq!(annonce(false, None, "PeculeBureau", "1.102.0"), "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) PeculeBureau/1.102.0");
-        assert_eq!(annonce(false, Some("143.0.3650.75"), "PeculeBureau", "1.102.0"), annonce(false, None, "PeculeBureau", "1.102.0"));
+        assert_eq!(annonce(Systeme::Mac, None, "PeculeBureau", "1.102.0"), "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) PeculeBureau/1.102.0");
+        assert_eq!(annonce(Systeme::Mac, Some("143.0.3650.75"), "PeculeBureau", "1.102.0"), annonce(Systeme::Mac, None, "PeculeBureau", "1.102.0"));
+        // Sous Linux : celle de WebKitGTK, sans rien de la machine ; rien n'y dit « Mac » ni « Windows ».
+        let l = annonce(Systeme::Linux, Some("143.0.3650.75"), "PeculeBureau", "1.102.0");
+        assert_eq!(l, "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) PeculeBureau/1.102.0");
+        assert!(!l.contains("Mac") && !l.contains("Windows"));
         // Sous Windows : celle d'Edge, à son numéro majeur ; rien n'y dit « Mac ».
-        let w = annonce(true, Some("143.0.3650.75"), "PeculeBureau", "1.102.0");
+        let w = annonce(Systeme::Windows, Some("143.0.3650.75"), "PeculeBureau", "1.102.0");
         assert_eq!(w, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0 PeculeBureau/1.102.0");
         assert!(!w.contains("Mac"));
         // Une version illisible ne passe pas telle quelle dans l'annonce.
         for etrange in [None, Some(""), Some("abc"), Some("14 3.0"), Some("99999.1")] {
-            let a = annonce(true, etrange, "PeculeBureau", "1.102.0");
+            let a = annonce(Systeme::Windows, etrange, "PeculeBureau", "1.102.0");
             assert!(a.contains("Chrome/140.0.0.0") && a.ends_with(" PeculeBureau/1.102.0"), "{a}");
         }
     }

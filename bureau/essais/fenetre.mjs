@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// La recette de l'appli de bureau, jouée dans sa vraie fenêtre (la WKWebView du Mac, WebView2 sous Windows) et sans
-// personne devant l'écran.
+// La recette de l'appli de bureau, jouée dans sa vraie fenêtre (la WKWebView du Mac, WebView2 sous Windows, WebKitGTK
+// sous Linux) et sans personne devant l'écran.
 // La coque est lancée avec « --recette <socket> » : ce script lui envoie ses demandes (JavaScript à exécuter dans la
 // page, élément de menu à jouer, état des fenêtres) et contrôle ce qui se passe. Dans ce mode, la coque garde ses
 // données web à part, ne dérange pas une appli déjà ouverte, et n'ouvre rien hors d'elle (elle le note).
@@ -28,7 +28,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { again, forgetApp, keptWhen, reach, socketOpen, SPY, SPY_READ } from "./lib/coque.mjs";
-import { screenShot, UPDATE_SEARCHED, WINDOWS } from "./lib/systeme.mjs";
+import { LINUX, screenShot, UPDATE_SEARCHED, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -83,7 +83,17 @@ const REAL_KEYS = WINDOWS && (process.env.GITHUB_ACTIONS === "true" || argv.incl
 /** « --sans-pouce » : les boutons du pouce de la souris ne sont pas cliqués (un outil de la machine les détourne). */
 const NO_THUMB = argv.includes("--sans-pouce");
 
+/** La barre de menus est dans la fenêtre — sous Windows et sous Linux — ; sur Mac, elle est en haut de l'écran. */
+const IN_WINDOW = WINDOWS || LINUX;
+const MAC = !IN_WINDOW;
+
 let failures = 0;
+/**
+ * L'appli pour Linux est en construction : ce que sa fenêtre ne sait pas encore faire n'y est pas joué. Chaque
+ * contrôle laissé ainsi se dit là où il manque, et la fin de l'essai les compte — rien ne passe pour essayé.
+ */
+let pending = 0;
+const notYet = (what) => (pending++, console.log(`  (sous Linux, pas encore : ${what})`));
 const check = (ok, what, detail = "") => {
   if (!ok) failures++;
   console.log(`${ok ? "✓" : "✗"} ${what}${!ok && detail ? ` — ${detail}` : ""}`);
@@ -221,25 +231,26 @@ const waitApp = () =>
   until(async () => (await windowOf("main"))?.url.startsWith(origin) && (await js("document.readyState === 'complete' && location.origin")) === origin, 120_000, "la fenêtre ne revient pas sur Pécule");
 const journal = async (kind) => (await state()).journal.filter((j) => kind in j);
 // La barre des menus telle que le système la tient : celle du Mac (la recette la lit dans `NSApplication.mainMenu`),
-// celle de la fenêtre sous Windows (lue dans le menu de la fenêtre).
+// celle de la fenêtre sous Windows (lue dans le menu de la fenêtre) et sous Linux (lue dans la barre que GTK tient).
 const bar = () => ask({ barre: true });
 const menuOf = (b, title) => b.menus.find((m) => m.titre === title);
 const itemOf = (b, menu, title) => menuOf(b, menu)?.elements.find((e) => e.titre === title);
-/** Les menus de la barre, dans l'ordre de chaque système : la fenêtre de Windows n'a ni menu au nom de l'appli ni menu « Fenêtre ». */
-const MENUS = WINDOWS ? ["Fichier", "Édition", "Affichage", "Aller", "Aide"] : ["Pécule", "Fichier", "Édition", "Présentation", "Aller", "Fenêtre", "Aide"];
+/** Les menus de la barre, dans l'ordre de chaque système : la barre d'une fenêtre n'a ni menu au nom de l'appli ni menu « Fenêtre ». */
+const MENUS = IN_WINDOW ? ["Fichier", "Édition", "Affichage", "Aller", "Aide"] : ["Pécule", "Fichier", "Édition", "Présentation", "Aller", "Fenêtre", "Aide"];
 /** Le menu qui porte les réglages, et celui qui change l'allure de l'écran. */
-const [APP_MENU, VIEW_MENU] = [MENUS[0], WINDOWS ? "Affichage" : "Présentation"];
+const [APP_MENU, VIEW_MENU] = [MENUS[0], IN_WINDOW ? "Affichage" : "Présentation"];
 /**
  * Un raccourci. Sur Mac, sous ces modificateurs : son signe dépend du clavier de la machine, seul compte qu'il y en
- * ait un. Sous Windows, c'est la coque qui l'écrit, dans la langue de la recette : tel quel.
+ * ait un. Sous Windows, c'est la coque qui l'écrit, dans la langue de la recette : tel quel. Sous Linux, GTK
+ * l'affiche à sa façon, dans la langue du système : la recette le rend écrit comme sous Windows.
  */
-const keyed = (e, signs = "⌘") => !!e && (WINDOWS ? e.touche === signs : e.touche.startsWith(signs) && [...e.touche].length === [...signs].length + 1);
+const keyed = (e, signs = "⌘") => !!e && (IN_WINDOW ? e.touche === signs : e.touche.startsWith(signs) && [...e.touche].length === [...signs].length + 1);
 /**
  * Ce qui ne vaut que devant une page de Pécule, hors des écrans de « Aller » : grisé hors d'elle. Les gestes de
  * « Fichier » sont ceux que la page nomme à la fenêtre ; « Nouvelle opération… », que le foyer n'a pas toujours,
  * a ses contrôles à part (`fileMenu`).
  */
-const PAGE_BOUND = WINDOWS
+const PAGE_BOUND = IN_WINDOW
   ? [
       ["Fichier", "Nouvelle conversation", "Ctrl+Maj+N"],
       ["Fichier", "Déposer un document…", "Ctrl+O"],
@@ -273,14 +284,14 @@ const screensOf = (b) => (menuOf(b, "Aller")?.elements ?? []).filter((e) => !e.f
 const greyed = async () => screensOf(await bar()).filter((e) => !e.actif).map((e) => e.titre);
 
 /**
- * La barre des menus — celle du Mac, celle de la fenêtre sous Windows : ce qu'elle porte, ce que ses éléments
+ * La barre des menus — celle du Mac, celle de la fenêtre sous Windows et sous Linux : ce qu'elle porte, ce que ses éléments
  * demandent à l'écran, ses raccourcis frappés au clavier, et ce qui s'y grise. La fenêtre est sur Pécule, session
  * ouverte ; elle y revient, sur l'accueil.
  */
 async function menuBar() {
   // Ce que la barre porte. Sur Mac, le signe d'un raccourci dépend du clavier de la machine (macOS écrit « ⌘& » pour
   // « ⌘1 » sur un clavier français) : seul compte qu'il y en ait un. Sous Windows, la coque l'écrit elle-même, par
-  // le nom de ses touches dans la langue de la personne.
+  // le nom de ses touches dans la langue de la personne ; sous Linux, c'est GTK qui l'affiche.
   // La page nomme à la fenêtre les gestes qu'elle sait faire, en montant sa coquille : jusque-là, « Fichier » les
   // grise.
   const named = async () => {
@@ -288,8 +299,8 @@ async function menuBar() {
     return itemOf(seen, "Fichier", "Nouvelle conversation")?.actif ? seen : null;
   };
   const b = await until(named, 30_000, "la page ne nomme pas ses gestes à la fenêtre").catch(() => bar());
-  check(JSON.stringify(b.menus.map((m) => m.titre)) === JSON.stringify(MENUS), WINDOWS ? "la barre de menus de la fenêtre porte cinq menus, rangés comme Windows range les siens" : "la barre des menus porte sept menus, rangés comme macOS range les siens", JSON.stringify(b.menus?.map((m) => m.titre) ?? b));
-  if (!WINDOWS) {
+  check(JSON.stringify(b.menus.map((m) => m.titre)) === JSON.stringify(MENUS), WINDOWS ? "la barre de menus de la fenêtre porte cinq menus, rangés comme Windows range les siens" : LINUX ? "la barre de menus de la fenêtre porte cinq menus : Fichier, Édition, Affichage, Aller, Aide" : "la barre des menus porte sept menus, rangés comme macOS range les siens", JSON.stringify(b.menus?.map((m) => m.titre) ?? b));
+  if (MAC) {
     // « Fichier » : ce qui crée, la lecture des banques, l'impression, puis la fenêtre qu'on ferme — à la suite de
     // laquelle macOS ajoute de lui-même de quoi les fermer toutes.
     const file = (menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : e.titre));
@@ -297,23 +308,26 @@ async function menuBar() {
     check(!menuOf(b, "Fenêtre")?.elements.some((e) => e.titre === "Fermer la fenêtre"), "… qui n'est plus dans « Fenêtre »", JSON.stringify(menuOf(b, "Fenêtre")?.elements.map((e) => e.titre)));
     check(b.aide === "Aide" && b.fenetres === "Fenêtre" && b.services === true, "macOS reconnaît les menus « Aide » et « Fenêtre » — il y pose sa recherche et la liste des fenêtres — et celui des services", JSON.stringify({ aide: b.aide, fenetres: b.fenetres, services: b.services }));
   } else {
-    // « Fichier », sous Windows : les mêmes gestes, puis les réglages, ce qui ouvre, ce qui ferme et ce qui quitte.
+    // « Fichier », dans la barre d'une fenêtre : les mêmes gestes, puis les réglages, ce qui ouvre, ce qui ferme et
+    // ce qui quitte.
     const file = (menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : e.titre));
     const wanted = ["Nouvelle opération…", "Nouvelle conversation", "Déposer un document…", "—", "Synchroniser les banques", "—", "Imprimer…", "—", "Réglages…", "—", "Changer de Pécule…", "—", "Fermer la fenêtre", "Quitter Pécule"];
     check(JSON.stringify(file) === JSON.stringify(wanted) && keyed(itemOf(b, "Fichier", "Nouvelle opération…"), "Ctrl+N") && keyed(itemOf(b, "Fichier", "Fermer la fenêtre"), "Ctrl+W"), "« Fichier » porte une opération, une conversation, un document à déposer, la lecture des banques, l'impression, les réglages, puis ce qui change de Pécule, ferme la fenêtre et quitte", JSON.stringify((menuOf(b, "Fichier")?.elements ?? []).map((e) => (e.filet ? "—" : [e.titre, e.touche]))));
   }
   const go = menuOf(b, "Aller")?.elements.filter((e) => !e.filet) ?? [];
   const keys = go.map((e) => e.touche).filter(Boolean);
-  const goKeys = WINDOWS ? JSON.stringify(keys) === JSON.stringify(["Alt+←", "Alt+→", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Ctrl+${n}`)]) : go.every((e) => !e.touche || keyed(e));
+  const goKeys = IN_WINDOW ? JSON.stringify(keys) === JSON.stringify(["Alt+←", "Alt+→", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Ctrl+${n}`)]) : go.every((e) => !e.touche || keyed(e));
   check(go.length === 18 && go[0].titre === "Page précédente" && go[2].titre === "Tableau de bord" && go.at(-1).titre === "Échéancier" && keys.length === 11 && goKeys && new Set(keys).size === 11, "« Aller » porte les deux sens de l'historique puis les seize écrans de Pécule, dans l'ordre de son menu, neuf avec leur raccourci", JSON.stringify(go.map((e) => [e.titre, e.touche])));
   check(menuOf(b, "Aller")?.elements.filter((e) => e.filet).length === 5, "… un filet sépare l'historique et chaque famille d'écrans");
   check(go.every((e) => e.actif) && PAGE_BOUND.every(([m, t, k]) => itemOf(b, m, t)?.actif === true && (k ? keyed(itemOf(b, m, t), k) : itemOf(b, m, t)?.touche === "")), "devant Pécule, ses écrans et ses gestes sont offerts, chacun avec son raccourci", JSON.stringify([go.filter((e) => !e.actif).map((e) => e.titre), PAGE_BOUND.map(([m, t]) => [t, itemOf(b, m, t)?.actif, itemOf(b, m, t)?.touche])]));
-  if (WINDOWS) {
-    // L'identifiant d'appli que Windows tient pour le programme : celui que l'installateur écrit sur ses raccourcis.
-    const appId = JSON.parse(readFileSync(path.join(root, "bureau", "src-tauri", "tauri.conf.json"), "utf8")).identifier;
-    const declared = (await state()).identifiant;
-    check(declared === appId, "le programme déclare à Windows l'identifiant de l'appli, celui des raccourcis que l'installateur pose : sa fenêtre et l'icône épinglée n'y font qu'un bouton, d'où qu'elle soit lancée", `${declared} / ${appId}`);
-    // Ce qui est à l'appli, là où Windows le range, et les lettres d'accès : « Alt », puis la lettre soulignée.
+  if (IN_WINDOW) {
+    if (WINDOWS) {
+      // L'identifiant d'appli que Windows tient pour le programme : celui que l'installateur écrit sur ses raccourcis.
+      const appId = JSON.parse(readFileSync(path.join(root, "bureau", "src-tauri", "tauri.conf.json"), "utf8")).identifier;
+      const declared = (await state()).identifiant;
+      check(declared === appId, "le programme déclare à Windows l'identifiant de l'appli, celui des raccourcis que l'installateur pose : sa fenêtre et l'icône épinglée n'y font qu'un bouton, d'où qu'elle soit lancée", `${declared} / ${appId}`);
+    }
+    // Ce qui est à l'appli, là où une fenêtre le range, et les lettres d'accès : « Alt », puis la lettre soulignée.
     const own = [["Fichier", "Changer de Pécule…", ""], ["Fichier", "Quitter Pécule", "Ctrl+Q"], ["Affichage", "Recharger", "Ctrl+R"], ["Affichage", "Taille réelle", "Ctrl+0"], ["Affichage", "Agrandir", "Ctrl+="], ["Affichage", "Rétrécir", "Ctrl+-"], ["Affichage", "Plein écran", "F11"], ["Aide", "Rechercher une mise à jour…", ""], ["Aide", "À propos de Pécule", ""]];
     check(own.every(([m, t, k]) => itemOf(b, m, t)?.actif === true && itemOf(b, m, t)?.touche === k) && ["Annuler", "Rétablir", "Couper", "Copier", "Coller", "Tout sélectionner"].every((t) => itemOf(b, "Édition", t)), "« Fichier » porte ce qui ouvre et ce qui quitte, « Affichage » la taille de l'affichage et le plein écran, « Aide » la mise à jour et l'« À propos »", JSON.stringify(own.map(([m, t]) => [t, itemOf(b, m, t)?.actif, itemOf(b, m, t)?.touche])));
     const letters = b.menus.map((m) => m.lettre);
@@ -404,6 +418,9 @@ async function menuBar() {
   // la coque, qui prend celles de la barre et laisse à la page celles qu'elle écoute. Sur une machine à l'essai
   // seul, les touches sont frappées pour de vrai (`REAL_KEYS`), la fenêtre devant ; ailleurs la recette suit le
   // chemin de la coque, et ce que la page écoute n'est pas frappé.
+  // Sous Linux, la recette fabrique la touche et la remet à GTK comme l'écran lui remet les siennes : elle passe par
+  // la fenêtre, où la coque la lit avant tout le monde, puis par les menus de GTK, puis par la page — sans rien
+  // prendre au clavier de la machine.
   let real = false;
   if (REAL_KEYS) {
     const front = await until(async () => ((k) => (k.devant && k.bureau ? k : null))(await ask({ devant: true })), 20_000, "la fenêtre ne vient pas devant").catch((e) => e);
@@ -450,13 +467,14 @@ async function menuBar() {
     check(((await full()) || (await panel()) !== closed) && (await played("assistant")) === n, "le raccourci de l'assistant l'ouvre et le laisse ouvert : une seule bascule, celle de la page", `menu joué ${(await played("assistant")) - n} fois`);
     await strike(VIEW_MENU, "Assistant");
     await until(async () => (await left()) && (await panel()) === closed, 15_000, "le raccourci de l'assistant ne le referme pas");
-    // Sous Windows, la coque a vu ces touches avant la page — WebView2 les lui annonce — et les lui a laissées.
-    if (WINDOWS) {
+    // Dans une fenêtre qui porte sa barre, la coque a vu ces touches avant la page — WebView2 les lui annonce, GTK
+    // les donne d'abord à la fenêtre — et les lui a laissées.
+    if (IN_WINDOW) {
       const left_ = (await journal("touche")).filter((j) => j.touche[1] === true && [74, 75].includes(j.touche[0]));
       check(left_.length >= 4 && left_.every((j) => j.joue === null && j.ouvre === null), "la coque a vu passer les touches de la recherche et de l'assistant, et les a laissées à la page", JSON.stringify(left_));
     }
   } else console.log("  (pas de touche frappée pour de vrai sur cette machine : la recherche et l'assistant, que la page écoute, ne sont pas joués au clavier)");
-  if (WINDOWS) await windowsKeys(real, { screen, waitScreen, played });
+  if (IN_WINDOW) await windowKeys(real, { screen, waitScreen, played });
 
   // Un écran que le foyer retire est grisé dans « Aller » : c'est sa page qui le dit à la fenêtre, à son chargement.
   const household = (modulesOff) =>
@@ -645,17 +663,18 @@ async function keptOpen() {
 }
 const sameSizeOf = (a, b) => Array.isArray(a) && Array.isArray(b) && Math.abs(a[0] - b[0]) <= 1 && Math.abs(a[1] - b[1]) <= 1;
 /**
- * Sous Windows, ce que le clavier fait de plus dans la fenêtre : « F1 », la taille de l'affichage, le plein écran,
- * « F5 » et « Ctrl+F », « Alt » puis la lettre d'un menu, le clic droit, et les touches d'un navigateur, qui n'y
- * font plus rien. `real` : les touches sont frappées au clavier de la machine.
+ * Dans une fenêtre qui porte sa barre de menus — sous Windows, sous Linux —, ce que le clavier fait de plus : « F1 »,
+ * la taille de l'affichage, le plein écran, « F5 » et « Ctrl+F », « Alt » puis la lettre d'un menu, le clic droit,
+ * et les touches d'un navigateur, qui n'y font rien. `real` : sous Windows, les touches sont frappées au clavier de
+ * la machine ; sous Linux, elles suivent toujours le chemin que GTK donne à une touche de la fenêtre.
  */
-async function windowsKeys(real, { screen, waitScreen, played }) {
+async function windowKeys(real, { screen, waitScreen, played }) {
   const strike = async (what) => {
     const r = await ask({ frappe: what, reelle: real });
     if (!r?.ok) throw new Error(`« ${[what].flat().at(-1)} » n'a pas pu être frappé : ${JSON.stringify(r)}`);
     return r;
   };
-  // « F1 » : le manuel, comme dans toute appli de Windows.
+  // « F1 » : le manuel, comme dans toute appli à fenêtre.
   let n = await played("manuel");
   await strike(["Aide", "Manuel de Pécule"]);
   await waitScreen((p) => p.startsWith("/manuel"), "« F1 » n'ouvre pas le manuel");
@@ -674,7 +693,7 @@ async function windowsKeys(real, { screen, waitScreen, played }) {
   // « 6 » —, « Ctrl » et cette touche sont « Ctrl+- » : l'affichage se réduit, comme le menu l'écrit, au lieu que
   // l'écran du chiffre s'ouvre ; et « Ctrl+Maj » avec elle, le chiffre frappé à la lettre, ouvre cet écran. Ailleurs,
   // la touche du chiffre ouvre son écran. Joué par le chemin que la coque donne à une touche annoncée, sur la
-  // disposition que Windows tient sur cette machine.
+  // disposition que le système tient sur cette machine.
   const keyboard = await ask({ clavier: true });
   const [minusKey, minusShift] = keyboard.moins ?? [];
   const onDigit = minusKey >= 0x30 && minusKey <= 0x39 && minusShift === false;
@@ -705,7 +724,7 @@ async function windowsKeys(real, { screen, waitScreen, played }) {
   await ask({ menu: "aller:/" });
   await waitScreen((p) => p === "/", "l'accueil ne revient pas");
   await until(async () => ((await zoom()) === z0 ? true : null), 10_000, "la taille de l'affichage ne revient pas");
-  // « F11 » : le plein écran, que Windows laisse à l'appli ; frappé de nouveau, la fenêtre reprend sa taille.
+  // « F11 » : le plein écran, que le système laisse à l'appli ; frappé de nouveau, la fenêtre reprend sa taille.
   const size = async () => (await windowOf("main")).taille;
   const [before, f11] = [await size(), await played("plein-ecran")];
   await strike(["Affichage", "Plein écran"]);
@@ -713,7 +732,7 @@ async function windowsKeys(real, { screen, waitScreen, played }) {
   await strike(["Affichage", "Plein écran"]);
   const restored = await until(async () => ((s) => (Math.abs(s[0] - before[0]) <= 2 && Math.abs(s[1] - before[1]) <= 2 ? true : null))(await size()), 10_000, "« F11 » ne rend pas la fenêtre").catch((e) => e);
   check(Array.isArray(fullscreen) && restored === true && (await played("plein-ecran")) === f11 + 2, "« F11 » met la fenêtre en plein écran, puis la rend à sa taille", JSON.stringify({ avant: before, plein: fullscreen instanceof Error ? fullscreen.message : fullscreen, rendue: restored instanceof Error ? restored.message : await size() }));
-  // « F5 » recharge la page, comme dans toute fenêtre de Windows : la coque le joue, comme « Ctrl+R ».
+  // « F5 » recharge la page, comme dans toute fenêtre qui en montre une : la coque le joue, comme « Ctrl+R ».
   n = await played("recharger");
   await js("(window.__essaiF5 = 1, 1)");
   await strike("F5");
@@ -731,11 +750,13 @@ async function windowsKeys(real, { screen, waitScreen, played }) {
   await screenImage("ctrl-f");
   if (await palette()) await js(`(document.querySelector('[role="dialog"][aria-label="Rechercher"]').parentElement.click(), 1)`);
   await until(async () => !(await palette()), 10_000, "la recherche ne se referme pas");
-  if (!real) return void console.log("  (pas de touche frappée pour de vrai sur cette machine : « Alt » et la lettre d'un menu ne sont pas joués)");
+  if (WINDOWS && !real) return void console.log("  (pas de touche frappée pour de vrai sur cette machine : « Alt » et la lettre d'un menu ne sont pas joués)");
 
-  // « Alt » et la lettre d'un menu l'ouvrent ; « Échap » le referme et rend le clavier à la page.
+  // « Alt » et la lettre d'un menu l'ouvrent ; « Échap » le referme et rend le clavier à la page. Sous Windows,
+  // c'est la coque qui l'ouvre, et elle le note ; sous Linux, c'est GTK, par la lettre que porte le titre : la
+  // barre dit alors lequel de ses menus est ouvert.
   const letter = menuOf(await bar(), "Aller").lettre;
-  const opened = async () => (await journal("touche")).filter((j) => j.ouvre === letter).length;
+  const opened = async () => (LINUX ? (await bar()).menus.filter((m) => m.ouvert && m.titre === "Aller").length : (await journal("touche")).filter((j) => j.ouvre === letter).length);
   n = await opened();
   await strike(`Alt+${letter.toUpperCase()}`);
   const open = await until(async () => ((await ask({ clavier: true })).menu ? true : null), 8_000, "le menu ne s'ouvre pas").catch((e) => e);
@@ -754,34 +775,16 @@ async function windowsKeys(real, { screen, waitScreen, played }) {
 
   // Le menu du clic droit : WebView2 y met ce qu'un navigateur propose ; la coque n'y laisse que ce qui touche au
   // texte. Un bloc posé par l'essai au milieu de la page : son fond, puis un champ de saisie.
-  await js(`(() => { const b = document.createElement("div"); b.id = "essai-clic"; b.style.cssText = "position:fixed;left:30%;top:30%;width:40%;height:40%;z-index:2147483647;background:#fff;color:#000"; b.innerHTML = '<input id="essai-champ" value="Camille" style="position:absolute;left:25%;top:50%;width:50%;height:20%;font-size:16px">'; document.body.append(b); return 1; })()`);
-  const rightClick = async (sur, name) => {
-    const seen = (await journal("clic-droit")).length;
-    const r = await ask({ souris: "droit", sur });
-    const menu = await until(async () => (await journal("clic-droit"))[seen] ?? null, 6_000, "").catch(() => null);
-    await screenImage(name);
-    // Un menu ouvert se referme avant la suite.
-    await sleep(300);
-    await strike("Escape").catch(() => undefined);
-    await sleep(300);
-    return { r, menu };
-  };
-  const browserish = ["back", "forward", "reload", "saveAs", "print", "share", "inspectElement", "openLinkInNewWindow", "saveLinkAs", "searchWeb"];
-  const onPage = await rightClick([0.5, 0.36], "clic-droit-fond");
-  console.log(`  (clic droit sur le fond de la page : ${JSON.stringify(onPage)})`);
-  check(onPage.menu != null && onPage.menu.reste.length === 0 && onPage.menu["clic-droit"].length > 0, "un clic droit sur le fond de la page n'ouvre pas le menu d'un navigateur : rien de ce que WebView2 y proposait n'est gardé", JSON.stringify(onPage));
-  const onField = await rightClick([0.5, 0.56], "clic-droit-champ");
-  console.log(`  (clic droit dans un champ de saisie : ${JSON.stringify(onField)})`);
-  check(onField.menu != null && onField.menu.reste.some((nom) => nom === "paste" || nom === "selectAll") && !onField.menu.reste.some((nom) => browserish.includes(nom)), "dans un champ de saisie, le menu du clic droit garde ce qui touche au texte, et rien d'un navigateur", JSON.stringify(onField));
-  await js(`(document.getElementById("essai-clic")?.remove(), 1)`);
-  const afterClicks = await ask({ clavier: true });
-  if (!afterClicks.devant) await ask({ devant: true });
+  if (LINUX) notYet("le menu du clic droit, qui ne garde que ce qui touche au texte");
+  else await rightClicks(strike);
 
   // Les touches d'un navigateur : la fenêtre ne les laisse plus à WebView2 (`sans_touches_de_navigateur`, main.rs).
-  // Aucune n'ouvre plus rien — ni recherche dans la page, ni dialogue, ni fenêtre —, et la page reste là.
+  // Aucune n'ouvre plus rien — ni recherche dans la page, ni dialogue, ni fenêtre —, et la page reste là. Sous
+  // Linux, WebKitGTK n'en joue aucune de lui-même : c'est contrôlé de même.
+  const toFront = async () => void (WINDOWS && (await ask({ devant: true })));
   await ask({ menu: "aller:/budget" });
   await waitScreen((p) => p === "/budget", "le budget ne s'ouvre pas");
-  console.log(`  (touches de navigateur : ${JSON.stringify((await journal("touches-de-navigateur")).at(-1) ?? null)})`);
+  if (WINDOWS) console.log(`  (touches de navigateur : ${JSON.stringify((await journal("touches-de-navigateur")).at(-1) ?? null)})`);
   const loud = [];
   for (const key of ["F3", "Ctrl+G", "F7", "Ctrl+U", "Ctrl+S", "Ctrl+T", "Ctrl+H", "Ctrl+L", "Ctrl+D", "Ctrl+E", "Ctrl+Shift+P", "F12", "Ctrl+Shift+I"]) {
     try {
@@ -801,20 +804,20 @@ async function windowsKeys(real, { screen, waitScreen, played }) {
       // Ce qui s'est ouvert tient à la fenêtre de Pécule : « Échap » le referme.
       if (k.autre?.a_pecule) await strike("Escape").catch(() => undefined);
       await sleep(500);
-      if (!(await ask({ clavier: true })).devant) await ask({ devant: true });
+      if (!(await ask({ clavier: true })).devant) await toFront();
       if (kept !== true) await waitApp().catch(() => undefined);
     } catch (e) {
       loud.push(`${key} (${e.message})`);
     }
   }
-  check(loud.length === 0, "les touches d'un navigateur — chercher dans la page, l'enregistrer, en voir le code, ouvrir ses outils — n'ouvrent plus rien, et la page reste là", loud.join(", "));
-  await ask({ devant: true });
+  check(loud.length === 0, "les touches d'un navigateur — chercher dans la page, l'enregistrer, en voir le code, ouvrir ses outils — n'ouvrent rien, et la page reste là", loud.join(", "));
+  await toFront();
   await ask({ menu: "aller:/" });
   await waitScreen((p) => p === "/", "l'accueil ne revient pas après les touches d'un navigateur");
 
-  // La page d'avant et celle d'après, comme on les demande à une fenêtre de Windows sans passer par un menu : les
-  // touches d'un clavier qui les porte — la coque les joue, WebView2 ne les reçoit plus —, puis les boutons du pouce
-  // d'une souris. Un seul pas chaque fois, et sans recharger la page.
+  // La page d'avant et celle d'après, comme on les demande à une fenêtre sans passer par un menu : les touches d'un
+  // clavier qui les porte — la coque les joue, la page ne les reçoit plus —, puis les boutons du pouce d'une
+  // souris. Un seul pas chaque fois, et sans recharger la page.
   await ask({ menu: "aller:/operations" });
   await waitScreen((p) => p === "/operations", "les opérations ne s'ouvrent pas");
   await ask({ menu: "aller:/budget" });
@@ -843,19 +846,48 @@ async function windowsKeys(real, { screen, waitScreen, played }) {
     await waitScreen((p) => p === "/budget", "le budget ne s'ouvre pas");
   }
   const thumb = (bouton) => async () => {
-    if (!(await ask({ clavier: true })).devant) await ask({ devant: true });
+    if (!(await ask({ clavier: true })).devant) await toFront();
     return ask({ souris: bouton, sur: [0.5, 0.5] });
   };
-  if (NO_THUMB) console.log("  (boutons du pouce de la souris : pas cliqués sur cette machine, --sans-pouce)");
+  if (LINUX) notYet("les boutons du pouce d'une souris, qui mènent à la page d'avant et à celle d'après");
+  else if (NO_THUMB) console.log("  (boutons du pouce de la souris : pas cliqués sur cette machine, --sans-pouce)");
   else {
     const mouseBack = await pace(thumb("precedent"), "/operations");
     const mouseForward = await pace(thumb("suivant"), "/budget");
     console.log(`  (boutons du pouce de la souris : ${JSON.stringify({ retour: mouseBack, avance: mouseForward, joues: [(await played("precedente")) - backs - 1, (await played("suivante")) - forwards - 1] })})`);
     check(mouseBack.ok && mouseForward.ok, "les boutons du pouce d'une souris mènent à l'écran d'avant, puis à celui d'après, d'un seul pas et sans recharger", JSON.stringify({ retour: mouseBack, avance: mouseForward }));
   }
-  await ask({ devant: true });
+  await toFront();
   await ask({ menu: "aller:/" });
   await waitScreen((p) => p === "/", "l'accueil ne revient pas après la page d'avant et celle d'après");
+}
+/**
+ * Sous Windows, le menu du clic droit : un clic de la souris de la machine sur le fond de la page, puis dans un
+ * champ de saisie. `strike` frappe une touche — « Échap » referme le menu resté ouvert.
+ */
+async function rightClicks(strike) {
+  await js(`(() => { const b = document.createElement("div"); b.id = "essai-clic"; b.style.cssText = "position:fixed;left:30%;top:30%;width:40%;height:40%;z-index:2147483647;background:#fff;color:#000"; b.innerHTML = '<input id="essai-champ" value="Camille" style="position:absolute;left:25%;top:50%;width:50%;height:20%;font-size:16px">'; document.body.append(b); return 1; })()`);
+  const rightClick = async (sur, name) => {
+    const seen = (await journal("clic-droit")).length;
+    const r = await ask({ souris: "droit", sur });
+    const menu = await until(async () => (await journal("clic-droit"))[seen] ?? null, 6_000, "").catch(() => null);
+    await screenImage(name);
+    // Un menu ouvert se referme avant la suite.
+    await sleep(300);
+    await strike("Escape").catch(() => undefined);
+    await sleep(300);
+    return { r, menu };
+  };
+  const browserish = ["back", "forward", "reload", "saveAs", "print", "share", "inspectElement", "openLinkInNewWindow", "saveLinkAs", "searchWeb"];
+  const onPage = await rightClick([0.5, 0.36], "clic-droit-fond");
+  console.log(`  (clic droit sur le fond de la page : ${JSON.stringify(onPage)})`);
+  check(onPage.menu != null && onPage.menu.reste.length === 0 && onPage.menu["clic-droit"].length > 0, "un clic droit sur le fond de la page n'ouvre pas le menu d'un navigateur : rien de ce que WebView2 y proposait n'est gardé", JSON.stringify(onPage));
+  const onField = await rightClick([0.5, 0.56], "clic-droit-champ");
+  console.log(`  (clic droit dans un champ de saisie : ${JSON.stringify(onField)})`);
+  check(onField.menu != null && onField.menu.reste.some((nom) => nom === "paste" || nom === "selectAll") && !onField.menu.reste.some((nom) => browserish.includes(nom)), "dans un champ de saisie, le menu du clic droit garde ce qui touche au texte, et rien d'un navigateur", JSON.stringify(onField));
+  await js(`(document.getElementById("essai-clic")?.remove(), 1)`);
+  const afterClicks = await ask({ clavier: true });
+  if (!afterClicks.devant) await ask({ devant: true });
 }
 /** Ce que la page a dit à la fenêtre par une demande de fenêtre (`shellNote`, la relève rendue) : la coque le note. */
 const said = async (what) => (await journal("dit")).filter((x) => x.dit === what).length;
@@ -957,7 +989,7 @@ const shellUp = async () => {
   await sleep(800);
 };
 /**
- * Le menu « Fichier » — celui du Mac, celui de la fenêtre sous Windows : ses gestes — que la page nomme à la
+ * Le menu « Fichier » — celui du Mac, celui de la fenêtre sous Windows et sous Linux : ses gestes — que la page nomme à la
  * fenêtre : celui qu'un foyer n'a pas reste grisé — et « Imprimer… », qui est à la coque. La fenêtre est sur
  * Pécule, session ouverte ; elle y revient, sur l'accueil. Le foyer en garde un compte tenu à la main.
  */
@@ -1035,14 +1067,15 @@ async function fileMenu() {
   await sleep(600);
   const print = await journal("imprimer");
   check(print.length === noted + 1 && print.at(-1)?.imprimer === "/" && (await js("document.documentElement.dataset.paper ?? null")) === null, "Fichier → « Imprimer… » : la coque note la page à imprimer ; en recette, rien ne s'ouvre et l'écran ne change pas", JSON.stringify(print.slice(-2)));
-  if (WINDOWS) {
+  if (IN_WINDOW) {
     // Sous Windows, WebView2 imprimerait de lui-même la page telle quelle — son menu, sa barre du haut — à
-    // « Ctrl+P » : la coque prend la touche, et c'est l'écran rangé pour le papier qu'elle imprime.
+    // « Ctrl+P » : la coque prend la touche, et c'est l'écran rangé pour le papier qu'elle imprime. Sous Linux, la
+    // touche est prise de même : elle n'arrive pas à la page.
     const struck = await strike("Imprimer…");
     const taken = await until(async () => ((await journal("imprimer")).length === noted + 2 ? true : null), 10_000, "« Ctrl+P » n'arrive pas à la coque").catch((e) => e);
     await sleep(600);
     const front = await ask({ clavier: true });
-    check(struck?.ok === true && taken === true && (!real || (front.devant === true && front.autre === null)) && (await js("document.documentElement.dataset.paper ?? null")) === null, `« Ctrl+P », frappé au clavier, est pris par la coque (par ${struck?.chemin}) : le dialogue de WebView2 ne s'ouvre pas de lui-même sur la page telle quelle`, JSON.stringify({ struck, taken: String(taken), front }));
+    check(struck?.ok === true && taken === true && (!real || (front.devant === true && front.autre === null)) && (await js("document.documentElement.dataset.paper ?? null")) === null, `« Ctrl+P », frappé au clavier, est pris par la coque (par ${struck?.chemin}) : ${WINDOWS ? "le dialogue de WebView2 ne s'ouvre pas de lui-même sur la page telle quelle" : "rien ne s'ouvre, et l'écran ne change pas"}`, JSON.stringify({ struck, taken: String(taken), front }));
     // « Ctrl+Maj+N » : une conversation neuve, par la touche.
     await js(`(localStorage.setItem("pecule.assistant.thread", "999999"), 1)`);
     const talk = await strike("Nouvelle conversation");
@@ -1055,6 +1088,12 @@ async function fileMenu() {
   }
   // Le thème de l'écran est celui de la machine tant que rien n'est choisi : clair ici, sombre là.
   const [theme, look] = [await kept("pecule.theme"), await js("document.documentElement.dataset.theme ?? null")];
+  if (LINUX) {
+    notYet("l'écran imprimé dans un fichier, rangé pour la feuille — debout, couchée, en thème sombre");
+    notYet("la fenêtre qui prend le clair ou le sombre de Pécule");
+    notYet("« Déposer un document… », qui ouvre le choix de fichiers");
+    return;
+  }
   check((await printed("ecran")) === true, "l'écran s'imprime dans un fichier : prévenue par la fenêtre, la page se range à la largeur de la feuille, en clair, puis retrouve son allure");
   // Le sens couché choisi dans le dialogue : la page ne l'apprend pas, elle reste rangée pour la feuille debout.
   check((await printed("ecran-couche", false, true)) === true, "une feuille tournée après coup, comme par le dialogue, s'imprime couchée, et la page retrouve son allure");
@@ -1428,8 +1467,15 @@ await new Promise((resolve) => bank.listen(0, "127.0.0.1", resolve));
 const bankUrl = `http://127.0.0.1:${bank.address().port}`;
 
 const only = value("seulement")?.split(",").map((x) => x.trim());
+/**
+ * Les scénarios que la fenêtre de Linux ne passe pas encore : sans « --seulement », ils ne sont pas joués, et la fin
+ * de l'essai les compte parmi ce qui est laissé de côté. Nommé par « --seulement », un scénario est joué quand même :
+ * c'est ainsi qu'on y travaille. Il sort de cette liste le jour où il passe.
+ */
+const LINUX_PENDING = ["pastille et ouverture de session", "notifications", "fermeture et retour", "lancée par un dépôt", "changer et effacer"];
 const scenario = async (name, run) => {
   if (only && !only.includes(name)) return;
+  if (!only && LINUX && LINUX_PENDING.includes(name)) return void notYet(`le scénario « ${name} », en entier`);
   console.log(`\n— ${name}`);
   try {
     await run();
@@ -1571,10 +1617,10 @@ try {
 
     await menuBar();
     await fileMenu();
-    if (!WINDOWS) {
+    if (MAC) {
       await dockMenu();
       await deposits();
-    }
+    } else if (LINUX) notYet("un document glissé sur la fenêtre, ou remis à l'appli");
     await ask({ menu: "site" });
     await ask({ menu: "donnees" });
     await ask({ menu: "journaux" });
@@ -2134,11 +2180,14 @@ try {
     // L'image que l'appli donne au Dock : le logo, avec la marge et l'arrondi d'une icône de Mac (1 024 points). Sous
     // Windows, celle que porte la fenêtre — la barre des tâches la lui prend — : le logo d'un bord à l'autre, coins
     // arrondis, à la taille que Windows demande (32 points, davantage sur un écran dense).
-    const drawn = path.join(shots ?? work, "icone-donnee-au-dock.png");
-    const given = await ask({ dock: drawn });
-    const png = given.ok === true ? readFileSync(drawn) : Buffer.alloc(0);
-    const side = png.length > 24 && png.subarray(1, 4).toString("latin1") === "PNG" ? png.readUInt32BE(16) : 0;
-    check(given.ok === true && (WINDOWS ? png.length > 800 && side >= 32 && side <= 256 : png.length > 20_000), shelf.given, JSON.stringify({ given, octets: png.length, cote: side }));
+    if (LINUX) notYet("l'image du logo choisi, donnée à l'icône de l'appli : la fenêtre retient le logo, elle ne le montre nulle part");
+    else {
+      const drawn = path.join(shots ?? work, "icone-donnee-au-dock.png");
+      const given = await ask({ dock: drawn });
+      const png = given.ok === true ? readFileSync(drawn) : Buffer.alloc(0);
+      const side = png.length > 24 && png.subarray(1, 4).toString("latin1") === "PNG" ? png.readUInt32BE(16) : 0;
+      check(given.ok === true && (WINDOWS ? png.length > 800 && side >= 32 && side <= 256 : png.length > 20_000), shelf.given, JSON.stringify({ given, octets: png.length, cote: side }));
+    }
     // Une adresse qui n'est pas un logo de Pécule ne va nulle part.
     await js(`(location.assign("pecule-action://icone?id=..%2F..%2Fapi%2Fhealth"), 1)`);
     await sleep(500);
@@ -2590,8 +2639,8 @@ try {
     const LEFT = "/echeancier";
     await js(`(location.assign(${JSON.stringify(`${origin}${LEFT}?retard=1`)}), 1)`);
     await pageAt(LEFT, "l'échéancier ne s'ouvre pas");
-    if (WINDOWS) {
-      // Sous Windows, rien ne ramènerait une fenêtre cachée : la fermer quitte l'appli, qui arrête tout.
+    if (IN_WINDOW) {
+      // Sous Windows et sous Linux, rien ne ramènerait une fenêtre cachée : la fermer quitte l'appli, qui arrête tout.
       const lock = lockOf();
       const t0 = Date.now();
       await ask({ fermer: true });
@@ -3051,5 +3100,6 @@ try {
   if (argv.includes("--garder")) console.log(`\nDossier gardé : ${work}`);
   else rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
-console.log(failures ? `\n${failures} contrôle(s) en échec` : "\nTout est bon.");
+if (pending) console.log(`\n${pending} point(s) laissé(s) de côté — un contrôle, ou un scénario entier : l'appli pour Linux ne les sait pas encore, ils ne sont pas essayés.`);
+console.log(failures ? `\n${failures} contrôle(s) en échec` : pending ? "\nCe qui est joué est bon." : "\nTout est bon.");
 process.exit(failures ? 1 : 0);

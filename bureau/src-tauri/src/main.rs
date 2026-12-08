@@ -18,6 +18,8 @@ mod impression;
 #[cfg(any(windows, test))]
 mod instance;
 mod lieu;
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(any(windows, test))]
 mod liste;
 mod menus;
@@ -1300,6 +1302,8 @@ fn nouvelle_fenetre(app: &AppHandle, url: Url) {
             // « Ctrl+W », que sa barre de menus annonce, la ferme — et elle seule ; « F11 » la met en plein écran.
             #[cfg(windows)]
             touches_d_une_autre_fenetre(&app, &document);
+            #[cfg(target_os = "linux")]
+            linux::fenetre_prete(&app, &document);
             let _ = document.set_zoom(*coque.zoom.lock().unwrap());
         }
     });
@@ -1390,6 +1394,8 @@ fn ouvrir_banque(app: &AppHandle, url: Url) {
             // « Ctrl+W », que sa barre de menus annonce, la ferme comme sa croix.
             touches_d_une_autre_fenetre(app, &banque);
         }
+        #[cfg(target_os = "linux")]
+        linux::fenetre_prete(app, &banque);
         dialogues::pour_les_pages(&banque);
     }
 }
@@ -1945,10 +1951,12 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let a_propos = AboutMetadata { name: Some("Pécule".into()), version: Some(app.package_info().version.to_string()), website: Some(SITE.into()), ..Default::default() };
     // Hors du Mac, le menu est la barre de la fenêtre, décrite par `menus::barre_de_fenetre` : cinq menus, rangés comme
     // Windows range les siens, dont les éléments sont ceux du Mac, sous les mêmes noms (`action_menu`). Chaque titre
-    // et chaque élément y reçoit sa lettre d'accès (« Alt », puis la lettre). Un raccourci s'écrit à la suite du
-    // texte, dans la langue de la personne (`menus::ecrit`) — pas par la bibliothèque des menus, qui l'écrirait en
-    // anglais et dont la table de raccourcis ne servirait pas : le clavier est à la page, et c'est la coque qui
-    // joue l'élément d'une touche (`touches_du_menu`).
+    // et chaque élément y reçoit sa lettre d'accès (« Alt », puis la lettre). Sous Windows, un raccourci s'écrit à
+    // la suite du texte, dans la langue de la personne (`menus::ecrit`) — pas par la bibliothèque des menus, qui
+    // l'écrirait en anglais et dont la table de raccourcis ne servirait pas : le clavier est à la page, et c'est la
+    // coque qui joue l'élément d'une touche (`touches_du_menu`). Sous Linux, elle le joue de même
+    // (`linux::fenetre_prete`), et GTK affiche le raccourci à droite de l'élément, comme dans toute appli : une
+    // tabulation dans le texte s'y verrait.
     if !cfg!(target_os = "macos") {
         let barre = menus::barre_de_fenetre(&menus::ecrans());
         let titres = menus::avec_lettres(&barre.iter().map(|(titre, _)| t(titre)).collect::<Vec<_>>());
@@ -1970,7 +1978,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                     menus::Piece::Filet => sous_menu.separator(),
                     menus::Piece::Element(id, _, raccourci) => {
                         let texte = textes.next().unwrap_or_default();
-                        let texte = raccourci.as_ref().map_or(texte.clone(), |r| format!("{texte}\t{}", menus::ecrit(r, &ctrl, &maj)));
+                        let texte = raccourci.as_ref().filter(|_| cfg!(windows)).map_or(texte.clone(), |r| format!("{texte}\t{}", menus::ecrit(r, &ctrl, &maj)));
                         sous_menu.item(&element(id, texte, None)?)
                     }
                     menus::Piece::Fait(nom, _) => {
@@ -2125,7 +2133,7 @@ fn regler_le_menu(app: &AppHandle) {
 
 /// Les touches que la coque prend à la page, et les lettres d'accès des menus de la barre, dans la langue de la
 /// coque : tirées une fois de la description de la barre (`menus::barre_de_fenetre`).
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn clavier_de_la_barre(app: &AppHandle) -> &'static (Vec<(menus::Touche, String)>, Vec<char>) {
     static CLAVIER: std::sync::OnceLock<(Vec<(menus::Touche, String)>, Vec<char>)> = std::sync::OnceLock::new();
     CLAVIER.get_or_init(|| {
@@ -2920,7 +2928,7 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
     // La fenêtre s'annonce : un Pécule en ligne n'a pas d'autre moyen de savoir qu'il est dans l'appli (`isShellAgent`,
     // src/lib/desktop.ts). Le début est celui de toute fenêtre du système (`apparence::annonce`).
     let moteur = if cfg!(target_os = "windows") { tauri::webview_version().ok() } else { None };
-    let annonce = apparence::annonce(cfg!(target_os = "windows"), moteur.as_deref(), AGENT, &app.package_info().version.to_string());
+    let annonce = apparence::annonce(apparence::Systeme::ICI, moteur.as_deref(), AGENT, &app.package_info().version.to_string());
     // La fenêtre s'ouvre à la taille qu'on lui a donnée la dernière fois, ramenée à l'écran, sinon à la largeur qu'il
     // permet (`apparence::ouverture`). Le dossier des données est connu avant que rien ne soit lancé.
     let gardee = dossier_des_donnees(app).and_then(|d| apparence::taille_gardee(&d));
@@ -3013,6 +3021,9 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
         // Ni ses touches.
         sans_touches_de_navigateur(app, &principale);
     }
+    // Sous Linux, les touches de la fenêtre sont lues avant sa page, et sa barre de menus affiche ses raccourcis.
+    #[cfg(target_os = "linux")]
+    linux::fenetre_prete(app, &principale);
     dialogues::pour_les_pages(&principale);
     depot::pour_les_pages(&principale);
     if app.state::<Coque>().recette {

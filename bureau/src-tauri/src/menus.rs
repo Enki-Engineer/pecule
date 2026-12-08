@@ -124,8 +124,9 @@ pub fn retires(sans: &str, avec: &str, ecrans: &[Ecran]) -> Vec<String> {
     retires
 }
 
-/// Une touche et ses modificateurs, telle que Windows la nomme : le code de sa touche virtuelle.
-#[cfg(any(windows, test))]
+/// Une touche et ses modificateurs, telle que Windows la nomme : le code de sa touche virtuelle. Sous Linux, la coque
+/// écrit dans ces mêmes codes ce que GDK lui annonce (`touche_de_gdk`) : les règles qui suivent valent pour les deux.
+#[cfg(any(windows, target_os = "linux", test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Touche {
     pub ctrl: bool,
@@ -147,7 +148,7 @@ pub fn lettre_d_acces(frappee: Touche) -> Option<char> {
 
 /// Lit un raccourci, écrit comme la bibliothèque des menus les écrit (« CmdOrCtrl+Shift+J », « Alt+Left », « F11 » ;
 /// « Ctrl » vaut « CmdOrCtrl »). Rien pour une touche que ni la barre de menus ni la recette n'emploient.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn touche(raccourci: &str) -> Option<Touche> {
     let mut lue = Touche { ctrl: false, maj: false, alt: false, code: 0 };
     let mut parts = raccourci.split('+').map(str::trim).peekable();
@@ -205,7 +206,94 @@ pub fn ecrit(raccourci: &str, ctrl: &str, maj: &str) -> String {
     raccourci.split('+').map(|part| nom(part.trim())).collect::<Vec<_>>().join("+")
 }
 
-/// Un élément de la barre de menus de la fenêtre, sous Windows.
+/// Le signe par lequel GDK nomme une touche (son « keysym »), pour le code que Windows lui donne : c'est par lui que
+/// la barre de menus affiche un raccourci à côté de son élément, sous Linux, et que la recette y frappe une touche.
+/// Rien pour une touche que ni la barre ni la recette n'emploient.
+#[cfg(any(target_os = "linux", test))]
+pub fn signe_gdk(code: u16) -> Option<u32> {
+    let rang = |premier: u16| u32::from(code - premier);
+    Some(match code {
+        // Les lettres, en minuscules ; les chiffres ; « , », « = » et « - ».
+        0x41..=0x5A => 0x61 + rang(0x41),
+        0x30..=0x39 => u32::from(code),
+        0xBC => 0x2C,
+        0xBB => 0x3D,
+        0xBD => 0x2D,
+        // « Entrée », « Échap », les flèches (gauche, haut, droite, bas), « F1 » à « F24 ».
+        0x0D => 0xFF0D,
+        0x1B => 0xFF1B,
+        0x25..=0x28 => 0xFF51 + rang(0x25),
+        0x70..=0x87 => 0xFFBE + rang(0x70),
+        // Le pavé numérique : plus, moins, zéro.
+        0x6B => 0xFFAB,
+        0x6D => 0xFFAD,
+        0x60 => 0xFFB0,
+        // Les touches « page précédente », « page suivante » et « actualiser » d'un clavier qui les porte.
+        0xA6 => 0x1008_FF26,
+        0xA7 => 0x1008_FF27,
+        0xA8 => 0x1008_FF29,
+        _ => return None,
+    })
+}
+
+/// Une touche frappée sous Linux, dans les codes de Windows. `signe` est ce que la touche écrit, tel que GDK le
+/// nomme ; `chiffre`, le chiffre que porte la touche quand elle en porte un — celle du « 1 » écrit « & » sur un
+/// clavier français : comme sous Windows, un raccourci d'un chiffre se reconnaît à sa touche, pas à son signe
+/// (`prise_au_clavier` dit ensuite ce qu'il en est sur le clavier de la personne). « + » vaut la touche du « = » :
+/// « Ctrl » et le signe plus agrandissent l'affichage, que ce clavier l'écrive d'une touche ou avec « Maj ». Le zéro
+/// du pavé numérique ne compte que verrouillé : sans cela sa touche est « Inser », et « Ctrl+Inser » copie. Rien
+/// pour une touche qui n'est le raccourci de rien.
+#[cfg(any(target_os = "linux", test))]
+pub fn touche_de_gdk(signe: u32, chiffre: Option<u8>, ctrl: bool, maj: bool, alt: bool) -> Option<Touche> {
+    let rang = |premier: u32| (signe - premier) as u16;
+    let code = match (chiffre, signe) {
+        (Some(chiffre @ 0..=9), _) => 0x30 + u16::from(chiffre),
+        (_, 0x61..=0x7A) => 0x41 + rang(0x61),
+        (_, 0x41..=0x5A) => 0x41 + rang(0x41),
+        (_, 0x2C) => 0xBC,
+        (_, 0x3D | 0x2B) => 0xBB,
+        (_, 0x2D) => 0xBD,
+        // « Entrée », celle du pavé numérique aussi.
+        (_, 0xFF0D | 0xFF8D) => 0x0D,
+        (_, 0xFF1B) => 0x1B,
+        (_, 0xFF51..=0xFF54) => 0x25 + rang(0xFF51),
+        (_, 0xFFBE..=0xFFD5) => 0x70 + rang(0xFFBE),
+        (_, 0xFFAB) => 0x6B,
+        (_, 0xFFAD) => 0x6D,
+        (_, 0xFFB0) => 0x60,
+        (_, 0x1008_FF26) => 0xA6,
+        (_, 0x1008_FF27) => 0xA7,
+        // « Actualiser », sous ses deux noms.
+        (_, 0x1008_FF29 | 0x1008_FF73) => 0xA8,
+        _ => return None,
+    };
+    Some(Touche { ctrl, maj, alt, code })
+}
+
+/// Écrit une touche comme `ecrit` écrit le raccourci qui la désigne (« Ctrl+Maj+N », « Alt+← ») : ce que la recette
+/// rend, sous Linux, d'un raccourci lu là où GTK le tient — GTK, lui, l'affiche à sa façon et dans la langue du
+/// système (« Maj+Ctrl+N »).
+#[cfg(any(target_os = "linux", test))]
+pub fn ecrit_touche(touche: Touche, ctrl: &str, maj: &str) -> String {
+    let nom = match touche.code {
+        0x25 => "←".to_string(),
+        0x26 => "↑".to_string(),
+        0x27 => "→".to_string(),
+        0x28 => "↓".to_string(),
+        0xBC => ",".to_string(),
+        0xBB => "=".to_string(),
+        0xBD => "-".to_string(),
+        0x0D => "Enter".to_string(),
+        0x1B => "Escape".to_string(),
+        0x70..=0x87 => format!("F{}", touche.code - 0x6F),
+        0x30..=0x39 | 0x41..=0x5A => char::from(touche.code as u8).to_string(),
+        autre => format!("0x{autre:02X}"),
+    };
+    let tenues = [(touche.ctrl, ctrl), (touche.alt, "Alt"), (touche.maj, maj)];
+    tenues.iter().filter(|(tenue, _)| *tenue).map(|(_, nom)| nom.to_string()).chain([nom]).collect::<Vec<_>>().join("+")
+}
+
+/// Un élément de la barre de menus de la fenêtre, sous Windows et sous Linux.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Piece {
     /// Un élément de la coque : son identifiant (`action_menu`), le texte qui le nomme (`textes.json`), son raccourci.
@@ -313,16 +401,16 @@ pub fn barre_de_fenetre(ecrans: &[Ecran]) -> Vec<(&'static str, Vec<Piece>)> {
 /// Les raccourcis que la page de Pécule écoute déjà (src/client/components/Shortcuts.tsx) : le menu les annonce, la
 /// coque ne les lui prend pas — elle les jouerait à sa façon, pas à celle de la page (la recherche qui se referme
 /// à la seconde frappe, l'assistant qui bascule).
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub const ECOUTES_PAR_LA_PAGE: [&str; 3] = ["recherche", "assistant", "assistant-plein"];
 
-/// Les touches que la coque prend à la page, sous Windows, et l'élément que chacune joue : les raccourcis de la
-/// barre de menus, moins ceux que la page écoute, plus les touches du pavé numérique pour la taille de l'affichage
-/// et « Ctrl + » tel qu'il se frappe sur un clavier où le signe plus demande Maj. Et deux touches qu'on frappe
-/// d'habitude dans une fenêtre de Windows, que la fenêtre ne laisse plus à WebView2 (`sans_touches_de_navigateur`,
-/// main.rs) : « F5 » recharge, comme « Ctrl+R » ; « Ctrl+F » ouvre la recherche de Pécule — celle d'un navigateur
-/// ne chercherait que dans ce que l'écran montre.
-#[cfg(any(windows, test))]
+/// Les touches que la coque prend à la page, sous Windows et sous Linux, et l'élément que chacune joue : les
+/// raccourcis de la barre de menus, moins ceux que la page écoute, plus les touches du pavé numérique pour la taille
+/// de l'affichage et « Ctrl + » tel qu'il se frappe sur un clavier où le signe plus demande Maj. Et deux touches
+/// qu'on frappe d'habitude dans une fenêtre, que celle de Windows ne laisse plus à WebView2
+/// (`sans_touches_de_navigateur`, main.rs) : « F5 » recharge, comme « Ctrl+R » ; « Ctrl+F » ouvre la recherche de
+/// Pécule — celle d'un navigateur ne chercherait que dans ce que l'écran montre.
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn raccourcis(barre: &[(&'static str, Vec<Piece>)]) -> Vec<(Touche, String)> {
     let elements = || barre.iter().flat_map(|(_, pieces)| pieces);
     let mut pris: Vec<(Touche, String)> = elements()
@@ -359,14 +447,14 @@ pub fn raccourcis(barre: &[(&'static str, Vec<Piece>)]) -> Vec<(Touche, String)>
 
 /// L'élément que joue une touche frappée dans la page, s'il y en a un : les modificateurs comptent tous — « AltGr »,
 /// que Windows annonce comme Ctrl et Alt ensemble, écrit un signe et n'est le raccourci de rien.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn prise<'a>(raccourcis: &'a [(Touche, String)], frappee: Touche) -> Option<&'a str> {
     raccourcis.iter().find(|(touche, _)| *touche == frappee).map(|(_, id)| id.as_str())
 }
 
 /// Ce que le clavier de la personne change à la lecture d'un raccourci : la touche qui écrit « - », et si les chiffres
 /// s'y écrivent avec « Maj ». Le clavier français fait les deux : « - » est sur la touche du « 6 », sans « Maj ».
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Clavier {
     /// La touche qui écrit « - », et si c'est avec « Maj » ; rien si ce clavier ne l'écrit pas d'une seule touche.
@@ -382,7 +470,7 @@ pub struct Clavier {
 /// signe que la touche écrit : « Ctrl+- » réduit l'affichage, comme le menu l'écrit. Et là où un chiffre s'écrit
 /// avec « Maj », « Ctrl+Maj » et sa touche valent aussi le raccourci de ce chiffre — « Ctrl+6 » frappé à la lettre,
 /// seul chemin au clavier de l'écran dont la touche écrit « - » —, à moins que cette frappe soit déjà un raccourci.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn prise_au_clavier<'a>(raccourcis: &'a [(Touche, String)], frappee: Touche, clavier: Clavier) -> Option<&'a str> {
     if (0x30..=0x39).contains(&frappee.code) && frappee.ctrl && !frappee.alt {
         if clavier.moins == Some((frappee.code, frappee.maj)) {
@@ -411,7 +499,7 @@ pub fn fenetre_devant<'a>(premier_plan: isize, active: isize, fenetres: &'a [(St
 /// Ce qu'une fenêtre de document, ou celle de la banque, prend à sa page sous Windows : les raccourcis de ce que sa
 /// barre de menus fait pour elle seule — « Fermer la fenêtre », et le plein écran, d'où l'on revient par la touche
 /// qui y mène. Tout le reste est à la page : chercher dans un document, l'imprimer, le lire à une autre taille.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn prise_ailleurs<'a>(raccourcis: &'a [(Touche, String)], frappee: Touche, clavier: Clavier) -> Option<&'a str> {
     prise_au_clavier(raccourcis, frappee, clavier).filter(|id| matches!(*id, "fermer" | "plein-ecran"))
 }
@@ -467,8 +555,27 @@ pub fn avec_lettres(textes: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Un texte de menu tel que GTK le tient (« A_ller », un « _ » du texte doublé), rendu à la façon de la coque
+/// (« A&ller », un « & » du texte doublé) : `lettre_de` y lit sa lettre d'accès.
+#[cfg(any(target_os = "linux", test))]
+pub fn de_gtk(texte: &str) -> String {
+    let (mut rendu, mut signes) = (String::with_capacity(texte.len()), texte.chars().peekable());
+    while let Some(signe) = signes.next() {
+        match signe {
+            '&' => rendu.push_str("&&"),
+            '_' if signes.peek() == Some(&'_') => {
+                signes.next();
+                rendu.push('_');
+            }
+            '_' => rendu.push('&'),
+            autre => rendu.push(autre),
+        }
+    }
+    rendu
+}
+
 /// La lettre d'accès d'un texte tel que Windows le tient (« A&ller » : « l »), et ce texte sans elle.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn lettre_de(texte: &str) -> (String, Option<char>) {
     let (mut nu, mut lettre, mut signes) = (String::new(), None, texte.chars().peekable());
     while let Some(signe) = signes.next() {
@@ -801,6 +908,95 @@ mod tests {
         assert_eq!(lettre_de("R && D"), ("R & D".to_string(), None));
         assert_eq!(lettre_de("&R&&D"), ("R&D".to_string(), Some('r')));
         assert_eq!(lettre_de("Recharger"), ("Recharger".to_string(), None));
+    }
+
+    #[test]
+    fn lit_un_texte_de_menu_tel_que_gtk_le_tient() {
+        // GTK souligne par « _ » et double un « _ » du texte ; la coque écrit « & » et double un « & » du texte.
+        assert_eq!(de_gtk("A_ller"), "A&ller");
+        assert_eq!(de_gtk("R & D"), "R && D");
+        assert_eq!(de_gtk("a__b _c"), "a_b &c");
+        assert_eq!(de_gtk("Recharger"), "Recharger");
+        assert_eq!(lettre_de(&de_gtk("_Fichier")), ("Fichier".to_string(), Some('f')));
+        assert_eq!(lettre_de(&de_gtk("R & _D")), ("R & D".to_string(), Some('d')));
+        // Ce que la coque donne à la bibliothèque des menus revient tel quel de GTK : chaque texte de la barre, dans
+        // chaque langue, par la conversion que la bibliothèque fait à l'aller (« & » en « _ », « && » en « & »,
+        // « _ » en « __ »).
+        let vers_gtk = |texte: &str| {
+            let (mut rendu, mut signes) = (String::new(), texte.chars().peekable());
+            while let Some(signe) = signes.next() {
+                match signe {
+                    '_' => rendu.push_str("__"),
+                    '&' if signes.peek() == Some(&'&') => {
+                        signes.next();
+                        rendu.push('&');
+                    }
+                    '&' => rendu.push('_'),
+                    autre => rendu.push(autre),
+                }
+            }
+            rendu
+        };
+        for texte in ["&Fichier", "A&ller", "&R&&D", "Taille_réelle", "…"] {
+            assert_eq!(de_gtk(&vers_gtk(texte)), texte);
+        }
+    }
+
+    #[test]
+    fn une_touche_de_gdk_se_lit_dans_les_codes_de_la_barre() {
+        let barre = barre_de_fenetre(&ecrans());
+        // Chaque touche que la coque prend à la page a son signe chez GDK, et se relit telle quelle : c'est par ce
+        // signe que la barre l'affiche et que la recette la frappe.
+        let pris = raccourcis(&barre);
+        assert!(pris.len() >= 25, "{} touches", pris.len());
+        for (touche, id) in &pris {
+            let signe = signe_gdk(touche.code).unwrap_or_else(|| panic!("{id} : pas de signe pour {:#04X}", touche.code));
+            let chiffre = (0x30..=0x39).contains(&touche.code).then(|| (touche.code - 0x30) as u8);
+            assert_eq!(touche_de_gdk(signe, chiffre, touche.ctrl, touche.maj, touche.alt), Some(*touche), "{id}");
+        }
+        // Et chaque raccourci annoncé par la barre s'écrit, relu de sa touche, comme la coque l'écrit sous Windows.
+        let annonces: Vec<&String> = barre.iter().flat_map(|(_, pieces)| pieces).filter_map(|piece| if let Piece::Element(_, _, Some(raccourci)) = piece { Some(raccourci) } else { None }).collect();
+        assert!(annonces.len() >= 20);
+        for raccourci in annonces {
+            let lue = touche(raccourci).unwrap_or_else(|| panic!("{raccourci} ne se lit pas"));
+            assert_eq!(ecrit_touche(lue, "Ctrl", "Maj"), ecrit(raccourci, "Ctrl", "Maj"), "{raccourci}");
+        }
+        // Une lettre se lit de son signe, en capitale comme en minuscule (verrouillage des majuscules).
+        let ctrl = |code: u16, maj: bool| Touche { ctrl: true, maj, alt: false, code };
+        assert_eq!(touche_de_gdk(0x6E, None, true, false, false), Some(ctrl(0x4E, false)));
+        assert_eq!(touche_de_gdk(0x4E, None, true, true, false), Some(ctrl(0x4E, true)));
+        // « + », frappé avec « Maj » sur la touche du « = » ou d'une touche à lui : la touche du plus.
+        assert_eq!(touche_de_gdk(0x2B, None, true, true, false), Some(ctrl(0xBB, true)));
+        assert_eq!(touche_de_gdk(0x2B, None, true, false, false), Some(ctrl(0xBB, false)));
+        // Le zéro du pavé numérique, verrouillé ; déverrouillé, sa touche est « Inser » : rien.
+        assert_eq!(touche_de_gdk(0xFFB0, None, true, false, false), Some(ctrl(0x60, false)));
+        assert_eq!(touche_de_gdk(0xFF9E, None, true, false, false), None);
+        // Une touche de modification seule, un signe qui n'est d'aucun raccourci : rien.
+        assert_eq!(touche_de_gdk(0xFFE3, None, true, false, false), None);
+        assert_eq!(touche_de_gdk(0x06D4, None, true, false, false), None);
+    }
+
+    #[test]
+    fn sous_linux_un_chiffre_se_reconnait_a_sa_touche() {
+        let pris = raccourcis(&barre_de_fenetre(&ecrans()));
+        // Clavier français : la touche du « 1 » écrit « & », celle du « 6 » écrit « - », les chiffres demandent « Maj ».
+        let francais = Clavier { moins: Some((0x36, false)), chiffres_avec_maj: true };
+        let americain = Clavier { moins: None, chiffres_avec_maj: false };
+        let frappe = |signe: u32, chiffre: Option<u8>, maj: bool, clavier: Clavier| touche_de_gdk(signe, chiffre, true, maj, false).and_then(|touche| prise_au_clavier(&pris, touche, clavier));
+        // « Ctrl » et la touche du « 1 », sans « Maj » : le premier écran, sur les deux claviers.
+        assert_eq!(frappe(0x26, Some(1), false, francais), Some("aller:/"));
+        assert_eq!(frappe(0x31, Some(1), false, americain), Some("aller:/"));
+        // « Ctrl » et la touche du « 6 » : l'affichage se réduit sur le clavier français, où elle écrit « - » ; le
+        // sixième écran s'y ouvre par « Ctrl+Maj+6 », et par « Ctrl+6 » sur le clavier américain.
+        let sixieme = frappe(0x36, Some(6), false, americain);
+        assert!(sixieme.is_some_and(|id| id.starts_with("aller:")), "{sixieme:?}");
+        assert_eq!(frappe(0x2D, Some(6), false, francais), Some("zoom-moins"));
+        assert_eq!(frappe(0x36, Some(6), true, francais), sixieme);
+        // « Ctrl » et « - » sur la touche à lui du clavier américain.
+        assert_eq!(frappe(0x2D, None, false, americain), Some("zoom-moins"));
+        // Ce que la page écoute lui est laissé.
+        assert_eq!(frappe(0x6B, None, false, americain), None);
+        assert_eq!(frappe(0x6A, None, false, americain), None);
     }
 
     #[test]

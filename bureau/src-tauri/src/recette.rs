@@ -250,11 +250,36 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
     }
 
     // { "barre": true } : la barre des menus telle que le système la tient — ses menus, leurs éléments, ceux qui
-    // sont grisés, leurs raccourcis, et ce que macOS reconnaît pour ses menus « Fenêtre » et « Aide ».
+    // sont grisés, leurs raccourcis, et ce que macOS reconnaît pour ses menus « Fenêtre » et « Aide ». Sous Linux,
+    // c'est la barre de la fenêtre, telle que GTK la tient : comme sous Windows, la lettre d'accès de chaque texte.
     if demande["barre"] == json!(true) {
         let (envoi, reception) = channel();
+        let pour_barre = app.clone();
         let lance = app.run_on_main_thread(move || {
-            let _ = envoi.send(barre());
+            let _ = envoi.send(barre(&pour_barre));
+        });
+        if let Err(e) = lance {
+            return json!({ "erreur": e.to_string() });
+        }
+        return reception.recv_timeout(Duration::from_secs(15)).unwrap_or_else(|_| json!({ "erreur": "la coque n'a pas répondu" }));
+    }
+
+    // Sous Linux, { "frappe": ["Aller", "Budget"] } frappe le raccourci de cet élément et { "frappe": "Alt+L" } cette
+    // touche-là, dans la fenêtre nommée, par le chemin que GTK donne à une touche (`linux::frapper`) ;
+    // { "menu-ferme": true } referme un menu de la barre resté ouvert ; { "clavier": true } dit où en est le clavier
+    // — la fenêtre active ou non, la page ou un menu au clavier — et celui de la machine (`linux::clavier`).
+    #[cfg(target_os = "linux")]
+    if !demande["frappe"].is_null() || demande["menu-ferme"] == json!(true) || demande["clavier"] == json!(true) {
+        let (envoi, reception) = channel();
+        let (pour_fil, quoi, dans, ferme) = (app.clone(), demande["frappe"].clone(), label.to_string(), demande["menu-ferme"] == json!(true));
+        let lance = app.run_on_main_thread(move || {
+            let _ = envoi.send(if !quoi.is_null() {
+                crate::linux::frapper(&pour_fil, &quoi, &dans)
+            } else if ferme {
+                crate::linux::fermer_le_menu(&pour_fil)
+            } else {
+                crate::linux::clavier(&pour_fil)
+            });
         });
         if let Err(e) = lance {
             return json!({ "erreur": e.to_string() });
@@ -546,7 +571,7 @@ fn pastille_du_dock() -> Value {
 /// La barre des menus du Mac, lue là où le système la tient : ce que la personne voit, les éléments que macOS y
 /// ajoute de lui-même compris. Sur le fil principal.
 #[cfg(target_os = "macos")]
-fn barre() -> Value {
+fn barre(_: &AppHandle) -> Value {
     use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu};
     let Some(fil) = objc2::MainThreadMarker::new() else { return json!({ "erreur": "hors du fil principal" }) };
     let appli = NSApplication::sharedApplication(fil);
@@ -574,9 +599,17 @@ fn barre() -> Value {
     json!({ "menus": menus, "aide": titre(appli.helpMenu()), "fenetres": titre(appli.windowsMenu()), "services": appli.servicesMenu().is_some() })
 }
 /// Hors du Mac, la barre de menus est celle de la fenêtre : rien n'en est lu ici.
-#[cfg(not(target_os = "macos"))]
-fn barre() -> Value {
+#[cfg(windows)]
+fn barre(_: &AppHandle) -> Value {
     Value::Null
+}
+
+/// Sous Linux, la barre de menus de la fenêtre, lue là où GTK la tient : ce que la personne voit — le texte de
+/// chaque élément, la lettre d'accès qu'il souligne, s'il est grisé, et le raccourci que son libellé affiche, dans
+/// les mots de GTK. Sur le fil principal.
+#[cfg(target_os = "linux")]
+fn barre(app: &AppHandle) -> Value {
+    crate::linux::barre(app)
 }
 
 /// Frappe le raccourci d'un élément de la barre des menus, tel que macOS l'a écrit pour le clavier de la machine :
@@ -1151,7 +1184,25 @@ fn capturer(fenetre: &WebviewWindow, fichier: PathBuf) -> Result<(), String> {
     let png = reception.recv_timeout(Duration::from_secs(10)).map_err(|_| "la page ne s'est pas laissé capturer".to_string())??;
     std::fs::write(fichier, png).map_err(|e| e.to_string())
 }
-#[cfg(not(any(target_os = "macos", windows)))]
-fn capturer(_: &WebviewWindow, _: PathBuf) -> Result<(), String> {
-    Err("capture : sur Mac et sous Windows seulement".into())
+/// Sous Linux, c'est WebKitGTK qui rend l'image de la page, sur une surface en mémoire : pas de capture d'écran non
+/// plus — la même sous X11 et sous Wayland, où une appli ne lit pas l'écran.
+#[cfg(target_os = "linux")]
+fn capturer(fenetre: &WebviewWindow, fichier: PathBuf) -> Result<(), String> {
+    use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
+
+    let (envoi, reception) = channel::<Result<Vec<u8>, String>>();
+    fenetre
+        .with_webview(move |webview| {
+            webview.inner().snapshot(SnapshotRegion::Visible, SnapshotOptions::NONE, gtk::gio::Cancellable::NONE, move |rendu| {
+                let png = rendu.map_err(|e| e.to_string()).and_then(|surface| {
+                    let image = gtk::cairo::ImageSurface::try_from(surface).map_err(|_| "WebKit n'a pas rendu une image".to_string())?;
+                    let points = gtk::gdk::pixbuf_get_from_surface(&image, 0, 0, image.width(), image.height()).ok_or("image illisible")?;
+                    points.save_to_bufferv("png", &[]).map_err(|e| e.to_string())
+                });
+                let _ = envoi.send(png);
+            });
+        })
+        .map_err(|e| e.to_string())?;
+    let png = reception.recv_timeout(Duration::from_secs(10)).map_err(|_| "la page ne s'est pas laissé capturer".to_string())??;
+    std::fs::write(fichier, png).map_err(|e| e.to_string())
 }

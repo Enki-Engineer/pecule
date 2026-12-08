@@ -38,6 +38,15 @@ objc2-foundation = { version = "0.3", features = ["NSArray", "NSBundle", "NSData
 objc2-user-notifications = { version = "0.3", features = ["UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter", "block2"] }
 objc2-web-kit = { version = "0.3", features = ["WKOpenPanelParameters", "WKWebView", "WKWebViewConfiguration", "WKPreferences", "WKSnapshotConfiguration", "WKUIDelegate", "block2", "objc2-app-kit"] }
 
+# Sous Linux, la coque parle à GTK et à WebKitGTK eux-mêmes (src/linux.rs) : la barre de menus de la fenêtre — le
+# raccourci que chaque élément affiche, les touches que la coque lit avant la page —, ce que la page demande sans
+# geste, et pour la recette cette barre telle que GTK la tient et une touche remise à la fenêtre comme l'écran
+# lui remet les siennes ; les questions d'une page (src/dialogues.rs) ; l'image de la page (src/recette.rs). Ce
+# sont les paquets que la bibliothèque de la fenêtre prend déjà, aux mêmes versions.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+webkit2gtk = "3"
+
 # Sous Windows, la coque parle à Windows et à WebView2 eux-mêmes : questions de la coque et des pages
 # (src/dialogues.rs), corbeille (src/lieu.rs), heure de l'ordinateur (src/main.rs) ; en recette, capture de la page
 # (src/recette.rs), notifications de l'ordinateur (src/notifications.rs), touches que la page ne rend pas à la barre

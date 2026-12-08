@@ -6,6 +6,9 @@
 // Sous Windows, WebView2 montrerait les siennes, au nom de l'adresse de la page (« 127.0.0.1:47800 indique ») : la
 // coque les lui retire et pose les mêmes questions que sur Mac, dans une fenêtre de Windows aux boutons nommés.
 //
+// Sous Linux, WebKitGTK montrerait lui aussi les siennes, sous ses propres mots : la coque répond à sa place, par
+// une fenêtre de question de GTK aux mêmes boutons nommés.
+//
 // En recette, personne n'est là pour fermer une fenêtre de dialogue : la question est notée, et la réponse est celle
 // que la recette a réglée.
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -103,13 +106,34 @@ fn montrer(titre: &str, message: &str, valider: &str, annuler: Option<&str>) -> 
     let rendu = unsafe { MessageBoxW((!parent.is_invalid()).then_some(parent), PCWSTR(texte.as_ptr()), PCWSTR(barre.as_ptr()), genre) };
     annuler.is_none() || rendu == IDOK
 }
-#[cfg(not(any(target_os = "macos", windows)))]
-fn montrer(_: &str, _: &str, _: &str, _: Option<&str>) -> bool {
-    false
+/// Sous Linux : une fenêtre de question de GTK, aux boutons nommés, posée sur la fenêtre de Pécule qui est devant.
+/// Sa barre dit « Pécule » ; un autre titre (le site d'une banque, une version à installer) passe en tête du message.
+/// « Annuler » à gauche, ce qui valide à droite et par « Entrée » : l'ordre de GTK. Échap et la croix renoncent.
+#[cfg(target_os = "linux")]
+fn montrer(titre: &str, message: &str, valider: &str, annuler: Option<&str>) -> bool {
+    use gtk::prelude::*;
+
+    let parent = APPLI.get().and_then(|app| {
+        let ouvertes: Vec<gtk::ApplicationWindow> = app.webview_windows().values().filter_map(|f| f.gtk_window().ok()).collect();
+        ouvertes.iter().find(|f| f.is_active()).cloned().or_else(|| app.get_webview_window(crate::PRINCIPALE).and_then(|f| f.gtk_window().ok()))
+    });
+    let genre = if annuler.is_some() { gtk::MessageType::Question } else { gtk::MessageType::Info };
+    let (entete, corps) = if titre == "Pécule" { (message, None) } else { (titre, Some(message)) };
+    let question = gtk::MessageDialog::new(parent.as_ref(), gtk::DialogFlags::MODAL | gtk::DialogFlags::DESTROY_WITH_PARENT, genre, gtk::ButtonsType::None, entete);
+    question.set_secondary_text(corps);
+    question.set_title("Pécule");
+    if let Some(annuler) = annuler {
+        question.add_button(annuler, gtk::ResponseType::Cancel);
+    }
+    question.add_button(valider, gtk::ResponseType::Ok);
+    question.set_default_response(gtk::ResponseType::Ok);
+    let rendu = question.run();
+    // Une fenêtre de GTK vit tant qu'on ne la détruit pas : la cacher la laisserait là.
+    unsafe { question.destroy() };
+    annuler.is_none() || rendu == gtk::ResponseType::Ok
 }
 
 /// De qui vient la question d'une page : « Pécule », ou le site que la fenêtre affiche (la banque).
-#[cfg(any(target_os = "macos", windows))]
 fn titre_pour(hote: &str) -> String {
     let chez_nous = APPLI.get().and_then(|app| app.state::<Coque>().origine()).and_then(|o| o.host_str().map(str::to_string)).is_some_and(|o| o == hote);
     if chez_nous || hote.is_empty() {
@@ -120,7 +144,6 @@ fn titre_pour(hote: &str) -> String {
 }
 
 /// Les deux boutons d'une question de page : « OK », « Annuler ».
-#[cfg(any(target_os = "macos", windows))]
 fn mots() -> (String, String) {
     let annuler = APPLI.get().map(|app| app.state::<Coque>().texte("cancel")).unwrap_or_else(|| "Annuler".to_string());
     ("OK".to_string(), annuler)
@@ -224,5 +247,64 @@ pub fn pour_les_pages(fenetre: &WebviewWindow) {
         let _ = unsafe { vue.add_ScriptDialogOpening(&ecoute, &mut jeton) };
     });
 }
-#[cfg(not(any(target_os = "macos", windows)))]
-pub fn pour_les_pages(_: &WebviewWindow) {}
+/// Sous Linux : WebKitGTK annonce chaque question d'une page avant de montrer la sienne, et tient pour faite celle
+/// à laquelle on a répondu. La réponse est donnée dans l'appel même, comme il le fait lui-même.
+#[cfg(target_os = "linux")]
+pub fn pour_les_pages(fenetre: &WebviewWindow) {
+    use webkit2gtk::{ScriptDialogType, WebViewExt};
+
+    let _ = fenetre.with_webview(|webview| {
+        webview.inner().connect_script_dialog(|vue, question| {
+            let hote = vue.uri().and_then(|adresse| tauri::Url::parse(&adresse).ok()).and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
+            let message = question.message().map(|m| m.to_string()).unwrap_or_default();
+            let (valider, annuler) = mots();
+            match question.dialog_type() {
+                ScriptDialogType::Alert => {
+                    demander(&titre_pour(&hote), &message, &valider, None);
+                }
+                ScriptDialogType::Confirm => question.confirm_set_confirmed(demander(&titre_pour(&hote), &message, &valider, Some(&annuler))),
+                // Quitter une page ne se confirme pas, comme sur Mac.
+                ScriptDialogType::BeforeUnloadConfirm => question.confirm_set_confirmed(true),
+                // `prompt()` n'a pas de fenêtre, sur Mac non plus : sans réponse, la page reçoit « rien ».
+                _ => {}
+            }
+            true
+        });
+    });
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use gtk::prelude::*;
+
+    /// Pour regarder une question de la coque telle que GTK la montre, et contrôler ce que rend chaque bouton :
+    /// `cargo test regarder_une_question -- --ignored`, sous un écran (un vrai, ou un écran virtuel). Chaque question
+    /// reste une seconde à l'écran, puis reçoit sa réponse comme d'un bouton ; `PECULE_QUESTION` nomme une commande
+    /// jouée pendant que la question est là (une image de l'écran, par exemple), avec son rang en argument.
+    #[test]
+    #[ignore = "ouvre de vraies fenêtres : demande un écran"]
+    fn regarder_une_question() {
+        gtk::init().expect("aucun écran où ouvrir une fenêtre");
+        let questions = [
+            ("Pécule", "Supprimer ce document ?", Some("Annuler"), gtk::ResponseType::Ok, true),
+            ("Pécule", "Supprimer ce document ?", Some("Annuler"), gtk::ResponseType::Cancel, false),
+            // Fermée par sa croix ou par « Échap » : c'est renoncer.
+            ("banque.exemple", "Quitter cette page ?", Some("Annuler"), gtk::ResponseType::DeleteEvent, false),
+            // Une annonce n'a qu'un bouton : la fermer, c'est l'avoir lue.
+            ("Pécule 9.9.9 est disponible", "Tu as la version 1.0.0.", None, gtk::ResponseType::DeleteEvent, true),
+        ];
+        for (rang, (titre, message, annuler, reponse, attendu)) in questions.into_iter().enumerate() {
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(1), move || {
+                if let Some(commande) = std::env::var_os("PECULE_QUESTION") {
+                    let _ = std::process::Command::new(commande).arg(rang.to_string()).status();
+                }
+                for fenetre in gtk::Window::list_toplevels() {
+                    if let Ok(question) = fenetre.downcast::<gtk::Dialog>() {
+                        question.response(reponse);
+                    }
+                }
+            });
+            assert_eq!(super::montrer(titre, message, "OK", annuler), attendu, "question {rang}");
+        }
+    }
+}

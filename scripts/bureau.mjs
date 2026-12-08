@@ -24,7 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { chooseSocket, closedAclArgs, defaultDataDir, foreignEntries, desktopLayout, desktopServerEnv, desktopUrl, firstPort, hasArgument, inheritedEnv, keptPort, lacksLibrary, mayRestart, mysqlArgs, mysqlInitArgs, pathForMysql, parseLock, parseSid, parseWindowsProcess, pipeName, pipeOf, pipeOfCommand, pipePath, portCandidates, provisionSql, VC_RUNTIME, VC_RUNTIME_URL, underName } from "../src/lib/desktop.ts";
+import { chooseSocket, closedAclArgs, defaultDataDir, foreignEntries, desktopLayout, desktopServerEnv, desktopUrl, firstPort, hasArgument, inheritedEnv, keptPort, lacksLibrary, mayRestart, mysqlArgs, mysqlInitArgs, pathForMysql, parseLock, parseSid, parseLinuxProcess, parseWindowsProcess, pipeName, pipeOf, pipeOfCommand, pipePath, portCandidates, provisionSql, VC_RUNTIME, VC_RUNTIME_URL, underName } from "../src/lib/desktop.ts";
 import { formatSettings, parseSettings, SETTINGS_FILE, settleSecrets, setupLink } from "../src/lib/settings-file.ts";
 
 const HELP = `Lance Pécule sur cet ordinateur, avec sa propre base : l'appli de bureau, sans sa fenêtre.
@@ -69,6 +69,7 @@ const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${nam
 const json = flag("json");
 
 const WINDOWS = process.platform === "win32";
+const LINUX = process.platform === "linux";
 /** Les outils de Windows, pris là où le système les range — jamais dans le PATH, que d'autres peuvent garnir. */
 const SYSTEM32 = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
 /** Racine de l'installation : le dossier qui porte `scripts/` et `dist/`. */
@@ -152,7 +153,20 @@ function windowsProcess(pid) {
   }
   return lastSeen.info;
 }
-const ps = (pid, field) => (!alive(pid) ? "" : WINDOWS ? windowsProcess(pid)[field === "command" ? "command" : "started"] : (spawnSync("ps", ["-o", `${field}=`, "-p", String(pid)], { encoding: "utf8" }).stdout ?? "").trim());
+/** Sous Linux : ce que le noyau écrit dans « /proc » ; un fichier qui ne se lit pas vaut un texte vide. */
+const procText = (file) => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+};
+/** Le numéro que Linux donne à ce démarrage de la machine, demandé une fois. */
+let bootId;
+/** Ce que Linux dit d'un processus, sans « ps » : il manque sur plus d'une machine, « /proc » jamais. */
+const linuxProcess = (pid) => parseLinuxProcess(procText(`/proc/${Number(pid)}/cmdline`), procText(`/proc/${Number(pid)}/stat`), (bootId ??= procText("/proc/sys/kernel/random/boot_id")));
+const seen = (info, field) => info[field === "command" ? "command" : "started"];
+const ps = (pid, field) => (!alive(pid) ? "" : WINDOWS ? seen(windowsProcess(pid), field) : LINUX ? seen(linuxProcess(pid), field) : (spawnSync("ps", ["-o", `${field}=`, "-p", String(pid)], { encoding: "utf8" }).stdout ?? "").trim());
 /** Ligne de commande d'un processus ; vide s'il n'existe plus ou si elle ne se lit pas. */
 const commandOf = (pid) => ps(pid, "command");
 /** Heure de lancement d'un processus, telle que la dit le système : avec son numéro, elle le désigne sans erreur. */

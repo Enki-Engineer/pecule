@@ -11,14 +11,14 @@
 //   node scripts/etiquette.mjs --suivre v1.22.0     une étiquette déjà poussée : la suivre, la redemander au besoin
 //   node scripts/etiquette.mjs --controle <nom>     avant d'étiqueter : pousser le commit en cours sur « bureau/<nom> »
 //                                                   quand la machine est libre, et lire le bilan des essais de l'appli,
-//                                                   sur le Mac et sur le Windows de GitHub
+//                                                   sur le Mac, le Windows et le Linux de GitHub
 //   node scripts/etiquette.mjs --essai              dire ce qui serait fait, sans rien pousser ni redemander
 //
 // Options : --attente <minutes> (défaut 60 : le temps laissé aux publications en cours), --json (le bilan en JSON).
 // Il faut git et gh (connecté au dépôt). Une étiquette poussée ne se déplace pas : ce script n'en retire aucune, et
 // ne redemande une publication que lorsqu'elle n'a pas eu de machine — un essai en échec se lit et se corrige.
 import { execFileSync } from "node:child_process";
-import { besides, busyRuns, publicationOutcome, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "../src/lib/release-queue.ts";
+import { besides, busyRuns, flowBilan, LINUX_WORKFLOW, publicationOutcome, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "../src/lib/release-queue.ts";
 import { WINDOWS_FILES } from "../src/lib/release-notes.ts";
 import { changelogSection } from "../src/lib/version.ts";
 
@@ -111,8 +111,9 @@ if (argv.includes("--controle")) {
   // Une branche de contrôle ne sert qu'à cela : un essai précédent du même nom est remplacé.
   tryRun("git", ["push", "--quiet", "--force", "origin", `${head}:refs/heads/${branch}`]);
   say(`✓ ${head.slice(0, 7)} poussé sur ${branch}`);
-  // La branche lance deux flux : l'appli pour Mac, et l'appli pour Windows sur sa propre machine.
-  const flows = ["Appli de bureau", WINDOWS_WORKFLOW];
+  // La branche lance trois flux : l'appli pour Mac, l'appli pour Windows et le socle de l'appli pour Linux, chacun
+  // sur sa machine.
+  const flows = ["Appli de bureau", WINDOWS_WORKFLOW, LINUX_WORKFLOW];
   const found = {};
   for (let i = 0; i < 20 && flows.some((flow) => !found[flow]); i++) {
     await sleep(6_000);
@@ -143,6 +144,9 @@ if (argv.includes("--controle")) {
   const windows = found[WINDOWS_WORKFLOW] ? await read(found[WINDOWS_WORKFLOW]) : null;
   const steps = windows ? windowsBilan(windows.log) : null;
   const windowsGood = !!steps?.good && windows.failures.length === 0;
+  const linux = found[LINUX_WORKFLOW] ? await read(found[LINUX_WORKFLOW]) : null;
+  const linuxSteps = linux ? flowBilan(linux.log, "linux") : null;
+  const linuxGood = !!linuxSteps?.good && linux.failures.length === 0;
   if (!argv.includes("--garder")) tryRun("git", ["push", "--quiet", "origin", "--delete", branch]);
   const report = (label, run, result, good, told) => {
     if (good) return say(`✓ ${branch}, ${label} : ${told} (${result.passed} contrôles) — flux ${run.databaseId}`);
@@ -151,9 +155,13 @@ if (argv.includes("--controle")) {
     say(`  le journal : gh run view ${run.databaseId} --repo ${repo} --log`);
   };
   report("Mac", found["Appli de bureau"], mac, macGood, macGood ? "superviseur, fenêtre et en ligne passent" : bilan ? bilan[0] : publicationOutcome(mac.state.conclusion, mac.state.jobs) === "sans-machine" ? "pas de machine Mac en un quart d'heure — à relancer" : `flux ${mac.state.conclusion}`);
+  // Windows et Linux : des étapes souples, dont le bilan dit chacune.
+  const told = (good, bilan, result) => (good ? `ses ${bilan.steps.length} étapes passent` : bilan ? bilan.steps.filter((step) => step.outcome !== "success").map((step) => `${step.name} : ${step.outcome}`).join(" · ") || "des contrôles en échec" : `flux ${result.state.conclusion}, sans bilan`);
   if (!windows) say(`✗ ${branch}, Windows : aucun flux « ${WINDOWS_WORKFLOW} » n'est parti.`);
-  else report("Windows", found[WINDOWS_WORKFLOW], windows, windowsGood, windowsGood ? `ses ${steps.steps.length} étapes passent` : steps ? steps.steps.filter((step) => step.outcome !== "success").map((step) => `${step.name} : ${step.outcome}`).join(" · ") || "des contrôles en échec" : `flux ${windows.state.conclusion}, sans bilan`);
-  const good = macGood && windowsGood;
+  else report("Windows", found[WINDOWS_WORKFLOW], windows, windowsGood, told(windowsGood, steps, windows));
+  if (!linux) say(`✗ ${branch}, Linux : aucun flux « ${LINUX_WORKFLOW} » n'est parti.`);
+  else report("Linux", found[LINUX_WORKFLOW], linux, linuxGood, told(linuxGood, linuxSteps, linux));
+  const good = macGood && windowsGood && linuxGood;
   if (asJson)
     console.log(
       JSON.stringify({
@@ -164,6 +172,7 @@ if (argv.includes("--controle")) {
         passed: mac.passed,
         failures: mac.failures,
         windows: windows ? { run: found[WINDOWS_WORKFLOW].databaseId, state: windowsGood ? "passe" : "echec", passed: windows.passed, failures: windows.failures } : null,
+        linux: linux ? { run: found[LINUX_WORKFLOW].databaseId, state: linuxGood ? "passe" : "echec", passed: linux.passed, failures: linux.failures } : null,
       }),
     );
   process.exit(good ? 0 : 1);

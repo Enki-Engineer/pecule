@@ -7,6 +7,10 @@
 // mêmes pièces, prises pour Windows — dans le dossier du compte, sans droits d'administrateur. C'est aussi le fichier
 // que l'appli installée télécharge pour se mettre à jour.
 //
+// Sous Linux (64 bits, x64), il s'arrête pour l'instant à la préparation (« --preparer ») : les pièces prises pour
+// Linux, l'appli et les icônes en place — de quoi compiler la coque et jouer les essais du superviseur. L'appli
+// elle-même ne s'y fabrique pas encore.
+//
 //   node bureau/fabriquer.mjs [--sortie dist/bureau] [--preparer] [--sans-construire] [--sans-preparer] [--config <json>]
 //   node bureau/fabriquer.mjs --signer [--sortie dist/bureau]     signe l'archive de mise à jour déjà fabriquée
 //
@@ -25,7 +29,10 @@
 // Les pièces viennent de leurs éditeurs, épinglées par leur empreinte (`bureau/pieces.json`) : une pièce qui ne la
 // porte pas n'entre pas dans l'appli. Leurs licences sont jointes ; MySQL est distribué sous GPL version 2, tel que
 // son éditeur le publie, sans modification. Sous Windows, il s'appuie sur des bibliothèques de Microsoft que l'appli
-// ne porte pas (`VC_RUNTIME`, src/lib/desktop.ts) : la fabrication vérifie qu'il n'attend rien d'autre.
+// ne porte pas (`VC_RUNTIME`, src/lib/desktop.ts) : la fabrication vérifie qu'il n'attend rien d'autre. Sous Linux,
+// il en attend deux du système (libaio, libnuma), que des distributions récentes ne proposent plus sous le nom qu'il
+// leur donne : l'appli les porte, prises dans un paquet de Debian épinglé de même (« jointes »), et la fabrication lit
+// dans chaque programme embarqué qu'il ne cherche rien d'autre hors de l'appli que le socle de Linux.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -35,11 +42,14 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
-import { INSTALLER_NSIS, installerNsis, machineNsis, VC_RUNTIME, withoutNsis } from "../src/lib/desktop.ts";
+import { debData } from "../src/lib/deb-file.ts";
+import { INSTALLER_NSIS, installerNsis, LINUX_GLIBC, machineNsis, VC_RUNTIME, withoutNsis } from "../src/lib/desktop.ts";
+import { elfLoaded, elfNeeds, glibcAbove, looseNeeds } from "../src/lib/elf-file.ts";
 import { bmp, readPng, rgbOf, SIDE_ART, sidePanel } from "../src/lib/installer-art.ts";
 import { looseImports, peImports } from "../src/lib/pe-file.ts";
 
 const HELP = `Fabrique l'appli de bureau de Pécule : pour Mac (puce Apple) sur un Mac, son installateur pour Windows sur un Windows.
+Sous Linux (x64), seule la préparation existe pour l'instant : --preparer.
 
   node bureau/fabriquer.mjs [--sortie dist/bureau] [--preparer] [--sans-construire] [--sans-preparer] [--config <json>]
   node bureau/fabriquer.mjs --signer [--sortie dist/bureau]
@@ -65,6 +75,7 @@ for (let i = 0; i < argv.length; i++) {
   if (!["--sortie", "--config"].includes(argv[i]) || argv[++i] === undefined) fail(`Option inconnue ou incomplète : ${argv[i] ?? "--sortie"}\n\n${HELP}`);
 }
 const WINDOWS = process.platform === "win32";
+const LINUX = process.platform === "linux";
 const SYSTEM32 = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -77,7 +88,8 @@ const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 /** Les pièces de cette machine : celles de son système et de son processeur. */
 const pieces = JSON.parse(readFileSync(path.join(here, "pieces.json"), "utf8"))[`${process.platform}-${process.arch}`];
 // La signature seule se fait n'importe où : elle ne lit que l'archive déjà fabriquée.
-if (!argv.includes("--signer") && !pieces) fail(`L'appli de bureau se fabrique sur un Mac à puce Apple ou sur un Windows 64 bits (ici : ${process.platform} ${process.arch}).`);
+if (!argv.includes("--signer") && !pieces) fail(`L'appli de bureau se fabrique sur un Mac à puce Apple ou sur un Windows 64 bits, et se prépare sur un Linux 64 bits (x64) (ici : ${process.platform} ${process.arch}).`);
+if (LINUX && !argv.includes("--signer") && !argv.includes("--preparer")) fail("Sous Linux, la fabrication s'arrête pour l'instant à la préparation : node bureau/fabriquer.mjs --preparer (pièces, appli, icônes). La coque s'y compile et s'y essaie ; l'appli elle-même ne s'y fabrique pas encore.");
 const say = (line) => console.log(line);
 /**
  * L'outil de Tauri : celui des dépendances de développement du dépôt, à défaut celui de Cargo. Sous Windows, pnpm
@@ -119,8 +131,8 @@ function dereference(dir) {
 }
 
 // ---------- 1. Les pièces : Node et MySQL, tels que leurs éditeurs les publient ----------
-async function piece(name) {
-  const p = pieces[name];
+/** Un fichier épinglé (bureau/pieces.json) : celui du cache si son empreinte est la bonne, sinon pris à son adresse. */
+async function fetched(p, name) {
   const archive = path.join(cache, path.basename(new URL(p.url).pathname));
   mkdirSync(cache, { recursive: true });
   if (!existsSync(archive) || (await sha256(archive)) !== p.sha256) {
@@ -137,15 +149,106 @@ async function piece(name) {
     cpSync(`${archive}.partiel`, archive);
     rmSync(`${archive}.partiel`, { force: true });
   }
+  return archive;
+}
+
+async function piece(name) {
+  const p = pieces[name];
+  const archive = await fetched(p, name);
   const target = path.join(resources, name);
   rmSync(target, { recursive: true, force: true });
   mkdirSync(target, { recursive: true });
   // Seulement les fichiers nommés : du MySQL de 640 Mo, il reste son serveur (76 Mo).
-  run(TAR, [archive.endsWith(".zip") ? "-xf" : "-xzf", archive, "-C", target, "--strip-components=1", ...p.fichiers.map((f) => `${p.racine}/${f}`)]);
+  // « tar » reconnaît de lui-même un zip ou une archive « .tar.xz » (celle du MySQL pour Linux).
+  run(TAR, [archive.endsWith(".tar.gz") ? "-xzf" : "-xf", archive, "-C", target, "--strip-components=1", ...p.fichiers.map((f) => `${p.racine}/${f}`)]);
   for (const f of p.fichiers) if (!existsSync(path.join(target, f))) fail(`${name} ${p.version} : ${f} manque dans l'archive de l'éditeur.`);
   // Un lien de l'archive devient le fichier qu'il désigne : l'appli ne porte aucun lien (une copie les perdrait).
   dereference(target);
+  if (p.bibliotheques) keepLoaded(name, p, archive, target);
+  for (const j of p.jointes ?? []) await join(p, j, target);
   return target;
+}
+
+/**
+ * Sous Linux : du dossier où le programme cherche ses bibliothèques (`bibliotheques`), l'appli ne garde que celles
+ * qu'il charge, de proche en proche — lu dans les fichiers (src/lib/elf-file.ts), pas dans une liste tenue à la
+ * main. Le MySQL pour Linux en porte cent dix-huit ; son serveur en charge soixante-huit, le reste sert à des
+ * greffons que l'appli n'embarque pas.
+ */
+function keepLoaded(name, p, archive, target) {
+  const work = mkdtempSync(path.join(os.tmpdir(), "pecule-piece-"));
+  try {
+    run(TAR, ["-xf", archive, "-C", work, "--strip-components=1", `${p.racine}/${p.bibliotheques}`]);
+    const programs = {};
+    const read = (file, rel) => {
+      // Un lien vaut le fichier qu'il désigne : le chargeur ne fait pas la différence.
+      const needs = existsSync(file) && statSync(file).isFile() ? elfNeeds(readFileSync(file)) : null;
+      if (needs) programs[rel] = needs;
+    };
+    read(path.join(target, p.programme), p.programme);
+    for (const lib of readdirSync(path.join(work, p.bibliotheques))) read(path.join(work, p.bibliotheques, lib), `${p.bibliotheques}/${lib}`);
+    if (!programs[p.programme]) fail(`${name} ${p.version} : ${p.programme} n'est pas un programme de Linux.`);
+    const loaded = elfLoaded(programs, p.programme).filter((file) => file !== p.programme);
+    if (!loaded.length) fail(`${name} ${p.version} : ${p.programme} ne charge rien de ${p.bibliotheques} — l'archive de l'éditeur n'a plus la forme attendue.`);
+    mkdirSync(path.join(target, p.bibliotheques), { recursive: true });
+    for (const file of loaded) cpSync(realpathSync(path.join(work, file)), path.join(target, file));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Sous Linux : une bibliothèque que le programme attend du système et que l'appli porte (`jointes`). Elle vient d'un
+ * paquet de Debian, épinglé par son empreinte comme les autres pièces et lu sans outil de Debian
+ * (src/lib/deb-file.ts) ; elle est posée, telle quelle, parmi les bibliothèques du programme, sous le nom qu'il lui
+ * donne, et sa notice avec elle.
+ */
+async function join(p, j, target) {
+  const deb = await fetched(j, j.nom);
+  const data = debData(readFileSync(deb));
+  if (!data) fail(`${j.nom} ${j.version} : ${path.basename(deb)} n'est pas un paquet de Debian.`);
+  const work = mkdtempSync(path.join(os.tmpdir(), "pecule-jointe-"));
+  try {
+    writeFileSync(path.join(work, data.name), data.data);
+    const files = path.join(work, "fichiers");
+    mkdirSync(files);
+    run(TAR, ["-xf", path.join(work, data.name), "-C", files, `./${j.fichier}`, `./${j.notice}`]);
+    const lib = path.join(files, j.fichier);
+    // Elle porte bien le nom sous lequel le programme la demande : posée sous un autre, il ne la trouverait pas.
+    const soname = elfNeeds(readFileSync(lib))?.soname;
+    if (soname !== j.sous) fail(`${j.nom} ${j.version} : ${j.fichier} se nomme ${soname ?? "sans nom"}, pas ${j.sous}.`);
+    cpSync(lib, path.join(target, p.bibliotheques, j.sous));
+    mkdirSync(path.join(target, "licences"), { recursive: true });
+    cpSync(path.join(files, j.notice), path.join(target, "licences", `${j.nom}.txt`));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Sous Linux : ce que les programmes embarqués chargent et exigent, lu dans leurs fichiers. Un programme qui tourne
+ * sur la machine qui fabrique ne prouve rien pour une autre — elle a peut-être, par chance, la bibliothèque qui
+ * manque. Rien n'est cherché hors de l'appli, sinon le socle de Linux ; tout est fait pour ce processeur ; et aucune
+ * pièce n'exige une bibliothèque C plus récente que le plancher (`LINUX_GLIBC`, src/lib/desktop.ts).
+ */
+function checkLinuxPrograms(dirs) {
+  const programs = {};
+  const read = (dir, rel) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) read(path.join(dir, entry.name), `${rel}/${entry.name}`);
+      else {
+        const needs = elfNeeds(readFileSync(path.join(dir, entry.name)));
+        if (needs) programs[`${rel}/${entry.name}`] = needs;
+      }
+    }
+  };
+  for (const [name, dir] of Object.entries(dirs)) read(dir, name);
+  const { missing, glibc, by, machines } = looseNeeds(programs);
+  if (missing.length) fail(`${missing.map((m) => `${m.by} cherche ${m.lib}`).join(" ; ")} : ni l'appli ni le socle de Linux ne le fournissent (bureau/pieces.json, « jointes »).`);
+  const machine = { x64: "x86_64", arm64: "aarch64" }[process.arch];
+  if (machines.length !== 1 || machines[0] !== machine) fail(`Les programmes embarqués sont faits pour ${machines.join(" et ") || "aucun processeur"}, pas pour ${machine} seul.`);
+  if (!glibc || glibcAbove(glibc, LINUX_GLIBC)) fail(`${by ?? "Aucun programme"} exige la bibliothèque C ${glibc ?? "d'aucune version"} ; les pièces de l'appli ne demandent pas plus que la ${LINUX_GLIBC} (LINUX_GLIBC, src/lib/desktop.ts).`);
+  return { count: Object.keys(programs).length, glibc };
 }
 
 /**
@@ -174,8 +277,12 @@ async function prepareParts() {
   const mysqlVersion = run(path.join(mysql, pieces.mysql.programme), ["--no-defaults", "--version"]).trim();
   if (!mysqlVersion.includes(pieces.mysql.version)) fail(`Le MySQL déplié ne dit pas sa version ${pieces.mysql.version} : ${mysqlVersion}`);
   // Aucune bibliothèque de MySQL ne manque : celles qu'il cherche à côté de lui sont toutes là.
+  const linux = LINUX ? checkLinuxPrograms({ node, mysql }) : null;
+  const joined = pieces.mysql.jointes ?? [];
+  // Le texte de la licence des bibliothèques jointes est celui que MySQL porte déjà dans la sienne.
+  if (joined.length && !/GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1, February 1999/.test(readFileSync(path.join(mysql, "LICENSE"), "utf8"))) fail("La licence de MySQL ne porte plus le texte de la LGPL version 2.1 : il faut le joindre à l'appli pour les bibliothèques jointes.");
   if (WINDOWS) checkWindowsLibraries(path.dirname(path.join(mysql, pieces.mysql.programme)));
-  else
+  else if (!LINUX)
     for (const line of run("otool", ["-L", path.join(mysql, "bin", "mysqld")]).split("\n")) {
       const lib = /^\s+@loader_path\/(\S+)/.exec(line)?.[1];
       if (lib && !existsSync(path.join(mysql, "bin", lib))) fail(`MySQL cherche ${lib}, qui n'est pas dans bureau/pieces.json.`);
@@ -204,9 +311,23 @@ sont pas dans cette appli : ce sont celles de Windows, où Microsoft les install
 Redistributable »).
 `
     : ""
+}${
+  joined.length
+    ? `
+Sous Linux, MySQL charge ${joined.length} bibliothèques qu'il attend du système (${joined.map((j) => j.sous).join(", ")}). Tous les systèmes ne
+les installent pas, et les plus récents ne les proposent plus toutes sous ce nom : l'appli les porte, telles que
+Debian 12 les distribue, sans modification, parmi celles de MySQL (mysql/${pieces.mysql.bibliotheques}). Chacune se remplace par une
+autre version en remplaçant son fichier.
+
+${joined.map((j) => `${`${j.nom} ${j.version}`.padEnd(18)}${j.licence.padEnd(44)}mysql/licences/${j.nom}.txt\n                  ${j.url}\n                  Ses sources : ${j.sources}.`).join("\n")}
+
+Le texte de la LGPL version 2.1 est dans mysql/LICENSE (« GNU LESSER GENERAL PUBLIC LICENSE, Version 2.1 »).
+`
+    : ""
 }`,
   );
   say(`  ✓ Node ${pieces.node.version} (${mo(sizeOf(node))}), MySQL ${pieces.mysql.version} (${mo(sizeOf(mysql))})`);
+  if (linux) say(`  ✓ ${linux.count} programmes lus : rien n'est cherché hors de l'appli et du socle de Linux (glibc ${linux.glibc} au plus exigée, ${LINUX_GLIBC} permise)${joined.length ? ` ; jointes : ${joined.map((j) => `${j.nom} ${j.version}`).join(", ")}` : ""}`);
 }
 
 // ---------- 2. Pécule : l'archive prête à l'emploi de cette version ----------
@@ -422,7 +543,8 @@ if (!argv.includes("--sans-preparer")) {
   prepareShell();
 }
 if (argv.includes("--preparer")) {
-  say(`✓ Prêt pour compiler la coque (cd bureau/src-tauri && pnpm exec tauri build).`);
+  // Sous Linux, l'appli ne se fabrique pas encore : la suite, ce sont les essais du socle et ceux de la coque.
+  say(LINUX ? `✓ Prêt pour les essais du socle (node bureau/essais/cycle.mjs --mysql bureau/src-tauri/ressources/mysql) et ceux de la coque (cargo test --manifest-path bureau/src-tauri/Cargo.toml).` : `✓ Prêt pour compiler la coque (cd bureau/src-tauri && pnpm exec tauri build).`);
   process.exit(0);
 }
 if (WINDOWS) await publishWindows(buildWindows());

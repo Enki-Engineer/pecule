@@ -489,6 +489,21 @@ export function parseWindowsProcess(output: string): { started: string; command:
   return { started: started.trim(), command: rest.join(" ").trim() };
 }
 
+/**
+ * Ce que Linux dit d'un processus, lu dans « /proc/<numéro> » — il y est sur tout Linux, alors que « ps » manque sur
+ * plus d'une machine, et sans lui le superviseur ne reconnaissait plus son propre verrou. `cmdline` : sa ligne de
+ * commande, ses arguments séparés par un octet nul, écrits ici à la suite comme « ps » les écrit. `stat` : son
+ * vingt-deuxième champ dit quand il a été lancé, en tics d'horloge depuis le démarrage de la machine — compté après
+ * la dernière parenthèse, le nom du programme pouvant porter des espaces et des parenthèses. Cet instant ne bouge
+ * pas de la vie du processus (l'heure qu'en tire « ps » suit, elle, l'horloge de la machine, et change quand on la
+ * remet à l'heure) ; `boot`, le numéro de ce démarrage de la machine, le distingue du même instant d'un autre
+ * démarrage. Rien de lisible (le processus n'existe plus) : deux textes vides.
+ */
+export function parseLinuxProcess(cmdline: string, stat: string, boot: string): { started: string; command: string } {
+  const ticks = stat.includes(")") ? (stat.slice(stat.lastIndexOf(")") + 1).trim().split(/\s+/)[19] ?? "") : "";
+  return { started: /^\d+$/.test(ticks) ? `${boot.trim()}:${ticks}` : "", command: cmdline.split("\0").filter(Boolean).join(" ").trim() };
+}
+
 /** Le canal nommé d'une base, lu sur sa ligne de commande (`--socket=…`) : c'est par lui qu'on lui demande de s'arrêter. */
 export function pipeOfCommand(command: string): string | null {
   const found = /(?:^|[\s"])--socket=([^\s"]+)/.exec(command);
@@ -522,6 +537,16 @@ export const VC_RUNTIME_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe";
  * pas ce qu'il y cherche (trop ancienne). Le programme n'a alors rien écrit, pas même son journal.
  */
 export const lacksLibrary = (code: number | null | undefined): boolean => code === 0xc0000135 || code === 0xc0000139;
+
+/**
+ * La bibliothèque C (glibc) la plus récente qu'une pièce de l'appli pour Linux a le droit d'exiger : celle
+ * d'Ubuntu 22.04, la plus ancienne des distributions encore suivies que l'appli vise. Un programme fait pour une
+ * glibc plus récente ne se charge pas sur une plus ancienne, et ne le dit que là : la fabrication lit donc dans
+ * chaque programme embarqué — Node, MySQL, ses bibliothèques et celles qui lui sont jointes — la version qu'il exige
+ * (`looseNeeds`, src/lib/elf-file.ts) et s'arrête au-dessus de celle-ci (bureau/fabriquer.mjs). Ce n'est que le
+ * plancher des pièces : celui de l'appli entière tient aussi à la machine où sa coque est compilée.
+ */
+export const LINUX_GLIBC = "2.35";
 
 /**
  * Le NSIS qui fabrique l'installateur de Windows : celui que l'outil de Tauri épingle, télécharge et contrôle par

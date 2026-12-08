@@ -19,7 +19,7 @@ navigateur (React)  ──  /api  ──  serveur Express  ──  MySQL / Maria
 | `src/i18n/` | Dictionnaires (le texte français est la clé) |
 | `drizzle/` | Migrations et schéma de départ d'une installation neuve (`initial/schema.sql`) |
 | `scripts/` | `setup`, `lien` (lien du premier démarrage), `doctor`, `maj` (mise à jour), `importer`, `paquet` (pièces jointes d'une version), sauvegarde et restauration, notes de version, base locale, outils de traduction |
-| `bureau/` | L'appli de bureau, pour Mac et pour Windows : la coque Tauri (`src-tauri/`), sa fabrication (`fabriquer.mjs`, `pieces.json` : une liste de pièces par système), son installation par une commande sur Mac (`pecule-mac.sh`) et par son installateur sous Windows, ses essais (`essais/`) |
+| `bureau/` | L'appli de bureau, pour Mac et pour Windows — et le socle de celle pour Linux, en construction : la coque Tauri (`src-tauri/`), sa fabrication (`fabriquer.mjs`, `pieces.json` : une liste de pièces par système), son installation par une commande sur Mac (`pecule-mac.sh`) et par son installateur sous Windows, ses essais (`essais/`) |
 | `skills/` | La compétence « pecule » pour un agent IA (installer, vérifier, mettre à jour), telle que la distribuent `npx skills`, `gh skill` et le catalogue de plugins de Claude Code ; `.claude/skills/pecule` en est la copie lue dans le dépôt |
 | `public/` | Fichiers statiques : icônes, service worker, script de thème |
 | `docs/` | Guides d'installation, d'import et de connexion des banques |
@@ -989,8 +989,44 @@ la même tâche et la même clé pour l'archive du Mac et pour l'installateur �
 attend la signature, et rien de la publication n'est écrit « si l'appli pour Windows est là ». Les guides renvoient
 à l'installateur de la dernière version et l'appli installée y lit ses mises à jour : ces adresses ont ainsi
 toujours quelque chose au bout. Sur une branche de
-contrôle, `etiquette.mjs --controle` attend les deux flux et lit le bilan de chacun (`windowsBilan`,
-`src/lib/release-queue.ts`).
+contrôle, `etiquette.mjs --controle` attend les trois flux — Mac, Windows, Linux — et lit le bilan de chacun
+(`flowBilan`, `src/lib/release-queue.ts`).
+
+Sous Linux, l'appli est en construction : son socle est là — les pièces, le superviseur, leurs essais, un flux —,
+sa fenêtre et son paquet à installer ne le sont pas encore, et rien n'en est publié. Les pièces sont celles de
+`linux-x64` dans `bureau/pieces.json` : le Node et le MySQL que leurs éditeurs publient pour tout Linux (MySQL :
+l'archive « minimal », faite pour la glibc 2.28). Un programme de Linux cherche ses bibliothèques là où il le dit
+lui-même (son RUNPATH) puis dans le système : la fabrication ne s'en remet ni à l'un ni à l'autre sans les lire.
+Elle lit les programmes dans leurs fichiers (`elfNeeds`, `src/lib/elf-file.ts`, le pendant de `pe-file.ts`) : du
+dossier où `mysqld` cherche les siennes (`bibliotheques` : `lib/private`, cent dix-huit fichiers), elle ne garde
+que celles qu'il charge, de proche en proche (`elfLoaded` : soixante-huit) ; les deux qu'il attend du système —
+`libaio.so.1` et `libnuma.so.1`, que toute distribution n'installe pas et que les plus récentes ne proposent plus
+toutes sous ce nom (`libaio.so.1t64` depuis Ubuntu 24.04 et Debian 13) — sont prises dans les paquets de
+Debian 12, épinglés par leur empreinte comme les autres pièces (`jointes`), lus sans outil de Debian (`debData`,
+`src/lib/deb-file.ts`) et posées telles quelles parmi celles de MySQL, avec leur notice (`mysql/licences/`) ;
+`LICENCES.txt` les nomme, avec leur licence (LGPL 2.1, dont MySQL porte déjà le texte) et l'adresse de leurs
+sources. Ces deux adresses vivent tant que Debian garde la 12 sur ses miroirs ; le jour où elle les quitte, le même
+fichier — la même empreinte — se prend dans ses archives (`archive.debian.org`, `snapshot.debian.org`). Puis elle
+contrôle tout ce qu'elle a préparé (`looseNeeds`) : aucun programme ne cherche hors de l'appli
+autre chose que le socle de Linux (`isLinuxBase` : la bibliothèque C et ce qui l'accompagne), tous sont faits pour
+le processeur de la machine, et aucun n'exige une glibc plus récente que le plancher des pièces (`LINUX_GLIBC`,
+`src/lib/desktop.ts` : 2.35, celle d'Ubuntu 22.04 ; les pièces demandent la 2.33). Un programme qui tourne sur la
+machine qui fabrique ne prouve rien de tout cela pour une autre. `fabriquer.mjs` s'y arrête à `--preparer`.
+Le superviseur est celui du Mac, à ceci près : ce qu'il demande d'un processus — sa ligne de commande, l'instant de
+son lancement, par quoi il reconnaît son verrou — se lit dans `/proc` (`parseLinuxProcess`, `src/lib/desktop.ts`),
+pas par « ps », qui manque sur plus d'une machine ; l'instant est celui du noyau (des tics depuis le démarrage,
+avec le numéro de ce démarrage), qui ne bouge pas quand l'horloge est remise à l'heure. Les essais lisent `/proc`
+de même (`lib/systeme.mjs` ; `procListeners`, `src/lib/proc-net.ts` : qui écoute sur un port, quels ports tient un
+processus), et une lecture impossible y est une erreur — sans « lsof », le contrôle « la base n'a aucun port »
+passait sans avoir rien regardé. Le flux « Appli de bureau (Linux) » (`bureau-linux.yml`, machine `ubuntu-24.04` :
+la plus ancienne que GitHub garde après le retrait d'`ubuntu-22.04`, le 17/04/2027), lancé par une branche
+`bureau/…` à côté des deux autres, joue cette préparation, `cycle.mjs` sur la machine, puis `distributions.mjs` —
+le même cycle de vie dans un conteneur nu de chaque distribution visée (Ubuntu 22.04, 24.04 et 26.04, Debian 12 et
+13, Fedora, openSUSE Tumbleweed, Arch), sous un compte ordinaire, avec le Node de l'appli, sans réseau et sans
+rien y installer : c'est là que se verrait une bibliothèque que la machine de GitHub, qui porte bien plus qu'un
+système neuf, prêtait par chance —, `parcours.mjs` et `mcp.mjs` dans le WebKit de Playwright, et les essais de la
+coque (`cargo test`). Ses étapes sont souples sur une branche de contrôle et son bilan se lit à la dernière, comme
+sous Windows ; rien ne l'appelle pour une version.
 
 ## Démarrage
 

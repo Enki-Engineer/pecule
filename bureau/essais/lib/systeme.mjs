@@ -1,15 +1,19 @@
-// Ce que les essais de l'appli de bureau demandent au système, de la même façon sur Mac et sous Windows : la ligne
-// de commande d'un processus, qui écoute sur un port, à qui un dossier est ouvert, par où joindre la base. Sur Mac,
-// les outils d'Unix (ps, lsof, les modes) ; sous Windows, ce que PowerShell en dit.
+// Ce que les essais de l'appli de bureau demandent au système, de la même façon sur Mac, sous Windows et sous Linux :
+// la ligne de commande d'un processus, qui écoute sur un port, à qui un dossier est ouvert, par où joindre la base.
+// Sur Mac, les outils d'Unix (ps, lsof, les modes) ; sous Windows, ce que PowerShell en dit ; sous Linux, ce que le
+// noyau en écrit dans « /proc » — il y est toujours, alors que « ps » et « lsof » manquent sur plus d'une machine,
+// et un contrôle joué sans son outil passait sans avoir rien regardé (une base « sans port », faute de l'avoir lu).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PIPE_PREFIX, pipeOf } from "../../../src/lib/desktop.ts";
+import { listenerText, procListeners } from "../../../src/lib/proc-net.ts";
 
 export const WINDOWS = process.platform === "win32";
+export const LINUX = process.platform === "linux";
 
 /**
  * Ce que la coque note quand elle a fini de chercher une mise à jour. « sans-reponse » : la page des versions a
@@ -40,27 +44,62 @@ export function screenShot(file) {
   return said === "ok" && existsSync(file);
 }
 
+/**
+ * Sous Linux : tous les sockets TCP qui écoutent sur la machine, tels que le noyau les écrit (src/lib/proc-net.ts).
+ * Une lecture impossible est une erreur, jamais « personne n'écoute » : le contrôle passerait sans avoir regardé.
+ * « tcp6 » manque sur une machine dont le noyau n'a pas IPv6 : il n'y a alors rien à y lire.
+ */
+function linuxListeners() {
+  return ["/proc/net/tcp", "/proc/net/tcp6"].flatMap((file, i) => (i && !existsSync(file) ? [] : procListeners(readFileSync(file, "utf8"))));
+}
+
 /** Ligne de commande d'un processus ; vide s'il n'existe plus. */
 export function commandOf(pid) {
   if (WINDOWS) return powershell(`(Get-CimInstance Win32_Process -Filter 'ProcessId = ${Number(pid)}').CommandLine`);
+  if (LINUX) {
+    // Ses arguments, séparés par un octet nul : écrits à la suite, comme « ps » les écrit.
+    try {
+      return readFileSync(`/proc/${Number(pid)}/cmdline`, "utf8").split("\0").filter(Boolean).join(" ");
+    } catch {
+      return "";
+    }
+  }
   return (spawnSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" }).stdout ?? "").trim();
 }
 
 /** Les lignes de commande de tous les processus que ce compte peut lire. */
 export function allCommands() {
   if (WINDOWS) return lines(powershell("Get-CimInstance Win32_Process | ForEach-Object { $_.CommandLine }"));
+  if (LINUX) return readdirSync("/proc").filter((name) => /^\d+$/.test(name)).map(commandOf).filter(Boolean);
   return lines(spawnSync("ps", ["-axo", "command="], { encoding: "utf8" }).stdout ?? "");
 }
 
 /** Les adresses qui écoutent sur ce port (« 127.0.0.1:47900 »). */
 export function listeners(port) {
   if (WINDOWS) return lines(powershell(`Get-NetTCPConnection -State Listen -LocalPort ${Number(port)} -ErrorAction SilentlyContinue | ForEach-Object { $_.LocalAddress + ':' + $_.LocalPort }`));
+  if (LINUX) return linuxListeners().filter((listener) => listener.port === Number(port)).map(listenerText);
   return lines(spawnSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN"], { encoding: "utf8" }).stdout ?? "").flatMap((line) => /TCP (\S+) \(LISTEN\)/.exec(line)?.[1] ?? []);
 }
 
 /** Les ports où ce processus écoute. Une base sans port n'en a aucun. */
 export function portsOf(pid) {
   if (WINDOWS) return lines(powershell(`Get-NetTCPConnection -State Listen -OwningProcess ${Number(pid)} -ErrorAction SilentlyContinue | ForEach-Object { $_.LocalPort }`));
+  if (LINUX) {
+    // Les sockets que ce processus tient ouverts, par leur numéro (« socket:[48213] »), rapprochés de ceux qui
+    // écoutent. Un processus qu'on ne peut pas lire — parti, ou d'un autre compte — est une erreur : « aucun port »
+    // ne se dit que d'un processus qu'on a regardé.
+    const dir = `/proc/${Number(pid)}/fd`;
+    const held = new Set();
+    for (const fd of readdirSync(dir)) {
+      try {
+        const socket = /^socket:\[(\d+)\]$/.exec(readlinkSync(`${dir}/${fd}`))?.[1];
+        if (socket) held.add(Number(socket));
+      } catch {
+        // Fermé entre la liste et sa lecture : il n'écoute plus.
+      }
+    }
+    return linuxListeners().filter((listener) => held.has(listener.inode)).map((listener) => String(listener.port));
+  }
   return lines(spawnSync("lsof", ["-nP", "-a", "-p", String(pid), "-iTCP", "-sTCP:LISTEN"], { encoding: "utf8" }).stdout ?? "").flatMap((line) => /TCP \S+:(\d+) \(LISTEN\)/.exec(line)?.[1] ?? []);
 }
 
@@ -354,7 +393,8 @@ export const programsOf = (pids) =>
 export const stopFrom = (dir) => void powershell(`${FROM} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`, { PECULE_CHEMIN: dir });
 
 /**
- * Le navigateur des essais d'écran : le moteur de la fenêtre de l'appli — WebKit sur Mac, celui d'Edge sous Windows
+ * Le navigateur des essais d'écran : le moteur de la fenêtre de l'appli — WebKit sur Mac et sous Linux (là, celui
+ * que Playwright fournit : `pnpm exec playwright-core install --with-deps webkit`), celui d'Edge sous Windows
  * (WebView2) ; « --chromium » demande Chrome. `engines` : ce que donne playwright-core.
  */
 export function browserChoice(argv, engines) {

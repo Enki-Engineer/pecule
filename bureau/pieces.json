@@ -59,5 +59,56 @@
         "README"
       ]
     }
+  },
+  "linux-x64": {
+    "node": {
+      "version": "24.22.3",
+      "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.gz",
+      "sha256": "061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2",
+      "racine": "node-v24.22.3-linux-x64",
+      "programme": "bin/node",
+      "fichiers": ["bin/node", "LICENSE"]
+    },
+    "mysql": {
+      "version": "8.4.13",
+      "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-linux-glibc2.28-x86_64-minimal.tar.xz",
+      "sha256": "5dfbb764f731df40ef9e4f5d69aed32bdac8ba1af20bd96b7d40a942d83d4ed2",
+      "sources": "https://dev.mysql.com/downloads/mysql/8.4.html (« Source Code »), ou https://github.com/mysql/mysql-server à l'étiquette mysql-8.4.13",
+      "racine": "mysql-8.4.13-linux-glibc2.28-x86_64-minimal",
+      "programme": "bin/mysqld",
+      "fichiers": [
+        "bin/mysqld",
+        "lib/private/icudt77l",
+        "share/english",
+        "share/charsets",
+        "LICENSE",
+        "README"
+      ],
+      "bibliotheques": "lib/private",
+      "jointes": [
+        {
+          "nom": "libaio",
+          "version": "0.3.113",
+          "licence": "LGPL version 2.1 ou ultérieure",
+          "url": "https://deb.debian.org/debian/pool/main/liba/libaio/libaio1_0.3.113-4_amd64.deb",
+          "sha256": "d1476e4beab3d85f8a7d31de94c27472711ed3ef399ce70708e24b259426125b",
+          "sources": "https://snapshot.debian.org/package/libaio/0.3.113-4/ (le paquet source de Debian 12), ou https://pagure.io/libaio à l'étiquette libaio-0.3.113",
+          "fichier": "usr/lib/x86_64-linux-gnu/libaio.so.1.0.2",
+          "notice": "usr/share/doc/libaio1/copyright",
+          "sous": "libaio.so.1"
+        },
+        {
+          "nom": "libnuma",
+          "version": "2.0.16",
+          "licence": "LGPL version 2.1",
+          "url": "https://deb.debian.org/debian/pool/main/n/numactl/libnuma1_2.0.16-1_amd64.deb",
+          "sha256": "639e1ab6bd66ead40db8a22c332d7199679fa22db261cac34444eb8eb4c17dda",
+          "sources": "https://snapshot.debian.org/package/numactl/2.0.16-1/ (le paquet source de Debian 12), ou https://github.com/numactl/numactl à l'étiquette v2.0.16",
+          "fichier": "usr/lib/x86_64-linux-gnu/libnuma.so.1.0.0",
+          "notice": "usr/share/doc/libnuma1/copyright",
+          "sous": "libnuma.so.1"
+        }
+      ]
+    }
   }
 }

@@ -1,0 +1,120 @@
+name: Appli de bureau (Linux)
+
+# Prépare l'appli de bureau pour Linux (x64) et met son socle à l'épreuve sur une machine Linux de GitHub : les
+# pièces (Node et MySQL, épinglés par leur empreinte ; MySQL avec les deux bibliothèques qu'il attend du système,
+# prises chez Debian et épinglées de même), le superviseur (cycle de vie complet, sans fenêtre) sur cette machine
+# puis dans un conteneur nu de chaque distribution visée, le premier usage et le serveur MCP dans un navigateur du
+# moteur de la fenêtre (WebKit), et les règles de la coque, compilée pour Linux (cargo test).
+# L'appli elle-même ne s'y fabrique pas encore : ni fenêtre, ni paquet à installer. Rien n'appelle donc ce flux pour
+# une version — l'appli pour Linux n'est pas publiée et n'en retient aucune. Lancé à la main (« Run workflow ») ou
+# par une branche « bureau/… », à côté des flux « Appli de bureau » (Mac) et « Appli de bureau (Windows) », il sert à
+# essayer un changement. Il ne publie ni ne signe rien.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["bureau/**"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    # La plus ancienne machine Linux que GitHub garde : « ubuntu-22.04 » s'en va le 17/04/2027 (annonce n° 14254 du
+    # dépôt actions/runner-images), et « ubuntu-latest » change de système sans prévenir.
+    runs-on: ubuntu-24.04
+    # Le flux dure douze minutes (relevé le 08/12/2026), dont sept pour les distributions : de quoi tirer leurs images
+    # un jour où elles viennent lentement.
+    timeout-minutes: 45
+    env:
+      # Sur une branche de contrôle « bureau/… », une étape qui échoue n'arrête pas le flux : celles qui n'en
+      # dépendent pas sont jouées quand même, et le bilan se lit à la dernière étape. Lancé à la main, un échec
+      # arrête tout.
+      SOUPLE: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.6.0
+      # Aucun cache partagé, comme dans « Appli de bureau » : ce qui est essayé vient des fichiers de verrouillage
+      # (pnpm-lock.yaml, Cargo.lock) et des pièces épinglées par leur empreinte (bureau/pieces.json).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Machine et outils
+        run: |
+          uname -m && . /etc/os-release && echo "$PRETTY_NAME" && ldd --version | head -1
+          node --version && rustc --version && cargo --version && docker --version
+          tar --version | head -1 && xz --version | head -1
+          # Ce que MySQL attend d'ordinaire du système, et que l'appli porte : là ou non sur cette machine, pour le lire au journal.
+          ls /usr/lib/x86_64-linux-gnu | grep -E "^lib(aio|numa)\.so" || echo "ni libaio ni libnuma sur cette machine"
+      - name: Préparation (pièces, Pécule, icônes)
+        id: preparation
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: node bureau/fabriquer.mjs --preparer
+      - name: Superviseur — cycle de vie complet, sans fenêtre
+        id: cycle
+        if: ${{ steps.preparation.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: node bureau/essais/cycle.mjs --mysql bureau/src-tauri/ressources/mysql
+      # Cette machine porte bien plus qu'un système neuf : le même cycle de vie, dans un conteneur de chaque
+      # distribution telle que son éditeur la publie, sans rien y installer et sans réseau.
+      - name: Superviseur — le même cycle de vie sur des distributions nues
+        id: distributions
+        if: ${{ steps.preparation.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: node bureau/essais/distributions.mjs
+      # Le moteur de la fenêtre sous Linux est WebKit : celui que Playwright fournit pour ce système, avec les
+      # paquets qu'il demande, à la version que fixe pnpm-lock.yaml.
+      - name: Navigateur des essais (WebKit)
+        id: navigateur
+        if: ${{ steps.preparation.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: pnpm exec playwright-core install --with-deps webkit
+      - name: Premier usage — dans un navigateur du moteur de la fenêtre (WebKit)
+        id: parcours
+        if: ${{ steps.navigateur.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: node bureau/essais/parcours.mjs --mysql bureau/src-tauri/ressources/mysql --captures "$RUNNER_TEMP/captures/parcours"
+      - name: Serveur MCP — un assistant de l'ordinateur s'y branche
+        id: mcp
+        if: ${{ steps.navigateur.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: node bureau/essais/mcp.mjs --mysql bureau/src-tauri/ressources/mysql --captures "$RUNNER_TEMP/captures/mcp"
+      # Ce que la coque demande pour se compiler sous Linux : WebKitGTK, GTK et ce que Tauri y ajoute.
+      - name: Outillage de la coque (WebKitGTK, GTK)
+        id: outillage
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev build-essential pkg-config
+      # La coque compilée pour ses essais : c'est là que se voit d'abord une faute dans ce qui ne se compile que sous
+      # Linux. « --locked » : les paquets de Rust sont ceux de Cargo.lock, pas plus récents.
+      - name: Coque — essais de ses règles (cargo test)
+        id: regles
+        if: ${{ steps.preparation.outcome == 'success' && steps.outillage.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: cargo test --locked --manifest-path bureau/src-tauri/Cargo.toml
+      - name: Captures des essais
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recette-bureau-linux
+          path: ${{ runner.temp }}/captures
+          if-no-files-found: ignore
+          retention-days: 7
+      # La dernière étape : rien de ce qui peut échouer ne la suit.
+      - name: Bilan des essais
+        if: ${{ always() }}
+        env:
+          BILAN: "linux — préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · distributions : ${{ steps.distributions.outcome }} · navigateur : ${{ steps.navigateur.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · outillage : ${{ steps.outillage.outcome }} · règles : ${{ steps.regles.outcome }}"
+        run: |
+          echo "$BILAN" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$BILAN" in *failure*|*cancelled*|*skipped*) echo "::warning::Une étape n'est pas passée sous Linux — $BILAN" ;; esac

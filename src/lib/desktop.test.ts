@@ -37,11 +37,13 @@ import {
   shellVersion,
   keptPort,
   lacksLibrary,
+  LINUX_GLIBC,
   machineNsis,
   mayRestart,
   mysqlArgs,
   mysqlInitArgs,
   pathForMysql,
+  parseLinuxProcess,
   parseLock,
   parseSid,
   parseWindowsProcess,
@@ -377,6 +379,22 @@ describe("processus du superviseur", () => {
     expect(parseWindowsProcess("2026-12-04T21:19:28.1871020Z\r\n")).toEqual({ started: "2026-12-04T21:19:28.1871020Z", command: "" });
   });
 
+  it("lit ce que Linux dit d'un processus dans /proc : sa ligne de commande, et l'instant de son lancement", () => {
+    const boot = "0b9c1f2e-6a4d-4c57-9e1a-3f5d7b8c2a10\n";
+    const stat = "48213 (node) S 48100 48213 48100 0 -1 4194304 5120 0 0 0 82 14 0 0 20 0 11 0 7340123 1289400320 21504 18446744073709551615 1 1 0 0 0 0 0 4096 134234626 0 0 0 17 3 0 0 0 0 0";
+    expect(parseLinuxProcess("/appli/node/bin/node\0/appli/scripts/bureau.mjs\0--attache\0", stat, boot)).toEqual({ started: "0b9c1f2e-6a4d-4c57-9e1a-3f5d7b8c2a10:7340123", command: "/appli/node/bin/node /appli/scripts/bureau.mjs --attache" });
+    // Le nom du programme porte ce qu'il veut, espaces et parenthèses compris : les champs se comptent après la dernière.
+    expect(parseLinuxProcess("", stat.replace("(node)", "(Web Content) 1 (2)"), boot).started).toBe("0b9c1f2e-6a4d-4c57-9e1a-3f5d7b8c2a10:7340123");
+    // Le même instant d'un autre démarrage de la machine n'est pas le même processus.
+    expect(parseLinuxProcess("", stat, "autre\n").started).not.toBe(parseLinuxProcess("", stat, boot).started);
+    // Un processus disparu, un fichier coupé : rien, donc ni le nôtre ni un reste à arrêter.
+    expect(parseLinuxProcess("", "", boot)).toEqual({ started: "", command: "" });
+    expect(parseLinuxProcess("", "48213 (node) S 48100", boot).started).toBe("");
+    expect(parseLinuxProcess("", "48213 node S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 7340123", boot).started).toBe("");
+    // Le superviseur lit /proc sous Linux, et « ps » ailleurs.
+    expect(read("scripts/bureau.mjs")).toMatch(/LINUX \? seen\(linuxProcess\(pid\), field\)/);
+  });
+
   it("ferme le dossier des données de Windows aux autres comptes de l'ordinateur", () => {
     expect(parseSid('"poste\\alex","S-1-5-21-1111111111-2222222222-3333333333-1001"\r\n')).toBe("S-1-5-21-1111111111-2222222222-3333333333-1001");
     expect(parseSid("")).toBeNull();
@@ -414,17 +432,22 @@ describe("superviseur", () => {
 
   it("n'importe que des règles que Node lit telles quelles (syntaxe effaçable)", () => {
     for (const file of ["src/lib/desktop.ts", "src/lib/settings-file.ts"]) expect(read(file), file).not.toMatch(/^\s*(export\s+)?(enum|namespace)\s/m);
+    // Celles que la fabrication et les essais de l'appli pour Linux lisent de même, sans rien compiler.
+    for (const file of ["src/lib/elf-file.ts", "src/lib/deb-file.ts", "src/lib/proc-net.ts"]) expect(read(file), file).not.toMatch(/^\s*(export\s+)?(enum|namespace)\s/m);
   });
 });
 
 describe("fabrication de l'appli", () => {
-  type Piece = { version: string; url: string; sha256: string; racine: string; programme: string; fichiers: string[] };
+  type Joined = { nom: string; version: string; licence: string; url: string; sha256: string; sources: string; fichier: string; notice: string; sous: string };
+  type Piece = { version: string; url: string; sha256: string; racine: string; programme: string; fichiers: string[]; bibliotheques?: string; jointes?: Joined[] };
   const platforms = JSON.parse(read("bureau/pieces.json")) as Record<string, Record<string, Piece>>;
   const conf = JSON.parse(read("bureau/src-tauri/tauri.conf.json")) as { identifier: string; app: { withGlobalTauri?: boolean; security: { csp: string; capabilities?: unknown[] } }; bundle: { resources: Record<string, string>; macOS: { signingIdentity: string } }; plugins: { updater: { pubkey: string; endpoints: string[]; dangerousInsecureTransportProtocol?: boolean; requireSignedVersion?: boolean } } };
 
   it("n'embarque que des pièces prises chez leur éditeur, en https, épinglées par leur empreinte", () => {
     // Une liste par système où l'appli tourne, nommée comme Node nomme la machine qui fabrique.
-    expect(Object.keys(platforms).sort()).toEqual(["darwin-arm64", "win32-x64"]);
+    expect(Object.keys(platforms).sort()).toEqual(["darwin-arm64", "linux-x64", "win32-x64"]);
+    // Le processeur, tel que l'éditeur l'écrit dans le nom de son fichier : MySQL dit « x86_64 » sous Linux.
+    const cpu: Record<string, string[]> = { x64: ["x64", "x86_64"], arm64: ["arm64"] };
     const need = Number(/(\d+)/.exec((JSON.parse(read("package.json")) as { engines: { node: string } }).engines.node)?.[1]);
     for (const [platform, pieces] of Object.entries(platforms)) {
       expect(Object.keys(pieces).sort(), platform).toEqual(["mysql", "node"]);
@@ -433,7 +456,7 @@ describe("fabrication de l'appli", () => {
       for (const [name, p] of Object.entries(pieces)) {
         expect(p.sha256, `${platform} ${name}`).toMatch(/^[0-9a-f]{64}$/);
         expect(p.url, `${platform} ${name}`).toContain(p.version);
-        expect(p.url, `${platform} ${name}`).toContain(platform.split("-")[1]!);
+        expect(cpu[platform.split("-")[1]!]!.some((word) => path.posix.basename(new URL(p.url).pathname).includes(word)), `${platform} ${name}`).toBe(true);
         expect(path.posix.basename(new URL(p.url).pathname).startsWith(p.racine), `${platform} ${name}`).toBe(true);
         for (const f of p.fichiers) expect(f.startsWith("/") || f.includes("..") || f.includes("\\"), `${platform} ${name} ${f}`).toBe(false);
         // Le programme que la fabrication lance pour le contrôler est de ceux qu'elle garde.
@@ -448,8 +471,51 @@ describe("fabrication de l'appli", () => {
     }
   });
 
-  it("embarque les mêmes versions sur Mac et sous Windows", () => {
-    for (const name of ["node", "mysql"]) expect(platforms["win32-x64"]![name]!.version, name).toBe(platforms["darwin-arm64"]![name]!.version);
+  it("embarque les mêmes versions sur tous les systèmes", () => {
+    for (const [platform, pieces] of Object.entries(platforms)) for (const name of ["node", "mysql"]) expect(pieces[name]!.version, `${platform} ${name}`).toBe(platforms["darwin-arm64"]![name]!.version);
+  });
+
+  it("sous Linux, porte les bibliothèques que MySQL attend du système, prises chez Debian et épinglées de même", () => {
+    // Hors de Linux, un programme ne cherche ses bibliothèques qu'à côté de lui : rien à trier, rien à joindre.
+    for (const [platform, pieces] of Object.entries(platforms)) {
+      for (const [name, p] of Object.entries(pieces)) {
+        const linux = platform.startsWith("linux-") && name === "mysql";
+        expect(p.bibliotheques !== undefined, `${platform} ${name}`).toBe(linux);
+        expect((p.jointes ?? []).length > 0, `${platform} ${name}`).toBe(linux);
+      }
+    }
+    const simple = (name: string) => /^[\w.+-]+$/.test(name) && !name.startsWith(".");
+    const inside = (file: string) => !file.startsWith("/") && !file.includes("..") && !file.includes("\\") && !file.startsWith("./");
+    for (const [platform, pieces] of Object.entries(platforms).filter(([platform]) => platform.startsWith("linux-"))) {
+      const mysql = pieces.mysql!;
+      // Le dossier où `mysqld` cherche ses bibliothèques — son RUNPATH, « $ORIGIN/../lib/private », que la
+      // fabrication relit dans le programme (`looseNeeds`) : seules celles qu'il charge y restent.
+      expect(mysql.bibliotheques, platform).toBe("lib/private");
+      expect(mysql.fichiers.some((f) => f === mysql.bibliotheques), platform).toBe(false);
+      const joined = mysql.jointes!;
+      expect(joined.map((j) => j.sous).sort(), platform).toEqual(["libaio.so.1", "libnuma.so.1"]);
+      expect(new Set(joined.map((j) => j.nom)).size, platform).toBe(joined.length);
+      // Le paquet de Debian fait pour ce processeur, tel que Debian le nomme.
+      const arch = { x64: "amd64", arm64: "arm64" }[platform.split("-")[1]!];
+      for (const j of joined) {
+        const where = `${platform} ${j.nom}`;
+        // Chez Debian : ses miroirs, ou ses archives le jour où la version en sort — le même fichier, la même empreinte.
+        expect(["https://deb.debian.org", "https://archive.debian.org", "https://snapshot.debian.org"], where).toContain(new URL(j.url).origin);
+        expect(path.posix.basename(new URL(j.url).pathname), where).toMatch(new RegExp(`^lib[a-z0-9]+_${j.version.replaceAll(".", "\\.")}-[\\w.+~]+_${arch}\\.deb$`));
+        expect(j.sha256, where).toMatch(/^[0-9a-f]{64}$/);
+        expect(simple(j.nom) && simple(j.sous), where).toBe(true);
+        expect(inside(j.fichier) && inside(j.notice), where).toBe(true);
+        // Le fichier pris est la bibliothèque elle-même, sous sa version entière, pas le lien qui la désigne.
+        expect(path.posix.basename(j.fichier).startsWith(`${j.sous}.`), where).toBe(true);
+        expect(j.notice, where).toMatch(/^usr\/share\/doc\/[\w.+-]+\/copyright$/);
+        // Une bibliothèque qu'on redistribue le peut : la licence le dit, et ses sources sont indiquées.
+        expect(j.licence, where).toMatch(/^LGPL version 2\.1/);
+        expect(j.sources, where).toMatch(/https:\/\/snapshot\.debian\.org\//);
+      }
+    }
+    // La fabrication lit ce que chaque programme embarqué exige, et s'arrête au-dessus du plancher des pièces.
+    expect(LINUX_GLIBC).toMatch(/^2\.\d+$/);
+    for (const used of ["LINUX_GLIBC", "looseNeeds(", "elfLoaded(", "debData("]) expect(read("bureau/fabriquer.mjs"), used).toContain(used);
   });
 
   it("sous Windows, n'embarque aucune bibliothèque de l'outillage C++ de Microsoft : le superviseur les attend de Windows", () => {

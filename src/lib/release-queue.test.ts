@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { besides, busyRuns, OWED_MS, publicationOutcome, PUBLISHING_JOB, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "./release-queue.ts";
+import { besides, busyRuns, flowBilan, LINUX_WORKFLOW, OWED_MS, publicationOutcome, PUBLISHING_JOB, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "./release-queue.ts";
 
 describe("file des publications", () => {
   it("compte ce qui occupe la machine Mac : publications et essais de l'appli, pas les contrôles", () => {
@@ -117,5 +117,27 @@ describe("file des publications", () => {
     // La dernière ligne compte (le journal la porte deux fois : la variable de l'étape, puis ce qu'elle écrit).
     expect(windowsBilan(`${head}windows — fenêtre : failure\n${head}windows — fenêtre : success`)?.good).toBe(true);
     expect(windowsBilan("rien de tel")).toBeNull();
+  });
+  it("le flux Linux ne prend pas la machine Mac non plus, et son bilan se lit de même, sous son nom", () => {
+    expect(busyRuns([{ databaseId: 9, name: LINUX_WORKFLOW, status: "in_progress", headBranch: "bureau/essai" }])).toEqual([]);
+    const head = "linux\tBilan des essais\t2026-12-08T21:40:00.0000000Z ";
+    const log = `${head}windows — fenêtre : failure\n${head}linux — préparation : success · superviseur : success · premier usage : skipped\n`;
+    expect(flowBilan(log, "linux")).toEqual({
+      steps: [
+        { name: "préparation", outcome: "success" },
+        { name: "superviseur", outcome: "success" },
+        { name: "premier usage", outcome: "skipped" },
+      ],
+      good: false,
+    });
+    // Chaque flux lit sa ligne, jamais celle d'un autre.
+    expect(flowBilan(log, "windows")?.steps).toEqual([{ name: "fenêtre", outcome: "failure" }]);
+    expect(flowBilan(`${head}linux — préparation : success · règles : success`, "linux")?.good).toBe(true);
+    expect(flowBilan(`${head}windows — préparation : success`, "linux")).toBeNull();
+    // Le flux écrit bien cette ligne, à sa dernière étape, et sous le nom que le suivi cherche.
+    const flow = readFileSync(new URL("../../.github/workflows/bureau-linux.yml", import.meta.url), "utf8");
+    expect(flow.startsWith(`name: ${LINUX_WORKFLOW}\n`)).toBe(true);
+    expect(flowBilan(flow.replaceAll(/\$\{\{ steps\.\w+\.outcome \}\}/g, "success"), "linux")?.steps.length).toBeGreaterThanOrEqual(5);
+    expect(flow.trimEnd().split("\n      - name: ").at(-1)!.startsWith("Bilan des essais\n")).toBe(true);
   });
 });

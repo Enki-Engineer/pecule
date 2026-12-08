@@ -1,6 +1,7 @@
 # Veille automatique des versions : Dependabot ouvre une demande de fusion dès qu'une dépendance a une nouvelle
 # version — correctifs et mineures regroupés en une seule demande par semaine, chaque montée majeure dans la sienne
-# pour être évaluée à part. Les alertes de sécurité de GitHub s'appuient sur la même configuration.
+# pour être évaluée à part. Les paquets Rust de l'appli de bureau ont leur rythme à eux : une seule demande par mois
+# (plus bas). Les alertes de sécurité de GitHub s'appuient sur la même configuration.
 version: 2
 updates:
   - package-ecosystem: "npm"
@@ -49,6 +50,60 @@ updates:
       - "dépendances"
     groups:
       actions:
+        patterns:
+          - "*"
+
+  # Paquets Rust de l'appli de bureau (bureau/src-tauri : Tauri, la bibliothèque de sa fenêtre, et ce que la coque
+  # prend en propre) : une seule demande de fusion par mois, le premier du mois, tous paquets et toutes montées
+  # confondus. C'est un rappel, pas une montée prête à fusionner : ses contrôles ne compilent pas la coque — les flux
+  # de l'appli de bureau ne se jouent que sur une branche bureau/… et à l'étiquette —, et une version de la
+  # bibliothèque se relit puis s'essaie sur Mac et sous Windows avant de partir (CLAUDE.md, « Une version de la
+  # bibliothèque de l'appli de bureau »). La montée faite par cette recette, la demande se referme d'elle-même.
+  - package-ecosystem: "cargo"
+    directory: "/bureau/src-tauri"
+    schedule:
+      interval: "monthly"
+      time: "07:00"
+      timezone: "Europe/Paris"
+    commit-message:
+      prefix: "deps"
+    labels:
+      - "dépendances"
+    allow:
+      # Ce que la coque demande elle-même (Cargo.toml)…
+      - dependency-type: "direct"
+      # … et la famille de la bibliothèque, que seul le verrou nomme : la page (wry), la fenêtre (tao), les menus
+      # (muda), l'icône de la zone de notification (tray-icon). Une de leurs corrections compte autant qu'une version
+      # de Tauri. Sans « all », une règle par nom ne vaut que pour un paquet de Cargo.toml.
+      - dependency-name: "tauri*"
+        dependency-type: "all"
+      - dependency-name: "wry"
+        dependency-type: "all"
+      - dependency-name: "tao"
+        dependency-type: "all"
+      - dependency-name: "muda"
+        dependency-type: "all"
+      - dependency-name: "tray-icon"
+        dependency-type: "all"
+    ignore:
+      # Les paquets par lesquels la coque parle elle-même au système sont ceux que la bibliothèque prend déjà, en une
+      # seule version chacun : ils ne changent de série (0.62 → 0.63) qu'avec elle, du même geste, à la main.
+      # Proposée seule, une série nouvelle entrerait en double dans le verrou, et la coque ne compilerait plus.
+      # Leurs correctifs (0.62.2 → 0.62.3), eux, restent proposés.
+      - dependency-name: "windows"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "windows-core"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "webview2-com"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "objc2*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "block2"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "png"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      appli-de-bureau:
         patterns:
           - "*"
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMe } from "./api.ts";
-import { CLOSING_DATASET, CLOSING_EVENT, SHELL_NOTE_SINCE, type ShellClosing, shellAtLeast, shellSystem, shownClosing, shownZoom, ZOOM_DATASET, ZOOM_EVENT } from "../lib/desktop.ts";
+import { barInWindow, CLOSING_DATASET, CLOSING_EVENT, SHELL_NOTE_SINCE, type ShellClosing, shellAtLeast, shellSystem, shownClosing, shownZoom, ZOOM_DATASET, ZOOM_EVENT } from "../lib/desktop.ts";
 import { t } from "../lib/i18n.ts";
 import { asDesktopDevice } from "../lib/desktop-push.ts";
 
@@ -18,10 +18,17 @@ export const useShell = (): boolean => useMe().data?.shell === true;
 export const shellOnWindows = (): boolean => shellSystem(navigator.userAgent) === "windows";
 
 /**
- * Le menu de l'appli de bureau qui porte « Rechercher une mise à jour… » : le menu « Pécule » de la barre du Mac,
- * le menu « Aide » de la barre de la fenêtre sous Windows, qui n'a pas de menu au nom de l'appli (`menus.rs`).
+ * La barre de menus de l'appli de bureau est dans sa fenêtre — sous Windows, sous Linux — : ses menus sont Fichier,
+ * Édition, Affichage, Aller et Aide, ses raccourcis passent par « Ctrl ». Sur Mac, elle est en haut de l'écran, avec
+ * un menu « Pécule » et un menu « Présentation ». À ne lire que si `useShell()`.
  */
-export const updateMenu = (): string => (shellOnWindows() ? t("Aide") : "Pécule");
+export const shellBarInWindow = (): boolean => barInWindow(shellSystem(navigator.userAgent));
+
+/**
+ * Le menu de l'appli de bureau qui porte « Rechercher une mise à jour… » : le menu « Pécule » de la barre du Mac,
+ * le menu « Aide » de la barre d'une fenêtre, qui n'a pas de menu au nom de l'appli (`menus.rs`).
+ */
+export const updateMenu = (): string => (shellBarInWindow() ? t("Aide") : "Pécule");
 
 /**
  * Demande quelque chose à la fenêtre de l'appli de bureau : la taille de l'affichage, l'icône du Dock, sa mise à jour,

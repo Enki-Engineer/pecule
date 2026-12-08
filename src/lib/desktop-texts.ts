@@ -152,6 +152,7 @@ export const SHELL_TEXTS = {
   eraseTitle: tk("Effacer le Pécule de cet ordinateur"),
   eraseAsk: tk("Le Pécule de cet ordinateur part à la corbeille du Mac, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché."),
   eraseAskPc: tk("Le Pécule de cet ordinateur part à la corbeille de Windows, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché."),
+  eraseAskLinux: tk("Le Pécule de cet ordinateur part à la corbeille, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché."),
   eraseConfirm: tk("Mettre à la corbeille"),
   erased: tk("Le Pécule de cet ordinateur est dans la corbeille."),
   erasedFolder: tk("Pécule effacé le {date}"),

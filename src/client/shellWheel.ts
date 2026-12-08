@@ -7,8 +7,9 @@ import { isShellAgent, shellSystem, shownZoom, WHEEL_IDLE, wheelPoints, wheelZoo
  * l'appli de bureau ne le fait pas d'elle-même (sa taille est celle que Pécule garde, pas celle d'un navigateur),
  * la page lui demande donc un palier de plus ou de moins — celui de « Ctrl++ » et de « Ctrl+- ». C'est le geste de
  * la personne, mais il se répète par crans rapprochés : il part par `shellNote`, jamais par une navigation, qui
- * chasserait à chaque cran un chargement en cours. Rien ailleurs : un navigateur a sa propre taille, et le Mac ne
- * connaît pas ce geste.
+ * chasserait à chaque cran un chargement en cours. Rien ailleurs : un navigateur a sa propre taille, le Mac ne
+ * connaît pas ce geste, et sous Linux la fenêtre lit la molette elle-même, avant la page (`linux::molette`,
+ * bureau/src-tauri/src/linux.rs) — WebKitGTK compte un cran en points qui ne suivent pas la taille de l'affichage.
  */
 
 /** Écoute « Ctrl » et la molette dans la fenêtre de Windows, et demande à la fenêtre le palier voisin. */

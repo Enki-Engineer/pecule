@@ -344,11 +344,35 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   n'arrivait — gestes du menu jamais offerts, écrans retirés jamais grisés (relevé le 08/12/2026). La coque le
   permet à chacune de ses fenêtres (`linux::sans_geste`) : toute demande de fenêtre y est lue puis refusée, comme
   ailleurs. Les questions d'une page (`confirm`, `alert`), que WebKitGTK montrerait à sa façon, sont posées par la
-  coque (`dialogues.rs` : une fenêtre de question de GTK, aux boutons nommés). **L'essai de la fenêtre dit ce que
-  Linux ne sait pas encore** (`bureau/essais/fenetre.mjs`) : `notYet` pour un contrôle, `LINUX_PENDING` pour un
-  scénario entier — ni joués ni comptés bons, dits un à un et comptés à la fin (« laissé de côté ») ; ce qui est
-  fait pour Linux sort de là dans le même commit. Le flux joue cet essai dans la vraie fenêtre, sous un écran
-  virtuel : Xvfb, un bus de session, et un gestionnaire de fenêtres — sans lui, aucune fenêtre n'a le clavier.
+  coque (`dialogues.rs` : une fenêtre de question de GTK, aux boutons nommés). À l'écran, le système se lit dans
+  l'annonce de la fenêtre (`shellSystem` : « mac », « windows », « linux » ; `SHELL_SYSTEMS`), et ce qui tient à
+  la place de la barre de menus — dans la fenêtre, ou en haut de l'écran — se demande à `shellBarInWindow()`
+  (`src/client/desktop.ts` ; règle pure `barInWindow`), pas à `shellOnWindows()`, qui ne choisit que les mots de
+  Windows. **« Ctrl » et la molette y sont lus par la coque, pas par la page** (`linux::molette`, sur
+  `scroll-event` de la vue ; règle pure `apparence::molette`) : WebKitGTK dit un cran en 88 points de la page à
+  toute taille de l'affichage, et la page défile si elle ne retient rien (relevé le 08/12/2026, à 75, 100, 125 et
+  200 %) — la coque retient le geste avant la page et compte dans l'unité de GDK, où un cran vaut 1 : un cran, un
+  palier, et les petits pas d'un pavé tactile s'additionnent, par les seuils de la page (`MOLETTE_PALIER`,
+  `MOLETTE_REPOS` : un test les compare à `WHEEL_STEP`, `WHEEL_NOTCH` et `WHEEL_REST_MS`). `shellWheel.ts` et la
+  demande « molette » de la page restent propres à Windows. **Une fenêtre qui s'ouvre n'a pas encore sa taille** :
+  le bureau la pose et la retaille un instant après sa création (relevé le 08/12/2026 sous openbox : 1440 × 900
+  demandés, 1438 × 860 rendus) — la taille et la place d'ouverture, celles d'après quoi un geste se reconnaît, se
+  notent une fois la fenêtre posée (`linux::ouverture` : `map-event`, puis `apparence::REPOS` ; trois secondes au
+  plus), et rien n'est gardé avant (`linux::ouverte`, dans `garder_la_fenetre`) : sans cela, la retouche du bureau
+  passait pour celle de la personne. Ce que la coque demande au système ne passe par aucun outil qu'une
+  distribution peut ne pas porter : la corbeille est celle de GIO, que la fenêtre charge déjà (`lieu::jeter` : la
+  corbeille que les bureaux partagent ; elle refuse un dossier en mémoire, et l'écran dit alors où il est resté),
+  un processus se cherche dans « /proc » (`lieu::existe`), jamais par « kill » ni « ps ». Le menu du clic droit est
+  celui de WebKitGTK, dont la coque ne garde que ce qui touche au texte, à un lien ou à une image qu'on copie
+  (`linux::clic_droit`, sur `context-menu`, avant que le menu se montre) : WebKitGTK ne nomme pas ses éléments, la coque
+  écrit le geste de chacun sous le nom que WebView2 lui donne (`nom_du_geste`) et la liste de ce qui reste est celle de
+  Windows, plus « Supprimer » (`menus::clic_droit_gtk`). **Ce que le moteur fait déjà de lui-même se relève avant de
+  s'écrire** : les boutons du pouce d'une souris mènent à la page d'avant et à celle d'après sans que la coque y soit
+  pour rien (relevé le 09/12/2026 — elle allait les jouer une seconde fois). **L'essai de la fenêtre dit ce que Linux ne
+  sait pas encore** (`bureau/essais/fenetre.mjs`) : `notYet` pour un contrôle, `LINUX_PENDING` pour un scénario entier —
+  ni joués ni comptés bons, dits un à un et comptés à la fin (« laissé de côté ») ; ce qui est fait pour Linux sort de
+  là dans le même commit. Le flux joue cet essai dans la vraie fenêtre, sous un écran virtuel : Xvfb, un bus de session,
+  et un gestionnaire de fenêtres — sans lui, aucune fenêtre n'a le clavier.
 - **La fenêtre sous Windows** (WebView2) ne se comporte pas comme WKWebView, et la coque n'y suppose rien du Mac :
   l'adresse d'une fenêtre qui vient d'être créée est une page vide tant que rien n'est chargé (ce qu'on veut en
   retenir se prend à son premier chargement, `page_chargee`) ; une navigation que le réseau refuse remplace la page

@@ -24,6 +24,13 @@ export const MAC_FILES = { app: "Pecule-mac.zip", update: "Pecule-mac.app.tar.gz
  */
 export const WINDOWS_FILES = { setup: "Pecule-windows-setup.exe", manifest: "pecule-windows.json", sums: "SHA256SUMS-windows" } as const;
 
+/**
+ * L'appli de bureau pour Linux est en construction : aucune version ne la porte encore. Le fichier qui l'annoncera
+ * est nommé dès maintenant, pour que le serveur sache dire qu'une version publiée ne la porte pas (`appCarried`,
+ * src/lib/update-notice.ts) — sa fenêtre ne se voit proposer aucune mise à jour qu'elle ne pourrait pas installer.
+ */
+export const LINUX_FILES = { manifest: "pecule-linux.json" } as const;
+
 /** L'image Docker d'un dépôt : celle du projet, ou celle d'une copie (`ghcr.io/<propriétaire>/<dépôt>`, en minuscules). */
 const imageOf = (repo: string) => (repo === DEFAULT_REPO ? DOCKER_IMAGE : `ghcr.io/${repo.toLowerCase()}`);
 

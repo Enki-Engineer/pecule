@@ -773,10 +773,9 @@ async function windowKeys(real, { screen, waitScreen, played }) {
   const back = await ask({ clavier: true });
   check(shut && back.page === true, "« Échap » le referme, et le clavier revient à la page", JSON.stringify(back));
 
-  // Le menu du clic droit : WebView2 y met ce qu'un navigateur propose ; la coque n'y laisse que ce qui touche au
-  // texte. Un bloc posé par l'essai au milieu de la page : son fond, puis un champ de saisie.
-  if (LINUX) notYet("le menu du clic droit, qui ne garde que ce qui touche au texte");
-  else await rightClicks(strike);
+  // Le menu du clic droit : WebView2, comme WebKitGTK, y met ce qu'un navigateur propose ; la coque n'y laisse que
+  // ce qui touche au texte. Un bloc posé par l'essai au milieu de la page : son fond, puis un champ de saisie.
+  await rightClicks(strike);
 
   // Les touches d'un navigateur : la fenêtre ne les laisse plus à WebView2 (`sans_touches_de_navigateur`, main.rs).
   // Aucune n'ouvre plus rien — ni recherche dans la page, ni dialogue, ni fenêtre —, et la page reste là. Sous
@@ -849,8 +848,9 @@ async function windowKeys(real, { screen, waitScreen, played }) {
     if (!(await ask({ clavier: true })).devant) await toFront();
     return ask({ souris: bouton, sur: [0.5, 0.5] });
   };
-  if (LINUX) notYet("les boutons du pouce d'une souris, qui mènent à la page d'avant et à celle d'après");
-  else if (NO_THUMB) console.log("  (boutons du pouce de la souris : pas cliqués sur cette machine, --sans-pouce)");
+  // Les boutons du pouce ne sont à personne dans la coque : WebView2 les joue de lui-même, et WebKitGTK aussi
+  // (relevé le 09/12/2026 : les boutons 8 et 9 de GDK mènent d'un pas à la page d'avant et à celle d'après).
+  if (NO_THUMB) console.log("  (boutons du pouce de la souris : pas cliqués sur cette machine, --sans-pouce)");
   else {
     const mouseBack = await pace(thumb("precedent"), "/operations");
     const mouseForward = await pace(thumb("suivant"), "/budget");
@@ -872,22 +872,79 @@ async function rightClicks(strike) {
     const r = await ask({ souris: "droit", sur });
     const menu = await until(async () => (await journal("clic-droit"))[seen] ?? null, 6_000, "").catch(() => null);
     await screenImage(name);
-    // Un menu ouvert se referme avant la suite.
-    await sleep(300);
+    // Un menu ouvert se referme avant la suite. Sous Linux, la recette dit si GTK en montre un : il est là quand
+    // il reste de quoi le remplir, et « Échap » le referme.
+    await sleep(LINUX ? 800 : 300);
+    const shown = LINUX ? (await ask({ clavier: true })).menu : null;
     await strike("Escape").catch(() => undefined);
     await sleep(300);
-    return { r, menu };
+    const left = LINUX ? (await ask({ clavier: true })).menu : null;
+    if (left) await ask({ "menu-ferme": true });
+    return { r, menu, ...(LINUX ? { ouvert: shown, reste_ouvert: left } : {}) };
   };
-  const browserish = ["back", "forward", "reload", "saveAs", "print", "share", "inspectElement", "openLinkInNewWindow", "saveLinkAs", "searchWeb"];
+  const browserish = ["back", "forward", "stop", "reload", "saveAs", "print", "share", "inspectElement", "openLink", "openLinkInNewWindow", "saveLinkAs", "searchWeb", "unicode", "inputMethods", "other"];
   const onPage = await rightClick([0.5, 0.36], "clic-droit-fond");
   console.log(`  (clic droit sur le fond de la page : ${JSON.stringify(onPage)})`);
-  check(onPage.menu != null && onPage.menu.reste.length === 0 && onPage.menu["clic-droit"].length > 0, "un clic droit sur le fond de la page n'ouvre pas le menu d'un navigateur : rien de ce que WebView2 y proposait n'est gardé", JSON.stringify(onPage));
+  check(onPage.menu != null && onPage.menu.reste.length === 0 && onPage.menu["clic-droit"].length > 0 && (!LINUX || onPage.ouvert === false), "un clic droit sur le fond de la page n'ouvre pas le menu d'un navigateur : rien de ce que le moteur de la fenêtre y proposait n'est gardé", JSON.stringify(onPage));
   const onField = await rightClick([0.5, 0.56], "clic-droit-champ");
   console.log(`  (clic droit dans un champ de saisie : ${JSON.stringify(onField)})`);
   check(onField.menu != null && onField.menu.reste.some((nom) => nom === "paste" || nom === "selectAll") && !onField.menu.reste.some((nom) => browserish.includes(nom)), "dans un champ de saisie, le menu du clic droit garde ce qui touche au texte, et rien d'un navigateur", JSON.stringify(onField));
+  if (LINUX) check(onField.ouvert === true && onField.reste_ouvert === false, "… ce menu s'ouvre pour de bon, et « Échap » le referme", JSON.stringify(onField));
   await js(`(document.getElementById("essai-clic")?.remove(), 1)`);
   const afterClicks = await ask({ clavier: true });
   if (!afterClicks.devant) await ask({ devant: true });
+}
+/**
+ * Sous Linux, « Ctrl » et la molette : c'est la fenêtre qui lit la molette, avant la page (`linux::molette`), dans
+ * l'unité de GTK — un cran vaut 1, un pavé tactile annonce de petits pas. La molette est remise à GTK comme l'écran
+ * lui remet la sienne, sans passer par la souris de la machine. La fenêtre est sur Réglages → Apparence, à 75 % ;
+ * elle y revient.
+ */
+async function gtkWheelZoom(chosen) {
+  const zoomIs = (z, why) => until(async () => ((await state()).zoom === z ? true : null), 10_000, why).catch((e) => e);
+  const turned = async () => (await journal("molette")).length;
+  // Ce que la page reçoit de la molette, et ce qu'elle en dirait à la fenêtre : rien, « Ctrl » tenu.
+  await js(`(window.__essaiMolette = 1, window.__essaiRoues = 0, window.addEventListener("wheel", () => window.__essaiRoues++, { capture: true }), 1)`);
+  const seen = () => js("window.__essaiRoues");
+  const [told, before, scrolled] = [await said("molette"), await turned(), await js("window.scrollY")];
+  const first = await ask({ molette: 1, ctrl: true });
+  const up = await zoomIs(0.8, "un cran de molette vers le haut, « Ctrl » tenu, n'agrandit pas l'affichage");
+  const shown = await until(async () => ((await chosen()) === "80 %" ? true : null), 10_000, "le réglage ne suit pas la molette").catch((e) => e);
+  await ask({ molette: -1, ctrl: true });
+  const down = await zoomIs(0.75, "un cran de molette vers le bas, « Ctrl » tenu, ne réduit pas l'affichage");
+  check(
+    first?.ok === true && up === true && down === true && shown === true && (await turned()) === before + 2 && (await held((k) => k.zoom === 0.75)).zoom === 0.75 && (await js("window.__essaiMolette === 1")),
+    "« Ctrl » et la molette : un cran vers le haut agrandit l'affichage d'un palier, un cran vers le bas le réduit — le réglage suit, la taille est gardée, la page n'est pas rechargée",
+    JSON.stringify({ first, up: String(up), down: String(down), shown: String(shown), pris: (await turned()) - before, zoom: (await state()).zoom }),
+  );
+  check((await seen()) === 0 && (await said("molette")) === told && (await js("window.scrollY")) === scrolled, "… c'est la fenêtre qui lit la molette : la page ne la reçoit pas, ne défile pas et ne demande rien", JSON.stringify({ recus: await seen(), dit: (await said("molette")) - told, defile: [scrolled, await js("window.scrollY")] }));
+  // Les petits pas d'un pavé tactile — ou d'une souris sous Wayland, qui annonce les siens — s'ajoutent jusqu'à un
+  // palier ; sans « Ctrl », la molette est à la page, qui défile, et rien ne change.
+  const smallBefore = await turned();
+  await ask({ molette: 9, ctrl: true, douce: 0.125 });
+  const small = await zoomIs(0.8, "neuf petits pas de molette ne font pas un palier");
+  await sleep(600);
+  await ask({ molette: -1, ctrl: false });
+  const free = await until(async () => ((await seen()) === 1 ? true : null), 5_000, "sans « Ctrl », la molette n'arrive pas à la page").catch((e) => e);
+  check(
+    small === true && (await turned()) === smallBefore + 1 && free === true && (await state()).zoom === 0.8,
+    "… les petits pas d'un pavé tactile s'ajoutent jusqu'à un palier, un seul ; sans « Ctrl », la molette est laissée à la page et la taille ne bouge pas",
+    JSON.stringify({ small: String(small), pris: (await turned()) - smallBefore, free: String(free), zoom: (await state()).zoom }),
+  );
+  // À toute taille de l'affichage, un cran vaut un palier : de 80 % à 125 %, puis retour — là où la page, sous
+  // Windows, doit ramener ses points à la taille de l'affichage, GTK compte en crans.
+  await sleep(600);
+  const [climbed, descended] = [[], []];
+  for (const z of [0.9, 1, 1.1, 1.25]) {
+    await ask({ molette: 1, ctrl: true });
+    climbed.push((await zoomIs(z, `un cran de molette ne mène pas à ${z}`)) === true ? z : (await state()).zoom);
+  }
+  for (const z of [1.1, 1, 0.9, 0.8, 0.75]) {
+    await ask({ molette: -1, ctrl: true });
+    descended.push((await zoomIs(z, `un cran de molette ne ramène pas à ${z}`)) === true ? z : (await state()).zoom);
+  }
+  check(JSON.stringify(climbed) === "[0.9,1,1.1,1.25]" && JSON.stringify(descended) === "[1.1,1,0.9,0.8,0.75]", "… et à toute taille de l'affichage : de 80 % à 125 % puis retour à 75 %, chaque cran de molette vaut un palier", JSON.stringify({ climbed, descended }));
+  await until(async () => (await chosen()) === "75 %", 10_000, "le réglage ne suit pas la molette au retour");
 }
 /** Ce que la page a dit à la fenêtre par une demande de fenêtre (`shellNote`, la relève rendue) : la coque le note. */
 const said = async (what) => (await journal("dit")).filter((x) => x.dit === what).length;
@@ -1472,7 +1529,7 @@ const only = value("seulement")?.split(",").map((x) => x.trim());
  * de l'essai les compte parmi ce qui est laissé de côté. Nommé par « --seulement », un scénario est joué quand même :
  * c'est ainsi qu'on y travaille. Il sort de cette liste le jour où il passe.
  */
-const LINUX_PENDING = ["pastille et ouverture de session", "notifications", "fermeture et retour", "lancée par un dépôt", "changer et effacer"];
+const LINUX_PENDING = ["pastille et ouverture de session", "notifications", "lancée par un dépôt"];
 const scenario = async (name, run) => {
   if (only && !only.includes(name)) return;
   if (!only && LINUX && LINUX_PENDING.includes(name)) return void notYet(`le scénario « ${name} », en entier`);
@@ -2156,6 +2213,10 @@ try {
       const back = await until(async () => ((await journal("zoom_redonne")).length > given && Math.abs((await widths()).dedans / after.dedans - 1) < 0.03 ? journal("zoom_redonne") : null), 15_000, "la fenêtre ne redonne pas à la page la taille qu'elle n'a pas prise");
       check((await state()).zoom === 0.75 && back.at(-1).zoom_redonne === 0.75 && back.at(-1).vu === 1, "une taille que la page n'a pas prise lui est redonnée par la fenêtre, qui l'a relue", JSON.stringify(back.slice(given)));
     }
+    // Le réglage nomme le menu de l'appli et ses touches comme cette fenêtre les porte : « Présentation » et « ⌘ »
+    // sur Mac ; « Affichage », « Ctrl » et la molette dans une fenêtre qui porte sa barre de menus.
+    const hint = await text();
+    check(IN_WINDOW ? hint.includes("le menu Affichage de l'appli (Ctrl + et Ctrl −), ou par Ctrl et la molette de la souris") && !hint.includes("Présentation") : hint.includes("le menu Présentation de l'appli"), IN_WINDOW ? "le réglage nomme le menu « Affichage », « Ctrl » et la molette : ce que porte la barre de cette fenêtre" : "le réglage nomme le menu « Présentation » de la barre du Mac");
     await ask({ menu: "zoom-plus" });
     await until(async () => (await state()).zoom === 0.8, 10_000, "le menu Présentation n'agrandit plus");
     check((await held((k) => k.zoom === 0.8)).zoom === 0.8, "une taille prise par le menu est gardée elle aussi");
@@ -2164,6 +2225,7 @@ try {
     await js(`(location.assign("pecule-action://zoom?niveau=75"), 1)`);
     await until(async () => (await state()).zoom === 0.75, 10_000, "la page ne peut pas redemander 75 %");
     if (WINDOWS) await wheelZoom(chosen);
+    if (LINUX) await gtkWheelZoom(chosen);
     // Le logo : celui d'une fête, choisi à l'écran. Les icônes sont repliées (on n'en change presque jamais) : la
     // ligne dit celle qui sert, et se déplie pour en choisir une autre.
     const christmas = `[...document.querySelectorAll("button")].filter((x) => x.innerText.trim() === "Noël").at(-1)`;
@@ -2685,7 +2747,7 @@ try {
     await js(`(location.assign(${JSON.stringify(`${origin}/`)}), 1)`);
     await pageAt("/", "l'accueil ne revient pas");
     const back = await state();
-    check(back.zoom === 0.75 && (await until(async () => (await journal("icone")).at(-1), 15_000, "le logo ne revient pas")).icone === "noel", `à la réouverture, la taille de l'affichage et le logo ${WINDOWS ? "de la barre des tâches" : "du Dock"} sont ceux qu'on avait choisis`, JSON.stringify({ zoom: back.zoom, icone: back.icone }));
+    check(back.zoom === 0.75 && (await until(async () => (await journal("icone")).at(-1), 15_000, "le logo ne revient pas")).icone === "noel", `à la réouverture, la taille de l'affichage et le logo ${WINDOWS ? "de la barre des tâches" : LINUX ? "choisi pour l'icône" : "du Dock"} sont ceux qu'on avait choisis`, JSON.stringify({ zoom: back.zoom, icone: back.icone }));
     check(sameSize(await sizeNow(), fitted), bounded ? `à la réouverture, la fenêtre a la taille qu'on lui avait donnée, bornée à la place de cet écran (${fitted.join(" × ")} points pour ${chosen.join(" × ")})` : "à la réouverture, la fenêtre a la taille qu'on lui avait donnée", JSON.stringify({ fenetre: await sizeNow(), attendue: fitted }));
     if (bounded) check(sameSize((await held()).taille, chosen), "… et la taille gardée n'est pas oubliée : elle reviendra sur un écran qui a la place", JSON.stringify((await held()).taille));
     if (corner) check(samePlace(await cornerNow(), corner), "… et elle est à la place où on l'avait posée", JSON.stringify({ corner, fenetre: await cornerNow(), gardee: (await held()).place }));
@@ -2705,7 +2767,7 @@ try {
         check(false, `${name} : ${e instanceof Error ? e.message.split("\n")[0] : e}`, JSON.stringify({ fenetre: await sizeNow().catch(() => null), gardee: (await held()).taille }));
       }
     };
-    await aside(`réduite dans ${WINDOWS ? "la barre des tâches" : "le Dock"}`, { reduire: true }, { reduire: false });
+    await aside(WINDOWS ? "réduite dans la barre des tâches" : LINUX ? "réduite" : "réduite dans le Dock", { reduire: true }, { reduire: false });
     await aside("en plein écran", { menu: "plein-ecran" }, { menu: "plein-ecran" }, larger);
     if (WINDOWS) {
       await aside("agrandie", { agrandir: true }, { agrandir: false }, larger);
@@ -2899,8 +2961,8 @@ try {
       const off = await until(async () => ((await offered()).every((a) => a === false) ? true : null), 15_000, "les écrans de Pécule restent offerts").catch((e) => e);
       const b = await bar();
       check(off === true && itemOf(b, "Aller", "Page précédente")?.actif === true && itemOf(b, APP_MENU, "Changer de Pécule…")?.actif === true, "hors d'une page de Pécule, la barre des menus grise ses écrans et ses gestes ; ce qui est à l'appli reste offert", off instanceof Error ? `${off.message} — ${JSON.stringify(await offered())}` : "");
-      if (!WINDOWS) {
-        check(itemOf(b, "Fichier", "Nouvelle opération…")?.actif === false && itemOf(b, "Fichier", "Fermer la fenêtre")?.actif === true, "… « Nouvelle opération… » aussi, que ce foyer avait ; « Fermer la fenêtre » reste", JSON.stringify(menuOf(b, "Fichier")?.elements.map((e) => [e.titre, e.actif])));
+      if (!WINDOWS) check(itemOf(b, "Fichier", "Nouvelle opération…")?.actif === false && itemOf(b, "Fichier", "Fermer la fenêtre")?.actif === true, "… « Nouvelle opération… » aussi, que ce foyer avait ; « Fermer la fenêtre » reste", JSON.stringify(menuOf(b, "Fichier")?.elements.map((e) => [e.titre, e.actif])));
+      if (MAC) {
         // Le menu du Dock suit la même règle : rien ne s'y choisit qui parlerait à une page de Pécule.
         const dock = await ask({ "menu-dock": true });
         const refused = await ask({ "menu-dock": 0 });
@@ -2940,7 +3002,8 @@ try {
     await ask({ dialogues: false });
     await press("Effacer ce Pécule…", async () => (await journal("dialogue")).some((x) => x.titre === "Effacer le Pécule de cet ordinateur"), "l'effacement ne pose pas sa question");
     const said = (await journal("dialogue")).find((x) => x.titre === "Effacer le Pécule de cet ordinateur");
-    check(said.dialogue.includes(WINDOWS ? "part à la corbeille de Windows" : "part à la corbeille du Mac") && said.dialogue.includes("sauvegardes") && said.dialogue.includes("tu peux encore le reprendre") && existsSync(path.join(data, "reglages", "pecule.env")) && alive(lockOf().mysql), "la question dit ce qui part et jusqu'à quand il peut être repris, et un refus ne touche à rien", said.dialogue.slice(0, 300));
+    // Chaque système nomme sa corbeille ; celle de Linux, que les bureaux partagent, n'a pas de nom à elle.
+    check(said.dialogue.includes(WINDOWS ? "part à la corbeille de Windows" : LINUX ? "part à la corbeille, avec" : "part à la corbeille du Mac") && !(LINUX && /Windows|Mac/.test(said.dialogue)) && said.dialogue.includes("sauvegardes") && said.dialogue.includes("tu peux encore le reprendre") && existsSync(path.join(data, "reglages", "pecule.env")) && alive(lockOf().mysql), "la question dit ce qui part et jusqu'à quand il peut être repris, et un refus ne touche à rien", said.dialogue.slice(0, 300));
     await ask({ dialogues: true });
     await press("Effacer ce Pécule…", async () => (await text()).includes("est dans la corbeille"), "le Pécule de l'ordinateur ne part pas à la corbeille");
     const left = readdirSync(data).filter((n) => n !== ".DS_Store").sort();

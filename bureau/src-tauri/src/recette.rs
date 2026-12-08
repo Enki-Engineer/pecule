@@ -268,12 +268,23 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
     // touche-là, dans la fenêtre nommée, par le chemin que GTK donne à une touche (`linux::frapper`) ;
     // { "menu-ferme": true } referme un menu de la barre resté ouvert ; { "clavier": true } dit où en est le clavier
     // — la fenêtre active ou non, la page ou un menu au clavier — et celui de la machine (`linux::clavier`).
+    // { "molette": 1, "ctrl": true, "sur": [0.5, 0.5] } tourne la molette d'autant de crans sur la page (vers le
+    // haut : positif), par le chemin que GTK donne à celle d'une souris (`linux::tourner`) ; "douce": 0.25 en fait
+    // les pas d'un pavé tactile. { "souris": "droit" | "gauche" | "precedent" | "suivant", "sur": [0.5, 0.5] } clique
+    // sur la page, par le même chemin (`linux::cliquer`).
     #[cfg(target_os = "linux")]
-    if !demande["frappe"].is_null() || demande["menu-ferme"] == json!(true) || demande["clavier"] == json!(true) {
+    if !demande["frappe"].is_null() || demande["menu-ferme"] == json!(true) || demande["clavier"] == json!(true) || demande["molette"].is_i64() || demande["souris"].is_string() {
         let (envoi, reception) = channel();
         let (pour_fil, quoi, dans, ferme) = (app.clone(), demande["frappe"].clone(), label.to_string(), demande["menu-ferme"] == json!(true));
+        let part = |i: usize| demande["sur"].get(i).and_then(Value::as_f64).filter(|p| (0.0..=1.0).contains(p)).unwrap_or(0.5);
+        let molette = demande["molette"].as_i64().map(|crans| (crans.clamp(-10, 10), demande["ctrl"] == json!(true), (part(0), part(1)), demande["douce"].as_f64().filter(|pas| *pas > 0.0 && *pas <= 10.0)));
+        let souris = demande["souris"].as_str().map(|bouton| (bouton.to_string(), (part(0), part(1))));
         let lance = app.run_on_main_thread(move || {
-            let _ = envoi.send(if !quoi.is_null() {
+            let _ = envoi.send(if let Some((crans, ctrl, sur, douce)) = molette {
+                crate::linux::tourner(&pour_fil, crans, ctrl, sur, douce, &dans)
+            } else if let Some((bouton, sur)) = souris {
+                crate::linux::cliquer(&pour_fil, &bouton, sur, &dans)
+            } else if !quoi.is_null() {
                 crate::linux::frapper(&pour_fil, &quoi, &dans)
             } else if ferme {
                 crate::linux::fermer_le_menu(&pour_fil)

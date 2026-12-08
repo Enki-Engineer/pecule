@@ -509,15 +509,23 @@ pub fn prise_ailleurs<'a>(raccourcis: &'a [(Touche, String)], frappee: Touche, c
 /// reste est d'un navigateur — page précédente, actualiser, enregistrer sous, imprimer, partager, chercher sur le
 /// web, inspecter — : l'appli a ses menus pour ce qui a un sens chez elle. Un nom que la coque ne connaît pas n'est
 /// pas gardé : une version de WebView2 n'ajoute rien au menu de Pécule d'elle-même.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 const GARDES_AU_CLIC_DROIT: [&str; 14] =
     ["undo", "redo", "cut", "copy", "paste", "pasteAsPlainText", "pasteAndMatchStyle", "selectAll", "spellCheck", "emoji", "copyLink", "copyLinkLocation", "copyImage", "copyImageLocation"];
 
-/// Les éléments que garde le menu du clic droit, par leur rang dans celui de WebView2 — chacun dit son nom, ou
+/// Sous Linux, WebKitGTK ne nomme pas les éléments de son menu : chacun dit le geste qu'il porte, que la coque
+/// écrit sous le nom que WebView2 donne au même geste (`linux::nom_du_geste`) — la liste de ce qui reste est donc
+/// la même. S'y ajoute « Supprimer », qui touche au texte et n'existe que dans ce menu-là. Ses sous-menus de
+/// saisie — les méthodes de saisie, « Insérer un caractère de contrôle Unicode », que WebKitGTK met dans tout
+/// champ (relevé le 09/12/2026) — n'y sont pas : ce n'est pas ce qu'on attend du champ d'un montant ou d'un nom.
+#[cfg(any(target_os = "linux", test))]
+const GARDES_DE_PLUS_SOUS_GTK: [&str; 1] = ["delete"];
+
+/// Les éléments que garde le menu du clic droit, par leur rang dans celui du moteur — chacun dit son nom, ou
 /// qu'il est un filet. Un filet ne reste qu'entre deux éléments gardés : ni en tête, ni en fin, ni doublé. Rien
 /// de gardé : il n'y a pas de menu à montrer.
-#[cfg(any(windows, test))]
-pub fn clic_droit(elements: &[(String, bool)]) -> Vec<usize> {
+#[cfg(any(windows, target_os = "linux", test))]
+fn gardes_parmi(elements: &[(String, bool)], garde: impl Fn(&str) -> bool) -> Vec<usize> {
     let mut gardes: Vec<usize> = Vec::new();
     let mut filet: Option<usize> = None;
     for (rang, (nom, est_filet)) in elements.iter().enumerate() {
@@ -526,12 +534,24 @@ pub fn clic_droit(elements: &[(String, bool)]) -> Vec<usize> {
             if !gardes.is_empty() && filet.is_none() {
                 filet = Some(rang);
             }
-        } else if GARDES_AU_CLIC_DROIT.contains(&nom.as_str()) {
+        } else if garde(nom) {
             gardes.extend(filet.take());
             gardes.push(rang);
         }
     }
     gardes
+}
+
+/// Ce que garde le menu du clic droit de WebView2, par rang.
+#[cfg(any(windows, test))]
+pub fn clic_droit(elements: &[(String, bool)]) -> Vec<usize> {
+    gardes_parmi(elements, |nom| GARDES_AU_CLIC_DROIT.contains(&nom))
+}
+
+/// Ce que garde le menu du clic droit de WebKitGTK, par rang.
+#[cfg(any(target_os = "linux", test))]
+pub fn clic_droit_gtk(elements: &[(String, bool)]) -> Vec<usize> {
+    gardes_parmi(elements, |nom| GARDES_AU_CLIC_DROIT.contains(&nom) || GARDES_DE_PLUS_SOUS_GTK.contains(&nom))
 }
 
 /// Donne à chaque texte d'un menu sa lettre d'accès — celle que Windows souligne et que « Alt » puis la lettre
@@ -885,6 +905,15 @@ mod tests {
         // Un nom que la coque ne connaît pas n'entre pas dans le menu de Pécule.
         assert!(gardes(&["readAloud", "translate", "extension", "custom", "other"]).is_empty());
         assert!(gardes(&[]).is_empty());
+        // Sous Linux, les menus que WebKitGTK propose (relevés le 09/12/2026), sous les noms que la coque donne à
+        // ses gestes : rien sur le fond d'une page ; dans un champ, ce qui touche au texte — « Supprimer » compris,
+        // que WebView2 n'a pas —, sans les caractères de contrôle ni l'inspecteur.
+        let gardes_gtk = |noms: &[&str]| clic_droit_gtk(&menu(noms)).into_iter().map(|rang| noms[rang].to_string()).collect::<Vec<_>>();
+        assert!(gardes_gtk(&["back", "forward", "stop", "reload", "-", "inspectElement"]).is_empty());
+        assert_eq!(gardes_gtk(&["cut", "copy", "paste", "delete", "-", "selectAll", "emoji", "-", "unicode", "-", "inspectElement"]), ["cut", "copy", "paste", "delete", "-", "selectAll", "emoji"]);
+        assert_eq!(gardes_gtk(&["openLink", "openLinkInNewWindow", "saveLinkAs", "copyLinkLocation", "-", "openImageInNewWindow", "saveImageAs", "copyImage", "copyImageLocation"]), ["copyLinkLocation", "-", "copyImage", "copyImageLocation"]);
+        assert!(gardes_gtk(&["inputMethods", "unicode", "font", "other"]).is_empty());
+        assert!(gardes(&["delete"]).is_empty());
     }
 
     #[test]

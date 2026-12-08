@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { shellVersion } from "./desktop.ts";
-import { MAC_FILES, RELEASE_FILES, WINDOWS_FILES } from "./release-notes.ts";
+import { LINUX_FILES, MAC_FILES, RELEASE_FILES, WINDOWS_FILES } from "./release-notes.ts";
 import { appCarried, appSystems, noticeActions, noticeOnScreen, noticeShown, noticeTargets, type NoticeFacts } from "./update-notice.ts";
 
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
@@ -69,6 +69,15 @@ describe("annonce d'une version plus récente : qui est prévenu, et de quoi", (
     // Une réponse gardée d'avant que le serveur le retienne : comme avant, la version est annoncée.
     expect(appCarried(undefined, "windows")).toBe(true);
     expect(appCarried(null, "windows")).toBe(true);
+    // L'appli pour Linux, en construction, n'est portée par aucune version : rien ne lui est proposé, que le serveur
+    // ait retenu ce qu'une version porte ou non. Elle le sera le jour où une version joindra ce qui l'annonce.
+    expect(appSystems([...base, ...Object.values(MAC_FILES), ...Object.values(WINDOWS_FILES)])).not.toContain("linux");
+    expect(appCarried(["mac", "windows"], "linux")).toBe(false);
+    expect(appCarried(undefined, "linux")).toBe(false);
+    expect(appCarried(null, "linux")).toBe(false);
+    expect(appSystems([...base, LINUX_FILES.manifest])).toEqual(["linux"]);
+    expect(appCarried(["mac", "windows", "linux"], "linux")).toBe(true);
+    expect(noticeTargets(facts({ shell: "1.97.1", appFiles: appCarried(undefined, "linux") }))).toBeNull();
   });
 
   it("une préversion n'est jamais annoncée, ni une version plus ancienne que celle qu'on a", () => {

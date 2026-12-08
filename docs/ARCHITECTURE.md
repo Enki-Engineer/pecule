@@ -1045,12 +1045,19 @@ ailleurs. Les questions d'une page passent par `dialogues.rs` (le signal `script
 de GTK). La fenêtre s'annonce au serveur comme les autres (`apparence::annonce`, « X11; Linux x86_64 »). Pour la
 recette, `linux.rs` rend la barre telle que GTK la tient, frappe une touche par le chemin que GTK donne aux
 siennes (`gtk_main_do_event` : la fenêtre, les menus, la page — sans passer par le clavier de la machine) et dit
-où en est le clavier ; l'image d'une page est celle que WebKitGTK rend (`snapshot`). Ce que cette fenêtre ne sait
-pas encore — l'impression, le choix de fichiers et les documents glissés ou remis à l'appli, l'icône, la pastille
-et l'ouverture avec la session, les notifications, la taille et la place gardées d'une ouverture à l'autre,
-« Changer de Pécule… » et « Effacer ce Pécule… » d'un bout à l'autre, l'allure claire ou sombre, le menu du clic
-droit, les boutons du pouce d'une souris — est dit par l'essai lui-même (`notYet`, `LINUX_PENDING`, `fenetre.mjs`),
-qui ne le joue pas et le compte.
+où en est le clavier ; l'image d'une page est celle que WebKitGTK rend (`snapshot`). L'écran lit son système dans
+cette annonce (`shellSystem`, `src/lib/desktop.ts`) et prend les mots d'une fenêtre qui porte sa barre de menus
+(`barInWindow`). « Ctrl » et la molette changent la taille de l'affichage par la coque, qui lit la molette à la vue
+de WebKitGTK avant la page (`linux::molette`, règle pure `apparence::molette` : un cran, un palier) — la page n'en
+reçoit rien et ne défile pas. La taille et la place de la fenêtre se gardent d'une ouverture à l'autre comme
+ailleurs, à ceci près que celles d'ouverture ne se notent qu'une fois la fenêtre posée par le bureau
+(`linux::ouverture`). « Effacer ce Pécule… » met le dossier à la corbeille que les bureaux partagent, par GIO
+(`lieu::jeter`), et sa question le dit sans nommer de système (`eraseAskLinux`). Le menu du clic droit ne garde
+que ce qui touche au texte (`linux::clic_droit`, `menus::clic_droit_gtk`) ; les boutons du pouce d'une souris sont
+joués par WebKitGTK lui-même. Ce que cette fenêtre ne sait pas encore — l'impression, le choix de fichiers et les
+documents glissés ou remis à l'appli, l'icône, la pastille et l'ouverture avec la session, les notifications,
+l'allure claire ou sombre — est dit par l'essai lui-même (`notYet`, `LINUX_PENDING`, `fenetre.mjs`), qui ne le
+joue pas et le compte.
 
 ## Démarrage
 

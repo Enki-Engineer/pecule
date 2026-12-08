@@ -4782,4 +4782,5 @@ export const es: Dict = {
   "Mets l'appli à jour pour entrer avec ta clé d'accès : menu {lieu}, « {menu} ».": "Actualiza la app para entrar con tu llave de acceso: menú {lieu}, «{menu}».",
   "Détail technique": "Detalle técnico",
   "Pécule n'a pas pu lire la page de ses versions pour l'instant : réessaie un peu plus tard. Tu as la version {version}.": "Pécule no ha podido leer la página de sus versiones por ahora: vuelve a intentarlo un poco más tarde. Tienes la versión {version}.",
+  "Le Pécule de cet ordinateur part à la corbeille, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché.": "El Pécule de este ordenador va a la papelera, con todo lo que contiene: cuentas, operaciones, documentos, ajustes y las copias de seguridad guardadas aquí. Mientras no se vacíe la papelera, aún puedes recuperarlo. Un Pécule en línea no se toca.",
 };

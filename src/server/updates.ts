@@ -190,8 +190,8 @@ export type UpdateStatus = {
   backupBeforeMigration: boolean;
 };
 
-/** Le système de cet ordinateur, pour l'appli de bureau qui porte son Pécule : elle n'existe que pour ces deux-là. */
-const hostSystem = (): ShellSystem => (process.platform === "win32" ? "windows" : "mac");
+/** Le système de cet ordinateur, pour l'appli de bureau qui porte son Pécule. */
+const hostSystem = (): ShellSystem => (process.platform === "win32" ? "windows" : process.platform === "linux" ? "linux" : "mac");
 
 /**
  * Où en est cette installation. Dans l'appli de bureau, Pécule ne se met à jour qu'avec elle : une version publiée

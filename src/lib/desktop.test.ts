@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { addressInfo } from "./address.ts";
 import {
+  barInWindow,
   chooseSocket,
   closedAclArgs,
   defaultDataDir,
@@ -33,6 +34,7 @@ import {
   badgeStale,
   shellMenuCommand,
   shellMenuGestures,
+  SHELL_SYSTEMS,
   shellSystem,
   shellVersion,
   keptPort,
@@ -63,6 +65,7 @@ import {
   WHEEL_IDLE,
   WHEEL_NOTCH,
   WHEEL_REST_MS,
+  WHEEL_STEP,
   wheelPoints,
   wheelZoom,
   shownZoom,
@@ -866,6 +869,16 @@ describe("« Ctrl » et la molette, sous Windows", () => {
     expect(wheelPoints(1, 2)).toBe(WHEEL_NOTCH);
   });
 
+  it("sous Linux, c'est la fenêtre qui lit la molette, par la même règle dans l'unité de GDK", () => {
+    // Un cran y vaut 1 : la marge d'un palier et le silence qui finit un geste sont ceux de la page sous Windows.
+    const coque = read("bureau/src-tauri/src/apparence.rs");
+    expect(coque).toContain(`pub const MOLETTE_PALIER: f64 = ${WHEEL_STEP / WHEEL_NOTCH};`);
+    expect(coque).toContain(`pub const MOLETTE_REPOS: u64 = ${WHEEL_REST_MS};`);
+    // La molette dite par la page reste celle de Windows : la coque de Linux ne l'attend pas.
+    const main = read("bureau/src-tauri/src/main.rs");
+    expect(main).toMatch(/#\[cfg\(windows\)\]\n\s+\("molette", _, _\) => \{/);
+  });
+
   it("n'écoute que dans la fenêtre de Windows, et dit le palier sans navigation", () => {
     const page = read("src/client/shellWheel.ts");
     expect(page).toContain('if (!isShellAgent(navigator.userAgent) || shellSystem(navigator.userAgent) !== "windows") return;');
@@ -952,11 +965,17 @@ describe("fenêtre de l'appli ouverte sur un Pécule en ligne", () => {
     for (const other of [undefined, null, "", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", "NonPeculeBureau/1.0", "PeculeBureau"]) expect(isShellAgent(other)).toBe(false);
   });
 
-  it("lit le système de la fenêtre dans ce qu'elle annonce : Windows, sinon un Mac", () => {
-    // Les deux annonces de la coque, telles que ses essais les fixent (bureau/src-tauri/src/apparence.rs).
+  it("lit le système de la fenêtre dans ce qu'elle annonce : Windows, Linux, sinon un Mac", () => {
+    // Les trois annonces de la coque, telles que ses essais les fixent (bureau/src-tauri/src/apparence.rs).
     expect(shellSystem("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0 PeculeBureau/1.102.0")).toBe("windows");
     expect(shellSystem("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) PeculeBureau/1.102.0")).toBe("mac");
-    for (const other of [undefined, null, "", "PeculeBureau/1.102.0 Windows"]) expect(shellSystem(other)).toBe("mac");
+    expect(shellSystem("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) PeculeBureau/1.102.0")).toBe("linux");
+    for (const other of [undefined, null, "", "PeculeBureau/1.102.0 Windows", "PeculeBureau/1.102.0 Linux"]) expect(shellSystem(other)).toBe("mac");
+    // L'annonce que la coque écrit est celle que ses essais fixent : les deux fichiers disent la même.
+    const coque = read("bureau/src-tauri/src/apparence.rs");
+    expect(coque).toContain('"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) PeculeBureau/1.102.0"');
+    // La barre de menus est dans la fenêtre sous Windows et sous Linux : c'est ce qui décide du menu qu'un texte nomme.
+    expect(SHELL_SYSTEMS.map((system) => [system, barInWindow(system)])).toEqual([["mac", false], ["windows", true], ["linux", true]]);
   });
 
   it("lit la version de la fenêtre qui s'annonce, pour ne lui demander que ce qu'elle sait faire", () => {

@@ -701,7 +701,14 @@ fn maintenant() -> String {
 fn effacer_le_pecule(app: &AppHandle) {
     let coque = app.state::<Coque>();
     let Some(dossier) = dossier_des_donnees(app).filter(|d| lieu::installation_locale(d)) else { return };
-    let question = coque.texte(if cfg!(target_os = "macos") { "eraseAsk" } else { "eraseAskPc" });
+    // Chaque système a sa corbeille, et son nom pour elle ; sous Linux, celle que les bureaux partagent n'en a pas.
+    let question = coque.texte(if cfg!(target_os = "macos") {
+        "eraseAsk"
+    } else if cfg!(windows) {
+        "eraseAskPc"
+    } else {
+        "eraseAskLinux"
+    });
     if !dialogues::demander_depuis(app, coque.texte("eraseTitle"), question, coque.texte("eraseConfirm"), Some(coque.texte("cancel"))) {
         return;
     }
@@ -1178,6 +1185,7 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                         }
                     }
                     // « Ctrl » et la molette, sous Windows : le palier voisin, comme par « Ctrl++ » et « Ctrl+- ».
+                    // Sous Linux, la coque lit la molette elle-même, à la fenêtre (`linux::molette`).
                     #[cfg(windows)]
                     ("molette", _, _) => {
                         if let Some(plus_grand) = molette {
@@ -1891,6 +1899,12 @@ fn garder_la_fenetre(app: &AppHandle) {
     }
     let hors_d_elle = ailleurs || (cfg!(windows) && principale.is_maximized().unwrap_or(true));
     if hors_d_elle {
+        return;
+    }
+    // Sous Linux, c'est le bureau qui pose la fenêtre, un instant après sa création, et il la retaille à sa façon :
+    // tant qu'elle n'a pas fini de s'ouvrir, ce qui change n'est pas un geste (`linux::ouverture`).
+    #[cfg(target_os = "linux")]
+    if !linux::ouverte() {
         return;
     }
     if let Some(taille) = taille_de(&principale).and_then(apparence::taille_valable) {
@@ -3043,7 +3057,8 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
         tenir_dans_l_ecran(&principale, (largeur, hauteur), rendue.is_some());
     }
     // La taille et la place qu'elle a en s'ouvrant — celles demandées, ou ce que l'écran en laisse — : seules d'autres
-    // seront gardées.
+    // seront gardées. Sous Linux, où le bureau pose la fenêtre un instant plus tard, elles sont relues une fois
+    // qu'il l'a fait (`linux::ouverture`).
     *app.state::<Coque>().taille.lock().unwrap() = taille_de(&principale);
     *app.state::<Coque>().place.lock().unwrap() = coin_de(&principale);
     // Sous Windows, la fenêtre quittée agrandie se rouvre agrandie — une fois sa taille et sa place d'ouverture

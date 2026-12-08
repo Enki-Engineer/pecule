@@ -273,10 +273,23 @@ export const isShellAgent = (userAgent: string | undefined | null): boolean => t
 /**
  * Le système de la fenêtre de l'appli de bureau, lu dans ce qu'elle annonce (`annonce`,
  * bureau/src-tauri/src/apparence.rs) : l'écran y nomme ce que chaque ordinateur appelle à sa façon — le Dock d'un Mac,
- * la barre des tâches de Windows. Ce qui n'est pas Windows est un Mac : la fenêtre n'existe que pour ces deux-là.
+ * la barre des tâches de Windows, et sous Linux, où chaque bureau a ses mots, rien qui soit d'un bureau plutôt que d'un
+ * autre. Ce qui n'est ni Windows ni Linux est un Mac : c'est l'annonce de toujours, celle des fenêtres d'avant.
  */
-export type ShellSystem = "mac" | "windows";
-export const shellSystem = (userAgent: string | undefined | null): ShellSystem => (typeof userAgent === "string" && /\(Windows NT /.test(userAgent) ? "windows" : "mac");
+export type ShellSystem = "mac" | "windows" | "linux";
+export const SHELL_SYSTEMS = ["mac", "windows", "linux"] as const satisfies readonly ShellSystem[];
+export const shellSystem = (userAgent: string | undefined | null): ShellSystem => {
+  if (typeof userAgent !== "string") return "mac";
+  return /\(Windows NT /.test(userAgent) ? "windows" : /\(X11; Linux /.test(userAgent) ? "linux" : "mac";
+};
+
+/**
+ * La barre de menus de l'appli est-elle dans sa fenêtre ? Sous Windows et sous Linux (`menus::barre_de_fenetre`,
+ * bureau/src-tauri/src/menus.rs) : cinq menus — Fichier, Édition, Affichage, Aller, Aide —, des raccourcis par
+ * « Ctrl », et « Ctrl » et la molette pour la taille de l'affichage. Sur Mac, elle est en haut de l'écran, avec un
+ * menu au nom de l'appli et un menu « Présentation ».
+ */
+export const barInWindow = (system: ShellSystem): boolean => system !== "mac";
 
 /** La version de l'appli de bureau qui s'annonce (« 1.73.0 ») ; rien si ce n'est pas elle. */
 export function shellVersion(userAgent: string | undefined | null): string | null {

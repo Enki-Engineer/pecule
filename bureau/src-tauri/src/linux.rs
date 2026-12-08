@@ -1,7 +1,7 @@
 //! Ce que la coque fait à même GTK et WebKitGTK, sous Linux, là où la bibliothèque de la fenêtre ne va pas : les
-//! touches lues avant la page, le raccourci affiché à côté d'un élément de la barre de menus, ce que la page dit à
-//! la fenêtre sans geste de la personne, et, pour la recette, cette barre telle que GTK la tient et une touche
-//! frappée par le chemin que GTK donne aux siennes.
+//! touches lues avant la page, « Ctrl » et la molette, le raccourci affiché à côté d'un élément de la barre de
+//! menus, ce que la page dit à la fenêtre sans geste de la personne, et, pour la recette, cette barre telle que GTK
+//! la tient, une touche frappée et une molette tournée par le chemin que GTK donne aux siennes.
 //!
 //! Comme sous Windows, la barre de menus est dans la fenêtre et le clavier est à la page : la barre ne porte aucun
 //! raccourci de GTK — il passerait devant la page, jouerait une seconde fois ce qu'elle écoute déjà, et ne
@@ -11,6 +11,7 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use gtk::gdk;
@@ -20,17 +21,91 @@ use gtk::prelude::*;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, WebviewWindow};
 
+use crate::apparence;
 use crate::menus::{self, Piece};
 
 /// Une fenêtre vient d'être créée : ses touches sont lues avant sa page, sa barre de menus affiche ses raccourcis,
 /// et ce que sa page demande sans geste arrive jusqu'à la coque.
 pub fn fenetre_prete(app: &AppHandle, fenetre: &WebviewWindow) {
     sans_geste(fenetre);
+    if fenetre.label() == crate::PRINCIPALE {
+        clic_droit(app, fenetre);
+    }
     let (app, pour_fil) = (app.clone(), fenetre.clone());
     let _ = fenetre.run_on_main_thread(move || {
         let Ok(tenue) = pour_fil.gtk_window() else { return };
         touches(&app, pour_fil.label(), &tenue);
         afficher_les_raccourcis(&pour_fil, 50);
+        if pour_fil.label() == crate::PRINCIPALE {
+            molette(&app, &pour_fil);
+            ouverture(&app, &pour_fil, &tenue);
+        }
+    });
+}
+
+/// Le nom d'un geste du menu du clic droit de WebKitGTK, qui ne nomme pas ses éléments : celui que WebView2 donne au
+/// même geste, pour que la liste de ce qui reste soit la même sur les deux systèmes (`menus::clic_droit_gtk`). Un
+/// geste que la coque ne connaît pas porte un nom qui n'est gardé nulle part.
+fn nom_du_geste(geste: webkit2gtk::ContextMenuAction) -> &'static str {
+    use webkit2gtk::ContextMenuAction as Geste;
+    match geste {
+        Geste::Cut => "cut",
+        Geste::Copy => "copy",
+        Geste::Paste => "paste",
+        Geste::PasteAsPlainText => "pasteAsPlainText",
+        Geste::Delete => "delete",
+        Geste::SelectAll => "selectAll",
+        Geste::InsertEmoji => "emoji",
+        Geste::InputMethods => "inputMethods",
+        Geste::Unicode => "unicode",
+        Geste::SpellingGuess | Geste::NoGuessesFound | Geste::IgnoreSpelling | Geste::LearnSpelling | Geste::IgnoreGrammar => "spellCheck",
+        Geste::CopyLinkToClipboard => "copyLinkLocation",
+        Geste::CopyImageToClipboard => "copyImage",
+        Geste::CopyImageUrlToClipboard => "copyImageLocation",
+        // Ce qui est d'un navigateur, nommé pour la recette : rien de cela n'est gardé.
+        Geste::GoBack => "back",
+        Geste::GoForward => "forward",
+        Geste::Stop => "stop",
+        Geste::Reload => "reload",
+        Geste::OpenLink => "openLink",
+        Geste::OpenLinkInNewWindow => "openLinkInNewWindow",
+        Geste::DownloadLinkToDisk => "saveLinkAs",
+        Geste::OpenImageInNewWindow => "openImageInNewWindow",
+        Geste::DownloadImageToDisk => "saveImageAs",
+        Geste::OpenFrameInNewWindow => "openFrameInNewWindow",
+        Geste::FontMenu | Geste::Bold | Geste::Italic | Geste::Underline | Geste::Outline => "font",
+        Geste::InspectElement => "inspectElement",
+        _ => "other",
+    }
+}
+
+/// Le menu du clic droit est celui de WebKitGTK : sur le fond d'une page, il propose ce qu'un navigateur propose —
+/// page précédente, page suivante, arrêter, actualiser. La coque n'y laisse que ce qui touche au texte, à un lien
+/// ou à une image qu'on copie (`menus::clic_droit_gtk`, la liste de Windows) ; s'il n'en reste rien, aucun menu ne
+/// s'ouvre. WebKitGTK annonce le menu avant de le montrer (`context-menu`) : ce qui en est retiré là n'est jamais
+/// affiché. En recette, ce qu'il proposait et ce qui en reste est noté.
+fn clic_droit(app: &AppHandle, fenetre: &WebviewWindow) {
+    let app = app.clone();
+    let _ = fenetre.with_webview(move |vue| {
+        use webkit2gtk::{ContextMenuExt, ContextMenuItemExt, WebViewExt};
+        vue.inner().connect_context_menu(move |_, menu, _, _| {
+            let elements = menu.items();
+            let proposes: Vec<(String, bool)> = elements.iter().map(|element| (nom_du_geste(element.stock_action()).to_string(), element.is_separator())).collect();
+            let gardes = menus::clic_droit_gtk(&proposes);
+            if gardes.len() != elements.len() {
+                menu.remove_all();
+                for rang in &gardes {
+                    menu.append(&elements[*rang]);
+                }
+            }
+            let coque = app.state::<crate::Coque>();
+            if coque.recette {
+                let nom = |rang: &usize| if proposes[*rang].1 { "-".to_string() } else { proposes[*rang].0.clone() };
+                coque.noter(json!({ "clic-droit": (0..proposes.len()).map(|rang| nom(&rang)).collect::<Vec<_>>(), "reste": gardes.iter().map(nom).collect::<Vec<_>>() }));
+            }
+            // « Vrai » : le menu est traité, WebKitGTK n'en montre pas.
+            gardes.is_empty()
+        });
     });
 }
 
@@ -52,6 +127,17 @@ fn sans_geste(fenetre: &WebviewWindow) {
 /// La barre de menus d'une fenêtre : la bibliothèque la pose en tête de la boîte qui porte la page.
 fn barre_de(fenetre: &WebviewWindow) -> Option<gtk::MenuBar> {
     fenetre.default_vbox().ok()?.children().into_iter().find_map(|enfant| enfant.downcast::<gtk::MenuBar>().ok())
+}
+
+/// La page d'une fenêtre : la vue de WebKitGTK, rangée sous la barre de menus.
+fn page_de(fenetre: &WebviewWindow) -> Option<gtk::Widget> {
+    fn cherche(ici: gtk::Widget) -> Option<gtk::Widget> {
+        if ici.type_().name().starts_with("WebKitWebView") {
+            return Some(ici);
+        }
+        ici.downcast::<gtk::Container>().ok()?.children().into_iter().find_map(cherche)
+    }
+    cherche(fenetre.default_vbox().ok()?.upcast())
 }
 
 /// Les éléments d'une barre ou d'un menu, filets compris, dans l'ordre.
@@ -220,6 +306,79 @@ fn touches(app: &AppHandle, label: &str, fenetre: &gtk::ApplicationWindow) {
     });
 }
 
+/// La fenêtre de Pécule a-t-elle fini de s'ouvrir ? Tant que non, sa taille et sa place sont celles que le bureau
+/// lui donne, pas un choix de la personne : rien n'en est gardé (`garder_la_fenetre`, main.rs).
+static OUVERTE: AtomicBool = AtomicBool::new(false);
+
+pub fn ouverte() -> bool {
+    OUVERTE.load(Ordering::SeqCst)
+}
+
+/// La taille et la place que la fenêtre de Pécule a en s'ouvrant : seules d'autres seront gardées. Sous Linux, elles
+/// ne se lisent pas à sa création : c'est le bureau qui pose la fenêtre, un instant plus tard, et il la retaille à
+/// sa façon — relevé le 08/12/2026 sous openbox, écran de 1 440 × 900 : demandée à 1 440 points de large, elle
+/// était montrée à 1 438 × 860, et ce changement, pris pour un geste, était gardé pour la prochaine ouverture sans
+/// que personne ait touché à la fenêtre. Elles sont donc notées une fois la fenêtre montrée par le bureau
+/// (`map-event`) et restée en place le temps qu'un geste met à finir (`apparence::REPOS`) ; à défaut d'annonce,
+/// trois secondes après sa création.
+fn ouverture(app: &AppHandle, fenetre: &WebviewWindow, tenue: &gtk::ApplicationWindow) {
+    OUVERTE.store(false, Ordering::SeqCst);
+    let noter = {
+        let (app, fenetre) = (app.clone(), fenetre.clone());
+        move || {
+            if ouverte() {
+                return;
+            }
+            let coque = app.state::<crate::Coque>();
+            let (taille, place) = (crate::taille_de(&fenetre), crate::coin_de(&fenetre));
+            *coque.taille.lock().unwrap() = taille;
+            *coque.place.lock().unwrap() = place;
+            OUVERTE.store(true, Ordering::SeqCst);
+            coque.noter(json!({ "ouverte": { "taille": taille.map(|(l, h)| json!([l, h])), "place": place.map(|(x, y)| json!([x, y])) } }));
+        }
+    };
+    let a_la_pose = noter.clone();
+    tenue.connect_map_event(move |_, _| {
+        glib::timeout_add_local_once(apparence::REPOS, a_la_pose.clone());
+        glib::Propagation::Proceed
+    });
+    glib::timeout_add_local_once(Duration::from_secs(3), noter);
+}
+
+/// « Ctrl » et la molette, dans la fenêtre de Pécule : la taille de l'affichage monte ou descend d'un palier par
+/// cran, comme dans toute appli (`apparence::molette`). La coque lit la molette à la vue de WebKitGTK, avant elle,
+/// comme elle lit les touches à la fenêtre : la page, à qui Windows laisse ce soin, n'y pourrait rien de juste —
+/// WebKitGTK lui compte un cran en points qui ne suivent pas la taille de l'affichage (88 à 75 % comme à 200 %,
+/// relevé le 08/12/2026 dans WebKitGTK 2.50.6, là où WebView2 en compte 100 qui rapetissent quand l'affichage
+/// grandit) et dont rien ne dit qu'ils valent d'un système à l'autre, et il fait défiler la page sans attendre sa
+/// réponse. GDK, lui, compte en crans : un cran franc d'une souris, ou les pas qu'annoncent un pavé tactile et
+/// toute souris sous Wayland, où un cran vaut 1. « Ctrl » seul : avec une autre touche tenue, la molette est à la
+/// page ; de côté, elle n'est à personne. Le geste pris ne va pas plus loin : la page ne défile pas.
+fn molette(app: &AppHandle, fenetre: &WebviewWindow) {
+    let Some(page) = page_de(fenetre) else { return };
+    let (app, etat, depart) = (app.clone(), Cell::new(apparence::Molette::default()), std::time::Instant::now());
+    page.connect_scroll_event(move |_, tour| {
+        if tour.state() & gtk::accelerator_get_default_mod_mask() != gdk::ModifierType::CONTROL_MASK {
+            return glib::Propagation::Proceed;
+        }
+        let pas = match tour.direction() {
+            gdk::ScrollDirection::Up => -1.0,
+            gdk::ScrollDirection::Down => 1.0,
+            gdk::ScrollDirection::Smooth => tour.delta().1,
+            _ => 0.0,
+        };
+        let (suite, palier) = apparence::molette(etat.get(), pas, u64::try_from(depart.elapsed().as_millis()).unwrap_or(u64::MAX));
+        etat.set(suite);
+        if let Some(plus_grand) = palier {
+            let coque = app.state::<crate::Coque>();
+            let zoom = *coque.zoom.lock().unwrap();
+            coque.noter(json!({ "molette": if plus_grand { "plus" } else { "moins" } }));
+            crate::regler_zoom(&app, apparence::palier_voisin(zoom, plus_grand));
+        }
+        glib::Propagation::Stop
+    });
+}
+
 /// Pour la recette — { "barre": true } : la barre de menus de la fenêtre, telle que GTK la tient. Ses menus, leurs
 /// éléments, ceux qui sont grisés, la lettre d'accès de chaque texte, et le raccourci que chacun affiche : `touche`
 /// l'écrit comme la coque l'écrit sous Windows, dans la langue de la recette ; `affiche` est ce que GTK en montre.
@@ -254,22 +413,32 @@ pub fn barre(app: &AppHandle) -> Value {
 }
 
 /// Pour la recette — { "clavier": true } : où en est le clavier. La fenêtre de Pécule est-elle celle que le bureau
-/// tient pour active, sa page a-t-elle le clavier, un menu de la barre est-il ouvert ; et le clavier de la machine,
-/// tel que la coque le lit pour ses raccourcis (`menus::Clavier`).
+/// tient pour active, sa page a-t-elle le clavier, un menu — de la barre, ou du clic droit — est-il ouvert ; et le
+/// clavier de la machine, tel que la coque le lit pour ses raccourcis (`menus::Clavier`).
 pub fn clavier(app: &AppHandle) -> Value {
     let Some(fenetre) = app.get_webview_window(crate::PRINCIPALE) else { return json!({ "erreur": "aucune fenêtre n'est ouverte" }) };
     let Ok(tenue) = fenetre.gtk_window() else { return json!({ "erreur": "la fenêtre n'est pas à l'écran" }) };
-    let menu = barre_de(&fenetre).is_some_and(|barre| elements_de(barre.upcast_ref()).iter().any(|entree| entree.submenu().is_some_and(|sous| sous.is_visible())));
+    let menu = barre_de(&fenetre).is_some_and(|barre| elements_de(barre.upcast_ref()).iter().any(|entree| entree.submenu().is_some_and(|sous| sous.is_visible())))
+        || menus_de_la_page(&fenetre).iter().any(|menu| menu.is_visible());
     // Ce qui a le clavier dans la fenêtre : la page, quand c'est la vue de WebKitGTK.
     let page = tenue.focused_widget().is_some_and(|ici| ici.type_().name().starts_with("WebKit"));
     let lu = gdk::Display::default().and_then(|ecran| gdk::Keymap::for_display(&ecran)).map(|clavier| clavier_de_la_personne(&clavier, 0));
     json!({ "devant": tenue.is_active(), "page": page && !menu, "menu": menu, "moins": lu.and_then(|lu| lu.moins).map(|(code, maj)| json!([code, maj])), "chiffres_avec_maj": lu.map(|lu| lu.chiffres_avec_maj) })
 }
 
-/// Pour la recette — { "menu-ferme": true } : referme un menu de la barre resté ouvert.
+/// Les menus que WebKitGTK tient pour sa page — celui du clic droit, qu'il attache à sa vue.
+fn menus_de_la_page(fenetre: &WebviewWindow) -> Vec<gtk::Widget> {
+    page_de(fenetre).map(|page| gtk::Menu::for_attach_widget(&page)).unwrap_or_default()
+}
+
+/// Pour la recette — { "menu-ferme": true } : referme un menu resté ouvert, de la barre ou du clic droit.
 pub fn fermer_le_menu(app: &AppHandle) -> Value {
-    let Some(barre) = app.get_webview_window(crate::PRINCIPALE).as_ref().and_then(barre_de) else { return json!({ "erreur": "la fenêtre n'a pas de barre de menus" }) };
+    let Some(fenetre) = app.get_webview_window(crate::PRINCIPALE) else { return json!({ "erreur": "aucune fenêtre n'est ouverte" }) };
+    let Some(barre) = barre_de(&fenetre) else { return json!({ "erreur": "la fenêtre n'a pas de barre de menus" }) };
     barre.cancel();
+    for menu in menus_de_la_page(&fenetre).into_iter().filter_map(|menu| menu.downcast::<gtk::Menu>().ok()) {
+        menu.popdown();
+    }
     json!({ "ok": true })
 }
 
@@ -333,4 +502,84 @@ pub fn frapper(app: &AppHandle, quoi: &Value, label: &str) -> Value {
     }
     let coque = app.state::<crate::Coque>();
     json!({ "ok": true, "touche": menus::ecrit_touche(touche, &coque.texte("keyCtrl"), &coque.texte("keyShift")), "chemin": "celui que GTK donne à une touche de la fenêtre", "code": cle.keycode(), "signe": signe, "fenetre": label })
+}
+
+/// Pour la recette — { "molette": 1, "ctrl": true, "sur": [0.5, 0.5] } : la molette tournée d'autant de crans sur
+/// la page de la fenêtre nommée (vers le haut : positif), « Ctrl » tenu ou non. Un évènement fabriqué, remis à GTK
+/// comme l'écran lui remet les siens : il arrive à la vue de WebKitGTK, qui en fait pour la page ce qu'elle ferait
+/// de la molette d'une souris — sans passer par la souris de la machine. `douce` : le pas d'un appareil qui annonce
+/// ses pas au lieu de crans francs (un pavé tactile, toute souris sous Wayland), où un cran de souris vaut 1.
+pub fn tourner(app: &AppHandle, crans: i64, ctrl: bool, sur: (f64, f64), douce: Option<f64>, label: &str) -> Value {
+    let Some(page) = app.get_webview_window(label).as_ref().and_then(page_de) else { return json!({ "erreur": format!("pas de page dans la fenêtre « {label} »") }) };
+    let Some(cible) = page.window() else { return json!({ "erreur": "la page n'est pas à l'écran" }) };
+    let (x, y) = (f64::from(page.allocated_width()) * sur.0, f64::from(page.allocated_height()) * sur.1);
+    let (_, gauche, haut) = cible.origin();
+    let souris = gdk::Display::default().and_then(|ecran| ecran.default_seat()).and_then(|siege| siege.pointer());
+    let tenues = if ctrl { gdk::ModifierType::CONTROL_MASK } else { gdk::ModifierType::empty() };
+    for _ in 0..crans.unsigned_abs() {
+        let mut tour = gdk::Event::new(gdk::EventType::Scroll);
+        // L'évènement vient d'être créé pour la molette : c'est bien un « GdkEventScroll », et il garde sa fenêtre.
+        unsafe {
+            let evenement: *mut gdk::ffi::GdkEvent = tour.to_glib_none_mut().0;
+            let brut = evenement as *mut gdk::ffi::GdkEventScroll;
+            (*brut).window = cible.to_glib_full();
+            (*brut).send_event = 1;
+            (*brut).time = gdk::ffi::GDK_CURRENT_TIME as u32;
+            (*brut).x = x;
+            (*brut).y = y;
+            (*brut).x_root = f64::from(gauche) + x;
+            (*brut).y_root = f64::from(haut) + y;
+            (*brut).state = tenues.into_glib();
+            (*brut).direction = match douce {
+                Some(_) => gdk::ffi::GDK_SCROLL_SMOOTH,
+                None if crans > 0 => gdk::ffi::GDK_SCROLL_UP,
+                None => gdk::ffi::GDK_SCROLL_DOWN,
+            };
+            (*brut).delta_x = 0.0;
+            (*brut).delta_y = douce.map_or(0.0, |pas| if crans > 0 { -pas } else { pas });
+        }
+        tour.set_device(souris.as_ref());
+        gtk::main_do_event(&mut tour);
+    }
+    json!({ "ok": true, "crans": crans, "ctrl": ctrl, "douce": douce, "chemin": "celui que GTK donne à la molette d'une souris", "fenetre": label })
+}
+
+/// Pour la recette — { "souris": "droit" | "gauche" | "precedent" | "suivant", "sur": [0.5, 0.5] } : un clic sur la
+/// page de la fenêtre nommée, au point donné (en parts de la page) — « precedent » et « suivant » sont les boutons
+/// du pouce d'une souris qui en a (les boutons 8 et 9 de GDK, sous X11 comme sous Wayland). Un bouton pressé puis
+/// relâché, fabriqués et remis à GTK comme l'écran lui remet les siens : la vue de WebKitGTK en fait ce qu'elle
+/// ferait du clic d'une souris, sans passer par celle de la machine.
+pub fn cliquer(app: &AppHandle, bouton: &str, sur: (f64, f64), label: &str) -> Value {
+    let numero: u32 = match bouton {
+        "gauche" => 1,
+        "droit" => 3,
+        "precedent" => 8,
+        "suivant" => 9,
+        _ => return json!({ "erreur": "ce bouton de la souris n'est pas connu" }),
+    };
+    let Some(page) = app.get_webview_window(label).as_ref().and_then(page_de) else { return json!({ "erreur": format!("pas de page dans la fenêtre « {label} »") }) };
+    let Some(cible) = page.window() else { return json!({ "erreur": "la page n'est pas à l'écran" }) };
+    let (x, y) = (f64::from(page.allocated_width()) * sur.0, f64::from(page.allocated_height()) * sur.1);
+    let (_, gauche, haut) = cible.origin();
+    let souris = gdk::Display::default().and_then(|ecran| ecran.default_seat()).and_then(|siege| siege.pointer());
+    for genre in [gdk::EventType::ButtonPress, gdk::EventType::ButtonRelease] {
+        let mut clic = gdk::Event::new(genre);
+        // L'évènement vient d'être créé pour un bouton : c'est bien un « GdkEventButton », et il garde sa fenêtre.
+        unsafe {
+            let evenement: *mut gdk::ffi::GdkEvent = clic.to_glib_none_mut().0;
+            let brut = evenement as *mut gdk::ffi::GdkEventButton;
+            (*brut).window = cible.to_glib_full();
+            (*brut).send_event = 1;
+            (*brut).time = gdk::ffi::GDK_CURRENT_TIME as u32;
+            (*brut).x = x;
+            (*brut).y = y;
+            (*brut).x_root = f64::from(gauche) + x;
+            (*brut).y_root = f64::from(haut) + y;
+            (*brut).state = 0;
+            (*brut).button = numero;
+        }
+        clic.set_device(souris.as_ref());
+        gtk::main_do_event(&mut clic);
+    }
+    json!({ "ok": true, "bouton": bouton, "chemin": "celui que GTK donne au clic d'une souris", "fenetre": label })
 }

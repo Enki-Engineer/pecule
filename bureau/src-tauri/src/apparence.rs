@@ -23,6 +23,45 @@ pub fn palier_voisin(zoom: f64, plus_grand: bool) -> f64 {
     voisin.copied().unwrap_or(if plus_grand { ZOOM_MAX } else { ZOOM_MIN })
 }
 
+/// Ce qu'il faut de molette pour un palier, sous Linux, dans l'unité de GDK — un cran d'une souris y vaut 1, un pavé
+/// tactile et une molette fine annoncent de petits pas : un cran, à peu de chose près. C'est la marge de la page
+/// sous Windows (`WHEEL_STEP` sur `WHEEL_NOTCH`, src/lib/desktop.ts ; un test compare).
+#[cfg(any(target_os = "linux", test))]
+pub const MOLETTE_PALIER: f64 = 0.7;
+/// Passé ce silence, en millisecondes, un geste de molette est fini : ce qui restait du précédent ne compte plus
+/// (`WHEEL_REST_MS`, src/lib/desktop.ts ; un test compare).
+#[cfg(any(target_os = "linux", test))]
+pub const MOLETTE_REPOS: u64 = 400;
+
+/// Où en est un geste de molette : ce qu'elle a tourné depuis le dernier palier, et l'instant de son dernier
+/// mouvement, en millisecondes.
+#[cfg(any(target_os = "linux", test))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Molette {
+    pub somme: f64,
+    pub a: u64,
+}
+
+/// « Ctrl » et la molette, dans la fenêtre de Linux : la taille de l'affichage monte ou descend d'un palier par
+/// cran, comme par « Ctrl++ » et « Ctrl+- » — vers le haut, plus grand. C'est la règle que la page applique sous
+/// Windows (`wheelZoom`, src/lib/desktop.ts), dans l'unité de GDK : sous Linux, c'est la coque qui lit la molette,
+/// à la fenêtre (`linux::molette`). `pas` : ce que la molette vient de tourner, négatif vers le haut. Rend l'état
+/// d'après, et le palier à prendre — plus grand ou plus petit —, s'il y en a un. Un cran vaut un palier, si long
+/// soit-il ; les petits pas d'un pavé tactile s'ajoutent jusqu'à en faire un ; un geste repris dans l'autre sens,
+/// ou après un silence, repart de rien.
+#[cfg(any(target_os = "linux", test))]
+pub fn molette(etat: Molette, pas: f64, a: u64) -> (Molette, Option<bool>) {
+    if !pas.is_finite() || pas == 0.0 {
+        return (etat, None);
+    }
+    let neuf = a.saturating_sub(etat.a) > MOLETTE_REPOS || (etat.somme != 0.0 && etat.somme.signum() != pas.signum());
+    let somme = if neuf { 0.0 } else { etat.somme } + pas;
+    if somme.abs() < MOLETTE_PALIER {
+        return (Molette { somme, a }, None);
+    }
+    (Molette { somme: 0.0, a }, Some(somme < 0.0))
+}
+
 /// La page a-t-elle pris la taille voulue ? Son échelle (`devicePixelRatio`) est celle de l'écran multipliée par la
 /// taille de l'affichage : à deux centièmes près, c'est elle — deux paliers voisins sont à plus de six centièmes
 /// l'un de l'autre. Une échelle qui ne se lit pas ne prouve rien : rien n'est alors redonné.
@@ -1093,6 +1132,40 @@ mod tests {
         assert_eq!(palier_voisin(2.0, true), 2.0);
         assert_eq!(palier_voisin(0.5, false), 0.5);
         assert_eq!(dire_zoom(0.75), "document.documentElement.dataset.peculeZoom = '75'; window.dispatchEvent(new Event('pecule-zoom'));");
+    }
+
+    #[test]
+    fn ctrl_et_la_molette_un_cran_un_palier() {
+        let repos = Molette::default();
+        // Un cran vers le haut : plus grand ; vers le bas : plus petit. Le geste repart de rien après chaque palier.
+        assert_eq!(molette(repos, -1.0, 1_000), (Molette { somme: 0.0, a: 1_000 }, Some(true)));
+        assert_eq!(molette(repos, 1.0, 1_000), (Molette { somme: 0.0, a: 1_000 }, Some(false)));
+        // Deux crans rapprochés : deux paliers.
+        let (apres, premier) = molette(repos, -1.0, 1_000);
+        assert_eq!((premier, molette(apres, -1.0, 1_030).1), (Some(true), Some(true)));
+        // Un cran long (une molette qui en annonce trois d'un coup) : un seul palier.
+        assert_eq!(molette(repos, -3.0, 1_000).1, Some(true));
+        // Les petits pas d'un pavé tactile s'ajoutent jusqu'à un palier, un seul.
+        let (mut etat, mut paliers) = (repos, 0);
+        for n in 0..9 {
+            let (suite, palier) = molette(etat, -0.125, 1_000 + n * 16);
+            etat = suite;
+            paliers += usize::from(palier == Some(true));
+        }
+        assert_eq!((paliers, etat.somme), (1, -0.375));
+        // Un geste repris dans l'autre sens repart de rien : ce qui restait ne s'en retranche pas.
+        let (retour, rien) = molette(Molette { somme: -0.6, a: 1_000 }, 0.3, 1_010);
+        assert_eq!(rien, None);
+        assert!((retour.somme - 0.3).abs() < 1e-9);
+        // Après un silence, ce qui restait du geste d'avant ne compte plus.
+        assert_eq!(molette(Molette { somme: -0.6, a: 1_000 }, -0.2, 1_100).1, Some(true));
+        assert_eq!(molette(Molette { somme: -0.6, a: 1_000 }, -0.2, 1_401).1, None);
+        // Rien tourné, ou un pas illisible : rien, et l'état ne bouge pas.
+        let tenu = Molette { somme: -0.4, a: 1_000 };
+        assert_eq!(molette(tenu, 0.0, 1_010), (tenu, None));
+        assert_eq!(molette(tenu, f64::NAN, 1_010), (tenu, None));
+        // Une horloge qui recule ne fait pas un silence.
+        assert_eq!(molette(Molette { somme: -0.6, a: 1_000 }, -0.2, 900).1, Some(true));
     }
 
     #[test]

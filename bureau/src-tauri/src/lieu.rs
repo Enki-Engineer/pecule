@@ -248,8 +248,18 @@ pub fn en_marche(dossier: &Path) -> bool {
     ["pid", "mysql", "server"].iter().filter_map(|nom| verrou.get(*nom).and_then(Value::as_u64)).any(existe)
 }
 
+/// Ce processus existe-t-il, et est-il à nous ? Sous Linux, « /proc » le dit, où il est sur tout Linux — « kill »,
+/// l'outil, vient d'un paquet que toute distribution n'installe pas (procps), comme « ps » (`parseLinuxProcess`,
+/// src/lib/desktop.ts).
+#[cfg(target_os = "linux")]
+fn existe(pid: u64) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let compte = |chemin: String| std::fs::metadata(chemin).ok().map(|fiche| fiche.uid());
+    matches!((compte(format!("/proc/{pid}")), compte("/proc/self".to_string())), (Some(sien), Some(notre)) if sien == notre)
+}
+
 /// Ce processus existe-t-il ? Le signal 0 ne fait rien : il dit seulement si le processus existe et s'il est à nous.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "linux")))]
 fn existe(pid: u64) -> bool {
     std::process::Command::new("/bin/kill").args(["-0", &pid.to_string()]).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
 }
@@ -347,7 +357,17 @@ pub fn jeter(chemin: &Path) -> bool {
     let rendu = unsafe { SHFileOperationW(&mut geste) };
     rendu == 0 && !geste.fAnyOperationsAborted.as_bool() && !chemin.exists()
 }
-#[cfg(not(any(target_os = "macos", windows)))]
+/// Sous Linux, la corbeille est celle que les bureaux partagent (la règle de freedesktop.org) : GIO, que la fenêtre
+/// charge déjà, y range le dossier lui-même — dans celle du compte, ou dans celle du disque où il est —, sans
+/// outil ni service à trouver sur la machine. Là où il n'y en a pas (un dossier en mémoire, un disque du système
+/// autre que celui du compte, un partage qui n'en veut pas), il renonce : le dossier reste où il est, et l'écran
+/// le dit.
+#[cfg(target_os = "linux")]
+pub fn jeter(chemin: &Path) -> bool {
+    use gtk::gio::prelude::FileExt;
+    gtk::gio::File::for_path(chemin).trash(gtk::gio::Cancellable::NONE).is_ok() && !chemin.exists()
+}
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub fn jeter(_: &Path) -> bool {
     false
 }
@@ -451,11 +471,20 @@ mod tests {
     }
 
     /// À la main seulement (`cargo test -- --ignored`) : il laisse un petit dossier dans la vraie corbeille de
-    /// l'ordinateur. Le flux de Windows le joue, sur une machine jetée ensuite, et relit la corbeille.
+    /// l'ordinateur. Les flux de Windows et de Linux le jouent, sur une machine jetée ensuite, et relisent la
+    /// corbeille. Sous Linux, le dossier est posé là où vivent les données, dans le compte : le dossier temporaire
+    /// y est souvent en mémoire (« tmpfs »), où GIO ne tient pas de corbeille (relevé le 08/12/2026 : « Trashing
+    /// on system internal mounts is not supported ») — l'essai y échouerait sans rien dire de celle du compte.
     #[test]
     #[ignore]
     fn met_un_dossier_a_la_corbeille_de_l_ordinateur() {
-        let racine = dossier_d_essai("corbeille");
+        let racine = if cfg!(target_os = "linux") {
+            let du_compte = dossier_par_defaut().unwrap().with_file_name(format!("pecule-essai-corbeille-{}", std::process::id()));
+            std::fs::create_dir_all(&du_compte).unwrap();
+            du_compte
+        } else {
+            dossier_d_essai("corbeille")
+        };
         let jetable = racine.join("Essai de corbeille de Pécule");
         std::fs::create_dir_all(&jetable).unwrap();
         std::fs::write(jetable.join("vide.txt"), "essai").unwrap();

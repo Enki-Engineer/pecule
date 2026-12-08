@@ -106,6 +106,17 @@ jobs:
         if: ${{ steps.preparation.outcome == 'success' && steps.outillage.outcome == 'success' }}
         continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: cargo test --locked --manifest-path bureau/src-tauri/Cargo.toml
+      # La corbeille du compte, pour de vrai : l'essai, mis de côté ailleurs, y laisse un petit dossier — cette machine
+      # est jetée après le flux. Puis ce que la corbeille en dit : le dossier y est, avec la fiche qui dit d'où il vient.
+      - name: Coque — un dossier part à la corbeille
+        id: corbeille
+        if: ${{ steps.regles.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: |
+          cargo test --locked --manifest-path bureau/src-tauri/Cargo.toml -- --ignored corbeille
+          corbeille="${XDG_DATA_HOME:-$HOME/.local/share}/Trash"
+          test -d "$corbeille/files/Essai de corbeille de Pécule"
+          grep '^Path=' "$corbeille/info/Essai de corbeille de Pécule.trashinfo"
       # La coque compilée telle qu'elle tourne (ses paquets viennent d'être compilés pour ses essais), sur les pièces
       # préparées plus haut.
       - name: Coque — compilation
@@ -134,7 +145,7 @@ jobs:
       - name: Bilan des essais
         if: ${{ always() }}
         env:
-          BILAN: "linux — préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · distributions : ${{ steps.distributions.outcome }} · navigateur : ${{ steps.navigateur.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · outillage : ${{ steps.outillage.outcome }} · règles : ${{ steps.regles.outcome }} · coque : ${{ steps.coque.outcome }} · fenêtre : ${{ steps.fenetre.outcome }}"
+          BILAN: "linux — préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · distributions : ${{ steps.distributions.outcome }} · navigateur : ${{ steps.navigateur.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · outillage : ${{ steps.outillage.outcome }} · règles : ${{ steps.regles.outcome }} · corbeille : ${{ steps.corbeille.outcome }} · coque : ${{ steps.coque.outcome }} · fenêtre : ${{ steps.fenetre.outcome }}"
         run: |
           echo "$BILAN" | tee -a "$GITHUB_STEP_SUMMARY"
           case "$BILAN" in *failure*|*cancelled*|*skipped*) echo "::warning::Une étape n'est pas passée sous Linux — $BILAN" ;; esac

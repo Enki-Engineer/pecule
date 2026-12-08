@@ -12,7 +12,7 @@ import { AccessPolicy, PasswordSettings } from "../components/PasswordSettings.t
 import { BackLink, Card, PageHeader, Segmented } from "../components/ui.tsx";
 import { AccentChoice, DensityChoice, SeasonChoice, StyleChoice, ThemeChoice } from "../components/LookChoice.tsx";
 import { useAppearance, useTheme } from "../theme.ts";
-import { shellAction, shellOnWindows, useDesktop, useShell, useShellBadgeAble, useShellClosing, useShellLogin, useZoom } from "../desktop.ts";
+import { shellAction, shellBarInWindow, shellOnWindows, useDesktop, useShell, useShellBadgeAble, useShellClosing, useShellLogin, useZoom } from "../desktop.ts";
 import { setBadgeWanted, useBadgeWanted } from "../shellBadge.ts";
 import { useDevicePush } from "../push-device.ts";
 import { ZOOM_LEVELS } from "../../lib/desktop.ts";
@@ -1030,8 +1030,9 @@ function LookSettings() {
             wide
             label={t("Taille de l'affichage")}
             hint={
-              // Le menu de l'appli et ses touches ne portent pas le même nom sur un Mac et sous Windows.
-              shellOnWindows()
+              // Le menu de l'appli et ses touches ne portent pas le même nom sur un Mac et dans une fenêtre qui
+              // porte sa barre de menus (Windows, Linux).
+              shellBarInWindow()
                 ? t("Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Affichage de l'appli (Ctrl + et Ctrl −), ou par Ctrl et la molette de la souris.")
                 : t("Tout Pécule en plus petit ou en plus grand, sur cet ordinateur. Aussi par le menu Présentation de l'appli (⌘+ et ⌘−).")
             }

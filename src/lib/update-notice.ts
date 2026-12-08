@@ -11,26 +11,27 @@
  *     être lue par un autre), et rien ne s'installe d'ici : l'annonce mène à la commande de son installation.
  * Dans l'appli de bureau qui porte son propre Pécule, les deux n'en font qu'une : la fenêtre installe l'ensemble.
  */
-import type { ShellSystem } from "./desktop.ts";
+import { SHELL_SYSTEMS, type ShellSystem } from "./desktop.ts";
 import type { InstallKind } from "./install.ts";
-import { MAC_FILES, WINDOWS_FILES } from "./release-notes.ts";
+import { LINUX_FILES, MAC_FILES, WINDOWS_FILES } from "./release-notes.ts";
 import { cleanVersion, updateState } from "./version.ts";
 
 /** Ce que l'appli de bureau de chaque système lit pour se mettre à jour : une version ne la sert que si elle le porte. */
-const APP_MANIFEST: Record<ShellSystem, string> = { mac: MAC_FILES.manifest, windows: WINDOWS_FILES.manifest };
+const APP_MANIFEST: Record<ShellSystem, string> = { mac: MAC_FILES.manifest, windows: WINDOWS_FILES.manifest, linux: LINUX_FILES.manifest };
 
 /**
  * Les systèmes dont une version publiée porte l'appli de bureau, d'après les noms de ses pièces jointes. Les deux
  * applis retiennent une version : celles d'aujourd'hui les portent toutes deux. Celles d'avant l'appli pour Windows,
  * une version créée à la main ou celle d'une copie du projet ne portent pas forcément l'une ou l'autre.
  */
-export const appSystems = (files: readonly string[]): ShellSystem[] => (["mac", "windows"] as const).filter((system) => files.includes(APP_MANIFEST[system]));
+export const appSystems = (files: readonly string[]): ShellSystem[] => SHELL_SYSTEMS.filter((system) => files.includes(APP_MANIFEST[system]));
 
 /**
  * L'appli de ce système peut-elle passer à la version publiée ? `systems` : ce que le serveur en a retenu. Rien — une
- * réponse gardée d'avant qu'il le retienne — vaut oui, comme avant.
+ * réponse gardée d'avant qu'il le retienne — vaut oui, comme avant, pour les applis qui existaient alors : celle du
+ * Mac et celle de Windows. L'appli pour Linux est venue après : aucune version ne la porte sans le dire.
  */
-export const appCarried = (systems: readonly ShellSystem[] | null | undefined, system: ShellSystem): boolean => !systems || systems.includes(system);
+export const appCarried = (systems: readonly ShellSystem[] | null | undefined, system: ShellSystem): boolean => (systems ? systems.includes(system) : system !== "linux");
 
 export type UpdateNotice = {
   /** La dernière version publiée. */

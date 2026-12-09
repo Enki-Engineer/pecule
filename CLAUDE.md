@@ -409,11 +409,27 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   programme, et l'essai lit dans « /proc » que seule la coque l'a. Le second lancement ramène la fenêtre réduite
   (`ramener`) ; qu'elle passe devant les autres, c'est le bureau qui en décide. « --quitter » ferme l'appli ouverte et
   ne rend la main qu'une fois le serveur et la base arrêtés. Ce qui fera connaître l'appli au bureau — son lanceur, le
-  schéma « pecule:// », les fichiers qu'on lui fait ouvrir — vient avec son paquet. **L'essai de la fenêtre dit ce que
+  schéma « pecule:// », les fichiers qu'on lui fait ouvrir — vient avec son paquet. **Le micro passe, l'enregistrement
+  dépend du système** (relevé le 09/12/2026). La page de Pécule a le micro comme ailleurs — la coque ne l'accorde qu'à
+  elle, la fenêtre d'une banque et celle d'un document le refusent — et les sons de l'appli sortent par GStreamer. Mais
+  l'enregistreur du moteur (`MediaRecorder`) est celui de GStreamer : WebKitGTK n'offre WebM et Ogg qu'à partir de
+  GStreamer 1.24.9, avec son transcodeur (« plugins-bad ») ; en dessous il n'annonce que « audio/mp4 », le dit pris en
+  charge et n'en écrit pas un octet (Debian 12 et son GStreamer 1.22, Ubuntu 24.04 et son 1.24.2 ; sur Debian 13, le
+  WebM s'enregistre). Le mode vocal ne suppose donc rien de l'appareil : une phrase entendue dont rien ne s'est
+  enregistré arrête la conversation, et l'écran dit pourquoi (`unrecorded`, `src/client/voice.ts`) — une règle de la
+  page, pour tout appareil. Un son joué à l'instant où le micro s'ouvre s'y perd le plus souvent : le premier signal
+  « à toi » ne s'est entendu que sur deux passages sur huit, les suivants toujours (l'essai dit ce qu'il trouve, et
+  compte le signal perdu, `notYet`). L'essai joue le mode vocal avec un micro et une sortie virtuels
+  (`fenetre.mjs --micro` ; `virtualMic`, `bureau/essais/lib/systeme.mjs` : un serveur de son lancé pour lui, donc
+  sur une machine à lui seul) :
+  il parle au micro, écoute la sortie, et accepte les deux fins — la phrase part au serveur, ou l'écran dit que rien ne
+  s'enregistre ici ; un essai qui ne peut pas poser son micro échoue, il ne se saute pas. Ce que le paquet de l'appli
+  embarquera de GStreamer décidera donc du mode vocal chez tous : à mesurer avec lui. **L'essai de la fenêtre dit ce que
   Linux ne sait pas encore** (`bureau/essais/fenetre.mjs`) : `notYet` pour un contrôle, `LINUX_PENDING` pour un scénario
   entier — ni joués ni comptés bons, dits un à un et comptés à la fin (« laissé de côté ») ; ce qui est fait pour Linux
   sort de là dans le même commit. Le flux joue cet essai dans la vraie fenêtre, sous un écran virtuel : Xvfb, un bus de
-  session, et un gestionnaire de fenêtres — sans lui, aucune fenêtre n'a le clavier.
+  session, et un gestionnaire de fenêtres — sans lui, aucune fenêtre n'a le clavier ; puis l'essai de la fenêtre ouverte
+  sur un Pécule en ligne (`enligne.mjs`), où le retour du navigateur arrive par un second lancement.
 - **La fenêtre sous Windows** (WebView2) ne se comporte pas comme WKWebView, et la coque n'y suppose rien du Mac :
   l'adresse d'une fenêtre qui vient d'être créée est une page vide tant que rien n'est chargé (ce qu'on veut en
   retenir se prend à son premier chargement, `page_chargee`) ; une navigation que le réseau refuse remplace la page

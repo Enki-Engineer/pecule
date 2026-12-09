@@ -4785,4 +4785,5 @@ export const it: Dict = {
   "Le Pécule de cet ordinateur part à la corbeille, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché.": "Il Pécule di questo computer finisce nel cestino, con tutto ciò che contiene: conti, operazioni, documenti, impostazioni e i backup conservati qui. Finché il cestino non viene svuotato, puoi ancora riprenderlo. Un Pécule online non viene toccato.",
   "Icône de la fenêtre": "Icona della finestra",
   "L'icône change sur la fenêtre de Pécule tant qu'il est ouvert, là où ton bureau montre l'icône d'une fenêtre ; l'icône de l'appli elle-même garde son coffre d'origine.": "L'icona cambia sulla finestra di Pécule finché è aperto, là dove il tuo desktop mostra l'icona di una finestra; l'icona dell'app stessa mantiene il suo forziere originale.",
+  "Je t'entends, mais rien ne s'enregistre sur cet appareil : le mode vocal ne peut pas servir ici.": "Ti sento, ma su questo dispositivo non si registra nulla: la modalità vocale non può essere usata qui.",
 };

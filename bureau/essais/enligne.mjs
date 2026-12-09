@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { again, forgetApp, keptWhen, recette, sleep, socketOpen, SPY, SPY_READ, until } from "./lib/coque.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import mysql2 from "mysql2/promise";
-import { bySocket, socketOf, UPDATE_SEARCHED, WINDOWS } from "./lib/systeme.mjs";
+import { bySocket, LINUX, socketOf, UPDATE_SEARCHED, WINDOWS } from "./lib/systeme.mjs";
 import { desktopDatabaseUrls, inheritedEnv } from "../../src/lib/desktop.ts";
 import { base64Url, returnLink, shownCode, shownCodeInput } from "../../src/lib/window-login.ts";
 import { parseSettings } from "../../src/lib/settings-file.ts";
@@ -260,7 +260,7 @@ try {
   const sized = await kept((k) => k.zoom === 0.75 && k.lieu === "en-ligne");
   check(sized.zoom === 0.75 && sized.lieu === "en-ligne", "la taille est gardée sur cet ordinateur, à côté du choix", JSON.stringify(sized));
   const text = await r.text();
-  check(text.includes(WINDOWS ? "Icône dans la barre des tâches" : "Icône dans le Dock"), WINDOWS ? "l'icône de la barre des tâches se choisit" : "l'icône du Dock se choisit");
+  check(text.includes(WINDOWS ? "Icône dans la barre des tâches" : LINUX ? "Icône de la fenêtre" : "Icône dans le Dock"), WINDOWS ? "l'icône de la barre des tâches se choisit" : LINUX ? "l'icône de la fenêtre se choisit" : "l'icône du Dock se choisit");
   await go("/reglages/notifications", "Activer sur cet ordinateur");
   await r.ask({ notifications: "a-demander" });
   await r.ask({ dialogues: true });
@@ -283,10 +283,21 @@ try {
   const cardClick = (label) => r.js(`(() => { const c = ${noticeCard}; const b = c && [...c.querySelectorAll("button, a")].find((x) => x.innerText.trim() === ${JSON.stringify(label)} && !x.disabled); if (!b) return false; b.click(); return true; })()`);
   try {
     // Le serveur apprend qu'une version 99.0.0 est publiée.
-    await publish({ version: "99.0.0", tag: "v99.0.0", url: "https://exemple.invalid/", notes: "- Une annonce, pour l'essai.", publishedAt: null, depuis: null });
+    const published = { version: "99.0.0", tag: "v99.0.0", url: "https://exemple.invalid/", notes: "- Une annonce, pour l'essai.", publishedAt: null, depuis: null };
+    await publish(published);
+    if (LINUX) {
+      // L'appli pour Linux est venue après les autres : une version qui ne dit pas la porter — toutes celles
+      // d'aujourd'hui — n'est pas annoncée à sa fenêtre, qui n'aurait rien à y installer (`appCarried`). Le retard du
+      // serveur, lui, est dit à l'administrateur.
+      const without = (await r.jsAsync(`return (await fetch("/api/updates/notice")).json()`)).notice;
+      check(without?.version === "99.0.0" && without.app === null && without.server?.current === status.version, "une version qui ne porte pas l'appli pour Linux n'est pas annoncée à sa fenêtre : seul le retard du serveur est dit", JSON.stringify(without));
+      await publish({ ...published, apps: ["mac", "windows", "linux"] });
+    }
     const told = (await r.jsAsync(`return (await fetch("/api/updates/notice")).json()`)).notice;
     check(told?.version === "99.0.0" && !!shellVersion && told.app?.current === shellVersion, "le serveur lit la version de l'appli dans ce que sa fenêtre annonce, et la dit en retard", JSON.stringify({ told, shellVersion }));
-    check(told?.server?.current === status.version && told.server.install === "node", "à l'administrateur, il dit aussi que le serveur est en retard, et comment il est installé", JSON.stringify(told?.server));
+    // Le serveur de l'essai est lancé par Node ; joué dans un conteneur, il s'y reconnaît (src/server/install.ts).
+    const hosted = existsSync("/.dockerenv") ? "docker" : "node";
+    check(told?.server?.current === status.version && told.server.install === hosted, "à l'administrateur, il dit aussi que le serveur est en retard, et comment il est installé", JSON.stringify(told?.server));
     // Un navigateur sur le même serveur, sans session : rien n'est dit de la version de personne.
     check((await fetch(`${remote}/api/updates/notice`)).status === 401, "sans session, l'annonce n'est pas lue");
     await go("/", "Pécule 99.0.0 est disponible");
@@ -303,7 +314,7 @@ try {
     check(!noted.includes("installee") && !noted.includes("echec") && (await r.mainPath()) === "/", "en recette, rien n'est installé, et la page n'a pas bougé", noted.join(" · "));
     check(await cardClick("Plus tard"), "« Plus tard » se touche");
     await until(async () => (await cardSeen()) === null, 10_000, "« Plus tard » ne retire pas l'annonce");
-    check((await r.js(`localStorage.getItem("pecule-maj-plus-tard")`)) === "99.0.0" && (await r.text()).includes(`Tu la retrouves dans le menu ${WINDOWS ? "Aide" : "Pécule"} de l'appli`), `« Plus tard » la retire de cet ordinateur jusqu'à la version suivante, et dit où la retrouver : le menu « ${WINDOWS ? "Aide" : "Pécule"} », celui de cette fenêtre`);
+    check((await r.js(`localStorage.getItem("pecule-maj-plus-tard")`)) === "99.0.0" && (await r.text()).includes(`Tu la retrouves dans le menu ${WINDOWS || LINUX ? "Aide" : "Pécule"} de l'appli`), `« Plus tard » la retire de cet ordinateur jusqu'à la version suivante, et dit où la retrouver : le menu « ${WINDOWS || LINUX ? "Aide" : "Pécule"} », celui de cette fenêtre`);
   } finally {
     // La suite retrouve un serveur qui ne connaît aucune version plus récente, et un appareil qui n'a rien retenu.
     await publish(null).catch(() => undefined);
@@ -368,10 +379,10 @@ try {
   const stolen = await post("/auth/window/code", { challenge: second.challenge });
   check((await post("/auth/window/session", { code: stolen.body.code, verifier: random() }, "")).status === 401, "un code présenté sans la preuve de la fenêtre est refusé");
   // Le retour : par la recette, ou — « --par-le-systeme » — par macOS, qui remet l'adresse à l'appli qui a déclaré le schéma.
-  // Sous Windows, le système la remet en lançant l'appli une seconde fois, l'adresse en argument : ce second programme
-  // la passe à la fenêtre ouverte, qui garde la demande, et s'arrête (bureau/src-tauri/src/instance.rs).
+  // Sous Windows et sous Linux, le système la remet en lançant l'appli une seconde fois, l'adresse en argument : ce
+  // second programme la passe à la fenêtre ouverte, qui garde la demande, et s'arrête (bureau/src-tauri/src/instance.rs).
   if (bySystem) check(spawnSync("/usr/bin/open", [returnLink(granted.body.code, second.state)]).status === 0, "macOS connaît une appli pour le schéma « pecule:// »");
-  else if (WINDOWS) check((await again(binary, ["--donnees", data, returnLink(granted.body.code, second.state)], shellEnv())) === 0, "lancée une seconde fois avec l'adresse de retour, l'appli la remet à la fenêtre ouverte et s'arrête");
+  else if (WINDOWS || LINUX) check((await again(binary, ["--donnees", data, returnLink(granted.body.code, second.state)], shellEnv())) === 0, "lancée une seconde fois avec l'adresse de retour, l'appli la remet à la fenêtre ouverte et s'arrête");
   else await r.ask({ ouvrir: returnLink(granted.body.code, second.state) });
   const entered = await until(async () => {
     const me = await r.jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000);

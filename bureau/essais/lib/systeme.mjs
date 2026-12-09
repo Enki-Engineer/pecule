@@ -3,7 +3,7 @@
 // Sur Mac, les outils d'Unix (ps, lsof, les modes) ; sous Windows, ce que PowerShell en dit ; sous Linux, ce que le
 // noyau en écrit dans « /proc » — il y est toujours, alors que « ps » et « lsof » manquent sur plus d'une machine,
 // et un contrôle joué sans son outil passait sans avoir rien regardé (une base « sans port », faute de l'avoir lu).
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync } from "node:fs";
 import { connect } from "node:net";
@@ -90,6 +90,66 @@ export function desktopSays(dark) {
     { encoding: "utf8", timeout: 10_000 },
   );
   return sent.status === 0 ? null : sent.error?.message || sent.stderr?.trim() || `dbus-send a rendu ${sent.status}`;
+}
+
+/**
+ * Sous Linux, un micro et une sortie de son pour l'essai, sur une machine à l'essai seul : un serveur de son
+ * (PulseAudio) lancé pour lui, et deux sorties qui ne mènent nulle part — « voix », dont l'écoute est reprise en
+ * source ordinaire (le micro que voit la fenêtre), et « sortie », où part le son de l'appli. Elles sont deux : avec
+ * une seule, les sons de l'appli reviendraient dans son micro. Rend de quoi faire entendre un son au micro pendant
+ * un temps donné (`say`), mesurer ce que l'appli joue (`heard` : le niveau de son moment le plus fort, de 0 à 1) et tout arrêter
+ * (`stop`) — ou la raison pour laquelle la machine n'a pas pu.
+ */
+export function virtualMic() {
+  const run = (program, args) => spawnSync(program, args, { encoding: "utf8", timeout: 20_000 });
+  const said = (r) => r.error?.message || r.stderr?.trim() || `code ${r.status}`;
+  const started = run("pulseaudio", ["--start", "--exit-idle-time=-1"]);
+  if (started.status !== 0) return { raison: `pulseaudio ne démarre pas : ${said(started)}` };
+  const stop = () => void run("pulseaudio", ["--kill"]);
+  for (const args of [
+    ["load-module", "module-null-sink", "sink_name=sortie", "sink_properties=device.description=Sortie-essai"],
+    ["load-module", "module-null-sink", "sink_name=voix", "sink_properties=device.description=Voix-essai"],
+    ["load-module", "module-remap-source", "master=voix.monitor", "source_name=micro", "source_properties=device.description=Micro-essai"],
+    ["set-default-sink", "sortie"],
+    ["set-default-source", "micro"],
+  ]) {
+    const r = run("pactl", args);
+    if (r.status !== 0) return (stop(), { raison: `pactl ${args.slice(0, 2).join(" ")} : ${said(r)}` });
+  }
+  const FORMAT = ["--format=s16le", "--rate=44100", "--channels=1", "--raw"];
+  /** Un son de 440 Hz au micro, pendant `ms` ; rendu une fois joué en entier. */
+  const say = (ms) =>
+    new Promise((resolve, reject) => {
+      const samples = Math.round((44_100 * ms) / 1000);
+      const sound = Buffer.alloc(samples * 2);
+      for (let i = 0; i < samples; i++) sound.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * i) / 44_100) * 0.4 * 32_767), i * 2);
+      const player = spawn("pacat", ["--playback", "--device=voix", "--latency-msec=40", ...FORMAT], { stdio: ["pipe", "ignore", "ignore"] });
+      player.once("error", reject);
+      player.once("exit", (code) => (code === 0 ? resolve() : reject(new Error(`pacat a rendu ${code}`))));
+      player.stdin.end(sound);
+    });
+  /** Le niveau de ce que l'appli joue pendant `ms`, lu à l'écoute de sa sortie. */
+  const heard = (ms) =>
+    new Promise((resolve, reject) => {
+      const recorder = spawn("parec", ["--device=sortie.monitor", "--latency-msec=40", ...FORMAT], { stdio: ["ignore", "pipe", "ignore"] });
+      const parts = [];
+      recorder.stdout.on("data", (chunk) => parts.push(chunk));
+      recorder.once("error", reject);
+      setTimeout(() => recorder.kill("SIGTERM"), ms);
+      recorder.once("exit", () => {
+        // Un son de l'appli est bref : le niveau rendu est celui du vingtième de seconde le plus fort.
+        const all = Buffer.concat(parts);
+        const BLOCK = 2205 * 2;
+        let loudest = 0;
+        for (let from = 0; from + BLOCK <= all.length; from += BLOCK) {
+          let sum = 0;
+          for (let i = from; i < from + BLOCK; i += 2) sum += (all.readInt16LE(i) / 32_768) ** 2;
+          loudest = Math.max(loudest, Math.sqrt(sum / (BLOCK / 2)));
+        }
+        resolve(loudest);
+      });
+    });
+  return { say, heard, stop };
 }
 
 /**

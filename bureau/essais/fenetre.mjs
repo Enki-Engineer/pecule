@@ -17,6 +17,8 @@
 // --panneau-reel (machine jetable seulement : le choix de fichiers du système s'ouvre pour de bon, la coque le referme),
 // --dialogue-reel (sous Linux, machine jetable seulement : les dialogues de GTK s'ouvrent pour de bon — impression,
 // choix de fichiers —, la coque les referme ; et un glisser y prend la souris de la session, le temps du geste),
+// --micro (sous Linux, machine jetable seulement : l'essai y lance un serveur de son et y pose un micro qui ne mène
+// nulle part ; le mode vocal de l'assistant s'y joue pour de vrai),
 // --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »),
 // --clavier (sous Windows, sur une machine où personne ne travaille : la fenêtre vient devant, les touches de
 // l'essai sont frappées pour de vrai, sa souris clique et dépose un fichier, comme sur la machine des contrôles
@@ -30,7 +32,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { again, forgetApp, keptWhen, reach, socketOpen, SPY, SPY_READ } from "./lib/coque.mjs";
-import { desktopSays, LINUX, screenShot, UPDATE_SEARCHED, windowIcon, WINDOWS } from "./lib/systeme.mjs";
+import { desktopSays, LINUX, screenShot, UPDATE_SEARCHED, virtualMic, windowIcon, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -84,6 +86,13 @@ const REAL_PANEL = argv.includes("--panneau-reel") && !WINDOWS;
  * GTK, qui prend la souris de la session le temps du geste (bureau/src-tauri/src/glisser.rs).
  */
 const REAL_DIALOG = argv.includes("--dialogue-reel") && LINUX;
+/**
+ * « --micro », sous Linux, sur une machine à l'essai seul : l'essai y lance un serveur de son (PulseAudio) et y pose
+ * un micro et une sortie qui ne mènent nulle part (`virtualMic`, lib/systeme.mjs). Le mode vocal de l'assistant s'y
+ * joue alors pour de vrai — le micro donné à la page de Pécule, refusé au site d'une banque, une phrase entendue,
+ * enregistrée, et les sons de l'appli. Sans lui, rien n'est demandé au micro de personne.
+ */
+const MIC = argv.includes("--micro") && LINUX;
 /** Les fichiers glissés sur la fenêtre : sans la souris sur Mac ; sous Linux, sur une machine à l'essai seul. */
 const DRAGS = REAL_DIALOG || !(WINDOWS || LINUX);
 if (shots) mkdirSync(shots, { recursive: true });
@@ -1734,7 +1743,13 @@ const scenario = async (name, run) => {
 };
 
 let origin = "";
+/** Le micro et la sortie de son de l'essai (« --micro ») ; rien sans lui. */
+let mic = null;
 try {
+  if (MIC) {
+    mic = virtualMic();
+    if (mic.raison) throw new Error(`« --micro » : ${mic.raison}`);
+  }
   // ---------- 1. Première ouverture ----------
   await scenario("ouverture", async () => {
     const t0 = Date.now();
@@ -2071,6 +2086,11 @@ try {
       await sleep(1200);
       const after = await state();
       check((await journal("retour")).length === before && (await journal("telechargement")).length === downloads && after.fenetres.find((f) => f.label === "main").url.startsWith(origin) && after.fenetres.find((f) => f.label === "banque").url.startsWith(bankUrl), "la fenêtre de la banque ne fait rien rejouer par celle de Pécule, et ne lance aucune appli", JSON.stringify(after.journal.slice(-4)));
+      // Le site d'une banque n'a ni micro, ni caméra, ni position : avec un micro sur la machine, sa demande est refusée.
+      if (mic) {
+        const asked = await jsAsync(`try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach((t) => t.stop()); return "donné"; } catch (e) { return e.name; }`, "banque");
+        check(asked === "NotAllowedError", "le site d'une banque demande le micro : la fenêtre le lui refuse", String(asked));
+      }
       await click("Donner mon accord", "banque");
       await until(async () => (await journal("retour")).length > before, 15_000, "le retour de la banque n'est pas reconnu");
       const back = (await journal("retour")).at(-1).retour;
@@ -2556,7 +2576,108 @@ try {
     await waitApp();
   });
 
-  // ---------- 8 bis. Les écrans de réglages, dans la fenêtre ----------
+  // ---------- 8 bis. Le micro et le son : le mode vocal de l'assistant ----------
+  // Sous Linux, sur une machine qui a le micro de l'essai (« --micro »). Le serveur de l'essai n'a ni IA ni service
+  // vocal : la page reçoit, pour ce scénario, une réponse qui dit le mode vocal réglé, et une écoute qui ne comprend
+  // rien — ce qui est joué pour de vrai est ce qui tient à la fenêtre : le micro que la coque donne à la page de
+  // Pécule, le niveau qu'elle y lit, la phrase que le moteur enregistre, et les sons qu'elle joue.
+  // L'enregistrement dépend du système : WebKitGTK n'écrit du WebM que sur GStreamer 1.24.9 ou plus ; en dessous il
+  // n'offre que « audio/mp4 », le dit pris en charge et n'en écrit rien (relevé le 09/12/2026 : Debian 12 et 13,
+  // Ubuntu 24.04).
+  // L'essai dit lequel des deux cas il a trouvé, et contrôle que l'appli s'y tient : la phrase part à l'écoute, ou
+  // la conversation s'arrête en disant pourquoi — jamais une écoute qui ne comprend rien, phrase après phrase.
+  if (LINUX)
+    await scenario("micro et son", async () => {
+      if (!mic) return void console.log("  (le mode vocal n'est pas joué : « --micro », sur une machine à l'essai seul)");
+      // La page repart de zéro : ce qu'elle a retenu du mode vocal (« pas réglé ») s'en va avec elle. Et le panneau de
+      // l'assistant, s'il était resté ouvert, est fermé le temps du scénario : rouvert avec la page, il demanderait
+      // au serveur si le mode vocal est réglé avant que l'essai ait posé sa réponse — et la page garde la première.
+      const PANEL = "pecule.assistant.panel";
+      const panel = await js(`(() => { const was = localStorage.getItem(${JSON.stringify(PANEL)}); localStorage.setItem(${JSON.stringify(PANEL)}, "0"); return was; })()`);
+      // Une page neuve : demander son chargement ne fait que le demander, et la page d'avant répond encore un
+      // instant — ce que l'essai y poserait partirait avec elle. Elle est donc marquée, et l'essai attend une page
+      // qui ne porte plus la marque.
+      const fresh = async (before = "") => {
+        await js(`(window.__essaiAvant = 1, ${before}location.assign(${JSON.stringify(`${origin}/`)}), 1)`);
+        await until(async () => ((await js("window.__essaiAvant === 1").catch(() => true)) === false ? true : null), 40_000, "la page ne se recharge pas");
+        await waitApp();
+        await until(async () => (await js(`!!document.querySelector("[data-shell='depot']")`).catch(() => false)) === true, 30_000, "la coquille de l'appli ne revient pas");
+      };
+      await fresh();
+      await js(`(() => {
+        const real = window.fetch;
+        const reply = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+        window.__essaiVoix = [];
+        window.fetch = async (input, init) => {
+          const url = String(typeof input === "string" ? input : input.url);
+          if (url.endsWith("/api/voice/status")) return reply({ enabled: true, service: "essai", voices: [], voice: null });
+          if (url.endsWith("/api/voice/transcribe")) {
+            const sent = init && init.body;
+            window.__essaiVoix.push({ octets: sent && sent.size ? sent.size : 0, type: (sent && sent.type) || "", tete: sent && sent.slice ? [...new Uint8Array(await sent.slice(0, 4).arrayBuffer())].map((n) => n.toString(16).padStart(2, "0")).join("") : "" });
+            return reply({ text: "" });
+          }
+          return real(input, init);
+        };
+        return 1;
+      })()`);
+      // L'assistant, en plein écran, par son adresse : la page vient d'arriver, et un geste du menu demandé avant
+      // qu'elle l'écoute resterait sans effet.
+      await js(`(history.pushState({}, "", "/assistant"), dispatchEvent(new PopStateEvent("popstate")), 1)`);
+      await waitPath((p) => p === "/assistant", "l'assistant ne s'ouvre pas");
+      const button = `[...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") || "").includes("(mode vocal)") && !b.disabled)`;
+      await until(async () => (await js(`!!${button}`)) === true, 30_000, "l'assistant ne propose pas le mode vocal");
+      check(true, "l'assistant propose le mode vocal : la fenêtre donne à la page de quoi écouter, enregistrer et jouer un son");
+      // Ce que le moteur dit savoir enregistrer sur cette machine, parmi ce que le mode vocal demande (src/client/voice.ts) :
+      // dit au journal, pour lire d'un système à l'autre ce que la suite trouve.
+      const offered = await js(`["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].filter((m) => MediaRecorder.isTypeSupported(m))`);
+      console.log(`  (formats d'enregistrement que le moteur dit offrir ici : ${offered.join(", ") || "aucun"})`);
+      // Le bouton rond : le micro s'ouvre, l'appli joue son signal « à toi » et écoute.
+      const voice = () => js(`(() => { const d = [...document.querySelectorAll('[role="dialog"]')].find((e) => (e.getAttribute("aria-label") || "").startsWith("Mode vocal")); return d ? d.innerText : null; })()`);
+      const cue = mic.heard(5_000);
+      await js(`(${button}.click(), 1)`);
+      const listening = await until(async () => { const v = await voice(); return v && (v.includes("Je t'écoute") || v.includes("Micro coupé")) ? v : null; }, 20_000, "le mode vocal ne s'ouvre pas");
+      check(listening.includes("Je t'écoute"), "le micro est donné à la page de Pécule : le mode vocal s'ouvre et écoute", listening.replace(/\n+/g, " | ").slice(0, 200));
+      // Son signal « à toi », joué sitôt l'écoute ouverte. Relevé le 09/12/2026 : il se perd le plus souvent — un son
+      // joué à l'instant où le micro s'ouvre ne sort pas toujours dans la fenêtre de Linux (posé à 0 ms : rien ; à
+      // 300 ms : la moitié ; à une seconde : tout), alors que les sons suivants sortent. Entendu sur deux passages
+      // sur huit, banc et machine de GitHub confondus, sans que l'ordre des scénarios l'explique. Le retarder d'un
+      // quart de seconde n'y a rien changé. L'essai dit ce qu'il trouve, et compte le signal perdu tant que ce n'est
+      // pas réglé.
+      const signal = await cue;
+      if (signal > 0.01) check(true, `son signal « à toi » s'entend à la sortie de son de la machine (niveau ${signal.toFixed(3)})`);
+      else notYet("le signal « à toi » de l'ouverture du mode vocal ne s'entend pas à la sortie de son — les sons suivants, si");
+      await capture("mode-vocal");
+      // Une phrase : un son d'une seconde et demie au micro, puis le silence. L'appli l'entend, puis la tient pour finie.
+      const sounds = mic.heard(7_000);
+      const said = mic.say(1_500);
+      await until(async () => ((await voice()) ?? "").includes("Je t'entends"), 10_000, "le mode vocal n'entend pas le micro");
+      check(true, "un son au micro : la page lit son niveau, et entend qu'on lui parle");
+      await said;
+      const after = await until(async () => {
+        const v = (await voice()) ?? "";
+        const sent = await js("window.__essaiVoix");
+        return v.includes("rien ne s'enregistre") || (sent.length > 0 && v.includes("Je t'écoute")) ? { v, sent } : null;
+      }, 30_000, "la phrase finie, le mode vocal ne dit rien : ni écoute, ni arrêt expliqué");
+      // Les sons de l'appli sortent : « c'est pris », à la fin de la phrase — et son signal de fin, si elle s'arrête.
+      const level = await sounds;
+      check(level > 0.01, `les sons de l'appli sortent : celui de la phrase prise s'entend à la sortie de son de la machine (niveau ${level.toFixed(3)})`, String(level));
+      if (after.sent.length) {
+        const [one] = after.sent;
+        check(after.sent.length === 1 && one.octets > 1_000 && one.type.startsWith("audio/") && after.v.includes("Je t'écoute"), `ce système enregistre : la phrase part à l'écoute (${one.octets} octets, « ${one.type} »), puis l'appli réécoute`, JSON.stringify(after.sent));
+      } else {
+        check(after.v.includes("Micro coupé") && after.v.includes("le mode vocal ne peut pas servir ici"), "ce système n'enregistre rien : la conversation s'arrête et l'écran dit pourquoi, sans rien envoyer à l'écoute", after.v.replace(/\n+/g, " | ").slice(0, 300));
+        await capture("mode-vocal-sourd");
+        // … et le micro est rendu : plus rien n'est lu de lui.
+        await sleep(1_500);
+        check((await js("window.__essaiVoix.length")) === 0, "… et plus rien ne part ensuite");
+      }
+      // Quitter le mode vocal, puis l'assistant : la page retrouve ses vraies réponses pour la suite.
+      await js(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.getAttribute("aria-label") === "Quitter le mode vocal"); if (b) b.click(); return !!b; })()`);
+      await until(async () => (await voice()) === null, 10_000, "le mode vocal ne se referme pas");
+      await fresh(`${panel === null ? `localStorage.removeItem(${JSON.stringify(PANEL)})` : `localStorage.setItem(${JSON.stringify(PANEL)}, ${JSON.stringify(panel)})`}, `);
+    });
+
+  // ---------- 8 ter. Les écrans de réglages, dans la fenêtre ----------
   // (Après « Mettre à jour » : ce scénario-là compte sur la première demande que l'écran fait de sa version.)
   // Chaque écran s'ouvre dans la vraie fenêtre de l'appli, sans déborder ; un interrupteur bascule, un repli se
   // déplie, et une question est posée par une feuille de Pécule — jamais par une fenêtre du Mac.
@@ -3409,6 +3530,7 @@ try {
   // L'appli de l'essai ne reste pas, pour le système, celle qui répond au schéma d'adresse de Pécule.
   forgetApp(path.resolve(asked));
   bank.close();
+  mic?.stop?.();
   if (argv.includes("--garder")) console.log(`\nDossier gardé : ${work}`);
   else rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }

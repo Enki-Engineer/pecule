@@ -325,6 +325,10 @@ export class VoiceSession {
     this.set("transcribing");
     try {
       const blob = await this.finish();
+      // Une phrase entendue dont pas un octet ne s'est enregistré : le micro passe, pas l'enregistreur. Relevé le
+      // 09/12/2026 dans la fenêtre de l'appli pour Linux : sous un GStreamer d'avant la 1.24.9, WebKitGTK n'offre que
+      // « audio/mp4 », le dit pris en charge et n'en écrit rien. La phrase suivante n'aurait pas plus de chance.
+      if (blob.size === 0) return void (mine === this.epoch && this.unrecorded());
       const res = await fetch("/api/voice/transcribe", { method: "POST", credentials: "same-origin", headers: { "Content-Type": blob.type || "audio/webm", "X-Langue": appLang() }, body: blob });
       if (!res.ok) await fail(res);
       const { text } = (await res.json()) as { text: string };
@@ -352,6 +356,14 @@ export class VoiceSession {
       this.cue("erreur");
       this.listen(true);
     }
+  }
+
+  /** Rien ne s'enregistre : la conversation s'arrête, par son son de fin, et l'écran dit pourquoi. */
+  private unrecorded() {
+    this.epoch++;
+    this.set("stopped");
+    this.release(true);
+    this.handlers?.onError(t("Je t'entends, mais rien ne s'enregistre sur cet appareil : le mode vocal ne peut pas servir ici."));
   }
 
   /** Ajoute un morceau à dire : la synthèse part tout de suite, la lecture suit l'ordre d'arrivée. */

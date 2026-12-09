@@ -186,6 +186,7 @@ export const assistant: ManualTheme = {
         tk("[[Tester]] fait dire une phrase au service, puis la lui fait réécouter : tu lis ce qu'il a compris. [[Utiliser ce service]] le choisit, après le même essai."),
         tk("Le service vocal ne change que par ce geste : changer de fournisseur d'IA n'envoie jamais ce que tu dis au micro ailleurs. Quand personne n'écoute ni ne parle, le bloc le dit — et propose ton fournisseur d'IA s'il sait aussi le faire."),
         tk("[[Ne plus l'utiliser]], dans la fiche du service qui écoute et parle, coupe le mode vocal : plus rien ne part, et aucun autre service ne prend sa suite de lui-même."),
+        tk("Si l'appareil t'entend mais n'enregistre rien, la conversation s'arrête et l'écran le dit : sur cet appareil, le mode vocal ne peut pas servir."),
         { note: tk("Sans service vocal, le mode vocal n'apparaît pas. Il est coupé en mode démo. Rien n'est gardé de ce que tu dis, ni de ce qui est lu.") },
       ],
       links: [

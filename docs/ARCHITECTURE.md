@@ -1048,8 +1048,9 @@ le même cycle de vie dans un conteneur nu de chaque distribution visée (Ubuntu
 rien y installer : c'est là que se verrait une bibliothèque que la machine de GitHub, qui porte bien plus qu'un
 système neuf, prêtait par chance —, `parcours.mjs` et `mcp.mjs` dans le WebKit de Playwright, les essais de la
 coque (`cargo test`), puis la coque compilée et `fenetre.mjs` dans sa vraie fenêtre, sous un écran virtuel (Xvfb,
-un gestionnaire de fenêtres, un bus de session). Ses étapes sont souples sur une branche de contrôle et son bilan
-se lit à la dernière, comme sous Windows ; rien ne l'appelle pour une version.
+un gestionnaire de fenêtres, un bus de session) — avec un micro et une sortie de son virtuels pour le mode vocal
+(`--micro`) —, et `enligne.mjs`, la même fenêtre ouverte sur un Pécule en ligne. Ses étapes sont souples sur une
+branche de contrôle et son bilan se lit à la dernière, comme sous Windows ; rien ne l'appelle pour une version.
 
 La fenêtre de Linux est celle de WebKitGTK, dans une fenêtre de GTK. Ce que la coque y fait hors de la bibliothèque
 est dans `bureau/src-tauri/src/linux.rs` ; les règles, elles, sont celles de Windows, dans `menus.rs`, ouvertes à
@@ -1083,10 +1084,15 @@ une fenêtre claire prend le jumeau clair d'un thème sombre par son nom (`linux
 dialogue de GTK, pendant lequel la coque redit à la page de garder l'allure du papier — l'impression n'y commence
 qu'une fois le dialogue validé — ; pour un essai, l'imprimante « fichier » de GTK, sans dialogue, ou le vrai dialogue
 que la coque referme elle-même. L'icône du logo choisi est donnée à la fenêtre, en plusieurs tailles (`linux::icone`),
-et l'écran en parle comme de l'icône de la fenêtre (`shellOnLinux()`). Ce que cette fenêtre ne sait pas encore — le
-choix de fichiers et les documents glissés ou remis à l'appli, la pastille et l'ouverture avec la session, les
-notifications — est dit par l'essai lui-même (`notYet`, `LINUX_PENDING`, `fenetre.mjs`), qui ne le joue pas et le
-compte.
+et l'écran en parle comme de l'icône de la fenêtre (`shellOnLinux()`). Le micro du mode vocal est accordé à la page
+de Pécule comme ailleurs, et refusé aux autres fenêtres ; ce que le moteur enregistre, lui, dépend du GStreamer de
+l'ordinateur — WebM et Ogg à partir de la 1.24.9, rien d'écrit en dessous, où seul « audio/mp4 » est annoncé (relevé
+le 09/12/2026 sur Debian 12 et sur Ubuntu 24.04) : le mode vocal s'arrête alors en le disant (`unrecorded`,
+`src/client/voice.ts`), sur tout appareil où une phrase entendue ne laisse pas un octet. L'essai le joue par un
+serveur de son à lui, un micro où il parle et une sortie qu'il écoute (`virtualMic`,
+`bureau/essais/lib/systeme.mjs`). Ce que cette fenêtre ne sait pas encore — la pastille et l'ouverture avec la
+session, les notifications — est dit par l'essai lui-même (`notYet`,
+`LINUX_PENDING`, `fenetre.mjs`), qui ne le joue pas et le compte.
 
 ## Démarrage
 

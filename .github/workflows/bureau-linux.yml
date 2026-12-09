@@ -144,6 +144,19 @@ jobs:
           corbeille="${XDG_DATA_HOME:-$HOME/.local/share}/Trash"
           test -d "$corbeille/files/Essai de corbeille de Pécule"
           grep '^Path=' "$corbeille/info/Essai de corbeille de Pécule.trashinfo"
+      # Ce que l'AppImage inscrit dans le compte — son entrée au menu des applications, ses icônes, l'appli des
+      # adresses « pecule:// » —, écrit et retiré pour de vrai, par GIO. L'essai, mis de côté ailleurs, ne se joue que
+      # dans un compte fait pour lui : ses dossiers lui sont donnés sous le dossier temporaire, et on le lui dit.
+      - name: Coque — l'appli inscrite dans un compte à l'essai, puis retirée
+        id: inscription
+        if: ${{ steps.regles.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        env:
+          PECULE_COMPTE_A_L_ESSAI: "1"
+        run: |
+          compte="$(mktemp -d)"
+          mkdir "$compte/donnees" "$compte/reglages"
+          XDG_DATA_HOME="$compte/donnees" XDG_CONFIG_HOME="$compte/reglages" cargo test --locked --manifest-path bureau/src-tauri/Cargo.toml -- --ignored inscrit_et_retire
       # La coque compilée telle qu'elle tourne (ses paquets viennent d'être compilés pour ses essais), sur les pièces
       # préparées plus haut.
       - name: Coque — compilation
@@ -197,7 +210,7 @@ jobs:
       - name: Bilan des essais
         if: ${{ always() }}
         env:
-          BILAN: "linux — préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · distributions : ${{ steps.distributions.outcome }} · navigateur : ${{ steps.navigateur.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · outillage : ${{ steps.outillage.outcome }} · règles : ${{ steps.regles.outcome }} · corbeille : ${{ steps.corbeille.outcome }} · coque : ${{ steps.coque.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · en ligne : ${{ steps.enligne.outcome }} · Wayland : ${{ steps.wayland.outcome }}"
+          BILAN: "linux — préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · distributions : ${{ steps.distributions.outcome }} · navigateur : ${{ steps.navigateur.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · outillage : ${{ steps.outillage.outcome }} · règles : ${{ steps.regles.outcome }} · corbeille : ${{ steps.corbeille.outcome }} · inscription : ${{ steps.inscription.outcome }} · coque : ${{ steps.coque.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · en ligne : ${{ steps.enligne.outcome }} · Wayland : ${{ steps.wayland.outcome }}"
         run: |
           echo "$BILAN" | tee -a "$GITHUB_STEP_SUMMARY"
           case "$BILAN" in *failure*|*cancelled*|*skipped*) echo "::warning::Une étape n'est pas passée sous Linux — $BILAN" ;; esac
@@ -295,7 +308,7 @@ jobs:
             complet: true
           - machine: ubuntu-26.04
     runs-on: ${{ matrix.machine }}
-    # Une douzaine de minutes ; seize là où tout est joué.
+    # Sept minutes ; douze là où tout est joué (relevé le 09/12/2026).
     timeout-minutes: 60
     env:
       SOUPLE: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
@@ -319,13 +332,15 @@ jobs:
       # De quoi jouer un essai sans personne devant, et rien pour l'appli : un écran virtuel, un gestionnaire de
       # fenêtres, un bus de session, le rendu logiciel de Mesa, de quoi relire une fenêtre et prendre une image de
       # l'écran, un serveur de son pour le micro de l'essai. Pas « libgles2 » : ces machines ne l'ont pas, et l'étape
-      # qui suit en a besoin ainsi. Le fichier téléchargé n'a plus le droit de se lancer — la personne le lui rend.
+      # qui suit en a besoin ainsi. Et « gio » (libglib2.0-bin), que tout bureau porte : c'est par lui que l'essai lit,
+      # de dehors, ce que l'appli a inscrit dans le compte, et qu'il fait ouvrir une adresse « pecule://… » comme le
+      # bureau le ferait. Le fichier téléchargé n'a plus le droit de se lancer — la personne le lui rend.
       - name: Outillage de l'essai (écran virtuel, son)
         id: outillage
         continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends xvfb xauth openbox dbus x11-utils imagemagick libgl1-mesa-dri libegl1 pulseaudio pulseaudio-utils
+          sudo apt-get install -y -qq --no-install-recommends xvfb xauth openbox dbus x11-utils imagemagick libgl1-mesa-dri libegl1 pulseaudio pulseaudio-utils libglib2.0-bin
           . /etc/os-release && echo "$PRETTY_NAME" && ldd --version | sed -n 1p
           dpkg-query -W -f='${Package} ${Version}\n' libgtk-3-0 libgtk-3-0t64 libwebkit2gtk-4.1-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good libgles2 2>/dev/null || true
           (cd appimage && sha256sum -c SHA256SUMS-linux)
@@ -354,7 +369,9 @@ jobs:
           dpkg-query -W -f='${Package} ${Version}\n' libgles2 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad 2>/dev/null || true
       # Le fichier lui-même : son empreinte et son lanceur, lancé tel quel, renommé — une espace, un accent, un
       # accent que le lanceur coupe en deux —, puis déplié et lancé par son « AppRun », avec ses licences et ses notices.
-      - name: AppImage — le fichier, lancé tel quel, renommé, déplié
+      # Puis ce qu'il inscrit dans le compte, dans un compte à l'essai : son entrée au menu des applications, l'adresse
+      # « pecule://… » que le bureau lui remet, le fichier déplacé, l'interrupteur des réglages, « --desinscrire ».
+      - name: AppImage — le fichier, lancé tel quel, renommé, déplié, inscrit dans le compte
         id: fichier
         if: ${{ steps.graphique.outcome == 'success' }}
         continue-on-error: ${{ env.SOUPLE == 'true' }}

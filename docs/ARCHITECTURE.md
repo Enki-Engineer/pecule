@@ -1053,7 +1053,8 @@ le même cycle de vie dans un conteneur nu de chaque distribution visée (Ubuntu
 13, Fedora, openSUSE Tumbleweed, Arch), sous un compte ordinaire, avec le Node de l'appli, sans réseau et sans
 rien y installer : c'est là que se verrait une bibliothèque que la machine de GitHub, qui porte bien plus qu'un
 système neuf, prêtait par chance —, `parcours.mjs` et `mcp.mjs` dans le WebKit de Playwright, les essais de la
-coque (`cargo test`), puis la coque compilée et `fenetre.mjs` dans sa vraie fenêtre, sous un écran virtuel (Xvfb,
+coque (`cargo test` ; puis les deux mis de côté ailleurs, la corbeille et l'inscription dans un compte à l'essai),
+puis la coque compilée et `fenetre.mjs` dans sa vraie fenêtre, sous un écran virtuel (Xvfb,
 un gestionnaire de fenêtres, un bus de session) — avec un micro et une sortie de son virtuels pour le mode vocal
 (`--micro`) —, `enligne.mjs`, la même fenêtre ouverte sur un Pécule en ligne, et `fenetre.mjs` une seconde fois
 sous Wayland, dans le compositeur de GNOME sans écran ni serveur X11 (`bureau/essais/lib/wayland.sh`). C'est sa
@@ -1105,11 +1106,33 @@ le cache du compte. Avant sa première fenêtre, la coque contrôle que le syst�
 que WebKitGTK chargera de lui-même (`GRAPHIQUES`, `s_ouvre`) : sinon elle dit ce qui manque et quels paquets le
 fournissent (`graphicsMissing`, `annoncer`), et s'arrête sans rien lancer (`SANS_GRAPHIQUE`).
 
+Un fichier qu'on lance ne se fait pas connaître du bureau : lancée depuis son AppImage, la coque s'inscrit
+elle-même dans le compte et tient cette inscription à jour (`bureau/src-tauri/src/inscription.rs`). `tenir`, appelé
+au démarrage hors du fil de la fenêtre, écrit l'entrée `applications/pecule.desktop` du dossier des données du
+compte — celle que l'AppImage porte (`Vue::modele` : la seule de `usr/share/applications`), dont `Exec`, `TryExec`
+et la marque `X-Pecule-AppImage` nomment le fichier (`entree`, `commande`, `argument` : sans guillemets quand rien
+ne les exige, par « env » quand le chemin porte un « % ») —, recopie ses icônes (`icons/hicolor/…/apps/pecule.png`)
+et donne à GIO l'appli du schéma « pecule:// » si personne ne la tient (`inscrire` : l'entrée lue dans son fichier
+par `g_desktop_app_info_new_from_filename`, puis `set_as_default_for_type`). Rien de ce qui est déjà là n'est
+récrit (`poser`, qui écrit d'une pièce). `situation` dit où en est le compte : « oui », « non », ou rien à régler
+— hors d'une AppImage, devant une entrée du même nom sans la marque, ou devant une entrée voisine qui lance déjà
+ce fichier. La coque l'écrit sur chaque page de Pécule (`dire_a`, `data-pecule-inscription`), l'écran en fait un
+interrupteur (`useShellMenuEntry`, Réglages → Cet appareil), dont le geste revient par `shellAction("inscription")`
+(`demander` : inscrire ou `desinscrire`, puis la page apprend ce que le compte porte) ; le choix est la clé
+`inscription` de `fenetre.json`. « --desinscrire » (`retirer`, avant toute fenêtre, jamais d'un lancement par
+adresse) retire l'entrée, les icônes, l'association si c'est la sienne et le registre de GStreamer du cache, garde
+le choix et ne touche pas aux données. En recette rien n'est écrit (`jouee`), sauf demandé par l'essai
+(`PECULE_INSCRIPTION_REELLE`) dans un compte à lui ; `{ "inscription": true }` rend ce que la coque lit du compte.
+
 `bureau/essais/appimage.mjs` joue ce qui tient au fichier, sur une machine qui n'a rien installé pour lui : son
 empreinte et son lanceur ; lancé tel quel, jusqu'à la première page de Pécule ; renommé « Pé cule.AppImage », puis
 « Mon Pécule.AppImage » ; déplié (`--appimage-extract`) et lancé par son « AppRun ». À chaque lancement il lit dans
 « /proc » d'où tourne l'appli, dans quel dossier, ce que tient chacun de ses programmes, et qu'elle ne laisse en
-quittant ni programme ni dossier monté. `--sans-graphique` joue l'arrêt expliqué. `fenetre.mjs` et `enligne.mjs`
+quittant ni programme ni dossier monté. Puis ce que le fichier inscrit dans le compte, dans un compte à l'essai
+(ses dossiers « XDG_… » sous celui de l'essai ; `--inscription` joue ce temps seul) : inscrit au premier lancement,
+lu de dehors par « gio », une adresse « pecule://… » ouverte par `gio open` et remise à l'appli ouverte,
+l'interrupteur des réglages, le fichier déplacé, l'entrée qui n'est pas à elle, « --desinscrire ».
+`--sans-graphique` joue l'arrêt expliqué. `fenetre.mjs` et `enligne.mjs`
 prennent le fichier par `--appli` : la recette y contrôle en plus l'environnement que reçoit le superviseur, et que
 le GStreamer chargé par la fenêtre est celui de l'AppImage. Dans le flux, la tâche « essai » les joue sur
 `ubuntu-22.04`, `ubuntu-24.04` et `ubuntu-26.04` — l'AppImage, remise par la tâche qui l'a fabriquée, contrôlée

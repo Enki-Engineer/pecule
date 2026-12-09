@@ -17,6 +17,8 @@ mod dialogues;
 mod dock;
 mod glisser;
 mod impression;
+#[cfg(any(target_os = "linux", test))]
+mod inscription;
 #[cfg(any(windows, target_os = "linux", test))]
 mod instance;
 mod lieu;
@@ -271,6 +273,10 @@ fn demarrer(app: &AppHandle) {
     // fenêtre fermée.
     #[cfg(windows)]
     zone::au_lancement(app);
+    // Sous Linux, l'appli lancée depuis son fichier s'inscrit dans le menu des applications du compte, et tient
+    // cette inscription à jour (`inscription.rs`) — à moins que la personne l'ait coupée.
+    #[cfg(target_os = "linux")]
+    inscription::tenir(app);
     let garde = dossier.as_deref().and_then(lieu::lieu_garde);
     let deja_ici = dossier.as_deref().is_some_and(lieu::installation_locale);
     match garde.or(deja_ici.then_some(lieu::Lieu::Local)) {
@@ -1279,6 +1285,10 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                     // « Ouvrir Pécule à l'ouverture de session », dans les réglages : le système inscrit l'appli, ou la
                     // retire, et la page apprend où il en est.
                     ("ouverture", _, _) => ouverture::demander(&app, &geste),
+                    // « Pécule dans le menu des applications », dans les réglages, sous Linux : l'appli s'inscrit dans
+                    // le compte, ou s'en retire, et la page apprend où il en est.
+                    #[cfg(target_os = "linux")]
+                    ("inscription", _, _) => inscription::demander(&app, &geste),
                     // « Se connecter avec le navigateur », sur l'écran de connexion d'un Pécule en ligne.
                     ("connexion", _, _) => entrer_par_le_navigateur(&app, &defi, &etat),
                     ("zoom", Some(n), _) => regler_zoom(&app, n / 100.0),
@@ -1685,6 +1695,9 @@ fn dire_a_la_page(app: &AppHandle, window: &WebviewWindow) {
     notifications::dire_a(app, window);
     // L'ouverture de session : la page apprend si le système y lance déjà l'appli.
     ouverture::dire_a(app, window);
+    // Sous Linux, l'appli lancée depuis son fichier : si elle est inscrite dans le menu des applications du compte.
+    #[cfg(target_os = "linux")]
+    inscription::dire_a(app, window);
     // L'icône de l'appli sait porter une pastille — celle du Dock, ou celle du bouton de la barre des tâches — : la
     // page peut dire ce qu'il y a à traiter.
     if cfg!(any(target_os = "macos", windows)) {
@@ -3232,6 +3245,17 @@ fn main() {
     if !par_adresse && arguments().any(|a| a == "--quitter") {
         let fermee = option("--donnees").map(PathBuf::from).or_else(lieu::dossier_par_defaut).is_none_or(|dossier| instance::faire_quitter(&dossier));
         std::process::exit(if fermee { 0 } else { 1 });
+    }
+    // « --desinscrire », sous Linux : pour qui va supprimer le fichier de l'appli. Ce qu'elle a posé dans le compte
+    // s'en va — son entrée au menu des applications, ses icônes, l'appli du schéma « pecule:// » —, les données
+    // restent (`inscription::retirer`). Ce lancement-là n'ouvre rien non plus, et dit ce qu'il a fait sur sa sortie.
+    #[cfg(target_os = "linux")]
+    if !par_adresse && arguments().any(|a| a == "--desinscrire") {
+        let dossier = option("--donnees").map(PathBuf::from).or_else(lieu::dossier_par_defaut);
+        let retiree = inscription::retirer(dossier.as_deref());
+        let (_, textes) = charger_textes();
+        println!("{}", textes.get(if retiree { "unregistered" } else { "nothingRegistered" }).cloned().unwrap_or_default());
+        std::process::exit(0);
     }
     // Avant la première fenêtre : l'identifiant sous lequel Windows range l'appli et ses fenêtres (la recette le relit).
     #[cfg(windows)]

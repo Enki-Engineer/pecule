@@ -325,6 +325,22 @@ pub fn garder_fermeture(dossier: &Path, garder: bool) {
     }
 }
 
+/// Sous Linux, l'appli lancée depuis son fichier s'inscrit d'elle-même dans le menu des applications du compte
+/// (`inscription.rs`) : vrai tant que la personne ne l'a pas coupé — c'est le réglage d'origine.
+#[cfg(any(target_os = "linux", test))]
+pub fn inscription_voulue(dossier: &Path) -> bool {
+    retenu(dossier).get("inscription").and_then(Value::as_str) != Some("non")
+}
+
+/// Garde ce choix pour les prochains lancements ; le fichier n'est pas récrit pour celui qu'il porte déjà, ni pour
+/// dire « oui » là où rien n'a jamais été coupé.
+#[cfg(any(target_os = "linux", test))]
+pub fn garder_inscription(dossier: &Path, voulue: bool) {
+    if inscription_voulue(dossier) != voulue {
+        retenir(dossier, "inscription", json!(if voulue { "oui" } else { "non" }));
+    }
+}
+
 /// Sous Windows, la fenêtre quittée agrandie se rouvre agrandie : beaucoup la gardent ainsi, et la retrouver en
 /// petit à chaque lancement oblige à refaire le geste. Vrai seulement si elle l'était la dernière fois. Sur Mac, la
 /// fenêtre agrandie n'est qu'une taille, gardée comme les autres.
@@ -1310,6 +1326,31 @@ mod tests {
         for etrange in ["../../etc-dark", ".cache-dark", "a/b-dark", "Yaru dark-dark", &format!("{}-dark", "a".repeat(90))] {
             assert_eq!(theme_clair(etrange), None, "{etrange}");
         }
+    }
+
+    #[test]
+    fn garde_le_choix_de_l_inscription_au_menu_des_applications() {
+        let dossier = std::env::temp_dir().join(format!("pecule-essai-inscription-{}", std::process::id()));
+        std::fs::create_dir_all(&dossier).unwrap();
+        // Rien n'est choisi : l'appli s'inscrit, et le dire n'écrit rien.
+        assert!(inscription_voulue(&dossier));
+        garder_inscription(&dossier, true);
+        assert!(!dossier.join(FICHIER).exists());
+        // Coupée, à côté du reste, sans rien en effacer ; puis rallumée.
+        garder_zoom(&dossier, 1.25);
+        garder_inscription(&dossier, false);
+        assert_eq!((inscription_voulue(&dossier), zoom_garde(&dossier)), (false, 1.25));
+        let avant = std::fs::read_to_string(dossier.join(FICHIER)).unwrap();
+        garder_inscription(&dossier, false);
+        assert_eq!(std::fs::read_to_string(dossier.join(FICHIER)).unwrap(), avant);
+        garder_inscription(&dossier, true);
+        assert_eq!((inscription_voulue(&dossier), zoom_garde(&dossier)), (true, 1.25));
+        // Un fichier qui dit autre chose : le réglage d'origine.
+        for abime in ["{\"inscription\": false}", "{\"inscription\": \"Non\"}", "{\"inscription\": null}", "pas du JSON"] {
+            std::fs::write(dossier.join(FICHIER), abime).unwrap();
+            assert!(inscription_voulue(&dossier), "{abime}");
+        }
+        let _ = std::fs::remove_dir_all(&dossier);
     }
 
     #[test]

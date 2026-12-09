@@ -355,6 +355,12 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         return json!({ "ok": true });
     }
 
+    // { "inscription": true } : sous Linux, ce que la coque lit de son inscription au menu des applications du compte.
+    #[cfg(target_os = "linux")]
+    if demande["inscription"] == true {
+        return crate::inscription::releve(app);
+    }
+
     // { "menu-dock": true } : le menu que macOS reçoit pour l'icône du Dock — ses éléments, ceux qui sont grisés.
     // { "menu-dock": 3 } : l'élément de ce rang, choisi comme d'un clic.
     if !demande["menu-dock"].is_null() {

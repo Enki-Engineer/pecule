@@ -41,12 +41,13 @@ export const updateMenu = (): string => (shellBarInWindow() ? t("Aide") : "Pécu
  * Demande quelque chose à la fenêtre de l'appli de bureau : la taille de l'affichage, l'icône du Dock, sa mise à jour,
  * les notifications de cet ordinateur (la question du système, une relève, ses réglages), « Changer de Pécule… »
  * (la fenêtre pose alors sa propre question avant de quitter ce Pécule), l'ouverture du navigateur pour s'y connecter
- * (`src/client/window-login.ts`), l'ouverture de l'appli avec la session, ce que fait la fermeture de la fenêtre sous Windows (`useShellClosing`). La page n'a aucune API de la fenêtre ; elle part vers une adresse à elle
+ * (`src/client/window-login.ts`), l'ouverture de l'appli avec la session, ce que fait la fermeture de la fenêtre sous Windows (`useShellClosing`),
+ * l'entrée de l'appli dans le menu des applications sous Linux (`useShellMenuEntry`). La page n'a aucune API de la fenêtre ; elle part vers une adresse à elle
  * (« pecule-action://… »), que la fenêtre reconnaît et n'ouvre pas — rien ne bouge à l'écran. À n'appeler que si
  * `useShell()` : un navigateur n'en ferait rien — et que pour le geste de la personne (un bouton, un choix) : ce qui
  * se dit sans elle passe par `shellNote`.
  */
-export function shellAction(action: "zoom" | "icone" | "maj" | "notifications" | "changer" | "connexion" | "ouverture" | "fermeture", params: Record<string, string | number> = {}): void {
+export function shellAction(action: "zoom" | "icone" | "maj" | "notifications" | "changer" | "connexion" | "ouverture" | "fermeture" | "inscription", params: Record<string, string | number> = {}): void {
   window.location.assign(shellAddress(action, params));
 }
 
@@ -153,6 +154,32 @@ export function useShellLogin(): ShellLogin | null {
     onChange();
     window.addEventListener(SHELL_LOGIN_EVENT, onChange);
     return () => window.removeEventListener(SHELL_LOGIN_EVENT, onChange);
+  }, []);
+  return now;
+}
+
+/**
+ * Sous Linux, l'appli se lance depuis son fichier, sans rien installer, et s'inscrit d'elle-même dans le menu des
+ * applications du compte (`bureau/src-tauri/src/inscription.rs`) : la fenêtre écrit sur la page où en est cette
+ * inscription (`data-pecule-inscription`). Rien tant qu'elle ne l'a pas dit — un autre système, une appli qui n'est
+ * pas lancée depuis son fichier, une entrée du compte qui n'est pas à elle : le réglage ne se propose pas.
+ */
+export type ShellMenuEntry = "oui" | "non";
+const SHELL_MENU_ENTRY_EVENT = "pecule-inscription";
+const shellMenuEntryNow = (): ShellMenuEntry | null => {
+  const said = document.documentElement.dataset.peculeInscription;
+  return said === "oui" || said === "non" ? said : null;
+};
+
+/** Où en est l'inscription de l'appli au menu des applications ; suit ce que la fenêtre en écrit. */
+export function useShellMenuEntry(): ShellMenuEntry | null {
+  const [now, setNow] = useState(shellMenuEntryNow);
+  useEffect(() => {
+    const onChange = () => setNow(shellMenuEntryNow());
+    // La fenêtre a pu l'écrire entre le premier rendu et cet effet.
+    onChange();
+    window.addEventListener(SHELL_MENU_ENTRY_EVENT, onChange);
+    return () => window.removeEventListener(SHELL_MENU_ENTRY_EVENT, onChange);
   }, []);
   return now;
 }

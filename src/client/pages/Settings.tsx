@@ -12,7 +12,7 @@ import { AccessPolicy, PasswordSettings } from "../components/PasswordSettings.t
 import { BackLink, Card, PageHeader, Segmented } from "../components/ui.tsx";
 import { AccentChoice, DensityChoice, SeasonChoice, StyleChoice, ThemeChoice } from "../components/LookChoice.tsx";
 import { useAppearance, useTheme } from "../theme.ts";
-import { shellAction, shellBarInWindow, shellOnWindows, useDesktop, useShell, useShellBadgeAble, useShellClosing, useShellLogin, useZoom } from "../desktop.ts";
+import { shellAction, shellBarInWindow, shellOnWindows, useDesktop, useShell, useShellBadgeAble, useShellClosing, useShellLogin, useShellMenuEntry, useZoom } from "../desktop.ts";
 import { setBadgeWanted, useBadgeWanted } from "../shellBadge.ts";
 import { useDevicePush } from "../push-device.ts";
 import { ZOOM_LEVELS } from "../../lib/desktop.ts";
@@ -916,10 +916,12 @@ function ShellComfortSetting() {
   const badge = useBadgeWanted();
   const login = useShellLogin();
   const closing = useShellClosing();
-  if (!shell || (!badgeAble && !login && !closing)) return null;
+  const menuEntry = useShellMenuEntry();
+  if (!shell || (!badgeAble && !login && !closing && !menuEntry)) return null;
   const badgeLabel = shellOnWindows() ? t("Pastille sur l'icône de la barre des tâches") : t("Pastille sur l'icône du Dock");
   const loginLabel = t("Ouvrir Pécule à l'ouverture de session");
   const closingLabel = t("Garder Pécule ouvert, fenêtre fermée");
+  const menuEntryLabel = t("Pécule dans le menu des applications");
   return (
     <Section id="ordinateur" title={t("L'appli sur cet ordinateur")} scope="appareil">
       <Card className="divide-y divide-line">
@@ -949,6 +951,16 @@ function ShellComfortSetting() {
             hint={t("Fermer la fenêtre ne quitte plus Pécule : il reste ouvert près de l'horloge, dans la zone de notification de Windows — sous sa flèche, si son icône n'y est pas en vue. Ses notifications continuent d'arriver, et un clic sur son icône le rouvre aussitôt. Pour l'arrêter : « Quitter Pécule », dans le menu de cette icône ou dans le menu Fichier.")}
           >
             <Switch checked={closing === "garder"} label={closingLabel} onChange={(on) => shellAction("fermeture", { geste: on ? "garder" : "quitter" })} />
+          </SettingRow>
+        )}
+        {menuEntry && (
+          <SettingRow
+            toggle
+            id="menu-des-applications"
+            label={menuEntryLabel}
+            hint={t("Pécule se lance depuis son fichier, sans rien installer : il s'ajoute de lui-même au menu des applications de ta session, avec son icône, et ton navigateur sait lui rendre la main quand tu te connectes à un Pécule en ligne. Si tu déplaces ce fichier, l'entrée suit au lancement suivant. Coupé, Pécule se retire du menu ; tes données ne bougent pas.")}
+          >
+            <Switch checked={menuEntry === "oui"} label={menuEntryLabel} onChange={(on) => shellAction("inscription", { geste: on ? "oui" : "non" })} />
           </SettingRow>
         )}
       </Card>

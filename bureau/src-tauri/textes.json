@@ -134,6 +134,9 @@
     "toDoCount": "À traiter : {n}",
     "loginItemFailed": "Pécule n'a pas pu régler son ouverture avec la session : {raison}",
     "forgotOnline": "Ce Pécule vit sur un serveur : c'est son administrateur qui te redonne un accès, depuis Réglages → Membres.",
+    "unregistered": "Pécule est retiré du menu des applications de ce compte. Tes données ne sont pas touchées : tu peux supprimer le fichier de l'appli.",
+    "nothingRegistered": "Pécule n'est pas inscrit au menu des applications de ce compte : rien à retirer.",
+    "menuEntryFailed": "Pécule n'a pas pu régler son entrée dans le menu des applications : {raison}",
     "graphicsMissing": "Pécule ne peut pas ouvrir sa fenêtre : il manque à cet ordinateur de quoi dessiner à l'écran ({manque}). Installe ce qui le fournit — les paquets « libgles2 » et « libegl1 » sous Debian, Ubuntu ou Linux Mint, « libglvnd-gles » et « libglvnd-egl » sous Fedora, « libglvnd » sous Arch ou Manjaro —, puis rouvre Pécule."
   },
   "en": {
@@ -271,6 +274,9 @@
     "toDoCount": "Needs attention: {n}",
     "loginItemFailed": "Pécule couldn't change whether it opens at login: {raison}",
     "forgotOnline": "This Pécule lives on a server: its administrator gives you access again, from Settings → Members.",
+    "unregistered": "Pécule has been removed from this account's applications menu. Your data hasn't been touched: you can delete the app's file.",
+    "nothingRegistered": "Pécule isn't in this account's applications menu: nothing to remove.",
+    "menuEntryFailed": "Pécule couldn't set up its entry in the applications menu: {raison}",
     "graphicsMissing": "Pécule can't open its window: this computer is missing what it takes to draw on the screen ({manque}). Install what provides it — the “libgles2” and “libegl1” packages on Debian, Ubuntu or Linux Mint, “libglvnd-gles” and “libglvnd-egl” on Fedora, “libglvnd” on Arch or Manjaro — then open Pécule again."
   },
   "de": {
@@ -408,6 +414,9 @@
     "toDoCount": "Handlungsbedarf: {n}",
     "loginItemFailed": "Pécule konnte das Öffnen bei der Anmeldung nicht einstellen: {raison}",
     "forgotOnline": "Dieses Pécule liegt auf einem Server: Sein Administrator gibt dir wieder Zugang, unter Einstellungen → Mitglieder.",
+    "unregistered": "Pécule wurde aus dem Anwendungsmenü dieses Kontos entfernt. Deine Daten wurden nicht angerührt: Du kannst die Datei der App löschen.",
+    "nothingRegistered": "Pécule steht nicht im Anwendungsmenü dieses Kontos: Es gibt nichts zu entfernen.",
+    "menuEntryFailed": "Pécule konnte seinen Eintrag im Anwendungsmenü nicht einrichten: {raison}",
     "graphicsMissing": "Pécule kann sein Fenster nicht öffnen: Diesem Computer fehlt, was zum Zeichnen auf dem Bildschirm nötig ist ({manque}). Installiere, was es bereitstellt – die Pakete „libgles2“ und „libegl1“ unter Debian, Ubuntu oder Linux Mint, „libglvnd-gles“ und „libglvnd-egl“ unter Fedora, „libglvnd“ unter Arch oder Manjaro –, und öffne Pécule dann erneut."
   },
   "it": {
@@ -545,6 +554,9 @@
     "toDoCount": "Da sistemare: {n}",
     "loginItemFailed": "Pécule non ha potuto impostare la sua apertura al login: {raison}",
     "forgotOnline": "Questo Pécule vive su un server: è il suo amministratore a ridarti l'accesso, da Impostazioni → Membri.",
+    "unregistered": "Pécule è stato tolto dal menu delle applicazioni di questo account. I tuoi dati non sono stati toccati: puoi eliminare il file dell'app.",
+    "nothingRegistered": "Pécule non è nel menu delle applicazioni di questo account: niente da togliere.",
+    "menuEntryFailed": "Pécule non è riuscito a impostare la sua voce nel menu delle applicazioni: {raison}",
     "graphicsMissing": "Pécule non può aprire la sua finestra: a questo computer manca ciò che serve per disegnare sullo schermo ({manque}). Installa ciò che lo fornisce — i pacchetti «libgles2» e «libegl1» su Debian, Ubuntu o Linux Mint, «libglvnd-gles» e «libglvnd-egl» su Fedora, «libglvnd» su Arch o Manjaro —, poi riapri Pécule."
   },
   "es": {
@@ -682,6 +694,9 @@
     "toDoCount": "Requiere atención: {n}",
     "loginItemFailed": "Pécule no ha podido ajustar su apertura al iniciar sesión: {raison}",
     "forgotOnline": "Este Pécule vive en un servidor: su administrador te devuelve el acceso, desde Ajustes → Miembros.",
+    "unregistered": "Pécule se ha quitado del menú de aplicaciones de esta cuenta. Tus datos no se han tocado: puedes eliminar el archivo de la app.",
+    "nothingRegistered": "Pécule no está en el menú de aplicaciones de esta cuenta: no hay nada que quitar.",
+    "menuEntryFailed": "Pécule no ha podido configurar su entrada en el menú de aplicaciones: {raison}",
     "graphicsMissing": "Pécule no puede abrir su ventana: a este ordenador le falta lo necesario para dibujar en pantalla ({manque}). Instala lo que lo proporciona —los paquetes «libgles2» y «libegl1» en Debian, Ubuntu o Linux Mint, «libglvnd-gles» y «libglvnd-egl» en Fedora, «libglvnd» en Arch o Manjaro— y vuelve a abrir Pécule."
   }
 }

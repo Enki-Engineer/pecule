@@ -136,8 +136,25 @@ mod systeme {
     }
 
     /// Un dossier que dit une variable : rien si elle est vide ou ne dit pas un chemin entier.
-    fn dossier_dit(nom: &str) -> Option<PathBuf> {
+    pub fn dossier_dit(nom: &str) -> Option<PathBuf> {
         std::env::var_os(nom).map(PathBuf::from).filter(|dossier| dossier.is_absolute())
+    }
+
+    /// Le dossier que Pécule tient dans le cache du compte : le registre de GStreamer de l'AppImage y est.
+    fn cache_du_compte() -> Option<PathBuf> {
+        Some(dossier_dit("XDG_CACHE_HOME").or_else(|| Some(dossier_dit("HOME")?.join(".cache")))?.join("pecule"))
+    }
+
+    /// Le nom du registre de GStreamer dans ce dossier.
+    const FICHIER_DU_REGISTRE: &str = "gstreamer.bin";
+
+    /// Retire du cache du compte le registre de GStreamer que l'AppImage y tient (`preparer`), et son dossier s'il
+    /// ne porte rien d'autre : pour qui retire l'appli de son compte (« --desinscrire », `inscription::retirer`).
+    pub fn oublier_le_registre() {
+        if let Some(dossier) = cache_du_compte() {
+            let _ = std::fs::remove_file(dossier.join(FICHIER_DU_REGISTRE));
+            let _ = std::fs::remove_dir(dossier);
+        }
     }
 
     /// Le nom sous lequel la coque relance son fichier : le lanceur en tire celui du dossier où il le monte.
@@ -223,9 +240,9 @@ mod systeme {
             std::env::remove_var("GTK_THEME");
         }
         if std::env::var_os(REGISTRE).is_none() && std::env::var_os("GST_REGISTRY").is_none() {
-            let cache = dossier_recette.map(Path::to_path_buf).or_else(|| Some(dossier_dit("XDG_CACHE_HOME").or_else(|| Some(dossier_dit("HOME")?.join(".cache")))?.join("pecule")));
+            let cache = dossier_recette.map(Path::to_path_buf).or_else(cache_du_compte);
             if let Some(dossier) = cache.filter(|dossier| std::fs::create_dir_all(dossier).is_ok()) {
-                std::env::set_var(REGISTRE, dossier.join("gstreamer.bin"));
+                std::env::set_var(REGISTRE, dossier.join(FICHIER_DU_REGISTRE));
                 REGISTRE_POSE.store(true, Ordering::SeqCst);
             }
         }

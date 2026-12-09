@@ -165,6 +165,11 @@ export const SHELL_TEXTS = {
   // Ouverture de l'appli avec la session
   loginItemFailed: tk("Pécule n'a pas pu régler son ouverture avec la session : {raison}"),
   forgotOnline: tk("Ce Pécule vit sur un serveur : c'est son administrateur qui te redonne un accès, depuis Réglages → Membres."),
+  // Sous Linux : l'entrée de l'appli dans le menu des applications du compte (`inscription.rs`). Ce que répond
+  // « --desinscrire », sur la sortie du programme, et ce que dit la fenêtre quand le compte refuse l'entrée.
+  unregistered: tk("Pécule est retiré du menu des applications de ce compte. Tes données ne sont pas touchées : tu peux supprimer le fichier de l'appli."),
+  nothingRegistered: tk("Pécule n'est pas inscrit au menu des applications de ce compte : rien à retirer."),
+  menuEntryFailed: tk("Pécule n'a pas pu régler son entrée dans le menu des applications : {raison}"),
   // Sous Linux, avant toute fenêtre : le système n'a pas les bibliothèques graphiques que la fenêtre lui demande
   // (`appimage::GRAPHIQUES`, bureau/src-tauri/src/appimage.rs). Les paquets sont nommés, jamais une commande à lancer.
   graphicsMissing: tk("Pécule ne peut pas ouvrir sa fenêtre : il manque à cet ordinateur de quoi dessiner à l'écran ({manque}). Installe ce qui le fournit — les paquets « libgles2 » et « libegl1 » sous Debian, Ubuntu ou Linux Mint, « libglvnd-gles » et « libglvnd-egl » sous Fedora, « libglvnd » sous Arch ou Manjaro —, puis rouvre Pécule."),

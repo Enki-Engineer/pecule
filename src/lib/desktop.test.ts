@@ -1250,6 +1250,38 @@ describe("fenêtre de l'appli ouverte sur un Pécule en ligne", () => {
     expect(/export function shellNote\(action: ([^,]*),/.exec(page)?.[1]).not.toContain('"ouverture"');
   });
 
+  it("sous Linux, ne propose l'entrée au menu des applications que si la fenêtre dit où en est le compte", () => {
+    const page = read("src/client/desktop.ts");
+    const shell = read("bureau/src-tauri/src/inscription.rs");
+    // Les deux mots que la coque écrit, sous le nom que la page lit, et rien quand il n'y a rien à régler.
+    expect(page).toContain('const said = document.documentElement.dataset.peculeInscription;\n  return said === "oui" || said === "non" ? said : null;');
+    expect(page).toContain('const SHELL_MENU_ENTRY_EVENT = "pecule-inscription";');
+    for (const mot of ["oui", "non"]) expect(shell).toContain(`Some("${mot}")`);
+    expect(shell).toContain("document.documentElement.dataset.peculeInscription = '{mot}';");
+    expect(shell).toContain('"delete document.documentElement.dataset.peculeInscription;"');
+    expect(shell).toContain("window.dispatchEvent(new Event('pecule-inscription'));");
+    // C'est un geste de la personne : une navigation, jamais une demande de fenêtre — et la coque n'y lit que ces mots.
+    expect(/export function shellAction\(action: ([^,]*),/.exec(page)?.[1]).toContain('"inscription"');
+    expect(/export function shellNote\(action: ([^,]*),/.exec(page)?.[1]).not.toContain('"inscription"');
+    expect(read("src/client/pages/Settings.tsx")).toContain('shellAction("inscription", { geste: on ? "oui" : "non" })');
+    const main = read("bureau/src-tauri/src/main.rs");
+    expect(main).toContain('("inscription", _, _) => inscription::demander(&app, &geste),');
+    // « --desinscrire » ne se lit pas d'un lancement qui porte une adresse : n'importe quel site peut en faire ouvrir une.
+    expect(main).toContain('if !par_adresse && arguments().any(|a| a == "--desinscrire") {');
+    // Les essais n'écrivent dans un compte que si on le leur dit, et le flux les joue dans un compte fait pour eux.
+    expect(shell).toContain('const REELLE: &str = "PECULE_INSCRIPTION_REELLE";');
+    const trial = read("bureau/essais/appimage.mjs");
+    expect(trial).toContain('PECULE_INSCRIPTION_REELLE: "1"');
+    for (const dossier of ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"]) expect(trial).toContain(`${dossier}: path.join(account, `);
+    const flow = read(".github/workflows/bureau-linux.yml");
+    expect(flow).toMatch(/\n {10}PECULE_COMPTE_A_L_ESSAI: "1"\n {8}run: \|\n {10}compte="\$\(mktemp -d\)"\n/);
+    expect(flow).toContain('XDG_DATA_HOME="$compte/donnees" XDG_CONFIG_HOME="$compte/reglages" cargo test --locked --manifest-path bureau/src-tauri/Cargo.toml -- --ignored inscrit_et_retire\n');
+    expect(shell).toContain("fn inscrit_et_retire_l_appli_dans_un_compte_a_l_essai() {");
+    // L'essai du fichier lit de dehors ce que le bureau tient du compte : la machine reçoit « gio ».
+    expect(flow).toMatch(/apt-get install [^\n]* libglib2\.0-bin\n/);
+    expect(trial).toContain('spawnSync("gio", args,');
+  });
+
   it("fait emballer le lien de la banque, comme dans l'appli de bureau elle-même", () => {
     const bank = "https://banque.exemple.invalid/accord?x=1";
     expect(bankAuthLink({}, bank)).toBe(bank);

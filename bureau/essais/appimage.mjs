@@ -4,7 +4,7 @@
 // ouverte sur un Pécule en ligne (enligne.mjs) se jouent sur lui par « --appli <fichier> » ; cet essai contrôle ce
 // qui tient au fichier lui-même.
 //
-//   node bureau/essais/appimage.mjs --appimage dist/bureau/Pecule-linux-x86_64.AppImage [--sans-graphique] [--garder]
+//   node bureau/essais/appimage.mjs --appimage dist/bureau/Pecule-linux-x86_64.AppImage [--sans-graphique | --inscription] [--garder]
 //
 // Sous un écran (dans le flux : Xvfb, un bus de session, un gestionnaire de fenêtres), sur une machine à l'essai. Le
 // fichier doit pouvoir se lancer (« chmod +x ») : téléchargé, il ne garde pas ce droit — la personne le lui rend.
@@ -20,25 +20,34 @@
 //      coupé en deux, le chemin n'est plus de l'Unicode, et l'appli se relance d'elle-même sous un nom sûr ;
 //   4. déplié (« --appimage-extract ») et lancé par son « AppRun » : le même lancement, sans rien monter — c'est ainsi
 //      qu'on remplace une bibliothèque de l'appli par une autre version (LICENCES.txt), ou qu'on la lance là où rien
-//      ne se monte ; les licences de l'appli et la notice de chaque paquet sont dans le dossier déplié.
+//      ne se monte ; les licences de l'appli et la notice de chaque paquet sont dans le dossier déplié ;
+//   5. inscrit dans le compte (`bureau/src-tauri/src/inscription.rs`) — un compte à l'essai, dont l'appli reçoit les
+//      dossiers (« XDG_DATA_HOME », « XDG_CONFIG_HOME », « XDG_CACHE_HOME ») : au premier lancement, elle y pose son
+//      entrée au menu des applications et ses icônes, et devient l'appli des adresses « pecule:// » ; le bureau lui
+//      en remet une pour de vrai (« gio open ») ; Réglages → Cet appareil la retire, puis la remet, et le choix est
+//      gardé ; le fichier déplacé — une espace et un accent, puis un « % » —, l'entrée le suit ; elle ne touche ni
+//      à une entrée qui n'est pas à elle, ni au compte quand l'essai ne le demande pas ; « --desinscrire » retire
+//      tout, sauf les données. Il faut « gio », l'outil de GIO par quoi un bureau ouvre une adresse.
+//
+// « --inscription » : seulement ce dernier point.
 //
 // « --sans-graphique » : seulement ce que l'appli fait sur une machine qui n'a pas de quoi dessiner à l'écran
 // (`LINUX_GRAPHICS`) — elle le dit, nomme ce qui manque et s'arrête, sans rien lancer. L'essai échoue si la machine
 // porte ces bibliothèques : il ne peut pas se jouer, et ne se saute pas.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { accessSync, closeSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, rmSync } from "node:fs";
+import { accessSync, closeSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { recette, sleep, socketOpen, until } from "./lib/coque.mjs";
+import { keptWhen, recette, sleep, socketOpen, until } from "./lib/coque.mjs";
 import { allCommands, LINUX } from "./lib/systeme.mjs";
-import { LINUX_GRAPHICS, LINUX_SYSTEM_LIBS } from "../../src/lib/desktop.ts";
+import { defaultDataDir, LINUX_GRAPHICS, LINUX_SYSTEM_LIBS } from "../../src/lib/desktop.ts";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
 if (argv.includes("--help") || !value("appimage")) {
-  console.log("node bureau/essais/appimage.mjs --appimage <Pecule-linux-x86_64.AppImage> [--sans-graphique] [--garder]");
+  console.log("node bureau/essais/appimage.mjs --appimage <Pecule-linux-x86_64.AppImage> [--sans-graphique | --inscription] [--garder]");
   process.exit(argv.includes("--help") ? 0 : 1);
 }
 if (!LINUX) {
@@ -92,6 +101,19 @@ const runningFrom = (dir) =>
       }
     });
 
+/** Le dossier de l'appli que le lanceur a dit à ce programme (« APPDIR »), en octets ; rien d'autre de son environnement n'est lu. */
+const appdirOf = (pid) =>
+  readFileSync(`/proc/${pid}/environ`, "latin1")
+    .split("\0")
+    .find((line) => line.startsWith("APPDIR="))
+    ?.slice("APPDIR=".length)
+    .replace(/\/+$/, "") ?? null;
+/** Un fichier du compte, s'il est là. */
+const readOr = (name) => (existsSync(name) ? readFileSync(name, "utf8") : null);
+/** L'entrée de Pécule dans le compte de la machine : l'essai n'y touche pas, et le contrôle à la fin. */
+const ownEntry = path.join(process.env.XDG_DATA_HOME?.startsWith("/") ? process.env.XDG_DATA_HOME : path.join(os.homedir(), ".local", "share"), "applications", "pecule.desktop");
+const ownBefore = readOr(ownEntry);
+
 /** Les dossiers où le lanceur d'une AppImage a monté son fichier, tels que le dossier temporaire les nomme. */
 const mounts = () => new Set(readdirSync(os.tmpdir(), { encoding: "latin1" }).filter((name) => name.startsWith(".mount_")));
 
@@ -120,9 +142,8 @@ async function launched(program, what) {
     facts.origin = await until(async () => (await r.state()).origine, 180_000, "Pécule n'est pas prêt");
     await r.waitText("Bienvenue dans Pécule");
     facts.seconds = ((Date.now() - t0) / 1000).toFixed(1);
-    // Ce que le lanceur a posé pour la coque : le dossier de l'appli. Rien d'autre de son environnement n'est lu.
-    const env = Object.fromEntries(readFileSync(`/proc/${shell.pid}/environ`, "latin1").split("\0").filter(Boolean).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
-    facts.appdir = env.APPDIR?.replace(/\/+$/, "") ?? null;
+    // Ce que le lanceur a posé pour la coque : le dossier de l'appli.
+    facts.appdir = appdirOf(shell.pid);
     facts.exe = readlinkSync(`/proc/${shell.pid}/exe`, "latin1");
     facts.cwd = readlinkSync(`/proc/${shell.pid}/cwd`, "latin1");
     facts.base = allCommands().some((line) => line.includes(`--datadir=${path.join(data, "base")}`));
@@ -148,6 +169,260 @@ async function launched(program, what) {
 }
 const told = (facts) => JSON.stringify({ ...facts, appdir: facts.appdir && said(facts.appdir), exe: facts.exe && said(facts.exe), cwd: facts.cwd && said(facts.cwd) });
 
+/**
+ * 5. Ce que l'AppImage inscrit dans le compte, et son retrait. Dans un compte à l'essai : l'appli y reçoit ses
+ * dossiers, et la recette n'y écrit pour de bon que parce que l'essai le demande (`PECULE_INSCRIPTION_REELLE`). Ce
+ * que le bureau tient du compte est lu de dehors, par « gio » : c'est par lui aussi qu'une adresse est ouverte.
+ */
+async function registered() {
+  const account = path.join(work, "compte");
+  const xdg = { XDG_DATA_HOME: path.join(account, "donnees"), XDG_CONFIG_HOME: path.join(account, "reglages"), XDG_CACHE_HOME: path.join(account, "cache") };
+  for (const dir of Object.values(xdg)) mkdirSync(dir, { recursive: true });
+  // Ce qu'une session de ce compte donne à un programme : c'est d'elle que le bureau lance l'appli.
+  const session = { ...process.env, PECULE_COQUE_LANGUE: "fr", ...xdg };
+  const armed = { ...session, PECULE_INSCRIPTION_REELLE: "1" };
+  // Le dossier des données de l'appli dans ce compte : celui d'un lancement qui n'en nomme aucun — celui du bureau.
+  const data = defaultDataDir({ platform: process.platform, home: os.homedir(), env: xdg });
+  const entry = path.join(xdg.XDG_DATA_HOME, "applications", "pecule.desktop");
+  const mimeapps = path.join(xdg.XDG_CONFIG_HOME, "mimeapps.list");
+  const icons = path.join(xdg.XDG_DATA_HOME, "icons");
+
+  const gio = (args, env) => {
+    const r = spawnSync("gio", args, { env, encoding: "utf8", timeout: 30_000 });
+    if (r.error) throw new Error(`« gio » ne se lance pas (${r.error.code ?? r.error.message}) : ce que le bureau tient de ce compte ne peut pas être lu`);
+    return `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
+  };
+  /** Ce qu'un autre programme de la session lit de l'appli des adresses « pecule://… ». */
+  const schemeSaid = () => gio(["mime", "x-scheme-handler/pecule"], { ...session, LC_ALL: "C" });
+  /** Cette appli, par le nom de son entrée ; rien si le compte n'en a pas. */
+  const handler = () => /: (\S+\.desktop)$/.exec(schemeSaid().split("\n")[0] ?? "")?.[1] ?? null;
+  const keyOf = (content, name) => content?.split("\n").find((line) => line.startsWith(`${name}=`))?.slice(name.length + 1) ?? null;
+  /** Ce qu'une entrée dit du fichier : ce qu'elle lance, ce dont elle contrôle la présence, de quel fichier elle est. */
+  const points = (content) => JSON.stringify({ lance: keyOf(content, "Exec"), essaie: keyOf(content, "TryExec"), marque: keyOf(content, "X-Pecule-AppImage") });
+  const pointsFor = (lance, program) => JSON.stringify({ lance, essaie: program, marque: program });
+  /** Le reste d'une entrée : son nom, sa phrase dans chaque langue, son icône, ce qu'elle sait ouvrir. */
+  const rest = (content) => (content ?? "").split("\n").filter((line) => line.trim() && !/^(Exec|TryExec|X-Pecule-AppImage)=/.test(line));
+  /** Les icônes de Pécule sous un dossier d'icônes, par leur chemin sous lui. */
+  const iconsUnder = (root) => (existsSync(path.join(root, "hicolor")) ? readdirSync(path.join(root, "hicolor")).map((size) => path.join("hicolor", size, "apps", "pecule.png")).filter((icon) => existsSync(path.join(root, icon))) : []);
+
+  const sessions = [];
+  const stores = [];
+  /**
+   * L'appli lancée en recette sur un dossier de données, dans l'environnement donné. En recette, la fenêtre range ce
+   * que ses pages retiennent — la session du membre — dans le dossier du socket : il est le même d'un lancement à
+   * l'autre pour un même dossier de données, sans quoi la fenêtre relancée ne serait plus connectée.
+   */
+  async function opened(program, env, dir, what) {
+    if (!stores.includes(dir)) stores.push(dir);
+    const at = path.join(work, `recette-${stores.indexOf(dir) + 1}`);
+    mkdirSync(at, { recursive: true });
+    const [socket, log] = [path.join(at, `recette-${++n}.sock`), path.join(at, `sortie-${n}.log`)];
+    const out = openSync(log, "a");
+    const shell = spawn(program, ["--recette", socket, "--donnees", dir], { env, stdio: ["ignore", out, out] });
+    closeSync(out);
+    const one = { shell, what, log, data: dir, r: recette(socket), exited: new Promise((resolve) => shell.once("exit", (code, signal) => resolve(signal ?? code))) };
+    sessions.push(one);
+    await socketOpen(socket, shell);
+    return one;
+  }
+  /** Quitte l'appli ; dit comment elle finit et ce qu'elle laisse. */
+  async function closed(one) {
+    await one.r.ask({ quitter: true }).catch(() => undefined);
+    const end = await Promise.race([one.exited, sleep(100_000).then(() => "toujours là")]);
+    if (end === "toujours là") one.shell.kill("SIGKILL");
+    const mine = () => allCommands().filter((line) => line.includes(one.data));
+    const left = await until(() => mine().length === 0, 30_000, "").then(
+      () => [],
+      () => mine().map((line) => line.slice(0, 160)),
+    );
+    return { end, left };
+  }
+  const quit = async (one) => {
+    const ended = await closed(one);
+    check(ended.end === 0 && ended.left.length === 0, `quittée (${one.what}), l'appli finit sans erreur et ne laisse aucun programme`, JSON.stringify(ended));
+  };
+  const ready = async (one) => (await until(async () => (await one.r.state()).origine, 180_000, "Pécule n'est pas prêt")).replace(/\/$/, "");
+  const asked = (one) => until(async () => (await one.r.state()).statut.choix, 60_000, "la question du premier lancement n'est pas posée");
+  /** Ce que la coque a fait de son inscription à ce lancement : ce qu'elle voulait, où en était le compte, où il en est. */
+  const held = async (one) => (await until(async () => (await one.r.journal("inscription-tenue")).at(-1) ?? null, 30_000, "la coque ne dit pas ce qu'elle a fait de son inscription"))["inscription-tenue"];
+  const seen = (one) => one.r.ask({ inscription: true });
+  const onPecule = (one, origin) => until(async () => (await one.r.js("document.readyState === 'complete' && location.origin")) === origin, 120_000, "la fenêtre ne s'ouvre pas sur Pécule");
+  /** Ce que la fenêtre a écrit sur la page de Pécule. */
+  const written = (one) => one.r.js("document.documentElement.dataset.peculeInscription ?? null").catch(() => null);
+  const writtenIs = (one, wanted) =>
+    until(async () => (await written(one)) === wanted, 20_000, "").then(
+      () => true,
+      () => false,
+    );
+  const toggle = `document.querySelector('button[role="switch"][aria-label="Pécule dans le menu des applications"]')`;
+  const lit = (one) => one.r.js(`${toggle}?.getAttribute("aria-checked") ?? null`);
+  const litIs = (one, wanted) =>
+    until(async () => (await lit(one)) === wanted, 20_000, "").then(
+      () => true,
+      () => false,
+    );
+  /** Réglages → Cet appareil ; rend l'état de l'interrupteur, ou rien s'il n'y est pas. */
+  async function setting(one, origin) {
+    await one.r.js(`(location.assign(${JSON.stringify(`${origin}/reglages/appareil`)}), 1)`);
+    await one.r.waitPath((p) => p === "/reglages/appareil", "les réglages de cet appareil ne s'ouvrent pas");
+    return until(() => lit(one), 30_000, "").catch(() => null);
+  }
+  /**
+   * Le bureau ouvre une adresse « pecule://… » : GIO lance ce que dit l'entrée du compte — le fichier, sans dossier
+   * de données nommé —, et ce lancement remet l'adresse à l'appli ouverte, puis s'en va.
+   */
+  async function handed(one, address) {
+    const before = (await one.r.journal("second-lancement")).length;
+    const said = gio(["open", address], session);
+    const arrived = await until(async () => (await one.r.journal("second-lancement")).slice(before).some((j) => j["second-lancement"] === true), 90_000, "").then(
+      () => true,
+      () => false,
+    );
+    const gone = await until(() => !allCommands().some((line) => line.includes(address)), 30_000, "").then(
+      () => true,
+      () => false,
+    );
+    return { arrived, gone, recu: (await one.r.journal("retour")).at(-1)?.retour ?? null, dit: said.slice(0, 200) };
+  }
+
+  try {
+    // ----- Le premier lancement, dans un compte qui ne connaît pas l'appli -----
+    const app = path.join(work, "applis", "Pecule.AppImage");
+    mkdirSync(path.dirname(app));
+    copyFileSync(file, app);
+    const one = await opened(app, armed, data, "premier lancement");
+    await asked(one);
+    const first = await held(one);
+    check(first.voulue === true && first.avant === "non" && first.apres === "oui", "au premier lancement, l'appli s'inscrit d'elle-même dans le compte, qui ne la connaissait pas", JSON.stringify(first));
+    const posed = readOr(entry);
+    check(points(posed) === pointsFor(`${app} %U`, app), "son entrée au menu des applications lance ce fichier, lui remet les adresses qu'on lui fait ouvrir, et dit de quel fichier elle est", points(posed));
+    // L'entrée que l'AppImage porte, lue là où le lanceur l'a montée.
+    const share = path.join(Buffer.from(appdirOf(one.shell.pid) ?? "", "latin1").toString("utf8"), "usr", "share");
+    const carried = existsSync(path.join(share, "applications")) ? readdirSync(path.join(share, "applications")).filter((name) => name.endsWith(".desktop")) : [];
+    const model = carried.length === 1 ? readFileSync(path.join(share, "applications", carried[0]), "utf8") : "";
+    check(model !== "" && JSON.stringify(rest(posed)) === JSON.stringify(rest(model)) && rest(model).includes("Icon=pecule") && rest(model).includes("MimeType=x-scheme-handler/pecule;"), "… et pour le reste, c'est l'entrée que l'AppImage porte : son nom, sa phrase dans chaque langue, son icône, le schéma « pecule:// »", JSON.stringify({ portees: carried, posee: rest(posed).slice(0, 3) }));
+    const carriedIcons = iconsUnder(path.join(share, "icons"));
+    check(carriedIcons.length > 0 && iconsUnder(icons).length === carriedIcons.length && carriedIcons.every((icon) => existsSync(path.join(icons, icon)) && readFileSync(path.join(icons, icon)).equals(readFileSync(path.join(share, "icons", icon)))), `ses icônes sont dans le compte : celles que l'AppImage porte (${carriedIcons.length})`, JSON.stringify({ portees: carriedIcons, posees: iconsUnder(icons) }));
+    const told = await seen(one);
+    check(told.jouee === false && told.etat === "oui" && told.fichier === app && told.entree === entry && told.schema === "pecule.desktop" && (readOr(mimeapps) ?? "").includes("x-scheme-handler/pecule=pecule.desktop"), "elle est l'appli des adresses « pecule:// » : GIO le dit à la coque, et le compte le garde (mimeapps.list)", JSON.stringify({ told, mimeapps: readOr(mimeapps) }));
+    check(handler() === "pecule.desktop", "… et un autre programme de la session le lit de même (« gio mime »)", schemeSaid().slice(0, 200));
+    await one.r.waitText("Mon Pécule en ligne");
+    if (!(await one.r.click("Créer mon Pécule ici"))) throw new Error("« Créer mon Pécule ici » ne se touche pas");
+    const origin = await ready(one);
+    await one.r.waitText("Bienvenue dans Pécule");
+    check(await writtenIs(one, "oui"), "la page de Pécule apprend de sa fenêtre que l'appli est inscrite", String(await written(one)));
+    const back = await handed(one, "pecule://essai/inscrite");
+    check(back.arrived && back.gone && back.recu === "essai", "le bureau ouvre une adresse « pecule://… » (« gio open ») : l'entrée lance le fichier, qui la remet à l'appli ouverte et s'en va", JSON.stringify(back));
+
+    // ----- Réglages → Cet appareil : l'interrupteur la retire -----
+    if (!(await one.r.fill("Ton prénom", "Alex"))) throw new Error("le prénom ne se saisit pas");
+    await one.r.click("Créer le foyer");
+    await one.r.waitPath((p) => p === "/inscription", "l'écran « Protège ton accès » ne s'ouvre pas");
+    await one.r.press("Plus tard", async () => ((await one.r.mainPath()) ?? "").startsWith("/bienvenue"), "la présentation de bienvenue ne s'ouvre pas");
+    await one.r.press("Passer", async () => !((await one.r.mainPath()) ?? "").startsWith("/bienvenue"), "la présentation ne se ferme pas");
+    const offered = await setting(one, origin);
+    check(offered === "true" && (await one.r.text()).includes("L'appli sur cet ordinateur"), "Réglages → Cet appareil propose « Pécule dans le menu des applications », allumé", String(offered));
+    await one.r.js(`(${toggle}?.click(), 1)`);
+    const cut = (await writtenIs(one, "non")) && (await litIs(one, "false"));
+    const choice = await keptWhen(data, (k) => k.inscription === "non");
+    const after = await seen(one);
+    check(cut && !existsSync(entry) && after.etat === "non" && after.schema === null && handler() === null, "éteint, l'appli se retire du compte — plus d'entrée, plus personne pour les adresses « pecule:// » —, et l'écran le montre", JSON.stringify({ entree: existsSync(entry), dit: await written(one), after, schema: schemeSaid().slice(0, 120) }));
+    const sizes = existsSync(path.join(icons, "hicolor")) ? readdirSync(path.join(icons, "hicolor")) : null;
+    check(iconsUnder(icons).length === 0 && sizes?.length === 0 && !(readOr(mimeapps) ?? "").includes("pecule.desktop"), "… ni icônes, ni dossier vide laissé derrière elles, ni son nom dans ce que le compte garde de ses applis par défaut", JSON.stringify({ tailles: sizes, mimeapps: readOr(mimeapps) }));
+    check(choice.inscription === "non" && choice.lieu === "local", "le choix est gardé dans le dossier des données, à côté de ce que la fenêtre y gardait", JSON.stringify(choice));
+    await quit(one);
+
+    // ----- Relancée : le choix tient, et l'interrupteur la remet -----
+    const two = await opened(app, armed, data, "inscription coupée");
+    const origin2 = await ready(two);
+    const second = await held(two);
+    check(second.voulue === false && second.avant === "non" && second.apres === "non" && !existsSync(entry), "coupée, l'inscription ne revient pas au lancement suivant", JSON.stringify(second));
+    await onPecule(two, origin2);
+    const dark = await setting(two, origin2);
+    await two.r.js(`(${toggle}?.click(), 1)`);
+    const relit = (await writtenIs(two, "oui")) && (await litIs(two, "true"));
+    const again = await keptWhen(data, (k) => k.inscription === "oui");
+    check(dark === "false" && relit && again.inscription === "oui" && points(readOr(entry)) === pointsFor(`${app} %U`, app) && iconsUnder(icons).length === carriedIcons.length && handler() === "pecule.desktop", "rallumé, l'interrupteur la remet — son entrée, ses icônes, les adresses « pecule:// » —, et ce choix-là est gardé aussi", JSON.stringify({ eteint: dark, dit: await written(two), choix: again.inscription, entree: points(readOr(entry)), icones: iconsUnder(icons).length, schema: handler() }));
+    await quit(two);
+
+    // ----- Le fichier déplacé : l'entrée le suit -----
+    const spaced = path.join(work, "Mes applis", "Pécule 2.AppImage");
+    mkdirSync(path.dirname(spaced));
+    renameSync(app, spaced);
+    const three = await opened(spaced, armed, data, "déplacée");
+    const origin3 = await ready(three);
+    const third = await held(three);
+    check(third.avant === "non" && third.apres === "oui" && points(readOr(entry)) === pointsFor(`"${spaced}" %U`, spaced), "le fichier déplacé et renommé — une espace, un accent —, l'entrée le suit au lancement suivant, son chemin entre guillemets", JSON.stringify({ third, entree: points(readOr(entry)) }));
+    await onPecule(three, origin3);
+    const quoted = await handed(three, "pecule://essai/deplacee");
+    check(quoted.arrived && quoted.gone && handler() === "pecule.desktop", "… et le bureau lui remet une adresse « pecule://… » comme avant", JSON.stringify(quoted));
+    await quit(three);
+    // Un « % » dans le chemin : GIO refuse l'entrée qui le lance elle-même, elle passe par « env ».
+    const percent = path.join(work, "100 % à moi", "Pecule.AppImage");
+    mkdirSync(path.dirname(percent));
+    renameSync(spaced, percent);
+    const four = await opened(percent, armed, data, "sous un dossier à « % »");
+    const origin4 = await ready(four);
+    const fourth = await held(four);
+    check(fourth.avant === "non" && fourth.apres === "oui" && points(readOr(entry)) === pointsFor(`env "${percent.replaceAll("%", "%%")}" %U`, percent), "sous un dossier dont le nom porte un « % », l'entrée lance le fichier par « env »", JSON.stringify({ fourth, entree: points(readOr(entry)) }));
+    await onPecule(four, origin4);
+    const detour = await handed(four, "pecule://essai/pour-cent");
+    check(detour.arrived && detour.gone && handler() === "pecule.desktop", "… et le bureau lui remet une adresse « pecule://… » de même", JSON.stringify(detour));
+    await quit(four);
+
+    // ----- Ce qui n'est pas à elle -----
+    const ours = readFileSync(entry);
+    const foreign = "[Desktop Entry]\nType=Application\nName=Pécule, rangé à la main\nExec=/opt/ailleurs/pecule %U\n";
+    writeFileSync(entry, foreign);
+    const five = await opened(percent, armed, path.join(work, "autre-dossier"), "devant une entrée qui n'est pas à elle");
+    await asked(five);
+    const fifth = await held(five);
+    check(fifth.voulue === true && fifth.avant === null && fifth.apres === null && readOr(entry) === foreign && (await seen(five)).etat === null, "une entrée du même nom, que Pécule n'a pas écrite, n'est pas touchée : il n'y a rien à régler", JSON.stringify(fifth));
+    rmSync(entry);
+    const neighbour = path.join(path.dirname(entry), "appimagekit-pecule.desktop");
+    writeFileSync(neighbour, `[Desktop Entry]\nType=Application\nName=Pécule\nExec="${percent.replaceAll("%", "%%")}" %U\n`);
+    const beside = await seen(five);
+    rmSync(neighbour);
+    const alone = await seen(five);
+    check(beside.etat === null && !existsSync(entry) && alone.etat === "non", "ce fichier déjà rangé au menu par un autre outil, sous un autre nom : rien à régler non plus — et son entrée partie, l'inscription se propose de nouveau", JSON.stringify({ rangee: beside.etat, seule: alone.etat }));
+    await quit(five);
+    writeFileSync(entry, ours);
+
+    // ----- « --desinscrire », pour qui va supprimer le fichier -----
+    // Le registre de GStreamer que l'appli tient dans le cache du compte : en recette il est ailleurs, il est posé ici.
+    const registry = path.join(xdg.XDG_CACHE_HOME, "pecule", "gstreamer.bin");
+    mkdirSync(path.dirname(registry), { recursive: true });
+    writeFileSync(registry, "registre");
+    // Hors recette, la coque parle la langue de la session.
+    const french = { ...session, LC_ALL: "fr_FR.UTF-8", LANG: "fr_FR.UTF-8" };
+    const un = spawnSync(percent, ["--desinscrire"], { env: french, encoding: "utf8", timeout: 120_000 });
+    const kept = await keptWhen(data, (k) => k.inscription === "non");
+    check(un.status === 0 && (un.stdout ?? "").includes("Pécule est retiré du menu des applications de ce compte") && !existsSync(entry) && iconsUnder(icons).length === 0 && !(readOr(mimeapps) ?? "").includes("pecule.desktop") && handler() === null, "« --desinscrire » retire l'appli du compte — son entrée, ses icônes, les adresses « pecule:// » — et le dit", JSON.stringify({ fin: un.signal ?? un.status, dit: `${un.stdout ?? ""}${un.stderr ?? ""}`.slice(0, 300), entree: existsSync(entry), icones: iconsUnder(icons), schema: schemeSaid().slice(0, 120) }));
+    check(!existsSync(path.dirname(registry)), "… avec le registre que l'appli tenait dans le cache du compte, et son dossier", JSON.stringify(existsSync(path.dirname(registry)) ? readdirSync(path.dirname(registry)) : []));
+    check(kept.inscription === "non" && kept.lieu === "local" && existsSync(path.join(data, "base")) && !existsSync(path.join(data, "bureau.json")) && !allCommands().some((line) => line.includes(data)), "… sans toucher aux données ni rien lancer ; le choix est gardé pour les lancements suivants", JSON.stringify(kept));
+    const twice = spawnSync(percent, ["--desinscrire"], { env: french, encoding: "utf8", timeout: 120_000 });
+    check(twice.status === 0 && (twice.stdout ?? "").includes("rien à retirer") && !existsSync(entry), "une seconde fois, elle dit qu'il n'y a rien à retirer", `${twice.stdout ?? ""}${twice.stderr ?? ""}`.slice(0, 300));
+
+    // ----- Sans que l'essai le demande -----
+    const six = await opened(percent, session, path.join(work, "sans-le-demander"), "sans que l'essai le demande");
+    await asked(six);
+    // La coque tient son inscription hors du fil de la fenêtre : la question posée, elle a eu le temps de le faire.
+    await sleep(1_500);
+    const plain = await seen(six);
+    check(plain.jouee === true && plain.etat === null && !existsSync(entry) && iconsUnder(icons).length === 0 && (await six.r.journal("inscription-tenue")).length === 0, "en recette, sans que l'essai le demande, l'appli n'écrit rien dans le compte et n'y propose rien", JSON.stringify(plain));
+    await quit(six);
+    check(readOr(ownEntry) === ownBefore, "le compte de la machine n'a pas été touché par l'essai", ownEntry);
+  } finally {
+    // Une appli restée d'un scénario qui a échoué est arrêtée, et ce qu'elle a lancé a le temps de s'en aller.
+    const still = sessions.filter((one) => one.shell.exitCode === null && one.shell.signalCode === null);
+    for (const one of still) {
+      console.log(`  ${one.what} — ce que le programme a écrit (fin) :\n${readFileSync(one.log, "latin1").split("\n").slice(-20).map((line) => `    ${line.slice(0, 300)}`).join("\n")}`);
+      one.shell.kill("SIGKILL");
+    }
+    if (still.length) await until(() => !allCommands().some((line) => line.includes(account) || line.includes(path.join(work, "autre-dossier")) || line.includes(path.join(work, "sans-le-demander"))), 30_000, "").catch(() => undefined);
+  }
+}
+
 try {
   const libs = systemLibs();
   const absent = LINUX_GRAPHICS.filter((lib) => !libs.has(lib));
@@ -162,6 +437,9 @@ try {
     check(written.includes("de quoi dessiner à l'écran") && absent.every((lib) => written.includes(lib)) && LINUX_GRAPHICS.filter((lib) => libs.has(lib)).every((lib) => !written.includes(lib)), "… en disant ce qui manque à l'ordinateur, par son nom, et rien de ce qu'il a", written.slice(0, 600));
     check(written.includes("libgles2") && written.includes("libglvnd"), "… et quel paquet l'apporte, pour les distributions qu'elle nomme", written.slice(0, 600));
     check(!existsSync(socket) && !existsSync(path.join(data, "bureau.json")) && !existsSync(path.join(data, "base")), "… sans avoir rien lancé ni créé", JSON.stringify(existsSync(data) ? readdirSync(data) : []));
+  } else if (argv.includes("--inscription")) {
+    if (absent.length) throw new Error(`cette machine n'a pas de quoi dessiner à l'écran (${absent.join(", ")}) : l'appli ne s'y ouvre pas — « --sans-graphique » joue ce cas`);
+    await registered();
   } else {
     // ---------- 1. Le fichier ----------
     const sums = path.join(path.dirname(file), "SHA256SUMS-linux");
@@ -219,6 +497,9 @@ try {
     check(packages.length > 50 && packages.every((name) => existsSync(path.join(doc, name, "copyright"))) && named.length === packages.length, `… et la notice de chacun des ${packages.length} paquets dont viennent les fichiers de sa fenêtre, tous nommés avec leur version`, JSON.stringify({ sansNotice: packages.filter((name) => !existsSync(path.join(doc, name, "copyright"))), nonNommes: packages.filter((name) => !named.includes(name)) }));
     const open = await launched(path.join(tree, "AppRun"), "déplié");
     check(!open.error && open.base && open.appdir === tree && open.exe === `${tree}/usr/bin/pecule` && open.cwd === `${tree}/usr` && open.end === 0 && open.left.length === 0 && open.mounts.length === 0, "dépliée, l'appli se lance par son « AppRun », sans rien monter, et se quitte sans rien laisser", told(open));
+
+    // ---------- 5. Inscrit dans le compte ----------
+    await registered();
   }
 } catch (e) {
   failures++;

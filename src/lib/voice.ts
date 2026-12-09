@@ -6,7 +6,8 @@
  * - spokenDecision : « confirme » / « annule » dit à voix haute quand une action attend une confirmation ;
  * - spokenFarewell : « au revoir » dit à voix haute, qui termine la conversation ;
  * - isPhantom : phrases que la transcription invente sur du bruit ;
- * - VoiceGate : détection de la parole (début, fin de phrase) à partir du niveau sonore du micro.
+ * - VoiceGate : détection de la parole (début, fin de phrase) à partir du niveau sonore du micro ;
+ * - wavOf, recordedBy : la phrase que la page enregistre elle-même, là où le moteur n'en écrit rien.
  */
 
 import { currentLang, langInfo, t, tk, type Lang } from "./i18n.ts";
@@ -279,4 +280,62 @@ export class VoiceGate {
     }
     return null;
   }
+}
+
+/** Débit des enregistrements que la page écrit elle-même : ce qu'il faut à une transcription, pas plus. */
+export const TAPE_RATE = 16_000;
+
+/**
+ * Une phrase que la page enregistre elle-même : les échantillons du micro (une voie, de −1 à 1, au débit `rate`)
+ * rendus en WAV — 16 bits, une voie, ramenés vers `TAPE_RATE` par des moyennes (un filtre grossier, assez pour une
+ * voix). Aucun codec : c'est le format que tout service de transcription lit, et il ne demande rien au moteur.
+ */
+export function wavOf(chunks: readonly Float32Array[], rate: number, target = TAPE_RATE): Uint8Array<ArrayBuffer> {
+  const total = chunks.reduce((n, c) => n + c.length, 0);
+  // Combien d'échantillons lus pour un échantillon écrit ; jamais moins d'un : on ne fabrique pas de son.
+  const step = Math.max(1, rate / target);
+  const count = Math.floor(total / step);
+  const written = Math.round(rate / step);
+  const bytes = new Uint8Array(44 + count * 2);
+  const view = new DataView(bytes.buffer);
+  const word = (at: number, text: string) => [...text].forEach((ch, i) => view.setUint8(at + i, ch.charCodeAt(0)));
+  word(0, "RIFF");
+  view.setUint32(4, 36 + count * 2, true);
+  word(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // une voie
+  view.setUint32(24, written, true);
+  view.setUint32(28, written * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  word(36, "data");
+  view.setUint32(40, count * 2, true);
+  let at = 0;
+  let sum = 0;
+  let taken = 0;
+  let seen = 0;
+  for (const chunk of chunks)
+    for (const v of chunk) {
+      sum += v;
+      taken++;
+      seen++;
+      if (at < count && seen >= (at + 1) * step) {
+        const s = Math.max(-1, Math.min(1, sum / taken));
+        view.setInt16(44 + at * 2, Math.round(s < 0 ? s * 32_768 : s * 32_767), true);
+        at++;
+        sum = 0;
+        taken = 0;
+      }
+    }
+  return bytes;
+}
+
+/**
+ * Qui a enregistré la phrase : le moteur s'il en a écrit quelque chose — c'est lui qui compresse —, sinon la page si
+ * elle a lu le micro, sinon personne. Relevé le 09/12/2026 : sous WebKitGTK et un GStreamer d'avant la 1.24.9
+ * (Debian 12, Ubuntu 24.04), l'enregistreur du moteur se dit prêt et n'écrit pas un octet.
+ */
+export function recordedBy(engineBytes: number, pageSamples: number): "engine" | "page" | null {
+  return engineBytes > 0 ? "engine" : pageSamples > 0 ? "page" : null;
 }

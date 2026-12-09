@@ -1,4 +1,4 @@
-import { VoiceGate } from "../lib/voice.ts";
+import { VoiceGate, recordedBy, wavOf } from "../lib/voice.ts";
 import { t } from "../lib/i18n.ts";
 import { appLang } from "./i18n.ts";
 
@@ -11,6 +11,11 @@ import { appLang } from "./i18n.ts";
  * La réponse est dite au fil de son écriture : chaque morceau confié par le tour de parole (`say`) est demandé
  * tout de suite à la synthèse et joué à la suite des précédents. Des sons brefs marquent les étapes (écoute
  * ouverte, question prise, réflexion qui dure, erreur, fin), sauf si l'appareil les a coupés.
+ *
+ * La phrase est enregistrée par le moteur (MediaRecorder), qui la compresse. Mais un moteur peut se dire prêt et ne
+ * rien écrire (WebKitGTK sous un GStreamer d'avant la 1.24.9) : la première phrase d'une conversation est donc
+ * enregistrée aussi par la page elle-même (`tapeOn` : les échantillons du micro, rendus en WAV), et ce que le moteur
+ * en a fait décide de la suite — lui seul s'il a écrit, la page seule sinon.
  */
 
 export type VoiceState = "starting" | "listening" | "hearing" | "transcribing" | "thinking" | "speaking" | "stopped";
@@ -113,6 +118,68 @@ const rms = (analyser: AnalyserNode, samples: Float32Array<ArrayBuffer>) => {
 };
 const MIMES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
 
+/** L'enregistreur de la page : les échantillons du micro, gardés tels quels tant qu'il tourne. */
+type Tape = { start(): void; take(): Float32Array[]; rest(): void; close(): void };
+
+/**
+ * Pose l'enregistreur de la page sur le micro ; null si le moteur n'a pas de quoi. Un nœud de traitement, que les
+ * moteurs gardent tous — sans module à charger —, relié à la sortie par un volume nul : sans sortie, il ne tourne pas.
+ * Quand il ne sert plus, il est mis au repos (`rest`) et reste branché jusqu'à la fin de la conversation : rien ne
+ * se débranche du micro pendant qu'on l'écoute — sous WebKitGTK, un nœud rebranché sur un micro n'y lit plus que du
+ * silence (relevé le 09/12/2026), et l'écoute de la voix tient au même micro.
+ */
+function tapeOn(ctx: AudioContext, mic: AudioNode): Tape | null {
+  if (typeof ctx.createScriptProcessor !== "function") return null;
+  let chunks: Float32Array[] = [];
+  let on = false;
+  let node: ScriptProcessorNode;
+  let mute: GainNode;
+  try {
+    node = ctx.createScriptProcessor(4096, 1, 1);
+    mute = ctx.createGain();
+    mute.gain.value = 0;
+    node.onaudioprocess = (e) => {
+      // Une copie : le moteur réemploie son tampon d'un bloc au suivant.
+      if (on) chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    };
+    mic.connect(node);
+    node.connect(mute);
+    mute.connect(ctx.destination);
+  } catch {
+    // Un moteur qui refuse ce nœud : l'enregistreur du moteur reste seul, comme avant.
+    return null;
+  }
+  return {
+    start() {
+      chunks = [];
+      on = true;
+    },
+    take() {
+      on = false;
+      const taken = chunks;
+      chunks = [];
+      return taken;
+    },
+    rest() {
+      on = false;
+      chunks = [];
+      node.onaudioprocess = null;
+    },
+    close() {
+      on = false;
+      chunks = [];
+      node.onaudioprocess = null;
+      try {
+        mic.disconnect(node);
+        node.disconnect();
+        mute.disconnect();
+      } catch {
+        // déjà défait avec le contexte audio
+      }
+    },
+  };
+}
+
 export const voiceSupported = () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined" && typeof AudioContext !== "undefined";
 
 async function fail(res: Response): Promise<never> {
@@ -133,6 +200,11 @@ export class VoiceSession {
   private samples: Float32Array<ArrayBuffer> | null = null;
   private recorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
+  /** L'enregistreur de la page, tant qu'il peut servir. */
+  private tape: Tape | null = null;
+  /** Qui enregistre : le moteur, la page, ou les deux tant que le moteur n'a pas montré qu'il écrit. */
+  private by: "both" | "engine" | "page" = "both";
+  private rate = 48_000;
   private gate = new VoiceGate({ idleMs: 3000 });
   private timer: number | null = null;
   private playing: AudioBufferSourceNode | null = null;
@@ -162,7 +234,11 @@ export class VoiceSession {
       this.analyser = this.ctx.createAnalyser();
       this.analyser.fftSize = 1024;
       this.samples = new Float32Array(this.analyser.fftSize);
-      this.ctx.createMediaStreamSource(this.stream).connect(this.analyser);
+      const mic = this.ctx.createMediaStreamSource(this.stream);
+      mic.connect(this.analyser);
+      this.rate = this.ctx.sampleRate;
+      this.tape = tapeOn(this.ctx, mic);
+      if (!this.tape) this.by = "engine";
       this.output = this.ctx.createAnalyser();
       this.output.fftSize = 1024;
       this.output.connect(this.ctx.destination);
@@ -231,6 +307,8 @@ export class VoiceSession {
     this.parts = [];
     this.silence();
     this.discard();
+    this.tape?.close();
+    this.tape = null;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     const ctx = this.ctx;
@@ -265,13 +343,22 @@ export class VoiceSession {
   private record() {
     this.discard();
     this.chunks = [];
-    const mimeType = MIMES.find((m) => MediaRecorder.isTypeSupported(m));
-    const rec = new MediaRecorder(this.stream!, mimeType ? { mimeType } : undefined);
-    rec.ondataavailable = (e) => {
-      if (e.data.size && this.recorder === rec) this.chunks.push(e.data);
-    };
-    this.recorder = rec;
-    rec.start();
+    if (this.by !== "engine") this.tape?.start();
+    if (this.by === "page") return;
+    try {
+      const mimeType = MIMES.find((m) => MediaRecorder.isTypeSupported(m));
+      const rec = new MediaRecorder(this.stream!, mimeType ? { mimeType } : undefined);
+      rec.ondataavailable = (e) => {
+        if (e.data.size && this.recorder === rec) this.chunks.push(e.data);
+      };
+      this.recorder = rec;
+      rec.start();
+    } catch (e) {
+      // Un moteur qui refuse d'enregistrer : la page le fait, si elle le peut.
+      if (!this.tape) throw e;
+      this.recorder = null;
+      this.by = "page";
+    }
   }
 
   /** Arrête l'enregistrement sans le garder. */
@@ -279,10 +366,11 @@ export class VoiceSession {
     const rec = this.recorder;
     this.recorder = null;
     if (rec && rec.state !== "inactive") rec.stop();
+    this.tape?.take();
   }
 
-  /** Arrête l'enregistrement et rend la phrase. */
-  private finish(): Promise<Blob> {
+  /** Arrête l'enregistrement du moteur et rend ce qu'il a écrit. */
+  private written(): Promise<Blob> {
     const rec = this.recorder;
     return new Promise((resolve) => {
       if (!rec || rec.state === "inactive") return resolve(new Blob(this.chunks));
@@ -293,6 +381,23 @@ export class VoiceSession {
       };
       rec.stop();
     });
+  }
+
+  /**
+   * Arrête l'enregistrement et rend la phrase : celle du moteur s'il a écrit quelque chose, sinon celle que la page
+   * a lue elle-même au micro, en WAV. La première phrase tranche pour la conversation — le moteur seul s'il écrit,
+   * la page seule sinon. Une phrase vide : personne n'a rien enregistré.
+   */
+  private async finish(): Promise<Blob> {
+    const engine = this.by === "page" ? null : await this.written();
+    const read = this.by === "engine" ? [] : (this.tape?.take() ?? []);
+    const who = recordedBy(engine?.size ?? 0, read.reduce((n, c) => n + c.length, 0));
+    if (this.by === "both" && who) {
+      this.by = who;
+      if (who === "engine") this.tape?.rest();
+    }
+    if (who === "engine") return engine!;
+    return who === "page" ? new Blob([wavOf(read, this.rate)], { type: "audio/wav" }) : new Blob([]);
   }
 
   private tick() {
@@ -325,9 +430,8 @@ export class VoiceSession {
     this.set("transcribing");
     try {
       const blob = await this.finish();
-      // Une phrase entendue dont pas un octet ne s'est enregistré : le micro passe, pas l'enregistreur. Relevé le
-      // 09/12/2026 dans la fenêtre de l'appli pour Linux : sous un GStreamer d'avant la 1.24.9, WebKitGTK n'offre que
-      // « audio/mp4 », le dit pris en charge et n'en écrit rien. La phrase suivante n'aurait pas plus de chance.
+      // Une phrase entendue dont pas un octet ne s'est enregistré, ni par le moteur ni par la page : le micro passe,
+      // aucun enregistreur. La phrase suivante n'aurait pas plus de chance.
       if (blob.size === 0) return void (mine === this.epoch && this.unrecorded());
       const res = await fetch("/api/voice/transcribe", { method: "POST", credentials: "same-origin", headers: { "Content-Type": blob.type || "audio/webm", "X-Langue": appLang() }, body: blob });
       if (!res.ok) await fail(res);

@@ -409,27 +409,36 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   programme, et l'essai lit dans « /proc » que seule la coque l'a. Le second lancement ramène la fenêtre réduite
   (`ramener`) ; qu'elle passe devant les autres, c'est le bureau qui en décide. « --quitter » ferme l'appli ouverte et
   ne rend la main qu'une fois le serveur et la base arrêtés. Ce qui fera connaître l'appli au bureau — son lanceur, le
-  schéma « pecule:// », les fichiers qu'on lui fait ouvrir — vient avec son paquet. **Le micro passe, l'enregistrement
-  dépend du système** (relevé le 09/12/2026). La page de Pécule a le micro comme ailleurs — la coque ne l'accorde qu'à
-  elle, la fenêtre d'une banque et celle d'un document le refusent — et les sons de l'appli sortent par GStreamer. Mais
-  l'enregistreur du moteur (`MediaRecorder`) est celui de GStreamer : WebKitGTK n'offre WebM et Ogg qu'à partir de
-  GStreamer 1.24.9, avec son transcodeur (« plugins-bad ») ; en dessous il n'annonce que « audio/mp4 », le dit pris en
-  charge et n'en écrit pas un octet (Debian 12 et son GStreamer 1.22, Ubuntu 24.04 et son 1.24.2 ; sur Debian 13, le
-  WebM s'enregistre). Le mode vocal ne suppose donc rien de l'appareil : une phrase entendue dont rien ne s'est
-  enregistré arrête la conversation, et l'écran dit pourquoi (`unrecorded`, `src/client/voice.ts`) — une règle de la
-  page, pour tout appareil. Un son joué à l'instant où le micro s'ouvre s'y perd le plus souvent : le premier signal
-  « à toi » ne s'est entendu que sur deux passages sur huit, les suivants toujours (l'essai dit ce qu'il trouve, et
-  compte le signal perdu, `notYet`). L'essai joue le mode vocal avec un micro et une sortie virtuels
-  (`fenetre.mjs --micro` ; `virtualMic`, `bureau/essais/lib/systeme.mjs` : un serveur de son lancé pour lui, donc
-  sur une machine à lui seul) :
-  il parle au micro, écoute la sortie, et accepte les deux fins — la phrase part au serveur, ou l'écran dit que rien ne
-  s'enregistre ici ; un essai qui ne peut pas poser son micro échoue, il ne se saute pas. Ce que le paquet de l'appli
-  embarquera de GStreamer décidera donc du mode vocal chez tous : à mesurer avec lui. **L'essai de la fenêtre dit ce que
-  Linux ne sait pas encore** (`bureau/essais/fenetre.mjs`) : `notYet` pour un contrôle, `LINUX_PENDING` pour un scénario
-  entier — ni joués ni comptés bons, dits un à un et comptés à la fin (« laissé de côté ») ; ce qui est fait pour Linux
-  sort de là dans le même commit. Le flux joue cet essai dans la vraie fenêtre, sous un écran virtuel : Xvfb, un bus de
-  session, et un gestionnaire de fenêtres — sans lui, aucune fenêtre n'a le clavier ; puis l'essai de la fenêtre ouverte
-  sur un Pécule en ligne (`enligne.mjs`), où le retour du navigateur arrive par un second lancement.
+  schéma « pecule:// », les fichiers qu'on lui fait ouvrir — vient avec son paquet. **Le micro passe, et la page
+  enregistre elle-même là où le moteur n'écrit rien** (relevé le 09/12/2026). La page de Pécule a le micro comme
+  ailleurs — la coque ne l'accorde qu'à elle, la fenêtre d'une banque et celle d'un document le refusent — et les sons
+  de l'appli sortent par GStreamer. Mais l'enregistreur du moteur (`MediaRecorder`) est celui de GStreamer : WebKitGTK
+  n'offre WebM et Ogg qu'à partir de GStreamer 1.24.9, avec son transcodeur (« plugins-bad ») ; en dessous il n'annonce
+  que « audio/mp4 », le dit pris en charge et n'en écrit pas un octet (Debian 12 et son GStreamer 1.22, Ubuntu 24.04 et
+  son 1.24.2 ; sur Debian 13, le WebM s'enregistre). Le mode vocal ne suppose donc rien de l'appareil, et c'est une
+  règle de la page, pour tout appareil : la première phrase d'une conversation est enregistrée par le moteur et par la
+  page — les échantillons du micro, lus par un nœud de traitement (`tapeOn`, `src/client/voice.ts`) et rendus en WAV de
+  16 kHz (`wavOf`, `src/lib/voice.ts`) —, et celui des deux qui a écrit est gardé pour la suite (`recordedBy`) : le
+  moteur dès qu'il écrit, parce qu'il compresse, et la bande de la page est alors mise au repos sans être débranchée —
+  rien ne se débranche du micro pendant qu'on l'écoute : sous WebKitGTK, un nœud rebranché sur un micro n'y lit plus que
+  du silence — ; la page sinon, sans plus lancer l'enregistreur du moteur ; et si personne n'a rien écrit, la
+  conversation s'arrête et l'écran dit pourquoi (`unrecorded`). Un moteur sans nœud de traitement enregistre seul, comme
+  avant. Un son joué à l'instant où le micro s'ouvre s'y perd le plus souvent : le premier signal « à toi » ne s'est
+  entendu que sur deux passages sur neuf, les suivants toujours (l'essai dit ce qu'il trouve, et compte le signal perdu,
+  `notYet`). L'essai joue le mode vocal avec un micro et une sortie virtuels (`fenetre.mjs --micro` ; `virtualMic`,
+  `bureau/essais/lib/systeme.mjs` : un serveur de son lancé pour lui, donc sur une machine à lui seul) : il parle au
+  micro, écoute la sortie, dit lequel des deux a enregistré, et contrôle que la phrase part au serveur — et, quand c'est
+  la page, que son WAV porte le son dit, à sa hauteur et pour sa durée ; un essai qui ne peut pas poser son micro
+  échoue, il ne se saute pas. Le son de l'essai est remis d'un bloc au serveur de son : joué avec quelques dizaines de
+  millisecondes d'avance, il se trouait dès que la machine était chargée, et ces trous se lisaient dans l'enregistrement
+  de la page comme un défaut de l'appli — devant un son abîmé, on écoute d'abord la source. Ce que le paquet de l'appli
+  embarquera de GStreamer ne décide donc plus que du format : compressé si le moteur écrit, en WAV sinon — à mesurer
+  avec lui. **L'essai de la fenêtre dit ce que Linux ne sait pas encore** (`bureau/essais/fenetre.mjs`) : `notYet` pour
+  un contrôle, `LINUX_PENDING` pour un scénario entier — ni joués ni comptés bons, dits un à un et comptés à la fin («
+  laissé de côté ») ; ce qui est fait pour Linux sort de là dans le même commit. Le flux joue cet essai dans la vraie
+  fenêtre, sous un écran virtuel : Xvfb, un bus de session, et un gestionnaire de fenêtres — sans lui, aucune fenêtre
+  n'a le clavier ; puis l'essai de la fenêtre ouverte sur un Pécule en ligne (`enligne.mjs`), où le retour du navigateur
+  arrive par un second lancement.
 - **La fenêtre sous Windows** (WebView2) ne se comporte pas comme WKWebView, et la coque n'y suppose rien du Mac :
   l'adresse d'une fenêtre qui vient d'être créée est une page vide tant que rien n'est chargé (ce qu'on veut en
   retenir se prend à son premier chargement, `page_chargee`) ; une navigation que le réseau refuse remplace la page
@@ -840,7 +849,7 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
 | Un assistant qui se connecte au serveur MCP par OAuth | une ligne dans `src/lib/mcp-clients.ts` : son nom et ses adresses de retour exactes, prises dans le document qu'il publie ou dans sa documentation (un programme de l'ordinateur n'en a pas besoin : il revient par une boucle locale) |
 | Un fournisseur d'IA | `AI_PROVIDERS`, `AI_PROVIDER_SPEC` (l'API qu'il parle, s'il a une adresse à saisir et si elle peut être locale, s'il répond sans clé) et `AI_PROVIDER_INFO` (`src/lib/ai-providers.ts`). Tout Pécule écrit ses demandes au format de l'API Messages de Claude : un fournisseur qui la parle se construit dans `buildClient` (`src/server/ai.ts`) ; un fournisseur qui parle Chat Completions, l'API Responses ou celle d'Ollama n'a rien de plus à écrire — sinon ce qu'il fait à sa façon, sous son nom dans `ChatDialect` (`src/lib/ai-wire-chat.ts` : l'effort, le décompte, ce qu'il veut relire au tour suivant), relevé dans sa documentation et essayé sur ses exemples. Une autre API : sa traduction pure dans `src/lib/ai-wire-<api>.ts` (la demande, le lecteur de la réponse en flux, ce qu'un refus fait retirer), essayée sur les exemples de sa documentation, et son branchement dans `kitOf` (`src/server/ai-wires.ts`), essayé contre un faux serveur. Son coût : un tarif dans `MODEL_PRICES`, ou `usageModel` s'il n'en a pas à calculer. Un serveur de modèles de la machine ou du réseau local se reconnaît à `servedLocally` (son adresse seule), jamais à un nom de fournisseur : c'est là que tiennent ses règles — appels comptés pour zéro tant que le foyer n'a pas saisi de tarif, réflexion coupée pour une lecture (dialecte « local » de `ChatDialect`), pas de titre court demandé ; un service en ligne joint par la même fiche ne reçoit rien de plus qu'avant. Ce qu'on dit d'un serveur de modèles se relève sur un vrai (Ollama, `llama-server`), pas seulement dans sa documentation |
 | Un serveur de modèles repéré de lui-même sur la machine | une ligne dans `LOCAL_SERVERS` (`src/lib/ai-providers.ts` : sa fiche, son port habituel) et la question qui le reconnaît dans `findLocalServers` (`src/server/ai-wires.ts`) — une adresse écrite dans le code, une réponse dont la forme est contrôlée, relevée sur le vrai serveur. C'est une proposition (« Préparer sa fiche »), jamais un réglage : elle ne se montre que tant qu'aucune IA n'est en service, pour une fiche sans adresse, et rien n'est cherché par un Pécule installé sans Docker à une adresse publique (`seeksLocalServers`). L'écran n'affirme rien de ce serveur que Pécule ne puisse vérifier |
-| Un service vocal (qui écoute et qui parle dans le mode vocal) | `VOICE_SERVICES`, `VOICE_SERVICE_SPEC` et `VOICE_SERVICE_INFO` (`src/lib/voice-services.ts` : ses modèles de départ, s'il a son adresse et sa clé à lui ou prend celle de sa fiche d'« Intelligence artificielle ») ; ce qu'il fait dans `listen`, `speak` et `voices` (`src/server/voice-services.ts` : chaque demande par `request`, `src/server/ai-http.ts` — aucune redirection suivie, une adresse saisie contrôlée puis jointe telle que contrôlée —, coût rendu à l'appelant), relevé dans sa documentation et essayé contre un faux serveur. La langue est toujours imposée, jamais devinée ; les voix proposées sont celles de la langue du membre. Hors la ressource Foundry, qui sert d'office comme elle l'a toujours fait, un service ne sert que choisi par son nom, après son essai : rien ne déplace la voix du foyer de lui-même, pas même un changement de fournisseur d'IA |
+| Un service vocal (qui écoute et qui parle dans le mode vocal) | `VOICE_SERVICES`, `VOICE_SERVICE_SPEC` et `VOICE_SERVICE_INFO` (`src/lib/voice-services.ts` : ses modèles de départ, s'il a son adresse et sa clé à lui ou prend celle de sa fiche d'« Intelligence artificielle ») ; ce qu'il fait dans `listen`, `speak` et `voices` (`src/server/voice-services.ts` : chaque demande par `request`, `src/server/ai-http.ts` — aucune redirection suivie, une adresse saisie contrôlée puis jointe telle que contrôlée —, coût rendu à l'appelant), relevé dans sa documentation et essayé contre un faux serveur. Ce qu'il écoute arrive dans le format de l'appareil — WebM, MP4 ou Ogg quand le moteur enregistre, WAV quand la page enregistre elle-même (`wavOf`, `src/lib/voice.ts`) : il les prend tous, sous le nom que donne `audioExtension`. La langue est toujours imposée, jamais devinée ; les voix proposées sont celles de la langue du membre. Hors la ressource Foundry, qui sert d'office comme elle l'a toujours fait, un service ne sert que choisi par son nom, après son essai : rien ne déplace la voix du foyer de lui-même, pas même un changement de fournisseur d'IA |
 | Un appel à l'IA d'un nouveau genre, ou le tarif d'un modèle | `recordUsage(nom, …)` après l'appel ; son usage dans `usageKind` et `KIND_GROUP`, le tarif dans `MODEL_PRICES` (`src/lib/ai-usage.ts`) ; son libellé dans `components/AiCost.tsx` |
 | Un écran facultatif | `MODULE_INFO` dans `src/lib/modules.ts` |
 | Une carte ou un chiffre clé du tableau de bord | `DASH_CARDS` ou `DASH_KPIS` (`src/lib/dashboard.ts` : libellé, largeur d'origine, largeur minimale, et `form` si la carte a deux formes) et son contenu dans `blocks` ou `kpis` (`pages/Dashboard.tsx`) : le mode construction la déplace, l'élargit, la retire et la propose dans « Ajouter ». Une carte dit d'abord l'essentiel — un graphique (`components/RingCard.tsx`, `Sparkline`), quelques lignes — et garde la liste pour sa forme « détail » ; un chiffre clé porte une mini-courbe ou une jauge plutôt qu'une phrase. Un modèle est une ligne de `DASH_TEMPLATES` : dix cartes au plus, rangées pleines (un test le vérifie) |

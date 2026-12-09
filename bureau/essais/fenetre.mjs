@@ -2580,12 +2580,12 @@ try {
   // Sous Linux, sur une machine qui a le micro de l'essai (« --micro »). Le serveur de l'essai n'a ni IA ni service
   // vocal : la page reçoit, pour ce scénario, une réponse qui dit le mode vocal réglé, et une écoute qui ne comprend
   // rien — ce qui est joué pour de vrai est ce qui tient à la fenêtre : le micro que la coque donne à la page de
-  // Pécule, le niveau qu'elle y lit, la phrase que le moteur enregistre, et les sons qu'elle joue.
-  // L'enregistrement dépend du système : WebKitGTK n'écrit du WebM que sur GStreamer 1.24.9 ou plus ; en dessous il
-  // n'offre que « audio/mp4 », le dit pris en charge et n'en écrit rien (relevé le 09/12/2026 : Debian 12 et 13,
-  // Ubuntu 24.04).
-  // L'essai dit lequel des deux cas il a trouvé, et contrôle que l'appli s'y tient : la phrase part à l'écoute, ou
-  // la conversation s'arrête en disant pourquoi — jamais une écoute qui ne comprend rien, phrase après phrase.
+  // Pécule, le niveau qu'elle y lit, la phrase enregistrée, et les sons qu'elle joue.
+  // L'enregistrement du moteur dépend du système : WebKitGTK n'écrit du WebM que sur GStreamer 1.24.9 ou plus ; en
+  // dessous il n'offre que « audio/mp4 », le dit pris en charge et n'en écrit rien (relevé le 09/12/2026 : Debian 12
+  // et 13, Ubuntu 24.04). L'appli ne s'y fie donc pas : là où le moteur n'écrit rien, la page enregistre elle-même
+  // le micro, en WAV. L'essai dit lequel des deux a enregistré, et contrôle dans les deux cas que la phrase part à
+  // l'écoute — et, pour le WAV de la page, qu'il porte bien le son dit au micro.
   if (LINUX)
     await scenario("micro et son", async () => {
       if (!mic) return void console.log("  (le mode vocal n'est pas joué : « --micro », sur une machine à l'essai seul)");
@@ -2604,16 +2604,31 @@ try {
         await until(async () => (await js(`!!document.querySelector("[data-shell='depot']")`).catch(() => false)) === true, 30_000, "la coquille de l'appli ne revient pas");
       };
       await fresh();
+      // L'écoute de l'essai : elle note ce qu'elle reçoit — sa taille, son type, ses premiers octets et, pour un WAV,
+      // ce qu'il porte : son débit, sa durée, la durée de ce qui y est fort et la hauteur de ce son.
       await js(`(() => {
         const real = window.fetch;
         const reply = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+        const sound = (bytes) => {
+          const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          const rate = view.getUint32(24, true), count = (bytes.length - 44) >> 1, BLOCK = Math.round(rate / 20);
+          let loud = 0, crossings = 0;
+          for (let from = 0; from + BLOCK <= count; from += BLOCK) {
+            let sum = 0, crossed = 0, before = 0;
+            for (let i = from; i < from + BLOCK; i++) { const v = view.getInt16(44 + i * 2, true) / 32768; sum += v * v; if (i > from && (v >= 0) !== (before >= 0)) crossed++; before = v; }
+            if (Math.sqrt(sum / BLOCK) > 0.05) { loud++; crossings += crossed; }
+          }
+          return { taux: rate, voies: view.getUint16(22, true), bits: view.getUint16(34, true), secondes: Math.round((count / rate) * 100) / 100, fort: loud / 20, hertz: loud ? Math.round(crossings / 2 / (loud / 20)) : 0 };
+        };
         window.__essaiVoix = [];
         window.fetch = async (input, init) => {
           const url = String(typeof input === "string" ? input : input.url);
           if (url.endsWith("/api/voice/status")) return reply({ enabled: true, service: "essai", voices: [], voice: null });
           if (url.endsWith("/api/voice/transcribe")) {
             const sent = init && init.body;
-            window.__essaiVoix.push({ octets: sent && sent.size ? sent.size : 0, type: (sent && sent.type) || "", tete: sent && sent.slice ? [...new Uint8Array(await sent.slice(0, 4).arrayBuffer())].map((n) => n.toString(16).padStart(2, "0")).join("") : "" });
+            const bytes = sent && sent.arrayBuffer ? new Uint8Array(await sent.arrayBuffer()) : new Uint8Array();
+            const tete = String.fromCharCode(...bytes.subarray(0, 4)) + String.fromCharCode(...bytes.subarray(8, 12));
+            window.__essaiVoix.push({ octets: bytes.length, type: (sent && sent.type) || "", son: tete === "RIFFWAVE" && bytes.length > 44 ? sound(bytes) : null });
             return reply({ text: "" });
           }
           return real(input, init);
@@ -2647,29 +2662,43 @@ try {
       if (signal > 0.01) check(true, `son signal « à toi » s'entend à la sortie de son de la machine (niveau ${signal.toFixed(3)})`);
       else notYet("le signal « à toi » de l'ouverture du mode vocal ne s'entend pas à la sortie de son — les sons suivants, si");
       await capture("mode-vocal");
-      // Une phrase : un son d'une seconde et demie au micro, puis le silence. L'appli l'entend, puis la tient pour finie.
+      // Une phrase : un son de 440 Hz, une seconde et demie au micro, puis le silence. L'appli l'entend, la tient
+      // pour finie, et l'envoie à l'écoute ; l'écoute ne comprend rien, et l'appli réécoute.
+      const phrase = async (ms, nth) => {
+        const said = mic.say(ms);
+        await until(async () => ((await voice()) ?? "").includes("Je t'entends"), 10_000, "le mode vocal n'entend pas le micro");
+        await said;
+        return until(async () => {
+          const v = (await voice()) ?? "";
+          const sent = await js("window.__essaiVoix");
+          return v.includes("rien ne s'enregistre") || (sent.length >= nth && v.includes("Je t'écoute")) ? { v, sent } : null;
+        }, 30_000, "la phrase finie, le mode vocal ne dit rien : ni écoute, ni arrêt expliqué");
+      };
       const sounds = mic.heard(7_000);
-      const said = mic.say(1_500);
-      await until(async () => ((await voice()) ?? "").includes("Je t'entends"), 10_000, "le mode vocal n'entend pas le micro");
+      const after = await phrase(1_500, 1);
       check(true, "un son au micro : la page lit son niveau, et entend qu'on lui parle");
-      await said;
-      const after = await until(async () => {
-        const v = (await voice()) ?? "";
-        const sent = await js("window.__essaiVoix");
-        return v.includes("rien ne s'enregistre") || (sent.length > 0 && v.includes("Je t'écoute")) ? { v, sent } : null;
-      }, 30_000, "la phrase finie, le mode vocal ne dit rien : ni écoute, ni arrêt expliqué");
-      // Les sons de l'appli sortent : « c'est pris », à la fin de la phrase — et son signal de fin, si elle s'arrête.
+      // Les sons de l'appli sortent : « c'est pris », à la fin de la phrase.
       const level = await sounds;
       check(level > 0.01, `les sons de l'appli sortent : celui de la phrase prise s'entend à la sortie de son de la machine (niveau ${level.toFixed(3)})`, String(level));
-      if (after.sent.length) {
-        const [one] = after.sent;
-        check(after.sent.length === 1 && one.octets > 1_000 && one.type.startsWith("audio/") && after.v.includes("Je t'écoute"), `ce système enregistre : la phrase part à l'écoute (${one.octets} octets, « ${one.type} »), puis l'appli réécoute`, JSON.stringify(after.sent));
-      } else {
-        check(after.v.includes("Micro coupé") && after.v.includes("le mode vocal ne peut pas servir ici"), "ce système n'enregistre rien : la conversation s'arrête et l'écran dit pourquoi, sans rien envoyer à l'écoute", after.v.replace(/\n+/g, " | ").slice(0, 300));
+      const [one] = after.sent;
+      if (!one) {
+        // Ni le moteur ni la page : l'appli s'arrête en le disant — ce que l'essai n'attend d'aucune machine connue.
+        check(false, "la phrase est enregistrée et part à l'écoute", after.v.replace(/\n+/g, " | ").slice(0, 300));
         await capture("mode-vocal-sourd");
-        // … et le micro est rendu : plus rien n'est lu de lui.
-        await sleep(1_500);
-        check((await js("window.__essaiVoix.length")) === 0, "… et plus rien ne part ensuite");
+      } else {
+        const byPage = one.type === "audio/wav";
+        if (byPage) {
+          // Le moteur n'a rien écrit : la page a lu le micro elle-même. Son WAV est celui d'une transcription (une
+          // voie, 16 bits, 16 000 Hz) et porte le son dit — sa hauteur, et sa durée à un quart de seconde près.
+          const s = one.son;
+          check(after.sent.length === 1 && !!s && s.voies === 1 && s.bits === 16 && s.taux === 16_000, `le moteur de ce système n'enregistre rien : la page enregistre elle-même, et la phrase part à l'écoute en WAV (${one.octets} octets, ${s?.secondes} s)`, JSON.stringify(after.sent));
+          check(!!s && Math.abs(s.hertz - 440) < 30 && s.fort > 1.2 && s.fort < 1.8, `… et ce WAV porte le son dit au micro : ${s?.hertz} Hz pendant ${s?.fort} s`, JSON.stringify(s));
+        } else check(after.sent.length === 1 && one.octets > 1_000 && one.type.startsWith("audio/"), `le moteur de ce système enregistre : la phrase part à l'écoute (${one.octets} octets, « ${one.type} »)`, JSON.stringify(after.sent));
+        check(after.v.includes("Je t'écoute"), "l'écoute n'a rien compris : l'appli réécoute, sans un mot");
+        // Une seconde phrase : l'enregistreur retenu à la première sert encore.
+        const again = await phrase(1_000, 2);
+        const two = again.sent[1];
+        check(again.sent.length === 2 && !!two && two.type === one.type && two.octets > 1_000 && (!byPage || (!!two.son && Math.abs(two.son.hertz - 440) < 30)), `une seconde phrase part de même (${two?.octets} octets, « ${two?.type} »)`, JSON.stringify(again.sent));
       }
       // Quitter le mode vocal, puis l'assistant : la page retrouve ses vraies réponses pour la suite.
       await js(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.getAttribute("aria-label") === "Quitter le mode vocal"); if (b) b.click(); return !!b; })()`);

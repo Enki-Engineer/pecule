@@ -1084,15 +1084,17 @@ une fenêtre claire prend le jumeau clair d'un thème sombre par son nom (`linux
 dialogue de GTK, pendant lequel la coque redit à la page de garder l'allure du papier — l'impression n'y commence
 qu'une fois le dialogue validé — ; pour un essai, l'imprimante « fichier » de GTK, sans dialogue, ou le vrai dialogue
 que la coque referme elle-même. L'icône du logo choisi est donnée à la fenêtre, en plusieurs tailles (`linux::icone`),
-et l'écran en parle comme de l'icône de la fenêtre (`shellOnLinux()`). Le micro du mode vocal est accordé à la page
-de Pécule comme ailleurs, et refusé aux autres fenêtres ; ce que le moteur enregistre, lui, dépend du GStreamer de
-l'ordinateur — WebM et Ogg à partir de la 1.24.9, rien d'écrit en dessous, où seul « audio/mp4 » est annoncé (relevé
-le 09/12/2026 sur Debian 12 et sur Ubuntu 24.04) : le mode vocal s'arrête alors en le disant (`unrecorded`,
-`src/client/voice.ts`), sur tout appareil où une phrase entendue ne laisse pas un octet. L'essai le joue par un
-serveur de son à lui, un micro où il parle et une sortie qu'il écoute (`virtualMic`,
-`bureau/essais/lib/systeme.mjs`). Ce que cette fenêtre ne sait pas encore — la pastille et l'ouverture avec la
-session, les notifications — est dit par l'essai lui-même (`notYet`,
-`LINUX_PENDING`, `fenetre.mjs`), qui ne le joue pas et le compte.
+et l'écran en parle comme de l'icône de la fenêtre (`shellOnLinux()`). Le micro du mode vocal est accordé à la page de
+Pécule comme ailleurs, et refusé aux autres fenêtres ; ce que le moteur enregistre, lui, dépend du GStreamer de
+l'ordinateur — WebM et Ogg à partir de la 1.24.9, rien d'écrit en dessous, où seul « audio/mp4 » est annoncé (relevé le
+09/12/2026 sur Debian 12 et sur Ubuntu 24.04). Le mode vocal ne s'y fie donc pas, sur aucun appareil : la première
+phrase d'une conversation est enregistrée par le moteur et par la page elle-même (`tapeOn`, `src/client/voice.ts` ;
+`wavOf`, `src/lib/voice.ts` : un WAV de 16 kHz), celui qui a écrit est gardé pour la suite (`recordedBy`), et si
+personne n'a rien écrit la conversation s'arrête en le disant (`unrecorded`). L'essai le joue par un serveur de son à
+lui, un micro où il parle et une sortie qu'il écoute (`virtualMic`, `bureau/essais/lib/systeme.mjs`), et contrôle, quand
+c'est la page qui enregistre, que son WAV porte le son dit. Ce que cette fenêtre ne sait pas encore — la pastille et
+l'ouverture avec la session, les notifications — est dit par l'essai lui-même (`notYet`, `LINUX_PENDING`,
+`fenetre.mjs`), qui ne le joue pas et le compte.
 
 ## Démarrage
 

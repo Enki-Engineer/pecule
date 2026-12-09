@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SpeechStream, VOICES, VoiceGate, isPhantom, speechSsml, speechText, spokenDecision, spokenFarewell, voiceFor, voicesOf } from "./voice.ts";
+import { SpeechStream, VOICES, VoiceGate, isPhantom, recordedBy, speechSsml, speechText, spokenDecision, spokenFarewell, voiceFor, voicesOf, wavOf } from "./voice.ts";
 import { LANGS, langInfo } from "./i18n.ts";
 
 describe("speechText", () => {
@@ -182,3 +182,51 @@ describe("VoiceGate", () => {
     expect(feed(g, 0.1, 2500)[1]).toBe("speech-end");
   });
 });
+
+describe("la phrase que la page enregistre elle-même", () => {
+  const text = (bytes: Uint8Array, from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+  const sine = (rate: number, hz: number, seconds: number) => Float32Array.from({ length: rate * seconds }, (_, i) => Math.sin((2 * Math.PI * hz * i) / rate) * 0.5);
+  const samples = (wav: Uint8Array) => Array.from({ length: (wav.length - 44) / 2 }, (_, i) => new DataView(wav.buffer).getInt16(44 + i * 2, true));
+  const crossings = (values: number[]) => values.filter((v, i) => i > 0 && v >= 0 !== values[i - 1] >= 0).length;
+
+  it("écrit un WAV d'une voie, 16 bits, que tout service lit", () => {
+    const wav = wavOf([sine(16_000, 440, 1)], 16_000);
+    const view = new DataView(wav.buffer);
+    expect([text(wav, 0, 4), text(wav, 8, 16), text(wav, 36, 40)]).toEqual(["RIFF", "WAVEfmt ", "data"]);
+    expect(wav.length).toBe(44 + 16_000 * 2);
+    expect([view.getUint32(4, true), view.getUint32(40, true)]).toEqual([36 + 32_000, 32_000]);
+    // PCM, une voie, 16 000 Hz, 32 000 octets par seconde, 2 octets par échantillon, 16 bits.
+    expect([view.getUint16(20, true), view.getUint16(22, true), view.getUint32(24, true), view.getUint32(28, true), view.getUint16(32, true), view.getUint16(34, true)]).toEqual([1, 1, 16_000, 32_000, 2, 16]);
+  });
+
+  it("ramène le débit du micro à celui d'une transcription, sans changer la hauteur du son", () => {
+    for (const rate of [44_100, 48_000]) {
+      const wav = wavOf([sine(rate, 440, 1)], rate);
+      expect(new DataView(wav.buffer).getUint32(24, true)).toBe(16_000);
+      expect(samples(wav).length).toBe(16_000);
+      // 440 Hz pendant une seconde : 880 passages par zéro, à quelques-uns près.
+      expect(Math.abs(crossings(samples(wav)) - 880)).toBeLessThan(4);
+      expect(Math.max(...samples(wav))).toBeGreaterThan(14_000);
+    }
+  });
+
+  it("ne fabrique pas de son : un micro plus lent que la cible garde son débit", () => {
+    const wav = wavOf([sine(8_000, 200, 1)], 8_000);
+    expect([new DataView(wav.buffer).getUint32(24, true), samples(wav).length]).toEqual([8_000, 8_000]);
+  });
+
+  it("rend les mêmes octets quel que soit le découpage des morceaux, et borne ce qui dépasse", () => {
+    const whole = sine(44_100, 300, 0.5);
+    const pieces = [whole.subarray(0, 4096), whole.subarray(4096, 4097), whole.subarray(4097, 12_000), whole.subarray(12_000)];
+    expect(Buffer.from(wavOf(pieces, 44_100)).equals(Buffer.from(wavOf([whole], 44_100)))).toBe(true);
+    expect(samples(wavOf([Float32Array.of(2, -2, 0.5)], 16_000))).toEqual([32_767, -32_768, 16_384]);
+    expect(wavOf([], 48_000).length).toBe(44);
+  });
+
+  it("garde l'enregistrement du moteur s'il existe, sinon celui de la page, sinon rien", () => {
+    expect(recordedBy(40_000, 70_000)).toBe("engine");
+    expect(recordedBy(0, 70_000)).toBe("page");
+    expect(recordedBy(0, 0)).toBeNull();
+  });
+});
+

@@ -117,13 +117,18 @@ export function virtualMic() {
     if (r.status !== 0) return (stop(), { raison: `pactl ${args.slice(0, 2).join(" ")} : ${said(r)}` });
   }
   const FORMAT = ["--format=s16le", "--rate=44100", "--channels=1", "--raw"];
-  /** Un son de 440 Hz au micro, pendant `ms` ; rendu une fois joué en entier. */
+  /**
+   * Un son de 440 Hz au micro, pendant `ms` ; rendu une fois joué en entier. Il est remis d'un bloc au serveur de
+   * son, sans avance comptée au plus juste : joué avec 40 ms d'avance, il se vidait dès que la machine était
+   * chargée — l'écran du mode vocal y suffit —, et le micro portait un son troué (relevé le 09/12/2026 : 80 ms de
+   * son, 10 à 40 ms de silence, à l'écoute du micro comme dans ce que la page en enregistre).
+   */
   const say = (ms) =>
     new Promise((resolve, reject) => {
       const samples = Math.round((44_100 * ms) / 1000);
       const sound = Buffer.alloc(samples * 2);
       for (let i = 0; i < samples; i++) sound.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * i) / 44_100) * 0.4 * 32_767), i * 2);
-      const player = spawn("pacat", ["--playback", "--device=voix", "--latency-msec=40", ...FORMAT], { stdio: ["pipe", "ignore", "ignore"] });
+      const player = spawn("pacat", ["--playback", "--device=voix", "--latency-msec=2000", ...FORMAT], { stdio: ["pipe", "ignore", "ignore"] });
       player.once("error", reject);
       player.once("exit", (code) => (code === 0 ? resolve() : reject(new Error(`pacat a rendu ${code}`))));
       player.stdin.end(sound);

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "./password-hash.ts";
 
-describe("empreinte d'un mot de passe", () => {
+// Chaque calcul prend une centaine de millisecondes et 32 Mo sur une machine au repos, bien plus quand elle est
+// occupée : à plusieurs passages des essais de front, le premier — quatre calculs — dépassait les cinq secondes
+// d'origine, et le contrôle d'avant envoi refusait un commit qui n'y était pour rien (relevé le 09/12/2026).
+describe("empreinte d'un mot de passe", { timeout: 30_000 }, () => {
   it("reconnaît le bon mot de passe et refuse les autres", async () => {
     const hash = await hashPassword("le chat dort sur le toit");
     expect(hash).toMatch(/^scrypt\$15\$8\$3\$[\w-]{22}\$[\w-]{43}$/);

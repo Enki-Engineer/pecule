@@ -18,6 +18,13 @@ export const useShell = (): boolean => useMe().data?.shell === true;
 export const shellOnWindows = (): boolean => shellSystem(navigator.userAgent) === "windows";
 
 /**
+ * La fenêtre de l'appli de bureau est celle de Linux : l'écran n'y parle ni du Dock ni de la barre des tâches — un
+ * bureau de Linux n'a pas toujours l'un ou l'autre —, mais de la fenêtre. Ne choisit que des mots. À ne lire que si
+ * `useShell()`.
+ */
+export const shellOnLinux = (): boolean => shellSystem(navigator.userAgent) === "linux";
+
+/**
  * La barre de menus de l'appli de bureau est dans sa fenêtre — sous Windows, sous Linux — : ses menus sont Fichier,
  * Édition, Affichage, Aller et Aide, ses raccourcis passent par « Ctrl ». Sur Mac, elle est en haut de l'écran, avec
  * un menu « Pécule » et un menu « Présentation ». À ne lire que si `useShell()`.

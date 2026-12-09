@@ -337,11 +337,12 @@ pub fn garder_agrandie(dossier: &Path, agrandie: bool) -> bool {
     true
 }
 
-/// Sous Windows, la barre de titre et la barre de menus sont dans la fenêtre : claires au-dessus d'un Pécule sombre —
-/// le thème choisi dans ses réglages, ou un style qui l'impose —, ou sombres au-dessus d'un Pécule clair, elles
-/// jurent. La fenêtre prend donc l'allure que la page lui dit : claire, sombre, ou celle du système tant que Pécule
-/// le suit. (Sur Mac, la barre des menus est hors de la fenêtre et la barre de titre suit le système : rien à régler.)
-#[cfg(any(windows, test))]
+/// Sous Windows et sous Linux, la barre de menus est dans la fenêtre, sous sa barre de titre : claires au-dessus d'un
+/// Pécule sombre — le thème choisi dans ses réglages, ou un style qui l'impose —, ou sombres au-dessus d'un Pécule
+/// clair, elles jurent. La fenêtre prend donc l'allure que la page lui dit : claire, sombre, ou celle du système tant
+/// que Pécule le suit. (Sur Mac, la barre des menus est hors de la fenêtre et la barre de titre suit le système : rien
+/// à régler.)
+#[cfg(any(windows, target_os = "linux", test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Allure {
     Systeme,
@@ -349,7 +350,7 @@ pub enum Allure {
     Sombre,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 impl Allure {
     /// Ce que la page demande (`wantedWindowTheme`, src/lib/desktop.ts) : rien d'autre ne se lit.
     pub fn lue(dit: &str) -> Option<Self> {
@@ -377,7 +378,7 @@ impl Allure {
 }
 
 /// L'allure gardée pour la fenêtre : celle du système tant que rien d'autre n'a été demandé, ou rien de lisible.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn allure_gardee(dossier: &Path) -> Allure {
     retenu(dossier).get("allure").and_then(Value::as_str).and_then(Allure::lue).unwrap_or(Allure::Systeme)
 }
@@ -385,11 +386,26 @@ pub fn allure_gardee(dossier: &Path) -> Allure {
 /// Garde l'allure pour les prochaines ouvertures : la fenêtre la prend dès sa création, avant que la page ait rien
 /// dit — sans quoi un Pécule sombre s'ouvrirait chaque fois sous une barre claire. Le fichier n'est pas récrit pour
 /// celle qu'il porte déjà, ni pour dire « celle du système » là où rien n'a jamais été demandé.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn garder_allure(dossier: &Path, allure: Allure) {
     if allure_gardee(dossier) != allure {
         retenir(dossier, "allure", json!(allure.nom()));
     }
+}
+
+/// Sous Linux, le thème clair qui va avec un thème de GTK sombre par son nom : le même, sans son « dark » —
+/// « Adwaita » pour « Adwaita-dark », « Yaru-blue » pour « Yaru-blue-dark », « Mint-Y-Aqua » pour
+/// « Mint-Y-Dark-Aqua ». C'est par le nom du thème que plus d'un bureau dit son sombre aux applis de GTK 3, et un tel
+/// thème reste sombre quoi que l'appli préfère : une fenêtre à qui Pécule demande le clair prend donc son jumeau
+/// clair, s'il est posé sur l'ordinateur (`linux::theme_de_gtk`). Rien pour un nom qui ne se dit pas sombre, ou qui
+/// n'est pas celui d'un dossier de thème.
+#[cfg(any(target_os = "linux", test))]
+pub fn theme_clair(nom: &str) -> Option<String> {
+    let propre = nom.len() <= 80 && !nom.starts_with('.') && nom.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+".contains(c));
+    let morceaux: Vec<&str> = nom.split('-').collect();
+    let sombre = morceaux.iter().position(|morceau| morceau.eq_ignore_ascii_case("dark"))?;
+    let reste: Vec<&str> = morceaux.iter().enumerate().filter(|(rang, _)| *rang != sombre).map(|(_, morceau)| *morceau).collect();
+    (propre && !reste.is_empty() && reste.iter().all(|morceau| !morceau.is_empty())).then(|| reste.join("-"))
 }
 
 /// Ce que la fenêtre écrit sur une page de Pécule quand l'icône de l'appli sait porter une pastille : c'est ce qui
@@ -572,8 +588,9 @@ fn lire_logo(pecule: &Path, logo: &str) -> Option<Vec<u8>> {
     (taille > 0 && taille < LOGO_MAX).then(|| std::fs::read(&fichier).ok()).flatten()
 }
 
-/// Pose dans le Dock (sous Windows : dans la barre des tâches) le logo choisi à l'écran. Il y reste tant que l'appli
-/// est ouverte : quittée, l'ordinateur montre l'icône de l'appli elle-même — celle du logo d'origine.
+/// Pose dans le Dock (sous Windows : dans la barre des tâches ; sous Linux : sur la fenêtre) le logo choisi à
+/// l'écran. Il y reste tant que l'appli est ouverte : quittée, l'ordinateur montre l'icône de l'appli elle-même —
+/// celle du logo d'origine.
 pub fn poser_icone(app: &AppHandle, logo: String) {
     let coque = app.state::<Coque>();
     {
@@ -635,7 +652,7 @@ fn dessiner(_: &AppHandle, octets: Option<&[u8]>) {
 
 /// Les points d'un logo de Pécule — un PNG carré —, en rouge, vert, bleu et opacité, et son côté. Rien si ce n'est
 /// pas une image carrée lisible.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn points_du_logo(octets: &[u8]) -> Option<(Vec<u8>, usize)> {
     let mut lecteur = png::Decoder::new(std::io::Cursor::new(octets));
     lecteur.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
@@ -655,8 +672,8 @@ fn points_du_logo(octets: &[u8]) -> Option<(Vec<u8>, usize)> {
 }
 
 /// Des points (rouge, vert, bleu, opacité) écrits en PNG.
-#[cfg(any(windows, test))]
-fn en_png(points: &[u8], cote: usize) -> Result<Vec<u8>, String> {
+#[cfg(any(windows, target_os = "linux", test))]
+pub fn en_png(points: &[u8], cote: usize) -> Result<Vec<u8>, String> {
     let mut fichier = Vec::new();
     let mut ecrivain = png::Encoder::new(&mut fichier, cote as u32, cote as u32);
     ecrivain.set_color(png::ColorType::Rgba);
@@ -669,7 +686,7 @@ fn en_png(points: &[u8], cote: usize) -> Result<Vec<u8>, String> {
 
 /// Arrondit les coins d'une image carrée comme ceux de l'icône de l'appli (le « rx » de `public/icons/icon.svg` :
 /// 114 pour 512). Hors de l'arrondi un point devient transparent ; sur son bord, il l'est pour la part qui dépasse.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn arrondir(points: &mut [u8], cote: usize) {
     if cote < 8 || points.len() != cote * cote * 4 {
         return;
@@ -701,7 +718,7 @@ fn arrondir(points: &mut [u8], cote: usize) {
 
 /// Réduit une image carrée à un côté plus petit : chaque point est la moyenne de ceux qu'il recouvre, les couleurs
 /// pesées par leur opacité — un bord transparent ne les ternit pas.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn reduire(points: &[u8], cote: usize, vers: usize) -> Vec<u8> {
     if vers == 0 || vers >= cote || points.len() != cote * cote * 4 {
         return points.to_vec();
@@ -916,12 +933,45 @@ pub fn pastille_de_la_barre() -> serde_json::Value {
     rendu
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+/// Sous Linux, c'est la fenêtre qui porte l'icône : le logo d'un bord à l'autre, coins arrondis comme ceux de
+/// l'icône de l'appli, donné à GTK en plusieurs tailles (`linux::icone`). Sur le fil de la fenêtre.
+#[cfg(target_os = "linux")]
+fn dessiner(app: &AppHandle, octets: Option<&[u8]>) {
+    let image = octets.and_then(points_du_logo).map(|(mut points, cote)| {
+        arrondir(&mut points, cote);
+        TAILLES_D_ICONE.iter().filter(|taille| **taille <= cote).map(|taille| (reduire(&points, cote, *taille), *taille)).collect::<Vec<_>>()
+    });
+    crate::linux::icone(app, image.filter(|tailles| !tailles.is_empty()));
+}
+
+/// Les côtés, en points, des images qu'une fenêtre de Linux reçoit pour son icône, de la plus grande à la plus
+/// petite : le bureau prend celle qui va à l'endroit où il la montre — une barre des tâches, un sélecteur de fenêtres.
+/// GTK ne remet au serveur d'affichage que ce qui tient dans `ICONE_MAX` nombres, et laisse sans un mot la première
+/// image qui en sort avec toutes celles qui la suivent : le logo entier, 512 points de côté, n'y tiendrait pas seul.
+#[cfg(any(target_os = "linux", test))]
+pub const TAILLES_D_ICONE: [usize; 7] = [256, 128, 64, 48, 32, 24, 16];
+
+/// Ce que GTK 3 remet au plus au serveur d'affichage pour l'icône d'une fenêtre, en nombres de 32 bits : pour
+/// chaque image, sa largeur, sa hauteur, puis un nombre par point (`GDK_SELECTION_MAX_SIZE`, gdk/x11).
+#[cfg(test)]
+const ICONE_MAX: usize = 262_144;
+
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 fn dessiner(_: &AppHandle, _: Option<&[u8]>) {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn les_images_de_l_icone_tiennent_dans_ce_que_gtk_remet_au_bureau() {
+        // De la plus grande à la plus petite, aucune plus grande que le logo, et toutes ensemble sous la borne.
+        assert!(TAILLES_D_ICONE.windows(2).all(|paire| paire[0] > paire[1]));
+        assert!(TAILLES_D_ICONE.iter().all(|taille| (16..=512).contains(taille)));
+        assert!(TAILLES_D_ICONE.iter().map(|taille| 2 + taille * taille).sum::<usize>() <= ICONE_MAX);
+        // Le logo entier n'y tiendrait pas : c'est pourquoi la plus grande image est sa moitié.
+        assert!(2 + 512 * 512 > ICONE_MAX);
+    }
 
     #[test]
     fn la_fenetre_annonce_son_systeme_puis_l_appli() {
@@ -1222,6 +1272,21 @@ mod tests {
         assert!(!en_vue((200.0, 120.0), 0.0, &[portable]));
         assert!(!en_vue((f64::NAN, 120.0), 1100.0, &[portable]));
         assert!(!en_vue((200.0, 1e9), 1100.0, &[portable]));
+    }
+
+    #[test]
+    fn trouve_le_theme_clair_d_un_theme_sombre_par_son_nom() {
+        for (sombre, clair) in [("Adwaita-dark", "Adwaita"), ("Yaru-dark", "Yaru"), ("Yaru-blue-dark", "Yaru-blue"), ("Breeze-Dark", "Breeze"), ("Mint-Y-Dark-Aqua", "Mint-Y-Aqua"), ("Materia-dark-compact", "Materia-compact")] {
+            assert_eq!(theme_clair(sombre).as_deref(), Some(clair), "{sombre}");
+        }
+        // Un thème qui ne se dit pas sombre — ou autrement que par ce mot — n'a pas de jumeau à chercher.
+        for autre in ["Adwaita", "Yaru", "HighContrastInverse", "Arc-Darker", "Darkness", "dark", "-dark", "Yaru--dark", ""] {
+            assert_eq!(theme_clair(autre), None, "{autre}");
+        }
+        // Le nom sert à chercher un dossier : rien qui en sorte.
+        for etrange in ["../../etc-dark", ".cache-dark", "a/b-dark", "Yaru dark-dark", &format!("{}-dark", "a".repeat(90))] {
+            assert_eq!(theme_clair(etrange), None, "{etrange}");
+        }
     }
 
     #[test]

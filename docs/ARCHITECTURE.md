@@ -1054,10 +1054,18 @@ ailleurs, à ceci près que celles d'ouverture ne se notent qu'une fois la fenê
 (`linux::ouverture`). « Effacer ce Pécule… » met le dossier à la corbeille que les bureaux partagent, par GIO
 (`lieu::jeter`), et sa question le dit sans nommer de système (`eraseAskLinux`). Le menu du clic droit ne garde
 que ce qui touche au texte (`linux::clic_droit`, `menus::clic_droit_gtk`) ; les boutons du pouce d'une souris sont
-joués par WebKitGTK lui-même. Ce que cette fenêtre ne sait pas encore — l'impression, le choix de fichiers et les
-documents glissés ou remis à l'appli, l'icône, la pastille et l'ouverture avec la session, les notifications,
-l'allure claire ou sombre — est dit par l'essai lui-même (`notYet`, `LINUX_PENDING`, `fenetre.mjs`), qui ne le
-joue pas et le compte.
+joués par WebKitGTK lui-même. L'allure claire ou sombre est celle de Windows, par les mêmes règles (`regler_l_allure`)
+: c'est le sombre que GTK préfère pour l'appli — la barre de menus le prend, la vue l'annonce à sa page. La coque
+redonne son thème à ses fenêtres quand la bibliothèque, qui suit le bureau, leur donne le sien (`tenir_l_allure`), et
+une fenêtre claire prend le jumeau clair d'un thème sombre par son nom (`linux::theme_de_gtk`,
+`apparence::theme_clair`). « Imprimer… » passe par l'opération d'impression de WebKitGTK (`impression.rs`) : le
+dialogue de GTK, pendant lequel la coque redit à la page de garder l'allure du papier — l'impression n'y commence
+qu'une fois le dialogue validé — ; pour un essai, l'imprimante « fichier » de GTK, sans dialogue, ou le vrai dialogue
+que la coque referme elle-même. L'icône du logo choisi est donnée à la fenêtre, en plusieurs tailles (`linux::icone`),
+et l'écran en parle comme de l'icône de la fenêtre (`shellOnLinux()`). Ce que cette fenêtre ne sait pas encore — le
+choix de fichiers et les documents glissés ou remis à l'appli, la pastille et l'ouverture avec la session, les
+notifications — est dit par l'essai lui-même (`notYet`, `LINUX_PENDING`, `fenetre.mjs`), qui ne le joue pas et le
+compte.
 
 ## Démarrage
 

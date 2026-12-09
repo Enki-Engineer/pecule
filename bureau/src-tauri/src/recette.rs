@@ -271,11 +271,13 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
     // { "molette": 1, "ctrl": true, "sur": [0.5, 0.5] } tourne la molette d'autant de crans sur la page (vers le
     // haut : positif), par le chemin que GTK donne à celle d'une souris (`linux::tourner`) ; "douce": 0.25 en fait
     // les pas d'un pavé tactile. { "souris": "droit" | "gauche" | "precedent" | "suivant", "sur": [0.5, 0.5] } clique
-    // sur la page, par le même chemin (`linux::cliquer`).
+    // sur la page, par le même chemin (`linux::cliquer`). { "allure": true } dit le clair ou le sombre que GTK tient
+    // pour l'appli (`linux::allure`).
     #[cfg(target_os = "linux")]
-    if !demande["frappe"].is_null() || demande["menu-ferme"] == json!(true) || demande["clavier"] == json!(true) || demande["molette"].is_i64() || demande["souris"].is_string() {
+    if !demande["frappe"].is_null() || demande["menu-ferme"] == json!(true) || demande["clavier"] == json!(true) || demande["molette"].is_i64() || demande["souris"].is_string() || demande["allure"] == json!(true) {
         let (envoi, reception) = channel();
         let (pour_fil, quoi, dans, ferme) = (app.clone(), demande["frappe"].clone(), label.to_string(), demande["menu-ferme"] == json!(true));
+        let allure = demande["allure"] == json!(true);
         let part = |i: usize| demande["sur"].get(i).and_then(Value::as_f64).filter(|p| (0.0..=1.0).contains(p)).unwrap_or(0.5);
         let molette = demande["molette"].as_i64().map(|crans| (crans.clamp(-10, 10), demande["ctrl"] == json!(true), (part(0), part(1)), demande["douce"].as_f64().filter(|pas| *pas > 0.0 && *pas <= 10.0)));
         let souris = demande["souris"].as_str().map(|bouton| (bouton.to_string(), (part(0), part(1))));
@@ -288,6 +290,8 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
                 crate::linux::frapper(&pour_fil, &quoi, &dans)
             } else if ferme {
                 crate::linux::fermer_le_menu(&pour_fil)
+            } else if allure {
+                crate::linux::allure(&pour_fil)
             } else {
                 crate::linux::clavier(&pour_fil)
             });
@@ -383,6 +387,19 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
             return json!({ "ok": false, "raison": "la fenêtre de Pécule n'est pas devant, sur le bureau à l'écran", "clavier": ou });
         }
         return match crate::impression::dialogue(app) {
+            Ok(()) => json!({ "ok": true }),
+            Err(e) => json!({ "erreur": e }),
+        };
+    }
+
+    // { "imprimer-dialogue": true | "/chemin.pdf", "apres": 2500 } : sous Linux, le vrai dialogue d'impression de la
+    // page de Pécule, que la coque referme elle-même après ce délai (en millisecondes) — validé comme par son bouton,
+    // l'imprimante « fichier » choisie d'avance vers ce fichier, ou abandonné s'il n'y a pas de fichier. Tant qu'il
+    // est ouvert, la coque ne répond à rien. Sur la machine d'un essai seulement : c'est lui qui le demande.
+    #[cfg(target_os = "linux")]
+    if demande["imprimer-dialogue"] == json!(true) || demande["imprimer-dialogue"].is_string() {
+        let apres = Duration::from_millis(demande["apres"].as_u64().unwrap_or(2_500).clamp(500, 30_000));
+        return match crate::impression::dialogue(app, demande["imprimer-dialogue"].as_str().map(PathBuf::from), apres) {
             Ok(()) => json!({ "ok": true }),
             Err(e) => json!({ "erreur": e }),
         };
@@ -494,8 +511,8 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         };
     }
 
-    // { "dock": "/chemin.png" } : l'icône que l'appli montre dans le Dock (sous Windows : dans la barre des tâches),
-    // telle qu'elle la donne au système.
+    // { "dock": "/chemin.png" } : l'icône que l'appli montre dans le Dock (sous Windows : dans la barre des tâches ;
+    // sous Linux : sur sa fenêtre), telle qu'elle la donne au système.
     if let Some(fichier) = demande["dock"].as_str() {
         let (envoi, reception) = channel::<Result<Vec<u8>, String>>();
         let pour_icone = app.clone();
@@ -1125,9 +1142,14 @@ fn icone_du_dock(_: &AppHandle) -> Result<Vec<u8>, String> {
 fn icone_du_dock(app: &AppHandle) -> Result<Vec<u8>, String> {
     crate::apparence::icone_posee(app)
 }
-#[cfg(not(any(target_os = "macos", windows)))]
+/// Sous Linux, c'est l'icône de la fenêtre, que le bureau montre où il montre celle d'une fenêtre.
+#[cfg(target_os = "linux")]
+fn icone_du_dock(app: &AppHandle) -> Result<Vec<u8>, String> {
+    crate::linux::icone_posee(app)
+}
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 fn icone_du_dock(_: &AppHandle) -> Result<Vec<u8>, String> {
-    Err("icône de l'appli : sur Mac et sous Windows seulement".into())
+    Err("icône de l'appli : sur Mac, sous Windows et sous Linux seulement".into())
 }
 
 /// L'image de la page, écrite en PNG : c'est WebKit qui la rend, sans capture d'écran (aucune autorisation à demander).

@@ -31,17 +31,65 @@ function powershell(script, env = {}) {
 const lines = (text) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 
 /**
- * Une image de tout l'écran, sous Windows : ce que la barre des tâches, la zone de notification, un menu ouvert
- * montrent pour de bon — ce que l'image d'une page ne dit pas. Elle montre tout ce qui est à l'écran : un essai ne la
+ * Une image de tout l'écran, sous Windows et sous Linux : ce que la barre des tâches, la zone de notification, un
+ * menu ou un dialogue ouvert montrent pour de bon — ce que l'image d'une page ne dit pas. Elle montre tout ce qui est à l'écran : un essai ne la
  * prend que sur une machine qu'il a pour lui. C'est l'essai qui la prend, jamais l'appli. Rend vrai si elle est écrite.
  */
 export function screenShot(file) {
+  // Sous Linux, sous l'écran d'un essai : par « import », d'ImageMagick, si la machine le porte.
+  if (LINUX) return spawnSync("import", ["-window", "root", file], { timeout: 20_000 }).status === 0 && existsSync(file);
   if (!WINDOWS) return false;
   const said = powershell(
     "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $e = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $e.Width, $e.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($e.Location, [System.Drawing.Point]::Empty, $e.Size); $i.Save($env:PECULE_IMAGE, [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $i.Dispose(); 'ok'",
     { PECULE_IMAGE: file },
   );
   return said === "ok" && existsSync(file);
+}
+
+/**
+ * Sous Linux, sous X11 : les tailles des images que le serveur d'affichage tient pour l'icône de la fenêtre d'un
+ * programme de ce nom (« _NET_WM_ICON » : c'est là qu'une barre des tâches, un sélecteur de fenêtres la lisent), dans
+ * l'ordre où elles sont données. La fenêtre se reconnaît au nom de son programme, pas à son titre : « xwininfo » ne
+ * sait pas écrire un titre accentué dans une session sans langue. Rien (`null`) si cela ne peut pas se lire — sous
+ * Wayland, ou sans « xprop » et « xwininfo » sur la machine : l'essai le dit, il ne le compte pas bon.
+ */
+export function windowIcon(program) {
+  if (!LINUX || !process.env.DISPLAY || process.env.WAYLAND_DISPLAY) return null;
+  const tree = spawnSync("xwininfo", ["-root", "-tree"], { encoding: "latin1", timeout: 10_000 });
+  if (tree.status !== 0) return null;
+  for (const line of tree.stdout.split("\n")) {
+    const found = line.match(/^\s*(0x[0-9a-f]+) .*\("([^"]*)" "[^"]*"\)\s+(\d+)x(\d+)/);
+    // La fenêtre du programme, pas celle, de dix points, par laquelle il s'annonce à la session.
+    if (!found || found[2] !== program || Number(found[3]) < 100 || Number(found[4]) < 100) continue;
+    // « -len » : sans lui, « xprop » ne lit que le début d'une propriété — moins que la plus grande des images.
+    const icon = spawnSync("xprop", ["-id", found[1], "-len", "8000000", "-notype", "32c", "_NET_WM_ICON"], { encoding: "latin1", timeout: 20_000, maxBuffer: 64 * 1024 * 1024 });
+    if (icon.status !== 0) return null;
+    const numbers = icon.stdout.split("=")[1]?.split(",").map((n) => Number(n.trim()));
+    if (!numbers || numbers.some((n) => !Number.isFinite(n))) continue;
+    // Chaque image : sa largeur, sa hauteur, puis ses points.
+    const sizes = [];
+    for (let at = 0; at + 1 < numbers.length; at += 2 + numbers[at] * numbers[at + 1]) {
+      if (numbers[at] <= 0 || numbers[at] !== numbers[at + 1]) break;
+      sizes.push(numbers[at]);
+    }
+    return sizes;
+  }
+  return null;
+}
+
+/**
+ * Sous Linux, le bureau qui passe au sombre, ou au clair : le signal que son portail envoie alors à la session
+ * (« org.freedesktop.appearance », « color-scheme » : 1 pour le sombre, 2 pour le clair), et que la fenêtre de
+ * l'appli écoute. Il part de l'essai, par « dbus-send », comme il partirait du bureau : d'un autre programme. Rend
+ * rien si le signal est parti, sinon ce qui l'a retenu — un essai qui ne peut pas le dire échoue, il ne se tait pas.
+ */
+export function desktopSays(dark) {
+  const sent = spawnSync(
+    "dbus-send",
+    ["--session", "--type=signal", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings.SettingChanged", "string:org.freedesktop.appearance", "string:color-scheme", `variant:uint32:${dark ? 1 : 2}`],
+    { encoding: "utf8", timeout: 10_000 },
+  );
+  return sent.status === 0 ? null : sent.error?.message || sent.stderr?.trim() || `dbus-send a rendu ${sent.status}`;
 }
 
 /**

@@ -8,10 +8,15 @@
  * pas la page, reste ce qu'elle était.
  */
 
-/* La coquille (components/Layout.tsx) : seul l'écran reste. Ce qui est posé hors d'elle l'est par-dessus l'écran. */
+/*
+ * La coquille (components/Layout.tsx) : seul l'écran reste. Ce qui est posé hors d'elle l'est par-dessus l'écran —
+ * les messages de l'appli aussi (« Tout est à jour »), posés à la racine : un message encore là quand on imprime
+ * s'imprimait sur le titre de l'écran (relevé le 09/12/2026).
+ */
 :root[data-paper] [data-menu] > :not(.shell-page),
 :root[data-paper] .shell-page > :not(main),
-:root[data-paper] body > :not(#root) {
+:root[data-paper] body > :not(#root),
+:root[data-paper] [data-sonner-toaster] {
   display: none !important;
 }
 

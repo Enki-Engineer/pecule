@@ -426,6 +426,101 @@ pub fn clavier(app: &AppHandle) -> Value {
     json!({ "devant": tenue.is_active(), "page": page && !menu, "menu": menu, "moins": lu.and_then(|lu| lu.moins).map(|(code, maj)| json!([code, maj])), "chiffres_avec_maj": lu.map(|lu| lu.chiffres_avec_maj) })
 }
 
+/// Un thème de GTK 3 de ce nom est-il posé sur l'ordinateur ? Là où GTK les cherche : dans le compte, puis dans les
+/// dossiers du système. « Adwaita » et « HighContrast » sont dans GTK lui-même.
+fn theme_pose(nom: &str) -> bool {
+    if ["Adwaita", "HighContrast"].contains(&nom) {
+        return true;
+    }
+    let mut dossiers = vec![glib::user_data_dir().join("themes"), glib::home_dir().join(".themes")];
+    dossiers.extend(glib::system_data_dirs().into_iter().map(|dossier| dossier.join("themes")));
+    dossiers.iter().any(|dossier| dossier.join(nom).join("gtk-3.0").join("gtk.css").is_file())
+}
+
+/// Le thème de GTK qui va avec l'allure de la fenêtre. Le sombre que l'appli préfère — ce que règle la bibliothèque
+/// de la fenêtre — ne dit pas tout : plus d'un bureau annonce son sombre par le nom du thème (« Adwaita-dark »,
+/// « Yaru-dark » : c'est ainsi que GNOME y passe les applis de GTK 3), et un thème sombre par son nom le reste quoi
+/// que l'appli préfère — relevé le 09/12/2026 : Pécule en clair y gardait sa barre de menus sombre, au-dessus d'un
+/// écran clair. Une fenêtre claire prend donc, pour l'appli seule, le jumeau clair du thème de la session, s'il est
+/// posé (`apparence::theme_clair`) ; toute autre allure rend le thème de la session. Le nom de la session se relit
+/// à chaque fois, une fois retiré celui que la coque avait posé : le bureau a pu en changer. Sur le fil de la fenêtre.
+pub fn theme_de_gtk(claire: bool) {
+    let Some(reglages) = gtk::Settings::default() else { return };
+    reglages.reset_property("gtk-theme-name");
+    if !claire {
+        return;
+    }
+    let clair = reglages.gtk_theme_name().and_then(|nom| apparence::theme_clair(&nom)).filter(|nom| theme_pose(nom));
+    if let Some(nom) = clair {
+        reglages.set_gtk_theme_name(Some(&nom));
+    }
+}
+
+/// Pour la recette — { "allure": true } : ce que GTK tient pour l'appli. Le sombre qu'elle préfère ou non — c'est
+/// lui que la barre de menus, les fenêtres de question et la vue de WebKitGTK prennent, et que la vue annonce à sa
+/// page —, et le nom de son thème.
+pub fn allure(_: &AppHandle) -> Value {
+    let Some(reglages) = gtk::Settings::default() else { return json!({ "erreur": "GTK n'a pas de réglages" }) };
+    json!({ "sombre": reglages.is_gtk_application_prefer_dark_theme(), "theme": reglages.gtk_theme_name().map(|nom| nom.to_string()) })
+}
+
+thread_local! {
+    /// Les icônes de la fenêtre : celles qu'elle portait avant le premier logo choisi — l'icône de l'appli —, et le
+    /// logo que la coque lui a donné (ses points à chaque taille, la plus grande d'abord). Sur le fil de la fenêtre.
+    static ICONES: std::cell::RefCell<(Option<Vec<gtk::gdk_pixbuf::Pixbuf>>, Option<Vec<(Vec<u8>, usize)>>)> = const { std::cell::RefCell::new((None, None)) };
+}
+
+/// L'icône de la fenêtre de Pécule : le logo choisi à l'écran, à chaque taille (ses points, rouge, vert, bleu et
+/// opacité, et son côté) — ou, sans image, l'icône de l'appli, que la fenêtre portait. C'est ce que GTK remet au
+/// bureau, qui la montre où il montre l'icône d'une fenêtre : la barre des tâches, le sélecteur de fenêtres. Sous
+/// Wayland, GTK 3 n'a rien pour la dire : le bureau y montre l'icône de l'appli installée. Sur le fil de la fenêtre.
+pub fn icone(app: &AppHandle, image: Option<Vec<(Vec<u8>, usize)>>) {
+    let Some(tenue) = app.get_webview_window(crate::PRINCIPALE).and_then(|fenetre| fenetre.gtk_window().ok()) else { return };
+    ICONES.with(|icones| {
+        let mut icones = icones.borrow_mut();
+        match image {
+            Some(tailles) => {
+                let liste: Vec<gtk::gdk_pixbuf::Pixbuf> = tailles
+                    .iter()
+                    .filter(|(points, cote)| points.len() == cote * cote * 4)
+                    .map(|(points, cote)| gtk::gdk_pixbuf::Pixbuf::from_bytes(&glib::Bytes::from(points.as_slice()), gtk::gdk_pixbuf::Colorspace::Rgb, true, 8, *cote as i32, *cote as i32, (*cote * 4) as i32))
+                    .collect();
+                if liste.is_empty() {
+                    return;
+                }
+                if icones.0.is_none() {
+                    icones.0 = Some(tenue.icon_list());
+                }
+                tenue.set_icon_list(&liste);
+                icones.1 = Some(tailles);
+            }
+            None => {
+                if let Some(origine) = &icones.0 {
+                    tenue.set_icon_list(origine);
+                }
+                icones.1 = None;
+            }
+        }
+    });
+}
+
+/// Pour la recette : l'icône que la fenêtre porte, relue dans GTK — sa plus grande image, en PNG —, si c'est bien
+/// le logo que la coque lui a donné, à toutes ses tailles. Sur le fil de la fenêtre.
+pub fn icone_posee(app: &AppHandle) -> Result<Vec<u8>, String> {
+    let tenue = app.get_webview_window(crate::PRINCIPALE).and_then(|fenetre| fenetre.gtk_window().ok()).ok_or("pas de fenêtre")?;
+    let donnees = ICONES.with(|icones| icones.borrow().1.clone()).ok_or("la fenêtre porte l'icône de l'appli")?;
+    let portees = tenue.icon_list();
+    let memes = portees.len() == donnees.len()
+        && portees.iter().zip(&donnees).all(|(portee, (points, cote))| {
+            portee.width() as usize == *cote && portee.height() as usize == *cote && portee.has_alpha() && portee.rowstride() as usize == cote * 4 && portee.read_pixel_bytes().as_ref() == points.as_slice()
+        });
+    if !memes {
+        return Err("la fenêtre ne porte pas l'icône que l'appli lui a donnée".into());
+    }
+    let (points, cote) = donnees.first().ok_or("aucune image")?;
+    apparence::en_png(points, *cote)
+}
+
 /// Les menus que WebKitGTK tient pour sa page — celui du clic droit, qu'il attache à sa vue.
 fn menus_de_la_page(fenetre: &WebviewWindow) -> Vec<gtk::Widget> {
     page_de(fenetre).map(|page| gtk::Menu::for_attach_widget(&page)).unwrap_or_default()

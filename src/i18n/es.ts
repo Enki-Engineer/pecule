@@ -4783,4 +4783,6 @@ export const es: Dict = {
   "Détail technique": "Detalle técnico",
   "Pécule n'a pas pu lire la page de ses versions pour l'instant : réessaie un peu plus tard. Tu as la version {version}.": "Pécule no ha podido leer la página de sus versiones por ahora: vuelve a intentarlo un poco más tarde. Tienes la versión {version}.",
   "Le Pécule de cet ordinateur part à la corbeille, avec tout ce qu'il contient : comptes, opérations, documents, réglages et sauvegardes gardées ici. Tant que la corbeille n'est pas vidée, tu peux encore le reprendre. Un Pécule en ligne n'est pas touché.": "El Pécule de este ordenador va a la papelera, con todo lo que contiene: cuentas, operaciones, documentos, ajustes y las copias de seguridad guardadas aquí. Mientras no se vacíe la papelera, aún puedes recuperarlo. Un Pécule en línea no se toca.",
+  "Icône de la fenêtre": "Icono de la ventana",
+  "L'icône change sur la fenêtre de Pécule tant qu'il est ouvert, là où ton bureau montre l'icône d'une fenêtre ; l'icône de l'appli elle-même garde son coffre d'origine.": "El icono cambia en la ventana de Pécule mientras está abierto, allí donde tu escritorio muestra el icono de una ventana; el icono de la propia app conserva su cofre original.",
 };

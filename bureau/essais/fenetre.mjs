@@ -15,6 +15,7 @@
 // Options : --captures <dossier> (une image de la fenêtre à chaque étape), --garder (laisse le dossier de données),
 // --ouverture-reelle (machine jetable seulement : l'appli fabriquée s'inscrit pour de bon à l'ouverture de session, puis s'en retire),
 // --panneau-reel (machine jetable seulement : le choix de fichiers du système s'ouvre pour de bon, la coque le referme),
+// --dialogue-reel (sous Linux, machine jetable seulement : le dialogue d'impression s'ouvre pour de bon, la coque le referme),
 // --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »),
 // --clavier (sous Windows, sur une machine où personne ne travaille : la fenêtre vient devant, les touches de
 // l'essai sont frappées pour de vrai, sa souris clique et dépose un fichier, comme sur la machine des contrôles
@@ -28,7 +29,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { again, forgetApp, keptWhen, reach, socketOpen, SPY, SPY_READ } from "./lib/coque.mjs";
-import { LINUX, screenShot, UPDATE_SEARCHED, WINDOWS } from "./lib/systeme.mjs";
+import { desktopSays, LINUX, screenShot, UPDATE_SEARCHED, windowIcon, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -73,6 +74,12 @@ const REAL_LOGIN = argv.includes("--ouverture-reelle") && bundled && !WINDOWS;
  * Sous Windows, c'est la machine à l'essai seul qui le dit (`REAL_KEYS`) : le dialogue s'y referme par « Échap ».
  */
 const REAL_PANEL = argv.includes("--panneau-reel") && !WINDOWS;
+/**
+ * « --dialogue-reel », sous Linux : le dialogue d'impression de GTK s'ouvre pour de bon, deux fois — validé, puis
+ * abandonné —, et la coque le referme elle-même. Seulement sur une machine jetable : ailleurs, il s'ouvrirait sur
+ * l'écran de quelqu'un, et une impression partirait dans un fichier. Sans cela, « Imprimer… » n'est que noté.
+ */
+const REAL_DIALOG = argv.includes("--dialogue-reel") && LINUX;
 if (shots) mkdirSync(shots, { recursive: true });
 /**
  * Sous Windows, les touches de l'essai sont frappées au clavier de la machine quand elle est à l'essai seul — celle
@@ -1145,28 +1152,48 @@ async function fileMenu() {
   }
   // Le thème de l'écran est celui de la machine tant que rien n'est choisi : clair ici, sombre là.
   const [theme, look] = [await kept("pecule.theme"), await js("document.documentElement.dataset.theme ?? null")];
-  if (LINUX) {
-    notYet("l'écran imprimé dans un fichier, rangé pour la feuille — debout, couchée, en thème sombre");
-    notYet("la fenêtre qui prend le clair ou le sombre de Pécule");
-    notYet("« Déposer un document… », qui ouvre le choix de fichiers");
-    return;
-  }
-  check((await printed("ecran")) === true, "l'écran s'imprime dans un fichier : prévenue par la fenêtre, la page se range à la largeur de la feuille, en clair, puis retrouve son allure");
+  // Sous Linux, ce que GTK tient pour l'appli — le sombre qu'elle préfère ou non : c'est lui que la barre de menus
+  // prend et que la vue annonce à sa page — et ce que la page en apprend, avant que rien ne soit choisi.
+  const gtk = async () => (await ask({ allure: true })).sombre ?? null;
+  const announced = () => js(`matchMedia("(prefers-color-scheme: dark)").matches`).catch(() => null);
+  const gtkBefore = LINUX ? await gtk() : null;
+  if (LINUX) notYet("« Déposer un document… », qui ouvre le choix de fichiers");
+  // Un message de l'appli encore là quand on imprime — « Tout est à jour », après une lecture des banques — ne
+  // s'imprime pas sur l'écran.
+  await ask({ menu: "synchroniser" });
+  await until(async () => ((await toasts()) ? true : null), 40_000, "la lecture des banques ne dit rien").catch(() => null);
+  check((await printed("ecran", false, false, true)) === true, "l'écran s'imprime dans un fichier : prévenue par la fenêtre, la page se range à la largeur de la feuille, en clair, sans le message que l'appli montrait, puis retrouve son allure");
   // Le sens couché choisi dans le dialogue : la page ne l'apprend pas, elle reste rangée pour la feuille debout.
   check((await printed("ecran-couche", false, true)) === true, "une feuille tournée après coup, comme par le dialogue, s'imprime couchée, et la page retrouve son allure");
+  // Sous Linux, l'impression ne commence qu'une fois le dialogue validé : c'est le vrai dialogue qui se joue.
+  if (REAL_DIALOG) await gtkPrintDialog();
+  else if (LINUX) console.log("  (le vrai dialogue d'impression n'est pas ouvert : « --dialogue-reel », sur une machine à l'essai seul)");
   // En thème sombre : le papier reste clair, et l'écran retrouve son thème.
   await js(`(localStorage.setItem("pecule.theme", "sombre"), 1)`);
   await ask({ menu: "recharger" });
   await until(async () => (await js("document.documentElement.dataset.theme").catch(() => null)) === "dark", 40_000, "le thème sombre n'est pas pris");
   await shellUp();
-  // Sous Windows, la barre de titre et la barre de menus sont dans la fenêtre : elle prend le sombre de Pécule, que
-  // la page lui dit sans geste, le garde pour sa prochaine ouverture, et écrit sur la page l'allure qu'elle porte.
+  // Dans une fenêtre qui porte sa barre de menus, sous sa barre de titre : elle prend le sombre de Pécule, que la
+  // page lui dit sans geste, le garde pour sa prochaine ouverture, et écrit sur la page l'allure qu'elle porte.
   const worn = () => js("document.documentElement.dataset.peculeAllure ?? null").catch(() => undefined);
-  if (WINDOWS) {
+  if (IN_WINDOW) {
     const dark = await until(async () => ((await windowOf("main"))?.sombre === true && (await worn()) === "sombre" ? true : null), 20_000, "").catch(() => false);
     const saved = await held((k) => k.allure === "sombre");
-    check(dark === true && saved.allure === "sombre" && (await journal("allure")).at(-1)?.allure === "sombre" && (await journal("dit")).some((j) => j.dit === "allure"), "en thème sombre, la fenêtre prend l'allure sombre — sa barre de titre, sa barre de menus —, que la page lui dit sans geste ; elle la garde pour sa prochaine ouverture", JSON.stringify({ fenetre: (await windowOf("main"))?.sombre, page: await worn(), gardee: saved.allure ?? null, journal: (await journal("allure")).slice(-2) }));
+    check(dark === true && saved.allure === "sombre" && (await journal("allure")).at(-1)?.allure === "sombre" && (await journal("dit")).some((j) => j.dit === "allure"), `en thème sombre, la fenêtre prend l'allure sombre — ${LINUX ? "sa barre de menus" : "sa barre de titre, sa barre de menus"} —, que la page lui dit sans geste ; elle la garde pour sa prochaine ouverture`, JSON.stringify({ fenetre: (await windowOf("main"))?.sombre, page: await worn(), gardee: saved.allure ?? null, journal: (await journal("allure")).slice(-2) }));
     if (real) await screenImage("allure-sombre", 800);
+  }
+  if (LINUX) {
+    // Sous Linux, l'allure de la fenêtre est le sombre que GTK préfère pour l'appli : sa barre de menus le prend, et
+    // la vue l'annonce à sa page.
+    const taken = await until(async () => ((await gtk()) === true && (await announced()) === true ? true : null), 10_000, "").catch(() => false);
+    check(taken === true, "… c'est le sombre que GTK tient alors pour l'appli — sa barre de menus le prend —, et que la vue annonce à sa page", JSON.stringify({ gtk: await ask({ allure: true }), annonce: await announced() }));
+    await capture("allure-sombre");
+    // Le bureau passe au clair pendant que Pécule est en sombre : la bibliothèque de la fenêtre donne alors le thème
+    // du bureau à toute l'appli. La coque redonne le sien à ses fenêtres.
+    const again = (await journal("allure-reprise")).length;
+    const told = desktopSays(false);
+    const kept = told === null ? await until(async () => ((await journal("allure-reprise")).length > again && (await gtk()) === true && (await announced()) === true ? true : null), 15_000, "").catch(() => false) : false;
+    check(kept === true && (await windowOf("main"))?.sombre === true && (await js("document.documentElement.dataset.theme ?? null")) === "dark", "le bureau passe au clair pendant que Pécule est en sombre : la fenêtre garde le sombre que Pécule a choisi", JSON.stringify({ signal: told, reprises: (await journal("allure-reprise")).slice(again), gtk: await ask({ allure: true }), annonce: await announced() }));
   }
   check((await printed("ecran-sombre", true)) === true, "en thème sombre, le papier reste clair et l'écran retrouve son thème");
   await js(theme === null ? `(localStorage.removeItem("pecule.theme"), 1)` : `(localStorage.setItem("pecule.theme", ${JSON.stringify(theme)}), 1)`);
@@ -1174,13 +1201,32 @@ async function fileMenu() {
   await until(async () => (await js("document.documentElement.dataset.theme ?? null").catch(() => undefined)) === look, 40_000, "le thème d'avant n'est pas rendu");
   await waitApp();
   await shellUp();
-  if (WINDOWS) {
-    // Rendue au réglage d'avant — celui du système, tant que rien n'est choisi —, la fenêtre reprend l'allure de Windows.
+  if (IN_WINDOW) {
+    // Rendue au réglage d'avant — celui du système, tant que rien n'est choisi —, la fenêtre reprend l'allure du système.
     const wanted = theme ?? "auto";
     const back = await until(async () => ((await worn()) === wanted ? true : null), 20_000, "").catch(() => false);
     const saved = await held((k) => k.allure === wanted);
+    // Sous Windows, la fenêtre dit elle-même le clair ou le sombre du système ; sous Linux, c'est GTK qui le tient
+    // (contrôlé juste après).
     const system = (await windowOf("main"))?.sombre;
-    check(back === true && saved.allure === wanted && (wanted !== "auto" || system === (look === "dark")), "le thème rendu, la fenêtre reprend l'allure d'avant : celle de Windows tant que Pécule suit le système", JSON.stringify({ page: await worn(), gardee: saved.allure ?? null, fenetre: system, ecran: look }));
+    check(back === true && saved.allure === wanted && (LINUX || wanted !== "auto" || system === (look === "dark")), "le thème rendu, la fenêtre reprend l'allure d'avant : celle du système tant que Pécule le suit", JSON.stringify({ page: await worn(), gardee: saved.allure ?? null, fenetre: system, ecran: look }));
+  }
+  if (LINUX && theme === null) {
+    // Pécule suit le système : GTK reprend pour l'appli ce qu'il préférait, et la page suit le bureau quand il change —
+    // sans qu'elle ait rien à dire à sa fenêtre, qui porte toujours « celle du système ».
+    const rendered = await until(async () => ((await gtk()) === gtkBefore ? true : null), 10_000, "").catch(() => false);
+    check(rendered === true && (await announced()) === (look === "dark"), "… et GTK reprend pour l'appli ce qu'il préférait avant que Pécule choisisse", JSON.stringify({ avant: gtkBefore, gtk: await ask({ allure: true }), annonce: await announced(), ecran: look }));
+    const asked = (await journal("allure")).length;
+    // L'écran passe au sombre avec le bureau ; revenu au clair, il retrouve ce qu'il montrait — le clair, sauf dans
+    // une session dont le thème de GTK est sombre par son nom, que ce signal ne change pas.
+    const seen = async (dark) => until(async () => ((await gtk()) === dark && (await js("document.documentElement.dataset.theme ?? null")) === (dark ? "dark" : look) ? true : null), 15_000, "").catch(() => false);
+    const [toldDark, wentDark] = [desktopSays(true), await seen(true)];
+    await capture("allure-du-bureau-sombre");
+    const [toldLight, wentLight] = [desktopSays(false), await seen(false)];
+    check(toldDark === null && wentDark === true && toldLight === null && wentLight === true && (await worn()) === "auto" && (await journal("allure")).length === asked, "tant que Pécule suit le système, le bureau qui passe au sombre, puis au clair, y fait passer la fenêtre et son écran", JSON.stringify({ signaux: [toldDark, toldLight], sombre: wentDark, clair: wentLight, page: await worn(), gtk: await ask({ allure: true }), ecran: await js("document.documentElement.dataset.theme ?? null") }));
+    // Le bureau rendu à ce qu'il disait : la suite de l'essai retrouve l'écran d'avant.
+    if (gtkBefore === true) desktopSays(true);
+    await until(async () => (await js("document.documentElement.dataset.theme ?? null")) === look, 15_000, "l'écran ne retrouve pas le thème du bureau");
   }
   if (WINDOWS) await depositMenu(real);
   if (real) await printDialog();
@@ -1227,6 +1273,66 @@ async function depositMenu(real) {
   }
   check(await still(), "… sans rien choisir : l'écran ne bouge pas, rien n'est pris", String(await js("location.pathname")));
   await ask({ devant: true });
+}
+/**
+ * Sous Linux, sur une machine à l'essai seul (« --dialogue-reel ») : le vrai dialogue d'impression de GTK, ouvert
+ * comme par « Imprimer… » hors recette. L'impression n'y commence qu'une fois le dialogue validé : d'ici là, la page
+ * garde l'allure du papier parce que la coque la lui redit — sans nouvelle, elle la rendrait d'elle-même au bout de
+ * huit secondes (src/client/print.ts), et c'est l'écran avec son menu qui s'imprimerait. Tant qu'il est ouvert, la
+ * coque ne répond à rien : c'est elle qui le referme, et l'essai n'attend que des fichiers. Deux passages : dix
+ * secondes puis validé, l'imprimante « fichier » choisie d'avance — l'écran s'imprime, rangé ; puis abandonné — la
+ * page retrouve son allure sans qu'aucune impression soit partie.
+ */
+async function gtkPrintDialog() {
+  const file = path.join(work, "dialogue.pdf");
+  rmSync(file, { force: true });
+  // Ce que la page voit passer, et combien de fois elle a rendu l'allure du papier.
+  const watch = () =>
+    js(
+      `(window.__essaiDialogue = { vus: [], rendus: 0 }, window.__essaiDialogueSuivi ??= (["pecule-impression", "beforeprint", "afterprint"].forEach((n) => addEventListener(n, () => window.__essaiDialogue.vus.push({ n, t: Math.round(performance.now()), papier: document.documentElement.dataset.paper ?? null }))), new MutationObserver(() => { if (!("paper" in document.documentElement.dataset)) window.__essaiDialogue.rendus += 1; }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-paper"] }), true), 1)`,
+    );
+  const back = () => until(async () => ((await js("document.documentElement.dataset.paper ?? null").catch(() => undefined)) === null ? true : null), 30_000, "la page ne retrouve pas son allure").catch((e) => e);
+  const [wide, done] = [await js(`document.querySelector(".shell-page")?.clientWidth ?? null`), (await journal("imprime")).length];
+  // Validé, après dix secondes : plus que le temps au bout duquel la page renonce.
+  await watch();
+  const asked = await ask({ "imprimer-dialogue": file, apres: 10_000 });
+  await sleep(4_000);
+  if (shots && !screenShot(path.join(shots, `${String(++shot).padStart(2, "0")}-ecran-dialogue-impression.png`))) console.log("  (image de l'écran « dialogue d'impression » impossible)");
+  const written = await until(() => (existsSync(file) && statSync(file).size > 1_000 ? true : null), 60_000, "aucun fichier n'est écrit").catch((e) => e);
+  const over = await back();
+  const seen = await js("window.__essaiDialogue");
+  const names = seen.vus.map((e) => e.n);
+  const [first, started] = [seen.vus[0], seen.vus.find((e) => e.n === "beforeprint")];
+  const sheets = written === true ? [...readFileSync(file).toString("latin1").matchAll(/\/MediaBox\s*\[\s*[\d.]+\s+[\d.]+\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map((m) => [Number(m[1]), Number(m[2])]) : [];
+  check(
+    asked?.ok === true &&
+      written === true &&
+      readFileSync(file).subarray(0, 5).toString() === "%PDF-" &&
+      over === true &&
+      // Prévenue, prévenue de nouveau tant que le dialogue est ouvert, puis l'impression, et rien d'autre.
+      /^pecule-impression(,pecule-impression){2,},beforeprint,afterprint$/.test(names.join()) &&
+      started.t - first.t >= 9_000 &&
+      seen.vus.slice(0, -1).every((e) => e.papier === "") &&
+      seen.rendus === 1 &&
+      (await journal("imprime")).length === done + 1 &&
+      (await journal("imprime")).at(-1)?.imprime === true &&
+      (await js(`document.querySelector(".shell-page")?.clientWidth ?? null`)) === wide,
+    "le vrai dialogue d'impression, validé après dix secondes : la page garde l'allure du papier tant qu'il est ouvert, l'écran s'imprime rangé pour la feuille, et la page retrouve son allure",
+    JSON.stringify({ asked, written: String(written), over: String(over), seen, sheets, refus: (await journal("imprimer-refuse")).slice(-1), fin: (await journal("imprime")).slice(-1) }),
+  );
+  if (written === true) console.log(`  (dialogue validé : ${statSync(file).size} octets, ${sheets.length ? `${sheets.length} feuille(s) de ${sheets[0].join(" × ")} points` : "feuilles non lues dans le fichier"}, ${names.filter((n) => n === "pecule-impression").length} annonces en ${started ? started.t - first.t : "?"} ms)`);
+  // Abandonné : aucune impression ne part, et la page retrouve son allure.
+  rmSync(file, { force: true });
+  await watch();
+  const again = await ask({ "imprimer-dialogue": true, apres: 2_500 });
+  await sleep(5_000);
+  const left = await back();
+  const quiet = await js("window.__essaiDialogue");
+  check(
+    again?.ok === true && left === true && quiet.vus.map((e) => e.n).join() === "pecule-impression,afterprint" && quiet.rendus === 1 && !existsSync(file) && (await journal("imprime")).length === done + 1 && (await js(`document.querySelector(".shell-page")?.clientWidth ?? null`)) === wide,
+    "le dialogue d'impression abandonné : aucune impression ne part, et la page retrouve son allure",
+    JSON.stringify({ again, left: String(left), quiet, refus: (await journal("imprimer-refuse")).slice(-1), fin: (await journal("imprime")).slice(-1) }),
+  );
 }
 /**
  * Sous Windows, sur une machine à l'essai seul : le vrai dialogue d'impression de WebView2, une fois — ouvert comme
@@ -1393,13 +1499,14 @@ async function deposits() {
  * La page de Pécule imprimée dans un fichier, sans dialogue (`{ imprimer }`) : ce que donne « Imprimer… » quand on
  * y choisit « Enregistrer au format PDF ». La fenêtre prévient la page un instant avant, avec la place que la
  * feuille laisse ; la page prend l'allure du papier — en clair, à la largeur que l'impression lui donnera —, et la
- * rend ensuite, avec le thème qu'elle avait. `dark` : ce thème est le sombre.
+ * rend ensuite, avec le thème qu'elle avait. `dark` : ce thème est le sombre. `toast` : un message de l'appli est à
+ * l'écran quand l'impression part — il n'est pas imprimé.
  */
-async function printed(name, dark = false, flat = false) {
+async function printed(name, dark = false, flat = false, toast = false) {
   const file = path.join(work, `${name}.pdf`);
   rmSync(file, { force: true });
   await js(
-    `(window.__essaiImpression = [], ["pecule-impression", "beforeprint", "afterprint"].forEach((n) => addEventListener(n, (e) => window.__essaiImpression.push({ n, feuille: e.detail ?? null, papier: document.documentElement.dataset.paper ?? null, theme: document.documentElement.dataset.theme ?? null, large: document.documentElement.style.getPropertyValue("--paper"), page: document.querySelector(".shell-page")?.clientWidth ?? null }), { once: true })), 1)`,
+    `(window.__essaiImpression = [], ["pecule-impression", "beforeprint", "afterprint"].forEach((n) => addEventListener(n, (e) => window.__essaiImpression.push({ n, feuille: e.detail ?? null, papier: document.documentElement.dataset.paper ?? null, theme: document.documentElement.dataset.theme ?? null, large: document.documentElement.style.getPropertyValue("--paper"), page: document.querySelector(".shell-page")?.clientWidth ?? null, messages: document.querySelectorAll("[data-sonner-toast]").length, montres: [...document.querySelectorAll("[data-sonner-toast]")].filter((x) => x.getClientRects().length > 0).length }), { once: true })), 1)`,
   );
   const [wide, was] = [await js(`document.querySelector(".shell-page")?.clientWidth ?? null`), await js("document.documentElement.dataset.theme ?? null")];
   const asked = await ask(flat ? { imprimer: file, couchee: true } : { imprimer: file });
@@ -1422,6 +1529,9 @@ async function printed(name, dark = false, flat = false) {
     paper !== null &&
     [told, before].every((e) => e.papier === "" && e.theme === "light" && e.large === `${paper}px`) &&
     before.page === paper &&
+    // Les messages de l'appli ne sont pas sur la feuille ; `toast` : il y en avait bien un à ne pas imprimer.
+    before.montres === 0 &&
+    (!toast || before.messages > 0) &&
     after.papier === null &&
     after.large === "" &&
     (!dark || was === "dark") &&
@@ -1499,6 +1609,22 @@ const alive = (pid) => {
 async function quit() {
   await ask({ quitter: true }).catch(() => undefined);
   await Promise.race([shell.exited, sleep(100_000)]);
+}
+
+/**
+ * Sous Linux, de quoi lancer l'appli dans une session dont le thème de GTK est sombre par son nom : un thème
+ * « Adwaita-dark » — celui que GNOME donne aux applis de GTK 3 quand il passe au sombre, tel que son paquet le
+ * fournit : une ligne, qui renvoie au sombre d'Adwaita, dans GTK lui-même — et le réglage qui le nomme, posés dans
+ * le dossier de l'essai et trouvés par là où GTK cherche ceux du système. Rien du compte n'est touché. Rend
+ * l'environnement de ce lancement.
+ */
+function darkNamedSession() {
+  const [themes, settings] = [path.join(work, "bureau-sombre", "partage"), path.join(work, "bureau-sombre", "reglages")];
+  mkdirSync(path.join(themes, "themes", "Adwaita-dark", "gtk-3.0"), { recursive: true });
+  writeFileSync(path.join(themes, "themes", "Adwaita-dark", "gtk-3.0", "gtk.css"), '@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");\n');
+  mkdirSync(path.join(settings, "gtk-3.0"), { recursive: true });
+  writeFileSync(path.join(settings, "gtk-3.0", "settings.ini"), "[Settings]\ngtk-theme-name=Adwaita-dark\n");
+  return { XDG_DATA_DIRS: `${themes}:${process.env.XDG_DATA_DIRS || "/usr/local/share:/usr/share"}`, XDG_CONFIG_DIRS: `${settings}:${process.env.XDG_CONFIG_DIRS || "/etc/xdg"}` };
 }
 
 // ---------- Une fausse banque : elle renvoie vers l'adresse de retour, comme Enable Banking ----------
@@ -2179,7 +2305,9 @@ try {
     // Où l'ordinateur montre l'icône de l'appli, et le nom que le réglage lui donne.
     const shelf = WINDOWS
       ? { setting: "Icône dans la barre des tâches", takes: "la barre des tâches prend", into: "dans la barre des tâches", says: "le réglage parle de la barre des tâches, pas du Dock", given: "l'appli donne à sa fenêtre, pour la barre des tâches, une image du logo choisi" }
-      : { setting: "Icône dans le Dock", takes: "le Dock prend", into: "dans le Dock", says: "le réglage parle du Dock", given: "l'appli donne au Dock une image du logo choisi" };
+      : LINUX
+        ? { setting: "Icône de la fenêtre", takes: "la fenêtre prend", into: "sur la fenêtre", says: "le réglage parle de la fenêtre, ni du Dock ni de la barre des tâches", given: "l'appli donne à sa fenêtre une image du logo choisi, coins arrondis, à chaque taille qu'un bureau peut demander" }
+        : { setting: "Icône dans le Dock", takes: "le Dock prend", into: "dans le Dock", says: "le réglage parle du Dock", given: "l'appli donne au Dock une image du logo choisi" };
     const widths = () => js("({ dedans: window.innerWidth, dehors: window.outerWidth })");
     await js(`(location.assign(${JSON.stringify(`${origin}/reglages/apparence`)}), 1)`);
     await waitPath((p) => p === "/reglages/apparence", "les réglages de l'apparence ne s'ouvrent pas");
@@ -2237,18 +2365,22 @@ try {
     check(posed.ok === true && dock.icone === "noel", `un logo choisi à l'écran passe ${shelf.into}`, JSON.stringify({ posed, icone: dock.icone, journal: dock.journal.filter((x) => "icone" in x), lien: await js(`(document.querySelector('link[rel="apple-touch-icon"]') || {}).href`), garde: await js(`Object.entries(localStorage).filter(([k]) => /logo|icone|home/.test(k)).map(([k, v]) => k + "=" + v).join(",")`) }));
     check((await said("icone")) > 0, "… dit à la fenêtre par une demande de fenêtre, pas par une navigation", JSON.stringify((await journal("dit")).slice(-6)));
     const words = await text();
-    check(words.includes(shelf.setting) && words.includes("Icône dans le Dock") === !WINDOWS, shelf.says);
+    check(words.includes(shelf.setting) && words.includes("Icône dans le Dock") === !IN_WINDOW && words.includes("Icône dans la barre des tâches") === WINDOWS, shelf.says);
     await capture("icone-dock");
     // L'image que l'appli donne au Dock : le logo, avec la marge et l'arrondi d'une icône de Mac (1 024 points). Sous
     // Windows, celle que porte la fenêtre — la barre des tâches la lui prend — : le logo d'un bord à l'autre, coins
-    // arrondis, à la taille que Windows demande (32 points, davantage sur un écran dense).
-    if (LINUX) notYet("l'image du logo choisi, donnée à l'icône de l'appli : la fenêtre retient le logo, elle ne le montre nulle part");
-    else {
-      const drawn = path.join(shots ?? work, "icone-donnee-au-dock.png");
-      const given = await ask({ dock: drawn });
-      const png = given.ok === true ? readFileSync(drawn) : Buffer.alloc(0);
-      const side = png.length > 24 && png.subarray(1, 4).toString("latin1") === "PNG" ? png.readUInt32BE(16) : 0;
-      check(given.ok === true && (WINDOWS ? png.length > 800 && side >= 32 && side <= 256 : png.length > 20_000), shelf.given, JSON.stringify({ given, octets: png.length, cote: side }));
+    // arrondis, à la taille que Windows demande (32 points, davantage sur un écran dense). Sous Linux, celle que
+    // porte la fenêtre, relue dans GTK — le bureau la lui prend — : le même logo, la plus grande de ses tailles (256).
+    const drawn = path.join(shots ?? work, "icone-donnee-au-dock.png");
+    const given = await ask({ dock: drawn });
+    const png = given.ok === true ? readFileSync(drawn) : Buffer.alloc(0);
+    const side = png.length > 24 && png.subarray(1, 4).toString("latin1") === "PNG" ? png.readUInt32BE(16) : 0;
+    check(given.ok === true && (WINDOWS ? png.length > 800 && side >= 32 && side <= 256 : LINUX ? png.length > 5_000 && side === 256 : png.length > 20_000), shelf.given, JSON.stringify({ given, octets: png.length, cote: side }));
+    // Sous Linux, sous X11 : ce que le serveur d'affichage tient pour la fenêtre — c'est là que le bureau lit l'icône.
+    if (LINUX) {
+      const held = windowIcon("pecule");
+      if (held === null) console.log("  (l'icône de la fenêtre n'est pas relue dans le serveur d'affichage : ni X11, ni « xprop »)");
+      else check(JSON.stringify(held) === JSON.stringify([256, 128, 64, 48, 32, 24, 16]), "… et le serveur d'affichage la tient pour la fenêtre, à chacune de ses tailles", JSON.stringify(held));
     }
     // Une adresse qui n'est pas un logo de Pécule ne va nulle part.
     await js(`(location.assign("pecule-action://icone?id=..%2F..%2Fapi%2Fhealth"), 1)`);
@@ -2894,17 +3026,30 @@ try {
     // est arrêtée : le fichier se complète ici comme elle le ferait.
     const gone = [50_000, 50_000];
     // Sous Windows, la fenêtre naît aussi avec l'allure gardée — ici sombre, comme la laisse un Pécule en thème
-    // sombre — : sa barre de titre n'attend pas que la page ait dit la sienne.
-    writeFileSync(path.join(data, "fenetre.json"), `${JSON.stringify({ ...(await held()), place: gone, ...(WINDOWS ? { allure: "sombre" } : {}) })}\n`);
+    // sombre — : sa barre de titre n'attend pas que la page ait dit la sienne. Sous Linux, elle naît ici claire, dans
+    // une session dont le thème de GTK est sombre par son nom — c'est ainsi que GNOME dit son sombre aux applis de
+    // GTK 3 : elle prend le jumeau clair de ce thème, que l'essai pose pour elle.
+    writeFileSync(path.join(data, "fenetre.json"), `${JSON.stringify({ ...(await held()), place: gone, ...(WINDOWS ? { allure: "sombre" } : LINUX ? { allure: "clair" } : {}) })}\n`);
+    const darkDesk = LINUX ? darkNamedSession() : {};
     // Sous Windows, ce lancement porte un fichier, comme si l'appli, fermée, était lancée par un fichier glissé sur
     // son raccourci : il attend que Pécule ait démarré.
     const atLaunch = path.join(work, "remis-au-lancement.txt");
     if (WINDOWS) writeFileSync(atLaunch, "Une note d'essai, remise au lancement : rien de réel.\n");
-    await launch({}, WINDOWS ? [atLaunch] : []);
+    await launch(darkDesk, WINDOWS ? [atLaunch] : []);
     // Lue dès que la fenêtre répond, avant qu'une page de Pécule ait rien pu dire.
-    const born = WINDOWS ? { sombre: (await windowOf("main"))?.sombre, dit: (await journal("allure")).length } : null;
+    const born = WINDOWS ? { sombre: (await windowOf("main"))?.sombre, dit: (await journal("allure")).length } : LINUX ? { gtk: await ask({ allure: true }), dit: (await journal("allure")).length } : null;
     await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
     await waitApp();
+    if (LINUX) {
+      // Pécule suit ici le système : la page le dit, et la fenêtre rend à GTK le thème de la session.
+      const given = await until(async () => ((await js("document.documentElement.dataset.peculeAllure ?? null").catch(() => null)) === "auto" && (await ask({ allure: true })).theme === "Adwaita-dark" ? true : null), 30_000, "").catch(() => false);
+      const kept = await held((k) => k.allure === "auto");
+      check(
+        born.gtk.sombre === false && born.gtk.theme === "Adwaita" && born.dit === 0 && given === true && kept.allure === "auto" && (await js("document.documentElement.dataset.theme ?? null")) === "dark",
+        "dans une session au thème sombre par son nom, la fenêtre naît avec l'allure gardée, claire ici, avant que la page ait rien dit : elle prend le jumeau clair du thème ; Pécule suivant le système, la page le dit, la fenêtre rend le thème de la session et l'écran passe au sombre",
+        JSON.stringify({ born, page: await js("document.documentElement.dataset.peculeAllure ?? null").catch(() => null), gtk: await ask({ allure: true }), gardee: kept.allure ?? null, ecran: await js("document.documentElement.dataset.theme ?? null").catch(() => null) }),
+      );
+    }
     if (WINDOWS) {
       // Pécule suit ici le système : la page le dit, et la fenêtre rend l'allure à Windows.
       const given = await until(async () => ((await js("document.documentElement.dataset.peculeAllure ?? null").catch(() => null)) === "auto" ? true : null), 30_000, "").catch(() => false);

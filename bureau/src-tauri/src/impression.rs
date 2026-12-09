@@ -13,6 +13,12 @@
 //! PDF » —, que la page ouvre elle-même une fois rangée ; la feuille ne s'y apprend qu'une fois le dialogue ouvert :
 //! la page prend celle d'une feuille A4 debout. Un essai écrit le fichier par WebView2 (`PrintToPdf`), sur cette
 //! feuille-là ; sur une machine à lui, il peut aussi ouvrir le vrai dialogue (`dialogue`), qu'il referme.
+//!
+//! Sous Linux, le dialogue est celui de GTK, que WebKitGTK ouvre pour sa page (`PrintOperation`) — et l'impression
+//! n'y commence qu'une fois le dialogue validé : la page, prévenue avant, renoncerait d'elle-même à l'allure du
+//! papier pendant qu'on choisit son imprimante. La coque la lui redit tant que le dialogue est ouvert, et lui rend
+//! son allure si on y renonce. Un essai écrit le fichier par l'imprimante « fichier » de GTK, sans dialogue ; sur
+//! une machine à lui, il ouvre aussi le vrai dialogue (`dialogue`), que la coque referme elle-même — validé ou non.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -49,14 +55,14 @@ pub fn imprimer(app: &AppHandle) {
     let _ = fenetre.unminimize();
     let _ = fenetre.show();
     let _ = fenetre.set_focus();
-    ranger_puis_lancer(app, fenetre, None, false);
+    ranger_puis(app, fenetre, |fenetre| systeme::lancer(fenetre, None, false));
 }
 
 /// Pour un essai : la page de Pécule imprimée dans ce fichier, sans dialogue. L'écriture se fait après le retour.
 /// `couchee` : la feuille est tournée après que l'écran s'est rangé, comme par le dialogue.
 pub fn vers_fichier(app: &AppHandle, fichier: PathBuf, couchee: bool) -> Result<(), String> {
     let fenetre = crate::fenetre_sur_pecule(app).ok_or_else(|| "la fenêtre n'est pas sur une page de Pécule".to_string())?;
-    ranger_puis_lancer(app, fenetre, Some(fichier), couchee);
+    ranger_puis(app, fenetre, move |fenetre| systeme::lancer(fenetre, Some(fichier), couchee));
     Ok(())
 }
 
@@ -65,18 +71,29 @@ pub fn vers_fichier(app: &AppHandle, fichier: PathBuf, couchee: bool) -> Result<
 #[cfg(windows)]
 pub fn dialogue(app: &AppHandle) -> Result<(), String> {
     let fenetre = crate::fenetre_sur_pecule(app).ok_or_else(|| "la fenêtre n'est pas sur une page de Pécule".to_string())?;
-    ranger_puis_lancer(app, fenetre, None, false);
+    ranger_puis(app, fenetre, |fenetre| systeme::lancer(fenetre, None, false));
     Ok(())
 }
 
-/// Prévient la page, lui laisse le temps de se ranger, puis lance l'impression — hors du fil de la fenêtre, que
-/// rien ici ne retient.
-fn ranger_puis_lancer(app: &AppHandle, fenetre: WebviewWindow, fichier: Option<PathBuf>, couchee: bool) {
+/// Pour un essai, sous Linux, sur une machine à lui : le vrai dialogue d'impression de la page de Pécule, comme par
+/// « Imprimer… » hors recette. Tant qu'il est ouvert, la coque ne répond à rien : c'est elle qui le referme, après
+/// `apres` — validé comme par son bouton « Imprimer », l'imprimante « fichier » choisie d'avance vers `fichier`, ou
+/// abandonné comme par « Annuler » s'il n'y a pas de fichier.
+#[cfg(target_os = "linux")]
+pub fn dialogue(app: &AppHandle, fichier: Option<PathBuf>, apres: Duration) -> Result<(), String> {
+    let fenetre = crate::fenetre_sur_pecule(app).ok_or_else(|| "la fenêtre n'est pas sur une page de Pécule".to_string())?;
+    ranger_puis(app, fenetre, move |fenetre| systeme::jouer_le_dialogue(fenetre, fichier, apres));
+    Ok(())
+}
+
+/// Prévient la page, lui laisse le temps de se ranger, puis lance l'impression (`lance`) — hors du fil de la
+/// fenêtre, que rien ici ne retient.
+fn ranger_puis(app: &AppHandle, fenetre: WebviewWindow, lance: impl FnOnce(&WebviewWindow) -> Result<(), String> + Send + 'static) {
     let app = app.clone();
     std::thread::spawn(move || {
         let _ = fenetre.eval(annonce(systeme::imprimable(&app)));
         std::thread::sleep(RANGEMENT);
-        if let Err(raison) = systeme::lancer(&fenetre, fichier, couchee) {
+        if let Err(raison) = lance(&fenetre) {
             app.state::<Coque>().noter(json!({ "imprimer-refuse": raison }));
             let _ = fenetre.eval(RENONCE);
         }
@@ -228,7 +245,183 @@ mod systeme {
     }
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(target_os = "linux")]
+mod systeme {
+    use std::cell::{Cell, RefCell};
+    use std::path::PathBuf;
+    use std::rc::Rc;
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    use gtk::glib;
+    use gtk::prelude::*;
+    use serde_json::json;
+    use tauri::{AppHandle, Manager, WebviewWindow};
+    use webkit2gtk::{PrintOperation, PrintOperationExt, PrintOperationResponse, WebView, WebViewExt};
+
+    use crate::Coque;
+
+    /// Les marges de la feuille, en points : un centimètre et demi, de quoi relier ou perforer.
+    const MARGE: f64 = 42.0;
+    /// Tant que le dialogue est ouvert, la page est prévenue de nouveau à ce rythme : sans nouvelle de l'impression
+    /// qu'on lui annonce, elle rend d'elle-même l'allure du papier (`GIVE_UP_MS`, src/client/print.ts).
+    const RAPPEL: Duration = Duration::from_secs(3);
+
+    thread_local! {
+        /// L'impression en cours, tenue jusqu'à ce que WebKitGTK la dise finie. Sur le fil de la fenêtre.
+        static EN_COURS: RefCell<Option<PrintOperation>> = const { RefCell::new(None) };
+    }
+
+    /// La feuille que le système propose — son format d'après le pays de la session, A4 ou Letter —, aux marges de
+    /// l'appli. Sur le fil de la fenêtre.
+    fn feuille(couchee: bool) -> gtk::PageSetup {
+        let mise = gtk::PageSetup::new();
+        mise.set_paper_size(&gtk::PaperSize::new(None));
+        mise.set_top_margin(MARGE, gtk::Unit::Points);
+        mise.set_bottom_margin(MARGE, gtk::Unit::Points);
+        mise.set_left_margin(MARGE, gtk::Unit::Points);
+        mise.set_right_margin(MARGE, gtk::Unit::Points);
+        if couchee {
+            mise.set_orientation(gtk::PageOrientation::Landscape);
+        }
+        mise
+    }
+
+    /// Ce que cette feuille, debout, laisse à l'impression, en points : large, haut. Lu sur le fil de la fenêtre.
+    pub fn imprimable(app: &AppHandle) -> Option<(f64, f64)> {
+        let (envoi, reception) = channel::<(f64, f64)>();
+        app.run_on_main_thread(move || {
+            let mise = feuille(false);
+            let _ = envoi.send((mise.page_width(gtk::Unit::Points), mise.page_height(gtk::Unit::Points)));
+        })
+        .ok()?;
+        reception.recv_timeout(Duration::from_secs(5)).ok()
+    }
+
+    /// Joue un script dans la page, depuis le fil de la fenêtre et sans passer par la bibliothèque : ses demandes
+    /// attendent derrière le dialogue tant qu'il est ouvert.
+    fn dire(vue: &WebView, script: &str) {
+        vue.evaluate_javascript(script, None, None, None::<&gtk::gio::Cancellable>, |_| {});
+    }
+
+    /// Comment une impression part.
+    enum Depart {
+        /// Sans dialogue, dans ce fichier.
+        Fichier(PathBuf),
+        /// Par le dialogue d'impression.
+        Dialogue,
+        /// Par le dialogue, pour un essai : la coque le referme après ce délai — validé, vers ce fichier, ou abandonné.
+        DialogueJoue(Option<PathBuf>, Duration),
+    }
+
+    /// Le dialogue d'impression de GTK pour la page — ou, pour un essai, la page écrite dans un fichier par
+    /// l'imprimante « fichier » de GTK, sans dialogue.
+    pub fn lancer(fenetre: &WebviewWindow, fichier: Option<PathBuf>, couchee: bool) -> Result<(), String> {
+        partir(fenetre, fichier.map_or(Depart::Dialogue, Depart::Fichier), couchee)
+    }
+
+    /// Pour un essai : le vrai dialogue, que la coque referme elle-même (`super::dialogue`).
+    pub fn jouer_le_dialogue(fenetre: &WebviewWindow, fichier: Option<PathBuf>, apres: Duration) -> Result<(), String> {
+        partir(fenetre, Depart::DialogueJoue(fichier, apres), false)
+    }
+
+    /// L'imprimante « fichier » de GTK, vers ce fichier, en PDF. Elle porte un nom traduit : celui que GTK lui donne
+    /// dans la langue de la session.
+    fn vers(reglages: &gtk::PrintSettings, fichier: &std::path::Path) -> Result<(), String> {
+        let adresse = glib::filename_to_uri(fichier, None).map_err(|raison| raison.message().to_string())?;
+        reglages.set_printer(&glib::dgettext(Some("gtk30"), "Print to File"));
+        reglages.set(gtk::PRINT_SETTINGS_OUTPUT_URI.as_str(), Some(adresse.as_str()));
+        reglages.set(gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT.as_str(), Some("pdf"));
+        Ok(())
+    }
+
+    /// L'impression se fait après le retour : sa fin est notée (« imprime »), un refus aussi (« imprimer-refuse »).
+    fn partir(fenetre: &WebviewWindow, depart: Depart, couchee: bool) -> Result<(), String> {
+        let app = fenetre.app_handle().clone();
+        let (envoi, reception) = channel::<Result<(), String>>();
+        fenetre
+            .with_webview(move |webview| {
+                let vue = webview.inner();
+                let operation = PrintOperation::new(&vue);
+                operation.set_page_setup(&feuille(couchee));
+                let reglages = gtk::PrintSettings::new();
+                // WebKitGTK dit un échec, puis la fin : la fin ne se note bonne que sans échec.
+                let echec = Rc::new(Cell::new(false));
+                operation.connect_failed({
+                    let (app, vue, echec) = (app.clone(), vue.clone(), echec.clone());
+                    move |_, raison| {
+                        echec.set(true);
+                        app.state::<Coque>().noter(json!({ "imprimer-refuse": raison.message() }));
+                        dire(&vue, super::RENONCE);
+                    }
+                });
+                operation.connect_finished({
+                    let app = app.clone();
+                    move |_| {
+                        app.state::<Coque>().noter(json!({ "imprime": !echec.get() }));
+                        EN_COURS.with(|tenue| tenue.borrow_mut().take());
+                    }
+                });
+                let fait = match depart {
+                    Depart::Fichier(fichier) => vers(&reglages, &fichier).map(|()| {
+                        operation.set_print_settings(&reglages);
+                        EN_COURS.with(|tenue| tenue.replace(Some(operation.clone())));
+                        operation.print();
+                    }),
+                    // Le dialogue retient le fil tant qu'il est ouvert : il s'ouvre d'un tour à lui, une fois
+                    // celui-ci rendu.
+                    Depart::Dialogue => {
+                        operation.set_print_settings(&reglages);
+                        glib::idle_add_local_once(move || dialogue(&operation, &vue, None));
+                        Ok(())
+                    }
+                    Depart::DialogueJoue(fichier, apres) => fichier.as_deref().map_or(Ok(()), |fichier| vers(&reglages, fichier)).map(|()| {
+                        operation.set_print_settings(&reglages);
+                        let joue = Some((fichier.is_some(), apres));
+                        glib::idle_add_local_once(move || dialogue(&operation, &vue, joue));
+                    }),
+                };
+                let _ = envoi.send(fait);
+            })
+            .map_err(|e| e.to_string())?;
+        reception.recv_timeout(Duration::from_secs(15)).map_err(|_| "la fenêtre n'a pas répondu".to_string())?
+    }
+
+    /// Le dialogue d'impression, au-dessus de la fenêtre de la page. L'impression commence quand il est validé ;
+    /// d'ici là, la page garde l'allure du papier parce qu'on la lui redit, et la rend si on renonce. `joue`, pour
+    /// un essai : après ce délai, le dialogue reçoit sa réponse comme d'un bouton — « Imprimer », ou « Annuler ».
+    fn dialogue(operation: &PrintOperation, vue: &WebView, joue: Option<(bool, Duration)>) {
+        let mise = feuille(false);
+        let annonce = super::annonce(Some((mise.page_width(gtk::Unit::Points), mise.page_height(gtk::Unit::Points))));
+        let rappel = glib::timeout_add_local(RAPPEL, {
+            let vue = vue.clone();
+            move || {
+                dire(&vue, &annonce);
+                glib::ControlFlow::Continue
+            }
+        });
+        if let Some((valide, apres)) = joue {
+            glib::timeout_add_local_once(apres, move || {
+                let reponse = if valide { gtk::ResponseType::Ok } else { gtk::ResponseType::Cancel };
+                for fenetre in gtk::Window::list_toplevels() {
+                    if let Some(ouvert) = fenetre.downcast::<gtk::Dialog>().ok().filter(|d| d.type_().name() == "GtkPrintUnixDialog") {
+                        ouvert.response(reponse);
+                    }
+                }
+            });
+        }
+        let parent = vue.toplevel().and_then(|haut| haut.downcast::<gtk::Window>().ok());
+        EN_COURS.with(|tenue| tenue.replace(Some(operation.clone())));
+        let reponse = operation.run_dialog(parent.as_ref());
+        rappel.remove();
+        if reponse == PrintOperationResponse::Cancel {
+            EN_COURS.with(|tenue| tenue.borrow_mut().take());
+            dire(vue, super::RENONCE);
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 mod systeme {
     use std::path::PathBuf;
 

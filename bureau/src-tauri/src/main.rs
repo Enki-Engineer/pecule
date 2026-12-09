@@ -1129,7 +1129,7 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                 let (defi, etat) = (demande("defi").unwrap_or_default(), demande("etat").unwrap_or_default());
                 let (sans, avec) = (demande("sans").unwrap_or_default(), demande("avec").unwrap_or_default());
                 let nombre = demande("n").unwrap_or_default();
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "linux"))]
                 let allure = demande("v").and_then(|dit| apparence::Allure::lue(&dit));
                 #[cfg(windows)]
                 let molette = demande("v").and_then(|dit| match dit.as_str() {
@@ -1177,8 +1177,9 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                             zone::regler(&app, garder);
                         }
                     }
-                    // Le clair ou le sombre de Pécule : sous Windows, la barre de titre et la barre de menus le suivent.
-                    #[cfg(windows)]
+                    // Le clair ou le sombre de Pécule : la barre de menus de la fenêtre le suit — et, sous Windows, sa
+                    // barre de titre (sous Linux, elle est au bureau).
+                    #[cfg(any(windows, target_os = "linux"))]
                     ("allure", _, _) => {
                         if let Some(allure) = allure {
                             regler_l_allure(&app, allure);
@@ -1283,8 +1284,8 @@ fn nouvelle_fenetre(app: &AppHandle, url: Url) {
         if coque.recette {
             constructeur = a_part(&app, constructeur, MAGASIN_RECETTE);
         }
-        // Sous Windows, la fenêtre d'un document prend l'allure de la principale.
-        #[cfg(windows)]
+        // Sous Windows et sous Linux, la fenêtre d'un document prend l'allure de la principale.
+        #[cfg(any(windows, target_os = "linux"))]
         {
             constructeur = constructeur.theme(theme_de(*ALLURE.lock().unwrap()));
         }
@@ -1601,7 +1602,7 @@ fn dire_a_la_page(app: &AppHandle, window: &WebviewWindow) {
     #[cfg(windows)]
     zone::dire_a(app, window);
     // … et l'allure que la fenêtre porte — claire, sombre, celle du système : la page dit celle qu'elle veut.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let _ = window.eval(ALLURE.lock().unwrap().dire());
     // Les notifications de cet ordinateur : où en est leur autorisation.
     notifications::dire_a(app, window);
@@ -2527,11 +2528,12 @@ pub(crate) fn jouer_comme_un_geste(app: &AppHandle, fenetre: &WebviewWindow, scr
     }
 }
 
-/// Sous Windows, l'allure que la fenêtre porte : celle du système tant que la page n'en a pas demandé d'autre.
-#[cfg(windows)]
+/// Sous Windows et sous Linux, l'allure que la fenêtre porte : celle du système tant que la page n'en a pas demandé
+/// d'autre.
+#[cfg(any(windows, target_os = "linux"))]
 static ALLURE: Mutex<apparence::Allure> = Mutex::new(apparence::Allure::Systeme);
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn theme_de(allure: apparence::Allure) -> Option<tauri::Theme> {
     match allure {
         apparence::Allure::Systeme => None,
@@ -2540,11 +2542,13 @@ fn theme_de(allure: apparence::Allure) -> Option<tauri::Theme> {
     }
 }
 
-/// Sous Windows, la page dit le clair ou le sombre de Pécule — le thème choisi dans ses réglages, ou celui qu'un
-/// style impose —, et ses fenêtres le prennent : la barre de titre, la barre de menus, et ce que WebView2 dessine de
-/// lui-même (ses menus, son dialogue d'impression). « Celle du système » leur rend la main de Windows. L'allure est
-/// gardée pour la prochaine ouverture, et la page apprend celle que la fenêtre porte : elle ne la redemande pas.
-#[cfg(windows)]
+/// Sous Windows et sous Linux, la page dit le clair ou le sombre de Pécule — le thème choisi dans ses réglages, ou
+/// celui qu'un style impose —, et ses fenêtres le prennent : la barre de menus, la barre de titre sous Windows (sous
+/// Linux, elle est au bureau), et ce que la vue dessine d'elle-même (ses menus, son dialogue d'impression). « Celle
+/// du système » leur rend la main du système.
+/// L'allure est gardée pour la prochaine ouverture, et la page apprend celle que la fenêtre porte : elle ne la
+/// redemande pas.
+#[cfg(any(windows, target_os = "linux"))]
 fn regler_l_allure(app: &AppHandle, allure: apparence::Allure) {
     let coque = app.state::<Coque>();
     *ALLURE.lock().unwrap() = allure;
@@ -2556,9 +2560,31 @@ fn regler_l_allure(app: &AppHandle, allure: apparence::Allure) {
     for fenetre in app.webview_windows().values() {
         let _ = fenetre.set_theme(theme_de(allure));
     }
+    // Sous Linux, un thème sombre par son nom le reste quoi que l'appli préfère : le clair prend son jumeau.
+    #[cfg(target_os = "linux")]
+    let _ = app.run_on_main_thread(move || linux::theme_de_gtk(allure == apparence::Allure::Claire));
     if let Some(page) = fenetre_sur_pecule(app) {
         let _ = page.eval(allure.dire());
     }
+}
+
+/// Sous Linux, la bibliothèque de la fenêtre écoute le bureau : quand il passe du clair au sombre, elle donne son
+/// thème à toute l'appli — même à celle qui porte l'allure que Pécule a choisie, et sans que ses fenêtres cessent de
+/// se dire de cette allure (tao 0.38, `portal.rs` : la demande du bureau règle le thème de GTK pour l'appli entière).
+/// Une allure choisie est donc redonnée à chaque fenêtre ; celle du système suit le bureau, c'est ce qu'elle veut
+/// dire. La bibliothèque annonce le thème qu'elle vient de poser : redonné, il est annoncé de nouveau, égal à
+/// l'allure, et rien ne repart.
+#[cfg(target_os = "linux")]
+fn tenir_l_allure(app: &AppHandle, pose: tauri::Theme) {
+    let allure = *ALLURE.lock().unwrap();
+    if theme_de(allure).is_some_and(|voulu| voulu != pose) {
+        app.state::<Coque>().noter(json!({ "allure-reprise": allure.nom() }));
+        for fenetre in app.webview_windows().values() {
+            let _ = fenetre.set_theme(theme_de(allure));
+        }
+    }
+    // Le bureau a pu changer de thème du même geste : le jumeau clair se cherche de nouveau.
+    let _ = app.run_on_main_thread(move || linux::theme_de_gtk(allure == apparence::Allure::Claire));
 }
 
 /// Sous Windows, des fichiers remis à l'appli — glissés sur son raccourci, ou qu'on lui fait ouvrir — sont donnés au
@@ -2975,9 +3001,9 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
     let discrete = ouverture::par_la_session() && dossier_des_donnees(app).is_some_and(|dossier| zone::discrete(app, &dossier));
     #[cfg(windows)]
     let constructeur = constructeur.visible(!discrete);
-    // Sous Windows, la fenêtre naît avec l'allure gardée — claire, sombre, ou celle du système : sa barre de titre
-    // n'attend pas que la page ait dit la sienne (`regler_l_allure`).
-    #[cfg(windows)]
+    // Sous Windows et sous Linux, la fenêtre naît avec l'allure gardée — claire, sombre, ou celle du système : ses
+    // barres n'attendent pas que la page ait dit la sienne (`regler_l_allure`).
+    #[cfg(any(windows, target_os = "linux"))]
     let constructeur = {
         let allure = dossier_des_donnees(app).map_or(apparence::Allure::Systeme, |dossier| apparence::allure_gardee(&dossier));
         *ALLURE.lock().unwrap() = allure;
@@ -3038,6 +3064,12 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
     // Sous Linux, les touches de la fenêtre sont lues avant sa page, et sa barre de menus affiche ses raccourcis.
     #[cfg(target_os = "linux")]
     linux::fenetre_prete(app, &principale);
+    // … et une fenêtre qui naît claire prend, pour thème de GTK, le jumeau clair de celui de la session.
+    #[cfg(target_os = "linux")]
+    {
+        let claire = *ALLURE.lock().unwrap() == apparence::Allure::Claire;
+        let _ = app.run_on_main_thread(move || linux::theme_de_gtk(claire));
+    }
     dialogues::pour_les_pages(&principale);
     depot::pour_les_pages(&principale);
     if app.state::<Coque>().recette {
@@ -3171,6 +3203,12 @@ fn main() {
             // On passe à autre chose : l'écran où l'on était est gardé pour la prochaine ouverture.
             if let (PRINCIPALE, WindowEvent::Focused(false)) = (window.label(), evenement) {
                 garder_l_ecran(window.app_handle());
+            }
+            // Sous Linux, le bureau vient de passer du clair au sombre, ou l'inverse : l'allure que Pécule a choisie
+            // pour sa fenêtre lui est redonnée (`tenir_l_allure`).
+            #[cfg(target_os = "linux")]
+            if let (PRINCIPALE, WindowEvent::ThemeChanged(theme)) = (window.label(), evenement) {
+                tenir_l_allure(window.app_handle(), *theme);
             }
         })
         .setup(move |app| {

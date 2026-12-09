@@ -24,7 +24,7 @@
 // --sans-pouce (avec --clavier, sur une machine où un outil de la souris donne un autre geste à ses boutons du
 // pouce : ils n'y sont pas cliqués — le clic irait à cet outil, pas à Pécule).
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -99,6 +99,12 @@ const NO_THUMB = argv.includes("--sans-pouce");
 /** La barre de menus est dans la fenêtre — sous Windows et sous Linux — ; sur Mac, elle est en haut de l'écran. */
 const IN_WINDOW = WINDOWS || LINUX;
 const MAC = !IN_WINDOW;
+/**
+ * Une seule appli par dossier de données (bureau/src-tauri/src/instance.rs) : là où le système ne ramène pas de
+ * lui-même l'appli déjà ouverte — sous Windows et sous Linux —, la rouvrir lance un second programme, qui remet au
+ * premier ce qu'il porte et s'arrête. Sur Mac, c'est macOS qui ramène l'appli et lui remet adresses et fichiers.
+ */
+const ONE_PER_FOLDER = WINDOWS || LINUX;
 
 let failures = 0;
 /**
@@ -1873,11 +1879,11 @@ try {
     check(access.hasPassword === true, "mot de passe enregistré");
   });
 
-  // ---------- 3 bis. Sous Windows : l'appli lancée une seconde fois ----------
-  // Windows n'a pas de Dock qui ramène l'appli ouverte : la rouvrir lance un second programme, et c'est aussi par
-  // là qu'un navigateur lui remet une adresse à son schéma. Ce second programme retrouve le premier par le dossier
-  // des données, lui remet ce qu'il porte et s'arrête, sans rien ouvrir (bureau/src-tauri/src/instance.rs).
-  if (WINDOWS)
+  // ---------- 3 bis. Sous Windows et sous Linux : l'appli lancée une seconde fois ----------
+  // Ni Windows ni Linux n'ont de Dock qui ramène l'appli ouverte : la rouvrir lance un second programme, et c'est
+  // aussi par là qu'un navigateur lui remet une adresse à son schéma. Ce second programme retrouve le premier par le
+  // dossier des données, lui remet ce qu'il porte et s'arrête, sans rien ouvrir (bureau/src-tauri/src/instance.rs).
+  if (ONE_PER_FOLDER)
     await scenario("second lancement", async () => {
       const first = lockOf();
       const told = (await journal("second-lancement")).length;
@@ -1887,6 +1893,17 @@ try {
       const kept = lockOf();
       const windows = (await state()).fenetres.filter((f) => f.label === "main");
       check((await journal("second-lancement")).at(-1)["second-lancement"] === false && windows.length === 1 && kept.pid === first.pid && kept.server === first.server && kept.mysql === first.mysql && alive(kept.server), "la fenêtre déjà ouverte reste la seule, sur le même Pécule : rien d'autre n'est lancé", JSON.stringify({ first, kept }));
+      let extra = 0;
+      if (LINUX) {
+        // Rangée par le bureau, la fenêtre en revient : c'est tout ce qu'un second lancement sans rien à remettre
+        // a à faire. Qu'elle passe devant les autres, c'est le bureau qui en décide.
+        await ask({ reduire: true });
+        const away = await until(async () => ((await windowOf("main"))?.reduite === true ? true : null), 10_000, "").catch(() => false);
+        const back = await again(binary, ["--donnees", data], shellEnv());
+        extra = 1;
+        const shown = await until(async () => ((await windowOf("main"))?.reduite === false ? true : null), 10_000, "").catch(() => false);
+        check(away === true && back === 0 && shown === true && (await journal("second-lancement")).length === told + 2, "réduite, la fenêtre revient à l'écran quand on lance l'appli une seconde fois", JSON.stringify({ away, back, shown, fenetre: await windowOf("main") }));
+      }
       // Une adresse au schéma de l'appli, comme un navigateur la remet : elle arrive à la fenêtre ouverte — qui, sans
       // demande de connexion partie d'elle, n'en fait rien (n'importe quel site peut en proposer une).
       const returns = (await journal("retour")).length;
@@ -1895,14 +1912,14 @@ try {
       check(carried === 0 && (await journal("second-lancement")).at(-1)["second-lancement"] === true && (await journal("retour")).at(-1).retour === "connexion" && (await journal("retour-rendu")).length === 0, "une adresse « pecule:// » portée par un second lancement arrive à la fenêtre ouverte, qui n'en fait rien sans demande en cours", String(carried));
       // Une adresse d'un autre schéma n'est pas remise : seulement le lancement.
       const other = await again(binary, ["--donnees", data, "https://exemple.org/connexion?code=x"], shellEnv());
-      await until(async () => (await journal("second-lancement")).length === told + 3, 10_000, "le troisième lancement n'arrive pas");
+      await until(async () => (await journal("second-lancement")).length === told + extra + 3, 10_000, "le troisième lancement n'arrive pas");
       check(other === 0 && (await journal("second-lancement")).at(-1)["second-lancement"] === false && (await journal("retour")).length === returns + 1, "une adresse d'un autre schéma n'est pas remise à la fenêtre");
       // Une adresse suivie d'options, comme la remettrait un programme qui ne protège pas ses guillemets : le
       // lancement ne fait que la remettre — il n'arrête pas l'appli ouverte, ne se laisse pas piloter, et n'ouvre
       // ni ne crée rien dans un dossier nommé à sa suite.
       const address = `pecule://connexion?code=${"c".repeat(43)}&etat=${"e".repeat(43)}`;
       const quitting = await again(binary, [address, "--donnees", data, "--quitter"], shellEnv());
-      const heard = await until(async () => (await journal("second-lancement")).length === told + 4, 10_000, "").then(
+      const heard = await until(async () => (await journal("second-lancement")).length === told + extra + 4, 10_000, "").then(
         () => true,
         () => false,
       );
@@ -1916,6 +1933,28 @@ try {
       rmSync(elsewhere, { recursive: true, force: true });
       // Le dossier des données ne porte, pour cela, que deux fichiers de la fenêtre — que le superviseur admet.
       check(existsSync(path.join(data, "instance.json")) && existsSync(path.join(data, "instance.verrou")), "la fenêtre tient son verrou et son annonce dans le dossier des données");
+      if (LINUX) {
+        // Sous Linux, le verrou tient au fichier ouvert, pas au fichier posé : un programme lancé par la coque qui en
+        // hériterait — le superviseur, le serveur, la base, un processus du moteur de la fenêtre — le tiendrait
+        // encore après elle, et plus aucune appli ne s'ouvrirait sur ce dossier. Seule la coque l'a ouvert : lu dans
+        // « /proc », où la coque elle-même doit se retrouver — une lecture qui ne verrait rien ne passe pas.
+        const lockFile = realpathSync(path.join(data, "instance.verrou"));
+        const opened = (pid) => {
+          try {
+            return readdirSync(`/proc/${pid}/fd`).some((fd) => {
+              try {
+                return readlinkSync(`/proc/${pid}/fd/${fd}`) === lockFile;
+              } catch {
+                return false;
+              }
+            });
+          } catch {
+            return false;
+          }
+        };
+        const holders = readdirSync("/proc").filter((name) => /^\d+$/.test(name)).map(Number).filter(opened);
+        check(JSON.stringify(holders) === JSON.stringify([shell.pid]), "sous Linux, seule la fenêtre tient le verrou du dossier : aucun programme qu'elle a lancé — superviseur, serveur, base, moteur — ne l'a reçu d'elle, et il s'en ira avec elle", JSON.stringify({ holders, coque: shell.pid, lance: [lockOf().pid, lockOf().server, lockOf().mysql] }));
+      }
     });
 
   // ---------- 4. Liens : la fenêtre de Pécule ne quitte jamais Pécule ----------
@@ -2170,13 +2209,14 @@ try {
       await ask({ devant: true });
     });
 
-  // ---------- 6 quater. Sous Windows : des fichiers remis à l'appli ----------
-  // Windows n'a pas d'icône du Dock où lâcher un fichier : on le glisse sur le raccourci de Pécule, ou on le lui
-  // fait ouvrir — ce qui lance un second programme, qui porte son chemin. Il le remet à la fenêtre ouverte et
-  // s'arrête (instance.rs) ; la coque donne alors les fichiers au champ de dépôt de la page, sans dialogue
-  // (`remettre_au_champ_de_depot`, main.rs), et leur lot s'ouvre au Coffre. Rien ici n'est frappé ni cliqué : ce
-  // sont de vrais lancements du programme, comme Windows les fait.
-  if (WINDOWS)
+  // ---------- 6 quater. Sous Windows et sous Linux : des fichiers remis à l'appli ----------
+  // Ni Windows ni Linux n'ont d'icône du Dock où lâcher un fichier : on le glisse sur le raccourci de Pécule, ou on
+  // le lui fait ouvrir — ce qui lance un second programme, qui porte son chemin. Il le remet à la fenêtre ouverte et
+  // s'arrête (instance.rs). Sous Windows, la coque donne alors les fichiers au champ de dépôt de la page, sans
+  // dialogue (`remettre_au_champ_de_depot`, main.rs) ; sous Linux, elle demande à la page le geste de « Déposer un
+  // document… » et répond à son choix de fichiers par eux, comme sur Mac (depot.rs). Leur lot s'ouvre au Coffre.
+  // Rien ici n'est frappé ni cliqué : ce sont de vrais lancements du programme, comme le système les fait.
+  if (ONE_PER_FOLDER)
     await scenario("fichiers remis à l'appli", async () => {
       const screen = () => js("location.pathname + location.search");
       const home = async () => {
@@ -2198,11 +2238,17 @@ try {
       const one = note("note-seule.txt", "Une note d'essai : rien de réel.\n");
       note("Papiers/a.txt", "La première note du dossier.\n");
       note("Papiers/2026/a.txt", "Une autre note, du même nom, dans un sous-dossier.\n");
-      // Ce que Windows range de lui-même dans un dossier : la coque ne le remet pas.
-      note("Papiers/desktop.ini", "[.ShellClassInfo]\n");
-      note("Papiers/Thumbs.db", "x");
+      // Ce que le système range de lui-même dans un dossier — Windows, ou le gestionnaire de fichiers d'un bureau de
+      // Linux : la coque ne le remet pas.
+      if (LINUX) {
+        note("Papiers/.directory", "[Desktop Entry]\nIcon=folder\n");
+        note("Papiers/.hidden", "brouillon.txt\n");
+      } else {
+        note("Papiers/desktop.ini", "[.ShellClassInfo]\n");
+        note("Papiers/Thumbs.db", "x");
+      }
       await home();
-      check((await js(`document.querySelectorAll('input[type="file"][data-shell="depot"]').length`)) === 1, "la page porte le champ de dépôt que la fenêtre sait remplir, et un seul");
+      if (WINDOWS) check((await js(`document.querySelectorAll('input[type="file"][data-shell="depot"]').length`)) === 1, "la page porte le champ de dépôt que la fenêtre sait remplir, et un seul");
       const [asked, rendered, launches] = [await count("choix-de-fichiers"), (await given()).length, await count("second-lancement")];
 
       // Un fichier et un dossier glissés sur le raccourci : le programme lancé les remet à la fenêtre ouverte.
@@ -2210,10 +2256,12 @@ try {
       const lot = await lotAfter([]).catch((e) => e);
       check(
         carried === 0 && (await last("second-lancement")) === "depot" && JSON.stringify((await given()).slice(rendered)) === "[3]" && JSON.stringify(lot.paths) === JSON.stringify(["a (2).txt", "a.txt", "note-seule.txt"]) && (await marked()),
-        "un fichier et un dossier remis à l'appli, comme glissés sur son raccourci : le programme lancé les passe à la fenêtre ouverte et s'arrête ; la page les reçoit — ceux du dossier compris, sans ce que Windows y range de lui-même, deux du même nom distingués — et ouvre leur lot au Coffre, sans recharger",
+        `un fichier et un dossier remis à l'appli, ${LINUX ? "comme le bureau les lui fait ouvrir" : "comme glissés sur son raccourci"} : le programme lancé les passe à la fenêtre ouverte et s'arrête ; la page les reçoit — ceux du dossier compris, sans ce que ${LINUX ? "le bureau" : "Windows"} y range de lui-même, deux du même nom distingués — et ouvre leur lot au Coffre, sans recharger`,
         `${carried} · ${JSON.stringify(await last("second-lancement"))} · rendus ${JSON.stringify((await given()).slice(rendered))} · ${lot instanceof Error ? lot.message : JSON.stringify(lot)} · ${JSON.stringify((await journal("depot-refuse")).concat(await journal("depot-sans-champ")).slice(-2))}`,
       );
-      const quiet = await ask({ clavier: true });
+      // Sous Windows, la recette dit quelle autre fenêtre aurait pris le clavier — un dialogue. Sous Linux, la coque
+      // répond elle-même au choix de fichiers de la page : une question laissée au dialogue de GTK serait notée.
+      const quiet = WINDOWS ? await ask({ clavier: true }) : {};
       const windows = (await state()).fenetres.filter((f) => f.label === "main");
       check(
         (await count("choix-de-fichiers")) === asked && (quiet.autre ?? null) === null && (await count("depot-sans-champ")) === 0 && (await count("depot-refuse")) === 0 && windows.length === 1 && windows[0].visible === true,
@@ -2975,11 +3023,12 @@ try {
       await ask({ place: cornerOpened });
       await held((k) => samePlace(k.place, cornerOpened));
     }
-    if (!WINDOWS) return void (await quit());
+    if (!ONE_PER_FOLDER) return void (await quit());
     // Sous Windows, Pécule peut rester ouvert fenêtre fermée, dans la zone de notification.
-    await keptOpen();
+    if (WINDOWS) await keptOpen();
     // Ce que l'installateur demande avant de toucher aux fichiers de l'appli (« --quitter », src-tauri/windows/accroches.nsh) :
-    // qu'elle se ferme d'elle-même, son serveur et sa base arrêtés, et qu'on ne lui rende la main qu'après.
+    // qu'elle se ferme d'elle-même, son serveur et sa base arrêtés, et qu'on ne lui rende la main qu'après. Sous
+    // Linux, où rien n'installe encore l'appli, la même demande la ferme de la même façon.
     const lock = lockOf();
     const t0 = Date.now();
     let asking = true;
@@ -3081,11 +3130,11 @@ try {
     // GTK 3 : elle prend le jumeau clair de ce thème, que l'essai pose pour elle.
     writeFileSync(path.join(data, "fenetre.json"), `${JSON.stringify({ ...(await held()), place: gone, ...(WINDOWS ? { allure: "sombre" } : LINUX ? { allure: "clair" } : {}) })}\n`);
     const darkDesk = LINUX ? darkNamedSession() : {};
-    // Sous Windows, ce lancement porte un fichier, comme si l'appli, fermée, était lancée par un fichier glissé sur
-    // son raccourci : il attend que Pécule ait démarré.
+    // Sous Windows et sous Linux, ce lancement porte un fichier, comme si l'appli, fermée, était lancée par un fichier
+    // glissé sur son raccourci, ou qu'on lui fait ouvrir : il attend que Pécule ait démarré.
     const atLaunch = path.join(work, "remis-au-lancement.txt");
-    if (WINDOWS) writeFileSync(atLaunch, "Une note d'essai, remise au lancement : rien de réel.\n");
-    await launch(darkDesk, WINDOWS ? [atLaunch] : []);
+    if (ONE_PER_FOLDER) writeFileSync(atLaunch, "Une note d'essai, remise au lancement : rien de réel.\n");
+    await launch(darkDesk, ONE_PER_FOLDER ? [atLaunch] : []);
     // Lue dès que la fenêtre répond, avant qu'une page de Pécule ait rien pu dire.
     const born = WINDOWS ? { sombre: (await windowOf("main"))?.sombre, dit: (await journal("allure")).length } : LINUX ? { gtk: await ask({ allure: true }), dit: (await journal("allure")).length } : null;
     await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
@@ -3108,10 +3157,12 @@ try {
       const given = await until(async () => ((await js("document.documentElement.dataset.peculeAllure ?? null").catch(() => null)) === "auto" ? true : null), 30_000, "").catch(() => false);
       const kept = await held((k) => k.allure === "auto");
       check(born.sombre === true && born.dit === 0 && given === true && kept.allure === "auto" && (await journal("allure")).at(-1)?.allure === "auto", "la fenêtre naît avec l'allure gardée, sombre ici, avant que la page ait rien dit ; Pécule suivant le système, la page le dit et la fenêtre rend l'allure à Windows", JSON.stringify({ born, page: await js("document.documentElement.dataset.peculeAllure ?? null").catch(() => null), gardee: kept.allure ?? null, journal: await journal("allure") }));
+    }
+    if (ONE_PER_FOLDER) {
       const lot = await lotAfter([]).catch((e) => e);
       check(
         JSON.stringify((await journal("depot")).map((x) => x.depot)) === "[1]" && JSON.stringify((await journal("depot-rendu")).map((x) => x["depot-rendu"])) === "[1]" && JSON.stringify(lot.paths) === JSON.stringify(["remis-au-lancement.txt"]) && (await journal("choix-de-fichiers")).length === 0,
-        "lancée par un fichier glissé sur son raccourci, l'appli le garde le temps de démarrer, puis le remet à la page : son lot s'ouvre au Coffre, sans dialogue",
+        `lancée par un fichier ${LINUX ? "qu'on lui fait ouvrir" : "glissé sur son raccourci"}, l'appli le garde le temps de démarrer, puis le remet à la page : son lot s'ouvre au Coffre, sans dialogue`,
         `${JSON.stringify((await journal("depot")).map((x) => x.depot))} · ${JSON.stringify((await journal("depot-rendu")).map((x) => x["depot-rendu"]))} · ${lot instanceof Error ? lot.message : JSON.stringify(lot)} · ${JSON.stringify((await journal("depot-refuse")).concat(await journal("depot-sans-champ")).slice(-2))}`,
       );
       if (lot.id) await jsAsync(`return (await fetch("/api/imports/${lot.id}", { method: "DELETE" })).status`).catch(() => null);
@@ -3208,8 +3259,8 @@ try {
     const bin = path.join(work, "corbeille");
     const thrown = existsSync(bin) ? readdirSync(bin) : [];
     const erased = thrown.length === 1 ? path.join(bin, thrown[0]) : "";
-    // Sous Windows, la fenêtre y tient aussi son verrou et son annonce, tant qu'elle est ouverte.
-    const hers = WINDOWS ? ["fenetre.json", "instance.json", "instance.verrou", "journaux"] : ["fenetre.json", "journaux"];
+    // Sous Windows et sous Linux, la fenêtre y tient aussi son verrou et son annonce, tant qu'elle est ouverte.
+    const hers = ONE_PER_FOLDER ? ["fenetre.json", "instance.json", "instance.verrou", "journaux"] : ["fenetre.json", "journaux"];
     check(JSON.stringify(left) === JSON.stringify(hers) && JSON.stringify(readdirSync(path.join(data, "journaux"))) === JSON.stringify(["coque.log"]), "le dossier des données ne garde que ce qui est à la fenêtre", JSON.stringify(left));
     check(/^Pécule effacé le \d{4}-\d{2}-\d{2} \d{2}h\d{2}$/.test(thrown[0] ?? "") && existsSync(path.join(erased, "reglages", "pecule.env")) && existsSync(path.join(erased, "base")) && existsSync(path.join(erased, "journaux", "serveur.log")), "le Pécule de l'ordinateur part entier, dans un dossier à son nom", JSON.stringify(thrown));
     const kept = await held((k) => k.zoom === 0.75 && !("lieu" in k));

@@ -119,7 +119,7 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
                 let coin = crate::coin_de(&f).map(|(x, y)| json!([x, y]));
                 // Où elle est sur son écran, en points : la zone de travail de l'écran, et la fenêtre avec son cadre.
                 let place = crate::place_de(&f).zip(crate::taille_de(&f)).map(|((zone, cadre, coin), (largeur, hauteur))| json!({ "zone": [zone.0, zone.1, zone.2, zone.3], "fenetre": [coin.0, coin.1, largeur + cadre.0, hauteur + cadre.1] }));
-                json!({ "label": label, "url": f.url().map(|u| u.to_string()).unwrap_or_default(), "titre": f.title().unwrap_or_default(), "visible": f.is_visible().unwrap_or(false), "agrandie": f.is_maximized().unwrap_or(false), "plein": f.is_fullscreen().unwrap_or(false), "taille": taille, "coin": coin, "place": place, "sombre": f.theme().ok().map(|theme| theme == tauri::Theme::Dark) })
+                json!({ "label": label, "url": f.url().map(|u| u.to_string()).unwrap_or_default(), "titre": f.title().unwrap_or_default(), "visible": f.is_visible().unwrap_or(false), "agrandie": f.is_maximized().unwrap_or(false), "reduite": f.is_minimized().unwrap_or(false), "plein": f.is_fullscreen().unwrap_or(false), "taille": taille, "coin": coin, "place": place, "sombre": f.theme().ok().map(|theme| theme == tauri::Theme::Dark) })
             })
             .collect();
         // Les écrans branchés, coin et taille de chacun, dans les unités de `coin`.

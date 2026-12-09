@@ -1,12 +1,14 @@
-// Une seule appli ouverte par dossier de données, sous Windows.
+// Une seule appli ouverte par dossier de données, sous Windows et sous Linux.
 //
 // Sur Mac, le système s'en charge : rouvrir l'appli ramène celle qui tourne, et une adresse « pecule://… » lui est
 // remise (`RunEvent::Opened`). Windows, lui, lance un second programme, l'adresse en argument — et ce second
 // programme ne sait rien de la demande de connexion que garde le premier. Il lui remet donc l'adresse et s'en va ; un
-// second lancement sans adresse ramène de même la fenêtre déjà ouverte au premier plan.
+// second lancement sans adresse ramène de même la fenêtre déjà ouverte au premier plan. Un bureau de Linux fait de
+// même : il lance le programme que nomme le lanceur de l'appli, l'adresse ou les fichiers en argument.
 //
-// Qui est le premier : celui qui tient le verrou du dossier des données (`instance.verrou`, ouvert sans partage — le
-// système le rend dès que le programme n'est plus, même tué : rien ne reste à nettoyer). Comment le joindre : il
+// Qui est le premier : celui qui tient le verrou du dossier des données (`instance.verrou` — sous Windows, ouvert
+// sans partage ; sous Linux, verrouillé par « flock ». Le système le rend dès que le programme n'est plus, même
+// tué : rien ne reste à nettoyer, et aucun programme que l'appli lance n'en hérite). Comment le joindre : il
 // écoute sur la machine seule (127.0.0.1, un port que le système choisit) et l'annonce, avec deux mots tirés au sort,
 // dans un fichier du dossier des données (`instance.json`), fermé aux autres comptes comme le reste. Le second dit le
 // premier mot — sans lui, rien n'est écouté : aucun autre compte de la machine ne ramène la fenêtre ni ne lui glisse
@@ -18,7 +20,8 @@
 //
 // L'écoute est sur la machine, donc à la portée de tout programme qui y tourne, d'un autre compte aussi. Il ne peut
 // pas la prendre — Windows refuse à un autre compte un port déjà pris sur cette adresse (« enhanced socket
-// security », documentation de Winsock) — ni rien y dire sans le mot. Reste à ne pas se laisser occuper : chaque
+// security », documentation de Winsock), et Linux refuse à quiconque un port où un autre écoute déjà — ni rien y
+// dire sans le mot. Reste à ne pas se laisser occuper : chaque
 // lancement est écouté dans son fil, quelques-uns à la fois (`A_LA_FOIS`), et une ligne se lit avant une échéance qui
 // vaut pour elle entière (`ligne_avant`). Lue morceau par morceau, chacun avec son délai, une seule connexion qui
 // égrenait un signe de temps en temps tenait l'écoute des heures : ni la fenêtre ramenée devant, ni le retour d'une
@@ -51,9 +54,7 @@ const DELAI: Duration = Duration::from_secs(2);
 const A_LA_FOIS: usize = 16;
 /// Combien de temps un second lancement cherche le premier — qui peut être en train de s'ouvrir — avant d'ouvrir sa
 /// propre fenêtre : on ne laisse jamais la personne sans rien.
-#[cfg(windows)]
 const PATIENCE: Duration = Duration::from_secs(8);
-#[cfg(windows)]
 const PAS: Duration = Duration::from_millis(200);
 /// La plus longue ligne lue : une adresse de retour tient en quelques centaines de signes.
 const LIGNE: u64 = 4096;
@@ -77,7 +78,6 @@ const LONGUEUR_D_UN_GESTE: usize = 64;
 /// les compare à celles que la coque lit).
 const AVEC_VALEUR: [&str; 3] = ["--donnees", "--recette", OPTION_DU_GESTE];
 /// Combien de temps on laisse à l'appli pour se fermer : elle en laisse 80 secondes à sa base (`arreter_superviseur`).
-#[cfg(windows)]
 const FERMETURE: Duration = Duration::from_secs(100);
 
 /// Ce qu'un lancement de plus porte à l'appli déjà ouverte.
@@ -135,7 +135,6 @@ pub struct Garde {
 }
 
 /// Ce qu'un lancement apprend en arrivant.
-#[cfg(windows)]
 pub enum Prise {
     /// Personne avant lui : il ouvre la fenêtre. Sans garde, il n'a pas pu poser son verrou ou son écoute — l'appli
     /// s'ouvre quand même, comme avant.
@@ -351,28 +350,44 @@ pub fn ecouter<F: Fn(Message) + Send + 'static>(garde: Garde, a_l_arrivee: F) {
     });
 }
 
-/// Ouvre le verrou du dossier sans le partager : tant que ce programme vit, personne d'autre ne l'ouvre.
+/// Prend le verrou du dossier : tant que ce programme vit, personne d'autre ne le prend. `creer` : le fichier du
+/// verrou est créé s'il manque — sinon rien n'est créé, et un verrou absent est une erreur comme une autre.
+/// Sous Windows, le fichier est ouvert sans partage : personne d'autre ne l'ouvre.
 #[cfg(windows)]
-fn verrouiller(dossier: &Path) -> std::io::Result<std::fs::File> {
+fn verrouiller(dossier: &Path, creer: bool) -> std::io::Result<std::fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
-    std::fs::OpenOptions::new().write(true).create(true).truncate(false).share_mode(0).open(dossier.join(crate::lieu::VERROU))
+    std::fs::OpenOptions::new().write(true).create(creer).truncate(false).share_mode(0).open(dossier.join(crate::lieu::VERROU))
+}
+/// Ailleurs, le fichier s'ouvre toujours : c'est le verrou posé sur lui (« flock ») qui ne se prend qu'une fois. Il
+/// tient à ce fichier ouvert, que le système ferme avec le programme, et dont aucun programme lancé n'hérite.
+#[cfg(unix)]
+fn verrouiller(dossier: &Path, creer: bool) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let verrou = std::fs::OpenOptions::new().write(true).create(creer).truncate(false).mode(0o600).open(dossier.join(crate::lieu::VERROU))?;
+    verrou.try_lock()?;
+    Ok(verrou)
 }
 
-/// « Le fichier est utilisé par un autre processus » (ERROR_SHARING_VIOLATION) : le verrou est tenu.
-#[cfg(windows)]
-const TENU: i32 = 32;
+/// Le verrou est tenu par un autre : sous Windows, « le fichier est utilisé par un autre processus »
+/// (ERROR_SHARING_VIOLATION, 32) ; ailleurs, le verrou « bloquerait ».
+fn tenu(erreur: &std::io::Error) -> bool {
+    if cfg!(windows) {
+        erreur.raw_os_error() == Some(32)
+    } else {
+        erreur.kind() == std::io::ErrorKind::WouldBlock
+    }
+}
 
 /// Ce lancement est-il le premier sur ce dossier de données ? Sinon, ce qu'il portait est remis à celui qui l'est.
-#[cfg(windows)]
 pub fn prendre(dossier: &Path, message: &Message) -> Prise {
     crate::lieu::dossier_prive(dossier);
     let debut = std::time::Instant::now();
     loop {
-        match verrouiller(dossier) {
+        match verrouiller(dossier, true) {
             Ok(verrou) => return Prise::Premiere(annoncer(dossier, Some(verrou))),
             // Tenu : par l'appli déjà ouverte — qui, si elle s'ouvre à peine, n'écoute pas encore : on y revient —,
             // ou un instant par un autre programme (un antivirus qui le lit) : le verrou se reprend au tour suivant.
-            Err(erreur) if erreur.raw_os_error() == Some(TENU) => {
+            Err(erreur) if tenu(&erreur) => {
                 if remettre(dossier, message) {
                     return Prise::Seconde;
                 }
@@ -389,14 +404,12 @@ pub fn prendre(dossier: &Path, message: &Message) -> Prise {
 
 /// Remet ce que porte ce lancement à l'appli ouverte sur ce dossier, s'il y en a une — sans rien y créer ni y
 /// prendre : pour un lancement qui ne doit rien ouvrir (une adresse « pecule:// » suivie d'un dossier, `main.rs`).
-#[cfg(windows)]
 pub fn joindre(dossier: &Path, message: &Message) -> bool {
-    use std::os::windows::fs::OpenOptionsExt;
     let debut = std::time::Instant::now();
     loop {
-        match std::fs::OpenOptions::new().write(true).share_mode(0).open(dossier.join(crate::lieu::VERROU)) {
+        match verrouiller(dossier, false) {
             // Tenu : l'appli y est ouverte — qui, si elle s'ouvre à peine, n'écoute pas encore : on y revient.
-            Err(erreur) if erreur.raw_os_error() == Some(TENU) => {
+            Err(erreur) if tenu(&erreur) => {
                 if remettre(dossier, message) {
                     return true;
                 }
@@ -414,17 +427,15 @@ pub fn joindre(dossier: &Path, message: &Message) -> bool {
 /// Demande à l'appli ouverte sur ce dossier de se fermer, et attend qu'elle l'ait fait : vrai quand plus personne ne
 /// tient le dossier — elle s'est fermée, ou aucune n'était ouverte. Rien n'est créé : un dossier qui n'existe pas, ou
 /// qui n'a jamais servi, n'a pas d'appli à fermer.
-#[cfg(windows)]
 pub fn faire_quitter(dossier: &Path) -> bool {
-    use std::os::windows::fs::OpenOptionsExt;
     let debut = std::time::Instant::now();
     let mut dit = false;
     loop {
-        match std::fs::OpenOptions::new().write(true).share_mode(0).open(dossier.join(crate::lieu::VERROU)) {
+        match verrouiller(dossier, false) {
             Ok(_) => return true,
             Err(erreur) if erreur.kind() == std::io::ErrorKind::NotFound => return true,
             // Tenu : tant que l'appli n'a pas entendu la demande — elle s'ouvre peut-être à peine —, on la redit.
-            Err(erreur) if erreur.raw_os_error() == Some(TENU) => dit = dit || remettre(dossier, &Message::Quitter),
+            Err(erreur) if tenu(&erreur) => dit = dit || remettre(dossier, &Message::Quitter),
             Err(_) => return false,
         }
         if debut.elapsed() >= FERMETURE {
@@ -561,6 +572,43 @@ mod tests {
         // La demande de l'installateur : se fermer.
         assert!(remettre(&dossier, &Message::Quitter));
         assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), Message::Quitter);
+        let _ = std::fs::remove_dir_all(&dossier);
+    }
+
+    #[test]
+    fn le_premier_tient_le_dossier_et_le_second_lui_remet_ce_qu_il_porte() {
+        let dossier = dossier("prise");
+        // Personne sur ce dossier : rien à joindre, personne à fermer — et rien n'y est créé pour le savoir.
+        assert!(!joindre(&dossier, &Message::Devant));
+        assert!(faire_quitter(&dossier));
+        assert_eq!(std::fs::read_dir(&dossier).unwrap().count(), 0);
+        let Prise::Premiere(Some(garde)) = prendre(&dossier, &Message::Devant) else { panic!("le premier lancement n'a pas pris le dossier") };
+        assert!(dossier.join(crate::lieu::VERROU).exists() && dossier.join(ANNONCE).exists());
+        // Le verrou est tenu : personne d'autre ne le prend, qu'il le crée ou non.
+        assert!(verrouiller(&dossier, true).is_err_and(|erreur| tenu(&erreur)));
+        assert!(verrouiller(&dossier, false).is_err_and(|erreur| tenu(&erreur)));
+        let (dit, entendu) = channel();
+        ecouter(garde, move |message| dit.send(message).unwrap());
+        // Un second lancement n'ouvre rien : ce qu'il portait arrive au premier.
+        let retour = Url::parse("pecule://connexion?code=abc&etat=def").unwrap();
+        assert!(matches!(prendre(&dossier, &Message::Adresse(retour.clone())), Prise::Seconde));
+        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), Message::Adresse(retour));
+        // Un lancement qui ne doit rien ouvrir joint l'appli ouverte, de même.
+        assert!(joindre(&dossier, &Message::Devant));
+        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), Message::Devant);
+        let _ = std::fs::remove_dir_all(&dossier);
+    }
+
+    #[test]
+    fn un_verrou_lache_se_reprend() {
+        let dossier = dossier("verrou");
+        // Sans le fichier du verrou, rien à prendre si l'on ne crée rien : ce n'est pas un verrou tenu.
+        assert!(verrouiller(&dossier, false).is_err_and(|erreur| erreur.kind() == std::io::ErrorKind::NotFound && !tenu(&erreur)));
+        let premier = verrouiller(&dossier, true).expect("le verrou d'un dossier libre");
+        assert!(verrouiller(&dossier, false).is_err_and(|erreur| tenu(&erreur)));
+        // Le programme qui le tenait n'est plus — ici, son fichier se ferme — : le suivant le prend.
+        drop(premier);
+        assert!(verrouiller(&dossier, false).is_ok());
         let _ = std::fs::remove_dir_all(&dossier);
     }
 

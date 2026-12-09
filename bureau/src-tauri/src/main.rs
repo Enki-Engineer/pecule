@@ -15,7 +15,7 @@ mod dialogues;
 mod dock;
 mod glisser;
 mod impression;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 mod instance;
 mod lieu;
 #[cfg(target_os = "linux")]
@@ -591,10 +591,10 @@ pub(crate) fn retour_du_navigateur(app: &AppHandle, adresse: &Url) {
     coque.noter(json!({ "retour-rendu": true }));
 }
 
-/// L'appli lancée une seconde fois, sous Windows (`instance.rs`) : la fenêtre déjà ouverte revient devant, et l'adresse
-/// que ce lancement portait — le navigateur qui rend la main — est traitée comme celle que macOS remet. Lancée par
-/// l'installateur (« --quitter »), elle se ferme comme par son menu : il va toucher à ses fichiers.
-#[cfg(windows)]
+/// L'appli lancée une seconde fois, sous Windows et sous Linux (`instance.rs`) : la fenêtre déjà ouverte revient
+/// devant, et l'adresse que ce lancement portait — le navigateur qui rend la main — est traitée comme celle que macOS
+/// remet. Lancée par l'installateur (« --quitter »), elle se ferme comme par son menu : il va toucher à ses fichiers.
+#[cfg(any(windows, target_os = "linux"))]
 fn second_lancement(app: &AppHandle, message: instance::Message) {
     if let Some(coque) = app.try_state::<Coque>() {
         // Jamais l'adresse au journal de la recette : seulement qu'un lancement est arrivé, et ce qu'il portait.
@@ -621,11 +621,26 @@ fn second_lancement(app: &AppHandle, message: instance::Message) {
             depot::arrivent(app, remis);
         }
         // Une tâche de la liste de raccourcis de la barre des tâches : la fenêtre revient, et le geste est joué
-        // comme par l'élément de menu du même nom — s'il est celui d'une tâche, et offert (`liste::jouer`).
+        // comme par l'élément de menu du même nom — s'il est celui d'une tâche, et offert (`liste::jouer`). Sous
+        // Linux, où l'appli n'a pas encore de tâches, ce n'est qu'un lancement : la fenêtre revient.
         instance::Message::Geste(geste) => {
             ramener(app);
+            #[cfg(windows)]
             liste::jouer(app, &geste);
+            #[cfg(not(windows))]
+            let _ = geste;
         }
+    }
+}
+
+/// Sous Linux, ramène la fenêtre de Pécule devant : réduite, ou derrière une autre. Le bureau décide de ce qu'il en
+/// fait — plus d'un ne laisse pas une fenêtre passer devant d'elle-même, et fait alors clignoter son bouton.
+#[cfg(target_os = "linux")]
+pub fn ramener(app: &AppHandle) {
+    if let Some(principale) = fenetre(app, PRINCIPALE) {
+        let _ = principale.show();
+        let _ = principale.unminimize();
+        let _ = principale.set_focus();
     }
 }
 
@@ -3125,13 +3140,13 @@ fn main() {
     // ouvrir une, et un programme qui la remettrait sans protéger ses guillemets laisserait écrire des options à sa
     // suite : ce lancement-là n'arrête rien, n'oublie rien, ne se laisse pas piloter (`--recette`), et n'ouvre
     // jamais un Pécule dans un dossier que sa ligne de commande nomme — il n'y joint qu'une appli déjà ouverte.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let par_adresse = instance::adresse_portee(arguments()).is_some();
     #[cfg(windows)]
     if !par_adresse && arguments().any(|a| a == "--oublier-notifications") {
         std::process::exit(if notifications::oublier() { 0 } else { 1 });
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     if !par_adresse && arguments().any(|a| a == "--quitter") {
         let fermee = option("--donnees").map(PathBuf::from).or_else(lieu::dossier_par_defaut).is_none_or(|dossier| instance::faire_quitter(&dossier));
         std::process::exit(if fermee { 0 } else { 1 });
@@ -3141,9 +3156,9 @@ fn main() {
     let _ = declarer_l_appli();
     // Ce que ce lancement porte : l'adresse qu'un navigateur ouvre, le geste d'une tâche de la liste de raccourcis,
     // ou les fichiers qu'on a glissés sur le raccourci.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let porte = instance::porte(&arguments().collect::<Vec<_>>());
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let garde = match option("--donnees").map(PathBuf::from) {
         // Une adresse suivie d'un dossier : elle y joint l'appli déjà ouverte, s'il y en a une, sans rien y créer.
         Some(dossier) if par_adresse => {
@@ -3161,14 +3176,15 @@ fn main() {
 
     let (langue, textes) = charger_textes();
     let recette = option("--recette");
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let recette = recette.filter(|_| !par_adresse);
     let pour_recette = recette.clone();
 
     // Sur Mac, pas d'« instance unique » : macOS ramène de lui-même l'appli déjà ouverte et lui remet les adresses à
     // son schéma, et un second lancement à la main trouve le superviseur du premier (« déjà en marche ») et se
     // branche sur lui, sans rien lancer. Et nulle part par un socket du dossier temporaire, que tout compte de la
-    // machine peut prendre : sous Windows, elle tient au dossier des données, fermé aux autres comptes.
+    // machine peut prendre : sous Windows et sous Linux, elle tient au dossier des données, fermé aux autres
+    // comptes.
     let constructeur = tauri::Builder::default();
     let application = constructeur
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -3281,18 +3297,19 @@ fn main() {
                 recette::ecouter(&app, PathBuf::from(socket));
             }
             // La fenêtre est là : les lancements suivants peuvent la ramener.
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             if let Some(garde) = garde {
                 let premiere = app.clone();
                 instance::ecouter(garde, move |message| second_lancement(&premiere, message));
             }
             // L'appli a été lancée par des fichiers glissés sur son raccourci : ils attendent la page de Pécule.
             // Ou par une tâche de la liste de raccourcis : son geste attend la page, lui aussi.
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             match porte {
                 instance::Message::Depot(remis) => {
                     depot::arrivent(&app, remis);
                 }
+                #[cfg(windows)]
                 instance::Message::Geste(geste) => liste::attendre(&app, geste),
                 _ => {}
             }

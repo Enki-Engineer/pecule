@@ -710,6 +710,8 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   `DOM.setFileInputFiles`), sans dialogue — la page les lit comme ceux qu'on y aurait choisis.
   Sous Linux, « Déposer un document… » et les fichiers remis suivent le chemin du Mac : la coque répond à la
   question que WebKitGTK pose pour le choix de fichiers d'une page (`run-file-chooser`, `depot::pour_les_pages`).
+  Les fichiers qu'on fait ouvrir à l'appli y arrivent par la ligne de commande d'un lancement, comme sous Windows
+  (`porte`, `Message::Depot`, `instance.rs`), et la coque les remet à la page par ce même chemin.
   Le glisser, lui, ne peut pas être laissé à la page : depuis sa version 2.50.3, WebKitGTK ne dit plus à une page
   les fichiers d'un glisser (CVE-2025-13947 — la page voit une adresse, jamais « Files », et rien à lire). La
   coque écoute donc le glisser à même GTK, sur la vue de la fenêtre principale (`depot::lache`) : elle lit ce qui
@@ -868,6 +870,12 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   programme de tout compte peut joindre : chaque arrivée y a son fil (seize à la fois au plus, `A_LA_FOIS`) et une
   échéance pour dire sa ligne entière (`ligne_avant`), si bien qu'un programme qui se tait ou égrène ses octets ne
   retient pas un vrai lancement ; le mot se compare en temps constant (`meme_mot`).
+  Sous Linux, la même règle vaut, par le même module : aucun bureau n'y ramène de lui-même l'appli déjà ouverte. Le
+  verrou y est celui du noyau sur ce fichier (`flock`) : il tient au fichier ouvert, le système le rend à la fin du
+  programme quoi qu'il lui arrive, et la coque seule le tient — aucun programme qu'elle lance n'en hérite. Un second
+  lancement y remet de même une adresse « pecule://… » ou les fichiers qu'on fait ouvrir à l'appli, et ramène la
+  fenêtre réduite (`ramener`) ; « --quitter » y ferme l'appli ouverte. Ce qui inscrit l'appli auprès du bureau — son
+  lanceur, son schéma d'adresse, les fichiers qu'on lui fait ouvrir — viendra avec son paquet.
   L'appli s'y installe par un installateur (`Pecule-windows-setup.exe`, fabriqué par Tauri sur son modèle NSIS ;
   réglages dans `bureau/src-tauri/tauri.windows.conf.json`), dans le compte de la personne et sans droits
   d'administrateur. Le NSIS qui le fabrique est celui que l'outil de Tauri épingle et télécharge, contrôlé par son

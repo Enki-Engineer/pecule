@@ -170,6 +170,13 @@ pub fn ouverture(ecran: Option<(f64, f64)>, gardee: Option<(f64, f64)>) -> (f64,
     }
 }
 
+/// Le plus étroit des écrans branchés (largeur et hauteur, en points) : celui d'après lequel une fenêtre s'ouvre
+/// quand rien ne dit sur lequel elle sera posée. Un écran illisible ne compte pas.
+pub fn plus_etroit(ecrans: &[(f64, f64)]) -> Option<(f64, f64)> {
+    let lisibles = ecrans.iter().copied().filter(|(largeur, hauteur)| largeur.is_finite() && hauteur.is_finite() && *largeur > 0.0 && *hauteur > 0.0);
+    lisibles.min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
 /// Sous Windows, la taille et le coin d'une fenêtre pour qu'elle tienne dans la zone de travail de son écran —
 /// l'écran sans la barre des tâches. Rien ne l'y ramène d'office comme sur Mac : sur un écran de 1 024 points, elle
 /// s'ouvrait à 1 028, le bas sous la barre des tâches (relevé le 05/12/2026 sur la machine de GitHub). `zone` : le
@@ -1237,6 +1244,22 @@ mod tests {
         let lectures = (0..=ZOOM_RELECTURES).rev().map(zoom_relu_apres).collect::<Vec<_>>();
         assert_eq!(lectures, vec![250, 500, 1000, 2000, 2000]);
         assert_eq!(lectures.iter().map(|attente| attente + ZOOM_DOUTE).sum::<u64>(), 7000);
+    }
+
+    #[test]
+    fn sans_ecran_principal_la_fenetre_s_ouvre_d_apres_le_plus_etroit() {
+        // Un seul écran : c'est lui. Deux : le plus étroit, quel que soit leur ordre — la fenêtre tient sur chacun.
+        assert_eq!(plus_etroit(&[(1920.0, 1200.0)]), Some((1920.0, 1200.0)));
+        assert_eq!(plus_etroit(&[(2560.0, 1440.0), (1366.0, 768.0)]), Some((1366.0, 768.0)));
+        assert_eq!(plus_etroit(&[(1366.0, 768.0), (2560.0, 1440.0)]), Some((1366.0, 768.0)));
+        // Aucun écran, ou aucun qui se lise : rien — la fenêtre garde sa taille d'avant.
+        assert_eq!(plus_etroit(&[]), None);
+        assert_eq!(plus_etroit(&[(0.0, 0.0), (f64::NAN, 900.0), (1440.0, f64::INFINITY)]), None);
+        assert_eq!(plus_etroit(&[(0.0, 0.0), (1440.0, 900.0)]), Some((1440.0, 900.0)));
+        // Et c'est d'après lui que la fenêtre s'ouvre : 1 440 points sur un écran de 1 920, la largeur d'un écran moyen.
+        assert_eq!(ouverture(plus_etroit(&[(1920.0, 1200.0)]), None).0, LARGEUR_AISEE);
+        assert_eq!(ouverture(plus_etroit(&[(2560.0, 1440.0), (1366.0, 768.0)]), None).0, 1366.0);
+        assert_eq!(ouverture(plus_etroit(&[]), None).0, LARGEUR);
     }
 
     #[test]

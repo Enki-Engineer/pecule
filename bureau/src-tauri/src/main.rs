@@ -594,8 +594,10 @@ pub(crate) fn retour_du_navigateur(app: &AppHandle, adresse: &Url) {
 /// L'appli lancée une seconde fois, sous Windows et sous Linux (`instance.rs`) : la fenêtre déjà ouverte revient
 /// devant, et l'adresse que ce lancement portait — le navigateur qui rend la main — est traitée comme celle que macOS
 /// remet. Lancée par l'installateur (« --quitter »), elle se ferme comme par son menu : il va toucher à ses fichiers.
+/// `jeton` : sous Linux, le jeton d'activation que le bureau avait remis à ce lancement — c'est lui qui laisse la
+/// fenêtre passer devant (`ramener_par`).
 #[cfg(any(windows, target_os = "linux"))]
-fn second_lancement(app: &AppHandle, message: instance::Message) {
+fn second_lancement(app: &AppHandle, message: instance::Message, jeton: Option<String>) {
     if let Some(coque) = app.try_state::<Coque>() {
         // Jamais l'adresse au journal de la recette : seulement qu'un lancement est arrivé, et ce qu'il portait.
         let porte = match &message {
@@ -605,26 +607,26 @@ fn second_lancement(app: &AppHandle, message: instance::Message) {
             instance::Message::Depot(_) => json!("depot"),
             instance::Message::Geste(_) => json!("geste"),
         };
-        coque.noter(json!({ "second-lancement": porte }));
+        // Ni le jeton : seulement qu'il en portait un.
+        coque.noter(json!({ "second-lancement": porte, "jeton": jeton.is_some() }));
+    }
+    // Une appli qu'on ferme n'a pas à passer devant ; tout autre lancement ramène la fenêtre.
+    if message != instance::Message::Quitter {
+        ramener_par(app, jeton);
     }
     match message {
         instance::Message::Quitter => quitter(app),
-        instance::Message::Devant => ramener(app),
-        instance::Message::Adresse(adresse) => {
-            ramener(app);
-            retour_du_navigateur(app, &adresse);
-        }
+        instance::Message::Devant => {}
+        instance::Message::Adresse(adresse) => retour_du_navigateur(app, &adresse),
         // Des fichiers glissés sur le raccourci de l'appli, ou qu'on lui fait ouvrir : un dépôt, comme sur l'icône
         // du Dock d'un Mac.
         instance::Message::Depot(remis) => {
-            ramener(app);
             depot::arrivent(app, remis);
         }
         // Une tâche de la liste de raccourcis de la barre des tâches : la fenêtre revient, et le geste est joué
         // comme par l'élément de menu du même nom — s'il est celui d'une tâche, et offert (`liste::jouer`). Sous
         // Linux, où l'appli n'a pas encore de tâches, ce n'est qu'un lancement : la fenêtre revient.
         instance::Message::Geste(geste) => {
-            ramener(app);
             #[cfg(windows)]
             liste::jouer(app, &geste);
             #[cfg(not(windows))]
@@ -637,11 +639,32 @@ fn second_lancement(app: &AppHandle, message: instance::Message) {
 /// fait — plus d'un ne laisse pas une fenêtre passer devant d'elle-même, et fait alors clignoter son bouton.
 #[cfg(target_os = "linux")]
 pub fn ramener(app: &AppHandle) {
-    if let Some(principale) = fenetre(app, PRINCIPALE) {
-        let _ = principale.show();
-        let _ = principale.unminimize();
+    ramener_par(app, None);
+}
+
+/// La fenêtre ramenée par un second lancement, que la personne vient de faire. Sous Linux, le bureau avait remis à ce
+/// lancement un jeton d'activation, qu'il a cédé à celui-ci (`instance::jeton_porte`) : donné à la fenêtre avant
+/// qu'elle se présente, c'est lui qui la laisse passer devant les autres, ou revenir de là où elle était réduite.
+/// Sans jeton — lancée d'un terminal —, elle se présente comme elle peut ; sous Wayland, où une fenêtre réduite ne
+/// se rappelle pas d'elle-même, elle est remontrée si le bureau ne l'a pas rendue active (`linux::rappeler`).
+#[cfg(target_os = "linux")]
+fn ramener_par(app: &AppHandle, jeton: Option<String>) {
+    let Some(principale) = fenetre(app, PRINCIPALE) else { return };
+    let _ = principale.show();
+    let _ = principale.unminimize();
+    if jeton.is_none() && !linux::sous_wayland() {
         let _ = principale.set_focus();
+        return;
     }
+    let (pour_fil, a) = (principale.clone(), app.clone());
+    let _ = principale.run_on_main_thread(move || linux::rappeler(&a, &pour_fil, jeton.as_deref()));
+}
+
+/// Sous Windows, le second lancement a déjà cédé le premier plan (`instance::ceder_le_premier_plan`) : il n'y a pas
+/// de jeton à donner.
+#[cfg(windows)]
+fn ramener_par(app: &AppHandle, _: Option<String>) {
+    ramener(app);
 }
 
 /// Sous Windows, la fenêtre vient à l'écran. Si l'ouverture de session l'avait ouverte sans la montrer
@@ -1823,8 +1846,18 @@ fn montrer_la_pastille(app: &AppHandle, note: bool) {
 
 /// La taille d'une fenêtre, en points : celle qu'elle dit d'elle-même, et qu'on lui redonne telle quelle en
 /// l'ouvrant (sur Mac, la page en a 32 de moins en hauteur). En points et pas en pixels : la même fenêtre garde sa
-/// taille d'un écran à l'autre, quelle que soit leur échelle.
+/// taille d'un écran à l'autre, quelle que soit leur échelle. Sous Linux, c'est à GTK qu'elle se demande
+/// (`linux::taille_de`) : ce que la bibliothèque en lit n'est pas toujours ce qu'on lui redonne.
 pub fn taille_de(f: &WebviewWindow) -> Option<(f64, f64)> {
+    #[cfg(target_os = "linux")]
+    return linux::taille_de(f);
+    #[cfg(not(target_os = "linux"))]
+    taille_lue(f)
+}
+
+/// La taille que la bibliothèque de la fenêtre lit, en points.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+fn taille_lue(f: &WebviewWindow) -> Option<(f64, f64)> {
     let (pixels, echelle) = (f.inner_size().ok()?, f.scale_factor().ok()?);
     (echelle.is_finite() && echelle > 0.0).then(|| ((f64::from(pixels.width) / echelle).round(), (f64::from(pixels.height) / echelle).round()))
 }
@@ -1875,8 +1908,14 @@ fn tenir_dans_l_ecran(f: &WebviewWindow, voulue: (f64, f64), choisi: bool) {
 
 /// Le coin haut gauche d'une fenêtre, dans les unités du bureau du système (`apparence::place_valable`) : des
 /// points sur Mac, où tous les écrans partagent un même plan en points ; des pixels sous Windows, où chaque écran a
-/// son échelle. C'est ce qu'on redonne tel quel à la fenêtre pour la reposer au même endroit.
+/// son échelle. C'est ce qu'on redonne tel quel à la fenêtre pour la reposer au même endroit. Sous Wayland, il n'y
+/// en a pas : une appli n'y lit pas la place de sa fenêtre — la bibliothèque rend (0, 0) où qu'elle soit — et ne la
+/// choisit pas non plus. Rien n'y est donc gardé ni rendu : c'est le bureau qui pose la fenêtre.
 pub fn coin_de(f: &WebviewWindow) -> Option<(f64, f64)> {
+    #[cfg(target_os = "linux")]
+    if linux::sous_wayland() {
+        return None;
+    }
     let pixels = f.outer_position().ok()?;
     let echelle = if cfg!(windows) { 1.0 } else { f.scale_factor().ok()? };
     (echelle.is_finite() && echelle > 0.0).then(|| ((f64::from(pixels.x) / echelle).round(), (f64::from(pixels.y) / echelle).round()))
@@ -2975,7 +3014,11 @@ fn ecran_d_ouverture(app: &AppHandle, gardee: bool) -> Option<(f64, f64)> {
     if gardee {
         return None;
     }
-    app.primary_monitor().ok().flatten().map(|m| (f64::from(m.size().width) / m.scale_factor(), f64::from(m.size().height) / m.scale_factor()))
+    let principal = app.primary_monitor().ok().flatten().map(|m| (f64::from(m.size().width) / m.scale_factor(), f64::from(m.size().height) / m.scale_factor()));
+    // Sous Wayland, aucun écran n'est « le principal », et rien ne dit sur lequel le bureau posera la fenêtre : le
+    // plus étroit de ceux qui sont branchés — elle tient alors sur chacun. Sans cela, elle s'ouvrait à sa largeur
+    // la plus petite sur tout écran (relevé le 09/12/2026 sous mutter : 1 280 points sur un écran de 1 920).
+    principal.or_else(|| apparence::plus_etroit(&ecrans(app).iter().map(|(_, _, largeur, hauteur)| (*largeur, *hauteur)).collect::<Vec<_>>()))
 }
 
 fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
@@ -3300,7 +3343,7 @@ fn main() {
             #[cfg(any(windows, target_os = "linux"))]
             if let Some(garde) = garde {
                 let premiere = app.clone();
-                instance::ecouter(garde, move |message| second_lancement(&premiere, message));
+                instance::ecouter(garde, move |message, jeton| second_lancement(&premiere, message, jeton));
             }
             // L'appli a été lancée par des fichiers glissés sur son raccourci : ils attendent la page de Pécule.
             // Ou par une tâche de la liste de raccourcis : son geste attend la page, lui aussi.

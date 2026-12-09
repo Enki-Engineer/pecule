@@ -354,7 +354,14 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   200 %) — la coque retient le geste avant la page et compte dans l'unité de GDK, où un cran vaut 1 : un cran, un
   palier, et les petits pas d'un pavé tactile s'additionnent, par les seuils de la page (`MOLETTE_PALIER`,
   `MOLETTE_REPOS` : un test les compare à `WHEEL_STEP`, `WHEEL_NOTCH` et `WHEEL_REST_MS`). `shellWheel.ts` et la
-  demande « molette » de la page restent propres à Windows. **Une fenêtre qui s'ouvre n'a pas encore sa taille** :
+  demande « molette » de la page restent propres à Windows. **Un pincement du pavé tactile est retenu avant la vue**
+  (`linux::sans_pincement`, dans toutes les fenêtres) : laissée faire, WebKitGTK grossit la page d'elle-même, d'une
+  à trois fois, hors des paliers de Pécule (relevé le 09/12/2026 dans la 2.50.6, sous X11 comme sous Wayland : un
+  pincement de 1,6 ramenait l'accueil de 1 917 à 1 198 points de large). La vue le lit dans le traitement d'origine
+  de ses évènements, joué après ce qu'on lui branche : c'est là qu'il est retenu, et rien d'autre. Un geste fabriqué
+  pour un essai se remet à GTK en pas espacés, un par tour de boucle (`linux::pincer`) : d'un geste remis d'un bloc
+  WebKitGTK ne retenait rien, et le contrôle passait sans que rien ne soit retenu — un contrôle se voit d'abord
+  échouer. **Une fenêtre qui s'ouvre n'a pas encore sa taille** :
   le bureau la pose et la retaille un instant après sa création (relevé le 08/12/2026 sous openbox : 1440 × 900
   demandés, 1438 × 860 rendus) — la taille et la place d'ouverture, celles d'après quoi un geste se reconnaît, se
   notent une fois la fenêtre posée (`linux::ouverture` : `map-event`, puis `apparence::REPOS` ; trois secondes au
@@ -407,7 +414,11 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   le rend d'elle-même, et un fichier resté là ne retient personne. Il n'est donc ouvert que par la coque : un programme
   qu'elle lance et qui en hériterait le tiendrait après elle — Rust ouvre ses fichiers fermés à l'exécution d'un autre
   programme, et l'essai lit dans « /proc » que seule la coque l'a. Le second lancement ramène la fenêtre réduite
-  (`ramener`) ; qu'elle passe devant les autres, c'est le bureau qui en décide. « --quitter » ferme l'appli ouverte et
+  (`ramener_par`) ; qu'elle passe devant les autres, c'est le bureau qui en décide — et il ne laisse passer que ce
+  qui vient d'un geste : lancée depuis le bureau, l'appli reçoit un jeton d'activation (`XDG_ACTIVATION_TOKEN` ;
+  `DESKTOP_STARTUP_ID` sous X11), que le second lancement cède au premier avant son message (`instance::jeton_porte` :
+  une ligne de plus sur le fil, d'une forme contrôlée — jamais avec « --quitter ») et que la fenêtre donne à GTK
+  avant de se présenter (`linux::rappeler`). « --quitter » ferme l'appli ouverte et
   ne rend la main qu'une fois le serveur et la base arrêtés. Ce qui fera connaître l'appli au bureau — son lanceur, le
   schéma « pecule:// », les fichiers qu'on lui fait ouvrir — vient avec son paquet. **Le micro passe, et la page
   enregistre elle-même là où le moteur n'écrit rien** (relevé le 09/12/2026). La page de Pécule a le micro comme
@@ -433,12 +444,37 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   millisecondes d'avance, il se trouait dès que la machine était chargée, et ces trous se lisaient dans l'enregistrement
   de la page comme un défaut de l'appli — devant un son abîmé, on écoute d'abord la source. Ce que le paquet de l'appli
   embarquera de GStreamer ne décide donc plus que du format : compressé si le moteur écrit, en WAV sinon — à mesurer
-  avec lui. **L'essai de la fenêtre dit ce que Linux ne sait pas encore** (`bureau/essais/fenetre.mjs`) : `notYet` pour
+  avec lui. **Sous Wayland, une appli ne sait ni ne décide tout de sa fenêtre** (relevé le 09/12/2026 sous mutter 43 et
+  sway 1.7, sans écran ; `linux::sous_wayland`, d'après l'affichage que GDK a pris). Sa place ne se lit pas — la
+  bibliothèque rend (0, 0) où qu'elle soit — et ne se choisit pas : `coin_de` n'en rend aucune, rien n'est gardé ni
+  rendu, c'est le bureau qui pose la fenêtre. Sa taille se demande à GTK (`linux::taille_de` : sans les ombres ni la
+  barre de titre que GTK y dessine lui-même, dans l'unité de la taille qu'on lui donne), sous X11 aussi, jamais à
+  `inner_size()` de la bibliothèque, qui compte ces ombres — 1 332 × 949 pour une page de 1 280 points : la taille
+  gardée aurait grandi à chaque réouverture. Aucun écran n'y est « principal » : la largeur d'ouverture se prend alors
+  sur le plus étroit des écrans lus (`apparence::plus_etroit`) — elle retombait à 1 280 sur un écran de 1 920. Une
+  fenêtre réduite n'y est plus dessinée, ne prend pas la taille qu'on lui donne, ne dit pas qu'elle l'est — seul son
+  état de fenêtre active tombe — et rien de ce qu'une appli demande ne l'en sort (`present`, `deiconify`, un jeton
+  inventé : rien). Rappelée, la fenêtre se présente, avec le jeton du lancement s'il en portait un ; si le bureau ne l'a
+  pas rendue active une demi-seconde plus tard, elle est cachée puis montrée de nouveau (`rappeler`) : le bureau la pose
+  comme une fenêtre qui s'ouvre, à la taille qu'elle avait. Ce repli ne vaut que pour la fenêtre qu'on vient de
+  rappeler, tant qu'elle n'est pas revenue : déjà active, elle n'arme rien, et le guet cesse dès que le bureau l'a
+  rendue active — une attente seule agissait sur ce que la fenêtre était devenue entre-temps, et remontrait celle qu'on
+  venait de réduire. La fenêtre active se lit dans ce que le bureau dit à GDK (`active`), jamais dans `is_focused()` de
+  la bibliothèque, qui ne suit que le clavier. Le thème de la session s'y lit dans les réglages du bureau (GSettings),
+  pas dans `settings.ini`. L'essai le sait (`WAYLAND`, `fenetre.mjs`) : il lit une fenêtre réduite à ce qu'elle n'est
+  plus active (`tuckedAway`, `inView`), la rappelle par un second lancement, contrôle qu'aucune place n'est gardée, et
+  dit ce qu'il n'y joue pas (`notOnWayland` : le glisser que la recette fabrique passe par le serveur X11), compté à la
+  fin avec ce qui est laissé de côté. Il se joue dans le compositeur de GNOME, sans écran
+  (`bureau/essais/lib/wayland.sh` : mutter, une sortie virtuelle, aucun serveur X11) — sur une sortie plus grande que la
+  fenêtre, que mutter agrandirait d'office sinon ; un compositeur en mosaïque (sway) impose sa taille à la fenêtre, et
+  ni la taille, ni « réduite », ni le plein écran ne s'y mesurent. Ce qu'un bureau ne fait que sur le geste d'une
+  personne — honorer un jeton d'activation — ne s'y mesure pas : l'essai contrôle que le jeton arrive.
+  **L'essai de la fenêtre dit ce que Linux ne sait pas encore** (`bureau/essais/fenetre.mjs`) : `notYet` pour
   un contrôle, `LINUX_PENDING` pour un scénario entier — ni joués ni comptés bons, dits un à un et comptés à la fin («
   laissé de côté ») ; ce qui est fait pour Linux sort de là dans le même commit. Le flux joue cet essai dans la vraie
   fenêtre, sous un écran virtuel : Xvfb, un bus de session, et un gestionnaire de fenêtres — sans lui, aucune fenêtre
   n'a le clavier ; puis l'essai de la fenêtre ouverte sur un Pécule en ligne (`enligne.mjs`), où le retour du navigateur
-  arrive par un second lancement.
+  arrive par un second lancement ; puis la recette de la fenêtre une seconde fois, sous Wayland (`lib/wayland.sh`).
 - **La fenêtre sous Windows** (WebView2) ne se comporte pas comme WKWebView, et la coque n'y suppose rien du Mac :
   l'adresse d'une fenêtre qui vient d'être créée est une page vide tant que rien n'est chargé (ce qu'on veut en
   retenir se prend à son premier chargement, `page_chargee`) ; une navigation que le réseau refuse remplace la page

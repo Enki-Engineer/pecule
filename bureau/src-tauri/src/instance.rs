@@ -27,6 +27,13 @@
 // égrenait un signe de temps en temps tenait l'écoute des heures : ni la fenêtre ramenée devant, ni le retour d'une
 // connexion, ni la demande de l'installateur ne passaient plus.
 //
+// Passer devant les autres fenêtres ne se décide pas : le système ne le laisse qu'à qui la personne vient de
+// s'adresser — le second lancement, pas le premier. Sous Windows, le second cède ce droit au premier
+// (`ceder_le_premier_plan`). Sous Linux, le bureau remet au programme qu'il lance un jeton d'activation, dans son
+// environnement : le second le dit au premier avant ce qu'il porte (`jeton_porte`), et le premier le donne à sa
+// fenêtre (`ramener_par`, main.rs). Sans lui, sous Wayland, une fenêtre réduite ne revient pas, et plus d'un bureau
+// se contente d'annoncer que l'appli « est prête ».
+//
 // Le même chemin sert à l'installateur (« pecule.exe --quitter ») : avant de remplacer ou de retirer les fichiers de
 // l'appli, il lui demande de se fermer — la base arrêtée proprement, comme par son menu — et attend qu'elle l'ait
 // fait. Tuée, l'appli laisserait un instant derrière elle Node et MySQL, dont les fichiers ne se remplacent pas tant
@@ -70,6 +77,14 @@ const QUITTER: &str = "quitter";
 const DEPOT: &str = "depot";
 /// Le mot qui ouvre la ligne d'un geste : il est suivi, après une tabulation, du nom du geste.
 const GESTE: &str = "geste";
+/// Le mot qui ouvre la ligne d'un jeton d'activation : il est suivi, après une tabulation, du jeton, et vient avant
+/// la ligne de ce que le lancement porte.
+const JETON: &str = "jeton";
+/// Le plus long jeton lu : ceux des bureaux tiennent en quelques dizaines de signes.
+const LONGUEUR_D_UN_JETON: usize = 256;
+/// Où un bureau de Linux écrit le jeton d'activation du programme qu'il lance : sous Wayland d'abord, puis sous X11.
+#[cfg(any(target_os = "linux", test))]
+const OU_EST_LE_JETON: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
 /// L'option de la ligne de commande qui nomme un geste : celle qu'écrit une tâche de la liste de raccourcis.
 pub const OPTION_DU_GESTE: &str = "--geste";
 /// Le plus long nom de geste lu.
@@ -184,6 +199,30 @@ pub fn geste_porte(arguments: &[String]) -> Option<String> {
     arguments.get(rang + 1).filter(|geste| nom_de_geste(geste)).cloned()
 }
 
+/// Un jeton d'activation bien écrit : des signes visibles, sans espace ni rien qui couperait une ligne. Ce qu'il vaut
+/// n'est pas décidé ici : c'est le bureau qui l'a tiré, et lui seul le reconnaît — un jeton inventé ne ramène rien.
+fn jeton_bien_ecrit(texte: &str) -> bool {
+    !texte.is_empty() && texte.len() <= LONGUEUR_D_UN_JETON && texte.bytes().all(|signe| signe.is_ascii_graphic())
+}
+
+/// Le jeton d'activation que le bureau a remis à ce lancement, lu dans son environnement (`lire`) : c'est ce qui
+/// laisse une fenêtre passer devant les autres, ou revenir de là où elle était réduite. Rien, lancé d'un terminal.
+/// Une règle pure : compilée pour Linux, et pour les essais partout.
+#[cfg(any(target_os = "linux", test))]
+pub fn jeton_porte(lire: impl Fn(&str) -> Option<String>) -> Option<String> {
+    OU_EST_LE_JETON.iter().filter_map(|nom| lire(nom)).find(|jeton| jeton_bien_ecrit(jeton))
+}
+
+/// Le jeton de ce lancement-ci. Sous Windows, ce droit se cède autrement (`ceder_le_premier_plan`).
+#[cfg(target_os = "linux")]
+fn jeton_du_lancement() -> Option<String> {
+    jeton_porte(|nom| std::env::var(nom).ok())
+}
+#[cfg(not(target_os = "linux"))]
+fn jeton_du_lancement() -> Option<String> {
+    None
+}
+
 /// Ce que porte ce lancement, d'après sa ligne de commande : une adresse au schéma de l'appli d'abord — un
 /// lancement qui en porte une ne remet rien d'autre —, sinon le geste qu'il nomme, sinon les fichiers qu'on lui fait
 /// ouvrir, sinon rien.
@@ -264,8 +303,13 @@ fn meme_mot(dit: &str, attendu: &str) -> bool {
     dit.len() == attendu.len() && dit.bytes().zip(attendu.bytes()).fold(0u8, |ecart, (a, b)| ecart | (a ^ b)) == 0
 }
 
-/// Remet au premier lancement ce que porte celui-ci. Vrai s'il l'a reçu.
+/// Remet au premier lancement ce que porte celui-ci, et le jeton d'activation que le bureau lui a donné. Vrai s'il
+/// l'a reçu.
 fn remettre(dossier: &Path, message: &Message) -> bool {
+    remettre_avec(dossier, message, jeton_du_lancement().as_deref())
+}
+
+fn remettre_avec(dossier: &Path, message: &Message, jeton: Option<&str>) -> bool {
     let Some(annonce) = std::fs::read_to_string(dossier.join(ANNONCE)).ok().and_then(|texte| serde_json::from_str::<Value>(&texte).ok()) else { return false };
     let Some(port) = annonce.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0) else { return false };
     let mot_de = |nom: &str| annonce.get(nom).and_then(Value::as_str).filter(|m| est_un_mot(m)).map(str::to_string);
@@ -282,6 +326,10 @@ fn remettre(dossier: &Path, message: &Message) -> bool {
         // Qui ne connaît pas l'autre mot n'est pas l'appli de ce dossier : l'adresse ne lui est pas dite.
         if !meme_mot(&ligne_avant(&mut lecture, LIGNE, Instant::now() + DELAI)?, &reponse) {
             return Ok(false);
+        }
+        // Une appli qui se ferme n'a pas à passer devant : son jeton n'est pas dit.
+        if let Some(jeton) = jeton.filter(|jeton| *message != Message::Quitter && jeton_bien_ecrit(jeton)) {
+            writeln!(flux, "{JETON}\t{jeton}")?;
         }
         writeln!(flux, "{}", message.ligne())?;
         Ok(ligne_avant(&mut lecture, LIGNE, Instant::now() + DELAI)? == RECU)
@@ -300,8 +348,9 @@ fn ceder_le_premier_plan(pid: Option<u64>) {
 #[cfg(not(windows))]
 fn ceder_le_premier_plan(_: Option<u64>) {}
 
-/// Ce qu'un second lancement dit au premier : `None`, il n'avait pas le mot ; sinon ce qu'il portait.
-fn recevoir(flux: TcpStream, garde: &Garde) -> std::io::Result<Option<Message>> {
+/// Ce qu'un second lancement dit au premier : `None`, il n'avait pas le mot ; sinon ce qu'il portait, et le jeton
+/// d'activation que son bureau lui avait remis, s'il en avait un.
+fn recevoir(flux: TcpStream, garde: &Garde) -> std::io::Result<Option<(Message, Option<String>)>> {
     flux.set_write_timeout(Some(DELAI))?;
     let mut lecture = BufReader::new(flux.try_clone()?);
     let mut flux = flux;
@@ -310,9 +359,16 @@ fn recevoir(flux: TcpStream, garde: &Garde) -> std::io::Result<Option<Message>> 
     }
     writeln!(flux, "{}", garde.reponse)?;
     // Il a dit le mot : sa ligne peut être longue, celle d'un dépôt porte des chemins.
-    let message = Message::lu(&ligne_avant(&mut lecture, LONGUE, Instant::now() + DELAI)?);
+    let premiere = ligne_avant(&mut lecture, LONGUE, Instant::now() + DELAI)?;
+    // Son jeton d'activation, s'il en dit un, vient avant ce qu'il porte ; mal écrit, il n'est pas retenu.
+    let dit = premiere.strip_prefix(JETON).and_then(|reste| reste.strip_prefix('\t')).map(str::to_string);
+    let (jeton, ligne) = match dit {
+        Some(dit) => (Some(dit).filter(|jeton| jeton_bien_ecrit(jeton)), ligne_avant(&mut lecture, LONGUE, Instant::now() + DELAI)?),
+        None => (None, premiere),
+    };
+    let message = Message::lu(&ligne);
     writeln!(flux, "{RECU}")?;
-    Ok(Some(message))
+    Ok(Some((message, jeton)))
 }
 
 /// Une place parmi les lancements écoutés à la fois, rendue quand son fil finit — quoi qu'il lui arrive.
@@ -323,10 +379,11 @@ impl Drop for Place {
     }
 }
 
-/// Écoute les lancements suivants, tant que l'appli vit : chacun est rendu à `a_l_arrivee`, avec ce qu'il portait.
+/// Écoute les lancements suivants, tant que l'appli vit : chacun est rendu à `a_l_arrivee`, avec ce qu'il portait
+/// et son jeton d'activation.
 /// Chacun dans son fil — celui qui se tait ne retient pas le suivant —, rendus un à la fois ; qui n'a pas le mot, se
 /// tait ou arrive quand la place manque est laissé là.
-pub fn ecouter<F: Fn(Message) + Send + 'static>(garde: Garde, a_l_arrivee: F) {
+pub fn ecouter<F: Fn(Message, Option<String>) + Send + 'static>(garde: Garde, a_l_arrivee: F) {
     std::thread::spawn(move || {
         let garde = Arc::new(garde);
         let a_l_arrivee = Arc::new(Mutex::new(a_l_arrivee));
@@ -340,10 +397,10 @@ pub fn ecouter<F: Fn(Message) + Send + 'static>(garde: Garde, a_l_arrivee: F) {
             let (garde, a_l_arrivee) = (garde.clone(), a_l_arrivee.clone());
             std::thread::spawn(move || {
                 let _place = place;
-                if let Ok(Some(message)) = recevoir(flux, &garde) {
+                if let Ok(Some((message, jeton))) = recevoir(flux, &garde) {
                     // Un fil que `a_l_arrivee` aurait fait tomber ne ferme pas la porte aux suivants.
                     let rendre = a_l_arrivee.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                    rendre(message);
+                    rendre(message, jeton);
                 }
             });
         }
@@ -546,6 +603,84 @@ mod tests {
     }
 
     #[test]
+    fn le_jeton_d_activation_se_lit_dans_l_environnement_du_lancement() {
+        let dans = |paires: &[(&str, &str)]| {
+            let paires: Vec<(String, String)> = paires.iter().map(|(nom, valeur)| (nom.to_string(), valeur.to_string())).collect();
+            jeton_porte(move |nom| paires.iter().find(|(n, _)| n == nom).map(|(_, valeur)| valeur.clone()))
+        };
+        // Lancé d'un terminal : rien.
+        assert_eq!(dans(&[]), None);
+        // Sous Wayland, puis sous X11 — et celui de Wayland d'abord, quand le bureau écrit les deux.
+        assert_eq!(dans(&[("XDG_ACTIVATION_TOKEN", "b1946ac9-2492-4d34-9b5e-3f0e3f0a7c11")]).as_deref(), Some("b1946ac9-2492-4d34-9b5e-3f0e3f0a7c11"));
+        assert_eq!(dans(&[("DESKTOP_STARTUP_ID", "bureau/pecule/4242-3-angers_TIME5550123")]).as_deref(), Some("bureau/pecule/4242-3-angers_TIME5550123"));
+        assert_eq!(dans(&[("DESKTOP_STARTUP_ID", "x11_TIME1"), ("XDG_ACTIVATION_TOKEN", "wayland-7")]).as_deref(), Some("wayland-7"));
+        // Un jeton mal écrit n'est pas dit : vide, trop long, ou qui couperait la ligne.
+        assert_eq!(dans(&[("XDG_ACTIVATION_TOKEN", "")]), None);
+        assert_eq!(dans(&[("XDG_ACTIVATION_TOKEN", &"a".repeat(257))]), None);
+        assert_eq!(dans(&[("XDG_ACTIVATION_TOKEN", "un jeton")]), None);
+        assert_eq!(dans(&[("XDG_ACTIVATION_TOKEN", "jeton\nquitter")]), None);
+        assert_eq!(dans(&[("XDG_ACTIVATION_TOKEN", "jeton\tdepot")]), None);
+        // Celui de Wayland mal écrit : celui de X11, s'il est bon.
+        assert_eq!(dans(&[("XDG_ACTIVATION_TOKEN", "é"), ("DESKTOP_STARTUP_ID", "x11_TIME1")]).as_deref(), Some("x11_TIME1"));
+    }
+
+    #[test]
+    fn un_second_lancement_cede_son_jeton_d_activation_au_premier() {
+        let dossier = dossier("jeton");
+        let garde = annoncer(&dossier, None).expect("une écoute sur la machine");
+        let (dit, entendu) = channel();
+        ecouter(garde, move |message, jeton| dit.send((message, jeton)).unwrap());
+        let recu = || entendu.recv_timeout(Duration::from_secs(5)).unwrap();
+        // Le jeton arrive avec ce que le lancement portait, quoi qu'il porte.
+        assert!(remettre_avec(&dossier, &Message::Devant, Some("wayland-7")));
+        assert_eq!(recu(), (Message::Devant, Some("wayland-7".to_string())));
+        let retour = Url::parse("pecule://connexion?code=abc&etat=def").unwrap();
+        assert!(remettre_avec(&dossier, &Message::Adresse(retour.clone()), Some("x11_TIME5550123")));
+        assert_eq!(recu(), (Message::Adresse(retour), Some("x11_TIME5550123".to_string())));
+        assert!(remettre_avec(&dossier, &Message::Geste("recherche".into()), Some("wayland-8")));
+        assert_eq!(recu(), (Message::Geste("recherche".into()), Some("wayland-8".to_string())));
+        // Sans jeton, rien ne change : la ligne du message, seule.
+        assert!(remettre_avec(&dossier, &Message::Devant, None));
+        assert_eq!(recu(), (Message::Devant, None));
+        // Un jeton mal écrit n'est pas dit, et ce que le lancement portait arrive quand même.
+        assert!(remettre_avec(&dossier, &Message::Devant, Some("un jeton")));
+        assert_eq!(recu(), (Message::Devant, None));
+        // Une appli qu'on ferme n'a pas à passer devant.
+        assert!(remettre_avec(&dossier, &Message::Quitter, Some("wayland-9")));
+        assert_eq!(recu(), (Message::Quitter, None));
+        let _ = std::fs::remove_dir_all(&dossier);
+    }
+
+    #[test]
+    fn un_jeton_mal_ecrit_dit_sur_le_fil_n_est_pas_retenu() {
+        let dossier = dossier("jeton-brut");
+        let garde = annoncer(&dossier, None).expect("une écoute sur la machine");
+        let annonce: Value = serde_json::from_str(&std::fs::read_to_string(dossier.join(ANNONCE)).unwrap()).unwrap();
+        let (dit, entendu) = channel();
+        ecouter(garde, move |message, jeton| dit.send((message, jeton)).unwrap());
+        // Un programme qui a le mot et écrit ses lignes lui-même : le jeton trop long est laissé, la suite est lue.
+        let dire = |jeton: &str, suite: &str| {
+            let mut flux = TcpStream::connect((Ipv4Addr::LOCALHOST, u16::try_from(annonce["port"].as_u64().unwrap()).unwrap())).unwrap();
+            let mut lecture = BufReader::new(flux.try_clone().unwrap());
+            writeln!(flux, "{}", annonce["appel"].as_str().unwrap()).unwrap();
+            let mut reponse = String::new();
+            lecture.read_line(&mut reponse).unwrap();
+            writeln!(flux, "jeton\t{jeton}").unwrap();
+            writeln!(flux, "{suite}").unwrap();
+            let mut recu = String::new();
+            lecture.read_line(&mut recu).unwrap();
+            recu.trim_end().to_string()
+        };
+        assert_eq!(dire(&"a".repeat(300), "quitter"), RECU);
+        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), (Message::Quitter, None));
+        assert_eq!(dire("avec espace", ""), RECU);
+        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), (Message::Devant, None));
+        assert_eq!(dire("wayland-7", "geste\trecherche"), RECU);
+        assert_eq!(entendu.recv_timeout(Duration::from_secs(5)).unwrap(), (Message::Geste("recherche".into()), Some("wayland-7".to_string())));
+        let _ = std::fs::remove_dir_all(&dossier);
+    }
+
+    #[test]
     fn un_second_lancement_remet_son_adresse_au_premier() {
         let dossier = dossier("remise");
         let garde = annoncer(&dossier, None).expect("une écoute sur la machine");
@@ -558,7 +693,7 @@ mod tests {
             assert_eq!(std::fs::metadata(dossier.join(ANNONCE)).unwrap().permissions().mode() & 0o777, 0o600);
         }
         let (dit, entendu) = channel();
-        ecouter(garde, move |message| dit.send(message).unwrap());
+        ecouter(garde, move |message, _| dit.send(message).unwrap());
         // Avec une adresse : elle arrive telle quelle.
         let retour = Url::parse("pecule://connexion?code=abc&etat=def").unwrap();
         assert!(remettre(&dossier, &Message::Adresse(retour.clone())));
@@ -588,7 +723,7 @@ mod tests {
         assert!(verrouiller(&dossier, true).is_err_and(|erreur| tenu(&erreur)));
         assert!(verrouiller(&dossier, false).is_err_and(|erreur| tenu(&erreur)));
         let (dit, entendu) = channel();
-        ecouter(garde, move |message| dit.send(message).unwrap());
+        ecouter(garde, move |message, _| dit.send(message).unwrap());
         // Un second lancement n'ouvre rien : ce qu'il portait arrive au premier.
         let retour = Url::parse("pecule://connexion?code=abc&etat=def").unwrap();
         assert!(matches!(prendre(&dossier, &Message::Adresse(retour.clone())), Prise::Seconde));
@@ -618,7 +753,7 @@ mod tests {
         let garde = annoncer(&dossier, None).expect("une écoute sur la machine");
         let port = garde.ecoute.local_addr().unwrap().port();
         let (dit, entendu) = channel();
-        ecouter(garde, move |message| dit.send(message).unwrap());
+        ecouter(garde, move |message, _| dit.send(message).unwrap());
         // Un programme qui trouve le port sans connaître le mot : pas de réponse, et rien n'arrive à la fenêtre —
         // ni une adresse, ni la demande de se fermer.
         for glisse in ["pecule://connexion?code=abc&etat=def", QUITTER] {
@@ -653,7 +788,7 @@ mod tests {
         let garde = annoncer(&dossier, None).expect("une écoute sur la machine");
         let port = garde.ecoute.local_addr().unwrap().port();
         let (dit, entendu) = channel();
-        ecouter(garde, move |message| dit.send(message).unwrap());
+        ecouter(garde, move |message, _| dit.send(message).unwrap());
         let venir = || TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
         // Des programmes de la machine trouvent le port et ne disent rien ; un autre égrène un mot, signe à signe.
         let muets: Vec<TcpStream> = (0..4).map(|_| venir()).collect();

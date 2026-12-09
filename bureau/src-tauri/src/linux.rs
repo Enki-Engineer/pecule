@@ -11,7 +11,7 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
 use gtk::gdk;
@@ -33,14 +33,47 @@ pub fn fenetre_prete(app: &AppHandle, fenetre: &WebviewWindow) {
     }
     let (app, pour_fil) = (app.clone(), fenetre.clone());
     let _ = fenetre.run_on_main_thread(move || {
+        reconnaitre_l_affichage();
         let Ok(tenue) = pour_fil.gtk_window() else { return };
         touches(&app, pour_fil.label(), &tenue);
+        sans_pincement(&pour_fil);
         afficher_les_raccourcis(&pour_fil, 50);
         if pour_fil.label() == crate::PRINCIPALE {
             molette(&app, &pour_fil);
             ouverture(&app, &pour_fil, &tenue);
         }
     });
+}
+
+/// Le serveur d'affichage de la session : 1, X11 ; 2, Wayland ; 0, pas encore lu, ou un autre. Lu à chaque fenêtre
+/// créée, sur son fil — GDK ne se demande que là —, et gardé pour qui le demande d'un autre fil.
+static AFFICHAGE: AtomicU8 = AtomicU8::new(0);
+
+fn reconnaitre_l_affichage() {
+    let nom = gdk::Display::default().map(|ecran| ecran.type_().name().to_string());
+    AFFICHAGE.store(
+        match nom.as_deref() {
+            Some("GdkX11Display") => 1,
+            Some("GdkWaylandDisplay") => 2,
+            _ => 0,
+        },
+        Ordering::SeqCst,
+    );
+}
+
+/// La session est-elle sous Wayland ? Une appli n'y lit ni ne choisit la place de sa fenêtre, ne sait pas si elle
+/// est réduite et ne s'en ramène pas d'elle-même : c'est le bureau qui tient tout cela, et ne le dit pas.
+pub fn sous_wayland() -> bool {
+    AFFICHAGE.load(Ordering::SeqCst) == 2
+}
+
+/// Pour la recette : « x11 » ou « wayland » — ce qu'un essai peut y jouer et y lire en dépend.
+pub fn affichage() -> Option<&'static str> {
+    match AFFICHAGE.load(Ordering::SeqCst) {
+        1 => Some("x11"),
+        2 => Some("wayland"),
+        _ => None,
+    }
 }
 
 /// Le nom d'un geste du menu du clic droit de WebKitGTK, qui ne nomme pas ses éléments : celui que WebView2 donne au
@@ -345,6 +378,93 @@ fn ouverture(app: &AppHandle, fenetre: &WebviewWindow, tenue: &gtk::ApplicationW
     glib::timeout_add_local_once(Duration::from_secs(3), noter);
 }
 
+/// La taille d'une fenêtre, en points, telle que GTK la tient : celle qu'on lui redonne pour la rouvrir de même. La
+/// bibliothèque de la fenêtre, elle, lit la taille de ce que la fenêtre couvre à l'écran : sous Wayland, où la
+/// fenêtre dessine elle-même sa barre de titre et son ombre, elle les compte — 1 332 × 949 lus pour une fenêtre
+/// demandée à 1 280 points de large (relevé le 09/12/2026 sous mutter) —, et cette taille, gardée puis redonnée à
+/// l'ouverture, ferait grandir la fenêtre d'autant à chaque fois. GTK retire de ce qu'il rend ce qu'il ajoute à ce
+/// qu'on lui demande : les deux se répondent, sous Wayland comme sous X11. Demandée au fil de la fenêtre, d'où
+/// qu'on soit.
+pub fn taille_de(fenetre: &WebviewWindow) -> Option<(f64, f64)> {
+    let (largeur, hauteur) = demander(fenetre, |tenue| tenue.size())?;
+    Some((f64::from(largeur), f64::from(hauteur)))
+}
+
+/// Pour la recette : la fenêtre est-elle celle que le bureau tient pour active (`active`). Sous Wayland, c'est à
+/// cela seul que se lit une fenêtre réduite, puis revenue — et pas à ce que la bibliothèque dit du clavier
+/// (`is_focused`), qui ne suit que les entrées et sorties d'un clavier : sans clavier branché, il ne bouge pas.
+pub fn est_active(fenetre: &WebviewWindow) -> Option<bool> {
+    demander(fenetre, active)
+}
+
+/// Ce que GTK sait d'une fenêtre, demandé sur son fil — GTK ne se lit que là — et attendu ici.
+fn demander<T: Send + 'static>(fenetre: &WebviewWindow, quoi: impl FnOnce(&gtk::ApplicationWindow) -> T + Send + 'static) -> Option<T> {
+    let (envoi, reception) = std::sync::mpsc::channel();
+    let pour_fil = fenetre.clone();
+    let lance = fenetre.run_on_main_thread(move || {
+        let _ = envoi.send(pour_fil.gtk_window().ok().map(|tenue| quoi(&tenue)));
+    });
+    lance.ok()?;
+    reception.recv_timeout(Duration::from_secs(5)).ok().flatten()
+}
+
+/// Ce qu'on laisse au bureau pour rendre active la fenêtre qui vient de se présenter, avant de la remontrer
+/// (`rappeler`) — sa réponse tient en quelques millièmes de seconde —, et le pas auquel on la guette.
+const REPONSE_DU_BUREAU: Duration = Duration::from_millis(500);
+const GUET: Duration = Duration::from_millis(100);
+
+/// La fenêtre de Pécule rappelée devant — par un second lancement, par un geste venu d'ailleurs que d'elle
+/// (`ramener`, main.rs). Sur le fil de la fenêtre.
+///
+/// Elle se présente, avec le jeton d'activation du lancement s'il en portait un. GTK le remet au bureau à sa
+/// façon : sous Wayland, la demande d'activation de la fenêtre avec ce jeton, que le compositeur honore s'il le
+/// reconnaît — passer devant, revenir de là où elle est réduite — ; sous X11, l'instant du geste que le jeton porte
+/// devient celui de la fenêtre, et un bureau qui retient les fenêtres venues d'elles-mêmes laisse passer celle-ci.
+///
+/// Sous Wayland, cela ne suffit pas toujours : sans jeton — lancée d'un terminal —, ou avec un jeton que le bureau
+/// ne reconnaît plus, la fenêtre réduite le reste. Rien de ce qu'une appli peut demander ne l'en sort (relevé le
+/// 09/12/2026 sous mutter 43, fenêtre GTK nue : ni `present`, ni `deiconify`, ni un jeton inventé), et tant
+/// qu'elle l'est le compositeur ne la dessine plus : une taille qu'on lui donne n'est pas prise. La personne vient
+/// pourtant de la demander. Si le bureau ne l'a toujours pas rendue active une demi-seconde plus tard, elle est
+/// donc cachée puis montrée de nouveau : le bureau la pose comme une fenêtre qui s'ouvre — à l'écran, devant, à la
+/// taille qu'elle avait, agrandie ou en plein écran si elle l'était. C'est lui qui choisit où, comme toujours sous
+/// Wayland. La fenêtre active se lit dans ce que le compositeur dit d'elle (`active`) : c'est le seul état qu'il
+/// annonce — il ne dit pas une fenêtre réduite.
+///
+/// Ce repli ne vaut que pour la fenêtre qu'on vient de rappeler, tant qu'elle n'est pas revenue : déjà active, elle
+/// n'arme rien, et le guet cesse dès que le bureau l'a rendue active. Une seule attente d'une demi-seconde agissait
+/// sur ce que la fenêtre était devenue entre-temps — rappelée alors qu'elle était devant, puis réduite aussitôt,
+/// elle était remontrée contre le geste qu'on venait de faire (relevé le 09/12/2026 : l'essai enchaîne plus vite
+/// qu'une main).
+pub fn rappeler(app: &AppHandle, fenetre: &WebviewWindow, jeton: Option<&str>) {
+    let Ok(tenue) = fenetre.gtk_window() else { return };
+    if let Some(jeton) = jeton {
+        tenue.set_startup_id(jeton);
+    }
+    tenue.present();
+    if !sous_wayland() || active(&tenue) {
+        return;
+    }
+    let (app, depuis) = (app.clone(), std::time::Instant::now());
+    glib::timeout_add_local(GUET, move || {
+        if active(&tenue) {
+            return glib::ControlFlow::Break;
+        }
+        if depuis.elapsed() < REPONSE_DU_BUREAU {
+            return glib::ControlFlow::Continue;
+        }
+        tenue.hide();
+        tenue.show();
+        app.state::<crate::Coque>().noter(json!({ "rappel": "remontree" }));
+        glib::ControlFlow::Break
+    });
+}
+
+/// La fenêtre est celle que le bureau tient pour active — celle qui reçoit le clavier.
+fn active(tenue: &gtk::ApplicationWindow) -> bool {
+    tenue.window().is_some_and(|dessous| dessous.state().contains(gdk::WindowState::FOCUSED))
+}
+
 /// « Ctrl » et la molette, dans la fenêtre de Pécule : la taille de l'affichage monte ou descend d'un palier par
 /// cran, comme dans toute appli (`apparence::molette`). La coque lit la molette à la vue de WebKitGTK, avant elle,
 /// comme elle lit les touches à la fenêtre : la page, à qui Windows laisse ce soin, n'y pourrait rien de juste —
@@ -377,6 +497,18 @@ fn molette(app: &AppHandle, fenetre: &WebviewWindow) {
         }
         glib::Propagation::Stop
     });
+}
+
+/// Deux doigts qui s'écartent sur un pavé tactile : laissée faire, la vue de WebKitGTK grossit la page d'elle-même,
+/// d'une à trois fois — hors des paliers de Pécule, sans que rien n'en soit gardé ni que la page ait son mot à dire
+/// (relevé le 09/12/2026 dans WebKitGTK 2.50.6, sous X11 comme sous Wayland : un pincement de 1,6 sur l'accueil
+/// ramenait la page de 1 917 à 1 198 points de large). Aucune fenêtre de la coque ne zoome d'elle-même : sur Mac
+/// la vue n'en a pas le réglage, sous Windows la bibliothèque le coupe. Ici le pincement est retenu avant la vue,
+/// qui le lit dans le traitement d'origine de ses évènements, joué après ce qu'on lui branche. Rien d'autre n'est
+/// retenu : défiler à deux doigts est une molette, et « Ctrl » avec elle suit les paliers (`molette`).
+fn sans_pincement(fenetre: &WebviewWindow) {
+    let Some(page) = page_de(fenetre) else { return };
+    page.connect_event(|_, geste| if geste.event_type() == gdk::EventType::TouchpadPinch { glib::Propagation::Stop } else { glib::Propagation::Proceed });
 }
 
 /// Pour la recette — { "barre": true } : la barre de menus de la fenêtre, telle que GTK la tient. Ses menus, leurs
@@ -677,4 +809,52 @@ pub fn cliquer(app: &AppHandle, bouton: &str, sur: (f64, f64), label: &str) -> V
         gtk::main_do_event(&mut clic);
     }
     json!({ "ok": true, "bouton": bouton, "chemin": "celui que GTK donne au clic d'une souris", "fenetre": label })
+}
+
+/// Pour la recette — { "pincement": 1.6, "sur": [0.5, 0.5] } : deux doigts qui s'écartent sur un pavé tactile (ou se
+/// resserrent, sous 1), au-dessus de la page de la fenêtre nommée, jusqu'à ce rapport. Le geste entier — son début,
+/// six pas, sa fin —, fabriqué et remis à GTK comme l'écran lui remet les siens, sans passer par le pavé de la
+/// machine. Ses pas sont espacés, un par tour de minuterie, comme ceux d'une main : la vue de WebKitGTK applique un
+/// grossissement au tour de boucle qui suit, et d'un geste remis d'un bloc elle ne retenait rien, ou seulement la
+/// fin (relevé le 09/12/2026 sur une vue nue : le même geste, espacé, grossit la page à chaque fois). La réponse
+/// part donc avant la fin du geste, qui dure deux dixièmes de seconde.
+pub fn pincer(app: &AppHandle, jusqu_a: f64, sur: (f64, f64), label: &str) -> Value {
+    let Some(page) = app.get_webview_window(label).as_ref().and_then(page_de) else { return json!({ "erreur": format!("pas de page dans la fenêtre « {label} »") }) };
+    let Some(cible) = page.window() else { return json!({ "erreur": "la page n'est pas à l'écran" }) };
+    let (x, y) = (f64::from(page.allocated_width()) * sur.0, f64::from(page.allocated_height()) * sur.1);
+    let (_, gauche, haut) = cible.origin();
+    let souris = gdk::Display::default().and_then(|ecran| ecran.default_seat()).and_then(|siege| siege.pointer());
+    const PAS: i32 = 6;
+    const ENTRE_DEUX: Duration = Duration::from_millis(25);
+    let debut = (gdk::ffi::GDK_TOUCHPAD_GESTURE_PHASE_BEGIN, 1.0);
+    let pas = (1..=PAS).map(|rang| (gdk::ffi::GDK_TOUCHPAD_GESTURE_PHASE_UPDATE, 1.0 + (jusqu_a - 1.0) * f64::from(rang) / f64::from(PAS)));
+    let fin = (gdk::ffi::GDK_TOUCHPAD_GESTURE_PHASE_END, jusqu_a);
+    let mut suite = std::iter::once(debut).chain(pas).chain(std::iter::once(fin)).collect::<Vec<_>>().into_iter();
+    glib::timeout_add_local(ENTRE_DEUX, move || {
+        let Some((phase, rapport)) = suite.next() else { return glib::ControlFlow::Break };
+        let mut geste = gdk::Event::new(gdk::EventType::TouchpadPinch);
+        // L'évènement vient d'être créé pour un pincement : c'est bien un « GdkEventTouchpadPinch », et il garde sa fenêtre.
+        unsafe {
+            let evenement: *mut gdk::ffi::GdkEvent = geste.to_glib_none_mut().0;
+            let brut = evenement as *mut gdk::ffi::GdkEventTouchpadPinch;
+            (*brut).window = cible.to_glib_full();
+            (*brut).send_event = 1;
+            (*brut).phase = phase as i8;
+            (*brut).n_fingers = 2;
+            (*brut).time = gdk::ffi::GDK_CURRENT_TIME as u32;
+            (*brut).x = x;
+            (*brut).y = y;
+            (*brut).dx = 0.0;
+            (*brut).dy = 0.0;
+            (*brut).angle_delta = 0.0;
+            (*brut).scale = rapport;
+            (*brut).x_root = f64::from(gauche) + x;
+            (*brut).y_root = f64::from(haut) + y;
+            (*brut).state = 0;
+        }
+        geste.set_device(souris.as_ref());
+        gtk::main_do_event(&mut geste);
+        glib::ControlFlow::Continue
+    });
+    json!({ "ok": true, "rapport": jusqu_a, "pas": PAS, "chemin": "celui que GTK donne au pincement d'un pavé tactile", "fenetre": label })
 }

@@ -119,7 +119,7 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
                 let coin = crate::coin_de(&f).map(|(x, y)| json!([x, y]));
                 // Où elle est sur son écran, en points : la zone de travail de l'écran, et la fenêtre avec son cadre.
                 let place = crate::place_de(&f).zip(crate::taille_de(&f)).map(|((zone, cadre, coin), (largeur, hauteur))| json!({ "zone": [zone.0, zone.1, zone.2, zone.3], "fenetre": [coin.0, coin.1, largeur + cadre.0, hauteur + cadre.1] }));
-                json!({ "label": label, "url": f.url().map(|u| u.to_string()).unwrap_or_default(), "titre": f.title().unwrap_or_default(), "visible": f.is_visible().unwrap_or(false), "agrandie": f.is_maximized().unwrap_or(false), "reduite": f.is_minimized().unwrap_or(false), "plein": f.is_fullscreen().unwrap_or(false), "taille": taille, "coin": coin, "place": place, "sombre": f.theme().ok().map(|theme| theme == tauri::Theme::Dark) })
+                json!({ "label": label, "url": f.url().map(|u| u.to_string()).unwrap_or_default(), "titre": f.title().unwrap_or_default(), "visible": f.is_visible().unwrap_or(false), "agrandie": f.is_maximized().unwrap_or(false), "reduite": f.is_minimized().unwrap_or(false), "active": active(&f), "plein": f.is_fullscreen().unwrap_or(false), "taille": taille, "coin": coin, "place": place, "sombre": f.theme().ok().map(|theme| theme == tauri::Theme::Dark), "affichage": affichage() })
             })
             .collect();
         // Les écrans branchés, coin et taille de chacun, dans les unités de `coin`.
@@ -272,20 +272,24 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
     // haut : positif), par le chemin que GTK donne à celle d'une souris (`linux::tourner`) ; "douce": 0.25 en fait
     // les pas d'un pavé tactile. { "souris": "droit" | "gauche" | "precedent" | "suivant", "sur": [0.5, 0.5] } clique
     // sur la page, par le même chemin (`linux::cliquer`). { "allure": true } dit le clair ou le sombre que GTK tient
-    // pour l'appli (`linux::allure`).
+    // pour l'appli (`linux::allure`). { "pincement": 1.6, "sur": [0.5, 0.5] } écarte deux doigts sur un pavé tactile
+    // au-dessus de la page, jusqu'à ce rapport (sous 1 : les resserre), en pas espacés (`linux::pincer`).
     #[cfg(target_os = "linux")]
-    if !demande["frappe"].is_null() || demande["menu-ferme"] == json!(true) || demande["clavier"] == json!(true) || demande["molette"].is_i64() || demande["souris"].is_string() || demande["allure"] == json!(true) {
+    if !demande["frappe"].is_null() || demande["menu-ferme"] == json!(true) || demande["clavier"] == json!(true) || demande["molette"].is_i64() || demande["souris"].is_string() || demande["allure"] == json!(true) || demande["pincement"].is_f64() {
         let (envoi, reception) = channel();
         let (pour_fil, quoi, dans, ferme) = (app.clone(), demande["frappe"].clone(), label.to_string(), demande["menu-ferme"] == json!(true));
         let allure = demande["allure"] == json!(true);
         let part = |i: usize| demande["sur"].get(i).and_then(Value::as_f64).filter(|p| (0.0..=1.0).contains(p)).unwrap_or(0.5);
         let molette = demande["molette"].as_i64().map(|crans| (crans.clamp(-10, 10), demande["ctrl"] == json!(true), (part(0), part(1)), demande["douce"].as_f64().filter(|pas| *pas > 0.0 && *pas <= 10.0)));
         let souris = demande["souris"].as_str().map(|bouton| (bouton.to_string(), (part(0), part(1))));
+        let pincement = demande["pincement"].as_f64().filter(|rapport| (0.2..=5.0).contains(rapport)).map(|rapport| (rapport, (part(0), part(1))));
         let lance = app.run_on_main_thread(move || {
             let _ = envoi.send(if let Some((crans, ctrl, sur, douce)) = molette {
                 crate::linux::tourner(&pour_fil, crans, ctrl, sur, douce, &dans)
             } else if let Some((bouton, sur)) = souris {
                 crate::linux::cliquer(&pour_fil, &bouton, sur, &dans)
+            } else if let Some((rapport, sur)) = pincement {
+                crate::linux::pincer(&pour_fil, rapport, sur, &dans)
             } else if !quoi.is_null() {
                 crate::linux::frapper(&pour_fil, &quoi, &dans)
             } else if ferme {
@@ -1152,6 +1156,28 @@ fn icone_du_dock(app: &AppHandle) -> Result<Vec<u8>, String> {
 #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 fn icone_du_dock(_: &AppHandle) -> Result<Vec<u8>, String> {
     Err("icône de l'appli : sur Mac, sous Windows et sous Linux seulement".into())
+}
+
+/// Sous Linux, le serveur d'affichage de la session — « x11 » ou « wayland » : ce qu'un essai peut jouer et lire d'une
+/// fenêtre en dépend (sa place, son état réduit, un glisser fabriqué). Ailleurs, rien.
+#[cfg(target_os = "linux")]
+fn affichage() -> Option<&'static str> {
+    crate::linux::affichage()
+}
+#[cfg(not(target_os = "linux"))]
+fn affichage() -> Option<&'static str> {
+    None
+}
+
+/// La fenêtre est-elle celle que le système tient pour active. Sous Linux, ce que le bureau en dit à GDK
+/// (`linux::est_active`) : sous Wayland, c'est à cela qu'un essai lit une fenêtre réduite, puis revenue.
+#[cfg(target_os = "linux")]
+fn active(fenetre: &WebviewWindow) -> bool {
+    crate::linux::est_active(fenetre).unwrap_or(false)
+}
+#[cfg(not(target_os = "linux"))]
+fn active(fenetre: &WebviewWindow) -> bool {
+    fenetre.is_focused().unwrap_or(false)
 }
 
 /// L'image de la page, écrite en PNG : c'est WebKit qui la rend, sans capture d'écran (aucune autorisation à demander).

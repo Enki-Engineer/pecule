@@ -93,8 +93,19 @@ const REAL_DIALOG = argv.includes("--dialogue-reel") && LINUX;
  * enregistrée, et les sons de l'appli. Sans lui, rien n'est demandé au micro de personne.
  */
 const MIC = argv.includes("--micro") && LINUX;
-/** Les fichiers glissés sur la fenêtre : sans la souris sur Mac ; sous Linux, sur une machine à l'essai seul. */
-const DRAGS = REAL_DIALOG || !(WINDOWS || LINUX);
+/**
+ * Sous Linux, le bureau où l'essai se joue : Wayland, ou X11. GTK prend Wayland dès qu'un compositeur s'annonce, à
+ * moins qu'on lui impose X11 ; la fenêtre dit elle-même ce qu'elle a pris (`affichage`), et l'ouverture contrôle
+ * que c'est bien cela. Sous Wayland, une appli ne lit ni ne choisit la place de sa fenêtre, et n'apprend pas qu'elle
+ * est réduite : la coque n'y garde aucune place, et l'essai lit une fenêtre réduite à ce qu'elle n'est plus la
+ * fenêtre active (`active`). Ce qui ne s'y joue pas est dit là où cela manque, et compté à la fin (`notOnWayland`).
+ */
+const WAYLAND = LINUX && !!process.env.WAYLAND_DISPLAY && process.env.GDK_BACKEND !== "x11";
+/**
+ * Les fichiers glissés sur la fenêtre : sans la souris sur Mac ; sous Linux, sur une machine à l'essai seul — et
+ * sous X11 : le glisser que la recette fabrique passe par le serveur X11 (bureau/src-tauri/src/glisser.rs).
+ */
+const DRAGS = (REAL_DIALOG && !WAYLAND) || !(WINDOWS || LINUX);
 if (shots) mkdirSync(shots, { recursive: true });
 /**
  * Sous Windows, les touches de l'essai sont frappées au clavier de la machine quand elle est à l'essai seul — celle
@@ -122,6 +133,8 @@ let failures = 0;
  */
 let pending = 0;
 const notYet = (what) => (pending++, console.log(`  (sous Linux, pas encore : ${what})`));
+/** Ce que l'essai ne sait pas jouer sous Wayland : dit, et compté avec ce qui est laissé de côté. */
+const notOnWayland = (what) => (pending++, console.log(`  (sous Wayland, pas joué : ${what})`));
 const check = (ok, what, detail = "") => {
   if (!ok) failures++;
   console.log(`${ok ? "✓" : "✗"} ${what}${!ok && detail ? ` — ${detail}` : ""}`);
@@ -236,6 +249,12 @@ async function escapeDialog() {
   return shut;
 }
 const windowOf = async (label) => (await state()).fenetres.find((f) => f.label === label);
+/**
+ * Une fenêtre que le bureau a rangée, puis qui en est revenue. Sous Wayland, le compositeur ne dit pas à une appli
+ * que sa fenêtre est réduite : cela se lit à ce qu'elle n'est plus la fenêtre active, puis l'est de nouveau.
+ */
+const tuckedAway = (f) => (WAYLAND ? f?.active === false : f?.reduite === true);
+const inView = (f) => (WAYLAND ? f?.active === true && f?.visible === true : f?.reduite === false);
 const mainPath = async () => {
   const main = await windowOf("main");
   return main ? new URL(main.url).pathname : null;
@@ -973,6 +992,22 @@ async function gtkWheelZoom(chosen) {
   }
   check(JSON.stringify(climbed) === "[0.9,1,1.1,1.25]" && JSON.stringify(descended) === "[1.1,1,0.9,0.8,0.75]", "… et à toute taille de l'affichage : de 80 % à 125 % puis retour à 75 %, chaque cran de molette vaut un palier", JSON.stringify({ climbed, descended }));
   await until(async () => (await chosen()) === "75 %", 10_000, "le réglage ne suit pas la molette au retour");
+  // Deux doigts qui s'écartent sur un pavé tactile : laissée faire, la vue grossit la page d'elle-même, hors des
+  // paliers de Pécule et sans que rien n'en soit gardé. La fenêtre ne zoome jamais d'elle-même : le pincement est
+  // retenu avant la vue (`linux::sans_pincement`). Le geste est remis à GTK comme un pavé tactile le lui remet.
+  const grown = async () => js("[window.visualViewport ? window.visualViewport.scale : 1, window.innerWidth]");
+  const [zoomBefore, pageBefore] = [(await state()).zoom, await grown()];
+  const apart = await ask({ pincement: 1.6, sur: [0.5, 0.5] });
+  await sleep(1_000);
+  const pageApart = await grown();
+  const closer = await ask({ pincement: 0.6, sur: [0.5, 0.5] });
+  await sleep(1_000);
+  const pageCloser = await grown();
+  check(
+    apart?.ok === true && closer?.ok === true && pageBefore[0] === 1 && JSON.stringify(pageApart) === JSON.stringify(pageBefore) && JSON.stringify(pageCloser) === JSON.stringify(pageBefore) && (await state()).zoom === zoomBefore,
+    "un pincement du pavé tactile, doigts écartés puis resserrés, ne grossit ni ne réduit la page : la taille de l'affichage reste celle des paliers de Pécule",
+    JSON.stringify({ avant: pageBefore, ecartes: pageApart, resserres: pageCloser, taille: (await state()).zoom, geste: [apart, closer] }),
+  );
 }
 /** Ce que la page a dit à la fenêtre par une demande de fenêtre (`shellNote`, la relève rendue) : la coque le note. */
 const said = async (what) => (await journal("dit")).filter((x) => x.dit === what).length;
@@ -1503,7 +1538,8 @@ async function deposits() {
   // pas —, qui dit où ils iront ; ressortis sans être lâchés, rien n'est pris.
   await home();
   if (!DRAGS) {
-    console.log("  (des fichiers glissés sur la fenêtre : sous Linux, le glisser prend la souris de la session — « --dialogue-reel », sur une machine à l'essai seul)");
+    if (WAYLAND && REAL_DIALOG) notOnWayland("des fichiers glissés sur la fenêtre — le glisser que la recette fabrique passe par le serveur X11");
+    else console.log("  (des fichiers glissés sur la fenêtre : sous Linux, le glisser prend la souris de la session — « --dialogue-reel », sur une machine à l'essai seul)");
     for (const id of [lot.id, late.id].filter(Boolean)) await jsAsync(`return (await fetch("/api/imports/${id}", { method: "DELETE" })).status`).catch(() => null);
     return;
   }
@@ -1682,8 +1718,8 @@ async function quit() {
  * Sous Linux, de quoi lancer l'appli dans une session dont le thème de GTK est sombre par son nom : un thème
  * « Adwaita-dark » — celui que GNOME donne aux applis de GTK 3 quand il passe au sombre, tel que son paquet le
  * fournit : une ligne, qui renvoie au sombre d'Adwaita, dans GTK lui-même — et le réglage qui le nomme, posés dans
- * le dossier de l'essai et trouvés par là où GTK cherche ceux du système. Rien du compte n'est touché. Rend
- * l'environnement de ce lancement.
+ * le dossier de l'essai et trouvés par là où GTK cherche ceux du système — sous X11, son fichier de réglages ; sous
+ * Wayland, les réglages du bureau. Rien du compte n'est touché. Rend l'environnement de ce lancement.
  */
 function darkNamedSession() {
   const [themes, settings] = [path.join(work, "bureau-sombre", "partage"), path.join(work, "bureau-sombre", "reglages")];
@@ -1691,7 +1727,14 @@ function darkNamedSession() {
   writeFileSync(path.join(themes, "themes", "Adwaita-dark", "gtk-3.0", "gtk.css"), '@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");\n');
   mkdirSync(path.join(settings, "gtk-3.0"), { recursive: true });
   writeFileSync(path.join(settings, "gtk-3.0", "settings.ini"), "[Settings]\ngtk-theme-name=Adwaita-dark\n");
-  return { XDG_DATA_DIRS: `${themes}:${process.env.XDG_DATA_DIRS || "/usr/local/share:/usr/share"}`, XDG_CONFIG_DIRS: `${settings}:${process.env.XDG_CONFIG_DIRS || "/etc/xdg"}` };
+  const session = { XDG_DATA_DIRS: `${themes}:${process.env.XDG_DATA_DIRS || "/usr/local/share:/usr/share"}`, XDG_CONFIG_DIRS: `${settings}:${process.env.XDG_CONFIG_DIRS || "/etc/xdg"}` };
+  if (!WAYLAND) return session;
+  // Sous Wayland, GTK ne lit pas le thème dans ce fichier mais dans les réglages du bureau (GSettings, là où GNOME
+  // l'écrit) : ils sont donnés à ce lancement par un fichier de l'essai, à la place de ceux du compte.
+  const desk = path.join(work, "bureau-sombre", "compte");
+  mkdirSync(path.join(desk, "glib-2.0", "settings"), { recursive: true });
+  writeFileSync(path.join(desk, "glib-2.0", "settings", "keyfile"), "[org/gnome/desktop/interface]\ngtk-theme='Adwaita-dark'\n");
+  return { ...session, GSETTINGS_BACKEND: "keyfile", XDG_CONFIG_HOME: desk };
 }
 
 // ---------- Une fausse banque : elle renvoie vers l'adresse de retour, comme Enable Banking ----------
@@ -1792,6 +1835,7 @@ try {
     // la coque la borne à la zone de travail de l'écran — sans la barre des tâches —, cadre de la fenêtre déduit
     // (`apparence::dans_la_zone`), et lui redonne sa hauteur une fois les menus posés.
     const first = await windowOf("main");
+    if (LINUX) check(first?.affichage === (WAYLAND ? "wayland" : "x11"), `la fenêtre est celle du bureau où l'essai se joue : ${WAYLAND ? "Wayland" : "X11"}`, String(first?.affichage));
     const [zoneX, zoneY, zoneW, zoneH] = first?.place?.zone ?? [];
     const [frameX, frameY, frameW, frameH] = first?.place?.fenetre ?? [];
     const [pageW, pageH] = first?.taille ?? [];
@@ -1912,12 +1956,32 @@ try {
       if (LINUX) {
         // Rangée par le bureau, la fenêtre en revient : c'est tout ce qu'un second lancement sans rien à remettre
         // a à faire. Qu'elle passe devant les autres, c'est le bureau qui en décide.
+        const recalled = (await journal("rappel")).length;
         await ask({ reduire: true });
-        const away = await until(async () => ((await windowOf("main"))?.reduite === true ? true : null), 10_000, "").catch(() => false);
+        const away = await until(async () => (tuckedAway(await windowOf("main")) ? true : null), 10_000, "").catch(() => false);
         const back = await again(binary, ["--donnees", data], shellEnv());
         extra = 1;
-        const shown = await until(async () => ((await windowOf("main"))?.reduite === false ? true : null), 10_000, "").catch(() => false);
-        check(away === true && back === 0 && shown === true && (await journal("second-lancement")).length === told + 2, "réduite, la fenêtre revient à l'écran quand on lance l'appli une seconde fois", JSON.stringify({ away, back, shown, fenetre: await windowOf("main") }));
+        const shown = await until(async () => (inView(await windowOf("main")) ? true : null), 10_000, "").catch(() => false);
+        check(away === true && back === 0 && shown === true && (await journal("second-lancement")).length === told + 2 && (await journal("second-lancement")).at(-1).jeton === false, "réduite, la fenêtre revient à l'écran quand on lance l'appli une seconde fois", JSON.stringify({ away, back, shown, fenetre: await windowOf("main") }));
+        // Sous Wayland, une appli ne rappelle pas elle-même sa fenêtre réduite, et ce lancement ne portait pas de
+        // jeton d'activation : le bureau ne l'a pas rendue active, la coque l'a cachée puis remontrée.
+        if (WAYLAND) check((await journal("rappel")).length === recalled + 1 && (await journal("rappel")).at(-1).rappel === "remontree", "… sous Wayland, où le bureau ne rappelle pas une fenêtre sans jeton d'activation, la coque l'a cachée puis montrée de nouveau", JSON.stringify((await journal("rappel")).slice(recalled)));
+        // Lancée depuis le bureau, l'appli reçoit un jeton d'activation (XDG_ACTIVATION_TOKEN, ou DESKTOP_STARTUP_ID
+        // sous X11) : le second lancement le cède au premier, qui le donne à sa fenêtre avant qu'elle se présente.
+        // Celui de l'essai est inventé — aucun bureau ne le reconnaît : on contrôle qu'il arrive, et que la fenêtre
+        // revient quand même.
+        await ask({ reduire: true });
+        const awayAgain = await until(async () => (tuckedAway(await windowOf("main")) ? true : null), 10_000, "").catch(() => false);
+        const { XDG_ACTIVATION_TOKEN: _, DESKTOP_STARTUP_ID: __, ...bare } = shellEnv();
+        const token = await again(binary, ["--donnees", data], { ...bare, [WAYLAND ? "XDG_ACTIVATION_TOKEN" : "DESKTOP_STARTUP_ID"]: "jeton-d-essai-que-nul-bureau-ne-reconnait" });
+        extra = 2;
+        const shownAgain = await until(async () => (inView(await windowOf("main")) ? true : null), 10_000, "").catch(() => false);
+        check(awayAgain === true && token === 0 && shownAgain === true && (await journal("second-lancement")).length === told + 3 && (await journal("second-lancement")).at(-1).jeton === true, "le jeton d'activation que le bureau remet au second lancement arrive à la fenêtre ouverte, qui revient à l'écran", JSON.stringify({ awayAgain, token, shownAgain, dit: (await journal("second-lancement")).at(-1), fenetre: await windowOf("main") }));
+        // Un jeton qui n'en est pas un — des espaces, des signes de commande — n'est pas retenu.
+        const wrong = await again(binary, ["--donnees", data], { ...bare, XDG_ACTIVATION_TOKEN: "un jeton\tmal écrit", DESKTOP_STARTUP_ID: "" });
+        extra = 3;
+        await until(async () => (await journal("second-lancement")).length === told + 4, 10_000, "le lancement au jeton mal écrit n'arrive pas").catch(() => null);
+        check(wrong === 0 && (await journal("second-lancement")).length === told + 4 && (await journal("second-lancement")).at(-1).jeton === false, "… et un jeton mal écrit n'est pas retenu", JSON.stringify((await journal("second-lancement")).at(-1)));
       }
       // Une adresse au schéma de l'appli, comme un navigateur la remet : elle arrive à la fenêtre ouverte — qui, sans
       // demande de connexion partie d'elle, n'en fait rien (n'importe quel site peut en proposer une).
@@ -3031,7 +3095,8 @@ try {
     const cornerNow = async () => (await windowOf("main"))?.coin;
     const onScreen = (coin, screens) => Array.isArray(coin) && (screens ?? []).some(([x, y, w, h]) => coin[0] >= x - 16 && coin[0] < x + w && coin[1] >= y - 16 && coin[1] < y + h);
     const cornerOpened = await cornerNow();
-    check(Array.isArray(cornerOpened) && !("place" in untouched), "… ni sa place", JSON.stringify({ cornerOpened, place: untouched.place }));
+    if (WAYLAND) check(cornerOpened == null && !("place" in untouched), "… et sous Wayland, où une appli ne lit pas la place de sa fenêtre, la coque n'en dit aucune", JSON.stringify({ cornerOpened, place: untouched.place }));
+    else check(Array.isArray(cornerOpened) && !("place" in untouched), "… ni sa place", JSON.stringify({ cornerOpened, place: untouched.place }));
     // Une taille qui tient sur le plus petit écran des machines d'essai (1 024 × 768 points). Sous Windows, la fenêtre
     // se rouvre bornée à la place de son écran (`tenir_dans_l_ecran`) : là où cette place est plus basse — une
     // télévision réglée à 300 % n'a que 672 points sous sa barre des tâches —, elle se rouvre à ce que l'écran en
@@ -3064,7 +3129,13 @@ try {
     const screen = screens.find((one) => onScreen(cornerOpened, [one])) ?? screens[0];
     const spot = screen ? [screen[0] + Math.round(screen[2] * 0.04), screen[1] + Math.round(screen[3] * 0.04)] : null;
     let corner = null;
-    if (!spot) check(false, "la coque ne dit aucun écran : la place de la fenêtre ne peut pas être essayée", JSON.stringify({ screens, cornerOpened }));
+    if (WAYLAND) {
+      // Sous Wayland, c'est le bureau qui pose la fenêtre : une place qu'on lui demande n'est pas prise, et la
+      // coque n'en garde aucune — elle ne lirait que (0, 0), où que la fenêtre soit.
+      if (spot) await ask({ place: spot });
+      await sleep(1_200);
+      check(!("place" in (await held())) && sameSize((await held()).taille, chosen), "sous Wayland, aucune place n'est gardée : c'est le bureau qui pose la fenêtre", JSON.stringify(await held()));
+    } else if (!spot) check(false, "la coque ne dit aucun écran : la place de la fenêtre ne peut pas être essayée", JSON.stringify({ screens, cornerOpened }));
     else {
       // La tirer par sa barre de titre, c'est une rafale de places : seule la dernière est gardée, le geste fini.
       for (const step of [4, 3, 2, 1, 0]) {
@@ -3140,14 +3211,16 @@ try {
       try {
         await ask(enter);
         const seen = entered ? await until(entered, 20_000, "la fenêtre n'y passe pas") : null;
-        check(await stillChosen(), `${name}${seen ? ` (${seen.join(" × ")} points)` : ""}, la fenêtre ne change rien à la taille gardée`, JSON.stringify(await held()));
-        await ask(leave);
-        await until(async () => sameSize(await sizeNow(), fitted), 20_000, "la fenêtre ne reprend pas sa taille");
+        check(await stillChosen(), `${name}${seen?.length ? ` (${seen.join(" × ")} points)` : ""}, la fenêtre ne change rien à la taille gardée`, JSON.stringify(await held()));
+        await (typeof leave === "function" ? leave() : ask(leave));
+        await until(async () => sameSize(await sizeNow(), fitted) && inView(await windowOf("main")), 20_000, "la fenêtre ne reprend pas sa taille");
       } catch (e) {
         check(false, `${name} : ${e instanceof Error ? e.message.split("\n")[0] : e}`, JSON.stringify({ fenetre: await sizeNow().catch(() => null), gardee: (await held()).taille }));
       }
     };
-    await aside(WINDOWS ? "réduite dans la barre des tâches" : LINUX ? "réduite" : "réduite dans le Dock", { reduire: true }, { reduire: false });
+    // Sous Wayland, rien de ce qu'une appli demande ne sort sa fenêtre de là où elle est réduite : c'est la personne
+    // qui la rappelle — ici en lançant l'appli une seconde fois.
+    await aside(WINDOWS ? "réduite dans la barre des tâches" : LINUX ? "réduite" : "réduite dans le Dock", { reduire: true }, WAYLAND ? () => again(binary, ["--donnees", data], shellEnv()) : { reduire: false }, WAYLAND ? async () => (tuckedAway(await windowOf("main")) ? [] : null) : undefined);
     await aside("en plein écran", { menu: "plein-ecran" }, { menu: "plein-ecran" }, larger);
     if (WINDOWS) {
       await aside("agrandie", { agrandir: true }, { agrandir: false }, larger);
@@ -3319,11 +3392,14 @@ try {
     }
     {
       const now = await state();
-      const coin = now.fenetres.find((f) => f.label === "main")?.coin;
-      const shown = Array.isArray(coin) && (now.ecrans ?? []).some(([x, y, w, h]) => coin[0] >= x - 16 && coin[0] < x + w && coin[1] >= y - 16 && coin[1] < y + h);
+      const main = now.fenetres.find((f) => f.label === "main");
+      const coin = main?.coin;
+      // Sous Wayland, la fenêtre ne dit pas sa place : c'est le bureau qui l'a posée, et elle est à l'écran s'il la
+      // tient pour sa fenêtre active.
+      const shown = WAYLAND ? coin == null && inView(main) : Array.isArray(coin) && (now.ecrans ?? []).some(([x, y, w, h]) => coin[0] >= x - 16 && coin[0] < x + w && coin[1] >= y - 16 && coin[1] < y + h);
       await sleep(1_200);
       const kept = (await held()).place;
-      check(shown && Array.isArray(kept) && kept[0] === gone[0] && kept[1] === gone[1], "une place gardée que plus aucun écran ne montre n'est pas rendue : la fenêtre s'ouvre à l'écran, et la place gardée n'est pas récrite", JSON.stringify({ coin, ecrans: now.ecrans, kept }));
+      check(shown && Array.isArray(kept) && kept[0] === gone[0] && kept[1] === gone[1], WAYLAND ? "sous Wayland, une place gardée — par une session d'avant, sous X11 — n'est ni rendue ni récrite : c'est le bureau qui pose la fenêtre" : "une place gardée que plus aucun écran ne montre n'est pas rendue : la fenêtre s'ouvre à l'écran, et la place gardée n'est pas récrite", JSON.stringify({ coin, ecrans: now.ecrans, kept }));
     }
     // Sur une machine lente, l'appli qui finit de s'ouvrir sur l'accueil reprend la main sur un écran demandé trop
     // tôt : on le redemande, jamais tant que la demande d'avant peut encore aboutir.
@@ -3563,6 +3639,6 @@ try {
   if (argv.includes("--garder")) console.log(`\nDossier gardé : ${work}`);
   else rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
-if (pending) console.log(`\n${pending} point(s) laissé(s) de côté — un contrôle, ou un scénario entier : l'appli pour Linux ne les sait pas encore, ils ne sont pas essayés.`);
+if (pending) console.log(`\n${pending} point(s) laissé(s) de côté — un contrôle, ou un scénario entier : l'appli pour Linux ne les sait pas encore, ou l'essai ne sait pas les jouer sur ce bureau ; ils ne sont pas essayés.`);
 console.log(failures ? `\n${failures} contrôle(s) en échec` : pending ? "\nCe qui est joué est bon." : "\nTout est bon.");
 process.exit(failures ? 1 : 0);

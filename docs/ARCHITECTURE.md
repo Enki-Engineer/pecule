@@ -874,8 +874,14 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   verrou y est celui du noyau sur ce fichier (`flock`) : il tient au fichier ouvert, le système le rend à la fin du
   programme quoi qu'il lui arrive, et la coque seule le tient — aucun programme qu'elle lance n'en hérite. Un second
   lancement y remet de même une adresse « pecule://… » ou les fichiers qu'on fait ouvrir à l'appli, et ramène la
-  fenêtre réduite (`ramener`) ; « --quitter » y ferme l'appli ouverte. Ce qui inscrit l'appli auprès du bureau — son
-  lanceur, son schéma d'adresse, les fichiers qu'on lui fait ouvrir — viendra avec son paquet.
+  fenêtre réduite (`ramener_par`) ; « --quitter » y ferme l'appli ouverte. Un bureau de Linux ne laisse passer devant
+  que ce qui vient d'un geste : il remet au programme qu'il lance un jeton d'activation, que le second lancement
+  cède au premier avant son message (`instance::jeton_porte`) et que la fenêtre donne à GTK en se présentant. Sous
+  Wayland, une fenêtre réduite ne se rappelle pas d'elle-même : si le bureau ne l'a pas rendue active, elle est
+  cachée puis montrée de nouveau (`linux::rappeler`). La coque y sait aussi qu'elle n'a ni place à lire ni écran
+  principal, et demande sa taille à GTK (`linux::sous_wayland`, `linux::taille_de`, `apparence::plus_etroit`). Ce
+  qui inscrit l'appli auprès du bureau — son lanceur, son schéma d'adresse, les fichiers qu'on lui fait ouvrir —
+  viendra avec son paquet.
   L'appli s'y installe par un installateur (`Pecule-windows-setup.exe`, fabriqué par Tauri sur son modèle NSIS ;
   réglages dans `bureau/src-tauri/tauri.windows.conf.json`), dans le compte de la personne et sans droits
   d'administrateur. Le NSIS qui le fabrique est celui que l'outil de Tauri épingle et télécharge, contrôlé par son
@@ -1049,8 +1055,10 @@ rien y installer : c'est là que se verrait une bibliothèque que la machine de 
 système neuf, prêtait par chance —, `parcours.mjs` et `mcp.mjs` dans le WebKit de Playwright, les essais de la
 coque (`cargo test`), puis la coque compilée et `fenetre.mjs` dans sa vraie fenêtre, sous un écran virtuel (Xvfb,
 un gestionnaire de fenêtres, un bus de session) — avec un micro et une sortie de son virtuels pour le mode vocal
-(`--micro`) —, et `enligne.mjs`, la même fenêtre ouverte sur un Pécule en ligne. Ses étapes sont souples sur une
-branche de contrôle et son bilan se lit à la dernière, comme sous Windows ; rien ne l'appelle pour une version.
+(`--micro`) —, `enligne.mjs`, la même fenêtre ouverte sur un Pécule en ligne, et `fenetre.mjs` une seconde fois
+sous Wayland, dans le compositeur de GNOME sans écran ni serveur X11 (`bureau/essais/lib/wayland.sh`). Ses étapes
+sont souples sur une branche de contrôle et son bilan se lit à la dernière, comme sous Windows ; rien ne l'appelle
+pour une version.
 
 La fenêtre de Linux est celle de WebKitGTK, dans une fenêtre de GTK. Ce que la coque y fait hors de la bibliothèque
 est dans `bureau/src-tauri/src/linux.rs` ; les règles, elles, sont celles de Windows, dans `menus.rs`, ouvertes à

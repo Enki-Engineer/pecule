@@ -18,7 +18,7 @@
 // Il faut git et gh (connecté au dépôt). Une étiquette poussée ne se déplace pas : ce script n'en retire aucune, et
 // ne redemande une publication que lorsqu'elle n'a pas eu de machine — un essai en échec se lit et se corrige.
 import { execFileSync } from "node:child_process";
-import { besides, busyRuns, flowBilan, LINUX_WORKFLOW, publicationOutcome, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "../src/lib/release-queue.ts";
+import { besides, busyRuns, flowBilan, githubRead, GITHUB_TRIES, LINUX_WORKFLOW, passingFailure, publicationOutcome, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "../src/lib/release-queue.ts";
 import { WINDOWS_FILES } from "../src/lib/release-notes.ts";
 import { changelogSection } from "../src/lib/version.ts";
 
@@ -70,7 +70,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const remote = tryRun("git", ["remote", "get-url", "origin"]);
 const repo = remote.match(/github\.com[:/]([\w.-]+\/[\w.-]+?)(\.git)?$/)?.[1];
 if (!repo) fail(`L'adresse du dépôt n'est pas celle d'un dépôt GitHub : ${remote}`);
-const gh = (args) => tryRun("gh", [...args, "--repo", repo]);
+/** Attend sans rendre la main : les demandes à GitHub se font une à une, d'un seul fil. */
+const pause = (ms) => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+// Une panne passagère de GitHub (« HTTP 502 », un délai dépassé) n'est pas une réponse : une lecture se redemande,
+// quelques fois, avant que l'outil renonce — un suivi d'une heure ne se perd pas sur une réponse manquée (relevé le
+// 09/12/2026). Une demande qui change quelque chose (« run rerun ») ne se refait pas d'elle-même.
+const gh = (args) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return run("gh", [...args, "--repo", repo]);
+    } catch (e) {
+      const said = String(e.stderr || e.message).trim().split("\n")[0];
+      if (attempt >= GITHUB_TRIES || !githubRead(args) || !passingFailure(said)) return fail(`gh ${args.slice(0, 3).join(" ")}… : ${said}`);
+      say(`… GitHub n'a pas répondu (${said.slice(0, 60)}) : je redemande`);
+      pause(attempt * 15_000);
+    }
+  }
+};
 const runs = () => JSON.parse(gh(["run", "list", "--limit", "40", "--json", "databaseId,name,status,conclusion,headBranch,updatedAt"]));
 const short = (r) => `${r.name} ${r.headBranch ?? ""}`.trim();
 

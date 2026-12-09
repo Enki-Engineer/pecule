@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { besides, busyRuns, flowBilan, LINUX_WORKFLOW, OWED_MS, publicationOutcome, PUBLISHING_JOB, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "./release-queue.ts";
+import { besides, busyRuns, flowBilan, githubRead, GITHUB_TRIES, LINUX_WORKFLOW, OWED_MS, passingFailure, publicationOutcome, PUBLISHING_JOB, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "./release-queue.ts";
 
 describe("file des publications", () => {
   it("compte ce qui occupe la machine Mac : publications et essais de l'appli, pas les contrôles", () => {
@@ -139,5 +139,27 @@ describe("file des publications", () => {
     expect(flow.startsWith(`name: ${LINUX_WORKFLOW}\n`)).toBe(true);
     expect(flowBilan(flow.replaceAll(/\$\{\{ steps\.\w+\.outcome \}\}/g, "success"), "linux")?.steps.length).toBeGreaterThanOrEqual(5);
     expect(flow.trimEnd().split("\n      - name: ").at(-1)!.startsWith("Bilan des essais\n")).toBe(true);
+  });
+
+  it("une panne passagère de GitHub se redemande, un refus se dit", () => {
+    // Relevé le 09/12/2026 : le suivi d'un contrôle s'est arrêté sur cette ligne, au bout de vingt-cinq minutes.
+    expect(passingFailure("HTTP 502: Server Error (https://api.github.com/repos/exemple/pecule/actions/runs/1/jobs?per_page=100)")).toBe(true);
+    expect(passingFailure("HTTP 503: Service Unavailable (https://api.github.com/graphql)")).toBe(true);
+    expect(passingFailure('Get "https://api.github.com/repos/exemple/pecule/actions/runs": net/http: TLS handshake timeout')).toBe(true);
+    expect(passingFailure('Get "https://api.github.com/graphql": read tcp 192.0.2.1:50000->192.0.2.2:443: read: connection reset by peer')).toBe(true);
+    expect(passingFailure('Post "https://api.github.com/graphql": unexpected EOF')).toBe(true);
+    // Un refus n'est pas une panne : il ne se redemande pas.
+    for (const refus of ["HTTP 401: Bad credentials (https://api.github.com/graphql)", "HTTP 403: Resource not accessible by integration", "HTTP 404: Not Found (https://api.github.com/repos/exemple/pecule/actions/runs/1)", "HTTP 422: Validation Failed", "release not found", "could not find any workflow run with ID 5020"]) expect(passingFailure(refus), refus).toBe(false);
+    // Seule une lecture se refait : relancer deux fois une tâche n'est pas la relancer une fois.
+    expect(githubRead(["run", "list", "--limit", "40"])).toBe(true);
+    expect(githubRead(["run", "view", "1", "--log"])).toBe(true);
+    expect(githubRead(["release", "view", "v1.0.0"])).toBe(true);
+    expect(githubRead(["run", "rerun", "1", "--failed"])).toBe(false);
+    expect(GITHUB_TRIES).toBeGreaterThanOrEqual(3);
+    // L'outil passe bien par ces règles pour toutes ses demandes à GitHub.
+    const tool = readFileSync(new URL("../../scripts/etiquette.mjs", import.meta.url), "utf8");
+    expect(tool).toContain("passingFailure(said)");
+    expect(tool).toContain("githubRead(args)");
+    expect(tool.match(/run\("gh",/g)?.length).toBe(2);
   });
 });

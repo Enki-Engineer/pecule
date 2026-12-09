@@ -83,3 +83,17 @@ export const windowsBilan = (log: string): Bilan | null => flowBilan(log, "windo
 
 /** L'étiquette d'une version (« v1.22.0 »), ou rien si la version n'en est pas une. */
 export const tagOf = (version: string): string | null => (/^\d+\.\d+\.\d+$/.test(version) ? `v${version}` : null);
+
+/** Combien de fois une lecture de GitHub se redemande avant que le suivi renonce. */
+export const GITHUB_TRIES = 5;
+
+/**
+ * Ce que « gh » dit quand GitHub n'a pas répondu — une erreur de son serveur (« HTTP 502: Server Error »), un délai
+ * dépassé, une connexion coupée — est une panne passagère : ce n'est pas une réponse, la lecture se redemande. Un
+ * refus (401, 403, 404, 422) n'en est pas une : il se dit tel quel. Ne vaut que pour une lecture (`githubRead`) —
+ * une demande qui change quelque chose a peut-être été prise avant la panne.
+ */
+export const passingFailure = (said: string): boolean => /\bHTTP 5\d\d\b/.test(said) || /\btimeout\b|timed out|connection reset|unexpected EOF/i.test(said);
+
+/** Une demande à « gh » qui ne fait que lire (« run list », « run view », « release view ») : elle se refait sans dégât. */
+export const githubRead = (args: readonly string[]): boolean => args[1] === "list" || args[1] === "view";

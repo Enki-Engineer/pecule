@@ -708,6 +708,19 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   de même une page qui écoute ; la coque les donne alors au champ de dépôt de la page (`data-shell="depot"`,
   `components/Layout.tsx`) par le protocole de mise au point de WebView2 (`remettre_au_champ_de_depot`, `main.rs` :
   `DOM.setFileInputFiles`), sans dialogue — la page les lit comme ceux qu'on y aurait choisis.
+  Sous Linux, « Déposer un document… » et les fichiers remis suivent le chemin du Mac : la coque répond à la
+  question que WebKitGTK pose pour le choix de fichiers d'une page (`run-file-chooser`, `depot::pour_les_pages`).
+  Le glisser, lui, ne peut pas être laissé à la page : depuis sa version 2.50.3, WebKitGTK ne dit plus à une page
+  les fichiers d'un glisser (CVE-2025-13947 — la page voit une adresse, jamais « Files », et rien à lire). La
+  coque écoute donc le glisser à même GTK, sur la vue de la fenêtre principale (`depot::lache`) : elle lit ce qui
+  est glissé dans ce que GTK remet à la vue, écrit sur la page que la fenêtre tient des fichiers
+  (`data-pecule-glisser`, évènement `pecule-glisser`) — le voile et les zones de dépôt s'allument alors comme
+  ailleurs (`shellHoldsFiles`, `src/client/deposit.ts`) —, et prend le lâcher à la place de WebKitGTK, qui ouvrirait
+  l'adresse du fichier. La page ne reçoit toujours aucune API : au lâcher, la coque lui dit les chemins des
+  fichiers depuis ce qui a été lâché (`pecule-lacher`), la zone survolée — ou la coquille, pour le Coffre — les
+  demande par un choix de fichiers (`claimDrop`, `useDropLastResort`), et la coque y répond par les fichiers
+  lâchés, une fois ; une page qui ne demande rien (un Pécule en ligne plus ancien) les reçoit au Coffre par le
+  geste « Déposer un document… ». Un dossier lâché garde ainsi ses sous-dossiers (`heldPicked`).
   L'allure de la fenêtre sous Windows : sa barre de titre et sa barre de menus sont dans la fenêtre, et resteraient
   claires au-dessus d'un Pécule sombre. La fenêtre écrit sur chaque page de Pécule l'allure qu'elle porte
   (`data-pecule-allure` : celle du système, claire, sombre) ; la page lui dit celle qu'elle veut quand ce n'est

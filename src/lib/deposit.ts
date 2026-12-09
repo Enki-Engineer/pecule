@@ -3,8 +3,12 @@
  * DropAnywhere.tsx), le Coffre reçoit les fichiers (src/client/deposit.ts).
  */
 
-/** Ce qu'on glisse sur la fenêtre porte-t-il des fichiers ? (`DataTransfer.types` : le navigateur n'en dit pas plus avant le dépôt.) */
-export const carriesFiles = (types: Iterable<string> | null | undefined): boolean => !!types && [...types].includes("Files");
+/**
+ * Ce qu'on glisse sur la fenêtre porte-t-il des fichiers ? (`DataTransfer.types` : le navigateur n'en dit pas plus
+ * avant le dépôt.) `held` : la fenêtre de l'appli de bureau tient ces fichiers et l'a écrit sur la page — dans
+ * l'appli pour Linux, où le moteur de la fenêtre ne dit plus à une page les fichiers d'un glisser.
+ */
+export const carriesFiles = (types: Iterable<string> | null | undefined, held = false): boolean => held || (!!types && [...types].includes("Files"));
 
 /**
  * À qui va ce qu'on glisse sur la fenêtre. « zone » : un endroit de l'écran le prend déjà lui-même — l'assistant
@@ -12,8 +16,8 @@ export const carriesFiles = (types: Iterable<string> | null | undefined): boolea
  * avant qu'il arrive à la fenêtre). « coffre » : personne ne l'a pris, la page le remet au Coffre. Rien : ce n'est
  * pas un fichier — un texte, un lien, une carte que l'écran déplace.
  */
-export function dropGoesTo(types: Iterable<string> | null | undefined, prevented: boolean): "zone" | "coffre" | null {
-  if (!carriesFiles(types)) return null;
+export function dropGoesTo(types: Iterable<string> | null | undefined, prevented: boolean, held = false): "zone" | "coffre" | null {
+  if (!carriesFiles(types, held)) return null;
   return prevented ? "zone" : "coffre";
 }
 
@@ -81,6 +85,23 @@ export async function droppedFiles(data: Dropped): Promise<Picked[]> {
     out.push(...got);
   }
   return out;
+}
+
+/**
+ * Les fichiers que la fenêtre de l'appli rend d'un glisser qu'elle a tenu, sous les chemins qu'elle a dits (`paths` :
+ * un par fichier, dans le même ordre, depuis ce qui a été lâché — « Papiers/2026/a.txt » pour un dossier
+ * « Papiers »). Un choix de fichiers ne porte que des noms : c'est ce qui garde les sous-dossiers d'un dossier
+ * lâché. Un chemin n'est retenu que s'il finit par le nom de son fichier et ne sort pas de ce qui a été lâché ; au
+ * moindre doute — un chemin de trop, un nom qui ne correspond pas —, chaque fichier garde son nom seul.
+ */
+export function heldPicked<F extends { name: string }>(files: F[], paths: unknown): { path: string; file: F }[] {
+  const said = Array.isArray(paths) && paths.length === files.length ? paths : [];
+  const sound = said.every((path, i) => {
+    if (typeof path !== "string" || path.includes("\\")) return false;
+    const parts = path.split("/");
+    return parts.at(-1) === files[i]!.name && parts.every((part) => part !== "" && part !== "." && part !== "..");
+  });
+  return files.map((file, i) => ({ path: sound && said.length ? (said[i] as string) : file.name, file }));
 }
 
 /**

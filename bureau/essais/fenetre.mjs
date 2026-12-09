@@ -15,7 +15,8 @@
 // Options : --captures <dossier> (une image de la fenêtre à chaque étape), --garder (laisse le dossier de données),
 // --ouverture-reelle (machine jetable seulement : l'appli fabriquée s'inscrit pour de bon à l'ouverture de session, puis s'en retire),
 // --panneau-reel (machine jetable seulement : le choix de fichiers du système s'ouvre pour de bon, la coque le referme),
-// --dialogue-reel (sous Linux, machine jetable seulement : le dialogue d'impression s'ouvre pour de bon, la coque le referme),
+// --dialogue-reel (sous Linux, machine jetable seulement : les dialogues de GTK s'ouvrent pour de bon — impression,
+// choix de fichiers —, la coque les referme ; et un glisser y prend la souris de la session, le temps du geste),
 // --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »),
 // --clavier (sous Windows, sur une machine où personne ne travaille : la fenêtre vient devant, les touches de
 // l'essai sont frappées pour de vrai, sa souris clique et dépose un fichier, comme sur la machine des contrôles
@@ -78,8 +79,13 @@ const REAL_PANEL = argv.includes("--panneau-reel") && !WINDOWS;
  * « --dialogue-reel », sous Linux : le dialogue d'impression de GTK s'ouvre pour de bon, deux fois — validé, puis
  * abandonné —, et la coque le referme elle-même. Seulement sur une machine jetable : ailleurs, il s'ouvrirait sur
  * l'écran de quelqu'un, et une impression partirait dans un fichier. Sans cela, « Imprimer… » n'est que noté.
+ * C'est aussi ce qui dit, sous Linux, que la machine est à l'essai seul : le choix de fichiers de GTK s'y ouvre
+ * pour de bon (comme par « --panneau-reel »), et des fichiers sont glissés sur la fenêtre par un vrai glisser de
+ * GTK, qui prend la souris de la session le temps du geste (bureau/src-tauri/src/glisser.rs).
  */
 const REAL_DIALOG = argv.includes("--dialogue-reel") && LINUX;
+/** Les fichiers glissés sur la fenêtre : sans la souris sur Mac ; sous Linux, sur une machine à l'essai seul. */
+const DRAGS = REAL_DIALOG || !(WINDOWS || LINUX);
 if (shots) mkdirSync(shots, { recursive: true });
 /**
  * Sous Windows, les touches de l'essai sont frappées au clavier de la machine quand elle est à l'essai seul — celle
@@ -138,7 +144,7 @@ function shellEnv(env = {}) {
   const node = prepared ? path.join(prepared, "node", process.platform === "win32" ? "node.exe" : path.join("bin", "node")) : process.execPath;
   const dev = bundled ? {} : { PECULE_COQUE_NODE: node, PECULE_COQUE_MYSQL: path.resolve(mysql), PECULE_COQUE_PECULE: prepared ? path.join(prepared, "pecule") : root };
   // Les mots de la coque suivent la langue du système : la recette les lit en français, où qu'elle soit jouée.
-  return { ...process.env, PECULE_COQUE_LANGUE: "fr", ...(REAL_LOGIN ? { PECULE_OUVERTURE_REELLE: "1" } : {}), ...(REAL_PANEL || REAL_KEYS ? { PECULE_PANNEAU_REEL: "1" } : {}), ...dev, ...env };
+  return { ...process.env, PECULE_COQUE_LANGUE: "fr", ...(REAL_LOGIN ? { PECULE_OUVERTURE_REELLE: "1" } : {}), ...(REAL_PANEL || REAL_DIALOG || REAL_KEYS ? { PECULE_PANNEAU_REEL: "1" } : {}), ...dev, ...env };
 }
 async function launch(env = {}, more = []) {
   // Une coque restée d'un scénario qui a échoué laisse la place.
@@ -1157,7 +1163,6 @@ async function fileMenu() {
   const gtk = async () => (await ask({ allure: true })).sombre ?? null;
   const announced = () => js(`matchMedia("(prefers-color-scheme: dark)").matches`).catch(() => null);
   const gtkBefore = LINUX ? await gtk() : null;
-  if (LINUX) notYet("« Déposer un document… », qui ouvre le choix de fichiers");
   // Un message de l'appli encore là quand on imprime — « Tout est à jour », après une lecture des banques — ne
   // s'imprime pas sur l'écran.
   await ask({ menu: "synchroniser" });
@@ -1396,6 +1401,9 @@ const lotAfter = async (not) => {
  * la vue web reçoit ce que macOS lui en dirait, sans la souris). En recette, le choix de fichiers du système ne
  * s'ouvre jamais : la coque note la question de la page. La fenêtre est sur Pécule, session ouverte ; elle revient
  * à l'accueil, et les lots de l'essai sont annulés.
+ * Sous Linux, c'est le même chemin — la coque répond au choix de fichiers de WebKitGTK —, et le glisser est un vrai
+ * glisser de GTK, qui porte de vrais fichiers : il prend la souris de la session le temps du geste, et ne se joue
+ * donc que sur une machine à l'essai seul (`DRAGS`).
  */
 async function deposits() {
   const screen = () => js("location.pathname + location.search");
@@ -1424,7 +1432,7 @@ async function deposits() {
   // « Choisir des fichiers » de l'appli n'ouvrirait rien.
   check((await journal("panneau")).at(-1)?.panneau === true, "la coque répond au choix de fichiers en gardant derrière elle le panneau du système", JSON.stringify(await journal("panneau")));
   let questions = before + 2;
-  if (REAL_PANEL) {
+  if (REAL_PANEL || REAL_DIALOG) {
     // Sur cette machine jetable, une question va pour de bon jusqu'au panneau du système — le chemin de tout choix
     // de fichiers de l'appli —, que la coque referme comme par « Annuler » : la page reprend la main.
     const armed = await ask({ "panneau-reel": true });
@@ -1466,10 +1474,12 @@ async function deposits() {
   await sleep(2_000);
   check(waiting?.fichiers === 1 && (await given()).length === rendered + 1 && (await asked()) === questions && itemOf(await bar(), "Fichier", "Déposer un document…")?.actif === false, "sur l'écran du lieu, « Déposer un document… » est grisé et des fichiers remis attendent : rien n'est demandé à cet écran", JSON.stringify([waiting, await given(), await asked()]));
   // Un fichier lâché sur cet écran, où rien ne l'attend : la fenêtre ne s'en va pas l'ouvrir à la place de son écran.
-  const there = (await windowOf("main"))?.url;
-  const stray = await ask({ glisser: [one] });
-  await sleep(800);
-  check(stray?.ok === true && (await windowOf("main"))?.url === there && (await text()).includes("Y rester") && (await given()).length === rendered + 1, "un fichier lâché sur l'écran du lieu n'y fait rien : la fenêtre garde son écran, rien n'est pris", `${JSON.stringify(stray)} · ${(await windowOf("main"))?.url} · refus ${JSON.stringify((await journal("refuse")).slice(-1))}`);
+  if (DRAGS) {
+    const there = (await windowOf("main"))?.url;
+    const stray = await ask({ glisser: [one] });
+    await sleep(800);
+    check(stray?.ok === true && (await windowOf("main"))?.url === there && (await text()).includes("Y rester") && (await given()).length === rendered + 1, "un fichier lâché sur l'écran du lieu n'y fait rien : la fenêtre garde son écran, rien n'est pris", `${JSON.stringify(stray)} · ${(await windowOf("main"))?.url} · refus ${JSON.stringify((await journal("refuse")).slice(-1))}`);
+  }
   await press("Y rester", async () => (await windowOf("main"))?.url.startsWith(origin) && !(await text()).includes("Y rester"), "« Y rester » ne ramène pas devant Pécule");
   const late = await lotAfter([lot.id]).catch((e) => e);
   check(JSON.stringify((await given()).slice(rendered)) === "[3,1]" && JSON.stringify(late.paths) === JSON.stringify(["note-seule.txt"]) && (await asked()) === questions, "de retour devant Pécule, la page dit ce qu'elle sait faire et reçoit les fichiers qui l'attendaient : leur lot s'ouvre au Coffre", `rendus ${JSON.stringify((await given()).slice(rendered))} · ${late instanceof Error ? late.message : JSON.stringify(late)}`);
@@ -1477,22 +1487,64 @@ async function deposits() {
   // Des fichiers glissés sur la fenêtre, comme depuis le Finder : ils arrivent à la page — la coque ne les retient
   // pas —, qui dit où ils iront ; ressortis sans être lâchés, rien n'est pris.
   await home();
-  await js(`(window.__essaiGlisser = [], ["dragover", "drop"].forEach((type) => addEventListener(type, (e) => window.__essaiGlisser.push([type, [...(e.dataTransfer?.types ?? [])].includes("Files"), !!document.querySelector(".drop-anywhere")]), true)), 1)`);
-  const hover = await ask({ glisser: [one], lacher: false });
+  if (!DRAGS) {
+    console.log("  (des fichiers glissés sur la fenêtre : sous Linux, le glisser prend la souris de la session — « --dialogue-reel », sur une machine à l'essai seul)");
+    for (const id of [lot.id, late.id].filter(Boolean)) await jsAsync(`return (await fetch("/api/imports/${id}", { method: "DELETE" })).status`).catch(() => null);
+    return;
+  }
+  // Ce que la page en apprend : le type « Files » que le navigateur annonce — ou, sous Linux, où WebKitGTK ne dit
+  // plus les fichiers d'un glisser à une page, la marque que la fenêtre écrit sur elle tant qu'elle les tient.
+  await js(`(window.__essaiGlisser = [], ["dragenter", "dragover", "dragleave", "drop"].forEach((type) => addEventListener(type, (e) => window.__essaiGlisser.push([type, [...(e.dataTransfer?.types ?? [])].includes("Files") || document.documentElement.dataset.peculeGlisser === "fichiers", !!document.querySelector(".drop-anywhere"), [...(e.dataTransfer?.types ?? [])].join("|"), e.dataTransfer?.files?.length ?? null]), true)), 1)`);
+  const shellHeld = async () => (await journal("glisser-tenu").catch(() => [])).map((x) => x["glisser-tenu"]);
+  const [holds, returned] = [(await shellHeld()).length, (await journal("lache-rendu").catch(() => [])).length];
+  // Sous Linux, le glisser dure le temps de ses mouvements — près de trois secondes —, sur le fil de la fenêtre :
+  // l'image du voile se prend pendant qu'il survole la page, une fois que la fenêtre a dit tenir des fichiers.
+  const [hover] = await Promise.all([ask({ glisser: [one], lacher: false }), LINUX ? sleep(1_100).then(() => capture("depot-voile")) : null]);
   const heard = await js("window.__essaiGlisser");
-  check(hover?.ok === true && hover.entree > 0 && hover.survols.every((op) => op > 0) && heard.some(([type, files, veil]) => type === "dragover" && files && veil) && !heard.some(([type]) => type === "drop"), "un fichier glissé sur la fenêtre arrive à la page, qui dit où il ira ; la fenêtre l'accepte", `${JSON.stringify(hover)} · ${JSON.stringify(heard.slice(0, 6))}`);
+  check(hover?.ok === true && hover.entree > 0 && hover.survols.every((op) => op > 0) && heard.some(([type, files, veil]) => type === "dragover" && files && veil) && !heard.some(([type]) => type === "drop"), "un fichier glissé sur la fenêtre arrive à la page, qui dit où il ira ; la fenêtre l'accepte", `${JSON.stringify(hover)} · ${JSON.stringify(heard.slice(0, 8))}`);
   await capture("depot-survol");
   await sleep(900);
   check((await js(`!!document.querySelector(".drop-anywhere")`)) === false && (await screen()) === "/", "ressorti sans être lâché : l'écran reprend sa place, rien n'est pris", await screen());
+  if (LINUX) check(JSON.stringify((await shellHeld()).slice(holds)) === "[1,0]" && hover.fin === false && (await js("document.documentElement.dataset.peculeGlisser ?? null")) === null && (await journal("lache").catch(() => [])).length === 0, "sous Linux, c'est la fenêtre qui tient le fichier le temps du survol et l'écrit sur la page ; ressorti, elle ne tient plus rien et le glisser est abandonné", `${JSON.stringify((await shellHeld()).slice(holds))} · fin ${hover.fin} · ${JSON.stringify(await journal("lache").catch(() => []))}`);
   // Un dossier lâché sur un écran quelconque part au Coffre, ses sous-dossiers gardés.
   const refused = (await journal("refuse")).length;
   const dropped = await ask({ glisser: [path.join(dir, "Papiers")] });
   const third = await lotAfter([lot.id, late.id]).catch((e) => e);
-  check(dropped?.fin === true && JSON.stringify(third.paths) === JSON.stringify(["Papiers/2026/a.txt", "Papiers/a.txt"]) && (await marked()), "un dossier lâché sur un écran quelconque part au Coffre avec ses sous-dossiers, sans son fichier technique, et sans recharger la page", `${JSON.stringify(dropped)} · ${third instanceof Error ? third.message : JSON.stringify(third)}`);
+  check(dropped?.fin === true && JSON.stringify(third.paths) === JSON.stringify(["Papiers/2026/a.txt", "Papiers/a.txt"]) && (await marked()), "un dossier lâché sur un écran quelconque part au Coffre avec ses sous-dossiers, sans son fichier technique, et sans recharger la page", `${JSON.stringify(dropped)} · ${third instanceof Error ? third.message : JSON.stringify(third)} · ${JSON.stringify((await js("window.__essaiGlisser").catch(() => [])).slice(-4))}`);
   check((await journal("refuse")).length === refused && (await asked()) === questions, "… sans que la fenêtre ait tenté d'ouvrir le dossier, ni demandé un choix de fichiers", JSON.stringify((await journal("refuse")).slice(refused)));
+  if (LINUX) check(JSON.stringify((await journal("lache-rendu")).slice(returned).map((x) => x["lache-rendu"])) === "[2]" && (await journal("lache-remis").catch(() => [])).length === 0 && (await js("document.documentElement.dataset.peculeGlisser ?? null")) === null, "sous Linux, la fenêtre a pris le dossier lâché et rendu ses deux fichiers à la page qui les lui demandait, une fois — sans attendre de les lui remettre autrement", `${JSON.stringify(await journal("lache-rendu").catch(() => []))} · ${JSON.stringify(await journal("lache-remis").catch(() => []))}`);
+
+  // Un fichier lâché sur une zone qui prend les siens — l'assistant, pour une pièce jointe — lui reste : il n'ouvre
+  // pas de lot au Coffre.
+  const piece = note("piece-jointe.pdf", "%PDF-1.4\n% Un essai : rien de réel.\n");
+  await home();
+  await ask({ menu: "assistant-plein" });
+  await until(() => js(`location.pathname === "/assistant" && document.documentElement.style.overflow === "hidden"`), 15_000, "« Assistant en plein écran » n'ouvre pas l'assistant");
+  await sleep(600);
+  const joined = await ask({ glisser: [piece] });
+  const attached = await until(async () => ((await text()).includes("piece-jointe.pdf") ? true : null), 15_000, "la pièce n'est pas jointe").catch((e) => e);
+  await sleep(1_800);
+  check(joined?.fin === true && attached === true && (await screen()) === "/assistant" && (await lotOf()) === null && (await asked()) === questions, "un fichier lâché sur l'assistant est pour lui : il devient sa pièce jointe, et aucun lot ne s'ouvre au Coffre", `${JSON.stringify(joined)} · ${attached instanceof Error ? attached.message : attached} · ${await screen()}`);
+  await capture("depot-assistant");
+  await ask({ menu: "assistant-plein" });
+
+  // Sous Linux, une page qui ne demande rien de ce qu'on lâche sur elle — celle d'un Pécule en ligne plus ancien que
+  // l'appli, qui n'entend pas la fenêtre — ne le perd pas : sans réponse, la fenêtre le lui remet par le geste
+  // « Déposer un document… », et le fichier arrive au Coffre.
+  let unheardLot = null;
+  if (LINUX) {
+    await home();
+    const [handedLate, answered] = [(await journal("lache-remis").catch(() => [])).length, (await given()).length];
+    await js(`(window.__essaiSourde = (e) => e.stopImmediatePropagation(), addEventListener("pecule-lacher", window.__essaiSourde, true), 1)`);
+    const unheard = await ask({ glisser: [one] });
+    const fourth = await lotAfter([lot.id, late.id, third.id].filter(Boolean)).catch((e) => e);
+    await js(`(removeEventListener("pecule-lacher", window.__essaiSourde, true), 1)`);
+    unheardLot = fourth.id ?? null;
+    check(unheard?.fin === true && JSON.stringify(fourth.paths) === JSON.stringify(["note-seule.txt"]) && (await journal("lache-remis").catch(() => [])).length === handedLate + 1 && JSON.stringify((await given()).slice(answered)) === "[1]" && (await asked()) === questions && (await marked()), "sous Linux, une page qui ne demande rien de ce qu'on lâche sur elle le reçoit quand même : sans réponse, la fenêtre le lui remet par « Déposer un document… », et son lot s'ouvre au Coffre", `${JSON.stringify(unheard)} · ${fourth instanceof Error ? fourth.message : JSON.stringify(fourth)} · remis ${JSON.stringify((await journal("lache-remis").catch(() => [])).slice(handedLate))} · rendus ${JSON.stringify((await given()).slice(answered))}`);
+  }
 
   // Les lots de l'essai sont annulés : ce foyer n'en garde rien à relire.
-  for (const id of [lot.id, late.id, third.id].filter(Boolean)) await jsAsync(`return (await fetch("/api/imports/${id}", { method: "DELETE" })).status`).catch(() => null);
+  for (const id of [lot.id, late.id, third.id, unheardLot].filter(Boolean)) await jsAsync(`return (await fetch("/api/imports/${id}", { method: "DELETE" })).status`).catch(() => null);
   await home();
 }
 /**
@@ -1655,7 +1707,7 @@ const only = value("seulement")?.split(",").map((x) => x.trim());
  * de l'essai les compte parmi ce qui est laissé de côté. Nommé par « --seulement », un scénario est joué quand même :
  * c'est ainsi qu'on y travaille. Il sort de cette liste le jour où il passe.
  */
-const LINUX_PENDING = ["pastille et ouverture de session", "notifications", "lancée par un dépôt"];
+const LINUX_PENDING = ["pastille et ouverture de session", "notifications"];
 const scenario = async (name, run) => {
   if (only && !only.includes(name)) return;
   if (!only && LINUX && LINUX_PENDING.includes(name)) return void notYet(`le scénario « ${name} », en entier`);
@@ -1800,10 +1852,8 @@ try {
 
     await menuBar();
     await fileMenu();
-    if (MAC) {
-      await dockMenu();
-      await deposits();
-    } else if (LINUX) notYet("un document glissé sur la fenêtre, ou remis à l'appli");
+    if (MAC) await dockMenu();
+    if (!WINDOWS) await deposits();
     await ask({ menu: "site" });
     await ask({ menu: "donnees" });
     await ask({ menu: "journaux" });
@@ -3044,8 +3094,11 @@ try {
       // Pécule suit ici le système : la page le dit, et la fenêtre rend à GTK le thème de la session.
       const given = await until(async () => ((await js("document.documentElement.dataset.peculeAllure ?? null").catch(() => null)) === "auto" && (await ask({ allure: true })).theme === "Adwaita-dark" ? true : null), 30_000, "").catch(() => false);
       const kept = await held((k) => k.allure === "auto");
+      // L'écran suit le thème que la vue lui annonce, un instant après que GTK l'a pris : il s'attend, il ne se lit
+      // pas une fois aussitôt (sur une machine lente, il était encore clair — relevé le 09/12/2026).
+      const dark = await until(async () => ((await js("document.documentElement.dataset.theme ?? null").catch(() => null)) === "dark" ? true : null), 20_000, "").catch(() => false);
       check(
-        born.gtk.sombre === false && born.gtk.theme === "Adwaita" && born.dit === 0 && given === true && kept.allure === "auto" && (await js("document.documentElement.dataset.theme ?? null")) === "dark",
+        born.gtk.sombre === false && born.gtk.theme === "Adwaita" && born.dit === 0 && given === true && kept.allure === "auto" && dark === true,
         "dans une session au thème sombre par son nom, la fenêtre naît avec l'allure gardée, claire ici, avant que la page ait rien dit : elle prend le jumeau clair du thème ; Pécule suivant le système, la page le dit, la fenêtre rend le thème de la session et l'écran passe au sombre",
         JSON.stringify({ born, page: await js("document.documentElement.dataset.peculeAllure ?? null").catch(() => null), gtk: await ask({ allure: true }), gardee: kept.allure ?? null, ecran: await js("document.documentElement.dataset.theme ?? null").catch(() => null) }),
       );

@@ -432,7 +432,9 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
     }
 
     // { "glisser": ["/chemin.pdf"] } : des fichiers glissés au milieu de la fenêtre, comme depuis le Finder, puis
-    // déposés — ou ressortis, avec "lacher": false. Sans la souris : la vue reçoit ce que macOS lui en dirait.
+    // déposés — ou ressortis, avec "lacher": false. Sans la souris : la vue reçoit ce que macOS lui en dirait. Sous
+    // Linux, un vrai glisser de GTK, parti d'une fenêtre de la coque, que GTK mène en tenant la souris de la
+    // session : seulement sur la machine d'un essai, qui le demande (`glisser.rs`).
     if let Some(glisses) = demande["glisser"].as_array() {
         let glisses: Vec<PathBuf> = glisses.iter().filter_map(|chemin| chemin.as_str().map(PathBuf::from)).collect();
         return crate::glisser::jouer(app, glisses, demande["lacher"] != json!(false));

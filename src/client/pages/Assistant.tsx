@@ -24,6 +24,8 @@ import { NEW_THREAD_EVENT, reviewQuestion } from "../assistantBus.ts";
 import { hideOpenMarks, plainMarkdown } from "../../lib/markdown.ts";
 import type { ClientEffect } from "../../lib/device-settings.ts";
 import { applyEffects } from "../deviceSettings.ts";
+import { claimDrop, shellHoldsFiles, useShellHoldsFiles } from "../deposit.ts";
+import { carriesFiles } from "../../lib/deposit.ts";
 import "../../styles/assistant.css";
 
 const ChatChart = lazy(() => import("../components/ChatChart.tsx"));
@@ -382,6 +384,11 @@ export function AssistantChat({
   const [step, setStep] = useState<string | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [dropping, setDropping] = useState(false);
+  // Le glisser que la fenêtre de l'appli tenait a fini — lâché ou reparti : la zone s'éteint.
+  const shellDrag = useShellHoldsFiles();
+  useEffect(() => {
+    if (!shellDrag) setDropping(false);
+  }, [shellDrag]);
   // Contexte écarté par l'utilisateur (croix sur la pastille) : jusqu'au prochain élément ouvert.
   const [dismissed, setDismissed] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -1071,9 +1078,12 @@ export function AssistantChat({
       ref={root}
       className={cn("relative flex", full ? "h-full" : panel ? "h-full flex-col" : "min-h-[calc(100dvh-8rem)] flex-col")}
       onDragOver={(e) => {
-        if ([...e.dataTransfer.types].includes("Files")) {
+        const held = shellHoldsFiles();
+        if (carriesFiles(e.dataTransfer.types, held)) {
           e.preventDefault();
           setDropping(true);
+          // Dans l'appli pour Linux, la fenêtre tient les fichiers : elle les rendra à qui les réclame.
+          if (held) claimDrop((picked) => addFiles(picked.map((one) => one.file)));
         }
       }}
       onDragLeave={(e) => {

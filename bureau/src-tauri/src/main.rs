@@ -1308,6 +1308,9 @@ fn nouvelle_fenetre(app: &AppHandle, url: Url) {
             #[cfg(windows)]
             sans_demande_refusee(&document, move |u| hors_du_web(u) || meme_origine(&pour_demandes, u));
             dialogues::pour_les_pages(&document);
+            // Sous Linux, le choix de fichiers d'une page se lit à sa vue : en recette, aucun dialogue ne s'ouvre.
+            #[cfg(target_os = "linux")]
+            depot::pour_les_pages(&document);
             // « Ctrl+W », que sa barre de menus annonce, la ferme — et elle seule ; « F11 » la met en plein écran.
             #[cfg(windows)]
             touches_d_une_autre_fenetre(&app, &document);
@@ -1406,6 +1409,8 @@ fn ouvrir_banque(app: &AppHandle, url: Url) {
         #[cfg(target_os = "linux")]
         linux::fenetre_prete(app, &banque);
         dialogues::pour_les_pages(&banque);
+        #[cfg(target_os = "linux")]
+        depot::pour_les_pages(&banque);
     }
 }
 

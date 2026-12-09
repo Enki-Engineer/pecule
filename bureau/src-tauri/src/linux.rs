@@ -130,7 +130,7 @@ fn barre_de(fenetre: &WebviewWindow) -> Option<gtk::MenuBar> {
 }
 
 /// La page d'une fenêtre : la vue de WebKitGTK, rangée sous la barre de menus.
-fn page_de(fenetre: &WebviewWindow) -> Option<gtk::Widget> {
+pub(crate) fn page_de(fenetre: &WebviewWindow) -> Option<gtk::Widget> {
     fn cherche(ici: gtk::Widget) -> Option<gtk::Widget> {
         if ici.type_().name().starts_with("WebKitWebView") {
             return Some(ici);

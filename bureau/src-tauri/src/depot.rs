@@ -18,6 +18,18 @@
 //! pas de délégué devant qui passer : la coque ne répond pas au choix de fichiers de la page, elle donne les
 //! fichiers au champ que ce choix remplit (`remettre_au_champ_de_depot`, main.rs), sans qu'aucun dialogue s'ouvre.
 //! Le reste est le même : ils attendent une page de Pécule qui écoute, et elle les range comme tout dépôt.
+//!
+//! Sous Linux, c'est le chemin du Mac : WebKitGTK annonce le choix de fichiers d'une page avant d'ouvrir son dialogue
+//! (« run-file-chooser »), et tient pour traitée la demande à laquelle on a répondu. La coque y répond par les
+//! fichiers remis quand c'est le geste qu'elle vient de demander ; sinon elle laisse faire WebKitGTK, qui ouvre le
+//! dialogue de GTK — sauf en recette, où la question est notée et reste sans fichier.
+//!
+//! Sous Linux encore, un fichier glissé sur la fenêtre passe par ici (`lache`) : WebKitGTK ne dit plus à une page les
+//! fichiers d'un glisser — fermé depuis sa version 2.50.3 (CVE-2025-13947) : la page voit passer le survol, sans
+//! fichier. GTK, lui, les dit à la fenêtre. La coque les retient le temps du glisser et l'écrit sur la page de
+//! Pécule, qui peut ainsi dire où ils iront ; au lâcher, elle prend le dépôt à la place de WebKitGTK, le dit à la
+//! page, et répond au choix de fichiers par lequel la page les lui demande — rien ne s'ouvre, et la page ne reçoit
+//! toujours aucune API.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -84,6 +96,25 @@ pub fn fichiers(deposes: &[PathBuf]) -> Vec<PathBuf> {
         prendre(chemin, 0, &mut pris);
     }
     pris
+}
+
+/// Le chemin que la page reçoit pour chaque fichier d'un glisser lâché sur la fenêtre, depuis ce qui a été lâché : le
+/// nom d'un fichier lâché tel quel, « Papiers/2026/a.txt » pour celui d'un dossier « Papiers ». Un choix de fichiers
+/// ne porte que des noms : c'est ce qui garde à la page les sous-dossiers d'un dossier lâché.
+#[cfg(any(target_os = "linux", test))]
+fn chemins_dits(deposes: &[PathBuf], fichiers: &[PathBuf]) -> Vec<String> {
+    let nom = |chemin: &Path| chemin.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    fichiers
+        .iter()
+        .map(|fichier| {
+            // Le dossier lâché d'où vient ce fichier — le plus profond, si deux dossiers lâchés s'emboîtent.
+            let dossier = deposes.iter().filter(|depose| *depose != fichier && fichier.starts_with(depose)).max_by_key(|depose| depose.components().count());
+            match dossier.and_then(|dossier| fichier.strip_prefix(dossier).ok().map(|reste| (dossier, reste))) {
+                Some((dossier, reste)) => std::iter::once(nom(dossier)).chain(reste.components().map(|part| part.as_os_str().to_string_lossy().into_owned())).collect::<Vec<_>>().join("/"),
+                None => nom(fichier),
+            }
+        })
+        .collect()
 }
 
 /// Des fichiers arrivent — glissés sur l'icône du Dock, ou remis par la recette : ils attendent la page de Pécule,
@@ -165,7 +196,7 @@ static REEL: AtomicBool = AtomicBool::new(false);
 
 /// `{ "panneau-reel": true }` de la recette : faux — et rien n'est armé — hors d'une machine à qui on l'a dit.
 pub fn panneau_reel() -> bool {
-    let permis = cfg!(any(target_os = "macos", windows)) && std::env::var_os("PECULE_PANNEAU_REEL").is_some();
+    let permis = std::env::var_os("PECULE_PANNEAU_REEL").is_some();
     if permis {
         REEL.store(true, Ordering::SeqCst);
     }
@@ -317,7 +348,230 @@ pub fn pour_les_pages(fenetre: &WebviewWindow) {
     });
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Sous Linux, le dialogue de choix est celui de GTK, que WebKitGTK montre sans retenir la boucle de l'appli : la
+/// coque le retrouve parmi les fenêtres de l'appli et le referme comme par son bouton « Annuler », en notant ce qu'il
+/// portait.
+#[cfg(target_os = "linux")]
+mod panneau {
+    use std::time::Duration;
+
+    use gtk::prelude::*;
+    use serde_json::json;
+    use tauri::Manager;
+
+    use crate::Coque;
+
+    /// À appeler juste avant que WebKitGTK ouvre son dialogue : dans deux secondes et demie, « Annuler ».
+    pub fn refermer_bientot() {
+        gtk::glib::timeout_add_local_once(Duration::from_millis(2_500), || {
+            let ouvert = gtk::Window::list_toplevels().into_iter().filter_map(|fenetre| fenetre.downcast::<gtk::FileChooserDialog>().ok()).find(|dialogue| dialogue.is_visible());
+            let vu = match &ouvert {
+                Some(dialogue) => {
+                    let vu = json!({ "vu": true, "plusieurs": dialogue.selects_multiple(), "dossiers": dialogue.action() == gtk::FileChooserAction::SelectFolder, "visible": dialogue.is_visible(), "modal": dialogue.is_modal(), "titre": dialogue.title().map(|t| t.to_string()) });
+                    dialogue.response(gtk::ResponseType::Cancel);
+                    vu
+                }
+                None => json!({ "vu": false }),
+            };
+            if let Some(app) = super::APPLI.get() {
+                app.state::<Coque>().noter(json!({ "panneau-reel": vu }));
+            }
+        });
+    }
+}
+
+/// Un fichier glissé sur la fenêtre principale, sous Linux : ce que GTK en dit à la vue, que WebKitGTK ne dit plus à
+/// la page. Tout se passe sur le fil de la fenêtre — les signaux de GTK, ses minuteurs, le choix de fichiers.
+#[cfg(target_os = "linux")]
+mod lache {
+    use std::cell::{Cell, RefCell};
+    use std::path::PathBuf;
+    use std::time::{Duration, Instant};
+
+    use gtk::prelude::*;
+    use gtk::{gdk, glib};
+    use serde_json::json;
+    use tauri::Manager;
+
+    use super::{Coque, APPLI};
+
+    /// Le temps laissé à la page pour demander les fichiers lâchés. Passé lui, c'est une page qui ne sait pas le
+    /// faire — celle d'un Pécule en ligne plus ancien que l'appli — : ils lui sont remis comme ceux qu'on dépose sur
+    /// l'appli, et vont au Coffre.
+    const SANS_REPONSE: Duration = Duration::from_millis(1_500);
+
+    /// Ce qui a été lâché et que la page n'a pas encore demandé : tel que GTK l'a donné, et fichier par fichier.
+    struct Lache {
+        deposes: Vec<PathBuf>,
+        fichiers: Vec<PathBuf>,
+        quand: Instant,
+    }
+
+    thread_local! {
+        /// Les fichiers du glisser qui survole la page, tels que GTK les donne.
+        static SURVOL: RefCell<Option<Vec<PathBuf>>> = const { RefCell::new(None) };
+        /// Le rang de ce glisser : une sortie n'efface pas le survol qui a repris depuis.
+        static TOUR: Cell<u64> = const { Cell::new(0) };
+        static LACHES: RefCell<Option<Lache>> = const { RefCell::new(None) };
+    }
+
+    fn noter(quoi: serde_json::Value) {
+        if let Some(app) = APPLI.get() {
+            app.state::<Coque>().noter(quoi);
+        }
+    }
+
+    /// Écrit sur la page de Pécule que la fenêtre tient les fichiers d'un glisser, ou qu'elle ne les tient plus.
+    fn dire(tenus: bool) {
+        let Some(principale) = APPLI.get().and_then(crate::fenetre_sur_pecule) else { return };
+        let marque = if tenus { "document.documentElement.dataset.peculeGlisser='fichiers'" } else { "delete document.documentElement.dataset.peculeGlisser" };
+        let _ = principale.eval(format!("{marque};window.dispatchEvent(new Event('pecule-glisser'))"));
+    }
+
+    /// Les fichiers sont lâchés : la page l'apprend, avec leurs chemins, et les demande par un choix de fichiers —
+    /// l'évènement, joué par la coque, vaut pour elle le geste d'une personne.
+    fn lacher(deposes: Vec<PathBuf>) {
+        // WebKitGTK prend des chemins écrits en UTF-8 : un nom qui ne s'y écrit pas n'est pas remis.
+        let fichiers: Vec<PathBuf> = super::fichiers(&deposes).into_iter().filter(|fichier| fichier.to_str().is_some()).collect();
+        noter(json!({ "lache": fichiers.len() }));
+        let Some(principale) = APPLI.get().and_then(crate::fenetre_sur_pecule).filter(|_| !fichiers.is_empty()) else {
+            dire(false);
+            return;
+        };
+        let chemins = super::chemins_dits(&deposes, &fichiers);
+        let quand = Instant::now();
+        LACHES.replace(Some(Lache { deposes, fichiers, quand }));
+        let _ = principale.eval(format!(
+            "window.dispatchEvent(new CustomEvent('pecule-lacher',{{detail:{}}}));delete document.documentElement.dataset.peculeGlisser;window.dispatchEvent(new Event('pecule-glisser'))",
+            json!(chemins)
+        ));
+        glib::timeout_add_local_once(SANS_REPONSE, move || {
+            if !LACHES.with_borrow(|laches| laches.as_ref().is_some_and(|lache| lache.quand == quand)) {
+                return;
+            }
+            let Some(lache) = LACHES.take() else { return };
+            noter(json!({ "lache-remis": lache.fichiers.len() }));
+            if let Some(app) = APPLI.get() {
+                super::arrivent(app, lache.deposes);
+            }
+        });
+    }
+
+    /// Ce que la coque répond à la page qui demande les fichiers lâchés : une fois, tant qu'ils l'attendent.
+    pub fn reponse() -> Option<Vec<PathBuf>> {
+        LACHES.take().map(|lache| lache.fichiers)
+    }
+
+    /// Pose sur la vue l'écoute du glisser. Elle passe avant celle de WebKitGTK, qui garde le survol — la page voit
+    /// toujours passer le glisser, sans ses fichiers — et perd le dépôt : il tenterait d'ouvrir le fichier à la
+    /// place de la page.
+    pub fn pour_la_vue(vue: &webkit2gtk::WebView) {
+        // WebKitGTK demande ce que porte le glisser dès qu'il entre : c'est sa réponse qu'on lit ici.
+        vue.connect_drag_data_received(|_, contexte, _, _, donnees, _, _| {
+            // Ce qui part de la page elle-même — un lien, une image, une carte qu'on déplace — reste à la page.
+            if contexte.drag_get_source_widget().is_some_and(|source| source.is::<webkit2gtk::WebView>()) {
+                return;
+            }
+            // Hors d'une page de Pécule — l'écran du lieu, celui du démarrage —, rien ne prend un fichier.
+            if APPLI.get().and_then(crate::fenetre_sur_pecule).is_none() {
+                return;
+            }
+            let deposes: Vec<PathBuf> = donnees.uris().iter().filter_map(|adresse| glib::filename_from_uri(adresse).ok().map(|(chemin, _)| chemin)).filter(|chemin| chemin.exists()).collect();
+            if deposes.is_empty() {
+                return;
+            }
+            TOUR.set(TOUR.get() + 1);
+            noter(json!({ "glisser-tenu": deposes.len() }));
+            SURVOL.replace(Some(deposes));
+            dire(true);
+        });
+        vue.connect_drag_motion(|_, contexte, _, _, quand| {
+            // La fenêtre prendra ces fichiers où qu'ils soient lâchés : c'est elle qui le dit à qui les glisse, à
+            // chaque mouvement — la source d'un glisser attend cette réponse avant de dire le mouvement suivant.
+            if SURVOL.with_borrow(Option::is_some) {
+                contexte.drag_status(gdk::DragAction::COPY, quand);
+            }
+            false
+        });
+        vue.connect_drag_leave(|_, _, _| {
+            // GTK dit la sortie avant un dépôt aussi : la marque n'est retirée que si rien n'a été lâché entre-temps.
+            let tour = TOUR.get();
+            glib::timeout_add_local_once(Duration::from_millis(80), move || {
+                if TOUR.get() == tour && SURVOL.take().is_some() {
+                    noter(json!({ "glisser-tenu": 0 }));
+                    dire(false);
+                }
+            });
+        });
+        vue.connect_drag_drop(|_, contexte, _, _, quand| {
+            let Some(deposes) = SURVOL.take() else { return false };
+            contexte.drag_finish(true, false, quand);
+            lacher(deposes);
+            // « Vrai » : le dépôt est traité, WebKitGTK n'en fait rien.
+            true
+        });
+    }
+}
+
+/// Sous Linux : répond au choix de fichiers d'une page de cette fenêtre avant que WebKitGTK ouvre son dialogue. À
+/// poser sur chaque fenêtre — l'écoute est celle de sa vue. Les fichiers remis ne vont qu'à la fenêtre de Pécule :
+/// c'est à sa page que le geste a été demandé. Sur elle, l'écoute du glisser est posée aussi (`lache`).
+#[cfg(target_os = "linux")]
+pub fn pour_les_pages(fenetre: &WebviewWindow) {
+    use webkit2gtk::{FileChooserRequestExt, WebViewExt};
+
+    let principale = fenetre.label() == crate::PRINCIPALE;
+    let _ = fenetre.with_webview(move |webview| {
+        if principale {
+            lache::pour_la_vue(&webview.inner());
+        }
+        webview.inner().connect_run_file_chooser(move |_, demande| {
+            let plusieurs = demande.selects_multiple();
+            let coque = APPLI.get().map(|app| app.state::<Coque>());
+            // Un glisser lâché sur la fenêtre : la page demande les fichiers que la coque a pris pour elle.
+            if let Some(fichiers) = (principale && plusieurs).then(lache::reponse).flatten() {
+                let chemins: Vec<&str> = fichiers.iter().filter_map(|fichier| fichier.to_str()).collect();
+                if let Some(coque) = &coque {
+                    coque.noter(json!({ "lache-rendu": chemins.len() }));
+                }
+                demande.select_files(&chemins);
+                return true;
+            }
+            if let Some(fichiers) = principale.then(|| reponse(plusieurs)).flatten() {
+                // WebKitGTK prend des chemins écrits en UTF-8 : un nom qui ne s'y écrit pas n'est pas remis.
+                let chemins: Vec<&str> = fichiers.iter().filter_map(|fichier| fichier.to_str()).collect();
+                if let Some(coque) = &coque {
+                    coque.noter(json!({ "depot-rendu": chemins.len() }));
+                }
+                demande.select_files(&chemins);
+                return true;
+            }
+            if coque.as_ref().is_some_and(|c| c.recette) {
+                // Sur une machine jetable, l'essai qui l'a demandé fait passer cette question-ci jusqu'au dialogue.
+                let reel = REEL.swap(false, Ordering::SeqCst);
+                if let Some(coque) = &coque {
+                    // WebKitGTK ne propose jamais de choisir un dossier.
+                    coque.noter(json!({ "choix-de-fichiers": { "plusieurs": plusieurs, "dossiers": false, "reel": reel } }));
+                }
+                if !reel {
+                    demande.cancel();
+                    return true;
+                }
+                panneau::refermer_bientot();
+            }
+            // « Faux » : la demande n'est pas traitée, WebKitGTK ouvre son dialogue.
+            false
+        });
+        // L'écoute est posée devant la réponse de WebKitGTK, qui reste derrière elle : la recette le lit.
+        if principale {
+            if let Some(app) = APPLI.get() {
+                app.state::<Coque>().noter(json!({ "panneau": true }));
+            }
+        }
+    });
+}
+
+#[cfg(windows)]
 pub fn pour_les_pages(_: &WebviewWindow) {}
 
 #[cfg(test)]
@@ -354,6 +608,22 @@ mod tests {
         assert_eq!(pris.len(), PLAFOND);
         assert_eq!(pris[0], gros.join("0000.pdf"));
         let _ = std::fs::remove_dir_all(&racine);
+    }
+
+    #[test]
+    fn dit_a_la_page_le_chemin_de_chaque_fichier_depuis_ce_qui_a_ete_lache() {
+        let chemin = |texte: &str| PathBuf::from(texte);
+        let deposes = [chemin("/tmp/essai/note-seule.txt"), chemin("/tmp/essai/Papiers")];
+        let fichiers = [chemin("/tmp/essai/note-seule.txt"), chemin("/tmp/essai/Papiers/2026/a.txt"), chemin("/tmp/essai/Papiers/a.txt")];
+        // Un fichier lâché garde son nom ; celui d'un dossier lâché, son chemin depuis ce dossier, nommé.
+        assert_eq!(chemins_dits(&deposes, &fichiers), ["note-seule.txt", "Papiers/2026/a.txt", "Papiers/a.txt"]);
+        // Rien de ce qui est au-dessus de ce qui a été lâché n'est dit à la page.
+        assert!(chemins_dits(&deposes, &fichiers).iter().all(|dit| !dit.contains("tmp") && !dit.starts_with('/')));
+        // Deux dossiers lâchés qui s'emboîtent : le chemin part du plus profond.
+        let emboites = [chemin("/tmp/essai/Papiers"), chemin("/tmp/essai/Papiers/2026")];
+        assert_eq!(chemins_dits(&emboites, &[chemin("/tmp/essai/Papiers/2026/a.txt")]), ["2026/a.txt"]);
+        // Un fichier qui ne vient d'aucun dossier lâché : son nom seul.
+        assert_eq!(chemins_dits(&[], &[chemin("/ailleurs/b.pdf")]), ["b.pdf"]);
     }
 
     #[test]

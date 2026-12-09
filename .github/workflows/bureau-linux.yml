@@ -129,7 +129,8 @@ jobs:
         run: cargo build --locked --manifest-path bureau/src-tauri/Cargo.toml
       # La recette de la fenêtre, dans la vraie fenêtre de Linux (WebKitGTK), sans personne devant : l'essai sait ce
       # que cette fenêtre ne passe pas encore, ne le joue pas et le compte (« laissé de côté »).
-      # « --dialogue-reel » : cette machine est à l'essai seul — le vrai dialogue d'impression s'y ouvre, deux fois.
+      # « --dialogue-reel » : cette machine est à l'essai seul — le vrai dialogue d'impression s'y ouvre, deux fois,
+      # le vrai choix de fichiers une fois, et des fichiers sont glissés sur la fenêtre par un vrai glisser de GTK.
       - name: Fenêtre — la recette, sous un écran virtuel
         id: fenetre
         if: ${{ steps.coque.outcome == 'success' }}

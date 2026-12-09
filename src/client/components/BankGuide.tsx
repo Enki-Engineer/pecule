@@ -8,6 +8,7 @@ import { BANK_COUNTRIES, BANK_STATE_KEY, consentsOf, guideFacts, useBankState, t
 import { BankBadge, ErrorBox, Field } from "./ui.tsx";
 import { mainButton, quietButton } from "./Connector.tsx";
 import { cn } from "../cn.ts";
+import { claimDrop, shellHoldsFiles, useShellHoldsFiles } from "../deposit.ts";
 import { unreadableKeyText, useDesktop } from "../desktop.ts";
 import { dateFr } from "../format.ts";
 import { region } from "../region.ts";
@@ -146,6 +147,11 @@ export function BankKeyForm({ scope, onSaved }: { scope: BankScope; onSaved: (ne
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  // Le glisser que la fenêtre de l'appli tenait a fini — lâché ou reparti : la zone s'éteint.
+  const shellDrag = useShellHoldsFiles();
+  useEffect(() => {
+    if (!shellDrag) setOver(false);
+  }, [shellDrag]);
 
   async function read(file: File | null | undefined) {
     if (!file) return;
@@ -185,6 +191,8 @@ export function BankKeyForm({ scope, onSaved }: { scope: BankScope; onSaved: (ne
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
+          // Dans l'appli pour Linux, la fenêtre tient le fichier : elle le rendra à qui le réclame.
+          if (shellHoldsFiles()) claimDrop((picked) => void read(picked[0]?.file));
         }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => {

@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { IMPORT_EXTENSIONS, MAX_BATCH_FILES } from "./imports.ts";
-import { atVaultList, carriesFiles, DROP_HOVER_MS, type DropEntry, dropGoesTo, droppedFiles, uniquePaths, VAULT_PATH } from "./deposit.ts";
+import { atVaultList, carriesFiles, DROP_HOVER_MS, type DropEntry, dropGoesTo, droppedFiles, heldPicked, uniquePaths, VAULT_PATH } from "./deposit.ts";
 
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
 
@@ -120,5 +120,61 @@ describe("le dépôt d'un document d'où qu'on soit", () => {
     const one = { path: "a.pdf", file: 1 };
     expect(uniquePaths([one])[0]).toBe(one);
     expect(read("src/client/components/Layout.tsx")).toContain("handOver(uniquePaths(picked))");
+  });
+
+  it("tient pour des fichiers ce que la fenêtre de l'appli dit tenir, quand le moteur ne les dit pas à la page", () => {
+    // Dans l'appli pour Linux, la page ne voit du glisser d'un fichier que ces types-là.
+    const seen = ["text/uri-list", "text/html"];
+    expect(carriesFiles(seen)).toBe(false);
+    expect(carriesFiles(seen, true)).toBe(true);
+    expect(carriesFiles(null, true)).toBe(true);
+    expect(dropGoesTo(seen, false, true)).toBe("coffre");
+    expect(dropGoesTo(seen, true, true)).toBe("zone");
+    // Sans la fenêtre, rien ne change : un lien glissé n'est pas un fichier.
+    expect(dropGoesTo(seen, false, false)).toBeNull();
+  });
+
+  it("rend aux fichiers tenus par la fenêtre leurs chemins, et leur nom seul au moindre doute", () => {
+    const files = [{ name: "note.txt" }, { name: "a.txt" }, { name: "a.txt" }];
+    const paths = (said: unknown, of = files) => heldPicked(of, said).map((one) => one.path);
+    expect(paths(["note.txt", "Papiers/2026/a.txt", "Papiers/a.txt"])).toEqual(["note.txt", "Papiers/2026/a.txt", "Papiers/a.txt"]);
+    expect(heldPicked(files, ["note.txt", "Papiers/2026/a.txt", "Papiers/a.txt"])[1]!.file).toBe(files[1]);
+    const names = ["note.txt", "a.txt", "a.txt"];
+    // Pas autant de chemins que de fichiers, un nom qui n'est pas celui du fichier, rien de dit : le nom seul.
+    expect(paths(["note.txt", "Papiers/a.txt"])).toEqual(names);
+    expect(paths(["note.txt", "Papiers/b.txt", "Papiers/a.txt"])).toEqual(names);
+    for (const said of [undefined, null, "note.txt", {}, [1, 2, 3]]) expect(paths(said), JSON.stringify(said)).toEqual(names);
+    // Un chemin qui sortirait de ce qui a été lâché n'est jamais retenu — ni pour lui, ni pour les autres.
+    for (const bad of ["../a.txt", "/etc/a.txt", "Papiers//a.txt", "Papiers/./a.txt", "Papiers\\a.txt"]) expect(paths(["note.txt", bad, "Papiers/a.txt"]), bad).toEqual(names);
+    expect(paths([], [])).toEqual([]);
+  });
+
+  it("toute zone qui prend un fichier glissé réclame aussi ceux que la fenêtre tient", () => {
+    // Une zone qui retient le dépôt sans les réclamer ne recevrait rien dans l'appli pour Linux — et le fichier
+    // lâché sur elle partirait au Coffre.
+    const under = (dir: string): string[] => readdirSync(new URL(`../../${dir}`, import.meta.url), { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? under(`${dir}/${entry.name}`) : /\.tsx?$/.test(entry.name) && !entry.name.includes(".test.") ? [`${dir}/${entry.name}`] : []));
+    const zones = under("src/client").filter((file) => /\bonDrop=|addEventListener\("drop"/.test(read(file)));
+    expect(zones.sort()).toEqual(["src/client/components/BankGuide.tsx", "src/client/components/DropAnywhere.tsx", "src/client/pages/Assistant.tsx"]);
+    for (const file of zones) {
+      expect(read(file), file).toContain("claimDrop(");
+      expect(read(file), file).toContain("shellHoldsFiles()");
+    }
+    // La coquille prend ce que personne n'a réclamé, et ne lit pas dans le dépôt ce que la fenêtre rendra.
+    expect(read("src/client/components/DropAnywhere.tsx")).toContain("useDropLastResort(onFiles)");
+    expect(read("src/client/components/DropAnywhere.tsx")).toContain("if (held) return;");
+  });
+
+  it("la page et la fenêtre de l'appli se disent le glisser dans les mêmes mots", () => {
+    const page = read("src/client/deposit.ts");
+    const coque = read("bureau/src-tauri/src/depot.rs");
+    const said = (name: string) => new RegExp(`export const ${name} = "([\\w-]+)";`).exec(page)?.[1];
+    expect(said("SHELL_DRAG_EVENT")).toBe("pecule-glisser");
+    expect(said("SHELL_DROP_EVENT")).toBe("pecule-lacher");
+    expect(coque).toContain(`new Event('${said("SHELL_DRAG_EVENT")}')`);
+    expect(coque).toContain(`new CustomEvent('${said("SHELL_DROP_EVENT")}',`);
+    // La marque que la fenêtre écrit sur la page est celle que la page lit.
+    expect(page).toContain(`document.documentElement.dataset.peculeGlisser === "fichiers"`);
+    expect(coque).toContain("document.documentElement.dataset.peculeGlisser='fichiers'");
+    expect(coque).toContain("delete document.documentElement.dataset.peculeGlisser");
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { elfFound, elfLoaded, elfNeeds, glibcAbove, isLinuxBase, looseNeeds } from "./elf-file.ts";
+import { elfFound, elfLoaded, elfNeeds, glibcAbove, isLinuxBase, looseNeeds, systemNeeds } from "./elf-file.ts";
 import type { ElfNeeds } from "./elf-file.ts";
 
 /**
@@ -176,5 +176,36 @@ describe("ce que des programmes embarqués ensemble attendent d'ailleurs", () =>
 
   it("dit les processeurs pour lesquels ils sont faits : un seul, sinon l'un ne tournera pas", () => {
     expect(looseNeeds({ a: needs({}), b: needs({ machine: "aarch64" }) }).machines).toEqual(["aarch64", "x86_64"]);
+  });
+});
+
+describe("ce que les programmes d'une AppImage attendent du système", () => {
+  const dirs = ["usr/lib", "usr/lib/x86_64-linux-gnu"];
+  const inside = {
+    "usr/bin/pecule": needs({ needed: ["libgtk-3.so.0", "libc.so.6", "libgcc_s.so.1", "libEGL.so.1"], runpath: ["$ORIGIN/../lib"] }),
+    "usr/lib/libgtk-3.so.0": needs({ needed: ["libepoxy.so.0", "libX11.so.6", "libm.so.6"], runpath: ["$ORIGIN"] }),
+    "usr/lib/libepoxy.so.0": needs({ needed: ["libc.so.6"] }),
+    "usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/WebKitWebProcess": needs({ needed: ["libgtk-3.so.0", "libwebkit2gtk-4.1.so.0", "libX11.so.6"] }),
+    "usr/lib/libwebkit2gtk-4.1.so.0": needs({ needed: ["libgbm.so.1"] }),
+  };
+
+  it("dit ce qu'aucun dossier de l'AppImage ne porte, et qui le demande — le socle de Linux mis à part", () => {
+    expect(systemNeeds(inside, dirs)).toEqual([
+      { lib: "libEGL.so.1", by: ["usr/bin/pecule"] },
+      { lib: "libgbm.so.1", by: ["usr/lib/libwebkit2gtk-4.1.so.0"] },
+      { lib: "libX11.so.6", by: ["usr/lib/libgtk-3.so.0", "usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/WebKitWebProcess"] },
+    ]);
+  });
+
+  it("trouve une bibliothèque par les dossiers que le lanceur donne au chargeur, même pour qui n'a aucun dossier de recherche", () => {
+    // Le programme de WebKit n'a pas de dossier de recherche à lui : c'est le lanceur qui lui fait trouver GTK.
+    expect(systemNeeds(inside, dirs).some((need) => need.lib === "libgtk-3.so.0")).toBe(false);
+    expect(systemNeeds(inside, []).find((need) => need.lib === "libgtk-3.so.0")?.by).toEqual(["usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/WebKitWebProcess"]);
+  });
+
+  it("ne tient pas pour portée une bibliothèque rangée hors des dossiers donnés au chargeur", () => {
+    const aside = { ...inside, "usr/lib/pecule/mysql/lib/private/libgbm.so.1": needs({}) };
+    expect(systemNeeds(aside, dirs).map((need) => need.lib)).toContain("libgbm.so.1");
+    expect(systemNeeds({ ...inside, "usr/lib/x86_64-linux-gnu/libgbm.so.1": needs({}) }, dirs).map((need) => need.lib)).not.toContain("libgbm.so.1");
   });
 });

@@ -165,6 +165,9 @@ export const SHELL_TEXTS = {
   // Ouverture de l'appli avec la session
   loginItemFailed: tk("Pécule n'a pas pu régler son ouverture avec la session : {raison}"),
   forgotOnline: tk("Ce Pécule vit sur un serveur : c'est son administrateur qui te redonne un accès, depuis Réglages → Membres."),
+  // Sous Linux, avant toute fenêtre : le système n'a pas les bibliothèques graphiques que la fenêtre lui demande
+  // (`appimage::GRAPHIQUES`, bureau/src-tauri/src/appimage.rs). Les paquets sont nommés, jamais une commande à lancer.
+  graphicsMissing: tk("Pécule ne peut pas ouvrir sa fenêtre : il manque à cet ordinateur de quoi dessiner à l'écran ({manque}). Installe ce qui le fournit — les paquets « libgles2 » et « libegl1 » sous Debian, Ubuntu ou Linux Mint, « libglvnd-gles » et « libglvnd-egl » sous Fedora, « libglvnd » sous Arch ou Manjaro —, puis rouvre Pécule."),
 } as const;
 
 export type ShellTextId = keyof typeof SHELL_TEXTS;

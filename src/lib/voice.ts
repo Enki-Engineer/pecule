@@ -234,7 +234,8 @@ export type GateEvent = "speech-start" | "speech-end" | "timeout" | null;
 /**
  * Détection de la parole sur le niveau sonore (RMS entre 0 et 1), appelée à intervalles réguliers.
  * Le seuil suit le bruit ambiant ; la phrase commence après `startMs` au-dessus du seuil et finit après
- * `endMs` de silence. Sans parole pendant `idleMs`, « timeout » (on vide l'enregistrement et on réécoute).
+ * `endMs` de silence. Sans parole pendant `idleMs`, « timeout » (on vide l'enregistrement et on réécoute) — jamais
+ * pendant qu'un son monte : la phrase qui commence à cet instant y perdrait son début.
  */
 export class VoiceGate {
   private noise = 0.008;
@@ -264,7 +265,9 @@ export class VoiceGate {
         this.idle = 0;
         return "speech-start";
       }
-      if (this.idle >= idleMs) {
+      // Tant qu'un son monte, le long silence attend : c'est un bruit, et il sera dit au prochain silence, ou une
+      // phrase, et son enregistrement n'est pas à vider.
+      if (this.idle >= idleMs && !this.above) {
         this.idle = 0;
         return "timeout";
       }

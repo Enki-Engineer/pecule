@@ -57,7 +57,7 @@ export const recentFailures = <T extends QueueRun & { conclusion?: string | null
 /** Le flux qui essaie l'appli pour Windows sur une branche « bureau/… », à côté de celui du Mac. Il ne prend pas de machine Mac. */
 export const WINDOWS_WORKFLOW = "Appli de bureau (Windows)";
 
-/** Le flux qui essaie le socle de l'appli pour Linux sur une branche « bureau/… ». Rien ne l'appelle pour une version : cette appli n'est pas publiée. */
+/** Le flux qui essaie l'appli pour Linux sur une branche « bureau/… » : son socle, puis son AppImage. Rien ne l'appelle pour une version : cette appli n'est pas publiée. */
 export const LINUX_WORKFLOW = "Appli de bureau (Linux)";
 
 type Bilan = { steps: { name: string; outcome: string }[]; good: boolean };
@@ -80,6 +80,31 @@ export function flowBilan(log: string, system: "windows" | "linux"): Bilan | nul
 
 /** Le bilan du flux Windows. */
 export const windowsBilan = (log: string): Bilan | null => flowBilan(log, "windows");
+
+/**
+ * Le bilan d'un flux à plusieurs tâches — celui de Linux : le socle, la fabrication de l'AppImage, puis son essai
+ * sur chaque système. Chaque tâche écrit sa ligne à sa dernière étape ; le journal d'un flux (« gh run view --log »)
+ * commence chaque ligne par le nom de sa tâche, puis une tabulation : le bilan est celui de toutes, chaque étape dite
+ * sous le nom de sa tâche. Une tâche qui n'a pas écrit sa ligne n'y figure pas — arrêtée avant, elle a fait échouer
+ * le flux, et c'est sa conclusion qui le dit (`scripts/etiquette.mjs`) ; sautée faute de ce qu'elle attendait, c'est
+ * la ligne de la tâche qui devait le lui fournir.
+ */
+export function jobsBilan(log: string, system: "windows" | "linux"): Bilan | null {
+  const byJob = new Map<string, string[]>();
+  for (const line of log.split("\n")) {
+    const job = line.includes("\t") ? line.slice(0, line.indexOf("\t")) : "";
+    const lines = byJob.get(job);
+    if (lines) lines.push(line);
+    else byJob.set(job, [line]);
+  }
+  const told = [...byJob].flatMap(([job, lines]) => {
+    const bilan = flowBilan(lines.join("\n"), system);
+    return bilan ? [{ job, bilan }] : [];
+  });
+  if (!told.length) return null;
+  const steps = told.flatMap(({ job, bilan }) => bilan.steps.map((step) => ({ name: told.length > 1 && job ? `${job}, ${step.name}` : step.name, outcome: step.outcome })));
+  return { steps, good: steps.every((step) => step.outcome === "success") };
+}
 
 /** L'étiquette d'une version (« v1.22.0 »), ou rien si la version n'en est pas une. */
 export const tagOf = (version: string): string | null => (/^\d+\.\d+\.\d+$/.test(version) ? `v${version}` : null);

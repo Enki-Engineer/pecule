@@ -19,7 +19,7 @@ navigateur (React)  ──  /api  ──  serveur Express  ──  MySQL / Maria
 | `src/i18n/` | Dictionnaires (le texte français est la clé) |
 | `drizzle/` | Migrations et schéma de départ d'une installation neuve (`initial/schema.sql`) |
 | `scripts/` | `setup`, `lien` (lien du premier démarrage), `doctor`, `maj` (mise à jour), `importer`, `paquet` (pièces jointes d'une version), sauvegarde et restauration, notes de version, base locale, outils de traduction |
-| `bureau/` | L'appli de bureau, pour Mac et pour Windows — et le socle de celle pour Linux, en construction : la coque Tauri (`src-tauri/`), sa fabrication (`fabriquer.mjs`, `pieces.json` : une liste de pièces par système), son installation par une commande sur Mac (`pecule-mac.sh`) et par son installateur sous Windows, ses essais (`essais/`) |
+| `bureau/` | L'appli de bureau, pour Mac et pour Windows — et celle pour Linux, en construction : la coque Tauri (`src-tauri/`), sa fabrication (`fabriquer.mjs`, `pieces.json` : une liste de pièces par système ; `outils.json` : les outils épinglés qui font l'AppImage de Linux), son installation par une commande sur Mac (`pecule-mac.sh`) et par son installateur sous Windows, ses essais (`essais/`) |
 | `skills/` | La compétence « pecule » pour un agent IA (installer, vérifier, mettre à jour), telle que la distribuent `npx skills`, `gh skill` et le catalogue de plugins de Claude Code ; `.claude/skills/pecule` en est la copie lue dans le dépôt |
 | `public/` | Fichiers statiques : icônes, service worker, script de thème |
 | `docs/` | Guides d'installation, d'import et de connexion des banques |
@@ -1020,8 +1020,8 @@ contrôle, `etiquette.mjs --controle` attend les trois flux — Mac, Windows, Li
 (`flowBilan`, `src/lib/release-queue.ts`).
 
 Sous Linux, l'appli est en construction : son socle est là — les pièces, le superviseur, leurs essais, un flux —,
-sa fenêtre s'ouvre et passe une partie de sa recette, son paquet à installer n'existe pas encore, et rien n'en est
-publié. Les pièces sont celles de
+sa fenêtre s'ouvre et passe sa recette, son fichier se fabrique — une AppImage, plus bas —, et rien n'en est
+publié : ni mise à jour, ni inscription au bureau, ni guide. Les pièces sont celles de
 `linux-x64` dans `bureau/pieces.json` : le Node et le MySQL que leurs éditeurs publient pour tout Linux (MySQL :
 l'archive « minimal », faite pour la glibc 2.28). Un programme de Linux cherche ses bibliothèques là où il le dit
 lui-même (son RUNPATH) puis dans le système : la fabrication ne s'en remet ni à l'un ni à l'autre sans les lire.
@@ -1056,9 +1056,67 @@ système neuf, prêtait par chance —, `parcours.mjs` et `mcp.mjs` dans le WebK
 coque (`cargo test`), puis la coque compilée et `fenetre.mjs` dans sa vraie fenêtre, sous un écran virtuel (Xvfb,
 un gestionnaire de fenêtres, un bus de session) — avec un micro et une sortie de son virtuels pour le mode vocal
 (`--micro`) —, `enligne.mjs`, la même fenêtre ouverte sur un Pécule en ligne, et `fenetre.mjs` une seconde fois
-sous Wayland, dans le compositeur de GNOME sans écran ni serveur X11 (`bureau/essais/lib/wayland.sh`). Ses étapes
-sont souples sur une branche de contrôle et son bilan se lit à la dernière, comme sous Windows ; rien ne l'appelle
-pour une version.
+sous Wayland, dans le compositeur de GNOME sans écran ni serveur X11 (`bureau/essais/lib/wayland.sh`). C'est sa
+première tâche, « socle ». Deux autres suivent, à côté d'elle : « AppImage » fabrique le fichier, et « essai » le
+joue sur trois machines (plus bas). Les étapes sont souples sur une branche de contrôle et chaque tâche finit par son
+bilan, comme sous Windows — `etiquette.mjs --controle` les lit toutes (`jobsBilan`, `src/lib/release-queue.ts` : la
+dernière ligne de bilan de chaque tâche, une étape nommée par sa tâche) ; rien n'appelle ce flux pour une version.
+
+L'appli pour Linux se donne en un fichier, une AppImage (`Pecule-linux-x86_64.AppImage`) : un lanceur — ses
+944 632 premiers octets —, puis le dossier de l'appli en une image compressée, que le lanceur monte dans un dossier
+temporaire avant d'y lancer la coque. `buildLinux` (`bureau/fabriquer.mjs`) la fabrique sur Ubuntu 22.04 — dans le
+flux, un conteneur `ubuntu:22.04` sur une machine de GitHub : c'est le plancher de l'appli (`LINUX_GLIBC`), et les
+bibliothèques de la fenêtre, prises là, n'exigent rien de plus récent. La fabrication en est celle de l'outil de
+Tauri, tenue de près. Ses outils sont épinglés par leur empreinte (`bureau/outils.json` : le lanceur du projet
+AppImage, `AppRun`, `linuxdeploy`) et posés dans un cache fait pour elle (`XDG_CACHE_HOME`), sous le nom que l'outil
+de Tauri leur donne : il ne télécharge que ce qu'il n'y trouve pas, et la fabrication s'arrête s'il y a ajouté autre
+chose que le greffon de ses propres adresses, dont Pécule ne se sert pas. Le greffon par lequel `linuxdeploy`
+écrirait le fichier y est une marque : l'outil ne rend que le dossier de l'appli. De GStreamer, il ne voit que les
+vingt-sept greffons gardés (`APPIMAGE_GSTREAMER`, recopiés dans un dossier à part : `GSTREAMER_PLUGINS_DIR`). La
+fabrication pose alors les pièces — Node, MySQL, Pécule, leurs licences — dans `usr/lib/pecule`, après le passage de
+l'outil, qui récrit dans tout programme qu'il traite où chercher ses bibliothèques ; lit chaque programme de la
+fenêtre (`elfNeeds`) et les dossiers que le lanceur donne au chargeur (`launcherLibDirs`, lus dans `AppRun`), et
+s'arrête si ce qui est demandé hors de l'AppImage n'est pas exactement `LINUX_SYSTEM_LIBS` (`systemNeeds` : dix-huit
+bibliothèques — ce qui dessine, les polices, le son, X11 —, que l'outil laisse au système d'après la liste du projet
+AppImage), si un programme exige plus que `LINUX_GLIBC`, si l'AppImage porte une copie de ce qui dessine à l'écran
+(`LINUX_GRAPHICS`), ou si la bibliothèque de WebKit ne cherche pas ses programmes là où ils sont ; rend chaque
+fichier de la fenêtre au paquet d'Ubuntu qui l'a posé (`dpkg-query` ; `appImageNotice` : 294 fichiers, 148 paquets
+le 09/12/2026), pose la notice de chacun dans l'AppImage — l'outil n'en avait posé qu'une partie — et les nomme à la
+suite de `LICENCES.txt`, avec le lanceur et `AppRun`, leur licence et l'adresse de leurs sources ; ouvre tout à la
+lecture — le fichier se monte sous le compte de la personne, tel qu'il est écrit ; écrit le fichier (le lanceur,
+puis `mksquashfs`) ; et le relit tel qu'il est écrit (`--appimage-offset`, `unsquashfs` : les pièces qu'on en
+ressort sont celles qui y sont entrées, à l'octet et au droit près). `publishLinux` le pose dans `dist/bureau` avec
+son empreinte (`SHA256SUMS-linux`) ; il ne se signe pas encore. Le 09/12/2026 : 164 Mo, 531 Mo une fois monté,
+WebKitGTK 2.50 et GStreamer 1.20, ceux d'Ubuntu 22.04.
+
+Dans l'AppImage, la coque sait ce qui n'est fait que pour elle (`bureau/src-tauri/src/appimage.rs`). Le lanceur et
+ses accroches règlent l'environnement sur les fichiers de l'AppImage — ses bibliothèques devant celles du système,
+GTK, GIO, GStreamer — et lancent la coque depuis son dossier, où WebKit cherche ses programmes par un chemin
+relatif : la coque ne le quitte pas. Ce qu'elle lance hors d'elle reçoit l'environnement d'avant l'AppImage
+(`environnement`, règle pure `dehors`, sur des octets : ce que l'AppImage a posé pour elle s'en va, ses dossiers
+sortent des listes, le reste est rendu tel quel) : le superviseur, donc Node et MySQL — qui chargeraient sinon les
+bibliothèques de la fenêtre avant les leurs —, et ce qui s'ouvre dans une autre appli, par GIO et depuis le dossier
+du compte (`ouvrir`). Avant tout fil d'exécution, `relancer_au_besoin` relance le fichier sous un nom sûr quand le
+chemin où il est monté n'est pas de l'Unicode (`lisible` : le lanceur nomme ce dossier d'après les six premiers
+octets du nom du fichier, et « Mon Pécule.AppImage » y coupe son « é » en deux — Node ne lisait plus le chemin du
+superviseur) : le programme est remplacé sur place, avec l'environnement d'avant, sans rien tenir du premier
+montage ; puis `preparer` retire le thème que l'accroche de GTK impose et donne à GStreamer un registre à lui, dans
+le cache du compte. Avant sa première fenêtre, la coque contrôle que le système ouvre les bibliothèques graphiques
+que WebKitGTK chargera de lui-même (`GRAPHIQUES`, `s_ouvre`) : sinon elle dit ce qui manque et quels paquets le
+fournissent (`graphicsMissing`, `annoncer`), et s'arrête sans rien lancer (`SANS_GRAPHIQUE`).
+
+`bureau/essais/appimage.mjs` joue ce qui tient au fichier, sur une machine qui n'a rien installé pour lui : son
+empreinte et son lanceur ; lancé tel quel, jusqu'à la première page de Pécule ; renommé « Pé cule.AppImage », puis
+« Mon Pécule.AppImage » ; déplié (`--appimage-extract`) et lancé par son « AppRun ». À chaque lancement il lit dans
+« /proc » d'où tourne l'appli, dans quel dossier, ce que tient chacun de ses programmes, et qu'elle ne laisse en
+quittant ni programme ni dossier monté. `--sans-graphique` joue l'arrêt expliqué. `fenetre.mjs` et `enligne.mjs`
+prennent le fichier par `--appli` : la recette y contrôle en plus l'environnement que reçoit le superviseur, et que
+le GStreamer chargé par la fenêtre est celui de l'AppImage. Dans le flux, la tâche « essai » les joue sur
+`ubuntu-22.04`, `ubuntu-24.04` et `ubuntu-26.04` — l'AppImage, remise par la tâche qui l'a fabriquée, contrôlée
+contre son empreinte — : d'abord sans de quoi dessiner, ce qu'aucune de ces machines ne porte d'origine, puis, les
+bibliothèques graphiques installées, l'essai du fichier et la recette sous Xvfb ; et sur 24.04, l'essai en ligne et
+la recette sous Wayland. Sur 24.04, les greffons de GStreamer du système sont posés exprès à côté de ceux de l'appli,
+avec les bibliothèques graphiques et pas avant : leurs paquets amènent de quoi dessiner à l'écran.
 
 La fenêtre de Linux est celle de WebKitGTK, dans une fenêtre de GTK. Ce que la coque y fait hors de la bibliothèque
 est dans `bureau/src-tauri/src/linux.rs` ; les règles, elles, sont celles de Windows, dans `menus.rs`, ouvertes à
@@ -1100,7 +1158,9 @@ phrase d'une conversation est enregistrée par le moteur et par la page elle-mê
 `wavOf`, `src/lib/voice.ts` : un WAV de 16 kHz), celui qui a écrit est gardé pour la suite (`recordedBy`), et si
 personne n'a rien écrit la conversation s'arrête en le disant (`unrecorded`). L'essai le joue par un serveur de son à
 lui, un micro où il parle et une sortie qu'il écoute (`virtualMic`, `bureau/essais/lib/systeme.mjs`), et contrôle, quand
-c'est la page qui enregistre, que son WAV porte le son dit. Ce que cette fenêtre ne sait pas encore — la pastille et
+c'est la page qui enregistre, que son WAV porte le son dit ; il écoute lui-même ce micro le temps de la phrase, pour
+dire, devant un son qui manquerait, si c'est le micro ou la fenêtre qui l'a perdu. Dans l'AppImage, c'est toujours la page : son GStreamer,
+celui d'Ubuntu 22.04, n'offre aucun format à l'enregistreur du moteur. Ce que cette fenêtre ne sait pas encore — la pastille et
 l'ouverture avec la session, les notifications — est dit par l'essai lui-même (`notYet`, `LINUX_PENDING`,
 `fenetre.mjs`), qui ne le joue pas et le compte.
 

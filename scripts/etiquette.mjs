@@ -18,7 +18,7 @@
 // Il faut git et gh (connecté au dépôt). Une étiquette poussée ne se déplace pas : ce script n'en retire aucune, et
 // ne redemande une publication que lorsqu'elle n'a pas eu de machine — un essai en échec se lit et se corrige.
 import { execFileSync } from "node:child_process";
-import { besides, busyRuns, flowBilan, githubRead, GITHUB_TRIES, LINUX_WORKFLOW, passingFailure, publicationOutcome, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "../src/lib/release-queue.ts";
+import { besides, busyRuns, githubRead, GITHUB_TRIES, jobsBilan, LINUX_WORKFLOW, passingFailure, publicationOutcome, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "../src/lib/release-queue.ts";
 import { WINDOWS_FILES } from "../src/lib/release-notes.ts";
 import { changelogSection } from "../src/lib/version.ts";
 
@@ -56,7 +56,9 @@ function fail(text) {
   console.error(`✗ ${text}`);
   process.exit(1);
 }
-const run = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+// Le journal d'un flux dépasse le mégaoctet que Node laisse d'origine à la sortie d'une commande : celui du flux de
+// Linux, avec ses cinq tâches, en fait près de deux, et sa lecture s'arrêtait sur « ENOBUFS » (relevé le 09/12/2026).
+const run = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024 }).trim();
 const tryRun = (cmd, args) => {
   try {
     return run(cmd, args);
@@ -161,8 +163,12 @@ if (argv.includes("--controle")) {
   const steps = windows ? windowsBilan(windows.log) : null;
   const windowsGood = !!steps?.good && windows.failures.length === 0;
   const linux = found[LINUX_WORKFLOW] ? await read(found[LINUX_WORKFLOW]) : null;
-  const linuxSteps = linux ? flowBilan(linux.log, "linux") : null;
-  const linuxGood = !!linuxSteps?.good && linux.failures.length === 0;
+  // Le flux de Linux a plusieurs tâches — le socle, la fabrication de l'AppImage, son essai sur chaque système —,
+  // qui écrivent chacune leur bilan. Une tâche arrêtée avant de l'écrire n'y figure pas : elle a fait échouer le
+  // flux, et c'est sa conclusion qui le dit.
+  const linuxSteps = linux ? jobsBilan(linux.log, "linux") : null;
+  const linuxEnded = linux?.state.conclusion === "success";
+  const linuxGood = !!linuxSteps?.good && linux.failures.length === 0 && linuxEnded;
   if (!argv.includes("--garder")) tryRun("git", ["push", "--quiet", "origin", "--delete", branch]);
   const report = (label, run, result, good, told) => {
     if (good) return say(`✓ ${branch}, ${label} : ${told} (${result.passed} contrôles) — flux ${run.databaseId}`);
@@ -176,7 +182,10 @@ if (argv.includes("--controle")) {
   if (!windows) say(`✗ ${branch}, Windows : aucun flux « ${WINDOWS_WORKFLOW} » n'est parti.`);
   else report("Windows", found[WINDOWS_WORKFLOW], windows, windowsGood, told(windowsGood, steps, windows));
   if (!linux) say(`✗ ${branch}, Linux : aucun flux « ${LINUX_WORKFLOW} » n'est parti.`);
-  else report("Linux", found[LINUX_WORKFLOW], linux, linuxGood, told(linuxGood, linuxSteps, linux));
+  else {
+    const stopped = linux.state.jobs.filter((j) => j.conclusion !== "success" && j.conclusion !== "skipped").map((j) => `${j.name} : ${j.conclusion}`);
+    report("Linux", found[LINUX_WORKFLOW], linux, linuxGood, linuxSteps?.good && !linuxEnded ? `flux ${linux.state.conclusion} — une tâche s'est arrêtée avant d'écrire son bilan (${stopped.join(", ") || "aucune n'a échoué"})` : told(linuxGood, linuxSteps, linux));
+  }
   const good = macGood && windowsGood && linuxGood;
   if (asJson)
     console.log(

@@ -88,7 +88,8 @@ export async function until(test, ms, what) {
 export async function socketOpen(socket, shell) {
   const start = Date.now();
   while (!existsSync(socket)) {
-    if (shell && shell.exitCode !== null) throw new Error(`la coque s'est arrêtée (code ${shell.exitCode}) avant d'ouvrir son socket de recette`);
+    // Arrêtée par un signal, elle n'a pas de code : sans cela, une coque tombée au lancement était attendue une minute et demie.
+    if (shell && (shell.exitCode !== null || shell.signalCode !== null)) throw new Error(`la coque s'est arrêtée (${shell.signalCode ? `signal ${shell.signalCode}` : `code ${shell.exitCode}`}) avant d'ouvrir son socket de recette`);
     if (Date.now() - start > 90_000) throw new Error("délai dépassé : la coque n'a pas ouvert son socket de recette");
     await sleep(200);
   }

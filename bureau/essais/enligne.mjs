@@ -6,7 +6,7 @@
 // Le « serveur en ligne » de l'essai est un Pécule ordinaire (pas une appli de bureau), lancé sur cette machine :
 // sa base est celle d'un superviseur à part, son serveur est `dist/server.mjs` tel qu'un hébergeur le lance.
 //
-//   node bureau/essais/enligne.mjs --appli <binaire de la coque ou Pécule.app> --mysql <dossier de MySQL> [--captures <dossier>]
+//   node bureau/essais/enligne.mjs --appli <binaire de la coque, Pécule.app ou l'AppImage> --mysql <dossier de MySQL> [--captures <dossier>]
 //
 // --par-le-systeme (avec un « Pécule.app ») : l'appli est ouverte par macOS (`open`), et le retour du navigateur lui
 // arrive par son vrai schéma d'adresse (« pecule://… »), que le système lui remet — le seul maillon que la recette
@@ -31,14 +31,15 @@ import { DEFAULT_REPO } from "../../src/lib/version.ts";
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
 if (argv.includes("--help") || !value("appli") || !(value("mysql") ?? process.env.PECULE_MYSQL)) {
-  console.log("node bureau/essais/enligne.mjs --appli <binaire de la coque ou Pécule.app> --mysql <dossier de MySQL> [--captures <dossier>]");
+  console.log("node bureau/essais/enligne.mjs --appli <binaire de la coque, Pécule.app ou l'AppImage> --mysql <dossier de MySQL> [--captures <dossier>]");
   process.exit(argv.includes("--help") ? 0 : 1);
 }
 const asked = value("appli");
 const binary = asked.endsWith(".app") ? path.join(asked, "Contents", "MacOS", "pecule") : path.resolve(asked);
-const bundled = asked.endsWith(".app");
+/** L'appli fabriquée porte ses pièces : la coque compilée, elle, reçoit celles du dépôt. */
+const bundled = asked.endsWith(".app") || asked.endsWith(".AppImage");
 const bySystem = argv.includes("--par-le-systeme");
-if (bySystem && !bundled) {
+if (bySystem && !asked.endsWith(".app")) {
   console.error("✗ --par-le-systeme demande une appli fabriquée (Pécule.app).");
   process.exit(1);
 }

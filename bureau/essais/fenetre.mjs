@@ -13,10 +13,12 @@
 //                                                                             (node bureau/fabriquer.mjs --preparer)
 //
 // Options : --captures <dossier> (une image de la fenêtre à chaque étape), --garder (laisse le dossier de données),
+// --sortie <fichier> (ce que la coque écrit sur ses sorties y est gardé),
 // --ouverture-reelle (machine jetable seulement : l'appli fabriquée s'inscrit pour de bon à l'ouverture de session, puis s'en retire),
 // --panneau-reel (machine jetable seulement : le choix de fichiers du système s'ouvre pour de bon, la coque le referme),
 // --dialogue-reel (sous Linux, machine jetable seulement : les dialogues de GTK s'ouvrent pour de bon — impression,
-// choix de fichiers —, la coque les referme ; et un glisser y prend la souris de la session, le temps du geste),
+// choix de fichiers —, la coque les referme ; un glisser y prend la souris de la session, le temps du geste ; et ce
+// que la fenêtre ouvre hors d'elle part pour de bon, vers une appli que l'essai pose pour ce lancement seul),
 // --micro (sous Linux, machine jetable seulement : l'essai y lance un serveur de son et y pose un micro qui ne mène
 // nulle part ; le mode vocal de l'assistant s'y joue pour de vrai),
 // --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »),
@@ -26,7 +28,7 @@
 // --sans-pouce (avec --clavier, sur une machine où un outil de la souris donne un autre geste à ses boutons du
 // pouce : ils n'y sont pas cliqués — le clic irait à cet outil, pas à Pécule).
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -48,7 +50,7 @@ if (!existsSync(binary)) {
   console.error(`✗ ${binary} est introuvable.`);
   process.exit(1);
 }
-const bundled = asked.endsWith(".app");
+const bundled = asked.endsWith(".app") || asked.endsWith(".AppImage");
 /** Les pièces préparées pour l'appli (Node, MySQL, Pécule) : la coque compilée tourne alors sur ce qu'elle embarquera. */
 const prepared = value("ressources") ? path.resolve(value("ressources")) : null;
 const mysql = prepared ? path.join(prepared, "mysql") : (value("mysql") ?? process.env.PECULE_MYSQL);
@@ -64,6 +66,8 @@ const held = (test) => keptWhen(data, test);
 const socket = path.join(work, "recette.sock");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shots = value("captures") ? path.resolve(value("captures")) : null;
+/** « --sortie <fichier> » : ce que la coque écrit sur ses sorties y est gardé, lancement après lancement — de quoi lire pourquoi elle ne démarre pas. */
+const shellLog = value("sortie") ? path.resolve(value("sortie")) : null;
 /**
  * « --ouverture-reelle » : l'appli s'inscrit pour de bon à l'ouverture de session auprès du système, puis s'en retire.
  * Seulement sur une machine jetable, et pour l'appli fabriquée : c'est son paquet que le système inscrit. Sans cela,
@@ -82,8 +86,10 @@ const REAL_PANEL = argv.includes("--panneau-reel") && !WINDOWS;
  * abandonné —, et la coque le referme elle-même. Seulement sur une machine jetable : ailleurs, il s'ouvrirait sur
  * l'écran de quelqu'un, et une impression partirait dans un fichier. Sans cela, « Imprimer… » n'est que noté.
  * C'est aussi ce qui dit, sous Linux, que la machine est à l'essai seul : le choix de fichiers de GTK s'y ouvre
- * pour de bon (comme par « --panneau-reel »), et des fichiers sont glissés sur la fenêtre par un vrai glisser de
- * GTK, qui prend la souris de la session le temps du geste (bureau/src-tauri/src/glisser.rs).
+ * pour de bon (comme par « --panneau-reel »), des fichiers sont glissés sur la fenêtre par un vrai glisser de
+ * GTK, qui prend la souris de la session le temps du geste (bureau/src-tauri/src/glisser.rs), et ce que la fenêtre
+ * ouvre hors d'elle part pour de bon — vers une appli que l'essai pose pour ce lancement seul, jamais vers le
+ * navigateur de la machine (scénario « hors de l'appli »).
  */
 const REAL_DIALOG = argv.includes("--dialogue-reel") && LINUX;
 /**
@@ -162,6 +168,18 @@ async function until(test, ms, what) {
 const RECETTE_STORE = "70656375-6c65-2d72-6563-657474652d31"; // « pecule-recette-1 », l'identifiant donné par la coque
 for (const owner of ["pecule", "org.pecule.bureau"]) rmSync(path.join(os.homedir(), "Library", "WebKit", owner, "WebsiteDataStore", RECETTE_STORE), { recursive: true, force: true });
 
+/**
+ * Ce que le noyau rend d'un programme est une suite d'octets : lue telle quelle, puis dite en Unicode quand c'en est —
+ * comme Node dit l'environnement de l'essai, auquel elle est comparée. Lue autrement, une valeur qui porte un accent
+ * passait pour changée (relevé le 09/12/2026 dans un flux dont le nom en portait un : « GITHUB_WORKFLOW »).
+ */
+const procText = (bytes) => {
+  const said = Buffer.from(bytes, "latin1").toString("utf8");
+  return Buffer.from(said, "utf8").toString("latin1") === bytes ? said : bytes;
+};
+/** L'environnement d'un programme, lu dans « /proc » (Linux). */
+const procEnviron = (pid) => Object.fromEntries(readFileSync(`/proc/${pid}/environ`, "latin1").split("\0").filter(Boolean).map((line) => [line.slice(0, line.indexOf("=")), procText(line.slice(line.indexOf("=") + 1))]));
+
 let shell = null;
 /**
  * Lance la coque ; `env` : ce qui change pour ce lancement (un MySQL introuvable, par exemple) ; `more` : ce que sa
@@ -178,7 +196,9 @@ async function launch(env = {}, more = []) {
   // Une coque restée d'un scénario qui a échoué laisse la place.
   if (shell && shell.exitCode === null) await quit();
   rmSync(socket, { force: true });
-  shell = spawn(binary, ["--recette", socket, "--donnees", data, ...more], { env: shellEnv(env), stdio: "ignore" });
+  const out = shellLog ? openSync(shellLog, "a") : "ignore";
+  shell = spawn(binary, ["--recette", socket, "--donnees", data, ...more], { env: shellEnv(env), stdio: ["ignore", out, out] });
+  if (shellLog) closeSync(out);
   shell.exited = new Promise((resolve) => shell.once("exit", (code) => resolve(code)));
   return socketOpen(socket, shell);
 }
@@ -2669,20 +2689,27 @@ try {
       };
       await fresh();
       // L'écoute de l'essai : elle note ce qu'elle reçoit — sa taille, son type, ses premiers octets et, pour un WAV,
-      // ce qu'il porte : son débit, sa durée, la durée de ce qui y est fort et la hauteur de ce son.
+      // ce qu'il porte : son débit, sa durée, la durée de ce qui y est fort, l'instant où ce son commence, les
+      // silences qui le trouent et sa hauteur. La hauteur est celle du vingtième de seconde médian, parmi ceux qui
+      // sont forts : comptée sur toute la durée forte, elle baissait avec les deux vingtièmes que la phrase ne
+      // remplit qu'en partie, à son début et à sa fin — 427 Hz pour une seconde et demie de 440 Hz, 419 Hz pour une
+      // seconde, et 410 Hz, hors de la marge, quand le son relu faisait 0,98 seconde (relevé le 09/12/2026).
       await js(`(() => {
         const real = window.fetch;
         const reply = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
         const sound = (bytes) => {
           const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
           const rate = view.getUint32(24, true), count = (bytes.length - 44) >> 1, BLOCK = Math.round(rate / 20);
-          let loud = 0, crossings = 0;
-          for (let from = 0; from + BLOCK <= count; from += BLOCK) {
+          const loud = [], crossings = [];
+          let peak = 0;
+          for (let from = 0, nth = 0; from + BLOCK <= count; from += BLOCK, nth++) {
             let sum = 0, crossed = 0, before = 0;
-            for (let i = from; i < from + BLOCK; i++) { const v = view.getInt16(44 + i * 2, true) / 32768; sum += v * v; if (i > from && (v >= 0) !== (before >= 0)) crossed++; before = v; }
-            if (Math.sqrt(sum / BLOCK) > 0.05) { loud++; crossings += crossed; }
+            for (let i = from; i < from + BLOCK; i++) { const v = view.getInt16(44 + i * 2, true) / 32768; sum += v * v; peak = Math.max(peak, Math.abs(v)); if (i > from && (v >= 0) !== (before >= 0)) crossed++; before = v; }
+            if (Math.sqrt(sum / BLOCK) > 0.05) { loud.push(nth); crossings.push(crossed); }
           }
-          return { taux: rate, voies: view.getUint16(22, true), bits: view.getUint16(34, true), secondes: Math.round((count / rate) * 100) / 100, fort: loud / 20, hertz: loud ? Math.round(crossings / 2 / (loud / 20)) : 0 };
+          crossings.sort((a, b) => a - b);
+          const first = loud[0] ?? 0, last = loud[loud.length - 1] ?? 0;
+          return { taux: rate, voies: view.getUint16(22, true), bits: view.getUint16(34, true), secondes: Math.round((count / rate) * 100) / 100, fort: loud.length / 20, debut: first / 20, trous: loud.length ? last - first + 1 - loud.length : 0, crete: Math.round(peak * 100) / 100, hertz: loud.length ? crossings[loud.length >> 1] * 10 : 0 };
         };
         window.__essaiVoix = [];
         window.fetch = async (input, init) => {
@@ -2727,17 +2754,25 @@ try {
       else notYet("le signal « à toi » de l'ouverture du mode vocal ne s'entend pas à la sortie de son — les sons suivants, si");
       await capture("mode-vocal");
       // Une phrase : un son de 440 Hz, une seconde et demie au micro, puis le silence. L'appli l'entend, la tient
-      // pour finie, et l'envoie à l'écoute ; l'écoute ne comprend rien, et l'appli réécoute.
+      // pour finie, et l'envoie à l'écoute ; l'écoute ne comprend rien, et l'appli réécoute. Le micro de l'essai est
+      // écouté à côté de la page, le temps de la phrase : ce qu'il a porté (`micro`, en secondes) se lit avec ce que
+      // la page en a enregistré.
       const phrase = async (ms, nth) => {
+        const carried = mic.carried(ms + 1_000);
         const said = mic.say(ms);
         await until(async () => ((await voice()) ?? "").includes("Je t'entends"), 10_000, "le mode vocal n'entend pas le micro");
         await said;
-        return until(async () => {
+        const ended = await until(async () => {
           const v = (await voice()) ?? "";
           const sent = await js("window.__essaiVoix");
           return v.includes("rien ne s'enregistre") || (sent.length >= nth && v.includes("Je t'écoute")) ? { v, sent } : null;
         }, 30_000, "la phrase finie, le mode vocal ne dit rien : ni écoute, ni arrêt expliqué");
+        return { ...ended, micro: await carried };
       };
+      // Ce WAV porte-t-il le son dit — sa hauteur, sa durée à un quart de seconde près, d'une traite ? Sinon, la
+      // phrase dit qui l'a perdu : le micro de l'essai, s'il ne l'a pas porté non plus, ou la fenêtre.
+      const carries = (s, ms) => !!s && Math.abs(s.hertz - 440) <= 20 && Math.abs(s.fort - ms / 1000) < 0.25 && s.trous === 0;
+      const lost = (said, ms) => (said.micro > ms / 1000 - 0.25 ? `le micro de l'essai a porté ce son (${said.micro} s) : c'est la fenêtre qui ne l'a pas lu en entier` : `le micro de l'essai n'a porté que ${said.micro} s de son : c'est l'essai qui est en cause, pas la fenêtre`);
       const sounds = mic.heard(7_000);
       const after = await phrase(1_500, 1);
       check(true, "un son au micro : la page lit son niveau, et entend qu'on lui parle");
@@ -2756,13 +2791,37 @@ try {
           // voie, 16 bits, 16 000 Hz) et porte le son dit — sa hauteur, et sa durée à un quart de seconde près.
           const s = one.son;
           check(after.sent.length === 1 && !!s && s.voies === 1 && s.bits === 16 && s.taux === 16_000, `le moteur de ce système n'enregistre rien : la page enregistre elle-même, et la phrase part à l'écoute en WAV (${one.octets} octets, ${s?.secondes} s)`, JSON.stringify(after.sent));
-          check(!!s && Math.abs(s.hertz - 440) < 30 && s.fort > 1.2 && s.fort < 1.8, `… et ce WAV porte le son dit au micro : ${s?.hertz} Hz pendant ${s?.fort} s`, JSON.stringify(s));
+          check(carries(s, 1_500), `… et ce WAV porte le son dit au micro : ${s?.hertz} Hz pendant ${s?.fort} s`, `${lost(after, 1_500)} — ${JSON.stringify(s)}`);
         } else check(after.sent.length === 1 && one.octets > 1_000 && one.type.startsWith("audio/"), `le moteur de ce système enregistre : la phrase part à l'écoute (${one.octets} octets, « ${one.type} »)`, JSON.stringify(after.sent));
         check(after.v.includes("Je t'écoute"), "l'écoute n'a rien compris : l'appli réécoute, sans un mot");
         // Une seconde phrase : l'enregistreur retenu à la première sert encore.
         const again = await phrase(1_000, 2);
         const two = again.sent[1];
-        check(again.sent.length === 2 && !!two && two.type === one.type && two.octets > 1_000 && (!byPage || (!!two.son && Math.abs(two.son.hertz - 440) < 30)), `une seconde phrase part de même (${two?.octets} octets, « ${two?.type} »)`, JSON.stringify(again.sent));
+        check(again.sent.length === 2 && !!two && two.type === one.type && two.octets > 1_000, `une seconde phrase part de même (${two?.octets} octets, « ${two?.type} »)`, JSON.stringify(again.sent));
+        if (byPage) check(carries(two?.son, 1_000), `… et son WAV porte le son dit, lui aussi : ${two?.son?.hertz} Hz pendant ${two?.son?.fort} s`, `${lost(again, 1_000)} — ${JSON.stringify(two?.son)}`);
+      }
+      if (LINUX && bundled) {
+        // Ce que la fenêtre a chargé de GStreamer pour écouter et pour jouer vient de l'AppImage, greffons compris :
+        // ceux du système, d'une autre version que les siens, ne s'y mêlent pas. Lu dans « /proc » : les fichiers
+        // que tiennent les programmes lancés depuis le dossier où elle est montée.
+        const mount = procEnviron(shell.pid).APPDIR?.replace(/\/+$/, "");
+        const loaded = [
+          ...new Set(
+            readdirSync("/proc")
+              .filter((pid) => /^\d+$/.test(pid))
+              .flatMap((pid) => {
+                try {
+                  if (!mount || !readlinkSync(`/proc/${pid}/exe`).startsWith(`${mount}/`)) return [];
+                  return readFileSync(`/proc/${pid}/maps`, "utf8").split("\n").map((line) => line.slice(line.indexOf("/"))).filter((file) => /\/(libgst[^/]*|gstreamer-1\.0\/[^/]+)$/.test(file));
+                } catch {
+                  return [];
+                }
+              }),
+          ),
+        ];
+        const plugins = loaded.filter((file) => file.includes("/gstreamer-1.0/"));
+        const system = existsSync("/usr/lib/x86_64-linux-gnu/gstreamer-1.0") ? readdirSync("/usr/lib/x86_64-linux-gnu/gstreamer-1.0").filter((file) => file.endsWith(".so")).length : 0;
+        check(plugins.length > 0 && loaded.every((file) => file.startsWith(`${mount}/`)), `GStreamer est celui de l'AppImage : les ${loaded.length} bibliothèques et greffons que la fenêtre en a chargés viennent d'elle, aucun du système (qui porte ${system} greffon(s))`, JSON.stringify(loaded.filter((file) => !file.startsWith(`${mount}/`)).slice(0, 12)));
       }
       // Quitter le mode vocal, puis l'assistant : la page retrouve ses vraies réponses pour la suite.
       await js(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.getAttribute("aria-label") === "Quitter le mode vocal"); if (b) b.click(); return !!b; })()`);
@@ -3311,6 +3370,98 @@ try {
       }
       await quit();
       check((await held((k) => k.ecran?.chemin === kept)).ecran?.chemin === kept, "l'appli quittée, l'écran où elle se rouvrira est celui d'avant le dépôt", JSON.stringify((await held()).ecran));
+    });
+
+  // ---------- 10 bis (Linux). Ce que l'appli lance ne garde rien d'elle ----------
+  // Une AppImage donne à son programme un environnement à elle — ses bibliothèques devant celles du système — et son
+  // dossier courant. La fenêtre en a besoin ; ce qu'elle lance, non : le superviseur, le serveur et la base tournent
+  // dans l'environnement de la personne, et ce qui s'ouvre hors de l'appli — le navigateur, le gestionnaire de
+  // fichiers — aussi, depuis le dossier du compte (bureau/src-tauri/src/appimage.rs). Sur une machine à l'essai, le
+  // lancement est vrai : l'essai pose, pour ce lancement seul, l'appli à qui vont les adresses du Web et les dossiers
+  // — un script qui note ce qu'il reçoit. Jamais le navigateur de la machine.
+  if (LINUX && (bundled || REAL_DIALOG))
+    await scenario("hors de l'appli", async () => {
+      if (shell && shell.exitCode === null) await quit();
+      const out = path.join(work, "dehors");
+      const got = path.join(out, "recu");
+      const script = path.join(out, "recevoir.sh");
+      mkdirSync(path.join(out, "config"), { recursive: true });
+      mkdirSync(path.join(out, "partage", "applications"), { recursive: true });
+      mkdirSync(got, { recursive: true });
+      // Ce que l'appli de l'essai note : l'adresse reçue, son dossier courant, son environnement — écrit d'une pièce.
+      writeFileSync(script, `#!/bin/sh\n{ printf '%s\\n' "$1"; pwd; env; } > "${got}/$$.partiel" && mv "${got}/$$.partiel" "${got}/$$.txt"\n`, { mode: 0o755 });
+      const kinds = ["x-scheme-handler/https", "x-scheme-handler/http", "inode/directory"];
+      writeFileSync(path.join(out, "partage", "applications", "pecule-essai.desktop"), `[Desktop Entry]\nType=Application\nName=Essai de Pécule\nExec=${script} %u\nNoDisplay=true\nMimeType=${kinds.join(";")};\n`);
+      writeFileSync(path.join(out, "config", "mimeapps.list"), `[Default Applications]\n${kinds.map((kind) => `${kind}=pecule-essai.desktop`).join("\n")}\n`);
+      // « PECULE_ESSAI_TEMOIN » : une valeur qui porte un accent et des signes hors du latin, comme le nom d'un dossier
+      // ou d'un réseau peut en porter — elle doit arriver telle quelle à ce que l'appli lance.
+      const given = shellEnv({ XDG_CONFIG_HOME: path.join(out, "config"), XDG_DATA_HOME: path.join(out, "partage"), PECULE_ESSAI_TEMOIN: "Léo — 12 €", ...(REAL_DIALOG ? { PECULE_DEHORS_REEL: "1" } : {}) });
+      await launch(given);
+      await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
+      await waitApp();
+      const [text, environ] = [procText, procEnviron];
+      const linked = (pid, what) => readlinkSync(`/proc/${pid}/${what}`);
+      // L'AppImage est montée dans un dossier que son lanceur dit à son programme : la fenêtre y est, ou elle n'est
+      // pas dans une AppImage (la coque compilée, lancée telle quelle : rien n'est alors retiré, rien à contrôler).
+      const mount = environ(shell.pid).APPDIR?.replace(/\/+$/, "") || null;
+      const inside = !!mount && linked(shell.pid, "exe").startsWith(`${mount}/`);
+      check(inside === bundled, bundled ? "l'appli fabriquée tourne depuis son AppImage, montée" : "la coque compilée ne se croit pas dans une AppImage", JSON.stringify({ mount, exe: linked(shell.pid, "exe") }));
+      // Ce qui, dans l'environnement d'un programme, vient de l'AppImage : ce que son lanceur pose pour elle seule, et
+      // tout ce qui nomme le dossier où elle est montée. Seuls des noms sont rendus, jamais une valeur :
+      // l'environnement du serveur porte ses secrets.
+      const OF_IMAGE = ["APPDIR", "APPIMAGE", "ARGV0", "OWD", "GTK_THEME", "GTK_PATH", "PYTHONDONTWRITEBYTECODE", "GST_REGISTRY_REUSE_PLUGIN_SCANNER"].filter((name) => !(name in given));
+      const fromImage = (env) => Object.entries(env).filter(([name, value]) => OF_IMAGE.includes(name) || (mount && (value === mount || value.includes(`${mount}/`)))).map(([name]) => name);
+      // Ce par quoi le lanceur d'une AppImage fait passer ses fichiers devant ceux du système : un programme lancé
+      // hors d'elle le retrouve tel que l'essai l'a donné à l'appli — ou ne l'a pas, si l'essai ne l'avait pas.
+      const FRONT = ["LD_LIBRARY_PATH", "XDG_DATA_DIRS", "GSETTINGS_SCHEMA_DIR", "GIO_MODULE_DIR", "GDK_PIXBUF_MODULE_FILE", "GTK_DATA_PREFIX", "GTK_EXE_PREFIX", "GTK_IM_MODULE_FILE", "GI_TYPELIB_PATH", "GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PLUGIN_PATH_1_0", "GST_PLUGIN_SCANNER_1_0", "GST_PTP_HELPER_1_0", "GST_REGISTRY_1_0", "PYTHONHOME", "PYTHONPATH", "PERLLIB", "QT_PLUGIN_PATH"];
+      const moved = (env, names = FRONT) => names.filter((name) => env[name] !== given[name]);
+      if (inside) {
+        const lock = lockOf();
+        const found = Object.fromEntries([["superviseur", lock.pid], ["serveur", lock.server], ["base", lock.mysql]].map(([name, pid]) => [name, [...fromImage(environ(pid)), ...moved(environ(pid))]]));
+        check(Object.values(found).every((odd) => odd.length === 0), "le superviseur, le serveur et la base tournent dans l'environnement d'avant l'AppImage : rien d'elle n'y reste, et ses bibliothèques ne passent devant celles de personne", JSON.stringify(found));
+        // Sauf ce qu'un interpréteur de commandes tient lui-même à jour, et qui ne dit rien à un programme.
+        const kept = moved(environ(lock.pid), Object.keys(given).filter((name) => !FRONT.includes(name) && !["PWD", "OLDPWD", "SHLVL", "_"].includes(name)));
+        check(kept.length === 0, "… et le superviseur reçoit tout le reste tel quel", JSON.stringify(kept));
+        const cwd = linked(shell.pid, "cwd");
+        check(cwd === `${mount}/usr`, "la fenêtre, elle, garde le dossier courant que l'AppImage lui donne : son moteur y cherche ses programmes", cwd);
+      }
+      if (!REAL_DIALOG) {
+        console.log("  (ce que la fenêtre ouvre hors d'elle n'est lancé pour de bon que sur une machine à l'essai seul : --dialogue-reel)");
+      } else {
+        const link = `${bankUrl}/dehors-reel`;
+        await ask({ menu: "site" });
+        await ask({ menu: "donnees" });
+        await js(`(window.open(${JSON.stringify(link)}, "_blank", "noopener"), 1)`);
+        // Un dossier de l'ordinateur arrive par son chemin : c'est ainsi que GIO remet une adresse « file:// ».
+        const wanted = ["https://pecule.org/", data, link];
+        const received = () => readdirSync(got).filter((file) => file.endsWith(".txt")).map((file) => readFileSync(path.join(got, file), "latin1").split("\n").map(text));
+        const all = await until(() => (received().length >= wanted.length ? received() : null), 30_000, "l'appli de l'essai ne reçoit pas tout").catch(() => received());
+        const sent = (await journal("ouvert")).map((x) => `${x.ouvert}${x.erreur ? ` : ${x.erreur}` : ""}`);
+        const read = (address) => (address.startsWith("file://") ? fileURLToPath(address) : address).replace(/\/$/, "");
+        check(JSON.stringify(all.map((lines) => read(lines[0])).sort()) === JSON.stringify(wanted.map(read).sort()) && JSON.stringify(sent.map(read).sort()) === JSON.stringify(wanted.map(read).sort()), "« Site de Pécule », « Ouvrir le dossier des données » et un lien extérieur partent pour de bon vers l'appli que le compte a choisie pour eux, chacun une fois", JSON.stringify({ recu: all.map((lines) => lines[0]), dit: sent }));
+        check(!bankSeen.some((d) => d.chemin === "/dehors-reel"), "… et la fenêtre de Pécule ne demande rien elle-même à cette adresse", JSON.stringify(bankSeen.filter((d) => d.chemin === "/dehors-reel")));
+        if (inside) {
+          const home = given.HOME && existsSync(given.HOME) ? realpathSync(given.HOME) : "/";
+          const from = all.map((lines) => lines[1]);
+          check(from.length > 0 && from.every((dir) => dir === home), "ce qui est lancé hors de l'appli naît dans le dossier du compte, pas dans l'AppImage — qu'il tiendrait montée après elle", JSON.stringify({ from, home }));
+          // Ce que l'appli de l'essai a reçu : l'environnement donné à Pécule, plus ce que GIO dit à ce qu'il lance.
+          const added = ["GIO_LAUNCHED_DESKTOP_FILE", "GIO_LAUNCHED_DESKTOP_FILE_PID", "DESKTOP_STARTUP_ID", "PWD", "OLDPWD", "SHLVL", "_"];
+          const odd = all.map((lines) => {
+            const env = Object.fromEntries(lines.slice(2).filter((line) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(line)).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
+            // Une valeur de plusieurs lignes ne se relit pas dans ce que « env » écrit : elle n'est pas comparée.
+            const plain = Object.keys(given).filter((name) => !given[name].includes("\n"));
+            return [...fromImage(env), ...moved(env, [...FRONT, ...plain].filter((name) => !added.includes(name))), ...Object.keys(env).filter((name) => !(name in given) && !added.includes(name))];
+          });
+          check(odd.length > 0 && odd.every((o) => o.length === 0), "… dans l'environnement d'avant l'AppImage : ni ses bibliothèques, ni son thème, ni ses dossiers, et rien d'autre n'y a changé", JSON.stringify(odd));
+          const cwd = linked(shell.pid, "cwd");
+          check(cwd === `${mount}/usr`, "… et la fenêtre est revenue dans son dossier, où son moteur cherche ses programmes", cwd);
+        }
+        // Une page s'ouvre encore : le moteur a retrouvé ce qu'il lance.
+        await js(`(location.assign(${JSON.stringify(`${origin}/manuel`)}), 1)`);
+        const shown = await until(async () => (await js("document.readyState === 'complete' && location.pathname").catch(() => null)) === "/manuel", 30_000, "le manuel ne s'affiche pas").then(() => true, (e) => e.message);
+        check(shown === true, "… et une page s'y ouvre toujours", String(shown));
+      }
+      await quit();
     });
 
   // ---------- 10 ter. L'appli fermée, lancée par une tâche de sa liste de raccourcis (Windows) ----------

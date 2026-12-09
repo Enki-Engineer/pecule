@@ -9,6 +9,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod apparence;
+#[cfg(any(target_os = "linux", test))]
+mod appimage;
 mod connexion;
 mod depot;
 mod dialogues;
@@ -722,9 +724,13 @@ fn changer_de_pecule(app: &AppHandle) {
 
 /// Le jour et l'heure de l'ordinateur, tels qu'ils s'écrivent dans un nom de dossier (« 2026-12-04 21h07 ») ; rien si
 /// l'ordinateur ne les donne pas.
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 fn maintenant() -> String {
     Command::new("/bin/date").arg("+%Y-%m-%d %Hh%M").output().ok().filter(|s| s.status.success()).map(|s| String::from_utf8_lossy(&s.stdout).trim().to_string()).unwrap_or_default()
+}
+#[cfg(target_os = "linux")]
+fn maintenant() -> String {
+    appimage::maintenant()
 }
 #[cfg(windows)]
 fn maintenant() -> String {
@@ -833,6 +839,12 @@ fn lancer_superviseur(app: &AppHandle) {
     {
         use std::os::windows::process::CommandExt;
         commande.creation_flags(SANS_FENETRE);
+    }
+    // Dans une AppImage, l'environnement de la coque fait passer ses bibliothèques devant celles de tout programme :
+    // le superviseur, Node et MySQL reçoivent celui de la personne, comme lancés à la main (`appimage::dehors`).
+    #[cfg(target_os = "linux")]
+    if let Some(propre) = appimage::environnement() {
+        commande.env_clear().envs(propre);
     }
     let mut enfant = match commande.spawn() {
         Ok(e) => e,
@@ -1049,9 +1061,28 @@ fn ouvrir_dehors(app: &AppHandle, url: &Url) {
         return;
     }
     coque.noter(json!({ "dehors": url.as_str() }));
+    #[cfg(target_os = "linux")]
+    ouvrir_par_gio(app, url.as_str().to_string());
+    #[cfg(not(target_os = "linux"))]
     if !coque.recette {
         let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
     }
+}
+
+/// Sous Linux, ce qui s'ouvre hors de l'appli — le navigateur, le gestionnaire de fichiers — passe par GIO, sur le fil
+/// de la fenêtre (`appimage::ouvrir` : aucun outil à trouver sur la machine, et rien de l'AppImage ne suit le
+/// programme lancé). En recette rien ne part, sauf sur une machine à l'essai, à qui on le dit (`PECULE_DEHORS_REEL`) :
+/// l'essai y pose sa propre appli pour les adresses du Web, et lit ce qu'elle a reçu. Ce que GIO a répondu est noté.
+#[cfg(target_os = "linux")]
+fn ouvrir_par_gio(app: &AppHandle, adresse: String) {
+    if app.state::<Coque>().recette && std::env::var_os("PECULE_DEHORS_REEL").is_none() {
+        return;
+    }
+    let pour_fil = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let reponse = appimage::ouvrir(&adresse);
+        pour_fil.state::<Coque>().noter(json!({ "ouvert": adresse, "erreur": reponse.err() }));
+    });
 }
 
 fn ouvrir_dossier(app: &AppHandle, sous_dossier: Option<&str>) {
@@ -1061,6 +1092,9 @@ fn ouvrir_dossier(app: &AppHandle, sous_dossier: Option<&str>) {
         dossier.push(s);
     }
     coque.noter(json!({ "dossier": dossier }));
+    #[cfg(target_os = "linux")]
+    ouvrir_par_gio(app, appimage::adresse_de(&dossier));
+    #[cfg(not(target_os = "linux"))]
     if !coque.recette {
         let _ = tauri_plugin_opener::open_path(dossier.to_string_lossy().to_string(), None::<&str>);
     }
@@ -3172,6 +3206,11 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn main() {
+    // Une AppImage montée dans un dossier dont le chemin ne se lit pas partout — son fichier renommé, un accent
+    // coupé en deux — se relance d'abord sous un nom sûr (`appimage::relancer_au_besoin`). Avant tout le reste : ce
+    // lancement-ci s'arrête là, remplacé par l'autre.
+    #[cfg(target_os = "linux")]
+    appimage::relancer_au_besoin();
     // Sous Windows, une seule appli par dossier de données (`instance.rs`) : un second lancement — un double clic de
     // trop, ou le navigateur qui rend la main par « pecule://… » — remet ce qu'il porte à la fenêtre déjà ouverte et
     // s'arrête ici, avant d'avoir rien ouvert.
@@ -3197,6 +3236,11 @@ fn main() {
     // Avant la première fenêtre : l'identifiant sous lequel Windows range l'appli et ses fenêtres (la recette le relit).
     #[cfg(windows)]
     let _ = declarer_l_appli();
+    // Dans une AppImage, ce que son lanceur a réglé pour la coque et qui ne lui va pas — le thème imposé, le registre
+    // de GStreamer (`appimage::preparer`). Avant tout fil d'exécution : l'environnement d'un programme ne se retouche
+    // pas pendant qu'un autre fil le lit.
+    #[cfg(target_os = "linux")]
+    appimage::preparer(option("--recette").filter(|_| !par_adresse).and_then(|s| PathBuf::from(s).parent().map(PathBuf::from)).as_deref());
     // Ce que ce lancement porte : l'adresse qu'un navigateur ouvre, le geste d'une tâche de la liste de raccourcis,
     // ou les fichiers qu'on a glissés sur le raccourci.
     #[cfg(any(windows, target_os = "linux"))]
@@ -3222,6 +3266,22 @@ fn main() {
     #[cfg(any(windows, target_os = "linux"))]
     let recette = recette.filter(|_| !par_adresse);
     let pour_recette = recette.clone();
+
+    // Sous Linux, WebKitGTK ouvre en cours de route les bibliothèques graphiques du système (`appimage::GRAPHIQUES`) :
+    // sans elles la fenêtre resterait blanche, ou l'appli s'arrêterait sans un mot. La coque le dit avant d'ouvrir
+    // quoi que ce soit, par une fenêtre de GTK — en recette, sur sa sortie d'erreur seulement.
+    #[cfg(target_os = "linux")]
+    {
+        let manque = appimage::manquantes(&appimage::GRAPHIQUES, appimage::s_ouvre);
+        if !manque.is_empty() {
+            let message = textes.get("graphicsMissing").cloned().unwrap_or_default().replace("{manque}", &manque.join(", "));
+            eprintln!("{message}");
+            if recette.is_none() {
+                appimage::annoncer("Pécule", &message, textes.get("quit").map(String::as_str).unwrap_or("OK"));
+            }
+            std::process::exit(appimage::SANS_GRAPHIQUE);
+        }
+    }
 
     // Sur Mac, pas d'« instance unique » : macOS ramène de lui-même l'appli déjà ouverte et lui remet les adresses à
     // son schéma, et un second lancement à la main trouve le superviseur du premier (« déjà en marche ») et se
@@ -3289,6 +3349,10 @@ fn main() {
             // 05/12/2026 sur l'appli installée). Ils reçoivent le chemin courant, celui qu'on lit dans un journal et
             // qu'un message d'erreur peut montrer — quand il dit la même chose, ce que `dunce` vérifie.
             let ressources = dunce::simplified(&ressources).to_path_buf();
+            // Sous Linux, les pièces de l'appli empaquetée sont à côté du programme, hors de ce que l'outil de Tauri
+            // range et retouche (`appimage::pieces`).
+            #[cfg(target_os = "linux")]
+            let ressources = appimage::pieces().unwrap_or(ressources);
             let chemin = |variable: &str, defaut: PathBuf| std::env::var_os(variable).map(PathBuf::from).unwrap_or(defaut);
             app.manage(Coque {
                 textes,

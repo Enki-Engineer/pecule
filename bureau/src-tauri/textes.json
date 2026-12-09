@@ -133,7 +133,8 @@
     "eraseKept": "Le Pécule de cet ordinateur n'a pas pu aller à la corbeille : il est dans le dossier {dossier}.",
     "toDoCount": "À traiter : {n}",
     "loginItemFailed": "Pécule n'a pas pu régler son ouverture avec la session : {raison}",
-    "forgotOnline": "Ce Pécule vit sur un serveur : c'est son administrateur qui te redonne un accès, depuis Réglages → Membres."
+    "forgotOnline": "Ce Pécule vit sur un serveur : c'est son administrateur qui te redonne un accès, depuis Réglages → Membres.",
+    "graphicsMissing": "Pécule ne peut pas ouvrir sa fenêtre : il manque à cet ordinateur de quoi dessiner à l'écran ({manque}). Installe ce qui le fournit — les paquets « libgles2 » et « libegl1 » sous Debian, Ubuntu ou Linux Mint, « libglvnd-gles » et « libglvnd-egl » sous Fedora, « libglvnd » sous Arch ou Manjaro —, puis rouvre Pécule."
   },
   "en": {
     "about": "About Pécule",
@@ -269,7 +270,8 @@
     "eraseKept": "This computer's Pécule could not go to the Bin: it is in the folder {dossier}.",
     "toDoCount": "Needs attention: {n}",
     "loginItemFailed": "Pécule couldn't change whether it opens at login: {raison}",
-    "forgotOnline": "This Pécule lives on a server: its administrator gives you access again, from Settings → Members."
+    "forgotOnline": "This Pécule lives on a server: its administrator gives you access again, from Settings → Members.",
+    "graphicsMissing": "Pécule can't open its window: this computer is missing what it takes to draw on the screen ({manque}). Install what provides it — the “libgles2” and “libegl1” packages on Debian, Ubuntu or Linux Mint, “libglvnd-gles” and “libglvnd-egl” on Fedora, “libglvnd” on Arch or Manjaro — then open Pécule again."
   },
   "de": {
     "about": "Über Pécule",
@@ -405,7 +407,8 @@
     "eraseKept": "Das Pécule dieses Computers konnte nicht in den Papierkorb gelegt werden: Es liegt im Ordner {dossier}.",
     "toDoCount": "Handlungsbedarf: {n}",
     "loginItemFailed": "Pécule konnte das Öffnen bei der Anmeldung nicht einstellen: {raison}",
-    "forgotOnline": "Dieses Pécule liegt auf einem Server: Sein Administrator gibt dir wieder Zugang, unter Einstellungen → Mitglieder."
+    "forgotOnline": "Dieses Pécule liegt auf einem Server: Sein Administrator gibt dir wieder Zugang, unter Einstellungen → Mitglieder.",
+    "graphicsMissing": "Pécule kann sein Fenster nicht öffnen: Diesem Computer fehlt, was zum Zeichnen auf dem Bildschirm nötig ist ({manque}). Installiere, was es bereitstellt – die Pakete „libgles2“ und „libegl1“ unter Debian, Ubuntu oder Linux Mint, „libglvnd-gles“ und „libglvnd-egl“ unter Fedora, „libglvnd“ unter Arch oder Manjaro –, und öffne Pécule dann erneut."
   },
   "it": {
     "about": "Informazioni su Pécule",
@@ -541,7 +544,8 @@
     "eraseKept": "Il Pécule di questo computer non ha potuto finire nel Cestino: è nella cartella {dossier}.",
     "toDoCount": "Da sistemare: {n}",
     "loginItemFailed": "Pécule non ha potuto impostare la sua apertura al login: {raison}",
-    "forgotOnline": "Questo Pécule vive su un server: è il suo amministratore a ridarti l'accesso, da Impostazioni → Membri."
+    "forgotOnline": "Questo Pécule vive su un server: è il suo amministratore a ridarti l'accesso, da Impostazioni → Membri.",
+    "graphicsMissing": "Pécule non può aprire la sua finestra: a questo computer manca ciò che serve per disegnare sullo schermo ({manque}). Installa ciò che lo fornisce — i pacchetti «libgles2» e «libegl1» su Debian, Ubuntu o Linux Mint, «libglvnd-gles» e «libglvnd-egl» su Fedora, «libglvnd» su Arch o Manjaro —, poi riapri Pécule."
   },
   "es": {
     "about": "Acerca de Pécule",
@@ -677,6 +681,7 @@
     "eraseKept": "El Pécule de este ordenador no pudo ir a la Papelera: está en la carpeta {dossier}.",
     "toDoCount": "Requiere atención: {n}",
     "loginItemFailed": "Pécule no ha podido ajustar su apertura al iniciar sesión: {raison}",
-    "forgotOnline": "Este Pécule vive en un servidor: su administrador te devuelve el acceso, desde Ajustes → Miembros."
+    "forgotOnline": "Este Pécule vive en un servidor: su administrador te devuelve el acceso, desde Ajustes → Miembros.",
+    "graphicsMissing": "Pécule no puede abrir su ventana: a este ordenador le falta lo necesario para dibujar en pantalla ({manque}). Instala lo que lo proporciona —los paquetes «libgles2» y «libegl1» en Debian, Ubuntu o Linux Mint, «libglvnd-gles» y «libglvnd-egl» en Fedora, «libglvnd» en Arch o Manjaro— y vuelve a abrir Pécule."
   }
 }

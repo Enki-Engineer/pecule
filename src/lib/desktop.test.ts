@@ -39,7 +39,11 @@ import {
   shellVersion,
   keptPort,
   lacksLibrary,
+  launcherLibDirs,
+  APPIMAGE_GSTREAMER,
   LINUX_GLIBC,
+  LINUX_GRAPHICS,
+  LINUX_SYSTEM_LIBS,
   machineNsis,
   mayRestart,
   mysqlArgs,
@@ -74,7 +78,9 @@ import {
   VC_RUNTIME_URL,
   ZOOM_LEVELS,
 } from "./desktop.ts";
+import { isLinuxBase } from "./elf-file.ts";
 import { isVcRuntime } from "./pe-file.ts";
+import { LINUX_FILES } from "./release-notes.ts";
 import { darkFor, styleOf } from "./styles.ts";
 
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
@@ -521,6 +527,112 @@ describe("fabrication de l'appli", () => {
     for (const used of ["LINUX_GLIBC", "looseNeeds(", "elfLoaded(", "debData("]) expect(read("bureau/fabriquer.mjs"), used).toContain(used);
   });
 
+  it("sous Linux, l'AppImage est faite par des outils épinglés, pris en https", () => {
+    type Tool = { nom: string; version: string; url: string; sha256: string; octets: number; sous?: string; licence?: string; sources?: string };
+    const tools = JSON.parse(read("bureau/outils.json")) as Record<string, Record<string, Tool>>;
+    // Une liste par système où l'appli se fabrique en AppImage, nommée comme Node nomme la machine qui fabrique.
+    expect(Object.keys(tools)).toEqual(["linux-x64"]);
+    const linux = tools["linux-x64"]!;
+    expect(Object.keys(linux).sort()).toEqual(["apprun", "lanceur", "linuxdeploy"]);
+    for (const [name, tool] of Object.entries(linux)) {
+      expect(new URL(tool.url).origin, name).toBe("https://github.com");
+      expect(tool.url, name).toContain(tool.version);
+      expect(path.posix.basename(new URL(tool.url).pathname), name).toContain("x86_64");
+      expect(tool.sha256, name).toMatch(/^[0-9a-f]{64}$/);
+      expect(Number.isInteger(tool.octets) && tool.octets > 0, name).toBe(true);
+    }
+    // Ce que l'AppImage porte d'eux — son lanceur, et celui qui règle l'environnement de l'appli — dit sa licence
+    // et ses sources ; l'outil qui la remplit n'y entre pas.
+    for (const name of ["lanceur", "apprun"]) {
+      expect(linux[name]!.licence, name).toMatch(/MIT/);
+      expect(linux[name]!.sources, name).toMatch(/^https:\/\/github\.com\/AppImage\//);
+    }
+    expect(linux.linuxdeploy!.licence).toBeUndefined();
+    // Les deux que l'outil de Tauri cherche dans son cache y sont posés sous le nom qu'il leur donne : il ne
+    // télécharge que ce qu'il n'y trouve pas. Le lanceur, lui, est collé par la fabrication en tête du fichier.
+    expect(linux.apprun!.sous).toBe("AppRun-x86_64");
+    expect(linux.linuxdeploy!.sous).toBe(`linuxdeploy-${linux.linuxdeploy!.version}-x86_64/linuxdeploy-${linux.linuxdeploy!.version}-x86_64.AppImage`);
+    expect(linux.lanceur!.sous).toBeUndefined();
+    const build = read("bureau/fabriquer.mjs");
+    for (const used of ['"outils.json"', "XDG_CACHE_HOME", "linuxdeploy-plugin-appimage", "mksquashfs", "unsquashfs"]) expect(build, used).toContain(used);
+    // Rien de ce qui fabrique ne tourne avec la clé des mises à jour : l'AppImage se signe à part, comme les autres.
+    const linuxBuild = /\nasync function buildLinux\(\) \{\n[\s\S]*?\n\}\n/.exec(build)?.[0] ?? "";
+    expect(linuxBuild).toContain("const config = [\"--config\", JSON.stringify({ bundle: { createUpdaterArtifacts: false } })];");
+    expect(linuxBuild).toContain('runTauri(["build", "--bundles", "appimage", ...config, "--", "--locked"]');
+  });
+
+  it("sous Linux, la fabrication relit ce que l'AppImage attend du système, et n'y garde de GStreamer que le son", () => {
+    const plain = (list: readonly string[]) => [...list].sort();
+    // Ce que l'appli attend du système : des bibliothèques nommées comme un programme les demande, sans doublon,
+    // rangées — et rien du socle de Linux, que la fabrication met à part d'elle-même.
+    expect(plain(LINUX_SYSTEM_LIBS)).toEqual([...LINUX_SYSTEM_LIBS]);
+    expect(new Set(LINUX_SYSTEM_LIBS).size).toBe(LINUX_SYSTEM_LIBS.length);
+    for (const lib of LINUX_SYSTEM_LIBS) {
+      expect(lib).toMatch(/^lib[\w+-]+\.so\.\d+$/);
+      expect(isLinuxBase(lib), lib).toBe(false);
+    }
+    // Ce que la coque contrôle avant d'ouvrir sa fenêtre est ce que la fabrication refuse de trouver dans l'AppImage.
+    const shell = read("bureau/src-tauri/src/appimage.rs");
+    const checked = /pub const GRAPHIQUES: \[&str; \d+\] = \[([^\]]*)\];/.exec(shell)?.[1] ?? "";
+    expect([...checked.matchAll(/"([^"]+)"/g)].map((m) => m[1])).toEqual([...LINUX_GRAPHICS]);
+    expect(read("bureau/src-tauri/src/main.rs")).toContain("appimage::manquantes(&appimage::GRAPHIQUES, appimage::s_ouvre)");
+    // Les greffons de GStreamer gardés : des fichiers de greffon, sans doublon — rien de la vidéo.
+    expect(new Set(APPIMAGE_GSTREAMER).size).toBe(APPIMAGE_GSTREAMER.length);
+    for (const plugin of APPIMAGE_GSTREAMER) expect(plugin).toMatch(/^libgst[a-z0-9]+\.so$/);
+    expect(APPIMAGE_GSTREAMER.filter((plugin) => /video|gl\.so|x(v)?image|theora|vp[89x]|matroska|isomp4|v4l|camera/.test(plugin))).toEqual([]);
+    for (const needed of ["libgstcoreelements.so", "libgstplayback.so", "libgstautodetect.so", "libgstpulseaudio.so", "libgstalsa.so", "libgstwavparse.so"]) expect(APPIMAGE_GSTREAMER, needed).toContain(needed);
+    // Les dossiers où le lanceur fait chercher les bibliothèques se lisent dans le lanceur, tel qu'il les écrit.
+    const launcher = "\0PATH=%s/usr/bin/:%s/usr/sbin/:%s\0LD_LIBRARY_PATH=%s/usr/lib/:%s/usr/lib/x86_64-linux-gnu/:%s/lib64/:%s\0PYTHONPATH=%s/usr/share/pyshared/:%s\0";
+    expect(launcherLibDirs(launcher)).toEqual(["usr/lib", "usr/lib/x86_64-linux-gnu", "lib64"]);
+    expect(launcherLibDirs("\0PATH=%s/usr/bin/:%s\0")).toBeNull();
+    // Un lanceur qui ne rendrait pas à l'appli ce qu'il a reçu, ou qui l'écrirait autrement : rien n'est supposé.
+    expect(launcherLibDirs("LD_LIBRARY_PATH=%s/usr/lib/")).toBeNull();
+    expect(launcherLibDirs("LD_LIBRARY_PATH=/opt/lib:%s")).toBeNull();
+    // La fabrication s'en sert.
+    const build = read("bureau/fabriquer.mjs");
+    for (const used of ["LINUX_SYSTEM_LIBS", "LINUX_GRAPHICS", "APPIMAGE_GSTREAMER", "launcherLibDirs(", "systemNeeds(", "GSTREAMER_PLUGINS_DIR"]) expect(build, used).toContain(used);
+  });
+
+  it("sous Linux, le flux fabrique l'AppImage sur le plancher de l'appli et l'essaie sur des machines qui n'ont rien pour elle", () => {
+    const flow = read(".github/workflows/bureau-linux.yml");
+    const task = (id: string) => new RegExp(`\\n  ${id}:\\n[\\s\\S]*?(?=\\n  \\w+:\\n|$)`).exec(flow)?.[0] ?? "";
+    // La fabrication : dans le conteneur du plus ancien système visé — sa bibliothèque C est le plancher de l'appli.
+    const made = task("appimage");
+    const floor: Record<string, string> = { "22.04": "2.35", "24.04": "2.39" };
+    const built = /\n    container: ubuntu:(\d+\.\d+)\n/.exec(made)?.[1] ?? "";
+    expect(floor[built]).toBe(LINUX_GLIBC);
+    expect(made).toContain("run: node bureau/fabriquer.mjs\n");
+    // L'installateur de Rust est contrôlé contre son empreinte avant d'être lancé, à une version nommée.
+    expect(made).toMatch(/\n          RUSTUP: \d+\.\d+\.\d+\n          RUSTUP_SHA256: [0-9a-f]{64}\n/);
+    const [checked, run] = ['echo "$RUSTUP_SHA256  $RUNNER_TEMP/rustup-init" | sha256sum -c -', '"$RUNNER_TEMP/rustup-init" -y'].map((line) => made.indexOf(line));
+    expect(checked).toBeGreaterThan(0);
+    expect(run).toBeGreaterThan(checked!);
+    // Les essais : la machine de la fabrication et de plus récentes, nommées par leur version, et le fichier contrôlé
+    // contre son empreinte avant quoi que ce soit.
+    const tried = task("essais");
+    const machines = [...tried.matchAll(/\n          - machine: (\S+)/g)].map((m) => m[1]!);
+    expect(machines).toContain(`ubuntu-${built}`);
+    expect(machines.length).toBeGreaterThanOrEqual(3);
+    for (const machine of machines) expect(machine).toMatch(/^ubuntu-\d+\.\d+$/);
+    expect(tried).toContain("sha256sum -c SHA256SUMS-linux");
+    // L'arrêt expliqué se joue avant que la machine reçoive de quoi dessiner : après, il ne pourrait plus se jouer.
+    const order = ['appimage.mjs --appimage "$FICHIER" --sans-graphique', "--no-install-recommends libgles2\n", 'appimage.mjs --appimage "$FICHIER"\n', 'fenetre.mjs --appli "$FICHIER"'].map((line) => tried.indexOf(line));
+    for (const at of order) expect(at).toBeGreaterThan(0);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // Avant lui, la machine ne reçoit que l'outillage de l'essai : ni la bibliothèque graphique, ni les greffons de
+    // GStreamer du système, dont les paquets l'amènent avec eux (relevé le 09/12/2026 sur « ubuntu-24.04 »).
+    const before = tried.slice(0, order[0]).split("\n").filter((line) => line.includes("apt-get install"));
+    expect(before.length).toBe(1);
+    expect(before[0]).not.toMatch(/gstreamer|libgles2/);
+    // Rien de ce que l'AppImage porte n'est installé pour elle : ni GTK, ni WebKitGTK — et GStreamer seulement là où
+    // l'essai contrôle que celui du système ne passe pas devant le sien.
+    const installs = tried.split("\n").filter((line) => line.includes("apt-get install"));
+    expect(installs.filter((line) => /libwebkit2gtk|libgtk-3/.test(line))).toEqual([]);
+    const sound = installs.filter((line) => line.includes("gstreamer1.0"));
+    expect(sound.length).toBe(1);
+    expect(sound[0]).toContain('if [ "$COMPLET" = "true" ]; then sudo apt-get install');
+  });
+
   it("sous Windows, n'embarque aucune bibliothèque de l'outillage C++ de Microsoft : le superviseur les attend de Windows", () => {
     for (const p of Object.values(platforms["win32-x64"]!)) for (const f of p.fichiers) expect(isVcRuntime(path.posix.basename(f)), f).toBe(false);
     expect(VC_RUNTIME.length).toBeGreaterThan(0);
@@ -621,6 +733,50 @@ describe("fabrication de l'appli", () => {
     expect(read(".github/workflows/bureau.yml")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
     // Le flux Windows essaie les mises à jour avec une clé tirée pour l'essai (bureau/essais/maj.mjs) : aucun secret.
     expect(read(".github/workflows/bureau-windows.yml")).not.toMatch(/TAURI_SIGNING_PRIVATE_KEY|secrets\./);
+  });
+
+  type LinuxConf = {
+    plugins: { updater: { endpoints: string[]; pubkey?: string; dangerousInsecureTransportProtocol?: boolean }; "deep-link": { desktop: { schemes: string[] } } };
+    bundle: { targets: string[]; copyright: string; resources: null; linux: { appimage: { bundleMediaFramework: boolean }; deb: { desktopTemplate: string } } };
+  };
+  const linuxConf = JSON.parse(read("bureau/src-tauri/tauri.linux.conf.json")) as LinuxConf;
+
+  it("sous Linux, l'appli est une AppImage : ses pièces à côté du programme, son lanceur dit ce que le bureau doit savoir", () => {
+    expect(linuxConf.bundle.targets).toEqual(["appimage"]);
+    // Node, MySQL et Pécule ne passent pas par l'outil de Tauri, qui retoucherait leurs programmes : la fabrication
+    // les pose elle-même dans l'AppImage, sous les noms que les réglages communs leur donnent, là où la coque les
+    // cherche d'abord.
+    expect(linuxConf.bundle.resources).toBeNull();
+    const build = read("bureau/fabriquer.mjs");
+    expect(build).toContain('path.join(appdir, "usr", "lib", "pecule")');
+    expect(build).toContain("conf.bundle.resources");
+    const shell = read("bureau/src-tauri/src/appimage.rs");
+    expect(shell).toContain('.parent()?.parent()?.join("lib").join("pecule")');
+    expect(read("bureau/src-tauri/src/main.rs")).toContain("appimage::pieces().unwrap_or(ressources)");
+    // La fenêtre joue un son par GStreamer, que l'AppImage porte : celui du système ne s'accorde pas toujours avec
+    // les bibliothèques qu'elle embarque.
+    expect(linuxConf.bundle.linux.appimage.bundleMediaFramework).toBe(true);
+    // Le schéma d'adresse que le lanceur déclare est celui que la coque attend au retour du navigateur.
+    expect(linuxConf.plugins["deep-link"].desktop.schemes).toEqual(["pecule"]);
+    // Ce que l'appli lira pour se mettre à jour est ce que la publication annoncera pour Linux — en https, et sous la
+    // clé du projet : ces réglages-là ne la remplacent pas.
+    expect(linuxConf.plugins.updater.endpoints).toEqual([`https://github.com/Enki-Engineer/pecule/releases/latest/download/${LINUX_FILES.manifest}`]);
+    expect(linuxConf.plugins.updater.pubkey).toBeUndefined();
+    expect(linuxConf.plugins.updater.dangerousInsecureTransportProtocol).toBeUndefined();
+    // La mention de l'appli, comme sous Windows : son nom et sa licence, sans un mot d'aucune langue.
+    expect(linuxConf.bundle.copyright).toBe(`Pécule · ${(JSON.parse(read("package.json")) as { license: string }).license.replace(/-only$/, "")}`);
+    // Le lanceur est celui de Pécule, pas celui de l'outil : il dit l'appli dans les cinq langues, demande au bureau
+    // le jeton par lequel une fenêtre rappelée passe devant (« StartupNotify »), reçoit les adresses et les fichiers
+    // qu'on fait ouvrir à l'appli, et nomme la fenêtre comme le programme la nomme.
+    expect(linuxConf.bundle.linux.deb.desktopTemplate).toBe("linux/pecule.desktop");
+    const entry = read("bureau/src-tauri/linux/pecule.desktop").split("\n");
+    for (const line of ["[Desktop Entry]", "Type=Application", "Name={{name}}", "Exec={{exec}}{{exec_arg}}", "Icon={{icon}}", "Terminal=false", "StartupNotify=true", "StartupWMClass={{exec}}", "MimeType={{mime_type}};"]) expect(entry, line).toContain(line);
+    expect(entry[0]).toBe("[Desktop Entry]");
+    const said = entry.map((line) => /^Comment(?:\[(\w+)\])?=(.+)$/.exec(line)).filter((found) => found !== null);
+    expect(said.map((found) => found[1] ?? "en").sort()).toEqual(["de", "en", "es", "fr", "it"]);
+    expect(said.every((found) => found[2]!.trim().length > 20)).toBe(true);
+    // La fabrication relit ce que l'outil en a fait dans l'AppImage.
+    for (const kept of ["StartupNotify=true", "x-scheme-handler/pecule"]) expect(build, kept).toContain(kept);
   });
 
   type WindowsConf = {

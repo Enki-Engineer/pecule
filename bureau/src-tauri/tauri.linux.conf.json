@@ -1,0 +1,23 @@
+{
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/Enki-Engineer/pecule/releases/latest/download/pecule-linux.json"]
+    },
+    "deep-link": {
+      "desktop": { "schemes": ["pecule"] }
+    }
+  },
+  "bundle": {
+    "targets": ["appimage"],
+    "copyright": "Pécule · AGPL-3.0",
+    "resources": null,
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      },
+      "deb": {
+        "desktopTemplate": "linux/pecule.desktop"
+      }
+    }
+  }
+}

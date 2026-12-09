@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+Comment=All your household's finances, in a vault that belongs to you
+Comment[fr]=Toutes les finances de ton foyer, dans un coffre qui t'appartient
+Comment[de]=Alle Finanzen deines Haushalts, in einem Tresor, der dir gehört
+Comment[it]=Tutte le finanze della tua famiglia, in una cassaforte che ti appartiene
+Comment[es]=Todas las finanzas de tu hogar, en una caja fuerte que te pertenece
+Exec={{exec}}{{exec_arg}}
+Icon={{icon}}
+Categories={{categories}}
+Terminal=false
+StartupNotify=true
+StartupWMClass={{exec}}
+{{#if mime_type}}
+MimeType={{mime_type}};
+{{/if}}

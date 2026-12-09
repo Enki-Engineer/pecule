@@ -562,6 +562,104 @@ export const lacksLibrary = (code: number | null | undefined): boolean => code =
 export const LINUX_GLIBC = "2.35";
 
 /**
+ * Ce que l'appli pour Linux attend du système qui la lance, socle de Linux mis à part (`isLinuxBase`,
+ * src/lib/elf-file.ts) : les bibliothèques que ses programmes demandent et que l'AppImage ne porte pas. Ce sont
+ * celles qu'une appli ne doit pas apporter avec elle — ce qui dessine à l'écran tient au pilote de la carte
+ * graphique de la machine, les polices et le son à ses réglages —, que tout bureau de Linux installe, et que l'outil
+ * qui remplit l'AppImage laisse donc au système (la liste du projet AppImage). La fabrication relit dans chaque
+ * programme de l'AppImage ce qu'il demande et où le lanceur le fait chercher (`systemNeeds`), et s'arrête si le
+ * compte n'est pas exactement celui-ci (bureau/fabriquer.mjs) : une bibliothèque de plus qui sortirait de l'AppImage
+ * — une version de WebKitGTK qui en demande une nouvelle — se voit là, pas chez quelqu'un. Le guide les nommera.
+ */
+export const LINUX_SYSTEM_LIBS: readonly string[] = [
+  "libEGL.so.1",
+  "libGL.so.1",
+  "libX11-xcb.so.1",
+  "libX11.so.6",
+  "libasound.so.2",
+  "libcom_err.so.2",
+  "libdrm.so.2",
+  "libexpat.so.1",
+  "libfontconfig.so.1",
+  "libfreetype.so.6",
+  "libfribidi.so.0",
+  "libgbm.so.1",
+  "libgmp.so.10",
+  "libgpg-error.so.0",
+  "libharfbuzz.so.0",
+  "libwayland-client.so.0",
+  "libxcb.so.1",
+  "libz.so.1",
+];
+
+/**
+ * Ce que la fenêtre de l'appli pour Linux charge en cours de route pour dessiner, sans le demander à son
+ * chargement — aucun programme ne le déclare, `LINUX_SYSTEM_LIBS` ne peut donc pas le dire : WebKitGTK ouvre
+ * lui-même la bibliothèque graphique du système. Un système installé sans bureau ne l'a pas toujours, et la fenêtre
+ * s'y arrêtait sans un mot : la coque regarde avant d'ouvrir sa fenêtre si elles se chargent (`GRAPHIQUES`,
+ * bureau/src-tauri/src/appimage.rs — un test compare), et dit sinon ce qu'il faut installer. L'AppImage n'en porte
+ * aucune : celle qu'elle porterait répondrait à la place de celle du système, sans le pilote de la machine.
+ */
+export const LINUX_GRAPHICS: readonly string[] = ["libGLESv2.so.2", "libEGL.so.1"];
+
+/**
+ * Ce que l'AppImage garde de GStreamer, par quoi la fenêtre de Linux joue et écoute un son : les greffons de ce
+ * dont Pécule se sert — lire un son (WAV, MP3, Ogg, Opus, FLAC), le mettre en forme, le jouer et ouvrir le micro par
+ * le serveur de son du bureau (PulseAudio, ou PipeWire qui parle comme lui) ou par ALSA. L'outil de Tauri, laissé
+ * faire, y recopie tous les greffons de la machine qui fabrique — la vidéo, les caméras, les écrans, le réseau —,
+ * avec les bibliothèques que chacun demande : des dizaines de mégaoctets dont l'appli ne joue rien, et autant de
+ * licences à suivre. La fabrication ne lui montre que ceux-ci (bureau/fabriquer.mjs) et s'arrête si l'un manque à
+ * la machine. Le moteur n'y trouve pas de quoi enregistrer lui-même : la page enregistre alors la voix
+ * (src/client/voice.ts).
+ */
+export const APPIMAGE_GSTREAMER: readonly string[] = [
+  // Le cœur (paquet « libgstreamer1.0-0 »).
+  "libgstcoreelements.so",
+  // « gstreamer1.0-plugins-base ».
+  "libgstapp.so",
+  "libgstaudioconvert.so",
+  "libgstaudiomixer.so",
+  "libgstaudiorate.so",
+  "libgstaudioresample.so",
+  "libgstgio.so",
+  "libgstogg.so",
+  "libgstopus.so",
+  "libgstpbtypes.so",
+  "libgstplayback.so",
+  "libgstrawparse.so",
+  "libgsttypefindfunctions.so",
+  "libgstvolume.so",
+  "libgstvorbis.so",
+  // « gstreamer1.0-alsa ».
+  "libgstalsa.so",
+  // « gstreamer1.0-plugins-good ».
+  "libgstapetag.so",
+  "libgstaudiofx.so",
+  "libgstaudioparsers.so",
+  "libgstautodetect.so",
+  "libgstflac.so",
+  "libgsticydemux.so",
+  "libgstid3demux.so",
+  "libgstinterleave.so",
+  "libgstmpg123.so",
+  "libgstwavparse.so",
+  // « gstreamer1.0-pulseaudio ».
+  "libgstpulseaudio.so",
+];
+
+/**
+ * Les dossiers d'une AppImage où son lanceur fait chercher les bibliothèques, lus dans le lanceur lui-même
+ * (« AppRun », en texte) : il les écrit dans le « LD_LIBRARY_PATH » qu'il donne à l'appli, chacun sous la racine de
+ * l'AppImage (« %s/usr/lib/ »), et finit par celui qu'il a reçu. Rendus depuis cette racine (« usr/lib ») ; `null`
+ * si le lanceur ne l'écrit pas ainsi — la fabrication ne suppose alors rien.
+ */
+export function launcherLibDirs(launcher: string): string[] | null {
+  const found = /LD_LIBRARY_PATH=((?:%s\/[\w./-]+:)+)%s(?![\w/])/.exec(launcher)?.[1];
+  if (!found) return null;
+  return found.split(":").filter(Boolean).map((dir) => dir.replace(/^%s\//, "").replace(/\/+$/, ""));
+}
+
+/**
  * Le NSIS qui fabrique l'installateur de Windows : celui que l'outil de Tauri épingle, télécharge et contrôle par
  * son empreinte. Depuis sa version 2.13.0, cet outil prend d'abord un NSIS qu'il trouve sur la machine — celui que
  * désigne `NSIS_PATH`, puis un « makensis » du `PATH` — et ne retombe sur le sien qu'à défaut : sur une machine qui

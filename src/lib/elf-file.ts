@@ -175,3 +175,22 @@ export function looseNeeds(programs: Record<string, ElfNeeds>): { missing: { by:
   }
   return { missing, glibc, by, machines: [...new Set(Object.values(programs).map((needs) => needs.machine))].sort() };
 }
+
+/**
+ * Ce que les programmes d'une AppImage attendent du système qui la lance. Son lanceur donne au chargeur les dossiers
+ * de l'AppImage (`dirs`, son « LD_LIBRARY_PATH », écrits depuis sa racine : « usr/lib ») : une bibliothèque qu'aucun
+ * d'eux ne porte, et que le programme ne trouve pas non plus par ses propres dossiers de recherche, est demandée au
+ * système. Rend ces bibliothèques, socle de Linux mis à part (`isLinuxBase`), chacune avec ceux qui la demandent — la
+ * fabrication les compare à ce que l'appli dit attendre du système, et le guide les nomme : une bibliothèque de plus
+ * qui sortirait de l'AppImage se voit là, pas chez quelqu'un.
+ */
+export function systemNeeds(programs: Record<string, ElfNeeds>, dirs: string[]): { lib: string; by: string[] }[] {
+  const outside = new Map<string, string[]>();
+  for (const [file, needs] of Object.entries(programs).sort(([a], [b]) => a.localeCompare(b))) {
+    for (const lib of needs.needed) {
+      if (isLinuxBase(lib) || elfFound(programs, file, lib) || dirs.some((dir) => programs[tidy(`${dir}/${lib}`)])) continue;
+      outside.set(lib, [...(outside.get(lib) ?? []), file]);
+    }
+  }
+  return [...outside].map(([lib, by]) => ({ lib, by })).sort((a, b) => a.lib.localeCompare(b.lib));
+}

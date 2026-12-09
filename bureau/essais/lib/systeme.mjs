@@ -133,28 +133,36 @@ export function virtualMic() {
       player.once("exit", (code) => (code === 0 ? resolve() : reject(new Error(`pacat a rendu ${code}`))));
       player.stdin.end(sound);
     });
-  /** Le niveau de ce que l'appli joue pendant `ms`, lu à l'écoute de sa sortie. */
-  const heard = (ms) =>
+  /** Ce qui passe par `device` pendant `ms`, à son écoute : le niveau de chaque vingtième de seconde. */
+  const levels = (device, ms) =>
     new Promise((resolve, reject) => {
-      const recorder = spawn("parec", ["--device=sortie.monitor", "--latency-msec=40", ...FORMAT], { stdio: ["ignore", "pipe", "ignore"] });
+      const recorder = spawn("parec", [`--device=${device}`, "--latency-msec=40", ...FORMAT], { stdio: ["ignore", "pipe", "ignore"] });
       const parts = [];
       recorder.stdout.on("data", (chunk) => parts.push(chunk));
       recorder.once("error", reject);
       setTimeout(() => recorder.kill("SIGTERM"), ms);
       recorder.once("exit", () => {
-        // Un son de l'appli est bref : le niveau rendu est celui du vingtième de seconde le plus fort.
         const all = Buffer.concat(parts);
         const BLOCK = 2205 * 2;
-        let loudest = 0;
+        const each = [];
         for (let from = 0; from + BLOCK <= all.length; from += BLOCK) {
           let sum = 0;
           for (let i = from; i < from + BLOCK; i += 2) sum += (all.readInt16LE(i) / 32_768) ** 2;
-          loudest = Math.max(loudest, Math.sqrt(sum / (BLOCK / 2)));
+          each.push(Math.sqrt(sum / (BLOCK / 2)));
         }
-        resolve(loudest);
+        resolve(each);
       });
     });
-  return { say, heard, stop };
+  /** Le niveau de ce que l'appli joue pendant `ms`, lu à l'écoute de sa sortie : un son de l'appli est bref, c'est celui du vingtième de seconde le plus fort. */
+  const heard = (ms) => levels("sortie.monitor", ms).then((each) => Math.max(0, ...each));
+  /**
+   * Le temps, en secondes, pendant lequel le micro a porté un son au cours de `ms` : ce que la page pouvait y lire.
+   * C'est le témoin d'une phrase — quand la page n'a pas enregistré le son dit, il départage le micro de l'essai,
+   * qui ne l'aurait pas porté, de la fenêtre, qui ne l'aurait pas lu. Il se met à l'écoute pendant que le son part :
+   * il peut en manquer le tout début, jamais en compter trop.
+   */
+  const carried = (ms) => levels("micro", ms).then((each) => each.filter((level) => level > 0.05).length / 20);
+  return { say, heard, carried, stop };
 }
 
 /**

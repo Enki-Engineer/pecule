@@ -181,6 +181,18 @@ describe("VoiceGate", () => {
     const g = new VoiceGate({ maxMs: 2000 });
     expect(feed(g, 0.1, 2500)[1]).toBe("speech-end");
   });
+  it("ne signale pas un long silence pendant qu'un son monte : la phrase qui commence là garde son début", () => {
+    // Qui apprend le long silence repart d'un enregistrement vide : dit à cet instant, il en ôtait le début d'une phrase.
+    const g = new VoiceGate({ idleMs: 2000 });
+    expect(feed(g, 0.003, 1900)).toEqual([]);
+    expect(feed(g, 0.08, 100)).toEqual([]);
+    expect(feed(g, 0.08, 50)).toEqual(["speech-start"]);
+    // Un bruit bref au même instant ne retient le signal que le temps du bruit.
+    const h = new VoiceGate({ idleMs: 2000 });
+    expect(feed(h, 0.003, 1900)).toEqual([]);
+    expect(feed(h, 0.08, 100)).toEqual([]);
+    expect(feed(h, 0.003, 50)).toEqual(["timeout"]);
+  });
 });
 
 describe("la phrase que la page enregistre elle-même", () => {

@@ -7,9 +7,11 @@
 // mêmes pièces, prises pour Windows — dans le dossier du compte, sans droits d'administrateur. C'est aussi le fichier
 // que l'appli installée télécharge pour se mettre à jour.
 //
-// Sous Linux (64 bits, x64), il s'arrête pour l'instant à la préparation (« --preparer ») : les pièces prises pour
-// Linux, l'appli et les icônes en place — de quoi compiler la coque et jouer les essais du superviseur. L'appli
-// elle-même ne s'y fabrique pas encore.
+// Sous Linux (64 bits, x64), il fabrique une AppImage : « Pecule-linux-x86_64.AppImage », un fichier qui se lance
+// tel quel, sans rien installer, et qui porte les mêmes pièces, prises pour Linux, avec ce qu'il faut à sa fenêtre
+// (GTK, WebKitGTK, de quoi jouer un son). Elle se fabrique sur Ubuntu, la plus ancienne des versions visées : les
+// bibliothèques de la fenêtre sont celles de la machine qui fabrique, et un programme ne tourne pas sur une
+// bibliothèque C plus ancienne que celle qui l'a vu naître (`LINUX_GLIBC`, src/lib/desktop.ts).
 //
 //   node bureau/fabriquer.mjs [--sortie dist/bureau] [--preparer] [--sans-construire] [--sans-preparer] [--config <json>]
 //   node bureau/fabriquer.mjs --signer [--sortie dist/bureau]     signe l'archive de mise à jour déjà fabriquée
@@ -23,6 +25,7 @@
 // par l'appli), leurs empreintes, pecule-mac.sh (l'installation par une commande) et — si la clé qui signe les mises
 // à jour est donnée (TAURI_SIGNING_PRIVATE_KEY : la clé, ou son fichier) — pecule-mac.json, que l'appli lit pour se
 // mettre à jour. Sous Windows : Pecule-windows-setup.exe, son empreinte (SHA256SUMS-windows) et pecule-windows.json.
+// Sous Linux : Pecule-linux-x86_64.AppImage et son empreinte (SHA256SUMS-linux) ; elle ne se signe pas encore.
 // La clé ne sert qu'à cette dernière étape, que « --signer » joue seule, sur n'importe quel système, pour ce qui a
 // été fabriqué : dans un flux automatique, rien de ce qui se télécharge ou se compile ne tourne avec elle.
 //
@@ -33,9 +36,15 @@
 // il en attend deux du système (libaio, libnuma), que des distributions récentes ne proposent plus sous le nom qu'il
 // leur donne : l'appli les porte, prises dans un paquet de Debian épinglé de même (« jointes »), et la fabrication lit
 // dans chaque programme embarqué qu'il ne cherche rien d'autre hors de l'appli que le socle de Linux.
+//
+// Les outils qui font l'AppImage sont épinglés de même (`bureau/outils.json`) : son lanceur, celui qui règle
+// l'environnement de l'appli, et l'outil qui la remplit (linuxdeploy), que celui de Tauri irait sinon chercher
+// lui-même — dont un qui n'a pas de version et change sans prévenir. Tauri range la coque et ce que sa fenêtre
+// charge ; la fabrication pose ensuite les pièces, que personne ne retouche, relit dans chaque programme ce que
+// l'AppImage attend du système, et écrit elle-même le fichier (`buildLinux`).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, cpSync, createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -43,13 +52,13 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { debData } from "../src/lib/deb-file.ts";
-import { INSTALLER_NSIS, installerNsis, LINUX_GLIBC, machineNsis, VC_RUNTIME, withoutNsis } from "../src/lib/desktop.ts";
-import { elfLoaded, elfNeeds, glibcAbove, looseNeeds } from "../src/lib/elf-file.ts";
+import { APPIMAGE_GSTREAMER, INSTALLER_NSIS, installerNsis, launcherLibDirs, LINUX_GLIBC, LINUX_GRAPHICS, LINUX_SYSTEM_LIBS, machineNsis, VC_RUNTIME, withoutNsis } from "../src/lib/desktop.ts";
+import { elfLoaded, elfNeeds, glibcAbove, looseNeeds, systemNeeds } from "../src/lib/elf-file.ts";
 import { bmp, readPng, rgbOf, SIDE_ART, sidePanel } from "../src/lib/installer-art.ts";
 import { looseImports, peImports } from "../src/lib/pe-file.ts";
 
-const HELP = `Fabrique l'appli de bureau de Pécule : pour Mac (puce Apple) sur un Mac, son installateur pour Windows sur un Windows.
-Sous Linux (x64), seule la préparation existe pour l'instant : --preparer.
+const HELP = `Fabrique l'appli de bureau de Pécule : pour Mac (puce Apple) sur un Mac, son installateur pour Windows sur un Windows,
+son AppImage pour Linux (x64) sur Ubuntu.
 
   node bureau/fabriquer.mjs [--sortie dist/bureau] [--preparer] [--sans-construire] [--sans-preparer] [--config <json>]
   node bureau/fabriquer.mjs --signer [--sortie dist/bureau]
@@ -60,7 +69,9 @@ Sous Linux (x64), seule la préparation existe pour l'instant : --preparer.
   --config <json>     réglages de Tauri posés par-dessus les siens
   --signer            signe ce qui a été fabriqué pour les mises à jour (TAURI_SIGNING_PRIVATE_KEY), et rien d'autre
 
-Il faut pnpm et Rust (l'outil de Tauri vient avec les dépendances de développement : pnpm install).`;
+Il faut pnpm et Rust (l'outil de Tauri vient avec les dépendances de développement : pnpm install). Sous Linux, de
+plus : ce que la coque demande pour se compiler (WebKitGTK, GTK), les greffons de GStreamer que l'AppImage garde, et
+« patchelf », « file », « squashfs-tools ».`;
 const argv = process.argv.slice(2);
 if (argv.includes("--help") || argv.includes("-h")) {
   console.log(HELP);
@@ -87,9 +98,10 @@ const out = path.resolve(root, argv.includes("--sortie") ? argv[argv.indexOf("--
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 /** Les pièces de cette machine : celles de son système et de son processeur. */
 const pieces = JSON.parse(readFileSync(path.join(here, "pieces.json"), "utf8"))[`${process.platform}-${process.arch}`];
+/** Sous Linux, les outils qui font l'AppImage, pour cette machine : épinglés comme les pièces. */
+const tools = JSON.parse(readFileSync(path.join(here, "outils.json"), "utf8"))[`${process.platform}-${process.arch}`];
 // La signature seule se fait n'importe où : elle ne lit que l'archive déjà fabriquée.
-if (!argv.includes("--signer") && !pieces) fail(`L'appli de bureau se fabrique sur un Mac à puce Apple ou sur un Windows 64 bits, et se prépare sur un Linux 64 bits (x64) (ici : ${process.platform} ${process.arch}).`);
-if (LINUX && !argv.includes("--signer") && !argv.includes("--preparer")) fail("Sous Linux, la fabrication s'arrête pour l'instant à la préparation : node bureau/fabriquer.mjs --preparer (pièces, appli, icônes). La coque s'y compile et s'y essaie ; l'appli elle-même ne s'y fabrique pas encore.");
+if (!argv.includes("--signer") && !pieces) fail(`L'appli de bureau se fabrique sur un Mac à puce Apple, sur un Windows 64 bits ou sur un Linux 64 bits (x64) (ici : ${process.platform} ${process.arch}).`);
 const say = (line) => console.log(line);
 /**
  * L'outil de Tauri : celui des dépendances de développement du dépôt, à défaut celui de Cargo. Sous Windows, pnpm
@@ -131,20 +143,42 @@ function dereference(dir) {
 }
 
 // ---------- 1. Les pièces : Node et MySQL, tels que leurs éditeurs les publient ----------
-/** Un fichier épinglé (bureau/pieces.json) : celui du cache si son empreinte est la bonne, sinon pris à son adresse. */
-async function fetched(p, name) {
+/** Combien de fois un téléchargement est demandé avant que la fabrication renonce, et la pause d'avant chaque reprise (elle s'allonge). */
+const DOWNLOAD_TRIES = 3;
+const DOWNLOAD_PAUSE_MS = 5_000;
+/**
+ * Un fichier épinglé (`pinned` : bureau/pieces.json, ou bureau/outils.json) : celui du cache si son empreinte est la
+ * bonne, sinon pris à son adresse.
+ */
+async function fetched(p, name, pinned = "bureau/pieces.json") {
   const archive = path.join(cache, path.basename(new URL(p.url).pathname));
   mkdirSync(cache, { recursive: true });
   if (!existsSync(archive) || (await sha256(archive)) !== p.sha256) {
     say(`  téléchargement de ${name} ${p.version}…`);
-    const response = await fetch(p.url);
-    if (!response.ok || !response.body) fail(`${p.url} : réponse ${response.status}.`);
-    await pipeline(Readable.fromWeb(response.body), createWriteStream(`${archive}.partiel`));
-    // L'empreinte épinglée dans pieces.json : ce qui ne la porte pas n'entre pas dans l'appli.
+    // Une connexion rompue en route n'est pas une réponse : le fichier se redemande, quelques fois (relevé le
+    // 09/12/2026 : celle du serveur de MySQL, coupée au milieu du fichier sur une machine de GitHub, arrêtait la
+    // fabrication). Une réponse en erreur ne se redemande pas, une empreinte qui n'est pas la bonne non plus.
+    for (let attempt = 1; ; attempt++) {
+      let response = null;
+      let cut = null;
+      try {
+        response = await fetch(p.url);
+        if (response.ok && response.body) await pipeline(Readable.fromWeb(response.body), createWriteStream(`${archive}.partiel`));
+      } catch (e) {
+        cut = String(e?.cause?.code ?? e?.code ?? e?.message ?? e);
+      }
+      if (!cut && (!response.ok || !response.body)) fail(`${p.url} : réponse ${response.status}.`);
+      if (!cut) break;
+      rmSync(`${archive}.partiel`, { force: true });
+      if (attempt >= DOWNLOAD_TRIES) fail(`${p.url} : le téléchargement s'est interrompu ${DOWNLOAD_TRIES} fois (${cut}). Rien n'en a été pris.`);
+      say(`  … le téléchargement s'est interrompu (${cut}) : je le redemande`);
+      await new Promise((resolve) => setTimeout(resolve, attempt * DOWNLOAD_PAUSE_MS));
+    }
+    // L'empreinte épinglée : ce qui ne la porte pas n'entre pas dans l'appli, et ne la fabrique pas.
     const got = await sha256(`${archive}.partiel`);
     if (got !== p.sha256) {
       rmSync(`${archive}.partiel`, { force: true });
-      fail(`${name} ${p.version} : l'empreinte du fichier téléchargé (${got}) n'est pas celle de bureau/pieces.json. Rien n'a été déplié.`);
+      fail(`${name} ${p.version} : l'empreinte du fichier téléchargé (${got}) n'est pas celle de ${pinned}. Rien n'en a été pris.`);
     }
     cpSync(`${archive}.partiel`, archive);
     rmSync(`${archive}.partiel`, { force: true });
@@ -435,6 +469,333 @@ function buildWindows() {
   return setup;
 }
 
+/** Le fichier de l'appli pour Linux, sous le nom qu'il porte à la page des versions. */
+const APPIMAGE = "Pecule-linux-x86_64.AppImage";
+/**
+ * Ce que l'outil de Tauri prend pour le greffon de linuxdeploy qui écrit l'AppImage (« appimage ») : il n'écrit que
+ * sa marque. Le vrai greffon n'a pas de version — il se télécharge tel qu'il est ce jour-là, et va lui-même
+ * chercher le lanceur qu'il colle en tête du fichier —, et il écrirait l'AppImage avant que les pièces y soient :
+ * la fabrication l'écrit elle-même, avec le lanceur épinglé. linuxdeploy lui demande sa version de greffon, son
+ * genre, puis de traiter le dossier de l'appli ; l'outil de Tauri lui dit où il attend le fichier (« OUTPUT »).
+ */
+const OUTPUT_MARK = "pecule-fabrication";
+const NO_OUTPUT = `#!/bin/sh
+# Pécule : tient la place du greffon « appimage » de linuxdeploy. L'AppImage est écrite par bureau/fabriquer.mjs.
+case "$1" in
+  --plugin-api-version) echo 0 ;;
+  --plugin-type) echo output ;;
+  --appdir | --appdir=*) printf '%s\\n' "${OUTPUT_MARK} $2" > "$OUTPUT" ;;
+  *) exit 2 ;;
+esac
+`;
+
+/** Les fichiers d'un dossier, par leur chemin depuis lui, rangés ; un lien y est dit tel quel, jamais suivi. */
+function filesOf(dir, rel = "") {
+  const found = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const name = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) found.push(...filesOf(path.join(dir, entry.name), name));
+    else found.push(name);
+  }
+  return found.sort();
+}
+
+/**
+ * Ce que l'AppImage ajoute aux licences de l'appli : son lanceur, celui qui règle l'environnement, et les paquets
+ * d'Ubuntu dont viennent les fichiers de sa fenêtre. linuxdeploy pose la notice du paquet de chaque bibliothèque
+ * qu'il va chercher (« usr/share/doc/<paquet>/copyright »), mais pas de ce que ses greffons recopient d'un bloc — les
+ * greffons de GStreamer, les modules de GIO, de GTK et de GdkPixbuf, les schémas de GLib —, dont plus d'un paquet
+ * n'a aucune bibliothèque à lui. La fabrication retrouve donc le paquet de chaque fichier par la place qu'il avait
+ * sur la machine qui fabrique, complète les notices, et s'arrête devant un programme qu'elle ne sait rendre à aucun
+ * paquet : rien n'entre dans l'AppImage sans qu'on sache d'où il vient. `files` : les fichiers de la fenêtre, depuis
+ * la racine de l'AppImage ; `programs` : ceux qui sont des programmes ; `own` : ceux qui ne viennent d'aucun paquet.
+ */
+function appImageNotice(appdir, files, programs, own, machine, system) {
+  const multi = `${machine}-linux-gnu`;
+  const doc = path.join(appdir, "usr", "share", "doc");
+  const named = (file) => path.posix.basename(file);
+  /** Où un fichier de l'AppImage était sur cette machine : au même chemin, ou sous le dossier des bibliothèques de son processeur. */
+  const twins = (file) => (file.startsWith("usr/lib/") ? [`/${file}`, `/usr/lib/${multi}/${file.slice(8)}`, `/lib/${multi}/${file.slice(8)}`] : [`/${file}`]);
+  /** Les paquets à qui sont des chemins de cette machine. « dpkg-query -S » finit en erreur dès qu'un seul n'est à personne, et dit les autres : c'est sa sortie qui est lue. */
+  const owners = (asked) => {
+    const r = spawnSync("dpkg-query", ["-S", ...asked], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { ...process.env, LC_ALL: "C" } });
+    if (r.error) fail("dpkg-query est introuvable sur cette machine.");
+    const found = new Map();
+    for (const line of r.stdout.split("\n")) {
+      const said = /^(?!diversion )(.+?): (\/.+)$/.exec(line);
+      if (said) found.set(said[2], [...(found.get(said[2]) ?? []), ...said[1].split(", ").map((name) => name.split(":")[0])]);
+    }
+    return found;
+  };
+  const carried = files.filter((file) => !file.startsWith("usr/share/doc/"));
+  const byPath = owners([...new Set(carried.flatMap(twins))]);
+  const from = new Map();
+  for (const file of carried) {
+    const packages = twins(file).flatMap((twin) => byPath.get(twin) ?? []);
+    if (packages.length) from.set(file, packages);
+  }
+  // Une bibliothèque que le système range dans un dossier à elle (celles de PulseAudio) se cherche par son nom.
+  const loose = Object.keys(programs).filter((file) => !from.has(file) && path.posix.dirname(file) === "usr/lib");
+  const byName = loose.length ? owners(loose.map((file) => `*/${named(file)}*`)) : new Map();
+  for (const file of loose) {
+    const packages = [...byName].filter(([twin]) => /^\/(usr\/)?lib\//.test(twin) && (named(twin) === named(file) || named(twin).startsWith(`${named(file)}.`))).flatMap(([, names]) => names);
+    if (packages.length) from.set(file, packages);
+  }
+  const orphans = Object.keys(programs).filter((file) => !from.has(file) && !own.includes(file));
+  if (orphans.length) fail(`L'AppImage porte ${orphans.length} programme(s) qui ne viennent d'aucun paquet de cette machine : ${orphans.join(", ")}. Sa notice et ses sources ne peuvent pas être dites.`);
+
+  const names = [...new Set([...(existsSync(doc) ? readdirSync(doc) : []), ...[...from.values()].flat()])].sort();
+  const known = run("dpkg-query", ["-W", "-f", "${Package}\t${Version}\t${source:Package}\t${source:Version}\n", ...names])
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split("\t"));
+  const packages = names.map((name) => known.find(([binary]) => binary === name) ?? fail(`L'AppImage porte la notice ou des fichiers du paquet ${name}, que cette machine n'a pas.`));
+  // La notice de chacun : la sienne — ou, pour un paquet qui renvoie à celle d'un autre, celle d'un paquet fait des
+  // mêmes sources.
+  const noticeOf = (name) => [path.join(doc, name, "copyright"), `/usr/share/doc/${name}/copyright`].find((file) => existsSync(file));
+  let added = 0;
+  for (const [name, , source] of packages) {
+    if (existsSync(path.join(doc, name, "copyright"))) continue;
+    const notice = noticeOf(name) ?? packages.filter(([, , other]) => other === source).map(([sibling]) => noticeOf(sibling)).find(Boolean);
+    if (!notice) fail(`Cette machine n'a pas la notice du paquet ${name} (/usr/share/doc/${name}/copyright), dont l'AppImage porte des fichiers.`);
+    mkdirSync(path.join(doc, name), { recursive: true });
+    cpSync(realpathSync(notice), path.join(doc, name, "copyright"));
+    added++;
+  }
+  const tool = (t) => `${`${t.nom} ${t.version}`.padEnd(26)}${t.licence}\n                  ${t.url}\n                  Ses sources : ${t.sources}.`;
+  return {
+    count: packages.length,
+    added,
+    attributed: from.size,
+    text: `
+Sous Linux, l'appli est une AppImage : un fichier qui porte, outre ce qui précède, de quoi se lancer et ouvrir sa
+fenêtre sur un système qui n'a rien installé pour elle. Les chemins qui suivent sont dits depuis sa racine
+(« --appimage-extract » la déplie, et l'appli se lance alors par le fichier « AppRun » du dossier déplié) ; ce qui
+précède y est sous usr/lib/pecule.
+
+${tool(tools.lanceur)}
+${tool(tools.apprun)}
+
+Sa fenêtre s'appuie sur GTK, WebKitGTK, GStreamer et ce qu'ils chargent : des fichiers de ${packages.length} paquets
+d'${system}, sous usr/lib et usr/share. Ce sont ceux qu'Ubuntu distribue, à ceci près : l'outil qui remplit
+l'AppImage (linuxdeploy, et les greffons que Tauri lui joint) retire des programmes leurs symboles de mise au point,
+y récrit le dossier où chacun cherche ses bibliothèques, refait pour l'AppImage les listes de modules de GTK, de GIO
+et de GdkPixbuf et celle des schémas de GLib, et récrit dans la bibliothèque de WebKit le chemin de ses programmes
+(« /usr » y devient « ././ »). Chaque bibliothèque se remplace par une autre version en remplaçant son fichier dans
+le dossier déplié. La notice de chaque paquet, avec sa licence — la LGPL pour GTK, WebKitGTK, GLib et GStreamer —,
+est dans usr/share/doc/<paquet>/copyright. Ses sources sont celles du paquet source nommé, à cette version :
+https://launchpad.net/ubuntu/+source/<paquet source>/<version>.
+
+${packages.map(([binary, version, source, sourceVersion]) => `${binary} ${version}${source !== binary || sourceVersion !== version ? ` (paquet source : ${source} ${sourceVersion})` : ""}`).join("\n")}
+`,
+  };
+}
+
+/**
+ * Sous Linux : la coque, puis l'AppImage. L'outil de Tauri compile la coque et remplit le dossier de l'appli — le
+ * programme, son lanceur du bureau, ses icônes, et par linuxdeploy tout ce que sa fenêtre charge —, avec les outils
+ * épinglés qu'on lui pose là où il les cherche. La fabrication fait le reste : les pièces, posées après lui (il
+ * retoucherait leurs programmes), les licences, les contrôles, et le fichier.
+ */
+async function buildLinux() {
+  say("Coque (Rust, Tauri) et AppImage :");
+  if (!tools) fail(`bureau/outils.json n'épingle aucun outil pour ${process.platform} ${process.arch} : l'AppImage ne s'y fabrique pas.`);
+  const absent = ["mksquashfs", "unsquashfs", "patchelf", "file", "dpkg-query"].filter((tool) => spawnSync(tool, ["--version"], { stdio: "ignore" }).error);
+  if (absent.length) fail(`Il manque à cette machine ${absent.join(", ")} : la fabrication de l'AppImage s'en sert (paquets « squashfs-tools », « patchelf », « file » ; « dpkg-query » est celui d'Ubuntu).`);
+  // Les bibliothèques de la fenêtre viennent de cette machine, avec leurs notices et leurs sources : Ubuntu.
+  const release = readFileSync("/etc/os-release", "utf8");
+  const system = /^PRETTY_NAME="?([^"\n]+)"?$/m.exec(release)?.[1] ?? "ce système";
+  if (!/^ID=ubuntu$/m.test(release)) fail(`L'AppImage se fabrique sur Ubuntu (ici : ${system}) : c'est là que sont prises, avec leurs notices et leurs sources, les bibliothèques de sa fenêtre.`);
+  const machine = { x64: "x86_64", arm64: "aarch64" }[process.arch];
+  const conf = JSON.parse(readFileSync(path.join(tauri, "tauri.conf.json"), "utf8"));
+  // L'archive de mise à jour se signe à part : la clé n'entre pas dans cette étape.
+  const config = ["--config", JSON.stringify({ bundle: { createUpdaterArtifacts: false } })];
+  if (argv.includes("--config")) config.push("--config", argv[argv.indexOf("--config") + 1]);
+  const pinned = "bureau/outils.json";
+  const [runtime, apprun, linuxdeploy] = [await fetched(tools.lanceur, tools.lanceur.nom, pinned), await fetched(tools.apprun, tools.apprun.nom, pinned), await fetched(tools.linuxdeploy, tools.linuxdeploy.nom, pinned)];
+  if (statSync(runtime).size !== tools.lanceur.octets) fail(`Le lanceur de l'AppImage pèse ${statSync(runtime).size} octets, pas les ${tools.lanceur.octets} de ${pinned}.`);
+  const made = path.join(tauri, "target", "release", "bundle", "appimage");
+  const work = mkdtempSync(path.join(os.tmpdir(), "pecule-appimage-"));
+  try {
+    // L'outil de Tauri ne télécharge que ce qu'il ne trouve pas dans son cache : il y trouve tout, dans un cache
+    // fait pour cette fabrication — les outils épinglés, sous le nom qu'il leur donne, et le greffon de sortie.
+    const taken = path.join(work, "cache", "tauri");
+    const output = `linuxdeploy-plugin-appimage-${machine}/linuxdeploy-plugin-appimage.AppImage`;
+    for (const [under, file] of [[tools.apprun.sous, apprun], [tools.linuxdeploy.sous, linuxdeploy]]) {
+      mkdirSync(path.dirname(path.join(taken, under)), { recursive: true });
+      cpSync(file, path.join(taken, under));
+      chmodSync(path.join(taken, under), 0o755);
+    }
+    mkdirSync(path.dirname(path.join(taken, output)), { recursive: true });
+    writeFileSync(path.join(taken, output), NO_OUTPUT, { mode: 0o755 });
+    // De GStreamer, linuxdeploy ne voit que les greffons gardés (`APPIMAGE_GSTREAMER`) : ceux de cette machine,
+    // recopiés dans un dossier à part — il prendrait sinon tous ceux qu'elle porte, et ce que chacun charge.
+    const installed = `/usr/lib/${machine}-linux-gnu/gstreamer-1.0`;
+    const lacking = APPIMAGE_GSTREAMER.filter((plugin) => !existsSync(path.join(installed, plugin)));
+    if (lacking.length) fail(`Il manque à cette machine des greffons de GStreamer que l'AppImage garde (${installed} : ${lacking.join(", ")}) — paquets « gstreamer1.0-plugins-base », « gstreamer1.0-plugins-good », « gstreamer1.0-alsa », « gstreamer1.0-pulseaudio ».`);
+    const plugins = path.join(work, "gstreamer-1.0");
+    mkdirSync(plugins);
+    for (const plugin of APPIMAGE_GSTREAMER) cpSync(realpathSync(path.join(installed, plugin)), path.join(plugins, plugin));
+    // L'AppImage d'une autre fabrication (une autre version, des réglages d'essai) ne passe pas pour celle-ci.
+    rmSync(made, { recursive: true, force: true });
+    // « --locked » : les paquets de Rust sont ceux de Cargo.lock, pas plus récents.
+    const env = { ...process.env, XDG_CACHE_HOME: path.join(work, "cache"), GSTREAMER_PLUGINS_DIR: plugins };
+    runTauri(["build", "--bundles", "appimage", ...config, "--", "--locked"], { cwd: tauri, env, stdio: ["ignore", "inherit", "inherit"], encoding: undefined });
+
+    const dirs = existsSync(made) ? readdirSync(made).filter((f) => f.endsWith(".AppDir")) : [];
+    if (dirs.length !== 1) fail(`Le dossier de l'appli n'a pas été fabriqué (${made} : ${dirs.join(", ") || "rien"}).`);
+    const appdir = path.join(made, dirs[0]);
+    // L'outil de Tauri n'a rien écrit lui-même : là où il attendait l'AppImage, il n'y a que la marque du greffon.
+    const outputs = readdirSync(made).filter((f) => f.endsWith(".AppImage"));
+    const marked = outputs.length === 1 && statSync(path.join(made, outputs[0])).size < 4096 && readFileSync(path.join(made, outputs[0]), "utf8").startsWith(`${OUTPUT_MARK} `);
+    if (!marked) fail(`linuxdeploy n'a pas pris le greffon de sortie de la fabrication (${made} : ${outputs.join(", ") || "aucun fichier"}) : l'AppImage qu'il aurait écrite ne serait ni faite du lanceur épinglé, ni complète.`);
+    // La version que porte l'appli : celle du dépôt, sauf réglage d'essai — Tauri l'écrit dans le nom du fichier.
+    const version = /_(\d+\.\d+\.\d+[^_]*)_[a-z0-9]+\.AppImage$/.exec(outputs[0])?.[1] ?? "?";
+    rmSync(path.join(made, outputs[0]));
+    // Et il n'a pris aucun autre outil que ceux qu'on lui a posés — sinon le greffon que Tauri ajoute pour ses
+    // propres adresses (« asset:// »), épinglé par lui, dont Pécule ne se sert pas et que l'AppImage ne garde pas.
+    const asset = "libgsttauriasset.so";
+    const allowed = [tools.apprun.sous, tools.linuxdeploy.sous, output, `gstreamer-1.0/${machine}/${asset}`];
+    const more = filesOf(taken).filter((file) => !allowed.includes(file));
+    if (more.length) fail(`L'outil de Tauri a pris d'autres outils que ceux de ${pinned} : ${more.join(", ")}. Une version qui en change se relit d'abord (crates/tauri-bundler/src/bundle/linux/appimage), puis s'épingle.`);
+    rmSync(path.join(appdir, "usr", "lib", "gstreamer-1.0", asset), { force: true });
+    // Le lanceur que linuxdeploy enveloppe de ses accroches est bien celui qu'on lui a donné.
+    if ((await sha256(path.join(appdir, "AppRun.wrapped"))) !== tools.apprun.sha256) fail(`Le lanceur de l'appli (AppRun.wrapped) n'est pas celui de ${pinned}.`);
+
+    // Les pièces — Node, MySQL, Pécule, leurs licences — sous les noms que les réglages communs leur donnent, là où
+    // la coque les cherche (`appimage::pieces`). Posées maintenant : linuxdeploy récrit, dans tout programme du
+    // dossier qu'il traite, où chercher ses bibliothèques — Node et MySQL n'étaient plus ceux de leurs éditeurs.
+    const inside = path.join(appdir, "usr", "lib", "pecule");
+    if (existsSync(inside) || existsSync(path.join(appdir, "usr", "lib", conf.productName))) fail("L'outil de Tauri a rangé des ressources dans l'AppImage : sous Linux, c'est la fabrication qui pose les pièces (« resources », tauri.linux.conf.json).");
+    mkdirSync(inside);
+    for (const [from, to] of Object.entries(conf.bundle.resources)) cpSync(path.join(tauri, from), path.join(inside, to), { recursive: true, verbatimSymlinks: true });
+    for (const f of ["node/bin/node", "mysql/bin/mysqld", "appli/scripts/bureau.mjs", "appli/node_modules/mysql2/package.json", "LICENCES.txt"]) if (!existsSync(path.join(inside, f))) fail(`L'appli ne porte pas ${f}.`);
+
+    // Ce que la fenêtre porte, lu fichier par fichier — les pièces ont eu leur contrôle (`checkLinuxPrograms`) et
+    // ne cherchent rien hors d'elles. Aucun lien ne sort de l'AppImage.
+    const shell = `usr/bin/${conf.mainBinaryName}`;
+    const carried = [];
+    const programs = {};
+    for (const file of filesOf(appdir)) {
+      const full = path.join(appdir, file);
+      const stat = lstatSync(full);
+      if (stat.isSymbolicLink()) {
+        const target = path.resolve(path.dirname(full), readlinkSync(full));
+        if (path.isAbsolute(readlinkSync(full)) || !target.startsWith(`${appdir}${path.sep}`) || !existsSync(target)) fail(`Un lien de l'AppImage ne désigne rien en elle : ${file} → ${readlinkSync(full)}.`);
+      } else if (!stat.isFile()) fail(`L'AppImage porte autre chose qu'un fichier, un dossier ou un lien : ${file}.`);
+      else if (!file.startsWith("usr/lib/pecule/")) {
+        carried.push(file);
+        const needs = stat.size > 64 ? elfNeeds(readFileSync(full)) : null;
+        if (needs) programs[file] = needs;
+      }
+    }
+    if (!programs[shell]) fail(`L'AppImage ne porte pas la coque (${shell}).`);
+    // D'où vient chaque fichier, et la notice de son paquet ; les licences de l'appli le disent.
+    const notice = appImageNotice(appdir, carried, programs, [shell, "AppRun.wrapped"], machine, system);
+    const licences = readFileSync(path.join(resources, "LICENCES.txt"), "utf8");
+    writeFileSync(path.join(inside, "LICENCES.txt"), `${licences}${notice.text}`);
+
+    // Tout se lit par n'importe quel compte : l'AppImage se monte telle qu'elle est écrite, sous le compte de la
+    // personne, et un fichier fermé aux autres que son propriétaire y serait illisible.
+    let unfolded = 0;
+    const walk = (dir) => {
+      chmodSync(dir, 0o755);
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.isFile()) {
+          const stat = lstatSync(full);
+          chmodSync(full, stat.mode & 0o111 ? 0o755 : 0o644);
+          unfolded += stat.size;
+        }
+      }
+    };
+    walk(appdir);
+
+    // Ce que les programmes de la fenêtre chargent. Le lanceur dit lui-même où il fait chercher les bibliothèques :
+    // ce qu'aucun de ces dossiers ne porte est demandé au système, et ce doit être, ni plus ni moins, ce que l'appli
+    // dit attendre de lui (`LINUX_SYSTEM_LIBS`).
+    const libDirs = launcherLibDirs(readFileSync(path.join(appdir, "AppRun.wrapped"), "latin1"));
+    if (!libDirs?.includes("usr/lib")) fail("Le lanceur de l'appli (AppRun.wrapped) ne dit plus où il fait chercher les bibliothèques : la fabrication ne peut pas relire ce que l'AppImage attend du système.");
+    const outside = systemNeeds(programs, libDirs);
+    const extra = outside.filter((o) => !LINUX_SYSTEM_LIBS.includes(o.lib));
+    const gone = LINUX_SYSTEM_LIBS.filter((lib) => !outside.some((o) => o.lib === lib));
+    if (extra.length || gone.length)
+      fail(
+        `Ce que l'AppImage attend du système n'est plus ce que l'appli dit en attendre (LINUX_SYSTEM_LIBS, src/lib/desktop.ts).${extra.length ? `\n  de plus : ${extra.map((o) => `${o.lib} (demandée par ${o.by.slice(0, 3).join(", ")}${o.by.length > 3 ? `, et ${o.by.length - 3} autres` : ""})`).join(" ; ")}` : ""}${gone.length ? `\n  de moins : ${gone.join(", ")}` : ""}`,
+      );
+    const { glibc, by, machines } = looseNeeds(programs);
+    if (machines.length !== 1 || machines[0] !== machine) fail(`Les programmes de l'AppImage sont faits pour ${machines.join(" et ") || "aucun processeur"}, pas pour ${machine} seul.`);
+    if (!glibc || glibcAbove(glibc, LINUX_GLIBC)) fail(`${by ?? "Aucun programme"} exige la bibliothèque C ${glibc ?? "d'aucune version"} ; l'appli ne demande pas plus que la ${LINUX_GLIBC} (LINUX_GLIBC, src/lib/desktop.ts) : l'AppImage se fabrique sur le système qui porte celle-là.`);
+    // Ce qui dessine à l'écran reste au système : l'AppImage n'en porte aucune copie, qui répondrait à sa place.
+    const drawn = LINUX_GRAPHICS.filter((lib) => libDirs.some((dir) => existsSync(path.join(appdir, dir, lib))));
+    if (drawn.length) fail(`L'AppImage porte ${drawn.join(", ")} : la bibliothèque graphique est celle du système, avec le pilote de la machine (LINUX_GRAPHICS, src/lib/desktop.ts).`);
+    // De GStreamer : les greffons gardés, eux seuls, et le programme qui les lit.
+    const kept = readdirSync(path.join(appdir, "usr", "lib", "gstreamer-1.0")).sort();
+    if (kept.join(" ") !== [...APPIMAGE_GSTREAMER].sort().join(" ")) fail(`L'AppImage ne porte pas les greffons de GStreamer attendus (APPIMAGE_GSTREAMER, src/lib/desktop.ts) : ${kept.join(", ") || "aucun"}.`);
+    // La fenêtre trouve ses programmes : WebKit les lance par un chemin que le greffon GTK de l'outil de Tauri
+    // récrit depuis le dossier courant de la coque (« /usr » devient « ././ ») — qui reste donc « usr »
+    // (`appimage.rs`).
+    const helpers = `lib/${machine}-linux-gnu/webkit2gtk-4.1`;
+    for (const f of ["WebKitWebProcess", "WebKitNetworkProcess", "injected-bundle/libwebkit2gtkinjectedbundle.so"]) if (!existsSync(path.join(appdir, "usr", helpers, f))) fail(`L'AppImage ne porte pas usr/${helpers}/${f}.`);
+    const webkit = readdirSync(path.join(appdir, "usr", "lib")).filter((f) => /^libwebkit2gtk-4\.1\.so\.\d+$/.test(f));
+    if (webkit.length !== 1 || !readFileSync(path.join(appdir, "usr", "lib", webkit[0])).includes(`././/${helpers}`)) fail(`La bibliothèque de WebKit (usr/lib/${webkit.join(", ") || "absente"}) ne cherche pas ses programmes par « ././/${helpers} » : l'outil de Tauri ne la retouche plus comme la coque le suppose (appimage.rs).`);
+    for (const f of ["AppRun", "apprun-hooks/linuxdeploy-plugin-gtk.sh", "apprun-hooks/linuxdeploy-plugin-gstreamer.sh", "usr/lib/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner"]) if (!existsSync(path.join(appdir, f))) fail(`L'AppImage ne porte pas ${f}.`);
+    // Le lanceur du bureau est celui de Pécule (linux/pecule.desktop), rempli par l'outil : il reçoit les adresses
+    // et les fichiers qu'on fait ouvrir à l'appli, et demande au bureau le jeton qui fait passer sa fenêtre devant.
+    const entry = readFileSync(path.join(appdir, "usr", "share", "applications", `${conf.productName}.desktop`), "utf8").split("\n");
+    for (const line of [`Name=${conf.productName}`, `Exec=${conf.mainBinaryName} %U`, `Icon=${conf.mainBinaryName}`, "StartupNotify=true", `StartupWMClass=${conf.mainBinaryName}`, "MimeType=x-scheme-handler/pecule;"]) if (!entry.includes(line)) fail(`Le lanceur du bureau ne dit pas « ${line} » (usr/share/applications/${conf.productName}.desktop).`);
+
+    // Le fichier : le lanceur épinglé, puis le dossier de l'appli en une image compressée, à tout le monde lisible.
+    const image = path.join(work, "image.squashfs");
+    run("mksquashfs", [appdir, image, "-all-root", "-noappend", "-comp", "zstd", "-Xcompression-level", "19", "-no-xattrs", "-no-progress"]);
+    const file = path.join(made, APPIMAGE);
+    cpSync(runtime, file);
+    await pipeline(createReadStream(image), createWriteStream(file, { flags: "a" }));
+    chmodSync(file, 0o755);
+    // Relu tel qu'il est écrit : ses premiers octets sont le lanceur, l'image commence où il finit — là où lui-même
+    // dit la chercher —, et les pièces qu'on en ressort sont celles qui y sont entrées, à l'octet et au droit près.
+    const head = Buffer.alloc(tools.lanceur.octets + 4);
+    const fd = openSync(file, "r");
+    try {
+      readSync(fd, head, 0, head.length, 0);
+    } finally {
+      closeSync(fd);
+    }
+    if (createHash("sha256").update(head.subarray(0, tools.lanceur.octets)).digest("hex") !== tools.lanceur.sha256 || head.subarray(tools.lanceur.octets).toString("latin1") !== "hsqs") fail(`${APPIMAGE} ne commence pas par le lanceur de ${pinned}, suivi de l'image de l'appli.`);
+    const offset = run(file, ["--appimage-offset"]).trim();
+    if (offset !== String(tools.lanceur.octets)) fail(`Le lanceur de ${APPIMAGE} cherche l'image de l'appli à l'octet ${offset}, pas au ${tools.lanceur.octets} où elle est.`);
+    const back = path.join(work, "relu");
+    run("unsquashfs", ["-no-progress", "-no-xattrs", "-o", String(tools.lanceur.octets), "-d", back, file, "usr/lib/pecule"]);
+    let compared = 0;
+    for (const [from, to] of Object.entries(conf.bundle.resources)) {
+      const [source, reread] = [path.join(tauri, from), path.join(back, "usr", "lib", "pecule", to)];
+      if (to === "LICENCES.txt") {
+        if (readFileSync(reread, "utf8") !== `${licences}${notice.text}`) fail(`Les licences relues dans ${APPIMAGE} ne sont pas celles de l'appli, suivies de celles de l'AppImage.`);
+        continue;
+      }
+      const [expected, found] = [filesOf(source), filesOf(reread)];
+      if (expected.join("\n") !== found.join("\n")) fail(`${to} : les fichiers relus dans ${APPIMAGE} ne sont pas ceux des pièces (${expected.length} attendus, ${found.length} relus).`);
+      for (const name of expected) {
+        const [a, b] = [lstatSync(path.join(source, name)), lstatSync(path.join(reread, name))];
+        const same = a.isSymbolicLink() || b.isSymbolicLink()
+          ? a.isSymbolicLink() && b.isSymbolicLink() && readlinkSync(path.join(source, name)) === readlinkSync(path.join(reread, name))
+          : a.size === b.size && Boolean(a.mode & 0o111) === Boolean(b.mode & 0o111) && readFileSync(path.join(source, name)).equals(readFileSync(path.join(reread, name)));
+        if (!same) fail(`${to}/${name} : le fichier relu dans ${APPIMAGE} n'est pas celui des pièces.`);
+        compared++;
+      }
+    }
+    if (run(path.join(back, "usr", "lib", "pecule", "node", pieces.node.programme), ["--version"]).trim() !== `v${pieces.node.version}`) fail("Le Node relu dans l'AppImage ne se lance pas.");
+    say(`  ✓ ${APPIMAGE} (${mo(statSync(file).size)} ; dépliée : ${mo(unfolded)})`);
+    say(`  ✓ ${Object.keys(programs).length} programmes de la fenêtre lus : ${outside.length} bibliothèques attendues du système, celles que l'appli annonce ; glibc ${glibc} au plus exigée, ${LINUX_GLIBC} permise`);
+    say(`  ✓ ${compared} fichiers des pièces relus dans l'AppImage, identiques ; ${kept.length} greffons de GStreamer`);
+    say(`  ✓ ${notice.attributed} fichiers de la fenêtre rendus à ${notice.count} paquets d'${system}, chacun avec sa notice (${notice.added} que linuxdeploy n'avait pas posées)`);
+    return { file, version };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
 /** Le registre des applis de macOS. */
 const LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 const ZIP = "Pecule-mac.zip";
@@ -495,6 +856,18 @@ async function publishWindows(setup) {
   say(`  ${SETUP.padEnd(24)} ${mo(statSync(path.join(out, SETUP)).size)}`);
 }
 
+/** Sous Linux : l'AppImage, sous le nom qu'elle porte à la page des versions, et son empreinte. */
+async function publishLinux({ file, version }) {
+  mkdirSync(out, { recursive: true });
+  for (const f of [APPIMAGE, `${APPIMAGE}.sig`, "pecule-linux.json", "SHA256SUMS-linux"]) rmSync(path.join(out, f), { force: true });
+  cpSync(file, path.join(out, APPIMAGE));
+  // Elle se lance telle qu'on la reçoit : le droit de s'exécuter en fait partie.
+  chmodSync(path.join(out, APPIMAGE), 0o755);
+  writeFileSync(path.join(out, "SHA256SUMS-linux"), `${await sha256(path.join(out, APPIMAGE))}  ${APPIMAGE}\n`);
+  say(`✓ Pécule ${version} pour Linux — dans ${path.relative(root, out) || out}`);
+  say(`  ${APPIMAGE.padEnd(28)} ${mo(statSync(path.join(out, APPIMAGE)).size)}`);
+}
+
 /** La version que porte l'appli fabriquée (celle du dépôt, sauf réglage d'essai). */
 const versionOf = (app) => run("plutil", ["-extract", "CFBundleShortVersionString", "raw", path.join(app, "Contents", "Info.plist")]).trim();
 
@@ -543,10 +916,11 @@ if (!argv.includes("--sans-preparer")) {
   prepareShell();
 }
 if (argv.includes("--preparer")) {
-  // Sous Linux, l'appli ne se fabrique pas encore : la suite, ce sont les essais du socle et ceux de la coque.
-  say(LINUX ? `✓ Prêt pour les essais du socle (node bureau/essais/cycle.mjs --mysql bureau/src-tauri/ressources/mysql) et ceux de la coque (cargo test --manifest-path bureau/src-tauri/Cargo.toml).` : `✓ Prêt pour compiler la coque (cd bureau/src-tauri && pnpm exec tauri build).`);
+  say(LINUX ? `✓ Prêt pour les essais du socle (node bureau/essais/cycle.mjs --mysql bureau/src-tauri/ressources/mysql) et pour compiler la coque (cargo build --manifest-path bureau/src-tauri/Cargo.toml).` : `✓ Prêt pour compiler la coque (cd bureau/src-tauri && pnpm exec tauri build).`);
   process.exit(0);
 }
 if (WINDOWS) await publishWindows(buildWindows());
+else if (LINUX) await publishLinux(await buildLinux());
 else await publish(build());
-sign();
+// L'AppImage ne se signe pas encore pour les mises à jour : l'appli pour Linux n'en cherche pas encore.
+if (!LINUX) sign();

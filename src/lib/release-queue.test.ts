@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { besides, busyRuns, flowBilan, githubRead, GITHUB_TRIES, LINUX_WORKFLOW, OWED_MS, passingFailure, publicationOutcome, PUBLISHING_JOB, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "./release-queue.ts";
+import { besides, busyRuns, flowBilan, githubRead, GITHUB_TRIES, jobsBilan, LINUX_WORKFLOW, OWED_MS, passingFailure, publicationOutcome, PUBLISHING_JOB, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "./release-queue.ts";
 
 describe("file des publications", () => {
   it("compte ce qui occupe la machine Mac : publications et essais de l'appli, pas les contrôles", () => {
@@ -134,11 +134,44 @@ describe("file des publications", () => {
     expect(flowBilan(log, "windows")?.steps).toEqual([{ name: "fenêtre", outcome: "failure" }]);
     expect(flowBilan(`${head}linux — préparation : success · règles : success`, "linux")?.good).toBe(true);
     expect(flowBilan(`${head}windows — préparation : success`, "linux")).toBeNull();
-    // Le flux écrit bien cette ligne, à sa dernière étape, et sous le nom que le suivi cherche.
+    // Le flux a plusieurs tâches, qui écrivent chacune leur ligne : le bilan est celui de toutes, chaque étape dite
+    // sous le nom de sa tâche — et la dernière ligne d'une tâche compte, pas celle d'une autre.
+    const jobs = [
+      "socle\tBilan des essais\t2026-12-09T12:00:00.0000000Z linux — préparation : success · règles de la coque : success",
+      "AppImage\tFabrication\t2026-12-09T12:01:00.0000000Z une ligne sans bilan",
+      "AppImage\tBilan des essais\t2026-12-09T12:10:00.0000000Z BILAN: linux — fabrication : success",
+      "AppImage\tBilan des essais\t2026-12-09T12:10:01.0000000Z linux — fabrication : success",
+      "essai (ubuntu-24.04)\tBilan des essais\t2026-12-09T12:20:00.0000000Z linux — fenêtre : failure · en ligne : skipped",
+      "essai (ubuntu-26.04)\tBilan des essais\t2026-12-09T12:21:00.0000000Z linux — fenêtre : success",
+    ].join("\n");
+    expect(jobsBilan(jobs, "linux")).toEqual({
+      steps: [
+        { name: "socle, préparation", outcome: "success" },
+        { name: "socle, règles de la coque", outcome: "success" },
+        { name: "AppImage, fabrication", outcome: "success" },
+        { name: "essai (ubuntu-24.04), fenêtre", outcome: "failure" },
+        { name: "essai (ubuntu-24.04), en ligne", outcome: "skipped" },
+        { name: "essai (ubuntu-26.04), fenêtre", outcome: "success" },
+      ],
+      good: false,
+    });
+    expect(flowBilan(jobs, "linux")?.steps).toEqual([{ name: "fenêtre", outcome: "success" }]);
+    expect(jobsBilan(jobs.replace("failure", "success").replace("skipped", "success"), "linux")?.good).toBe(true);
+    // Une seule tâche : ses étapes gardent leur nom ; aucune ligne : rien.
+    expect(jobsBilan(`${head}linux — préparation : success · règles : success`, "linux")?.steps.map((step) => step.name)).toEqual(["préparation", "règles"]);
+    expect(jobsBilan(jobs, "windows")).toBeNull();
+    // Le flux écrit bien cette ligne, sous le nom que le suivi cherche : chacune de ses tâches, à sa dernière étape.
     const flow = readFileSync(new URL("../../.github/workflows/bureau-linux.yml", import.meta.url), "utf8");
     expect(flow.startsWith(`name: ${LINUX_WORKFLOW}\n`)).toBe(true);
-    expect(flowBilan(flow.replaceAll(/\$\{\{ steps\.\w+\.outcome \}\}/g, "success"), "linux")?.steps.length).toBeGreaterThanOrEqual(5);
-    expect(flow.trimEnd().split("\n      - name: ").at(-1)!.startsWith("Bilan des essais\n")).toBe(true);
+    const tasks = flow.slice(flow.indexOf("\njobs:\n") + 6).split(/\n {2}(?=\w+:\n)/).slice(1);
+    expect(tasks.map((task) => task.slice(0, task.indexOf(":")))).toEqual(["linux", "appimage", "essais"]);
+    for (const task of tasks) {
+      expect(task.trimEnd().split("\n      - name: ").at(-1)!.startsWith("Bilan des essais\n")).toBe(true);
+      expect(flowBilan(task.replaceAll(/\$\{\{ steps\.\w+\.outcome \}\}/g, "success"), "linux")?.steps.length).toBeGreaterThanOrEqual(2);
+    }
+    // Une tâche d'essai ne nomme que ce que son système joue : une étape qu'elle saute d'office ne compte pas en échec.
+    expect(flowBilan(tasks[2]!.replaceAll(/\$\{\{ steps\.\w+\.outcome \}\}/g, "success"), "linux")?.steps.map((step) => step.name)).toEqual(["outillage", "sans graphique", "bibliothèque graphique", "fichier", "fenêtre"]);
+    expect(tasks[2]).toContain("matrix.complet && format(' · préparation : {0} · en ligne : {1} · Wayland : {2}', steps.preparation.outcome, steps.enligne.outcome, steps.wayland.outcome) || ''");
   });
 
   it("une panne passagère de GitHub se redemande, un refus se dit", () => {

@@ -3,6 +3,36 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.111.5
+
+L'appli pour Windows change de dossier : elle s'installe désormais dans `%LOCALAPPDATA%\Pecule.org`, et quitte
+`%LOCALAPPDATA%\Pecule`, où un autre logiciel du même nom range ses données. La mise à jour la déplace d'elle-même :
+rien à faire, et les données du foyer ne bougent pas. Rien ne change sur Mac, dans un navigateur ni sur un serveur.
+Aucune migration, aucun réglage nouveau.
+
+- **Pourquoi.** Un autre logiciel s'appelle « Pécule », et il range ses données dans `%LOCALAPPDATA%\Pecule` — le
+  dossier où s'installaient les versions 1.111.0 à 1.111.4 de l'appli pour Windows. Un compte peut porter les deux :
+  deux logiciels dans un même dossier, c'est un désinstallateur de trop près des données de l'autre. Celui de Pécule
+  n'a jamais retiré que ses propres fichiers, un à un, et un dossier seulement s'il est vide ; il n'y a plus de
+  raison de s'en remettre à cela. C'est l'auteur de cet autre logiciel qui l'a signalé.
+- **Ce que fait la mise à jour.** Par « Mettre à jour » dans l'appli, ou par l'installateur téléchargé : la version
+  en place est retirée par son propre désinstallateur, la nouvelle est posée dans `%LOCALAPPDATA%\Pecule.org`, et
+  l'appli se rouvre de là. Ce qui la désignait dans l'ancien dossier la suit : les raccourcis du menu Démarrer et du
+  bureau, l'icône épinglée à la barre des tâches, « Ouvrir Pécule à l'ouverture de session » et les adresses
+  « pecule://… ». La liste de raccourcis du clic droit sur son bouton est redonnée à Windows dès qu'elle s'ouvre.
+  Le foyer, ses documents et ses sauvegardes restent où ils sont, dans `%APPDATA%\Pecule`.
+- **Ce qui reste dans l'ancien dossier.** Rien de Pécule. Le dossier lui-même est retiré s'il est vide ; s'il porte
+  autre chose, il reste tel quel, sans qu'un fichier y soit touché.
+- **Une installation neuve** va dans le nouveau dossier, avec ou sans fenêtre ; la page du dossier de l'installateur
+  le propose, et un compte où il ne restait de Pécule que le chemin de l'ancien dossier, noté par une version d'avant,
+  n'y est plus ramené. L'installateur d'une version d'avant, relancé sur celle-ci, la remplace là où elle est.
+- **Pour qui désinstalle par un script** : la commande devient `"%LOCALAPPDATA%\Pecule.org\uninstall.exe" /S`.
+- **Ce que cette version ne fait pas.** Si la version en place ne se laisse pas retirer — son désinstallateur dit un
+  échec —, la nouvelle est encore posée sur place, et le déménagement se refait à la version suivante. Un dossier
+  `%LOCALAPPDATA%\Pecule` vide, que Pécule n'aurait pas créé, est retiré par une installation qui y était dirigée.
+  Le raccourci du bureau garde son nom, « Pécule » : un raccourci du même nom posé là par un autre logiciel est
+  remplacé par le sien, comme avant. Le dossier des données ne change pas de nom.
+
 ## 1.111.4
 
 La bibliothèque qui porte l'appli de bureau passe à sa version 2.13.0 (les paquets Rust de Tauri : la fenêtre, la

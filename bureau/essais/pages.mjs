@@ -27,6 +27,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { WINDOWS_APP_FOLDER } from "../../src/lib/desktop.ts";
 import { again, recette, sleep, socketOpen, until } from "./lib/coque.mjs";
 import { clearToasts, forgetInstallerLanguage, forgetLogin, installedApp, installerLanguage, installerPages, loginCommand, pageLine, peculeFound, runningFrom, schemeCommand, setLogin, shortcutFolders, stopFrom, toastsOf, WINDOWS } from "./lib/systeme.mjs";
 
@@ -54,7 +55,7 @@ const nsis = windowsConf.bundle.windows.nsis;
 const footer = windowsConf.bundle.copyright ?? conf.bundle.copyright;
 const NAME = conf.productName;
 const identifier = conf.identifier;
-const expected = path.join(process.env.LOCALAPPDATA, "Pecule");
+const expected = path.join(process.env.LOCALAPPDATA, WINDOWS_APP_FOLDER);
 const household = path.join(process.env.APPDATA, "Pecule");
 /** Ce que la fenêtre garde hors du foyer — sa session, son cache : ce que vise la case du désinstallateur. */
 const webData = [path.join(process.env.LOCALAPPDATA, identifier), path.join(process.env.APPDATA, identifier)];

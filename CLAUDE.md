@@ -914,7 +914,8 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   et contrôle que le foyer reste. Ce qu'il recopie tel quel dans toutes — la mention au pied de ses pages, `copyright` — ne porte
   aucun mot d'une langue. Ce que le modèle ne fait pas vit dans les accroches de Pécule
   (`bureau/src-tauri/windows/accroches.nsh`), et ce qu'il fait se lit dans son modèle avant d'être supposé : le
-  dossier de l'appli s'écrit sans accent, comme celui des données (`PECULE_DOSSIER`, `lieu.rs`) ; l'appli ouverte est
+  dossier de l'appli s'écrit sans accent, comme celui des données (`lieu.rs`), sous un autre nom qu'elles —
+  « Pecule.org » (`PECULE_DOSSIER` ; `WINDOWS_APP_FOLDER`, `src/lib/desktop.ts`) ; l'appli ouverte est
   fermée par elle-même avant qu'un fichier soit touché (`pecule.exe --quitter`, par le chemin de l'instance unique :
   serveur et base arrêtés comme par son menu), arrêtée d'office seulement à défaut, et l'installateur attend que ses
   programmes aient rendu leurs fichiers — un programme de plus que l'appli lance s'ajoute à ce qu'il attend ; une
@@ -954,12 +955,39 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   fabrication signe (`pecule-windows.json`), sous la clé du projet, qui reste dans la seule tâche « signature » de la
   publication. L'installateur s'essaie sans fenêtre (`bureau/essais/installateur.mjs`) et avec ses fenêtres
   (`pages.mjs` : chaque page décrite, gardée en image, passée par son bouton par défaut — `lib/pages.ps1`, qui
-  reconnaît ses fenêtres à leur programme, jamais à leur titre) : ce que son modèle ne fait qu'avec elles — ses
+  reconnaît ses fenêtres à leur programme, jamais à leur titre, et lit un champ de saisie par le message que Windows
+  réserve à cela, `Saisie` : le texte d'un champ ne se rend pas autrement à un autre programme) : ce que son modèle ne fait qu'avec elles — ses
   questions, le contrôle de l'appli encore ouverte, la langue de son désinstallateur — ne se voit que là, et une
-  accroche changée s'y rejoue. Un essai qui installe pour de vrai (ces deux-là, `maj.mjs` sous Windows) ne se joue que
+  accroche changée s'y rejoue. Un essai qui installe pour de vrai (ces deux-là, `demenagement.mjs`, `maj.mjs` sous
+  Windows) ne se joue que
   sur une machine jetable, à qui on le dit (`--machine-jetable`), refuse un compte qui porte Pécule ou ses données
   (`peculeFound`) et retire ce qu'il a posé ; l'essai des mises à jour tire sa propre clé (`maj.mjs --fabriquer`), qui
   ne signe que pour lui et ne quitte pas la machine.
+- **L'appli pour Windows ne s'installe plus dans « %LOCALAPPDATA%\Pecule »**, le dossier de ses versions 1.111.0 à
+  1.111.4 (`WINDOWS_LEFT_FOLDER`) : un autre logiciel du même nom y range ses données, et un compte peut porter les
+  deux. Plus rien ne s'y installe — la fenêtre de l'installateur propose le nouveau dossier (`PeculeDossier`), une
+  installation sans fenêtre que le registre y ramenait y est redirigée —, et la version qui s'y trouve est retirée par
+  son propre désinstallateur, en mode « mise à jour » (`PECULE_QUITTER_L_ANCIEN_DOSSIER`). **Dans un dossier que
+  Pécule n'est pas seul à connaître, une accroche ne lance que le désinstallateur que Windows connaît à Pécule** —
+  celui de ce dossier, et il y est —, **ne retire que des fichiers nommés un à un, et un dossier seulement s'il est
+  vide** (`RMDir` sans « /r ») : un test tient la liste de ce que les accroches retirent, et de ce qu'elles lancent.
+  Pécule n'en est dit parti que si son désinstallateur l'a dit et que son programme n'y est plus ; sinon
+  l'installation se fait encore sur place, et le déménagement se refera à la version suivante. **Ce qui désigne
+  l'appli par le chemin de son programme la suit quand elle change de dossier** (`PECULE_FAIRE_SUIVRE`) : les
+  raccourcis du menu Démarrer et du bureau, qu'une mise à jour ne refait pas, ceux de la barre des tâches, que le
+  modèle ne refait jamais — corrigés seulement s'ils lancent le programme du dossier quitté, relus et récrits sans
+  rien perdre de ce qu'ils portent —, et la commande d'ouverture de session ; ce que l'appli inscrira de plus auprès
+  de Windows par ce chemin s'y ajoute. La liste de raccourcis de la barre des tâches part avec la version retirée,
+  et l'appli la redonne en s'ouvrant. Un nom de dossier dans le compte se choisit à part de ceux des autres : avant
+  d'en prendre un, on cherche qui s'en sert déjà. L'essai (`bureau/essais/demenagement.mjs`) part de l'installateur
+  **publié** de la dernière version de l'ancien dossier, pris à l'adresse de sa version et épinglé par son empreinte
+  (`WINDOWS_LAST_IN_LEFT_FOLDER`) — c'est son désinstallateur, qui ne se corrige plus, que le nouveau doit savoir
+  lancer : il ne se refabrique pas —, posé à côté de fichiers témoins, relus à l'octet près après chaque geste, et
+  joue chaque chemin par lequel la nouvelle version arrive : sans fenêtre, par ses fenêtres, comme l'appli se met à
+  jour d'elle-même pendant qu'elle tourne, puis le retour de l'installateur publié. `peculeFound` compte l'ancien
+  dossier parmi ce qu'un compte porte : celui d'une première version, ou celui d'un vrai voisin — dans les deux cas,
+  un essai n'a rien à y faire. Ce qui n'y est pas joué : une icône épinglée pour de bon (l'essai pose dans le dossier
+  des raccourcis épinglés la copie que Windows y fait), et une version en place qui ne se laisse pas retirer.
 - **Une adresse au schéma de l'appli ne vaut que ce que la coque peut vérifier.** N'importe quel site peut faire ouvrir
   « pecule://… » : le retour d'une connexion n'est rendu à la page que s'il répond à la demande partie d'elle
   (`connexion.rs`), et le clic d'une notification de Windows — qui revient par une telle adresse, faute de revenir à

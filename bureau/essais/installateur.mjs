@@ -23,6 +23,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { WINDOWS_APP_FOLDER } from "../../src/lib/desktop.ts";
 import { again, recette, sleep, socketOpen, until } from "./lib/coque.mjs";
 import { clearToasts, cutLogin, fileVersion, forgetInstallerLanguage, forgetLogin, forgetTaskLists, installedApp, installerLanguage, knownApp, loginCommand, loginCut, notificationFacts, openBySystem, peculeFound, programsOf, runningFrom, schemeCommand, shortcutFolders, stopFrom, taskLists, toastsOf, WINDOWS } from "./lib/systeme.mjs";
 
@@ -43,8 +44,11 @@ if (found.length) refuse(`Ce compte porte déjà Pécule (${found.join(" ; ")}) 
 const version = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version;
 /** L'identifiant sous lequel Windows connaît l'appli : celui que l'installateur donne à ses raccourcis. */
 const identifier = JSON.parse(readFileSync(path.join(root, "bureau", "src-tauri", "tauri.conf.json"), "utf8")).identifier;
-/** Où l'appli doit aller : le dossier du compte, sous un nom sans accent — et pas sous le nom du produit. */
-const expected = path.join(process.env.LOCALAPPDATA, "Pecule");
+/**
+ * Où l'appli doit aller : le dossier du compte, sous un nom sans accent — ni le nom du produit, ni le dossier de ses
+ * premières versions, où un autre logiciel du même nom range ses données (bureau/essais/demenagement.mjs).
+ */
+const expected = path.join(process.env.LOCALAPPDATA, WINDOWS_APP_FOLDER);
 const accented = path.join(process.env.LOCALAPPDATA, "Pécule");
 /** Les données du foyer, là où l'appli les range quand on ne lui dit rien (lieu.rs). */
 const household = path.join(process.env.APPDATA, "Pecule");
@@ -134,7 +138,7 @@ try {
   if (!app) throw new Error("l'appli n'est pas installée : la suite ne peut pas se jouer");
   dir = app.dossier;
   const exe = path.join(dir, "pecule.exe");
-  check(same(dir, expected) && !existsSync(accented), "… dans le dossier du compte, sous un nom sans accent : « Pecule », pas le nom du produit", `${dir}${existsSync(accented) ? ` ; ${accented} existe` : ""}`);
+  check(same(dir, expected) && !existsSync(accented), `… dans le dossier du compte, sous un nom sans accent : « ${WINDOWS_APP_FOLDER} », pas le nom du produit`, `${dir}${existsSync(accented) ? ` ; ${accented} existe` : ""}`);
   const missing = PIECES.filter((piece) => !existsSync(path.join(dir, piece)));
   check(missing.length === 0, "l'appli installée porte ses pièces : la fenêtre, Node, MySQL, Pécule, les licences et son désinstallateur", `manquent : ${missing.join(", ")}`);
   check(app.nom === "Pécule" && app.version === version && fileVersion(exe).startsWith(version), `Windows la connaît sous son nom, avec son accent, et à sa version (${version})`, `${JSON.stringify(app)} ; programme : ${fileVersion(exe)}`);

@@ -11,7 +11,7 @@ Pécule aussi sur un téléphone ou depuis une autre machine, il faut une instal
 | Il faut | Windows 11 ou Windows 10, **64 bits** (Intel ou AMD), 600 Mo de disque |
 | Elle embarque | Pécule, Node.js et MySQL (son serveur seul) |
 | Elle attend de Windows | sa fenêtre web (WebView2, celle d'Edge) et les bibliothèques Visual C++ de Microsoft — presque toujours déjà là : [voir plus bas](#ce-que-lappli-attend-de-windows) |
-| L'appli | `%LOCALAPPDATA%\Pecule` (dans votre compte, sans droits d'administrateur) |
+| L'appli | `%LOCALAPPDATA%\Pecule.org` (dans votre compte, sans droits d'administrateur) |
 | Vos données | `%APPDATA%\Pecule` |
 | Elle n'a pas | l'accès depuis le téléphone, la clé d'accès (on y entre par un mot de passe, si l'on en choisit un), les notifications une fois Pécule quitté — fenêtre fermée, elles continuent si vous le gardez ouvert (Réglages → Cet appareil) |
 
@@ -307,17 +307,23 @@ cet ordinateur, après votre accord ; le serveur se met à jour de son côté, p
 
 | | |
 | --- | --- |
-| `%LOCALAPPDATA%\Pecule` | l'appli : `pecule.exe`, Node.js, MySQL, le désinstallateur |
+| `%LOCALAPPDATA%\Pecule.org` | l'appli : `pecule.exe`, Node.js, MySQL, le désinstallateur |
 | `%APPDATA%\Pecule\base` | la base MySQL |
 | `%APPDATA%\Pecule\reglages\pecule.env` | les secrets de l'installation, tirés à la première ouverture — à ne jamais publier |
 | `%APPDATA%\Pecule\sauvegardes` | les sauvegardes écrites par Pécule |
 | `%APPDATA%\Pecule\journaux` | ce que disent l'appli, le serveur et la base (menu Aide → « Ouvrir les journaux ») |
 | `%APPDATA%\Pecule\fenetre.json` | ce que la fenêtre retient : où vivent les données, la taille de l'affichage, la taille et la place de la fenêtre, si elle était agrandie, son allure claire ou sombre, l'écran où elle se rouvre, et ce que fait sa fermeture |
 
-Les deux dossiers s'écrivent « Pecule », sans accent : MySQL ne lit un chemin que dans les lettres que connaît le
-système. Pour la même raison, un compte Windows dont le nom porte une lettre hors de l'alphabet du système demande
-un détour, que l'appli fait d'elle-même :
+Les deux dossiers s'écrivent sans accent — « Pecule.org » pour l'appli, « Pecule » pour vos données : MySQL ne lit
+un chemin que dans les lettres que connaît le système. Pour la même raison, un compte Windows dont le nom porte une
+lettre hors de l'alphabet du système demande un détour, que l'appli fait d'elle-même :
 [Un nom de compte que Windows n'écrit pas](#un-nom-de-compte-que-windows-nécrit-pas).
+
+Jusqu'à la version 1.111.4, l'appli s'installait dans `%LOCALAPPDATA%\Pecule` — un dossier où un autre logiciel du
+même nom range ses données. La mise à jour la déplace d'elle-même dans `%LOCALAPPDATA%\Pecule.org`, sans rien vous
+demander : vos raccourcis du menu Démarrer et du bureau, l'icône épinglée à la barre des tâches et l'ouverture avec
+la session la suivent, et vos données, dans `%APPDATA%\Pecule`, ne bougent pas. De l'ancien dossier, Pécule ne retire
+que ses propres fichiers, puis le dossier s'il est vide : s'il porte autre chose, il reste tel quel.
 
 Rien ne sort de la machine : Pécule n'écoute que sur `127.0.0.1`, et sa base n'a aucun port — elle se joint par un
 canal de Windows dont le nom est tiré à chaque lancement. Le dossier des données est fermé aux autres comptes du
@@ -381,7 +387,7 @@ sauvegardes locales : téléchargez d'abord une sauvegarde complète si vous pou
 l'appli, « Changer de Pécule… » puis « Effacer ce Pécule… » le fait depuis l'appli, en passant par la corbeille.
 
 Pour désinstaller sans aucune fenêtre (un script, un poste que l'on reprend) :
-`"%LOCALAPPDATA%\Pecule\uninstall.exe" /S`. Avec `/DELETEAPPDATA` en plus, la session et le cache de la fenêtre
+`"%LOCALAPPDATA%\Pecule.org\uninstall.exe" /S`. Avec `/DELETEAPPDATA` en plus, la session et le cache de la fenêtre
 partent aussi — c'est la case du désinstallateur, cochée d'avance —, et vos données restent de même.
 
 ## Pour qui tient l'appli à la main

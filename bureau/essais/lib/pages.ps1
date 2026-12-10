@@ -34,6 +34,7 @@ public static class Pages {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")] public static extern IntPtr Lire(IntPtr h, uint m, IntPtr w, StringBuilder l);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
@@ -41,6 +42,9 @@ public static class Pages {
   [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr h);
   static string Texte(IntPtr h) { var s = new StringBuilder(2048); GetWindowText(h, s, s.Capacity); return s.ToString(); }
   static string Classe(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, s.Capacity); return s.ToString(); }
+  // Le texte d'un champ de saisie (le dossier que propose l'installateur) n'est pas un titre : Windows ne le rend a
+  // un autre programme que par le message WM_GETTEXT (0x000D).
+  static string Saisie(IntPtr h) { var s = new StringBuilder(2048); Lire(h, 0x000D, (IntPtr)s.Capacity, s); return s.ToString(); }
   // Les boites de dialogue visibles du bureau : la fenetre d'un installateur NSIS et ses questions en sont.
   public static List<IntPtr> Boites() {
     var vues = new List<IntPtr>();
@@ -52,7 +56,7 @@ public static class Pages {
   // Chaque element visible : poignee, identifiant, classe, style, actif, texte.
   public static List<object[]> Elements(IntPtr fenetre) {
     var vus = new List<object[]>();
-    EnumChildWindows(fenetre, (h, l) => { if (IsWindowVisible(h)) vus.Add(new object[] { h, GetDlgCtrlID(h), Classe(h), GetWindowLong(h, -16), IsWindowEnabled(h), Texte(h) }); return true; }, IntPtr.Zero);
+    EnumChildWindows(fenetre, (h, l) => { if (IsWindowVisible(h)) vus.Add(new object[] { h, GetDlgCtrlID(h), Classe(h), GetWindowLong(h, -16), IsWindowEnabled(h), Classe(h) == "Edit" ? Saisie(h) : Texte(h) }); return true; }, IntPtr.Zero);
     return vus;
   }
 }

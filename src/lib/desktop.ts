@@ -672,6 +672,30 @@ export function launcherLibDirs(launcher: string): string[] | null {
  */
 export const INSTALLER_NSIS = "3.13";
 
+/**
+ * Le dossier de l'appli pour Windows, sous `%LOCALAPPDATA%`, et celui qu'elle a quitté. Ses versions 1.111.0 à
+ * 1.111.4 s'installaient dans « Pecule » : c'est aussi là qu'un autre logiciel du même nom range ses données, et un
+ * compte peut porter les deux. Plus rien ne s'y installe ; la version qui s'y trouve est déménagée par
+ * l'installateur de la suivante (`bureau/src-tauri/windows/accroches.nsh`, qui porte les mêmes noms — un test
+ * compare), sans qu'aucun fichier qui n'est pas à Pécule y soit retiré. Le dossier des données du foyer, lui, n'a
+ * pas bougé : « Pecule », sous `%APPDATA%` (`lieu.rs`).
+ */
+export const WINDOWS_APP_FOLDER = "Pecule.org";
+export const WINDOWS_LEFT_FOLDER = "Pecule";
+
+/**
+ * La dernière version publiée qui s'installait dans le dossier quitté : son installateur, tel qu'il est joint à sa
+ * version sur GitHub. L'essai du déménagement (`bureau/essais/demenagement.mjs`) part de lui — c'est son
+ * désinstallateur, déjà publié, que le nouvel installateur doit savoir lancer — et ne le lance qu'après avoir
+ * contrôlé son empreinte.
+ */
+export const WINDOWS_LAST_IN_LEFT_FOLDER = {
+  version: "1.111.4",
+  fichier: "Pecule-windows-setup.exe",
+  octets: 51_935_530,
+  sha256: "6ba8f8ddb60995587aff1da36def6f68b016166c99817f9b1b3c46aaad3a3041",
+} as const;
+
 /** Ce qui désigne un NSIS à l'outil de Tauri ou à NSIS lui-même, hors du `PATH`. */
 const NSIS_SETTINGS = ["NSIS_PATH", "NSISDIR", "NSISCONFDIR"];
 /** Un dossier du `PATH`, tel qu'il se lit : sans les guillemets qu'on y écrit parfois. */

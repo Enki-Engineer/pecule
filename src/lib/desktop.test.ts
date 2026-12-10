@@ -76,6 +76,9 @@ import {
   SOCKET_PATH_MAX,
   VC_RUNTIME,
   VC_RUNTIME_URL,
+  WINDOWS_APP_FOLDER,
+  WINDOWS_LAST_IN_LEFT_FOLDER,
+  WINDOWS_LEFT_FOLDER,
   ZOOM_LEVELS,
 } from "./desktop.ts";
 import { isLinuxBase } from "./elf-file.ts";
@@ -450,7 +453,7 @@ describe("fabrication de l'appli", () => {
   type Joined = { nom: string; version: string; licence: string; url: string; sha256: string; sources: string; fichier: string; notice: string; sous: string };
   type Piece = { version: string; url: string; sha256: string; racine: string; programme: string; fichiers: string[]; bibliotheques?: string; jointes?: Joined[] };
   const platforms = JSON.parse(read("bureau/pieces.json")) as Record<string, Record<string, Piece>>;
-  const conf = JSON.parse(read("bureau/src-tauri/tauri.conf.json")) as { identifier: string; app: { withGlobalTauri?: boolean; security: { csp: string; capabilities?: unknown[] } }; bundle: { resources: Record<string, string>; macOS: { signingIdentity: string } }; plugins: { updater: { pubkey: string; endpoints: string[]; dangerousInsecureTransportProtocol?: boolean; requireSignedVersion?: boolean } } };
+  const conf = JSON.parse(read("bureau/src-tauri/tauri.conf.json")) as { productName: string; identifier: string; app: { withGlobalTauri?: boolean; security: { csp: string; capabilities?: unknown[] } }; bundle: { resources: Record<string, string>; macOS: { signingIdentity: string } }; plugins: { updater: { pubkey: string; endpoints: string[]; dangerousInsecureTransportProtocol?: boolean; requireSignedVersion?: boolean } } };
 
   it("n'embarque que des pièces prises chez leur éditeur, en https, épinglées par leur empreinte", () => {
     // Une liste par système où l'appli tourne, nommée comme Node nomme la machine qui fabrique.
@@ -882,8 +885,10 @@ describe("fabrication de l'appli", () => {
     expect(windowsConf.bundle.windows.nsis.installerHooks).toBe("windows/accroches.nsh");
     const hooks = read("bureau/src-tauri/windows/accroches.nsh");
     // Le dossier de l'appli s'écrit sans accent, comme celui des données : MySQL pour Windows ne lit un chemin que
-    // dans les lettres que connaît le système.
-    expect(/!define PECULE_DOSSIER "([^"]+)"/.exec(hooks)?.[1]).toBe("Pecule");
+    // dans les lettres que connaît le système. Ce n'est plus le même nom que celui des données : voir le test du
+    // déménagement, plus bas.
+    expect(/!define PECULE_DOSSIER "([^"]+)"/.exec(hooks)?.[1]).toBe(WINDOWS_APP_FOLDER);
+    expect(WINDOWS_APP_FOLDER).toMatch(/^[A-Za-z][A-Za-z.]*[A-Za-z]$/);
     expect(read("bureau/src-tauri/src/lieu.rs")).toContain('.join("Pecule")');
     // Ce que l'installateur demande à l'appli ouverte est ce que la coque comprend.
     expect(hooks).toContain("--quitter");
@@ -934,7 +939,9 @@ describe("fabrication de l'appli", () => {
       expect(lines.findLastIndex((line) => /ExecWait|PECULE_FERMER/.test(line)), hook).toBeLessThan(lines.length - 2);
     }
     expect(macro("PECULE_SANS_PROGRAMME")).toMatch(/\$\{DoWhile\} \$\{FileExists\} "\$INSTDIR\\\$\{MAINBINARYNAME\}\.exe"\n\s*Delete "\$INSTDIR\\\$\{MAINBINARYNAME\}\.exe"\n/);
-    expect([...hooks.matchAll(/^\s*Delete (.*)$/gm)].map(([, what]) => what)).toEqual(['"$INSTDIR\\${MAINBINARYNAME}.exe"']);
+    // Deux fichiers seulement sont retirés par ces accroches, nommés un à un : le programme de l'appli, et le
+    // désinstallateur de la version qui vient de quitter le dossier des premières versions (plus bas).
+    expect([...hooks.matchAll(/^\s*Delete (.*)$/gm)].map(([, what]) => what)).toEqual(['"$INSTDIR\\${MAINBINARYNAME}.exe"', '"$INSTDIR\\uninstall.exe"']);
     expect(macro("PECULE_FERMER")).toMatch(/^\s*(Push \$R\d\s*)+!insertmacro PECULE_OUVERTE \$R4\s*\$\{If\} \$R4 = 1/);
     // Aucune accroche ne lance le programme de l'appli hors de ces deux-là : ce qui le lancerait finirait de même.
     const launchers = [...hooks.matchAll(/!macro (\w+)[^\n]*\n([\s\S]*?)!macroend/g)].filter(([, , body]) => body!.includes("ExecWait '\"$INSTDIR\\${MAINBINARYNAME}.exe\"")).map(([, name]) => name);
@@ -945,6 +952,71 @@ describe("fabrication de l'appli", () => {
     expect(windowsConf.bundle.windows.nsis.displayLanguageSelector).toBe(false);
     // Rien, dans ces accroches, n'efface un dossier entier ni ne nomme celui des données.
     expect(hooks).not.toMatch(/\$APPDATA|RMDir \/r/);
+  });
+
+  it("sous Windows, l'appli quitte le dossier de ses premières versions sans rien y retirer qui ne soit à elle", () => {
+    const hooks = read("bureau/src-tauri/windows/accroches.nsh");
+    const defined = (name: string) => new RegExp(`!define ${name} "([^"]+)"`).exec(hooks)?.[1] ?? "";
+    const macro = (name: string) => new RegExp(`!macro ${name}[^\\n]*\\n([\\s\\S]*?)!macroend`).exec(hooks)?.[1] ?? "";
+    // Le dossier quitté est celui des versions 1.111.0 à 1.111.4 : un autre logiciel du même nom y range ses données.
+    // Le nouveau n'est ni lui, ni le nom du produit, ni un nom qui ne s'en distingue que par la casse ou un accent.
+    expect(defined("PECULE_DOSSIER_QUITTE")).toBe(WINDOWS_LEFT_FOLDER);
+    expect(WINDOWS_LEFT_FOLDER).toBe("Pecule");
+    const plain = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    expect(plain(WINDOWS_APP_FOLDER)).not.toBe(plain(WINDOWS_LEFT_FOLDER));
+    expect(plain(WINDOWS_APP_FOLDER)).not.toBe(plain(conf.productName));
+    // La fenêtre de l'installateur propose le nouveau dossier à qui était dans l'ancien, comme à qui n'a rien.
+    const proposed = /Function PeculeDossier\n([\s\S]*?)FunctionEnd/.exec(hooks)?.[1] ?? "";
+    expect(proposed).toMatch(/^\s*StrCmp \$INSTDIR "\$LOCALAPPDATA\\\$\{PECULE_DOSSIER_QUITTE\}" nouveau\n/);
+    expect(proposed).toContain('StrCpy $INSTDIR "$LOCALAPPDATA\\${PECULE_DOSSIER}"');
+    // Avant d'installer : le dossier d'abord, le déménagement ensuite, puis ce que l'accroche faisait déjà.
+    const before = macro("NSIS_HOOK_PREINSTALL").split("\n").map((line) => line.trim()).filter(Boolean);
+    expect(before.slice(0, 3)).toEqual(["!insertmacro PECULE_SANS_ACCENT", "!insertmacro PECULE_QUITTER_L_ANCIEN_DOSSIER", "!insertmacro PECULE_FERMER"]);
+    const leaving = macro("PECULE_QUITTER_L_ANCIEN_DOSSIER");
+    // Plus rien ne s'installe dans le dossier quitté : une installation qui y allait va dans le nouveau.
+    expect(leaving).toMatch(/StrCpy \$R4 "\$LOCALAPPDATA\\\$\{PECULE_DOSSIER_QUITTE\}"\n[\s\S]*\$\{If\} \$INSTDIR == \$R4\n\s*StrCpy \$R5 "\$LOCALAPPDATA\\\$\{PECULE_DOSSIER\}"\n/);
+    // Rien n'y est lancé que le désinstallateur que Windows connaît à Pécule : celui de ce dossier, et il y est.
+    // Un programme du même nom qu'un autre logiciel y aurait posé n'est pas lancé.
+    expect(leaving).toMatch(
+      /ReadRegStr \$R6 SHCTX "\$\{UNINSTKEY\}" "UninstallString"\n\s*\$\{If\} \$\{FileExists\} "\$R4\\uninstall\.exe"\n\s*\$\{If\} \$R6 == "\$\\"\$R4\\uninstall\.exe\$\\""\n\s*\$\{OrIf\} \$R6 == "\$R4\\uninstall\.exe"\n\s*StrCpy \$INSTDIR \$R4\n\s*!insertmacro PECULE_FERMER\n\s*ClearErrors\n\s*ExecWait '"\$INSTDIR\\uninstall\.exe" \/S \/UPDATE _\?=\$INSTDIR' \$R6\n/,
+    );
+    expect([...leaving.matchAll(/^\s*(?:ExecWait|Exec|ExecShell|nsExec::\w+) (.*)$/gm)].map(([, what]) => what)).toEqual(["'\"$INSTDIR\\uninstall.exe\" /S /UPDATE _?=$INSTDIR' $R6"]);
+    // Pécule n'en est dit parti que si son désinstallateur l'a dit et que son programme n'y est plus ; sinon
+    // l'installation se fait encore sur place, et rien n'est retiré du dossier.
+    expect(leaving).toMatch(/\$\{If\} \$R6 <> 0\n\s*\$\{OrIf\} \$\{FileExists\} "\$INSTDIR\\\$\{MAINBINARYNAME\}\.exe"\n\s*StrCpy \$R5 \$R4\n\s*StrCpy \$R6 ""\n\s*\$\{Else\}\n\s*Delete "\$INSTDIR\\uninstall\.exe"\n[\s\S]*?StrCpy \$R6 "parti"\n/);
+    // De ce dossier, rien n'est retiré d'autre : son désinstallateur, puis le dossier s'il est vide — « RMDir » sans
+    // « /r » ne retire qu'un dossier vide —, et seulement si Pécule en est parti.
+    expect([...leaving.matchAll(/^\s*(Delete|RMDir) (.*)$/gm)].map(([, verb, what]) => `${verb} ${what}`)).toEqual(['Delete "$INSTDIR\\uninstall.exe"', 'RMDir "$R7"', 'RMDir "$R4"']);
+    expect(leaving).toMatch(/\$\{If\} \$R7 != \$INSTDIR\n\s*RMDir "\$R7"\n\s*\$\{EndIf\}\n\s*\$\{If\} \$R6 == "parti"\n\s*RMDir "\$R4"\n\s*\$\{EndIf\}\n/);
+    expect([...hooks.matchAll(/^\s*RMDir (.*)$/gm)].map(([, what]) => what)).toEqual(['"$INSTDIR"', '"$R7"', '"$R4"']);
+    // Ce qui désignait l'appli dans le dossier quitté la suit, une fois la nouvelle posée : ses raccourcis — menu
+    // Démarrer, bureau, barre des tâches —, relus par la macro du modèle et corrigés seulement s'ils lancent le
+    // programme de ce dossier ; et sa commande d'ouverture de session, sous le nom que la coque écrit.
+    const after = macro("NSIS_HOOK_POSTINSTALL").trimEnd().split("\n").map((line) => line.trim());
+    expect(after.at(-1)).toBe("!insertmacro PECULE_FAIRE_SUIVRE");
+    const following = macro("PECULE_FAIRE_SUIVRE");
+    expect(following).toMatch(/^\s*\$\{If\} \$INSTDIR != "\$LOCALAPPDATA\\\$\{PECULE_DOSSIER_QUITTE\}"\n/);
+    expect(following).toContain('StrCpy $R4 "$LOCALAPPDATA\\${PECULE_DOSSIER_QUITTE}\\${MAINBINARYNAME}.exe"');
+    for (const shortcut of ['"$SMPROGRAMS\\${PRODUCTNAME}.lnk"', '"$DESKTOP\\${PRODUCTNAME}.lnk"', '"$QUICKLAUNCH\\User Pinned\\TaskBar\\$R7"']) expect(following, shortcut).toContain(`!insertmacro PECULE_SUIVRE ${shortcut}`);
+    const follow = macro("PECULE_SUIVRE");
+    expect(follow).toMatch(/!insertmacro IsShortcutTarget "\$\{RACCOURCI\}" "\$R4"\n\s*Pop \$R5\n\s*\$\{If\} \$R5 = 1\n/);
+    expect(follow).toContain("${IShellLink::SetPath} $0 '(w \"$INSTDIR\\${MAINBINARYNAME}.exe\")'");
+    expect(following).toMatch(/ReadRegStr \$R5 HKCU "\$\{PECULE_LANCEMENTS\}" "\$\{PECULE_OUVERTURE\}"\n[\s\S]*WriteRegStr HKCU "\$\{PECULE_LANCEMENTS\}" "\$\{PECULE_OUVERTURE\}" "\$\\"\$INSTDIR\\\$\{MAINBINARYNAME\}\.exe\$\\"\$R8"\n/);
+    expect(following).not.toMatch(/PECULE_RETENUS|Delete|RMDir/);
+    // L'essai du déménagement part de l'installateur publié de la dernière version qui s'installait là, contrôlé
+    // par son empreinte avant d'être lancé ; les deux autres essais de l'installateur attendent le nouveau dossier.
+    expect(WINDOWS_LAST_IN_LEFT_FOLDER.version).toBe("1.111.4");
+    expect(WINDOWS_LAST_IN_LEFT_FOLDER.sha256).toMatch(/^[0-9a-f]{64}$/);
+    const moving = read("bureau/essais/demenagement.mjs");
+    expect(moving).toContain("WINDOWS_LAST_IN_LEFT_FOLDER");
+    expect(moving).toMatch(/createHash\("sha256"\)/);
+    for (const essai of ["bureau/essais/installateur.mjs", "bureau/essais/pages.mjs", "bureau/essais/demenagement.mjs"]) expect(read(essai), essai).toContain("WINDOWS_APP_FOLDER");
+    expect(read("bureau/essais/lib/systeme.mjs")).toMatch(/peculeFound\(\) \{\n\s*const dirs = \[[^\n]*WINDOWS_APP_FOLDER[^\n]*WINDOWS_LEFT_FOLDER/);
+    // Le flux Windows le joue et son bilan le compte : une version ne joint pas un installateur qui ne sait pas
+    // déménager la version publiée.
+    const windows = read(".github/workflows/bureau-windows.yml");
+    expect(windows).toContain("run: node bureau/essais/demenagement.mjs --machine-jetable");
+    expect(windows).toContain("déménagement : ${{ steps.demenagement.outcome }}");
   });
 
   it("sous Windows, le clic d'une notification revient par une adresse de l'appli, qui porte le mot de son lancement", () => {
@@ -968,7 +1040,7 @@ describe("fabrication de l'appli", () => {
   });
 
   it("les essais qui installent pour de vrai ne se jouent que sur une machine jetable, où rien de Pécule n'est installé", () => {
-    for (const essai of ["bureau/essais/installateur.mjs", "bureau/essais/pages.mjs", "bureau/essais/maj.mjs"]) {
+    for (const essai of ["bureau/essais/installateur.mjs", "bureau/essais/pages.mjs", "bureau/essais/maj.mjs", "bureau/essais/demenagement.mjs"]) {
       const text = read(essai);
       expect(text, essai).toContain('argv.includes("--machine-jetable")');
       expect(text, essai).toContain("peculeFound()");

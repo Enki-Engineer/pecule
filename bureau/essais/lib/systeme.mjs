@@ -9,7 +9,7 @@ import { existsSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync }
 import { connect } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PIPE_PREFIX, pipeOf } from "../../../src/lib/desktop.ts";
+import { PIPE_PREFIX, pipeOf, WINDOWS_APP_FOLDER, WINDOWS_LEFT_FOLDER } from "../../../src/lib/desktop.ts";
 import { listenerText, procListeners } from "../../../src/lib/proc-net.ts";
 
 export const WINDOWS = process.platform === "win32";
@@ -458,6 +458,16 @@ export const installerLanguage = () => powershell(`(Get-ItemProperty -LiteralPat
 /** Retire la langue qu'une installation d'avant aurait laissée : le modèle ne retire cette clé que case cochée. */
 export const forgetInstallerLanguage = () => void powershell(`Remove-ItemProperty -LiteralPath ${INSTALLER_KEY} -Name 'Installer Language' -ErrorAction SilentlyContinue`);
 
+/**
+ * Le dossier que l'installateur a noté pour la fois suivante : celui de la dernière installation. Une désinstallation
+ * ordinaire le laisse au registre — le modèle ne retire cette clé que case cochée —, et un installateur lancé sans
+ * fenêtre y retourne de lui-même. Vide s'il n'a rien noté.
+ */
+export const installerMemory = () => powershell(`(Get-ItemProperty -LiteralPath ${INSTALLER_KEY} -ErrorAction SilentlyContinue).'(default)'`).replace(/^"|"$/g, "");
+
+/** Retire tout ce que l'installateur a noté de lui-même : un essai arrêté en chemin ne laisse pas un dossier à reprendre. */
+export const forgetInstallerMemory = () => void powershell(`Remove-Item -LiteralPath ${INSTALLER_KEY} -Recurse -Force -ErrorAction SilentlyContinue`);
+
 /** La commande que Windows lance pour une adresse « pecule://… » ; vide si aucun programme n'y répond. */
 export const schemeCommand = () => powershell("(Get-ItemProperty -LiteralPath 'HKCU:\\Software\\Classes\\pecule\\shell\\open\\command' -ErrorAction SilentlyContinue).'(default)'");
 
@@ -501,9 +511,11 @@ export const openBySystem = (address) => void powershell("Start-Process -FilePat
 /**
  * Ce que ce compte porte déjà de Pécule : une appli installée, son dossier, les données d'un foyer, son inscription
  * à l'ouverture de session. Vide s'il n'y a rien — la seule machine où un essai qui installe pour de vrai a le droit de se jouer.
+ * Le dossier que l'appli a quitté compte aussi (`WINDOWS_LEFT_FOLDER`) : il porte une de ses premières versions, ou
+ * les données d'un autre logiciel du même nom — dans les deux cas, un essai n'a rien à y faire.
  */
 export function peculeFound() {
-  const dirs = [path.join(process.env.LOCALAPPDATA ?? "", "Pecule"), path.join(process.env.LOCALAPPDATA ?? "", "Pécule"), path.join(process.env.APPDATA ?? "", "Pecule")];
+  const dirs = [...[WINDOWS_APP_FOLDER, WINDOWS_LEFT_FOLDER, "Pécule"].map((name) => path.join(process.env.LOCALAPPDATA ?? "", name)), path.join(process.env.APPDATA ?? "", "Pecule")];
   return [
     ...(installedApp() ? ["un Pécule est installé dans ce compte"] : []),
     ...dirs.filter((dir) => existsSync(dir)).map((dir) => `${dir} existe`),
@@ -614,6 +626,34 @@ export function shortcutFolders() {
   const [menu, desk] = lines(powershell("[Environment]::GetFolderPath('Programs'); [Environment]::GetFolderPath('DesktopDirectory')"));
   return { menu, desk };
 }
+
+/** Le dossier où Windows garde les raccourcis que la personne épingle à sa barre des tâches. */
+export const pinnedFolder = () => path.join(process.env.APPDATA ?? "", "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar");
+
+/**
+ * Ce que porte un raccourci de Windows (« .lnk »), tel que Windows le lit : le programme qu'il lance (`cible`), le
+ * dossier d'où il le lance (`dossier`), ce qui suit sur sa ligne (`arguments`) et l'icône qu'il nomme (`icone` : un
+ * chemin, une virgule, un rang). `null` si le fichier manque ou ne se lit pas.
+ */
+export function shortcutOf(file) {
+  if (!existsSync(file)) return null;
+  const said = powershell(
+    "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:PECULE_CHEMIN); @{ cible = [string]$s.TargetPath; dossier = [string]$s.WorkingDirectory; arguments = [string]$s.Arguments; icone = [string]$s.IconLocation } | ConvertTo-Json -Compress",
+    { PECULE_CHEMIN: file },
+  );
+  try {
+    return JSON.parse(said);
+  } catch {
+    return null;
+  }
+}
+
+/** Écrit un raccourci de Windows : `target`, le programme qu'il lance ; `dir`, d'où ; `icon`, l'icône qu'il nomme. */
+export const makeShortcut = (file, target, { dir = "", icon = "" } = {}) =>
+  void powershell(
+    "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:PECULE_CHEMIN); $s.TargetPath = $env:PECULE_CIBLE; if ($env:PECULE_DOSSIER) { $s.WorkingDirectory = $env:PECULE_DOSSIER }; if ($env:PECULE_ICONE) { $s.IconLocation = $env:PECULE_ICONE }; $s.Save()",
+    { PECULE_CHEMIN: file, PECULE_CIBLE: target, PECULE_DOSSIER: dir, PECULE_ICONE: icon },
+  );
 
 /**
  * Joue un installateur ou un désinstallateur avec ses fenêtres, sans personne devant l'écran (`pages.ps1`) : chaque

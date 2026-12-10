@@ -152,6 +152,16 @@ jobs:
         if: ${{ steps.anciennete.outcome == 'success' }}
         continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: node bureau/essais/maj.mjs --machine-jetable
+      # Le dossier de l'appli a changé : les versions 1.111.0 à 1.111.4 s'installaient dans « %LOCALAPPDATA%\Pecule »,
+      # où un autre logiciel du même nom range ses données. L'essai part de la dernière de ces versions telle qu'elle
+      # est publiée — son installateur, pris à l'adresse de sa version et contrôlé par son empreinte, sans jeton ni
+      # secret —, posée à côté de fichiers qui ne sont pas à elle, et joue chaque chemin par lequel la nouvelle arrive.
+      # En dernier des essais qui installent : s'il laissait quelque chose dans le compte, aucun autre ne le paierait.
+      - name: Installateur — l'appli quitte le dossier de ses premières versions
+        id: demenagement
+        if: ${{ steps.fabrication.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: node bureau/essais/demenagement.mjs --machine-jetable --captures "$RUNNER_TEMP/captures/demenagement"
       # Des images pour comprendre un essai : les perdre ne dit rien de l'appli, et ne retient ni le flux ni une version.
       - name: Captures de la recette
         if: always()
@@ -189,7 +199,7 @@ jobs:
         if: ${{ always() }}
         env:
           PUBLICATION: ${{ inputs.publication == true }}
-          BILAN: "windows — essais de Pécule : ${{ steps.essais.outcome }} · préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · règles de la coque : ${{ steps.regles.outcome }} · corbeille : ${{ steps.corbeille.outcome }} · fabrication : ${{ steps.fabrication.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · en ligne : ${{ steps.enligne.outcome }} · installateur : ${{ steps.installateur.outcome }} · fenêtres de l'installateur : ${{ steps.pages.outcome }} · ancienne version : ${{ steps.anciennete.outcome }} · mise à jour : ${{ steps.maj.outcome }} · empreinte de l'installateur : ${{ steps.empreinte.outcome }} · installateur remis : ${{ steps.remise.outcome }}"
+          BILAN: "windows — essais de Pécule : ${{ steps.essais.outcome }} · préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · règles de la coque : ${{ steps.regles.outcome }} · corbeille : ${{ steps.corbeille.outcome }} · fabrication : ${{ steps.fabrication.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · en ligne : ${{ steps.enligne.outcome }} · installateur : ${{ steps.installateur.outcome }} · fenêtres de l'installateur : ${{ steps.pages.outcome }} · ancienne version : ${{ steps.anciennete.outcome }} · mise à jour : ${{ steps.maj.outcome }} · déménagement : ${{ steps.demenagement.outcome }} · empreinte de l'installateur : ${{ steps.empreinte.outcome }} · installateur remis : ${{ steps.remise.outcome }}"
         run: |
           echo "$BILAN" | tee -a "$GITHUB_STEP_SUMMARY"
           case "$BILAN" in

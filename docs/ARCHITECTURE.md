@@ -903,7 +903,7 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   montre aucun (`withoutNsis` ; elle dit ce qu'elle laisse de côté, `machineNsis`), puis relit dans l'installateur
   fabriqué la version de NSIS qui l'a fait — NSIS l'écrit dans la fiche de tout programme qu'il fabrique
   (`installerNsis`) — et s'arrête si ce n'est pas celle-là : l'installateur publié est fait par le NSIS avec lequel
-  il a été essayé. Il pose l'appli et ses pièces dans `%LOCALAPPDATA%\Pecule`, l'inscrit auprès de Windows — ses
+  il a été essayé. Il pose l'appli et ses pièces dans `%LOCALAPPDATA%\Pecule.org`, l'inscrit auprès de Windows — ses
   applications, le schéma « pecule:// », un raccourci dans le menu Démarrer et sur le bureau — et pose son
   désinstallateur. Il porte l'icône de Pécule, et sur ses pages d'accueil et de fin son logo sur la couleur de l'appli
   (`installerIcon`, `uninstallerIcon`, `sidebarImage`) : la fabrication écrit cette image avec les icônes
@@ -921,12 +921,29 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   les cinq langues, n'y porte que le nom de l'appli et sa licence, sans un mot d'une langue (`copyright` des réglages
   de Windows). Ce que le modèle ne fait pas vit dans les accroches de Pécule
   (`bureau/src-tauri/windows/accroches.nsh`) : le dossier s'écrit sans accent, comme celui des
-  données (MySQL ne lit un chemin que dans les lettres que connaît le système) ; avant de toucher à un fichier,
+  données (MySQL ne lit un chemin que dans les lettres que connaît le système) — « Pecule.org »
+  (`WINDOWS_APP_FOLDER`, `src/lib/desktop.ts`), pas le nom des données ; avant de toucher à un fichier,
   l'installateur demande à l'appli ouverte de se fermer (`pecule.exe --quitter`, qui passe par le chemin de l'instance
   unique : l'appli arrête son serveur et sa base comme par son menu, et le second programme ne rend la main que le
   verrou rendu), ne l'arrête d'office qu'à défaut, puis attend que Node et MySQL aient rendu leurs fichiers ; et la
   version en place est retirée par son propre désinstallateur (en mode « mise à jour », qui garde les raccourcis)
-  avant que la nouvelle soit posée — le modèle écrirait par-dessus et laisserait ce qui ne sert plus. Désinstallée
+  avant que la nouvelle soit posée — le modèle écrirait par-dessus et laisserait ce qui ne sert plus. **L'appli a
+  quitté le dossier de ses premières versions** : de la 1.111.0 à la 1.111.4 elle s'installait dans
+  `%LOCALAPPDATA%\Pecule` (`WINDOWS_LEFT_FOLDER`), où un autre logiciel du même nom range ses données — un compte
+  peut porter les deux. Plus rien ne s'y installe : la fenêtre de l'installateur propose le nouveau dossier
+  (`PeculeDossier`), une installation sans fenêtre que le registre y ramenait va dans le nouveau, et la version de
+  Pécule qui s'y trouve est retirée par son propre désinstallateur, en mode « mise à jour »
+  (`PECULE_QUITTER_L_ANCIEN_DOSSIER`) — seulement si le désinstallateur que Windows connaît à Pécule est celui de ce
+  dossier, et qu'il y est : rien d'autre n'y est lancé. De ce dossier, l'accroche ne retire ensuite que ce
+  désinstallateur, puis le dossier lui-même s'il est vide — jamais un fichier qu'un autre y range, jamais un dossier
+  entier. Ce qui désignait l'appli là-bas la suit une fois la nouvelle posée (`PECULE_FAIRE_SUIVRE`) : ses raccourcis
+  du menu Démarrer et du bureau, qu'une mise à jour ne refait pas, ceux que la personne a épinglés à la barre des
+  tâches, que le modèle ne refait jamais — relus par la macro du modèle, corrigés seulement s'ils lancent le
+  programme de ce dossier, sans rien perdre de ce qu'ils portent (l'identifiant de l'appli) —, et sa commande
+  d'ouverture de session, dont seul le programme change. La liste de raccourcis de la barre des tâches, dont chaque
+  tâche lançait le programme de là-bas, part avec la version retirée : l'appli la redonne en s'ouvrant. Une version
+  en place qui ne se laisse pas retirer est remplacée sur place, cette fois encore, et le déménagement se refera à
+  la version suivante. Les données du foyer ne bougent pas. Désinstallée
   pour de bon, l'appli retire du centre de notifications ce qu'elle y a laissé (`pecule.exe --oublier-notifications`,
   appelé par le désinstallateur avant qu'il retire ses fichiers) : Windows garde les notifications d'une appli partie,
   et leur clic, une adresse que plus rien n'ouvre, ne mènerait nulle part ; une mise à jour les laisse. « Pour de
@@ -1010,8 +1027,17 @@ voir) : installer, réinstaller par-dessus l'appli ouverte (la question posée, 
 case cochée (ce qu'elle dit, ce qu'elle retire), puis installer sans fenêtre et désinstaller aussitôt par les fenêtres
 — là où le désinstallateur demandait sa langue et s'arrêtait sur l'inventaire de Windows —, enfin, avec l'ancienne
 version de l'essai des mises à jour, la mise à niveau à la main : la nouvelle posée par ses fenêtres sur l'ancienne,
-qui reste inscrite à l'ouverture de session ; et `maj.mjs`, qui y
-installe une ancienne version et la fait passer à la nouvelle par son installateur. Ces trois essais installent : ils
+qui reste inscrite à l'ouverture de session ; `maj.mjs`, qui y
+installe une ancienne version et la fait passer à la nouvelle par son installateur ; et `demenagement.mjs`, qui part
+de ce que les gens ont — la dernière version publiée dans l'ancien dossier, par son installateur pris à l'adresse de
+sa version et contrôlé par son empreinte (`WINDOWS_LAST_IN_LEFT_FOLDER`), posée à côté de fichiers qui ne sont pas à
+elle, relus à l'octet près après chaque geste — et joue chaque chemin par lequel la nouvelle arrive : sans fenêtre ;
+sans fenêtre, quand il ne reste de Pécule que le chemin de l'ancien dossier au registre ; par ses fenêtres (sa page
+du dossier propose le nouveau : `lib/pages.ps1` lit un champ de saisie par le message que Windows réserve à cela) ;
+comme l'appli se met à jour d'elle-même, ouverte sur un foyer ; puis le retour, l'installateur publié relancé sur la
+nouvelle. À chaque fois l'appli est dans le nouveau dossier, l'ancien ne garde que les fichiers du voisin, les
+raccourcis — ceux de la barre des tâches compris —, « pecule:// » et l'ouverture de session la suivent, et un
+raccourci qui lance autre chose ne change pas d'un octet. Ces quatre essais installent : ils
 ne se jouent que sur une machine jetable, à qui on le dit (`--machine-jetable`), refusent un compte qui porte déjà
 Pécule ou ses données (`peculeFound`, `lib/systeme.mjs`) et retirent ce qu'ils ont posé. L'essai des mises à jour n'a
 pas la clé de Pécule : `maj.mjs --fabriquer` tire une clé pour lui, signe avec elle une copie de l'installateur

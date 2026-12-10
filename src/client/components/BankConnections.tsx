@@ -31,6 +31,18 @@ type Comparison = {
   onlyBank: { date: string; amount: number; label: string; pending: boolean }[];
 };
 
+/** Ce que rend « Lire maintenant » : l'état, et ce que la lecture a donné (`null` : elle n'a pas eu lieu). */
+type ReadNow = State & { result?: { errors?: string[] } | null };
+type Unread = NonNullable<State["unread"]>[number];
+
+/** Pourquoi un compte n'a pas été lu, et ce que Pécule en fait — en une phrase, sans le code de la banque (il est au suivi technique). */
+function unreadReason(u: Unread): string {
+  if (u.kind === "accord") return t("l'accord ne permet plus de le lire : renouvelle-le ci-dessous");
+  if (u.kind === "quota") return t("la banque a atteint sa limite de lectures du jour : la lecture reprendra d'elle-même");
+  if (u.kind === "autre") return t("la lecture a été refusée : le détail est dans le suivi technique");
+  return u.again ? t("la banque n'a pas répondu : Pécule réessaie de lui-même, sans attendre la prochaine lecture") : t("la banque ne répond toujours pas : nouvel essai à la prochaine lecture");
+}
+
 const INTRO = () => t("Enable Banking lit tes comptes auprès de ta banque, avec ton accord : comptes, soldes, opérations, et l'encours des cartes à débit différé. Lecture seule, gratuit pour un usage personnel.");
 const OWN_HINT = () => t("L'usage gratuit d'Enable Banking ne couvre que les comptes de la personne inscrite. Si tu as des comptes à ton seul nom, crée ta propre application sur enablebanking.com et donne ici sa clé : elle servira à tes accords.");
 
@@ -100,6 +112,21 @@ export function BankConnections({ accounts, members }: { accounts: Account[]; me
 
   const memberName = (id: number) => members.find((m) => m.id === id)?.name ?? t("un membre");
   const cards = new Map<string, CardNote>(s.cards.map((c) => [c.accountId, { count: c.outstanding.count, debitDate: c.outstanding.debitDate }]));
+  const unread = s.unread ?? [];
+  const nameOf = (u: Unread) => {
+    const known = accounts.find((a) => a.id === u.id);
+    return `${known?.display_name ?? known?.name ?? u.name}${u.tail ? ` •••• ${u.tail}` : ""}`;
+  };
+  // « Lire maintenant » dit ce qui s'est passé : une lecture refusée parce qu'une autre vient d'avoir lieu, des comptes que la banque n'a pas rendus.
+  const readNow = () =>
+    run(async () => {
+      const next = await api<ReadNow>("/bank/enable-banking/sync", { method: "POST" });
+      const missed = next.unread?.length ?? next.result?.errors?.length ?? 0;
+      if (!next.result) toast(t("Une lecture vient d'avoir lieu, ou est en cours : la banque en limite le nombre. Réessaie dans quelques minutes."));
+      else if (missed) toast.warning(tn("Lecture terminée, mais {n} compte n'a pas pu être lu", "Lecture terminée, mais {n} comptes n'ont pas pu être lus", missed, { n: missed }));
+      else toast.success(t("Lecture terminée"));
+      return next;
+    });
   const connect = (aspsp: string, where: string) => run(async () => void (window.location.href = (await api<{ url: string }>("/bank/enable-banking/connect", { method: "POST", json: { aspsp, country: where } })).url));
 
   // Pas encore configuré : l'administrateur crée l'application du foyer, pas à pas. (Une clé du foyer devenue
@@ -156,13 +183,26 @@ export function BankConnections({ accounts, members }: { accounts: Account[]; me
         title={t("Comptes lus")}
         aside={
           s.sessions.length > 0 ? (
-            <button type="button" className={cn(quietButton, "-my-1 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap")} disabled={busy} onClick={() => run(() => api<State>("/bank/enable-banking/sync", { method: "POST" }), t("Lecture terminée"))}>
+            <button type="button" className={cn(quietButton, "-my-1 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap")} disabled={busy} onClick={() => void readNow()}>
               <RefreshCw size={13} className={cn(busy && "animate-spin")} /> {t("Lire maintenant")}
             </button>
           ) : undefined
         }
       >
         <AccountList accounts={accounts} cards={cards} empty={s.sessions.length ? t("Aucun compte lu pour l'instant : la première lecture suit de quelques minutes l'accord donné à la banque.") : t("Aucune banque reliée pour l'instant.")} />
+        {unread.length > 0 && (
+          <div className="border-t border-line px-4 py-3">
+            <p className="text-sm font-medium text-warn">{tn("{n} compte n'a pas pu être lu à la dernière lecture", "{n} comptes n'ont pas pu être lus à la dernière lecture", unread.length, { n: unread.length })}</p>
+            <ul className="mt-1.5 space-y-1 text-[13px]">
+              {unread.map((u) => (
+                <li key={u.id} className="min-w-0">
+                  <span className="font-medium">{nameOf(u)}</span> <span className="text-muted">— {unreadReason(u)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5 text-xs text-muted">{t("Rien n'est perdu : la première lecture qui réussit rapporte les opérations manquantes.")}</p>
+          </div>
+        )}
         {s.lastSyncAt && <p className="border-t border-line px-4 py-2.5 text-xs text-muted">{t("Dernière lecture le {date}", { date: new Date(s.lastSyncAt).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) })}</p>}
       </Part>
 

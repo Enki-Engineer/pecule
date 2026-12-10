@@ -37,7 +37,8 @@ async function runEnableBanking(source: string, force: boolean): Promise<EbSyncR
   const result = await syncEnableBanking({ force });
   if (!result) return null;
   await exec("INSERT INTO sync_runs (source, status, finished_at, tx_seen, tx_new, error) VALUES (?, ?, UTC_TIMESTAMP(), ?, ?, ?)", [
-    `eb:${source}`.slice(0, 16),
+    // Une reprise des seuls comptes restés en échec se distingue d'une lecture complète.
+    (result.partial ? "eb:reprise" : `eb:${source}`).slice(0, 16),
     result.errors.length ? "error" : "ok",
     result.seen,
     result.inserted + result.attached,
@@ -52,11 +53,21 @@ async function runEnableBanking(source: string, force: boolean): Promise<EbSyncR
  * Renvoie null si une synchronisation est déjà en cours et que rien n'a pu être lu.
  */
 export async function syncBanks(source: string): Promise<BankSyncResult | null> {
-  const finta = fintaEnabled() ? await syncFromFinta(source) : null;
+  // Une source en panne n'empêche pas de lire l'autre : l'échec de Finta, déjà noté au journal des synchronisations
+  // et au suivi technique, n'arrête plus la lecture de la banque. Il n'est rendu à l'appelant que si rien n'a été lu.
+  let fintaFailure: unknown = null;
+  const finta = fintaEnabled()
+    ? await syncFromFinta(source).catch((e) => {
+        fintaFailure = e ?? new Error("Finta en échec");
+        return null;
+      })
+    : null;
   const eb = await runEnableBanking(source, source === "manuel" || source === "assistant").catch((e) => {
     console.error("[Enable Banking] échec", e);
     return null;
   });
+  if (fintaFailure && !eb) throw fintaFailure;
+  if (fintaFailure) console.error("[Finta] échec, la banque a été lue par Enable Banking", fintaFailure);
   if (!finta && !eb) return fintaEnabled() ? null : { runId: null, seen: 0, inserted: 0, auto: 0 };
   await afterBankSync();
   return { runId: finta?.runId ?? null, seen: (finta?.seen ?? 0) + (eb?.seen ?? 0), inserted: (finta?.inserted ?? 0) + (eb ? eb.inserted + eb.attached : 0), auto: finta?.auto ?? 0 };

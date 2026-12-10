@@ -44,6 +44,7 @@ export const comptes: ManualTheme = {
           list: [
             tk("La banque demande de redonner ton accord tous les 180 jours. Pécule l'inscrit à l'échéancier et le signale avant la date."),
             tk("[[Lire maintenant]] relit les comptes sans attendre ; la banque limite le nombre de lectures par jour."),
+            tk("Un compte que la banque n'a pas rendu à une lecture est repris de lui-même aux passages suivants, sans attendre la lecture d'après. Le bloc dit lesquels, et pourquoi ; rien n'est perdu, la première lecture qui réussit rapporte les opérations manquantes."),
             tk("Chaque adulte relie ses propres comptes. Pour des comptes à ton seul nom, l'usage gratuit demande ta propre application : « J'ai des comptes à mon seul nom », dans le même bloc, ouvre le même guide."),
             tk("Enable Banking demande que ton Pécule soit servi en https, à une adresse stable."),
           ],

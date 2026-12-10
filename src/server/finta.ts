@@ -8,14 +8,38 @@ import { guessCategory } from "./guess.ts";
 import { fxConverter } from "./fx.ts";
 import { householdCurrency, today } from "./region.ts";
 import { cleanCurrency } from "../lib/currencies.ts";
-import { recordAlert } from "./journal.ts";
+import { recordAlert, resolveAlerts } from "./journal.ts";
+import { fintaEnabled } from "./service-keys.ts";
+import { FINTA_ALERT_PREFIX, fintaAlert } from "../lib/bank-failures.ts";
 
-export { guessCategory };
+export { guessCategory, fintaEnabled };
 
 const BASE = "https://api.finta.io/v2";
 
-/** Finta n'est lu que si sa clé est donnée (variable FINTA_API_KEY). */
-export const fintaEnabled = () => !!env.FINTA_API_KEY;
+/**
+ * Refus de Finta : le code HTTP, le chemin demandé et, s'il en donne un, son code d'erreur. Le texte de sa réponse
+ * (`body`) porte un numéro de demande, différent à chaque fois : il sert au détail d'une alerte, pas à son message.
+ */
+export class FintaError extends Error {
+  constructor(
+    public status: number,
+    public path: string,
+    public code: string | null,
+    public body: string,
+  ) {
+    super(`Finta ${path} → HTTP ${status}${code ? ` ${code}` : ""}`);
+  }
+}
+
+/** Le code d'erreur que Finta écrit dans sa réponse (« INVALID_API_KEY »), s'il y en a un. */
+function fintaCode(body: string): string | null {
+  try {
+    const code = (JSON.parse(body) as { error?: unknown }).error;
+    return typeof code === "string" && /^[A-Z0-9_]{1,64}$/.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
 
 type FintaAccount = {
   id: string;
@@ -57,7 +81,10 @@ async function finta<T>(path: string, params: Record<string, string | number | u
       await new Promise((r) => setTimeout(r, wait * 1000));
       continue;
     }
-    if (!res.ok) throw new Error(`Finta ${path} → HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+    if (!res.ok) {
+      const body = (await res.text()).slice(0, 300);
+      throw new FintaError(res.status, path, fintaCode(body), body);
+    }
     return (await res.json()) as T;
   }
   throw new Error(`Finta ${path} : limite de requêtes atteinte`);
@@ -229,13 +256,23 @@ export async function syncFromFinta(source: string): Promise<SyncResult | null> 
         "UPDATE sync_runs SET status = 'ok', finished_at = UTC_TIMESTAMP(), tx_seen = ?, tx_new = ?, tx_auto = ? WHERE id = ?",
         [seen, inserted, auto, runId],
       );
+      // Finta répond de nouveau : ce que ses échecs avaient signalé se referme.
+      await closeFintaAlerts();
       return { runId, seen, inserted, auto };
     } catch (e) {
       await exec("UPDATE sync_runs SET status = 'error', finished_at = UTC_TIMESTAMP(), error = ? WHERE id = ?", [String(e).slice(0, 2000), runId]);
-      await recordAlert("synchro", `Synchronisation Finta en échec : ${e instanceof Error ? e.message : String(e)}`, e);
+      // Le message ne change pas d'un échec à l'autre (une seule alerte, regroupée) ; la réponse de Finta est dans le détail.
+      await recordAlert("synchro", fintaAlert(e instanceof FintaError ? e : { message: e instanceof Error ? e.message : String(e) }), e instanceof FintaError ? `${e.message} ${e.body}` : e);
       throw e;
     }
   });
+}
+
+/** Referme les alertes que Finta a laissées ouvertes : il répond de nouveau, ou le foyer l'a débranché. */
+export async function closeFintaAlerts(): Promise<void> {
+  await resolveAlerts("synchro", FINTA_ALERT_PREFIX);
+  // Celles d'avant, dont le message portait la réponse entière de Finta : une par échec.
+  await resolveAlerts("synchro", "Synchronisation Finta en échec");
 }
 
 /** Connexions bancaires Finta (état, reconnexion nécessaire). */

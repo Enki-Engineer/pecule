@@ -23,6 +23,7 @@ import { asLogoId, HOME_ICON_COOKIE, pageWithHomeIcon } from "../lib/logo.ts";
 import { loadAiConfig } from "./ai-config.ts";
 import { loadVoiceConfig } from "./voice-config.ts";
 import { readEnableBankingNow, syncBanks } from "./bank-sync.ts";
+import { FintaError } from "./finta.ts";
 import { seedStarter, updateStarter } from "./starter.ts";
 import { kick as kickImports, resumeImports } from "./imports/batches.ts";
 import { loadServiceKeys } from "./service-keys.ts";
@@ -241,6 +242,10 @@ export async function createApp() {
     if (err instanceof AiPausedError) return res.status(err.status).json({ error: err.message });
     // Refus d'Enable Banking (clé, banque, accord) : le message est rendu tel quel, ce n'est pas une panne de Pécule.
     if (err instanceof FxError) return res.status(err.unsupported ? 400 : 502).json({ error: err.unsupported ? t("Devise non prise en charge : {devise}", { devise: err.currency }) : t("Cours de change indisponible pour {devise} : réessaie dans un moment.", { devise: err.currency }) });
+    // Refus de Finta (clé refusée, service en panne) : pas une panne de Pécule non plus. La synchronisation l'a noté
+    // au suivi technique ; l'écran reçoit une phrase, pas « Erreur interne ».
+    if (err instanceof FintaError)
+      return res.status(502).json({ error: err.status === 401 || err.status === 403 ? t("Finta refuse la clé posée par l'hébergement.") : t("Finta n'a pas répondu comme attendu (HTTP {code}).", { code: err.status }) });
     if (err instanceof EbError) return res.status(err.status === 400 ? 400 : 502).json({ error: err.status === 400 ? err.message : t("Enable Banking a refusé la demande : {message}", { message: err.message }) });
     console.error(err);
     void recordAlert("serveur", `Erreur interne : ${err instanceof Error ? err.message : String(err)}`, err);

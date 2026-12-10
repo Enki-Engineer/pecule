@@ -11,7 +11,7 @@ import { VoiceServiceSettings } from "./VoiceServiceSettings.tsx";
 import { VOICE_SERVICE_INFO, type VoiceService } from "../../lib/voice-services.ts";
 import { BankConnections } from "./BankConnections.tsx";
 import { BankFileImport } from "./BankFileImport.tsx";
-import { Connector, ConnectorIcon, Family, Part, quietButton, type ConnectorState } from "./Connector.tsx";
+import { Connector, ConnectorIcon, dangerButton, Family, Part, quietButton, type ConnectorState } from "./Connector.tsx";
 import { BrandLogo } from "./Logo.tsx";
 import { NewManualAccount } from "./ManualEntry.tsx";
 import { BareSections } from "./SettingsSection.tsx";
@@ -22,11 +22,14 @@ import { dateFr } from "../format.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 import { ask } from "./Ask.tsx";
 
-type KeyStatus = { keySet: boolean; source: "reglages" | "hebergement" | null; unreadable: boolean };
+/** `off` : la clé posée par l'hébergement est débranchée (facultatif : un serveur d'avant ne le dit pas). */
+type KeyStatus = { keySet: boolean; source: "reglages" | "hebergement" | null; unreadable: boolean; off?: boolean };
 export type Connections = {
   banks: {
-    enableBanking: { consents: number; mine: number; nextExpiry: string | null };
-    finta: { enabled: boolean };
+    /** `unread` : comptes que la dernière lecture n'a pas pu lire. */
+    enableBanking: { consents: number; mine: number; nextExpiry: string | null; unread?: number };
+    /** `off` : l'hébergement donne la clé de Finta, mais le foyer l'a débranché. */
+    finta: { enabled: boolean; off?: boolean };
     files: { lastImport: string | null };
     manualAccounts: number;
     lastSync: { at: string | null; status: string | null } | null;
@@ -95,14 +98,17 @@ export function ConnectionsSettings({ part, slots }: { part: ConnectionPart; slo
 
   const fed = (feed: string) => accounts.filter((a) => a.feed === feed);
   const [byBank, byFinta, stopped, manual, history] = [fed("enablebanking"), fed("finta"), fed("arret"), fed("manuel"), fed("historique")];
-  // Sans Finta, ce qu'il ne lit plus rejoint les archives.
-  const showFinta = c.banks.finta.enabled || byFinta.length > 0;
-  const archived = showFinta ? history : [...history, ...stopped];
+  // Sans Finta — absent, ou débranché ici —, ce qu'il ne lit plus rejoint les archives. Débranché, son bloc reste : c'est là qu'il se rebranche.
+  const finta = c.banks.finta;
+  const fintaOff = finta.off === true;
+  const showFinta = finta.enabled || fintaOff || byFinta.length > 0;
+  const archived = finta.enabled || byFinta.length > 0 ? history : [...history, ...stopped];
   const eb = c.banks.enableBanking;
   const renewSoon = !!eb.nextExpiry && daysUntil(eb.nextExpiry) < 15;
+  const unread = eb.unread ?? 0;
   const count = (n: number) => tn("{n} compte", "{n} comptes", n, { n });
   const keyState = (k: KeyStatus): { state: ConnectorState; label: string } =>
-    k.unreadable ? { state: "attention", label: t("Clé à ressaisir") } : k.keySet ? { state: "ok", label: t("Clé enregistrée") } : { state: "off", label: t("Sans clé") };
+    k.unreadable ? { state: "attention", label: t("Clé à ressaisir") } : k.keySet ? { state: "ok", label: t("Clé enregistrée") } : k.off ? { state: "off", label: t("Débranché") } : { state: "off", label: t("Sans clé") };
 
   if (part === "ia")
     return (
@@ -206,8 +212,8 @@ export function ConnectionsSettings({ part, slots }: { part: ConnectionPart; slo
             {...block("banque")}
             logo={<BrandLogo texts={["Enable Banking"]} icon={Landmark} />}
             name="Enable Banking"
-            state={eb.consents === 0 ? "off" : renewSoon ? "attention" : "ok"}
-            stateLabel={eb.consents === 0 ? t("Non relié") : renewSoon ? t("Accord à renouveler") : t("Relié")}
+            state={eb.consents === 0 ? "off" : renewSoon || unread > 0 ? "attention" : "ok"}
+            stateLabel={eb.consents === 0 ? t("Non relié") : renewSoon ? t("Accord à renouveler") : unread > 0 ? t("Lecture incomplète") : t("Relié")}
             summary={
               eb.consents > 0
                 ? `${tn("{n} compte lu chez la banque", "{n} comptes lus chez la banque", byBank.length, { n: byBank.length })}${eb.nextExpiry ? ` · ${t("accord à renouveler avant le {date}", { date: dateFr(eb.nextExpiry.slice(0, 10)) })}` : ""}`
@@ -222,11 +228,15 @@ export function ConnectionsSettings({ part, slots }: { part: ConnectionPart; slo
             {...block("finta")}
             logo={<BrandLogo texts={["Finta"]} icon={Cable} />}
             name="Finta"
-            state={byFinta.length ? "ok" : c.banks.finta.enabled ? "attention" : "off"}
-            stateLabel={byFinta.length ? t("Relié") : c.banks.finta.enabled ? t("Ne lit plus rien") : t("Débranché")}
-            summary={[byFinta.length ? tn("{n} compte lu", "{n} comptes lus", byFinta.length, { n: byFinta.length }) : t("Aucun compte lu"), stopped.length ? tn("{n} compte n'est plus lu", "{n} comptes ne sont plus lus", stopped.length, { n: stopped.length }) : null].filter(Boolean).join(" · ")}
+            state={byFinta.length ? "ok" : finta.enabled ? "attention" : "off"}
+            stateLabel={byFinta.length ? t("Relié") : finta.enabled ? t("Ne lit plus rien") : t("Débranché")}
+            summary={
+              fintaOff
+                ? t("Débranché dans Pécule : plus rien n'est lu chez Finta")
+                : [byFinta.length ? tn("{n} compte lu", "{n} comptes lus", byFinta.length, { n: byFinta.length }) : t("Aucun compte lu"), stopped.length ? tn("{n} compte n'est plus lu", "{n} comptes ne sont plus lus", stopped.length, { n: stopped.length }) : null].filter(Boolean).join(" · ")
+            }
           >
-            <FintaPanel live={byFinta} stopped={stopped} enabled={c.banks.finta.enabled} />
+            <FintaPanel live={byFinta} stopped={stopped} enabled={finta.enabled} off={fintaOff} admin={admin} />
           </Connector>
         )}
         {!demo && (
@@ -360,12 +370,58 @@ function SourceGuide() {
   );
 }
 
+/**
+ * Débrancher ou rebrancher un connecteur dont la clé est posée par l'hébergement (administrateur). Débrancher pose
+ * d'abord la question : elle dit que rien n'est effacé, ni la clé ni ce qui a été lu.
+ */
+function useConnectorSwitch(service: string, name: string, question: string) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  async function set(on: boolean) {
+    if (!on && !(await ask(question, { action: t("Débrancher") }))) return;
+    setBusy(true);
+    try {
+      await api(`/connections/switch/${service}`, { method: "PUT", json: { on } });
+      toast.success(on ? t("{service} rebranché", { service: name }) : t("{service} débranché", { service: name }));
+      // Ce qu'un connecteur n'alimente plus change de bloc : les comptes sont relus avec les connexions.
+      await Promise.all([qc.invalidateQueries({ queryKey: ["connections"] }), qc.invalidateQueries({ queryKey: ["accounts"] })]);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("Réglage non enregistré"));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, set };
+}
+
 type FintaConnection = { id: string; institutionName: string | null; status: string | null; lastSyncedAt: string | null; lastProviderErrorMessage: string | null; reconnectUrl: string | null };
 
-/** Finta, déplié : les comptes qu'il lit encore, ceux qu'il ne lit plus, et l'état de ses connexions aux banques. */
-function FintaPanel({ live, stopped, enabled }: { live: Account[]; stopped: Account[]; enabled: boolean }) {
+/**
+ * Finta, déplié : les comptes qu'il lit encore, ceux qu'il ne lit plus, l'état de ses connexions aux banques, et de
+ * quoi le débrancher. Débranché (`off`), il ne montre plus que cela, et de quoi le rebrancher.
+ */
+function FintaPanel({ live, stopped, enabled, off, admin }: { live: Account[]; stopped: Account[]; enabled: boolean; off: boolean; admin: boolean }) {
   const connections = useQuery({ queryKey: ["finta-connections"], queryFn: () => api<{ bankConnections?: FintaConnection[] }>("/sync/connections"), enabled, staleTime: 5 * 60_000 });
+  const plug = useConnectorSwitch(
+    "finta",
+    "Finta",
+    t("Débrancher Finta ? Pécule ne le lira plus : les comptes qu'il alimentait gardent leurs opérations et rejoignent « {bloc} ». Rien n'est effacé, ni la clé posée par l'hébergement ni ton compte chez Finta : tu pourras le rebrancher ici.", { bloc: t("Historique et comptes fermés") }),
+  );
   const list = connections.data?.bankConnections ?? [];
+  if (off)
+    return (
+      <Part>
+        <p className="text-sm">{t("Finta est débranché : Pécule ne le lit plus. Les comptes qu'il alimentait gardent leurs opérations, dans « {bloc} ».", { bloc: t("Historique et comptes fermés") })}</p>
+        <p className="mt-1 text-[13px] text-muted">{t("La clé posée par l'hébergement est toujours là : rebrancher la reprend telle quelle.")}</p>
+        {admin ? (
+          <button type="button" className={cn(quietButton, "-mx-2.5 mt-2")} disabled={plug.busy} onClick={() => void plug.set(true)}>
+            {t("Rebrancher")}
+          </button>
+        ) : (
+          <p className="mt-2 text-xs text-muted">{t("Seul l'administrateur du foyer peut changer ces réglages.")}</p>
+        )}
+      </Part>
+    );
   return (
     <>
       <Part flush title={t("Comptes lus par Finta")}>
@@ -383,6 +439,9 @@ function FintaPanel({ live, stopped, enabled }: { live: Account[]; stopped: Acco
             <div className="p-4">
               <Spinner />
             </div>
+          ) : connections.isError ? (
+            // Finta n'a pas rendu ses connexions (sa clé refusée, une panne) : le dire, plutôt que « aucune connexion ».
+            <p className="px-4 pb-4 text-sm font-medium text-warn">{connections.error instanceof Error ? connections.error.message : t("Finta n'a pas répondu.")}</p>
           ) : list.length ? (
             <ul className="divide-y divide-line">
               {list.map((x) => {
@@ -413,14 +472,26 @@ function FintaPanel({ live, stopped, enabled }: { live: Account[]; stopped: Acco
       )}
       <Part>
         <p className="text-xs text-muted">{t("Finta se branche par la variable FINTA_API_KEY de l'hébergement. Un compte que tu as rattaché à Enable Banking n'est plus alimenté par Finta.")}</p>
+        {enabled && admin && (
+          <>
+            <p className="mt-3 text-sm">{t("Tu ne te sers plus de Finta ? Débranche-le : Pécule ne le lira plus, sans rien effacer.")}</p>
+            <button type="button" className={cn(dangerButton, "-mx-2.5 mt-1")} disabled={plug.busy} onClick={() => void plug.set(false)}>
+              {t("Débrancher")}
+            </button>
+          </>
+        )}
       </Part>
     </>
   );
 }
 
-/** Clé d'un service : jamais réaffichée ; « Retirer » rend la main à la valeur de l'hébergement, s'il y en a une. */
+/**
+ * Clé d'un service : jamais réaffichée ; « Retirer » rend la main à la valeur de l'hébergement, s'il y en a une.
+ * Cette valeur-là ne se retire pas d'ici : elle se débranche, et se rebranche.
+ */
 function ServiceKey({ service, name, hint, status, admin }: { service: string; name: string; hint: string; status: KeyStatus; admin: boolean }) {
   const qc = useQueryClient();
+  const plug = useConnectorSwitch(service, name, t("Débrancher {service} ? Pécule ne se servira plus de la clé posée par l'hébergement. Rien n'est effacé, ni cette clé ni ce qui a déjà été lu : tu pourras le rebrancher ici.", { service: name }));
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   async function save(value: string) {
@@ -436,7 +507,15 @@ function ServiceKey({ service, name, hint, status, admin }: { service: string; n
       setBusy(false);
     }
   }
-  const state = status.unreadable ? t("Clé illisible : à ressaisir") : status.source === "reglages" ? t("Clé enregistrée ici") : status.source === "hebergement" ? t("Clé posée par l'hébergement") : t("Sans clé");
+  const state = status.unreadable
+    ? t("Clé illisible : à ressaisir")
+    : status.source === "reglages"
+      ? t("Clé enregistrée ici")
+      : status.source === "hebergement"
+        ? t("Clé posée par l'hébergement")
+        : status.off
+          ? t("Débranché : la clé posée par l'hébergement n'est plus utilisée")
+          : t("Sans clé");
   return (
     <>
       <p className="text-sm">{hint}</p>
@@ -456,6 +535,16 @@ function ServiceKey({ service, name, hint, status, admin }: { service: string; n
           {status.source === "reglages" && (
             <button type="button" disabled={busy} onClick={() => void save("")} className="press px-2 py-2 text-sm font-medium text-neg disabled:opacity-50">
               {t("Retirer")}
+            </button>
+          )}
+          {status.source === "hebergement" && (
+            <button type="button" disabled={busy || plug.busy} onClick={() => void plug.set(false)} className="press px-2 py-2 text-sm font-medium text-neg disabled:opacity-50">
+              {t("Débrancher")}
+            </button>
+          )}
+          {status.off && (
+            <button type="button" disabled={busy || plug.busy} onClick={() => void plug.set(true)} className="press px-2 py-2 text-sm font-medium text-accent disabled:opacity-50">
+              {t("Rebrancher")}
             </button>
           )}
         </form>

@@ -22,6 +22,8 @@ export type BankState = {
   lastSyncAt: string | null;
   own: { appId: string; keyUnreadable: boolean; application: Application | null; error: string | null } | null;
   observation: boolean;
+  /** Comptes que la dernière lecture n'a pas pu lire (facultatif : un serveur d'avant ne le dit pas). `again` : Pécule le reprend de lui-même. */
+  unread?: { id: string; name: string; tail: string | null; aspsp: string; since: string; kind: "passagere" | "quota" | "accord" | "autre"; again: boolean }[];
   cards: { accountId: string; name: string; tail: string | null; outstanding: Outstanding }[];
   admin: boolean;
 };

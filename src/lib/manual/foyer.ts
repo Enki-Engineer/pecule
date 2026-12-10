@@ -118,6 +118,7 @@ export const foyer: ManualTheme = {
             tk("ajouter un membre et créer son lien d'inscription ;"),
             tk("régler le foyer : pays, devise, fuseau horaire, jour retenu pour les achats par carte, écrans affichés, personnes et banques ;"),
             tk("enregistrer la clé d'Enable Banking du foyer, le fournisseur d'IA, les clés de CoinStats et de CoinGecko ;"),
+            tk("débrancher un connecteur dont la clé est posée par l'hébergement — [[Débrancher]], dans son bloc de [[Réglages]] → [[Comptes et banques]]. Pécule ne s'en sert plus, la clé de l'hébergement n'est pas effacée, et [[Rebrancher]] le remet en service ;"),
             tk("créer des jetons d'administration ;"),
             tk("télécharger la sauvegarde complète ;"),
             tk("voir la version de Pécule en service et celle qui est publiée ;"),

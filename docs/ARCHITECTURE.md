@@ -33,6 +33,15 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   une lecture retrouve sa ligne, ou la rapproche d'une ligne déjà là (`src/lib/bank-reconcile.ts`). Le classement suit
   l'ordre : choix manuel, règle, même libellé déjà classé (`guess.ts`). Les doublons de carte sont marqués, jamais
   supprimés.
+  Une lecture complète a lieu quelques fois par jour, les banques comptant les lectures : un compte que la banque
+  n'a pas rendu cette fois-là est repris seul aux passages suivants (`src/lib/bank-failures.ts` : le genre du refus,
+  lu dans le code d'erreur d'Enable Banking — une panne passagère se reprend, une limite atteinte ou un accord
+  refusé non —, le compte des essais, et ce qui s'écrit au suivi technique). L'écran dit quels comptes manquent et
+  pourquoi ; l'encours d'une carte qui n'a pas été lue reste celui de la lecture d'avant. Une source qui échoue
+  n'empêche pas l'autre d'être lue (`syncBanks`, `src/server/bank-sync.ts`).
+  Un connecteur dont la clé est posée par l'hébergement — Finta, les deux services crypto — se débranche dans
+  l'appli, par l'administrateur (`switchService`, `src/server/service-keys.ts`) : Pécule ne s'en sert plus, la
+  variable reste où elle est, et rebrancher la reprend telle quelle.
 - **Devises** — le foyer a un pays, une devise et un fuseau horaire (Réglages → Foyer ; `src/lib/countries.ts`,
   `src/server/region.ts`). Tous les montants gardés (`amount`, `balance`, historiques) sont dans la devise du foyer :
   aucune statistique ne convertit. Un compte tenu dans une autre devise est converti à l'arrivée, au cours de référence
@@ -345,7 +354,10 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   autre n'a pas sa ligne au menu (`parent` : le détail du coût de l'IA) ; « Mode démo » et « Se déconnecter », qui ne
   sont pas des réglages, sont au pied du menu. Une adresse d'avant mène toujours au bon écran : `GROUP_ALIASES` (un
   groupe renommé), `MOVED_SECTIONS` (une section passée ailleurs) et `CONNECTION_BLOCKS` (un bloc `?c=…`).
-- Écritures tracées dans `audit_log`, erreurs dans `alerts` (Réglages → Suivi technique). Une erreur d'affichage
+- Écritures tracées dans `audit_log`, erreurs dans `alerts` (Réglages → Suivi technique). Une alerte qui se répète se
+  regroupe : son message ne porte ni compte, ni nombre, ni numéro de demande — ce qui change d'une fois à l'autre va
+  dans son détail. Celle d'une lecture de la banque se referme d'elle-même quand ce qu'elle signalait est rentré
+  dans l'ordre (`resolveAlerts`, `src/server/journal.ts`). Une erreur d'affichage
   sur l'appareil d'un membre y arrive aussi : le garde-fou d'affichage (`components/ErrorBoundary.tsx`) et l'écoute
   de ce que rien n'attrape (`src/client/report.ts`) l'envoient à `POST /api/client-errors`, qui en fait une alerte
   regroupée par écran et par erreur (règles pures dans `src/lib/client-errors.ts` : le bruit tu — réseau coupé,

@@ -2,13 +2,15 @@ import { bankReturnOrigin } from "../lib/desktop.ts";
 import { createHash, createSign, randomUUID } from "node:crypto";
 import { isDemo, runReal } from "./demo-context.ts";
 import { exec, one, pool, q, withLock } from "./db.ts";
-import { env, origin, sealingSecret } from "./env.ts";
+import { origin, sealingSecret } from "./env.ts";
 import { guessCategory } from "./guess.ts";
 import { accountHousehold } from "./household.ts";
 import { fxConverter } from "./fx.ts";
 import { householdCurrency } from "./region.ts";
-import { recordAlert } from "./journal.ts";
+import { recordAlert, resolveAlerts } from "./journal.ts";
 import { createSealer } from "./secret.ts";
+import { fintaEnabled } from "./service-keys.ts";
+import { failureKind, nextFailures, READ_ALERT_PREFIX, readAlerts, retried, retryable, type ReadFailure, type ReadFailureKind, type ReadOutcome } from "../lib/bank-failures.ts";
 import {
   ebAccountKind,
   ebAccountTail,
@@ -53,10 +55,18 @@ const WINDOW_DAYS = 45;
 const FIRST_WINDOW_DAYS = 120;
 const sealer = createSealer(sealingSecret);
 
+/**
+ * Refus d'Enable Banking. `status` : le code HTTP, 0 si la demande est restée sans réponse. `code` : son code
+ * d'erreur (« ASPSP_ERROR », « EXPIRED_SESSION »…), qui dit si c'est la banque, l'accord ou la demande qui est en
+ * cause ; `detail` : ce que la banque a répondu, quand Enable Banking le transmet. Tous deux servent au suivi
+ * technique — sans eux, une lecture manquée ne disait que « Error interacting with ASPSP ».
+ */
 export class EbError extends Error {
   constructor(
     public status: number,
     message: string,
+    public code: string | null = null,
+    public detail: string | null = null,
   ) {
     super(message);
   }
@@ -79,21 +89,35 @@ export function ebClient(appId: string, privateKey: string): EbClient {
     return value;
   };
   const call = async (method: string, path: string, body?: unknown) => {
-    const res = await fetch(`${API}${path}`, {
-      method,
-      headers: { Authorization: `Bearer ${jwt()}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(60_000),
-    });
-    const text = await res.text();
+    // Le jeton se signe avant la demande : une clé que le serveur ne sait pas lire n'est pas une panne de réseau.
+    const authorization = `Bearer ${jwt()}`;
+    let res: Response;
+    let text: string;
+    try {
+      res = await fetch(`${API}${path}`, {
+        method,
+        headers: { Authorization: authorization, ...(body ? { "Content-Type": "application/json" } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(60_000),
+      });
+      text = await res.text();
+    } catch (e) {
+      // Aucune réponse (réseau coupé, délai dépassé) : un refus sans code HTTP, que la lecture reprendra.
+      throw new EbError(0, `${t("Enable Banking n'a pas répondu")} (${e instanceof Error ? e.message : String(e)})`);
+    }
     if (!res.ok) {
       let message = text.slice(0, 300);
+      let code: string | null = null;
+      let detail: string | null = null;
       try {
-        message = (JSON.parse(text) as { message?: string; detail?: string }).message ?? message;
+        const refusal = JSON.parse(text) as { message?: unknown; error?: unknown; detail?: unknown };
+        if (typeof refusal.message === "string") message = refusal.message.slice(0, 300);
+        if (typeof refusal.error === "string" && /^[A-Z0-9_]{1,64}$/.test(refusal.error)) code = refusal.error;
+        if (refusal.detail != null) detail = (typeof refusal.detail === "string" ? refusal.detail : JSON.stringify(refusal.detail)).slice(0, 300);
       } catch {
         /* réponse qui n'est pas du JSON : on garde le texte */
       }
-      throw new EbError(res.status, message);
+      throw new EbError(res.status, message, code, detail);
     }
     return text ? JSON.parse(text) : null;
   };
@@ -124,6 +148,8 @@ type Stored = {
   /** Observation : les comptes lus sont créés à part, masqués et hors statistiques. */
   observation?: boolean;
   cards?: Record<string, CardOutstanding & { at: string }>;
+  /** Comptes que la dernière lecture n'a pas pu lire (clé du compte → ce qui s'est passé), jusqu'à la lecture qui réussit. */
+  failed?: Record<string, ReadFailure>;
 };
 
 async function load(): Promise<Stored> {
@@ -198,6 +224,8 @@ export type EbStatus = {
   own: { appId: string; keyUnreadable: boolean; application: EbStatus["application"]; error: string | null } | null;
   /** Des comptes lus sont encore gardés à part (masqués, hors statistiques), en attendant la bascule. */
   observation: boolean;
+  /** Comptes que la dernière lecture n'a pas pu lire. `again` : Pécule le reprend de lui-même avant la prochaine lecture complète. */
+  unread: { id: string; name: string; tail: string | null; aspsp: string; since: string; kind: ReadFailureKind; again: boolean }[];
 };
 
 export const ebRedirectUrl = () => `${bankReturnOrigin(process.env, origin)}/reglages/comptes`;
@@ -219,6 +247,14 @@ export async function ebStatus(userId?: number): Promise<EbStatus> {
   const { application, error } = await applicationOf(client);
   const mine = userId !== undefined ? s.members?.[String(userId)] : undefined;
   const mineClient = mine ? clientOf(s, userId) : null;
+  const failed = s.failed ?? {};
+  // Un compte porté par deux accords n'est dit qu'une fois, sous la banque du premier.
+  const unread = new Map<string, EbStatus["unread"][number]>();
+  for (const x of s.sessions ?? [])
+    for (const a of x.accounts) {
+      const f = failed[a.key];
+      if (f && !unread.has(a.key)) unread.set(a.key, { id: s.adopted?.[a.key] ?? accountIdOf(a.key), name: a.name, tail: a.tail, aspsp: x.aspsp, since: f.since, kind: f.kind, again: retried(f) });
+    }
   return {
     configured: !!client,
     keyUnreadable: !!s.key && !client,
@@ -239,6 +275,7 @@ export async function ebStatus(userId?: number): Promise<EbStatus> {
     lastSyncAt: s.lastSyncAt ?? null,
     own: mine ? { appId: mine.appId, keyUnreadable: !mineClient, ...(await applicationOf(mineClient)) } : null,
     observation: uniqueAccounts(s).some((a) => !s.adopted?.[a.key]),
+    unread: [...unread.values()],
   };
 }
 
@@ -390,16 +427,36 @@ export async function ebRemoveSession(id: string): Promise<void> {
   await dropUnreadHolds();
 }
 
-/** Après le retrait d'un accord : les autorisations en cours d'un compte que plus rien ne lit ne seraient jamais effacées. */
+/**
+ * Après le retrait d'un accord : les autorisations en cours d'un compte que plus rien ne lit ne seraient jamais
+ * effacées, et un compte resté en échec que plus aucun accord ne porte n'est plus à lire — s'il n'en reste aucun,
+ * ce que ses lectures manquées avaient signalé se referme.
+ */
 async function dropUnreadHolds(): Promise<void> {
-  const ids = readAccountIds(await load());
+  const s = await load();
+  const ids = readAccountIds(s);
   await runReal(() => pruneHolds(ids)).catch((e) => console.error("[autorisations en cours] ménage", e));
+  const known = new Set(uniqueAccounts(s).map((a) => a.key));
+  const failed = Object.keys(s.failed ?? {});
+  if (failed.every((key) => known.has(key))) return;
+  await mutate((f) => ({ ...f, failed: Object.fromEntries(Object.entries(f.failed ?? {}).filter(([key]) => known.has(key))) }));
+  if (!failed.some((key) => known.has(key))) await runReal(() => resolveAlerts("banque", READ_ALERT_PREFIX));
 }
 
 /* ---------- Synchronisation ---------- */
 
-/** `holds` : autorisations en cours gardées (paiements que la banque annonce sans les avoir écrits). */
-export type EbSyncResult = { accounts: number; seen: number; inserted: number; attached: number; pending: number; cards: number; holds: number; errors: string[] };
+/**
+ * `holds` : autorisations en cours gardées (paiements que la banque annonce sans les avoir écrits). `partial` : une
+ * reprise des seuls comptes restés en échec, pas une lecture complète. `unread` : comptes encore non lus après elle.
+ */
+export type EbSyncResult = { accounts: number; seen: number; inserted: number; attached: number; pending: number; cards: number; holds: number; errors: string[]; partial: boolean; unread: number };
+
+/** Ce qu'un échec de lecture donne à garder : son genre, le code d'Enable Banking, son message et ce que la banque a répondu. */
+function failureOf(e: unknown): Pick<ReadFailure, "kind" | "code" | "message"> {
+  if (e instanceof EbError) return { kind: failureKind(e), code: e.code, message: `${e.message}${e.detail ? ` — ${e.detail}` : ""}`.slice(0, 400) };
+  // Tout autre échec est de Pécule (une devise qu'il ne sait pas convertir, la base) : à regarder, pas à reprendre.
+  return { kind: "autre", code: null, message: (e instanceof Error ? e.message : String(e)).slice(0, 400) };
+}
 
 async function allTransactions(client: EbClient, uid: string, from: string): Promise<EbTransaction[]> {
   const out: EbTransaction[] = [];
@@ -441,6 +498,11 @@ const refPrefix = (key: string) => `eb:${key.slice(0, 12)}:`;
  * Lit comptes, soldes et opérations de chaque accord en cours. `force` : à la demande d'un membre (sinon, pas plus
  * d'une lecture toutes les 6 heures). `client` : pour les essais, un client qui rejoue des réponses enregistrées.
  *
+ * Un compte que la banque n'a pas rendu n'attend pas la lecture suivante : entre deux lectures complètes, un passage
+ * reprend les seuls comptes restés en échec, deux fois au plus (`retryable`, lib/bank-failures.ts). Rien n'est
+ * signalé tant qu'il reste à reprendre ; ce qui dure l'est par une alerte qui ne change pas d'une lecture à l'autre,
+ * et qui se referme d'elle-même quand tout est lu de nouveau.
+ *
  * Un compte **adopté** alimente le compte de Pécule désigné ; sinon il est créé à part (« eb:… »), masqué et hors
  * statistiques tant que dure l'observation. Une opération lue retrouve sa ligne par sa référence (`bank_ref`) ;
  * une opération nouvelle est d'abord rapprochée d'une ligne qui l'attend — un achat en attente que la banque vient
@@ -459,12 +521,17 @@ export async function syncEnableBanking(opts: { force?: boolean; client?: EbClie
       await recordAlert("banque", "Banque non lue : la clé Enable Banking enregistrée n'est plus lisible (sauvegarde reprise dans une autre installation, ou secret de chiffrement changé). Ressaisis-la dans Réglages → Comptes et banques.", undefined, "alerte");
     return null;
   }
-  if (!opts.force && first.lastSyncAt && Date.now() - Date.parse(first.lastSyncAt) < MIN_HOURS_BETWEEN_SYNCS * 3600_000) return null;
+  const due = !first.lastSyncAt || Date.now() - Date.parse(first.lastSyncAt) >= MIN_HOURS_BETWEEN_SYNCS * 3600_000;
+  // Entre deux lectures complètes : seulement les comptes restés en échec, s'il y en a à reprendre maintenant.
+  const only = opts.force || due ? null : new Set(retryable(first.failed ?? {}, Date.now()));
+  if (only && !only.size) return null;
   // Même à la demande, pas deux lectures coup sur coup : les banques comptent chaque lecture.
   if (opts.force && !opts.client && first.lastSyncAt && Date.now() - Date.parse(first.lastSyncAt) < MIN_MINUTES_BETWEEN_FORCED * 60_000) return null;
   return withLock("pecule:sync-enablebanking", async () => {
-    const result: EbSyncResult = { accounts: 0, seen: 0, inserted: 0, attached: 0, pending: 0, cards: 0, holds: 0, errors: [] };
+    const result: EbSyncResult = { accounts: 0, seen: 0, inserted: 0, attached: 0, pending: 0, cards: 0, holds: 0, errors: [], partial: !!only, unread: 0 };
     const cards: NonNullable<Stored["cards"]> = {};
+    // Comptes essayés sans succès, par leur clé : celui qu'un autre accord lit ensuite en sort.
+    const failed = new Map<string, ReadOutcome["failed"][string]>();
     // Ce que la banque annonce sans l'avoir écrit, compte par compte : gardé à part, une fois tous les comptes lus.
     const unwritten: HeldRead[] = [];
     const household = await accountHousehold();
@@ -473,20 +540,21 @@ export async function syncEnableBanking(opts: { force?: boolean; client?: EbClie
     // un compte nouveau est créé à part, masqué et hors statistiques (rien n'est compté deux fois). Sinon — installation
     // neuve, comptes saisis à la main ou importés d'un fichier — il est créé visible.
     const targets = Object.values(first.adopted ?? {});
-    const observing = !!env.FINTA_API_KEY && !!(await one(`SELECT id FROM accounts WHERE source = 'finta'${targets.length ? ` AND id NOT IN (${targets.map(() => "?").join(", ")})` : ""} LIMIT 1`, targets));
+    const observing = fintaEnabled() && !!(await one(`SELECT id FROM accounts WHERE source = 'finta'${targets.length ? ` AND id NOT IN (${targets.map(() => "?").join(", ")})` : ""} LIMIT 1`, targets));
     // Un compte porté par deux accords (compte joint) n'est lu qu'une fois : par le premier accord qui y parvient.
     const read = new Set<string>();
     for (const session of first.sessions!) {
-      if (daysLeft(session.validUntil) < 0) {
-        result.errors.push(`${session.aspsp} : accord expiré`);
+      const wanted = session.accounts.filter((a) => !only || only.has(a.key));
+      if (!wanted.length) continue;
+      const labelOf = (a: StoredAccount) => `${session.aspsp} · ${a.kind}${a.tail ? ` •••• ${a.tail}` : ""}`;
+      // Un accord expiré ou une clé illisible : aucun de ses comptes n'est lu, sauf par un autre accord qui les porte.
+      const unusable = daysLeft(session.validUntil) < 0 ? "accord expiré" : clientFor(session.app) ? null : "clé illisible : à ressaisir dans Réglages → Comptes et banques";
+      if (unusable) {
+        for (const a of wanted) if (!read.has(a.key)) failed.set(a.key, { kind: "accord", code: null, message: unusable, label: labelOf(a) });
         continue;
       }
-      const client = clientFor(session.app);
-      if (!client) {
-        result.errors.push(`${session.aspsp} : clé illisible`);
-        continue;
-      }
-      for (const a of session.accounts) {
+      const client = clientFor(session.app)!;
+      for (const a of wanted) {
         if (read.has(a.key)) continue;
         const adopted = first.adopted?.[a.key];
         const id = adopted ?? accountIdOf(a.key);
@@ -622,21 +690,41 @@ export async function syncEnableBanking(opts: { force?: boolean; client?: EbClie
           });
           read.add(a.key);
         } catch (e) {
-          result.errors.push(`${session.aspsp} · ${a.kind}${a.tail ? ` •••• ${a.tail}` : ""} : ${e instanceof Error ? e.message : String(e)}`);
+          failed.set(a.key, { ...failureOf(e), label: labelOf(a) });
         }
       }
     }
+    // Un compte manqué par un accord puis lu par un autre (compte joint) est lu : il ne compte pas parmi les échecs.
+    for (const key of read) failed.delete(key);
+    result.errors.push(...[...failed.values()].map((f) => `${f.label} : ${f.code ? `${f.code} — ` : ""}${f.message}`));
     // Les autorisations en cours des comptes lus, puis le ménage de celles d'un compte que plus aucun accord ne lit.
     // Un échec ici ne retire rien à la lecture : les opérations sont déjà écrites.
+    let holdsFailure: string | null = null;
     try {
       result.holds = await saveHolds(unwritten);
       await pruneHolds(readAccountIds(first));
     } catch (e) {
-      result.errors.push(`Autorisations en cours : ${e instanceof Error ? e.message : String(e)}`);
+      holdsFailure = e instanceof Error ? e.message : String(e);
+      result.errors.push(`Autorisations en cours : ${holdsFailure}`);
     }
-    // L'encours est rangé sous le compte du moment : après une adoption, celui du compte en service.
-    await mutate((f) => ({ ...f, lastSyncAt: new Date().toISOString(), cards }));
-    if (result.errors.length) await recordAlert("banque", `Enable Banking : ${result.errors.length} lecture(s) en échec`, result.errors);
+    const now = new Date().toISOString();
+    const readIds = new Set([...read].map((key) => first.adopted?.[key] ?? accountIdOf(key)));
+    let failures: Record<string, ReadFailure> = {};
+    await mutate((f) => {
+      failures = nextFailures(f.failed ?? {}, { full: !only, read: [...read], failed: Object.fromEntries(failed), known: uniqueAccounts(f).map((a) => a.key) }, now);
+      // L'encours est rangé sous le compte du moment : après une adoption, celui du compte en service. Celui d'une
+      // carte lue est refait ; celui d'une carte que la banque n'a pas rendue cette fois reste ce qu'il était, au
+      // lieu de disparaître des écrans jusqu'à la lecture suivante.
+      const current = new Set(readAccountIds(f));
+      const kept = Object.fromEntries(Object.entries(f.cards ?? {}).filter(([id]) => current.has(id) && !readIds.has(id)));
+      // Une reprise ne compte pas pour une lecture complète : la suivante garde son heure.
+      return { ...f, ...(only ? {} : { lastSyncAt: now }), cards: { ...kept, ...cards }, failed: failures };
+    });
+    result.unread = Object.keys(failures).length;
+    for (const alert of readAlerts(failures, now)) await recordAlert("banque", alert.message, alert.lines, alert.level);
+    if (holdsFailure) await recordAlert("banque", `${READ_ALERT_PREFIX}les autorisations en cours n'ont pas pu être enregistrées.`, holdsFailure);
+    // Tout est lu de nouveau : ce que les lectures manquées avaient signalé se referme.
+    if (!result.unread && !holdsFailure) await resolveAlerts("banque", READ_ALERT_PREFIX);
     return result;
   });
 }
@@ -834,6 +922,13 @@ export async function ebCompare(): Promise<EbComparison[]> {
     });
   }
   return out;
+}
+
+/** Nombre de comptes que la dernière lecture n'a pas pu lire. Rien en démo. */
+export async function ebUnread(): Promise<number> {
+  if (isDemo()) return 0;
+  const s = await load();
+  return uniqueAccounts(s).filter((a) => s.failed?.[a.key]).length;
 }
 
 /** Accords en cours et leur échéance (échéancier, rappels). Rien en démo. */

@@ -93,3 +93,20 @@ export async function recordAlert(source: string, message: string, details?: unk
     console.error("[alerte non enregistrée]", source, message, e);
   }
 }
+
+/**
+ * Referme les alertes encore ouvertes d'une source dont le message commence par `prefix` : ce qu'elles signalaient
+ * est rentré dans l'ordre (la banque est lue de nouveau, le connecteur est débranché). Sans cela, une panne passée
+ * restait à traiter jusqu'à ce que l'administrateur la referme à la main.
+ */
+export async function resolveAlerts(source: string, prefix: string): Promise<void> {
+  if (isDemo()) return;
+  try {
+    await db
+      .update(alerts)
+      .set({ resolvedAt: sql`CURRENT_TIMESTAMP` })
+      .where(and(eq(alerts.source, source), isNull(alerts.resolvedAt), sql`LEFT(${alerts.message}, ${prefix.length}) = ${prefix}`));
+  } catch (e) {
+    console.error("[alertes non refermées]", source, prefix, e);
+  }
+}

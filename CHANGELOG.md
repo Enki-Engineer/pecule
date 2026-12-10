@@ -3,6 +3,48 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.113.0
+
+Un connecteur dont la clé vient de l'hébergement se débranche désormais dans l'appli, et la lecture de la banque par
+Enable Banking se remet seule d'une panne de la banque, au lieu de la signaler à chaque passage. Aucune migration,
+aucun réglage nouveau pour qui héberge.
+
+- **Débrancher un connecteur, et le rebrancher** — Finta, CoinStats et CoinGecko, quand leur clé est posée par
+  l'hébergement (une variable d'environnement), n'avaient aucun bouton pour s'arrêter : il fallait retirer la
+  variable chez l'hébergeur. L'administrateur les débranche maintenant dans Réglages → Comptes et banques, dans le
+  bloc du connecteur : Pécule ne s'en sert plus, rien n'est effacé — ni la clé de l'hébergement, ni ce qui a déjà
+  été lu —, et « Rebrancher » le remet en service tel quel. Les comptes que Finta alimentait gardent leurs
+  opérations et rejoignent « Historique et comptes fermés ». Une clé saisie dans l'appli se retire comme avant, par
+  « Retirer ».
+- **Un compte que la banque n'a pas rendu est repris de lui-même.** Une lecture complète n'a lieu que quelques fois
+  par jour, les banques comptant les lectures ; un compte manqué attendait la suivante, six heures plus tard. Il est
+  maintenant repris seul aux passages d'après, deux fois au plus, sans toucher aux autres comptes. Rien n'est perdu
+  dans l'intervalle : la première lecture qui réussit rapporte les opérations manquantes.
+- **L'écran dit ce qui manque, et pourquoi.** Sous la liste des comptes reliés, Réglages → Comptes et banques nomme
+  les comptes que la dernière lecture n'a pas pu lire et la raison — la banque n'a pas répondu, elle a atteint sa
+  limite de lectures du jour, l'accord est à renouveler —, et le bloc porte « Lecture incomplète ». « Lire
+  maintenant » ne dit plus « Lecture terminée » quand des comptes ont manqué, et dit qu'une lecture vient d'avoir
+  lieu quand la banque n'en permet pas une autre tout de suite.
+- **Le suivi technique ne s'encombre plus.** Chaque lecture où la banque refusait un compte ouvrait une alerte de
+  plus, qui restait « à traiter » jusqu'à ce qu'on la referme à la main, même la panne passée. Une panne passagère
+  n'ouvre plus rien tant que Pécule la reprend ; si elle dure, une seule alerte, qui compte ses occurrences et se
+  referme d'elle-même quand tous les comptes sont lus de nouveau. Son détail donne, par compte, le code d'erreur
+  d'Enable Banking et depuis quand. Un accord refusé, une limite de lectures atteinte et un refus à regarder ont
+  chacun leur alerte.
+- **Un échec de Finta n'empêche plus de lire la banque.** Quand Finta refusait sa clé, la lecture s'arrêtait avant
+  Enable Banking. Les deux sources sont lues l'une après l'autre quoi qu'il arrive à la première ; l'alerte de Finta
+  dit quoi faire — remplacer la clé chez l'hébergeur, ou débrancher Finta dans l'appli —, se regroupe au lieu de
+  s'ouvrir à chaque échec, et se referme quand Finta répond de nouveau ou qu'on le débranche. « Synchroniser »
+  et le bloc de Finta disent alors que Finta refuse sa clé, au lieu d'« Erreur interne » et d'« Aucune connexion
+  connue de Finta ».
+- **L'encours d'une carte à débit différé reste affiché** quand sa lecture a manqué : c'est celui de la lecture
+  d'avant, au lieu de rien.
+
+Pour qui héberge : `FINTA_API_KEY`, `COINSTATS_API_KEY` et `COINGECKO_DEMO_KEY` se lisent comme avant ; le choix de
+débrancher est gardé en base (`app_kv`), pas dans l'environnement. Les
+alertes « Enable Banking : N lecture(s) en échec » et « Synchronisation Finta en échec » des versions d'avant, encore
+ouvertes, se referment d'elles-mêmes à la première lecture qui réussit.
+
 ## 1.112.0
 
 Pécule a son appli pour Linux : `Pecule-linux-x86_64.AppImage`, joint à cette version, ouvre sur un ordinateur sous

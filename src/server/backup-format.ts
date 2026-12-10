@@ -78,6 +78,15 @@ export function columnKind(dataType: string): ColumnKind {
   return "texte";
 }
 
+/**
+ * Colonne dont la base calcule elle-même la valeur (EXTRA d'information_schema) : elle ne s'écrit pas, la sauvegarde ne
+ * la porte pas. Une colonne calculée dit « VIRTUAL » ou « STORED », sur MySQL comme sur MariaDB (« PERSISTENT » sur un
+ * MariaDB ancien). « DEFAULT_GENERATED » n'en est pas une : MySQL 8 marque ainsi toute colonne dont la valeur par défaut
+ * est calculée — une date de création, `DEFAULT CURRENT_TIMESTAMP` —, là où MariaDB n'écrit rien ; elle se sauvegarde
+ * comme les autres (relevé le 10/12/2026 sur MySQL 8.4, MariaDB 10.6 et MariaDB 11.8).
+ */
+export const computedColumn = (extra: string) => /\b(VIRTUAL|STORED|PERSISTENT)\b/i.test(extra);
+
 const ESCAPES: Record<string, string> = { "\0": "\\0", "\n": "\\n", "\r": "\\r", "\x1a": "\\Z", "'": "\\'", "\\": "\\\\" };
 
 /** Chaîne SQL sur une seule ligne (les sauts de ligne sont échappés : une instruction = une ligne). */

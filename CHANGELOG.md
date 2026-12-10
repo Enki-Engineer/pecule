@@ -3,6 +3,34 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.113.2
+
+Une version de correction : le pilote par lequel Pécule parle à sa base prend ses correctifs de sécurité, et une
+sauvegarde faite sur MySQL 8 garde de nouveau les dates que la base pose d'elle-même. Aucune migration, aucun réglage
+nouveau pour qui héberge.
+
+- **Une sauvegarde faite sur MySQL 8 garde les dates de création.** Sur MySQL 8 — la base de l'appli de bureau, ou
+  celle d'un Pécule installé sur un serveur MySQL —, la sauvegarde complète n'écrivait pas les colonnes dont la base
+  pose elle-même la valeur : le jour où une opération, un document ou une facture est entré dans Pécule, la date de
+  chaque appel à l'IA, de chaque synchronisation, de chaque ligne du journal d'audit — cinquante-neuf colonnes de
+  dates. L'archive se relisait et se restaurait sans une erreur, mais ces dates prenaient l'heure de la restauration :
+  le coût de l'IA, compté par mois, se retrouvait en entier sur le mois en cours. Sur MariaDB — la base de
+  l'installation avec Docker —, rien de tel : la sauvegarde y a toujours été complète. La sauvegarde écrit désormais
+  ces colonnes sur tous les moteurs, et une archive faite sur l'un se restaure sur l'autre à l'identique.
+  **Si ton Pécule tourne sur MySQL 8, appli de bureau comprise, refais une sauvegarde après la mise à jour** : une
+  archive d'avant ne porte pas ces dates, et rien ne peut les y remettre — elle rend toujours tout le reste. Tant
+  qu'on n'a rien restauré, rien n'est perdu : la base en service a gardé ses dates.
+- **Le pilote de la base est mis à jour pour cinq avis de sécurité** (`mysql2` 3.26.1 → 3.26.6 :
+  GHSA-g674-6p6p-289q, GHSA-v93x-5vhm-8mm2, GHSA-c9h3-m48x-p3gh, GHSA-c9xp-j7v3-465c, GHSA-c6cg-h79r-5wjp). Relu
+  avis par avis, aucun ne se laissait atteindre dans Pécule tel qu'il est écrit : le serveur et sa base se parlent
+  en `utf8mb4`, sans connexion compressée, sans les options que ces avis visent, et Pécule ne tient jamais le rôle
+  d'un serveur de base. C'est une mise à niveau de précaution, que signalent les outils qui surveillent les
+  dépendances d'une installation. La 3.26.6 est prise plutôt que la 3.26.5, qui faisait échouer des lectures sur un
+  serveur MySQL réglé pour annoncer ses changements d'état de session.
+
+Pour qui héberge ou contribue : les contrôles automatiques téléchargent, relisent et restaurent désormais une
+sauvegarde sur MariaDB 10.6 et sur MySQL 8.4, et y cherchent la date des migrations.
+
 ## 1.113.1
 
 Une correction pour l'appli pour Linux, trouvée en l'essayant sur un vrai bureau, et des paquets mis à jour. Aucune

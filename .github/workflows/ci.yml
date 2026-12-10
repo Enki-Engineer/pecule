@@ -103,6 +103,15 @@ jobs:
             curl -sf http://127.0.0.1:$port/api/health | grep '"phase":"pret"' || { cat "$RUNNER_TEMP/base-$base.log"; exit 1; }
             curl -sf http://127.0.0.1:$port/api/auth/me | grep '"setup":true'
             node scripts/sonde-lectures.mjs --url http://127.0.0.1:$port --jeton "$API_TOKEN" --code "$SETUP_CODE" || { tail -n 60 "$RUNNER_TEMP/base-$base.log"; exit 1; }
+            # La sauvegarde complète, sur ce moteur : téléchargée et relue, elle porte les dates que la base pose
+            # d'elle-même — MySQL 8 les marque « DEFAULT_GENERATED », et la sauvegarde les a prises pour des colonnes
+            # calculées : absentes de l'archive, elles prenaient à la restauration l'heure qu'il était. Puis elle se
+            # restaure dans une base vide du même serveur.
+            PECULE_URL=http://127.0.0.1:$port PECULE_API_TOKEN="$API_TOKEN" pnpm sauvegarde --vers "$RUNNER_TEMP/sauvegarde-$base"
+            unzip -p "$RUNNER_TEMP/sauvegarde-$base"/*.zip base/donnees/_migrations.sql | grep -F 'INSERT INTO `_migrations` (`name`,`applied_at`)' > /dev/null \
+              || { echo "La sauvegarde ne porte pas la date des migrations : une colonne à valeur par défaut calculée est écartée."; exit 1; }
+            node -e 'const mysql = require("mysql2/promise"); mysql.createConnection({ uri: process.argv[1], allowPublicKeyRetrieval: true }).then((c) => c.query("CREATE DATABASE pecule_retour").then(() => c.end()))' "mysql://root:pecule-ci@127.0.0.1:$base"
+            pnpm restaurer "$RUNNER_TEMP/sauvegarde-$base"/*.zip --base "mysql://root:pecule-ci@127.0.0.1:$base/pecule_retour"
           done
 
       # L'archive prête à l'emploi, telle qu'une version la publie : dépliée hors du dépôt, elle doit démarrer sur une

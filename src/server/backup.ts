@@ -6,6 +6,7 @@ import {
   alreadyCompressed,
   BACKUP_FORMAT,
   columnKind,
+  computedColumn,
   FILE_TABLES,
   filePath,
   InsertBuilder,
@@ -122,7 +123,7 @@ export async function writeBackup(conn: Connection, out: Writable, opts: { now?:
     for (const t of tables) {
       const fileTable = FILE_TABLES.find((f) => f.table === t.name);
       if (fileTable && !fileTable.rows) continue;
-      const cols = columns.filter((c) => c.tbl === t.name && !/GENERATED|VIRTUAL|PERSISTENT|STORED/i.test(c.extra) && c.col !== fileTable?.column);
+      const cols = columns.filter((c) => c.tbl === t.name && !computedColumn(c.extra) && c.col !== fileTable?.column);
       const kinds = cols.map((c) => columnKind(c.type));
       const list = cols.map((c) => sqlIdent(c.col)).join(",");
       // Sans clé primaire, l'ordre de toutes les colonnes : les pages ne se recouvrent pas.

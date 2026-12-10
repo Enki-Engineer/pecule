@@ -126,6 +126,13 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   compare) ; un outil de lecture y est appelé de lui-même.
 - Toute colonne `LONGBLOB` se déclare dans `FILE_TABLES` (`src/server/backup-format.ts`) : la sauvegarde complète en
   dépend (un test compare au schéma).
+- Ni dans ce qu'un moteur dit de lui-même : `information_schema` ne s'écrit pas de la même façon sur l'un et sur
+  l'autre. Une colonne dont la valeur par défaut est calculée — une date de création — porte « DEFAULT_GENERATED »
+  dans `EXTRA` sur MySQL 8, rien sur MariaDB : la sauvegarde l'a prise pour une colonne calculée et ne l'écrivait
+  pas, et une restauration lui donnait l'heure qu'il était (relevé le 10/12/2026 : cinquante-neuf colonnes de dates,
+  sur MySQL 8 seulement). Une règle qui lit ces tables est pure, et son essai porte ce que chaque moteur écrit
+  (`computedColumn`, `src/server/backup-format.ts`). Ce qu'elle décide se rejoue sur les deux moteurs : les contrôles
+  automatiques y téléchargent, relisent et restaurent une sauvegarde, et y cherchent la date des migrations.
 - Le dossier des sauvegardes du serveur se demande à `backupDir()` (`src/server/archives.ts`), jamais à un chemin
   écrit en dur : il est choisi pour survivre à une mise à jour chez tout hébergeur (`src/server/backup-dir.ts`), sans
   que celui qui installe ait un réglage à faire. Un dossier créé pour des archives l'est par `ensurePrivateDir`.

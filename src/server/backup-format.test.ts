@@ -5,6 +5,7 @@ import {
   alreadyCompressed,
   backupFileName,
   columnKind,
+  computedColumn,
   FILE_TABLES,
   filePath,
   InsertBuilder,
@@ -28,6 +29,14 @@ describe("écriture SQL des valeurs", () => {
     for (const t of ["int", "tinyint", "bigint", "decimal", "double", "float", "year"]) expect(columnKind(t)).toBe("nombre");
     for (const t of ["blob", "longblob", "mediumblob", "varbinary", "binary", "bit"]) expect(columnKind(t)).toBe("binaire");
     for (const t of ["varchar", "char", "text", "mediumtext", "longtext", "date", "datetime", "timestamp", "json", "enum"]) expect(columnKind(t)).toBe("texte");
+  });
+
+  it("ne tient pour calculée qu'une colonne que la base calcule, pas celle dont la valeur par défaut l'est", () => {
+    // Ce que chaque moteur écrit dans EXTRA, relevé sur MySQL 8.4, MariaDB 10.6 et MariaDB 11.8.
+    for (const extra of ["VIRTUAL GENERATED", "STORED GENERATED", "VIRTUAL", "PERSISTENT"]) expect(computedColumn(extra)).toBe(true);
+    // Une date de création sur MySQL 8 : sans elle dans l'archive, une restauration lui donne l'heure qu'il est.
+    for (const extra of ["DEFAULT_GENERATED", "DEFAULT_GENERATED on update CURRENT_TIMESTAMP"]) expect(computedColumn(extra)).toBe(false);
+    for (const extra of ["", "auto_increment", "on update CURRENT_TIMESTAMP", "on update current_timestamp()"]) expect(computedColumn(extra)).toBe(false);
   });
 
   it("écrit nombres, textes, binaires et NULL", () => {

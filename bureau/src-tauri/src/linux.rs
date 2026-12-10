@@ -239,10 +239,13 @@ fn afficher_les_raccourcis(fenetre: &WebviewWindow, reste: u32) {
 }
 
 /// Le chiffre que porte une touche, sur le clavier de la personne : celui qu'elle écrit seule, ou avec « Maj »
-/// (clavier français). Les touches du pavé numérique ont leurs signes à elles, et n'en sont pas.
+/// (clavier français). Les touches du pavé numérique ont leurs signes à elles, et n'en sont pas. Ce qu'une touche
+/// écrit avec « Maj » se demande pour cet état du clavier (`translate_keyboard_state`), jamais à la liste de ses
+/// niveaux (`entries_for_keycode`) : sous Wayland, GDK 3 y rend à chaque niveau le signe du premier (relevé le
+/// 10/12/2026 sous KDE Plasma, GTK 3.24.52, clavier français : la touche du « 1 » y disait « & » quatre fois, celle
+/// du « 6 » « - » quatre fois) — aucun raccourci d'un chiffre ne jouait là où le chiffre s'écrit avec « Maj ».
 fn chiffre_de(clavier: &gdk::Keymap, touche: u32, groupe: i32) -> Option<u8> {
-    let ecrits = clavier.entries_for_keycode(touche);
-    [0, 1].into_iter().find_map(|niveau| ecrits.iter().find(|(cle, _)| cle.group() == groupe && cle.level() == niveau).map(|(_, signe)| *signe).filter(|signe| (0x30..=0x39).contains(signe)).map(|signe| (signe - 0x30) as u8))
+    [gdk::ModifierType::empty(), gdk::ModifierType::SHIFT_MASK].into_iter().find_map(|etat| clavier.translate_keyboard_state(touche, etat, groupe).map(|(signe, ..)| signe).filter(|signe| (0x30..=0x39).contains(signe)).map(|signe| (signe - 0x30) as u8))
 }
 
 /// La touche qui écrit un signe sur le clavier de la personne, seule ou avec « Maj » : sans « Maj » si elle le peut.

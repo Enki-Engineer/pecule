@@ -22,6 +22,9 @@
 // l'essai y tient sur le bus de la session le service de notifications et l'hôte d'icônes d'un bureau),
 // --micro (sous Linux, machine jetable seulement : l'essai y lance un serveur de son et y pose un micro qui ne mène
 // nulle part ; le mode vocal de l'assistant s'y joue pour de vrai),
+// --clavier-francais (sous Linux : le bureau de l'essai a reçu un clavier français — lib/wayland.sh, COMPOSITEUR=kwin
+// CLAVIER=fr — ; l'essai exige que la coque le lise, et ne juge pas « Alt » et la lettre d'un menu, que ce
+// compositeur sans écran ne rend pas : les passages sans cette option les jugent),
 // --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »),
 // --clavier (sous Windows, sur une machine où personne ne travaille : la fenêtre vient devant, les touches de
 // l'essai sont frappées pour de vrai, sa souris clique et dépose un fichier, comme sur la machine des contrôles
@@ -101,6 +104,10 @@ const REAL_DIALOG = argv.includes("--dialogue-reel") && LINUX;
  * enregistrée, et les sons de l'appli. Sans lui, rien n'est demandé au micro de personne.
  */
 const MIC = argv.includes("--micro") && LINUX;
+// « --clavier-francais » : la machine a demandé à son bureau un clavier français pour la fenêtre (le compositeur de KDE
+// sans écran, `CLAVIER=fr`, bureau/essais/lib/wayland.sh). L'essai l'exige alors : un passage qui recevrait le clavier
+// américain passerait sans rien garder de ce qu'il est là pour garder.
+const FRENCH_KEYS = argv.includes("--clavier-francais") && LINUX;
 /**
  * Sous Linux, le bureau où l'essai se joue : Wayland, ou X11. GTK prend Wayland dès qu'un compositeur s'annonce, à
  * moins qu'on lui impose X11 ; la fenêtre dit elle-même ce qu'elle a pris (`affichage`), et l'ouverture contrôle
@@ -977,6 +984,16 @@ async function windowKeys(real, { screen, waitScreen, played }) {
   const [minusKey, minusShift] = keyboard.moins ?? [];
   const onDigit = minusKey >= 0x30 && minusKey <= 0x39 && minusShift === false;
   const digit = onDigit ? String.fromCharCode(minusKey) : "6";
+  // Le clavier demandé au bureau est bien celui que la coque lit. Sous Wayland, GDK 3 rend à chaque niveau d'une
+  // touche le signe du premier : lue par ses niveaux, la touche du « 1 » d'un clavier français ne disait que « & »,
+  // et la coque y voyait un clavier sans chiffre sous « Maj » — aucun raccourci d'un chiffre n'y jouait (relevé le
+  // 10/12/2026 sous KDE Plasma).
+  if (FRENCH_KEYS)
+    check(
+      onDigit && digit === "6" && keyboard.chiffres_avec_maj === true,
+      "le clavier que la coque lit est le français que l'essai a demandé au bureau : les chiffres s'y écrivent avec « Maj », « - » par la touche du « 6 »",
+      JSON.stringify({ moins: keyboard.moins ?? null, chiffres_avec_maj: keyboard.chiffres_avec_maj ?? null }),
+    );
   const lastKey = async () => (await journal("touche")).at(-1)?.joue ?? null;
   const landed = () => waitScreen((p) => p !== "/", "").then(screen, () => null);
   await ask({ frappe: `Ctrl+${digit}`, reelle: false });
@@ -1038,8 +1055,16 @@ async function windowKeys(real, { screen, waitScreen, played }) {
   const opened = async () => (LINUX ? (await bar()).menus.filter((m) => m.ouvert && m.titre === "Aller").length : (await journal("touche")).filter((j) => j.ouvre === letter).length);
   n = await opened();
   await strike(`Alt+${letter.toUpperCase()}`);
-  const open = await until(async () => ((await ask({ clavier: true })).menu ? true : null), 8_000, "le menu ne s'ouvre pas").catch((e) => e);
-  check(open === true && (await opened()) === n + 1, `« Alt » et la lettre d'un menu (« ${letter.toUpperCase()} », pour « Aller ») l'ouvrent`, JSON.stringify({ ouvert: open instanceof Error ? open.message : open, clavier: await ask({ clavier: true }), vues: (await journal("touche")).slice(-3) }));
+  // Le menu ouvert est bien celui de la lettre : la barre dit lequel, et l'essai l'attend.
+  const open = await until(async () => ((await ask({ clavier: true })).menu && (await opened()) === n + 1 ? true : null), 8_000, "le menu ne s'ouvre pas").catch((e) => e);
+  const openNow = async () => JSON.stringify({ ouvert: open instanceof Error ? open.message : open, clavier: await ask({ clavier: true }), ouverts: LINUX ? (await bar()).menus.filter((m) => m.ouvert).map((m) => m.titre) : undefined, vues: (await journal("touche")).slice(-3) });
+  // Le passage au clavier français se joue sous le compositeur de KDE sans écran, où la lettre d'un menu, frappée
+  // par la recette, ouvre toujours le premier de la barre — « Alt+I » y ouvre « Fichier » —, sur un clavier
+  // américain comme sur un français (relevé le 10/12/2026, KWin 5.27) : ce bureau d'essai ne dit rien de la lettre
+  // d'accès. Elle se juge sous X11 et sous le compositeur de GNOME, les deux autres passages ; sur un vrai Plasma,
+  // elle ouvre le bon menu (relevé le même jour, KWin 6.8, clavier français). Ce passage dit ce qu'il a vu.
+  if (FRENCH_KEYS) console.log(`  (« Alt » et la lettre d'un menu ne sont pas jugés sous ce compositeur sans écran : ${await openNow()})`);
+  else check(open === true, `« Alt » et la lettre d'un menu (« ${letter.toUpperCase()} », pour « Aller ») l'ouvrent`, await openNow());
   await screenImage("menu-aller");
   for (let i = 0; i < 2 && (await ask({ clavier: true })).menu; i++) {
     await strike("Escape").catch(() => undefined);
@@ -1504,13 +1529,18 @@ async function fileMenu() {
     const rendered = await until(async () => ((await gtk()) === gtkBefore ? true : null), 10_000, "").catch(() => false);
     check(rendered === true && (await announced()) === (look === "dark"), "… et GTK reprend pour l'appli ce qu'il préférait avant que Pécule choisisse", JSON.stringify({ avant: gtkBefore, gtk: await ask({ allure: true }), annonce: await announced(), ecran: look }));
     const asked = (await journal("allure")).length;
-    // L'écran passe au sombre avec le bureau ; revenu au clair, il retrouve ce qu'il montrait — le clair, sauf dans
-    // une session dont le thème de GTK est sombre par son nom, que ce signal ne change pas.
-    const seen = async (dark) => until(async () => ((await gtk()) === dark && (await js("document.documentElement.dataset.theme ?? null")) === (dark ? "dark" : look) ? true : null), 15_000, "").catch(() => false);
+    // L'écran passe au sombre avec le bureau, puis au clair avec lui. Ce qu'il montre alors n'est pas toujours ce
+    // qu'il montrait au départ : sur un bureau sombre par préférence, il était sombre et passe au clair (relevé le
+    // 10/12/2026 sous KDE Plasma, en Breeze sombre : l'essai y attendait qu'il reste sombre, et échouait à tort).
+    // Il ne reste sombre que dans une session dont le thème de GTK est sombre par son nom, que ce signal ne change
+    // pas : là où GTK ne préférait pas le sombre au départ, c'est ce que l'écran montrait ; ailleurs, le nom le dit.
+    const named = process.env.GTK_THEME || (await ask({ allure: true })).theme || "";
+    const lightLook = gtkBefore === true ? (/(-dark|:dark)$/i.test(named) ? "dark" : "light") : look;
+    const seen = async (dark) => until(async () => ((await gtk()) === dark && (await js("document.documentElement.dataset.theme ?? null")) === (dark ? "dark" : lightLook) ? true : null), 15_000, "").catch(() => false);
     const [toldDark, wentDark] = [desktopSays(true), await seen(true)];
     await capture("allure-du-bureau-sombre");
     const [toldLight, wentLight] = [desktopSays(false), await seen(false)];
-    check(toldDark === null && wentDark === true && toldLight === null && wentLight === true && (await worn()) === "auto" && (await journal("allure")).length === asked, "tant que Pécule suit le système, le bureau qui passe au sombre, puis au clair, y fait passer la fenêtre et son écran", JSON.stringify({ signaux: [toldDark, toldLight], sombre: wentDark, clair: wentLight, page: await worn(), gtk: await ask({ allure: true }), ecran: await js("document.documentElement.dataset.theme ?? null") }));
+    check(toldDark === null && wentDark === true && toldLight === null && wentLight === true && (await worn()) === "auto" && (await journal("allure")).length === asked, "tant que Pécule suit le système, le bureau qui passe au sombre, puis au clair, y fait passer la fenêtre et son écran", JSON.stringify({ signaux: [toldDark, toldLight], sombre: wentDark, clair: wentLight, attendu: lightLook, page: await worn(), gtk: await ask({ allure: true }), ecran: await js("document.documentElement.dataset.theme ?? null") }));
     // Le bureau rendu à ce qu'il disait : la suite de l'essai retrouve l'écran d'avant.
     if (gtkBefore === true) desktopSays(true);
     await until(async () => (await js("document.documentElement.dataset.theme ?? null")) === look, 15_000, "l'écran ne retrouve pas le thème du bureau");

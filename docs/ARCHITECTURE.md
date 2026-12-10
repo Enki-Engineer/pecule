@@ -1108,8 +1108,10 @@ système neuf, prêtait par chance —, `parcours.mjs` et `mcp.mjs` dans le WebK
 coque (`cargo test` ; puis les deux mis de côté ailleurs, la corbeille et l'inscription dans un compte à l'essai),
 puis la coque compilée et `fenetre.mjs` dans sa vraie fenêtre, sous un écran virtuel (Xvfb,
 un gestionnaire de fenêtres, un bus de session) — avec un micro et une sortie de son virtuels pour le mode vocal
-(`--micro`) —, `enligne.mjs`, la même fenêtre ouverte sur un Pécule en ligne, et `fenetre.mjs` une seconde fois
-sous Wayland, dans le compositeur de GNOME sans écran ni serveur X11 (`bureau/essais/lib/wayland.sh`). C'est sa
+(`--micro`) —, `enligne.mjs`, la même fenêtre ouverte sur un Pécule en ligne, `fenetre.mjs` une seconde fois
+sous Wayland, dans le compositeur de GNOME sans écran ni serveur X11 (`bureau/essais/lib/wayland.sh`), et son menu
+une troisième fois, sous Wayland avec un clavier français, dans le compositeur de KDE (`COMPOSITEUR=kwin CLAVIER=fr`,
+`--clavier-francais` : le seul passage où un chiffre s'écrit avec « Maj »). C'est sa
 première tâche, « socle ». Deux autres suivent, à côté d'elle : « AppImage » fabrique le fichier, et « essai » le
 joue sur trois machines (plus bas). Les étapes sont souples sur une branche de contrôle et chaque tâche finit par son
 bilan, comme sous Windows — `etiquette.mjs --controle` les lit toutes (`jobsBilan`, `src/lib/release-queue.ts` : la

@@ -145,7 +145,10 @@ jobs:
           # Le bureau de la seconde recette : le compositeur de GNOME, lancé sans écran et sans serveur X11
           # (bureau/essais/lib/wayland.sh).
           sudo apt-get install -y -qq --no-install-recommends mutter
-          dpkg-query -W -f='${Package} ${Version}\n' libwebkit2gtk-4.1-0 libgstreamer1.0-0 pulseaudio mutter
+          # Et celui du passage au clavier français : le compositeur de KDE, le seul des trois essayés qui donne à
+          # la fenêtre, sans écran, un autre clavier que l'américain (bureau/essais/lib/wayland.sh).
+          sudo apt-get install -y -qq --no-install-recommends kwin-wayland
+          dpkg-query -W -f='${Package} ${Version}\n' libwebkit2gtk-4.1-0 libgstreamer1.0-0 pulseaudio mutter kwin-wayland
       # La coque compilée pour ses essais : c'est là que se voit d'abord une faute dans ce qui ne se compile que sous
       # Linux. « --locked » : les paquets de Rust sont ceux de Cargo.lock, pas plus récents.
       - name: Coque — essais de ses règles (cargo test)
@@ -220,6 +223,20 @@ jobs:
         run: |
           sh bureau/essais/lib/wayland.sh \
             node bureau/essais/fenetre.mjs --appli bureau/src-tauri/target/debug/pecule --ressources bureau/src-tauri/ressources --captures "$RUNNER_TEMP/captures/fenetre-wayland" --dialogue-reel --micro
+      # Le menu et ses raccourcis une troisième fois, sous Wayland avec un clavier français : les deux recettes
+      # d'avant n'ont que le clavier américain, où un chiffre s'écrit sans « Maj » — et sur un clavier français,
+      # sous Wayland, aucun raccourci d'un chiffre ne jouait (relevé le 10/12/2026 sur un vrai bureau, Plasma 6 :
+      # la 1.112.0 y lisait le clavier par une question que GDK ne sait pas répondre sous Wayland). Le compositeur
+      # de KDE, sans écran : c'est le seul qui donne ce clavier à la fenêtre. « --clavier-francais » : l'essai
+      # exige que la coque lise bien ce clavier — sans quoi ce passage ne garderait rien —, et ne juge pas « Alt »
+      # et la lettre d'un menu, que ce compositeur sans écran ne rend pas ; les deux recettes d'avant les jugent.
+      - name: Fenêtre — le menu et ses raccourcis, sous Wayland avec un clavier français (KWin, sans écran)
+        id: clavier
+        if: ${{ steps.coque.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: |
+          COMPOSITEUR=kwin CLAVIER=fr sh bureau/essais/lib/wayland.sh \
+            node bureau/essais/fenetre.mjs --appli bureau/src-tauri/target/debug/pecule --ressources bureau/src-tauri/ressources --captures "$RUNNER_TEMP/captures/fenetre-clavier" --seulement "ouverture,premier usage,menu" --clavier-francais
       - name: Captures des essais
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -234,7 +251,7 @@ jobs:
         if: ${{ always() }}
         env:
           PUBLICATION: ${{ inputs.publication == true }}
-          BILAN: "linux — préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · distributions : ${{ steps.distributions.outcome }} · navigateur : ${{ steps.navigateur.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · outillage : ${{ steps.outillage.outcome }} · règles : ${{ steps.regles.outcome }} · corbeille : ${{ steps.corbeille.outcome }} · inscription : ${{ steps.inscription.outcome }} · coque : ${{ steps.coque.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · en ligne : ${{ steps.enligne.outcome }} · Wayland : ${{ steps.wayland.outcome }}"
+          BILAN: "linux — préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · distributions : ${{ steps.distributions.outcome }} · navigateur : ${{ steps.navigateur.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · outillage : ${{ steps.outillage.outcome }} · règles : ${{ steps.regles.outcome }} · corbeille : ${{ steps.corbeille.outcome }} · inscription : ${{ steps.inscription.outcome }} · coque : ${{ steps.coque.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · en ligne : ${{ steps.enligne.outcome }} · Wayland : ${{ steps.wayland.outcome }} · clavier français : ${{ steps.clavier.outcome }}"
         run: |
           echo "$BILAN" | tee -a "$GITHUB_STEP_SUMMARY"
           case "$BILAN" in

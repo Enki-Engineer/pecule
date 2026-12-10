@@ -3,6 +3,28 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.113.1
+
+Une correction pour l'appli pour Linux, trouvée en l'essayant sur un vrai bureau, et des paquets mis à jour. Aucune
+migration, aucun réglage nouveau pour qui héberge.
+
+- **Dans l'appli pour Linux, les raccourcis d'un chiffre jouent sur tous les claviers.** Sous Wayland — ce que
+  GNOME et KDE donnent d'origine —, sur un clavier où un chiffre s'écrit avec « Maj » (le clavier français, par
+  exemple), « Ctrl+1 » à « Ctrl+9 », qui ouvrent les écrans du menu « Aller », ne faisaient rien depuis la 1.112.0 :
+  l'appli y lisait mal le clavier, et n'y reconnaissait plus la touche d'un chiffre. Ils jouent désormais, comme
+  sous Windows : la touche du chiffre suffit, sans « Maj ». Une seule fait exception sur un clavier français, celle
+  du « 6 », qui écrit « - » : avec « Ctrl », elle réduit l'affichage, comme le menu l'écrit (« Ctrl+- »), et c'est
+  « Ctrl+Maj+6 » qui ouvre le sixième écran. Sous X11, ou sur un clavier où les chiffres s'écrivent sans « Maj »,
+  rien ne change. Les menus eux-mêmes et tous les autres raccourcis marchaient déjà.
+- **Des paquets mis à jour**, sans rien de visible : les bibliothèques qui calculent les adresses de Bitcoin et
+  d'Ethereum (`@noble/curves` et `@noble/hashes` 2.5.0 — les mêmes résultats qu'avant, comparés un à un), celle
+  qui tient les données de l'écran à jour (TanStack Query 5.108.7), les polices (Fontsource 5.3.1, aux mêmes
+  fichiers) et les icônes (Lucide 1.89.0, aucune de celles de Pécule n'est redessinée).
+
+Pour qui aide au projet : le flux de l'appli pour Linux joue désormais le menu et ses raccourcis une troisième
+fois, sous Wayland avec un clavier français (le compositeur de KDE, sans écran) — les deux recettes d'avant
+n'avaient que le clavier américain, où ce défaut ne se voit pas.
+
 ## 1.113.0
 
 Un connecteur dont la clé vient de l'hébergement se débranche désormais dans l'appli, et la lecture de la banque par

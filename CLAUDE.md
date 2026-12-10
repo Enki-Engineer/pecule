@@ -504,7 +504,16 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   la fenêtre GTK, avant ses menus et avant la page (`linux::touches`), la traduit dans les codes de la barre
   (`menus::touche_de_gdk` : un chiffre s'y reconnaît à sa touche) et joue l'élément par les règles de Windows
   (`raccourcis`, `prise_au_clavier`, `prise_ailleurs`, `ECOUTES_PAR_LA_PAGE`) — un raccourci de plus n'a rien à
-  écrire pour Linux ; le clavier de la personne se lit dans celui de GDK (`clavier_de_la_personne`). Le raccourci
+  écrire pour Linux ; le clavier de la personne se lit dans celui de GDK (`clavier_de_la_personne`). **Ce qu'une
+  touche écrit se demande à GDK pour un état du clavier** (`linux::chiffre_de` : `translate_keyboard_state`, la
+  touche seule, puis avec « Maj », dans le groupe de la frappe), **jamais à la liste de ses niveaux**
+  (`entries_for_keycode`) : sous Wayland, GDK 3 y rend à chaque niveau le signe du premier — sur un clavier
+  français, la touche du « 1 » y disait « & » quatre fois —, la coque n'y trouvait aucun chiffre, et aucun
+  raccourci d'un chiffre ne jouait là où le chiffre s'écrit avec « Maj » : « Ctrl+1 » et les autres écrans du menu
+  « Aller », dans la 1.112.0 et la 1.113.0 (relevé le 10/12/2026 sur un vrai bureau, KDE Plasma 6 sous Wayland,
+  GTK 3.24 ; sous X11 la liste est juste). Les deux recettes de la fenêtre n'avaient que le clavier américain, où
+  rien de cela ne se voit : **un essai du clavier se joue aussi sur un clavier qui n'est pas l'américain**, sous
+  Wayland — le troisième passage du flux, plus bas. Le raccourci
   s'affiche à droite de son élément, par GTK et dans la langue du système (`afficher_les_raccourcis`) : un
   affichage, rien n'est lié. « Alt » et la lettre d'un menu restent à GTK. WebKitGTK rend à la fenêtre une touche
   dont la page n'a pas voulu : celle que ni la coque ni la page ne prennent repasse par cette écoute, sans effet,
@@ -675,12 +684,25 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   fenêtre, que mutter agrandirait d'office sinon ; un compositeur en mosaïque (sway) impose sa taille à la fenêtre, et
   ni la taille, ni « réduite », ni le plein écran ne s'y mesurent. Ce qu'un bureau ne fait que sur le geste d'une
   personne — honorer un jeton d'activation — ne s'y mesure pas : l'essai contrôle que le jeton arrive.
+  **Sous Wayland, c'est le compositeur qui dit son clavier à l'appli**, et tous ne savent pas en dire un autre que
+  l'américain sans écran (relevé le 10/12/2026 : mutter garde l'américain quoi qu'on lui dise, weston n'a pas de
+  clavier du tout) : le passage au clavier français se joue dans le compositeur de KDE (`COMPOSITEUR=kwin
+  CLAVIER=fr`, `lib/wayland.sh` : KWin sur sa sortie virtuelle, la disposition donnée au compositeur seul — dite
+  aussi à la commande, GDK la prendrait sans attendre celle du bureau, et l'essai ne dirait plus rien de ce que le
+  bureau annonce). Il ne joue que le menu et ses raccourcis (`--seulement "ouverture,premier usage,menu"`), avec
+  `--clavier-francais` : l'essai exige alors que la coque lise ce clavier-là (`FRENCH_KEYS` : « - » sur la touche
+  du « 6 », les chiffres avec « Maj ») — un passage qui recevrait l'américain passerait sans rien garder. Et il dit
+  ce qu'il n'y juge pas : sous ce compositeur sans écran, « Alt » et la lettre d'un menu ouvrent toujours le
+  premier menu, quel que soit le clavier (KWin 5.27 ; sur un vrai Plasma 6, la lettre ouvre son menu) — les deux
+  autres passages la jugent. Ce passage s'est vu échouer : avec la coque d'avant le correctif, le raccourci du
+  premier écran du menu « Aller » n'ouvre rien.
   **L'essai de la fenêtre dit ce que Linux ne sait pas encore** (`bureau/essais/fenetre.mjs`) : `notYet` pour
   un contrôle, `LINUX_PENDING` pour un scénario entier — ni joués ni comptés bons, dits un à un et comptés à la fin («
   laissé de côté ») ; ce qui est fait pour Linux sort de là dans le même commit. Le flux joue cet essai dans la vraie
   fenêtre, sous un écran virtuel : Xvfb, un bus de session, et un gestionnaire de fenêtres — sans lui, aucune fenêtre
   n'a le clavier ; puis l'essai de la fenêtre ouverte sur un Pécule en ligne (`enligne.mjs`), où le retour du navigateur
-  arrive par un second lancement ; puis la recette de la fenêtre une seconde fois, sous Wayland (`lib/wayland.sh`).
+  arrive par un second lancement ; puis la recette de la fenêtre une seconde fois, sous Wayland (`lib/wayland.sh`) ;
+  puis son menu et ses raccourcis une troisième fois, sous Wayland avec un clavier français.
 - **Sous Linux, c'est le bureau qui affiche les notifications** (`notifications.rs`, module `systeme` de Linux) : son
   service du bus de session, « org.freedesktop.Notifications », à qui la coque parle par GIO, que la fenêtre charge déjà
   — aucune bibliothèque de plus. Un bureau ne pose pas de question et ne dit pas à une appli qu'il a coupé ses

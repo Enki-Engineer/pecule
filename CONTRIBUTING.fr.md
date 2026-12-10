@@ -13,19 +13,23 @@ français ou en anglais.
 
 Pas besoin d'écrire du code pour aider.
 
-- **Essayer l'appli de bureau sur ton ordinateur, et dire ce que tu y trouves.** L'appli pour Windows est toute
-  neuve (version 1.111.0) : elle a été essayée sur Windows 11 et sur Windows Server 2025, jamais sur Windows 10,
-  avec un clavier français et un clavier américain, sur un seul écran. Un retour venu d'ailleurs — Windows 10, deux
-  écrans, une autre échelle d'affichage, un autre clavier — vaut beaucoup. Il en va de même de l'appli pour Mac
+- **Essayer l'appli de bureau sur ton ordinateur, et dire ce que tu y trouves.** L'appli pour Linux est toute
+  neuve (version 1.112.0) : elle a été essayée sur Ubuntu 22.04, 24.04 et 26.04, sous X11 et sous Wayland, sur des machines sans
+  écran — jamais encore par une main devant un vrai bureau (GNOME, KDE Plasma, Cinnamon, Xfce), ni en entier sur
+  une autre distribution : sur Debian, Fedora, openSUSE et Arch, seules ses pièces (Node, MySQL) ont été lancées.
+  L'appli pour Windows est récente elle aussi (version 1.111.0) : essayée sur Windows 11 et sur Windows Server
+  2025, jamais sur Windows 10, avec un clavier français et un clavier américain, sur un seul écran. Un retour venu
+  d'ailleurs — une autre distribution, un autre bureau, Windows 10, deux écrans, une autre échelle d'affichage, un
+  autre clavier — vaut beaucoup. Il en va de même de l'appli pour Mac
   ([signaler un problème](https://github.com/Enki-Engineer/pecule/issues/new?template=probleme.md)).
 - **Relire une traduction.** L'anglais, l'allemand, l'italien et l'espagnol sont écrits en même temps que le
   français : une tournure qui sonne faux dans ta langue est une correction bienvenue (`src/i18n/<langue>.ts`).
 - **Ajouter ce qui a une place connue.** Une marque que Pécule ne reconnaît pas dans un libellé bancaire, une
   devise, un pays, un exchange crypto, un type de document lu par l'import massif, un article du manuel : le tableau
   « Étendre Pécule », à la fin de [`CLAUDE.md`](CLAUDE.md), dit où va chacun.
-- **Ce qui arrive.** L'appli de bureau pour Linux est en construction, et des connecteurs vers les grandes enseignes,
-  comme Amazon, pour récupérer les factures automatiquement, sont en projet. Si tu veux aider à l'un ou à l'autre,
-  ouvre d'abord un ticket : la façon de faire vaut d'être convenue avant le code.
+- **Ce qui arrive.** Des connecteurs vers les grandes enseignes, comme Amazon, pour récupérer les factures
+  automatiquement, sont en projet. Si tu veux y aider, ouvre d'abord un ticket : la façon de faire vaut d'être
+  convenue avant le code.
 
 ## Mettre le projet en route
 
@@ -72,7 +76,7 @@ sur MySQL, avec Docker et depuis l'archive prête à l'emploi.
 
 ## Travailler sur l'appli de bureau
 
-L'appli de bureau, pour Mac et pour Windows, vit dans `bureau/`. C'est le même Pécule : un superviseur
+L'appli de bureau, pour Mac, pour Windows et pour Linux, vit dans `bureau/`. C'est le même Pécule : un superviseur
 (`scripts/bureau.mjs`, Node seul) lance la base et le serveur sur l'ordinateur, et une petite coque Tauri
 (`bureau/src-tauri`, en Rust) les montre dans une fenêtre. **La plupart des changements n'en demandent rien** : un
 écran s'écrit et s'essaie dans le navigateur, comme plus haut, et l'appli le reprend.
@@ -85,12 +89,16 @@ cargo test --locked --manifest-path bureau/src-tauri/Cargo.toml   # les règles 
 node bureau/fabriquer.mjs                                         # l'appli telle qu'elle est livrée
 ```
 
-- Il faut Rust et, sous Windows, les outils de compilation C++ de Microsoft. `fabriquer.mjs` fabrique `Pécule.app`
-  sur un Mac à puce Apple et l'installateur, `Pecule-windows-setup.exe`, sur un Windows 64 bits. Node et MySQL sont
-  téléchargés chez leurs éditeurs et tenus par leur empreinte (`bureau/pieces.json`).
-- **Ce qui diffère d'un système à l'autre se garde** — `process.platform === "win32"` dans le superviseur,
-  `cfg(windows)` et `cfg(unix)` dans la coque — et une règle qui peut être pure l'est (`src/lib/desktop.ts`, ou du
-  Rust sous `cfg(any(windows, test))`) : elle s'essaie alors sur tout système, un Mac compris.
+- Il faut Rust ; sous Windows, les outils de compilation C++ de Microsoft ; sous Linux, les paquets de
+  développement de GTK et de WebKitGTK (le flux `.github/workflows/bureau-linux.yml` les nomme). `fabriquer.mjs`
+  fabrique `Pécule.app` sur un Mac à puce Apple, l'installateur, `Pecule-windows-setup.exe`, sur un Windows 64 bits,
+  et le fichier `Pecule-linux-x86_64.AppImage` sur un Linux 64 bits — celui qui est publié l'est dans un Ubuntu
+  22.04, pour s'ouvrir sur les systèmes sortis depuis. Node et MySQL sont téléchargés chez leurs éditeurs et tenus
+  par leur empreinte (`bureau/pieces.json`).
+- **Ce qui diffère d'un système à l'autre se garde** — `process.platform === "win32"` ou `"linux"` dans le
+  superviseur, `cfg(windows)`, `cfg(unix)` et `cfg(target_os = "linux")` dans la coque — et une règle qui peut être
+  pure l'est (`src/lib/desktop.ts`, ou du Rust sous `cfg(any(windows, test))`, `cfg(any(target_os = "linux", test))`) :
+  elle s'essaie alors sur tout système, un Mac compris.
 - La page ne reçoit aucune API de la coque : ce qu'un écran demande à la fenêtre, et ce qu'un menu demande à un
   écran, passe par les quelques portes décrites dans `CLAUDE.md` (« Installation »). Un texte de la coque (menus,
   dialogues) se déclare dans `src/lib/desktop-texts.ts` et se traduit comme les autres. À l'écran, l'appli de bureau
@@ -98,13 +106,17 @@ node bureau/fabriquer.mjs                                         # l'appli tell
 - Les essais de `bureau/essais/` pilotent la vraie appli dans sa fenêtre, sans personne devant l'écran. **Ceux qui
   installent pour de vrai — `installateur.mjs`, `pages.mjs`, `maj.mjs` — ne se jouent que sur une machine
   jetable** (ils demandent `--machine-jetable` et refusent un compte qui porte Pécule ou ses données) : jamais sur
-  ton ordinateur.
-- Les deux flux de l'appli — « Appli de bureau » sur un Mac, « Appli de bureau (Windows) » — fabriquent l'appli et
-  jouent ces essais sur les machines de GitHub, depuis une branche `bureau/…` du dépôt : un mainteneur y pousse ton
-  changement avant de le fusionner.
+  ton ordinateur. Sous Linux, la fenêtre s'essaie sous un écran à elle — Xvfb, ou un compositeur Wayland sans écran
+  (`bureau/essais/lib/wayland.sh`) —, et ce qui ouvre un vrai dialogue, prend la souris, tient un service du bus de
+  la session ou lance un serveur de son (`fenetre.mjs --dialogue-reel`, `--micro`) ne se joue, de même, que sur une
+  machine ou dans un conteneur jetable.
+- Les trois flux de l'appli — « Appli de bureau » sur un Mac, « Appli de bureau (Windows) », « Appli de bureau
+  (Linux) » — fabriquent l'appli et jouent ces essais sur les machines de GitHub, depuis une branche `bureau/…` du
+  dépôt : un mainteneur y pousse ton changement avant de le fusionner.
 - Les applis publiées sont fabriquées, signées et publiées par les mainteneurs. Leurs guides sont
-  [`docs/guide/appli-mac.md`](docs/guide/appli-mac.md) et [`docs/guide/appli-windows.md`](docs/guide/appli-windows.md) ;
-  « L'appli de bureau », dans `docs/ARCHITECTURE.md`, dit comment l'appli est faite.
+  [`docs/guide/appli-mac.md`](docs/guide/appli-mac.md), [`docs/guide/appli-windows.md`](docs/guide/appli-windows.md) et
+  [`docs/guide/appli-linux.md`](docs/guide/appli-linux.md) ; « L'appli de bureau », dans `docs/ARCHITECTURE.md`, dit
+  comment l'appli est faite.
 
 ## Signaler un problème
 

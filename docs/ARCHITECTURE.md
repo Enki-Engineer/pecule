@@ -19,7 +19,7 @@ navigateur (React)  ──  /api  ──  serveur Express  ──  MySQL / Maria
 | `src/i18n/` | Dictionnaires (le texte français est la clé) |
 | `drizzle/` | Migrations et schéma de départ d'une installation neuve (`initial/schema.sql`) |
 | `scripts/` | `setup`, `lien` (lien du premier démarrage), `doctor`, `maj` (mise à jour), `importer`, `paquet` (pièces jointes d'une version), sauvegarde et restauration, notes de version, base locale, outils de traduction |
-| `bureau/` | L'appli de bureau, pour Mac et pour Windows — et celle pour Linux, en construction : la coque Tauri (`src-tauri/`), sa fabrication (`fabriquer.mjs`, `pieces.json` : une liste de pièces par système ; `outils.json` : les outils épinglés qui font l'AppImage de Linux), son installation par une commande sur Mac (`pecule-mac.sh`) et par son installateur sous Windows, ses essais (`essais/`) |
+| `bureau/` | L'appli de bureau, pour Mac, pour Windows et pour Linux : la coque Tauri (`src-tauri/`), sa fabrication (`fabriquer.mjs`, `pieces.json` : une liste de pièces par système ; `outils.json` : les outils épinglés qui font l'AppImage de Linux), son installation par une commande sur Mac (`pecule-mac.sh`) et par son installateur sous Windows, ses essais (`essais/`) |
 | `skills/` | La compétence « pecule » pour un agent IA (installer, vérifier, mettre à jour), telle que la distribuent `npx skills`, `gh skill` et le catalogue de plugins de Claude Code ; `.claude/skills/pecule` en est la copie lue dans le dépôt |
 | `public/` | Fichiers statiques : icônes, service worker, script de thème |
 | `docs/` | Guides d'installation, d'import et de connexion des banques |
@@ -513,13 +513,15 @@ depuis la machine. Les commandes que l'appli affiche à celui qui l'héberge dé
 
 ## L'appli de bureau
 
-Un guide par système (`docs/guide/appli-mac.md`, `docs/guide/appli-windows.md`), tous écrits sur un seul plan — la
-même fiche en tête, les mêmes sections dans le même ordre (`GUIDE_SECTIONS`, `src/lib/desktop-guide.ts`) — et dont
-chacun se lit seul : il ne renvoie pas au guide d'un autre système et ne le nomme pas. Un test lit chaque guide
-(`guideGaps`) et suit ses liens ; le guide d'un système de plus part du squelette que rend `guideSkeleton`. Le
-manuel de l'appli suit la même règle (`src/lib/manual/appli-bureau.ts`) : un article par système, écrit d'après un
-plan de points (`DESKTOP_POINTS`) et la fiche du système (`DESKTOP_ARTICLES`) — une fiche incomplète ne compile
-pas, et un test refuse, dans les cinq langues, qu'un article nomme un autre système (`foreignWords`). La page de
+Un guide par système (`docs/guide/appli-mac.md`, `docs/guide/appli-windows.md`, `docs/guide/appli-linux.md`), tous
+écrits sur un seul plan — la même fiche en tête, les mêmes sections dans le même ordre (`GUIDE_SECTIONS`,
+`src/lib/desktop-guide.ts`) — et dont chacun se lit seul : il ne renvoie pas au guide d'un autre système et ne le
+nomme pas. Un test lit chaque guide (`guideGaps`) et suit ses liens ; le guide d'un système de plus part du
+squelette que rend `guideSkeleton`. Le manuel de l'appli suit la même règle (`src/lib/manual/appli-bureau.ts`) : un
+article par système, écrit d'après un plan de points (`DESKTOP_POINTS`) et la fiche du système
+(`DESKTOP_ARTICLES`) — une fiche incomplète ne compile pas, et un test refuse, dans les cinq langues, qu'un article
+nomme un autre système (`foreignWords`). Ce que deux systèmes disent dans les mêmes mots — la barre de menus dans
+la fenêtre, sous Windows et sous Linux — est écrit une fois, sans en nommer aucun (`DESKTOP_BAR_IN_WINDOW`). La page de
 sécurité (`SECURITY.fr.md`, `SECURITY.md`) dit sous « L'appli de bureau » ce qui vaut pour toutes, puis ce qui est
 propre à chaque système sous son nom.
 
@@ -1049,16 +1051,17 @@ installateur laisse dans le compte), les mêmes contrôles sur Mac et sous Windo
 secondes. Le flux « Publication » l'appelle à côté de celui du Mac (`publication: true` : ses étapes y sont souples,
 comme sur une branche de contrôle, pour que son bilan les dise toutes — et c'est sa dernière étape qui fait échouer
 la tâche si l'une n'est pas passée). L'appli pour Windows retient une version, comme celle du Mac : la signature —
-la même tâche et la même clé pour l'archive du Mac et pour l'installateur — attend les deux applis, la version
-attend la signature, et rien de la publication n'est écrit « si l'appli pour Windows est là ». Les guides renvoient
-à l'installateur de la dernière version et l'appli installée y lit ses mises à jour : ces adresses ont ainsi
-toujours quelque chose au bout. Sur une branche de
+la même tâche et la même clé pour l'archive du Mac, pour l'installateur de Windows et pour le fichier de Linux —
+attend les trois applis, la version attend la signature, et rien de la publication n'est écrit « si l'appli pour
+Windows est là », ni « si l'appli pour Linux est là ». Les guides renvoient au fichier de la dernière version et
+l'appli y lit ses mises à jour : ces adresses ont ainsi toujours quelque chose au bout. Sur une branche de
 contrôle, `etiquette.mjs --controle` attend les trois flux — Mac, Windows, Linux — et lit le bilan de chacun
 (`flowBilan`, `src/lib/release-queue.ts`).
 
-Sous Linux, l'appli est en construction : son socle est là — les pièces, le superviseur, leurs essais, un flux —,
-sa fenêtre s'ouvre et passe sa recette, son fichier se fabrique — une AppImage, plus bas —, et rien n'en est
-publié : ni mise à jour, ni inscription au bureau, ni guide. Les pièces sont celles de
+Sous Linux, l'appli est un seul fichier — une AppImage, plus bas —, publié avec chaque version : son flux
+(`bureau-linux.yml`) le fabrique dans le conteneur du plus ancien système visé, l'essaie sur trois, et retient la
+version comme ceux du Mac et de Windows (« Publication », plus haut : la signature attend les trois applis). Les
+pièces sont celles de
 `linux-x64` dans `bureau/pieces.json` : le Node et le MySQL que leurs éditeurs publient pour tout Linux (MySQL :
 l'archive « minimal », faite pour la glibc 2.28). Un programme de Linux cherche ses bibliothèques là où il le dit
 lui-même (son RUNPATH) puis dans le système : la fabrication ne s'en remet ni à l'un ni à l'autre sans les lire.
@@ -1130,8 +1133,8 @@ lecture — le fichier se monte sous le compte de la personne, tel qu'il est éc
 puis `mksquashfs`) ; et le relit tel qu'il est écrit (`--appimage-offset`, `unsquashfs` : les pièces qu'on en
 ressort sont celles qui y sont entrées, à l'octet et au droit près). `publishLinux` le pose dans `dist/bureau` avec
 son empreinte (`SHA256SUMS-linux`) ; `--signer` le signe pour les mises à jour et écrit ce qui l'annonce
-(`pecule-linux.json`, `UPDATES`) — par la clé de l'essai aujourd'hui, par celle du projet le jour où l'appli sera
-publiée. Le 09/12/2026 : 164 Mo, 531 Mo une fois monté,
+(`pecule-linux.json`, `UPDATES`) — par la clé du projet dans la tâche « signature » de la publication, par une
+clé tirée pour lui dans l'essai des mises à jour. Le 09/12/2026 : 164 Mo, 531 Mo une fois monté,
 WebKitGTK 2.50 et GStreamer 1.20, ceux d'Ubuntu 22.04.
 
 Dans l'AppImage, la coque sait ce qui n'est fait que pour elle (`bureau/src-tauri/src/appimage.rs`). Le lanceur et
@@ -1302,7 +1305,9 @@ membre n'a ni clé d'accès ni mot de passe et a perdu sa session, `lien` redonn
 - **Publication** : une étiquette `vX.Y.Z` lance `.github/workflows/publication.yml` — image Docker pour amd64 et
   arm64 sur `ghcr.io`, pièces jointes (`compose.yaml`, `pecule.tar.gz`, `pecule.zip`, `SHA256SUMS`, et l'appli pour
   Mac que fabrique et essaie d'abord `.github/workflows/bureau.yml` : `Pecule-mac.zip`, `Pecule-mac.app.tar.gz`,
-  `pecule-mac.sh`, `pecule-mac.json`, `SHA256SUMS-mac` — sous des noms
+  `pecule-mac.sh`, `pecule-mac.json`, `SHA256SUMS-mac` ; celle pour Windows, par `bureau-windows.yml` :
+  `Pecule-windows-setup.exe`, `pecule-windows.json`, `SHA256SUMS-windows` ; celle pour Linux, par
+  `bureau-linux.yml` : `Pecule-linux-x86_64.AppImage`, `pecule-linux.json`, `SHA256SUMS-linux` — sous des noms
   qui ne changent pas d'une version à l'autre : la dernière se télécharge toujours à la même adresse), version GitHub
   dont les notes sont le tableau « Installer ou mettre à jour » puis la section de `CHANGELOG.md`
   (`scripts/notes-de-version.mjs`), branche `stable` avancée jusqu'à elle. La version publiée, une dernière tâche

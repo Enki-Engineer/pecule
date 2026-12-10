@@ -54,20 +54,24 @@ Quand une version plus récente est publiée, l'accueil l'annonce, avec ce qu'el
 l'installe. L'annonce vaut aussi pour une appli reliée à un Pécule en ligne — le serveur compare la version que la
 fenêtre annonce à la dernière publiée, et le dit à chaque membre qui s'en sert ; l'appli demande alors votre accord
 avant d'installer, et ne touche pas au serveur. Sans attendre l'annonce, « Rechercher une mise à jour… » pose la
-question : dans le menu Pécule de l'appli pour Mac, dans le menu Aide de l'appli pour Windows.
+question : dans le menu Pécule de l'appli pour Mac, dans le menu Aide de l'appli pour Windows et de l'appli pour
+Linux.
 
-Dans les deux cas, l'appli lit un fichier sur la page de la dernière version. S'il annonce une version plus
+Dans tous les cas, l'appli lit un fichier sur la page de la dernière version. S'il annonce une version plus
 récente, elle demande votre accord, arrête Pécule proprement, télécharge cette version et **vérifie sa signature** :
 la clé publique est dans l'appli — ce qui ne vient pas du projet, ou s'est abîmé en route, est refusé, et l'appli en
 place n'est pas touchée. Vos données ne bougent pas, et la base est sauvegardée avant toute migration, comme
 ailleurs. Une version trop ancienne pour passer d'un coup à la dernière le dit, avec la version à installer d'abord.
+L'appli pour Linux, qui tient en un fichier, regarde d'abord si elle peut le remplacer : rangée dans un dossier où
+votre compte n'écrit pas, elle dit qu'une version est là et vous laisse mettre le nouveau fichier à la place de
+l'ancien, sans rien arrêter.
 
-| | Appli pour Mac | Appli pour Windows |
-| --- | --- | --- |
-| Le fichier lu | `pecule-mac.json` | `pecule-windows.json` |
-| Ce qu'elle télécharge | l'archive de l'appli, `Pecule-mac.app.tar.gz` | l'installateur de la version, `Pecule-windows-setup.exe` |
-| Ensuite | elle se remplace et se rouvre | elle se ferme ; l'installateur la remplace, puis la rouvre |
-| Une version à installer d'abord | `PECULE_VERSION=<version>` devant la commande d'installation ([guide](appli-mac.md)) | son installateur, pris sur la page de cette version ([guide](appli-windows.md)) |
+| | Appli pour Mac | Appli pour Windows | Appli pour Linux |
+| --- | --- | --- | --- |
+| Le fichier lu | `pecule-mac.json` | `pecule-windows.json` | `pecule-linux.json` |
+| Ce qu'elle télécharge | l'archive de l'appli, `Pecule-mac.app.tar.gz` | l'installateur de la version, `Pecule-windows-setup.exe` | le fichier de la version, `Pecule-linux-x86_64.AppImage` |
+| Ensuite | elle se remplace et se rouvre | elle se ferme ; l'installateur la remplace, puis la rouvre | elle le met à la place du sien, puis se rouvre |
+| Une version à installer d'abord | `PECULE_VERSION=<version>` devant la commande d'installation ([guide](appli-mac.md)) | son installateur, pris sur la page de cette version ([guide](appli-windows.md)) | son fichier, pris sur la page de cette version ([guide](appli-linux.md)) |
 
 ## Avec l'archive ou les sources : `node scripts/maj.mjs`
 

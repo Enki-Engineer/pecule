@@ -128,6 +128,7 @@ export const personnaliser: ManualTheme = {
             tk("[[Icône sur l'écran d'accueil]] : l'icône de l'appli installée — comme le logo, ou celle d'un thème ; [[Choisir une icône]] déplie les choix."),
             tk("Dans l'appli pour Mac, ce choix s'appelle [[Icône dans le Dock]] : l'icône y change aussitôt, et y reste tant que Pécule est ouvert. Une fois l'appli quittée, le Dock montre de nouveau le coffre d'origine."),
             tk("Dans l'appli pour Windows, ce choix s'appelle [[Icône dans la barre des tâches]] : l'icône change tant que Pécule est ouvert, puis reprend le coffre d'origine."),
+            tk("Dans l'appli pour Linux, ce choix s'appelle [[Icône de la fenêtre]] : l'icône change tant que Pécule est ouvert, là où ton bureau montre l'icône d'une fenêtre."),
           ],
         },
         { warning: tk("L'iPhone garde l'icône du jour où Pécule a été ajouté à l'écran d'accueil. Pour en changer : ouvre Pécule dans Safari, choisis l'icône, supprime l'ancienne de l'écran d'accueil, puis ajoute Pécule de nouveau. Il faudra te reconnecter et réactiver les notifications.") },

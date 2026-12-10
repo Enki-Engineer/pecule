@@ -136,8 +136,8 @@ const ONE_PER_FOLDER = WINDOWS || LINUX;
 
 let failures = 0;
 /**
- * L'appli pour Linux est en construction : ce que sa fenêtre ne sait pas encore faire n'y est pas joué. Chaque
- * contrôle laissé ainsi se dit là où il manque, et la fin de l'essai les compte — rien ne passe pour essayé.
+ * Ce que la fenêtre de Linux ne sait pas encore faire n'y est pas joué. Chaque contrôle laissé ainsi se dit là où
+ * il manque, et la fin de l'essai les compte — rien ne passe pour essayé.
  */
 let pending = 0;
 const notYet = (what) => (pending++, console.log(`  (sous Linux, pas encore : ${what})`));

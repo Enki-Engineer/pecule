@@ -174,7 +174,7 @@ export const securite: ManualTheme = {
         tk("[[Plus tard]] retire l'annonce de cet appareil jusqu'à la version suivante. Un point la signale toujours sur [[Réglages]], dans le menu de l'appli, puis sur [[Mises à jour]]."),
         { note: tk("Si ta version est très ancienne, Pécule peut demander de passer d'abord par une version intermédiaire : la commande à lancer est alors indiquée à la place.") },
         { note: tk("Réservé à l'administrateur : [[Mises à jour]] n'est au menu des réglages que pour lui, et jamais en mode démo. Rien ne s'installe depuis l'appli ni par l'assistant.") },
-        { note: tk("Seule exception : l'appli de bureau, [pour Mac](/manuel/appli-mac) ou [pour Windows](/manuel/appli-windows). Son annonce porte [[Mettre à jour]], et c'est l'appli qui installe sa propre version, sur ton ordinateur.") },
+        { note: tk("Seule exception : l'appli de bureau, [pour Mac](/manuel/appli-mac), [pour Windows](/manuel/appli-windows) ou [pour Linux](/manuel/appli-linux). Son annonce porte [[Mettre à jour]], et c'est l'appli qui installe sa propre version, sur ton ordinateur.") },
       ],
       links: [{ to: "/reglages/mises-a-jour", label: ["Réglages", "Mises à jour"] }],
       words: tk("update upgrade nouvelle version release nouveautés numéro de version installer la dernière version changelog"),

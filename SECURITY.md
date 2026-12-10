@@ -64,8 +64,8 @@ spare time: an answer usually comes within a week. Only the latest published rel
 ## The desktop app
 
 The desktop app runs Pécule and its database on the computer of the person using it. Its model is not a server's,
-and it is the same on every computer; what is specific to a system comes next, [on Mac](#on-mac) and
-[on Windows](#on-windows).
+and it is the same on every computer; what is specific to a system comes next, [on Mac](#on-mac),
+[on Windows](#on-windows) and [on Linux](#on-linux).
 
 - **The computer account is the only boundary.** The data, the database and the settings — including the secret that
   encrypts the keys kept in the database — live in the app's data folder, closed to other accounts. Whoever opens
@@ -119,3 +119,27 @@ The app's guide: `docs/guide/appli-windows.md` (in French).
   without administrator rights. An update is the next version's installer, which the app refuses without the
   project's signature. The Visual C++ libraries MySQL needs are those of Windows, installed by Microsoft — the app
   does not ship them.
+
+### On Linux
+
+The app's guide: `docs/guide/appli-linux.md` (in French).
+
+- **The data folder** is `~/.local/share/pecule` (under `XDG_DATA_HOME`, if it is set), which the app closes to the
+  other accounts of the computer through its permissions. Disk encryption is the one the distribution offers at
+  installation (LUKS).
+- **The database** is reached through a socket, in the data folder. The app also listens on `127.0.0.1` so that a
+  second launch can hand it what the desktop entrusts to it (the return of a sign-in through the browser, files to
+  drop, an action of its icon): it only answers to whoever knows the two random words it keeps in that same folder.
+- **What the app tells the desktop goes through the session bus**: the text of a notification, the number of its
+  badge, its icon when the window is closed. The programs of your session can read it, like what any other app says
+  there. **The click on a notification comes back as a signal** that any of them can emit: the app only listens to
+  the one from the desktop's notification service, and a number only leads to the screen the app itself kept for
+  it — otherwise nothing moves.
+- **The app is a file that nothing signs for the system**: Linux does not check where a file you launch comes
+  from. Compare its checksum with `SHA256SUMS-linux`. Nothing is installed and nothing asks for administrator
+  rights; what it puts in the account so that the desktop knows it — its entry in the applications menu, its icons,
+  its opening with the session — carries its mark, and it does not touch what does not carry it. An update is the
+  next version's file, which the app refuses without the project's signature before putting it in place of its own.
+- **The web window is the one the file ships** (WebKitGTK, taken from Ubuntu on the day of the build), not the
+  system's: its security fixes come with Pécule's versions, not with the distribution's updates. It only opens
+  Pécule, and the page where a bank asks for its consent: keep the app up to date.

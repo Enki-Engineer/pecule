@@ -13,6 +13,7 @@
 export const GUIDE_SYSTEMS = {
   mac: { name: "Mac", os: "macOS", words: ["Mac", "macOS", "Dock"] },
   windows: { name: "Windows", os: "Windows", words: ["Windows", "PC"] },
+  linux: { name: "Linux", os: "Linux", words: ["Linux", "AppImage"] },
 } as const satisfies Record<string, { name: string; os: string; words: readonly string[] }>;
 
 export type GuideSystem = keyof typeof GUIDE_SYSTEMS;

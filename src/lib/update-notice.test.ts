@@ -69,8 +69,9 @@ describe("annonce d'une version plus récente : qui est prévenu, et de quoi", (
     // Une réponse gardée d'avant que le serveur le retienne : comme avant, la version est annoncée.
     expect(appCarried(undefined, "windows")).toBe(true);
     expect(appCarried(null, "windows")).toBe(true);
-    // L'appli pour Linux, en construction, n'est portée par aucune version : rien ne lui est proposé, que le serveur
-    // ait retenu ce qu'une version porte ou non. Elle le sera le jour où une version joindra ce qui l'annonce.
+    // L'appli pour Linux est venue après les deux autres : une version d'avant elle ne la porte pas, que le serveur
+    // ait retenu ce qu'une version porte ou non — rien ne lui est proposé. Elle l'est par une version qui joint ce
+    // qui l'annonce.
     expect(appSystems([...base, ...Object.values(MAC_FILES), ...Object.values(WINDOWS_FILES)])).not.toContain("linux");
     expect(appCarried(["mac", "windows"], "linux")).toBe(false);
     expect(appCarried(undefined, "linux")).toBe(false);

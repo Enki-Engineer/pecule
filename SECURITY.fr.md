@@ -65,8 +65,8 @@ libre : une réponse arrive en général sous une semaine. Seule la dernière ve
 ## L'appli de bureau
 
 L'appli de bureau fait tourner Pécule et sa base sur l'ordinateur de celui qui s'en sert. Son modèle n'est pas celui
-d'un serveur, et il est le même sur tout ordinateur ; ce qui tient à un système est dit ensuite, [sur Mac](#sur-mac)
-et [sous Windows](#sous-windows).
+d'un serveur, et il est le même sur tout ordinateur ; ce qui tient à un système est dit ensuite, [sur Mac](#sur-mac),
+[sous Windows](#sous-windows) et [sous Linux](#sous-linux).
 
 - **Le compte de l'ordinateur est la seule frontière.** Les données, la base et les réglages — dont le secret qui
   chiffre les clés gardées en base — sont dans le dossier des données de l'appli, fermé aux autres comptes. Qui
@@ -120,3 +120,29 @@ Le guide de l'appli : `docs/guide/appli-windows.md`.
   compte, sans droits d'administrateur. Une mise à jour est l'installateur de la version suivante, que l'appli
   refuse sans la signature du projet. Les bibliothèques Visual C++ dont MySQL a besoin sont celles de Windows, que
   Microsoft installe — l'appli ne les porte pas.
+
+### Sous Linux
+
+Le guide de l'appli : `docs/guide/appli-linux.md`.
+
+- **Le dossier des données** est `~/.local/share/pecule` (sous `XDG_DATA_HOME`, s'il est réglé), que l'appli ferme
+  aux autres comptes de l'ordinateur par ses droits. Le chiffrement du disque est celui que la distribution propose
+  à l'installation (LUKS).
+- **La base** se joint par un socket, dans le dossier des données. L'appli écoute aussi sur `127.0.0.1` pour qu'un
+  second lancement lui remette ce que le bureau lui confie (le retour d'une connexion par le navigateur, des
+  fichiers à déposer, un geste de son icône) : elle n'y répond qu'à qui connaît les deux mots tirés au sort qu'elle
+  garde dans ce même dossier.
+- **Ce que l'appli dit au bureau passe par le bus de la session** : le texte d'une notification, le nombre de sa
+  pastille, son icône quand la fenêtre est fermée. Les programmes de ta session peuvent le lire, comme ce qu'y dit
+  toute autre appli. **Le clic d'une notification en revient par un signal** que n'importe lequel d'entre eux peut
+  émettre : l'appli n'écoute que celui du service de notifications du bureau, et un numéro ne mène qu'à l'écran
+  qu'elle a elle-même gardé pour lui — sinon rien ne bouge.
+- **L'appli est un fichier, que rien ne signe pour le système** : Linux ne contrôle pas d'où vient un fichier
+  qu'on lance. Compare son empreinte à `SHA256SUMS-linux`. Rien ne s'installe ni ne demande de droits
+  d'administrateur ; ce qu'elle pose dans le compte pour que le bureau la connaisse — son entrée au menu des
+  applications, ses icônes, son ouverture avec la session — porte sa marque, et elle ne touche pas à ce qui ne la
+  porte pas. Une mise à jour est le fichier de la version suivante, que l'appli refuse sans la signature du projet
+  avant de le mettre à la place du sien.
+- **La fenêtre web est celle que le fichier porte** (WebKitGTK, pris à Ubuntu le jour de la fabrication), pas celle
+  du système : ses correctifs de sécurité arrivent avec les versions de Pécule, pas avec les mises à jour de la
+  distribution. Elle n'ouvre que Pécule, et la page où une banque demande son accord : garde l'appli à jour.

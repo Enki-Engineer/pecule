@@ -152,6 +152,7 @@ Cada versión se publica en tres formatos, adjuntos a [su página](https://githu
 | **Código fuente** — `git clone -b stable` | Contribuir, o un alojamiento que construye desde GitHub. | Node.js 24, pnpm, una base de datos |
 | **App para Mac** — un comando en el Terminal ([guía, en francés](docs/guide/appli-mac.md)) | Seguir tus finanzas desde un solo Mac, sin servidor ni Docker: la app lleva su propia base de datos. | Un Mac con chip de Apple, macOS 14 |
 | **App para Windows** — un instalador ([guía, en francés](docs/guide/appli-windows.md)) | Seguir tus finanzas desde un solo PC, sin servidor ni Docker: la app lleva su propia base de datos. | Windows 10 u 11, 64 bits |
+| **App para Linux** — un solo archivo, una AppImage ([guía, en francés](docs/guide/appli-linux.md)) | Seguir tus finanzas desde un solo ordenador, sin servidor ni Docker: la app lleva su propia base de datos. | Una distribución de 2022 o posterior (Ubuntu 22.04, Debian 12, Fedora…), 64 bits, Intel o AMD |
 
 En tu ordenador, sin servidor ni Docker, la app de escritorio lleva su propia base de datos, y todo se queda en la máquina. En un Mac con chip de Apple se instala con un comando, en el Terminal ([guía, en francés](docs/guide/appli-mac.md)):
 
@@ -160,6 +161,8 @@ curl -fsSL https://github.com/Enki-Engineer/pecule/releases/latest/download/pecu
 ```
 
 En Windows 10 u 11 se instala con [`Pecule-windows-setup.exe`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe), en tu propia cuenta y sin permisos de administrador ([guía, en francés](docs/guide/appli-windows.md)).
+
+En Linux es un solo archivo, [`Pecule-linux-x86_64.AppImage`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-linux-x86_64.AppImage): le das permiso de ejecución y lo abres, no se instala nada ([guía, en francés](docs/guide/appli-linux.md)).
 
 Con Docker, tres comandos — nada que clonar, sin Node, ningún archivo de ajustes que escribir:
 
@@ -204,8 +207,8 @@ o al Dock: se comporta como una aplicación. Las guías están escritas en franc
 La primera versión pública de Pécule es de noviembre de 2026, y cada semana llegan novedades: las
 [notas de versión](https://github.com/Enki-Engineer/pecule/releases) cuentan qué cambia para un hogar.
 
-Lo que viene: la app de escritorio existe para Mac y para Windows, la de Linux está en construcción; están en
-proyecto conectores con las grandes tiendas, como Amazon, para recuperar tus facturas automáticamente.
+Lo que viene: están en proyecto conectores con las grandes tiendas, como Amazon, para recuperar tus facturas
+automáticamente.
 
 - ¿Una idea, algo que falta? [Proponla](https://github.com/Enki-Engineer/pecule/issues/new?template=idee.md).
 - ¿Algo no funciona? [Informa de un problema](https://github.com/Enki-Engineer/pecule/issues/new?template=probleme.md)

@@ -153,6 +153,7 @@ Every release ships in three formats, attached to [its page](https://github.com/
 | **Source** — `git clone -b stable` | Contributing, or a host that builds from GitHub. | Node.js 24, pnpm, a database |
 | **Mac app** — one command in the Terminal ([guide, in French](docs/guide/appli-mac.md)) | Tracking your finances from a single Mac, with no server and no Docker: the app carries its own database. | An Apple-silicon Mac, macOS 14 |
 | **Windows app** — an installer ([guide, in French](docs/guide/appli-windows.md)) | Tracking your finances from a single PC, with no server and no Docker: the app carries its own database. | Windows 10 or 11, 64-bit |
+| **Linux app** — a single file, an AppImage ([guide, in French](docs/guide/appli-linux.md)) | Tracking your finances from a single computer, with no server and no Docker: the app carries its own database. | A distribution from 2022 or later (Ubuntu 22.04, Debian 12, Fedora…), 64-bit Intel or AMD |
 
 On your own computer, with no server and no Docker, the desktop app carries its own database, and everything stays on the machine. On an Apple-silicon Mac, it installs with one command, in the Terminal ([guide, in French](docs/guide/appli-mac.md)):
 
@@ -161,6 +162,8 @@ curl -fsSL https://github.com/Enki-Engineer/pecule/releases/latest/download/pecu
 ```
 
 On Windows 10 or 11, it installs with [`Pecule-windows-setup.exe`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe), in your own account and without administrator rights ([guide, in French](docs/guide/appli-windows.md)).
+
+On Linux, it is a single file, [`Pecule-linux-x86_64.AppImage`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-linux-x86_64.AppImage): give it permission to run and open it — nothing is installed ([guide, in French](docs/guide/appli-linux.md)).
 
 With Docker, three commands — nothing to clone, no Node, no settings file to write:
 
@@ -205,8 +208,7 @@ it behaves like an app. The guides are written in French.
 Pécule's first public release dates from November 2026, and new features arrive every week: the
 [release notes](https://github.com/Enki-Engineer/pecule/releases) tell what changes for a household.
 
-What comes next: the desktop app exists for Mac and for Windows, and the one for Linux is under construction;
-connectors to major retailers, such as Amazon, to fetch your invoices automatically, are planned.
+What comes next: connectors to major retailers, such as Amazon, to fetch your invoices automatically, are planned.
 
 - An idea, something missing? [Suggest it](https://github.com/Enki-Engineer/pecule/issues/new?template=idee.md).
 - Something does not work? [Report a problem](https://github.com/Enki-Engineer/pecule/issues/new?template=probleme.md)

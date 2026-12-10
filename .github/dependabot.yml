@@ -57,7 +57,7 @@ updates:
   # prend en propre) : une seule demande de fusion par mois, le premier du mois, tous paquets et toutes montées
   # confondus. C'est un rappel, pas une montée prête à fusionner : ses contrôles ne compilent pas la coque — les flux
   # de l'appli de bureau ne se jouent que sur une branche bureau/… et à l'étiquette —, et une version de la
-  # bibliothèque se relit puis s'essaie sur Mac et sous Windows avant de partir (CLAUDE.md, « Une version de la
+  # bibliothèque se relit puis s'essaie sur Mac, sous Windows et sous Linux avant de partir (CLAUDE.md, « Une version de la
   # bibliothèque de l'appli de bureau »). La montée faite par cette recette, la demande se referme d'elle-même.
   - package-ecosystem: "cargo"
     directory: "/bureau/src-tauri"

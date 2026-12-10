@@ -26,9 +26,9 @@ export const PUBLISHING_JOB = "publication";
  *    suit sans la retenir (la fiche du registre MCP) : la version est là, et la redemander rejouerait ses tâches
  *    sur une version déjà créée ;
  *  - « sans-machine » : rien n'a échoué, mais une tâche a été annulée avant sa première étape — elle n'a pas eu de
- *    machine, celle du Mac ou celle de Windows. La redemander suffit ;
- *  - « echec » : une tâche a joué et n'est pas passée (un essai de l'appli pour Mac ou pour Windows, une
- *    fabrication) : rien n'est publié, il faut lire son journal, et un correctif est une nouvelle version.
+ *    machine, celle du Mac, de Windows ou de Linux. La redemander suffit ;
+ *  - « echec » : une tâche a joué et n'est pas passée (un essai de l'appli pour Mac, pour Windows ou pour Linux,
+ *    une fabrication) : rien n'est publié, il faut lire son journal, et un correctif est une nouvelle version.
  */
 export function publicationOutcome(conclusion: string | null, jobs: QueueJob[]): "publiee" | "sans-machine" | "echec" {
   if (conclusion === "success" || jobs.some((j) => j.name === PUBLISHING_JOB && j.conclusion === "success")) return "publiee";
@@ -57,7 +57,11 @@ export const recentFailures = <T extends QueueRun & { conclusion?: string | null
 /** Le flux qui essaie l'appli pour Windows sur une branche « bureau/… », à côté de celui du Mac. Il ne prend pas de machine Mac. */
 export const WINDOWS_WORKFLOW = "Appli de bureau (Windows)";
 
-/** Le flux qui essaie l'appli pour Linux sur une branche « bureau/… » : son socle, puis son AppImage. Rien ne l'appelle pour une version : cette appli n'est pas publiée. */
+/**
+ * Le flux qui essaie l'appli pour Linux sur une branche « bureau/… », et que la publication appelle pour une
+ * version : son socle, la fabrication de son AppImage, puis l'essai de ce fichier sur chaque système. Il ne prend pas
+ * de machine Mac.
+ */
 export const LINUX_WORKFLOW = "Appli de bureau (Linux)";
 
 type Bilan = { steps: { name: string; outcome: string }[]; good: boolean };
@@ -66,7 +70,8 @@ type Bilan = { steps: { name: string; outcome: string }[]; good: boolean };
  * Le bilan qu'un flux de l'appli écrit à sa dernière étape (« windows — essais de Pécule : success · préparation :
  * success · … »), lu dans son journal : chaque étape et ce qu'elle a donné. `system` : le mot par lequel la ligne
  * commence (« windows », « linux »). Sur une branche de contrôle, une étape en échec ne fait pas échouer le flux :
- * c'est cette ligne qui dit ce qui est passé. Rien si le journal ne la porte pas.
+ * c'est cette ligne qui dit ce qui est passé ; pour une version, c'est l'étape du bilan qui échoue, et cette ligne
+ * dit pourquoi. Rien si le journal ne la porte pas.
  */
 export function flowBilan(log: string, system: "windows" | "linux"): Bilan | null {
   const line = [...log.matchAll(new RegExp(`${system} — ([^·\\n:]+ : [a-z]+(?: · [^·\\n:]+ : [a-z]+)*)`, "g"))].at(-1);
@@ -104,6 +109,23 @@ export function jobsBilan(log: string, system: "windows" | "linux"): Bilan | nul
   if (!told.length) return null;
   const steps = told.flatMap(({ job, bilan }) => bilan.steps.map((step) => ({ name: told.length > 1 && job ? `${job}, ${step.name}` : step.name, outcome: step.outcome })));
   return { steps, good: steps.every((step) => step.outcome === "success") };
+}
+
+/**
+ * Ce qui a retenu une version sous Windows et sous Linux. Leurs étapes sont souples : la tâche n'échoue qu'à son
+ * bilan, sa dernière étape, et c'est lui qui nomme celles qui ne sont pas passées. `jobs` : les tâches de la
+ * publication (« windows / windows », « linux / socle », « linux / essai (ubuntu-24.04) »…) ; `log` : le journal
+ * de ses étapes en échec (« gh run view --log-failed »). Une ligne par système dont une tâche a échoué et dont le
+ * journal porte le bilan — un journal qui ne se lit pas ne retire rien à ce qui est dit par ailleurs.
+ */
+export function heldSteps(jobs: QueueJob[], log: string): { system: "Windows" | "Linux"; steps: string[] }[] {
+  const failed = jobs.filter((j) => j.conclusion === "failure" || j.conclusion === "timed_out");
+  const missed = (bilan: Bilan | null): string[] => (bilan?.steps ?? []).filter((step) => step.outcome !== "success").map((step) => `${step.name.replace(/^(?:windows|linux) \/ /, "")} : ${step.outcome}`);
+  const told = [
+    { system: "Windows" as const, steps: failed.some((j) => /^windows\b/i.test(j.name)) ? missed(windowsBilan(log)) : [] },
+    { system: "Linux" as const, steps: failed.some((j) => /^linux\b/i.test(j.name)) ? missed(jobsBilan(log, "linux")) : [] },
+  ];
+  return told.filter((line) => line.steps.length > 0);
 }
 
 /** L'étiquette d'une version (« v1.22.0 »), ou rien si la version n'en est pas une. */

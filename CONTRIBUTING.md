@@ -13,19 +13,22 @@ or in English.
 
 You do not have to write code to help.
 
-- **Try the desktop app on your computer, and say what you find.** The Windows app is brand new (version 1.111.0):
-  it was tried on Windows 11 and on Windows Server 2025, never on Windows 10, with a French and a US keyboard, on a
-  single screen. A report from another setup — Windows 10, two screens, another display scale, another keyboard —
-  is worth a lot. The same goes for the Mac app
+- **Try the desktop app on your computer, and say what you find.** The Linux app is brand new (version 1.112.0): it was tried on
+  Ubuntu 22.04, 24.04 and 26.04, under X11 and under Wayland, on machines with no screen — never yet by a hand in
+  front of a real desktop (GNOME, KDE Plasma, Cinnamon, Xfce), nor as a whole on another distribution: on Debian,
+  Fedora, openSUSE and Arch, only its parts (Node, MySQL) were started. The Windows app is recent too (version
+  1.111.0): tried on Windows 11 and on Windows Server 2025, never on Windows 10, with a French and a US keyboard,
+  on a single screen. A report from another setup — another distribution, another desktop, Windows 10, two
+  screens, another display scale, another keyboard — is worth a lot. The same goes for the Mac app
   ([report a problem](https://github.com/Enki-Engineer/pecule/issues/new?template=probleme.md)).
 - **Read a translation.** English, German, Italian and Spanish are written alongside the French: a wording that
   sounds wrong in your language is a welcome fix (`src/i18n/<language>.ts`).
 - **Add what has a known place.** A brand Pécule does not recognise in a bank label, a currency, a country, a crypto
   exchange, a kind of document read by the bulk import, a manual article: the table "Étendre Pécule", at the end of
   [`CLAUDE.md`](CLAUDE.md), says where each one goes.
-- **What is on the way.** The desktop app for Linux is under construction, and connectors to major retailers such
-  as Amazon, to fetch invoices automatically, are planned. If you would like to help with either, open an issue
-  first: the approach is worth agreeing on before any code.
+- **What is on the way.** Connectors to major retailers such as Amazon, to fetch invoices automatically, are
+  planned. If you would like to help with them, open an issue first: the approach is worth agreeing on before any
+  code.
 
 ## Getting the project running
 
@@ -71,7 +74,7 @@ MySQL, with Docker and from the ready-to-run archive.
 
 ## Working on the desktop app
 
-The desktop app, for Mac and for Windows, lives in `bureau/`. It is the same Pécule: a supervisor
+The desktop app, for Mac, for Windows and for Linux, lives in `bureau/`. It is the same Pécule: a supervisor
 (`scripts/bureau.mjs`, plain Node) starts the database and the server on the computer, and a small Tauri shell
 (`bureau/src-tauri`, in Rust) shows them in a window. **Most changes need none of it**: a screen is written and tried
 in the browser, as above, and the app picks it up.
@@ -84,25 +87,34 @@ cargo test --locked --manifest-path bureau/src-tauri/Cargo.toml   # the rules of
 node bureau/fabriquer.mjs                                         # the app as it ships
 ```
 
-- You need Rust, and on Windows Microsoft's C++ build tools as well. `fabriquer.mjs` builds `Pécule.app` on an
-  Apple-silicon Mac and the installer, `Pecule-windows-setup.exe`, on 64-bit Windows. Node and MySQL are downloaded
-  from their publishers and pinned by their hash (`bureau/pieces.json`).
-- **What differs from one system to the other is guarded** — `process.platform === "win32"` in the supervisor,
-  `cfg(windows)` and `cfg(unix)` in the shell — and a rule that can be pure is one (`src/lib/desktop.ts`, or Rust
-  under `cfg(any(windows, test))`): it is then tested on every system, a Mac included.
+- You need Rust; on Windows, Microsoft's C++ build tools as well; on Linux, the development packages of GTK and
+  WebKitGTK (the workflow `.github/workflows/bureau-linux.yml` names them). `fabriquer.mjs` builds `Pécule.app` on
+  an Apple-silicon Mac, the installer, `Pecule-windows-setup.exe`, on 64-bit Windows, and the file
+  `Pecule-linux-x86_64.AppImage` on 64-bit Linux — the published one is built in Ubuntu 22.04, so that it opens on
+  the systems released since. Node and MySQL are downloaded from their publishers and pinned by their hash
+  (`bureau/pieces.json`).
+- **What differs from one system to the other is guarded** — `process.platform === "win32"` or `"linux"` in the
+  supervisor, `cfg(windows)`, `cfg(unix)` and `cfg(target_os = "linux")` in the shell — and a rule that can be pure
+  is one (`src/lib/desktop.ts`, or Rust under `cfg(any(windows, test))`, `cfg(any(target_os = "linux", test))`): it
+  is then tested on every system, a Mac included.
 - The page receives no API from the shell: what a screen asks of the window, and what a menu asks of a screen, goes
   through the few doors described in `CLAUDE.md` ("Installation"). A text of the shell (menus, dialogs) is declared
   in `src/lib/desktop-texts.ts` and translated like the others. On a screen, the desktop app has its own words —
   "this computer", never "the server" (`useDesktop()`).
 - The tests in `bureau/essais/` drive the real app in its window, with nobody in front of the screen. **Those that
   really install — `installateur.mjs`, `pages.mjs`, `maj.mjs` — only run on a disposable machine** (they ask for
-  `--machine-jetable` and refuse an account that holds Pécule or its data): never on your own computer.
-- The two desktop workflows — "Appli de bureau" on a Mac, "Appli de bureau (Windows)" — build the app and play
-  these tests on GitHub's machines, from a `bureau/…` branch of the repository: a maintainer pushes your change
-  there before merging it.
+  `--machine-jetable` and refuse an account that holds Pécule or its data): never on your own computer. On Linux,
+  the window is tested under a screen of its own — Xvfb, or a headless Wayland compositor
+  (`bureau/essais/lib/wayland.sh`) — and what opens a real dialog, takes the mouse, holds a service of the session
+  bus or starts a sound server (`fenetre.mjs --dialogue-reel`, `--micro`) likewise only runs on a disposable
+  machine or in a disposable container.
+- The three desktop workflows — "Appli de bureau" on a Mac, "Appli de bureau (Windows)", "Appli de bureau
+  (Linux)" — build the app and play these tests on GitHub's machines, from a `bureau/…` branch of the repository: a
+  maintainer pushes your change there before merging it.
 - The published apps are built, signed and released by the maintainers. Their guides are
-  [`docs/guide/appli-mac.md`](docs/guide/appli-mac.md) and [`docs/guide/appli-windows.md`](docs/guide/appli-windows.md)
-  (in French); "L'appli de bureau", in `docs/ARCHITECTURE.md`, says how the app is put together.
+  [`docs/guide/appli-mac.md`](docs/guide/appli-mac.md), [`docs/guide/appli-windows.md`](docs/guide/appli-windows.md)
+  and [`docs/guide/appli-linux.md`](docs/guide/appli-linux.md) (in French); "L'appli de bureau", in
+  `docs/ARCHITECTURE.md`, says how the app is put together.
 
 ## Reporting a problem
 

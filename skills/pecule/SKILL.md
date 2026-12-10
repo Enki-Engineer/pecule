@@ -46,6 +46,10 @@ Réponds à la personne dans sa langue. Ce qui suit est l'essentiel, si le fichi
    Sur un PC sous Windows 10 ou 11 (64 bits) : l'installateur
    `https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe`, lancé dans le compte
    de la personne, sans droits d'administrateur (`docs/guide/appli-windows.md`).
+   Sous Linux (64 bits Intel ou AMD, une distribution de 2022 ou plus récente, avec un bureau) : le fichier
+   `https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-linux-x86_64.AppImage`, posé dans un dossier
+   du compte de la personne, rendu exécutable (`chmod +x`) puis lancé — rien ne s'installe
+   (`docs/guide/appli-linux.md`).
 3. Pas de Docker, mais Node 24 et une base MariaDB ou MySQL vide : l'archive prête à l'emploi.
    ```sh
    npm create pecule && cd pecule      # ou : curl -fsSLO https://github.com/Enki-Engineer/pecule/releases/latest/download/pecule.tar.gz && tar -xzf pecule.tar.gz && cd pecule

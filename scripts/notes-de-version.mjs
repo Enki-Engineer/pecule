@@ -3,20 +3,20 @@
 // jour » (les formats de la version et l'adresse de ses pièces jointes), puis sa section de CHANGELOG.md (lignes
 // recollées : GitHub garderait les retours à la ligne de la marge).
 //
-//   node scripts/notes-de-version.mjs [version] [--etiquette v1.22.0] [--depot proprietaire/depot] [--windows]
+//   node scripts/notes-de-version.mjs [version] [--etiquette v1.22.0] [--depot proprietaire/depot] [--windows] [--linux]
 //
 // Sans version : celle de package.json. `--etiquette` contrôle en plus que l'étiquette git poussée est bien celle de
 // la version du paquet. `--depot` : le dépôt qui publie (à défaut GITHUB_REPOSITORY, puis celui du projet).
-// `--windows` : la version porte l'appli pour Windows, le tableau la propose (le flux de publication le dit toujours :
-// une version ne sort que si elle a passé ses essais). Code de
-// sortie 1 si la section manque ou si l'étiquette ne correspond pas.
+// `--windows`, `--linux` : la version porte l'appli pour Windows, celle pour Linux, et le tableau la propose (le flux
+// de publication dit toujours les deux : une version ne sort que si chacune a passé ses essais). Code de sortie 1 si
+// la section manque ou si l'étiquette ne correspond pas.
 import { readFileSync } from "node:fs";
 import { releaseNotes } from "../src/lib/release-notes.ts";
 import { changelogSection, cleanVersion, DEFAULT_REPO, unwrapMarkdown } from "../src/lib/version.ts";
 
 const argv = process.argv.slice(2);
 if (argv.includes("--help") || argv.includes("-h")) {
-  console.log("Notes d'une version : ses formats, puis sa section de CHANGELOG.md.\n\n  node scripts/notes-de-version.mjs [version] [--etiquette v1.22.0] [--depot proprietaire/depot] [--windows]");
+  console.log("Notes d'une version : ses formats, puis sa section de CHANGELOG.md.\n\n  node scripts/notes-de-version.mjs [version] [--etiquette v1.22.0] [--depot proprietaire/depot] [--windows] [--linux]");
   process.exit(0);
 }
 const root = new URL("../", import.meta.url);
@@ -40,4 +40,4 @@ if (!notes) {
   process.exit(1);
 }
 // CHANGELOG.md est coupé à la marge ; GitHub garderait chaque retour à la ligne.
-process.stdout.write(releaseNotes(version, unwrapMarkdown(notes), repo, argv.includes("--windows")));
+process.stdout.write(releaseNotes(version, unwrapMarkdown(notes), repo, { windows: argv.includes("--windows"), linux: argv.includes("--linux") }));

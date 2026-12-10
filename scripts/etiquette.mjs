@@ -18,8 +18,8 @@
 // Il faut git et gh (connecté au dépôt). Une étiquette poussée ne se déplace pas : ce script n'en retire aucune, et
 // ne redemande une publication que lorsqu'elle n'a pas eu de machine — un essai en échec se lit et se corrige.
 import { execFileSync } from "node:child_process";
-import { besides, busyRuns, githubRead, GITHUB_TRIES, jobsBilan, LINUX_WORKFLOW, passingFailure, publicationOutcome, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "../src/lib/release-queue.ts";
-import { WINDOWS_FILES } from "../src/lib/release-notes.ts";
+import { besides, busyRuns, githubRead, GITHUB_TRIES, heldSteps, jobsBilan, LINUX_WORKFLOW, passingFailure, publicationOutcome, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "../src/lib/release-queue.ts";
+import { LINUX_FILES, WINDOWS_FILES } from "../src/lib/release-notes.ts";
 import { changelogSection } from "../src/lib/version.ts";
 
 const HELP = `Publier une version : poser son étiquette quand la machine Mac de GitHub est libre, suivre, redemander au besoin.
@@ -28,7 +28,8 @@ const HELP = `Publier une version : poser son étiquette quand la machine Mac de
 
   (sans option)        la version de origin/main : attendre son tour, étiqueter, suivre la publication
   --controle <nom>     ne rien publier : pousser le commit en cours sur la branche « bureau/<nom> » quand la machine
-                       est libre, attendre les essais de l'appli (fabriquée sur le Mac et sur le Windows de GitHub)
+                       est libre, attendre les essais de l'appli (fabriquée sur le Mac, le Windows et le Linux de
+                       GitHub)
                        et dire leur bilan ; la branche est retirée ensuite (--garder la laisse)
   --commit <commit>    étiqueter ce commit plutôt que la tête de origin/main
   --suivre vX.Y.Z      ne rien étiqueter : suivre une étiquette déjà poussée, et la redemander si elle n'a pas eu de machine
@@ -129,8 +130,8 @@ if (argv.includes("--controle")) {
   // Une branche de contrôle ne sert qu'à cela : un essai précédent du même nom est remplacé.
   tryRun("git", ["push", "--quiet", "--force", "origin", `${head}:refs/heads/${branch}`]);
   say(`✓ ${head.slice(0, 7)} poussé sur ${branch}`);
-  // La branche lance trois flux : l'appli pour Mac, l'appli pour Windows et le socle de l'appli pour Linux, chacun
-  // sur sa machine.
+  // La branche lance trois flux : l'appli pour Mac, l'appli pour Windows et l'appli pour Linux, chacun sur ses
+  // machines.
   const flows = ["Appli de bureau", WINDOWS_WORKFLOW, LINUX_WORKFLOW];
   const found = {};
   for (let i = 0; i < 20 && flows.some((flow) => !found[flow]); i++) {
@@ -256,7 +257,7 @@ for (;;) {
   }
   outcome = publicationOutcome(last.conclusion, last.jobs);
   if (outcome !== "sans-machine" || retries >= 2 || dry) break;
-  // Elle n'a pas eu de machine — celle du Mac, ou celle de Windows : on la redemande, une fois la machine libre,
+  // Elle n'a pas eu de machine — celle du Mac, de Windows ou de Linux : on la redemande, une fois la machine libre,
   // deux fois au plus. (Jamais une version déjà publiée : `publicationOutcome` la dit « publiee ».)
   retries++;
   say(`… ${tag} n'a pas eu de machine (${unserved(last.jobs).map((j) => j.name).join(", ")} : annulée avant sa première étape) : je la redemande (${retries}/2)`);
@@ -271,14 +272,17 @@ if (outcome === "publiee") {
   const latest = JSON.parse(gh(["release", "view", tag, "--json", "tagName,publishedAt,assets"]));
   const stable = run("git", ["ls-remote", "origin", "refs/heads/stable"]).split(/\s/)[0];
   say(`✓ ${tag} est publiée (${latest.assets.length} pièces jointes${retries ? `, après ${retries} relance${retries > 1 ? "s" : ""}` : ""}) ; « stable » est sur ${stable.slice(0, 7)}.`);
-  // L'appli pour Windows retient une version, comme celle du Mac : une version publiée la porte. Sans elle — une
-  // version créée à la main, un flux d'avant elle —, le lien des guides vers son installateur ne mène nulle part.
+  // L'appli pour Windows et l'appli pour Linux retiennent une version, comme celle du Mac : une version publiée les
+  // porte. Sans l'une — une version créée à la main, un flux d'avant elle —, le lien des guides vers son fichier ne
+  // mène nulle part.
   const windows = latest.assets.some((asset) => asset.name === WINDOWS_FILES.setup);
   if (!windows) say(`  ✗ sans l'appli pour Windows (${WINDOWS_FILES.setup} n'est pas joint) : le lien des guides vers la dernière version ne mène nulle part.`);
+  const linux = latest.assets.some((asset) => asset.name === LINUX_FILES.appimage);
+  if (!linux) say(`  ✗ sans l'appli pour Linux (${LINUX_FILES.appimage} n'est pas joint) : le lien des guides vers la dernière version ne mène nulle part.`);
   // Ce qui n'est pas passé à côté d'elle fait finir le flux en échec sans retenir la version : à lire, pas à redemander.
   const beside = besides(last.jobs);
   if (beside.length) say(`  à côté d'elle, le flux ${id} finit en « ${last.conclusion} » : ${beside.map((j) => `${j.name} : ${j.conclusion}`).join(" · ")} — rien à redemander, la version est publiée.`);
-  if (asJson) console.log(JSON.stringify({ ...report, assets: latest.assets.length, windows, stable, beside: beside.map((j) => j.name) }));
+  if (asJson) console.log(JSON.stringify({ ...report, assets: latest.assets.length, windows, linux, stable, beside: beside.map((j) => j.name) }));
   process.exit(0);
 }
 if (outcome === "sans-machine") say(`✗ ${tag} n'a toujours pas eu de machine (${unserved(last.jobs).map((j) => j.name).join(", ")})${dry ? " (essai : rien n'a été redemandé)" : ` après ${retries} relances`} : gh run rerun ${id} --failed, plus tard.`);
@@ -286,7 +290,8 @@ else {
   const failed = last.jobs.filter((j) => j.conclusion === "failure" || j.conclusion === "timed_out");
   const steps = failed.flatMap((j) => (j.steps ?? []).filter((s) => s.conclusion === "failure").map((s) => `${j.name} → ${s.name}`));
   say(`✗ ${tag} n'est pas publiée : ${steps.join(" ; ") || jobs}`);
-  // Sous Windows les étapes sont souples : c'est le bilan, dernière étape, qui échoue — et lui qui dit lesquelles.
+  // Sous Windows et sous Linux les étapes sont souples : c'est le bilan, dernière étape de la tâche, qui échoue —
+  // et lui qui dit lesquelles (`heldSteps`).
   // (Un journal qui ne se lit pas ne retire rien à ce qui est dit : la ligne manque, voilà tout.)
   const failedLog = () => {
     try {
@@ -295,8 +300,8 @@ else {
       return "";
     }
   };
-  const bilan = failed.some((j) => /windows/i.test(j.name)) ? windowsBilan(failedLog()) : null;
-  if (bilan && !bilan.good) say(`  sous Windows : ${bilan.steps.filter((step) => step.outcome !== "success").map((step) => `${step.name} : ${step.outcome}`).join(" · ")}`);
+  const held = failed.some((j) => /^(?:windows|linux)\b/i.test(j.name)) ? heldSteps(last.jobs, failedLog()) : [];
+  for (const { system, steps: missed } of held) say(`  sous ${system} : ${missed.join(" · ")}`);
   say(`  le journal : gh run view ${id} --repo ${repo} --log-failed`);
   say(`  un essai qui a flanché sans que le code soit en cause se rejoue sur la même étiquette : gh run rerun ${id} --repo ${repo} --failed`);
   say("  sinon, une étiquette ne se déplace pas : le correctif part dans une nouvelle version.");

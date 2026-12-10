@@ -153,6 +153,7 @@ Chaque version est livrée sous trois formats, joints à [sa page](https://githu
 | **Sources** — `git clone -b stable` | Contribuer, ou un hébergeur qui construit depuis GitHub. | Node.js 24, pnpm, une base |
 | **Appli pour Mac** — une commande dans le Terminal ([guide](docs/guide/appli-mac.md)) | Suivre ses finances depuis un seul Mac, sans serveur ni Docker : l'appli porte sa propre base. | Un Mac à puce Apple, macOS 14 |
 | **Appli pour Windows** — un installateur ([guide](docs/guide/appli-windows.md)) | Suivre ses finances depuis un seul PC, sans serveur ni Docker : l'appli porte sa propre base. | Windows 10 ou 11, 64 bits |
+| **Appli pour Linux** — un fichier, une AppImage ([guide](docs/guide/appli-linux.md)) | Suivre ses finances depuis un seul ordinateur, sans serveur ni Docker : l'appli porte sa propre base. | Une distribution de 2022 ou plus récente (Ubuntu 22.04, Debian 12, Fedora…), 64 bits Intel ou AMD |
 
 Sur ton ordinateur, sans serveur ni Docker, l'appli de bureau porte sa propre base, et tout reste sur la machine. Sur un Mac à puce Apple, elle s'installe par une commande, dans le Terminal ([guide](docs/guide/appli-mac.md)) :
 
@@ -161,6 +162,8 @@ curl -fsSL https://github.com/Enki-Engineer/pecule/releases/latest/download/pecu
 ```
 
 Sous Windows 10 ou 11, elle s'installe par [`Pecule-windows-setup.exe`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe), dans ton compte et sans droits d'administrateur ([guide](docs/guide/appli-windows.md)).
+
+Sous Linux, c'est un seul fichier, [`Pecule-linux-x86_64.AppImage`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-linux-x86_64.AppImage) : tu lui donnes le droit de se lancer et tu l'ouvres, rien ne s'installe ([guide](docs/guide/appli-linux.md)).
 
 Avec Docker, trois commandes — rien à cloner, pas de Node, aucun fichier de réglages à écrire :
 
@@ -205,8 +208,8 @@ téléphone ou au Dock : il se comporte comme une appli.
 La première version publique de Pécule date de novembre 2026, et des nouveautés arrivent chaque semaine : les
 [notes de version](https://github.com/Enki-Engineer/pecule/releases) disent ce qui change pour un foyer.
 
-La suite : l'appli de bureau existe pour Mac et pour Windows, celle pour Linux est en construction ; des connecteurs
-vers les grandes enseignes, comme Amazon, pour récupérer tes factures automatiquement, sont en projet.
+La suite : des connecteurs vers les grandes enseignes, comme Amazon, pour récupérer tes factures automatiquement,
+sont en projet.
 
 - Une idée, un manque ? [Propose-la](https://github.com/Enki-Engineer/pecule/issues/new?template=idee.md).
 - Quelque chose ne marche pas ? [Signale un problème](https://github.com/Enki-Engineer/pecule/issues/new?template=probleme.md)

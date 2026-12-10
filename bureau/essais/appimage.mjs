@@ -20,7 +20,10 @@
 //      coupé en deux, le chemin n'est plus de l'Unicode, et l'appli se relance d'elle-même sous un nom sûr ;
 //   4. déplié (« --appimage-extract ») et lancé par son « AppRun » : le même lancement, sans rien monter — c'est ainsi
 //      qu'on remplace une bibliothèque de l'appli par une autre version (LICENCES.txt), ou qu'on la lance là où rien
-//      ne se monte ; les licences de l'appli et la notice de chaque paquet sont dans le dossier déplié ;
+//      ne se monte ; les licences de l'appli et la notice de chaque paquet sont dans le dossier déplié ; dépliée,
+//      l'appli n'a pas de fichier à elle : dans un compte à l'essai où elle pourrait s'inscrire, elle n'inscrit
+//      rien — ni entrée au menu des applications, ni icône, ni appli des adresses « pecule:// » — et Réglages ne
+//      propose pas le réglage (ce qu'elle fait d'une mise à jour : `maj.mjs`) ;
 //   5. inscrit dans le compte (`bureau/src-tauri/src/inscription.rs`) — un compte à l'essai, dont l'appli reçoit les
 //      dossiers (« XDG_DATA_HOME », « XDG_CONFIG_HOME », « XDG_CACHE_HOME ») : au premier lancement, elle y pose son
 //      entrée au menu des applications et ses icônes, et devient l'appli des adresses « pecule:// » ; le bureau lui
@@ -127,16 +130,17 @@ const mounts = () => new Set(readdirSync(os.tmpdir(), { encoding: "latin1" }).fi
 let n = 0;
 /**
  * Un lancement comme le premier d'une personne : la question, « Créer mon Pécule ici », la première page. Rend ce
- * que le programme dit de lui, une fois l'appli quittée : d'où il tournait, et ce qu'il laisse.
+ * que le programme dit de lui, une fois l'appli quittée : d'où il tournait, et ce qu'il laisse. `env` : ce que le
+ * lancement reçoit de plus — les dossiers d'un compte à l'essai, et de quoi s'y inscrire pour de bon.
  */
-async function launched(program, what) {
+async function launched(program, what, env = {}) {
   const dir = path.join(work, `lancement-${++n}`);
   mkdirSync(dir);
   const [socket, data, log] = [path.join(dir, "recette.sock"), path.join(dir, "donnees"), path.join(dir, "sortie.log")];
   const out = openSync(log, "a");
   const t0 = Date.now();
   const before = mounts();
-  const shell = spawn(program, ["--recette", socket, "--donnees", data], { env: { ...process.env, PECULE_COQUE_LANGUE: "fr" }, stdio: ["ignore", out, out] });
+  const shell = spawn(program, ["--recette", socket, "--donnees", data], { env: { ...process.env, PECULE_COQUE_LANGUE: "fr", ...env }, stdio: ["ignore", out, out] });
   closeSync(out);
   const exited = new Promise((resolve) => shell.once("exit", (code, signal) => resolve(signal ?? code)));
   const facts = { what };
@@ -154,6 +158,9 @@ async function launched(program, what) {
     facts.exe = readlinkSync(`/proc/${shell.pid}/exe`, "latin1");
     facts.cwd = readlinkSync(`/proc/${shell.pid}/cwd`, "latin1");
     facts.base = allCommands().some((line) => line.includes(`--datadir=${path.join(data, "base")}`));
+    // Ce que la coque lit de son inscription dans le compte, et ce qu'elle en a écrit sur la page de Pécule.
+    facts.account = await r.ask({ inscription: true }).catch((e) => ({ erreur: String(e instanceof Error ? e.message : e).slice(0, 160) }));
+    facts.offered = await r.js("document.documentElement.dataset.peculeInscription ?? null").catch(() => "illisible");
     await r.ask({ quitter: true }).catch(() => undefined);
     facts.end = await Promise.race([exited, sleep(100_000).then(() => "toujours là")]);
   } catch (e) {
@@ -690,8 +697,20 @@ try {
     const named = packages.filter((name) => new RegExp(`^${name.replace(/[.+]/g, "\\$&")} \\S`, "m").test(licences));
     check(licences.includes("MySQL") && licences.includes("AppImage") && licences.includes("usr/share/doc/<paquet>/copyright"), "le dossier déplié porte les licences de l'appli, qui disent ce que l'AppImage ajoute et où sont les notices", licences.slice(0, 200));
     check(packages.length > 50 && packages.every((name) => existsSync(path.join(doc, name, "copyright"))) && named.length === packages.length, `… et la notice de chacun des ${packages.length} paquets dont viennent les fichiers de sa fenêtre, tous nommés avec leur version`, JSON.stringify({ sansNotice: packages.filter((name) => !existsSync(path.join(doc, name, "copyright"))), nonNommes: packages.filter((name) => !named.includes(name)) }));
-    const open = await launched(path.join(tree, "AppRun"), "déplié");
+    // Lancée dans un compte à l'essai, où l'essai la laisse s'inscrire pour de bon — comme au point 5, où le
+    // fichier monté pose là son entrée dès son premier lancement.
+    const bare = path.join(work, "compte-deplie");
+    const bareXdg = { XDG_DATA_HOME: path.join(bare, "donnees"), XDG_CONFIG_HOME: path.join(bare, "reglages"), XDG_CACHE_HOME: path.join(bare, "cache") };
+    for (const dir of Object.values(bareXdg)) mkdirSync(dir, { recursive: true });
+    const open = await launched(path.join(tree, "AppRun"), "déplié", { ...bareXdg, PECULE_INSCRIPTION_REELLE: "1" });
     check(!open.error && open.base && open.appdir === tree && open.exe === `${tree}/usr/bin/pecule` && open.cwd === `${tree}/usr` && open.end === 0 && open.left.length === 0 && open.mounts.length === 0, "dépliée, l'appli se lance par son « AppRun », sans rien monter, et se quitte sans rien laisser", told(open));
+    // Dépliée, l'appli n'a pas de fichier à elle (`appimage::fichier`) : rien à inscrire, rien à régler.
+    const posed = [path.join(bareXdg.XDG_DATA_HOME, "applications", "pecule.desktop"), path.join(bareXdg.XDG_DATA_HOME, "icons"), path.join(bareXdg.XDG_CONFIG_HOME, "mimeapps.list"), path.join(bareXdg.XDG_CONFIG_HOME, "autostart", "pecule.desktop")].filter((at) => existsSync(at));
+    check(
+      !open.error && open.account?.jouee === false && open.account.etat === null && open.account.fichier === null && open.account.entree === null && open.offered === null && posed.length === 0,
+      "… et sans rien inscrire dans le compte, où l'essai la laissait faire : ni entrée au menu des applications, ni icône, ni appli des adresses « pecule:// », et la page ne reçoit pas de réglage à proposer",
+      JSON.stringify({ compte: open.account ?? null, page: open.offered ?? null, pose: posed.map((at) => path.relative(bare, at)) }),
+    );
 
     // ---------- 5. Inscrit dans le compte ----------
     await registered();

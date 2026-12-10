@@ -19,6 +19,7 @@ Chaque version publiée de Pécule est livrée sous ces formats, joints à
 | **Sources** — le dépôt git, branche `stable` | Contribuer, modifier le code, ou un hébergeur qui construit depuis GitHub. | Node.js 24, pnpm, une base |
 | **Appli pour Mac** — une commande, ou `Pecule-mac.zip` | Suivre ses finances depuis un seul Mac, sans serveur ni Docker : l'appli porte sa propre base. Ni téléphone, ni autre machine. | Un Mac à puce Apple, macOS 14 — [son guide](appli-mac.md) |
 | **Appli pour Windows** — un installateur, `Pecule-windows-setup.exe` | Suivre ses finances depuis un seul PC, sans serveur ni Docker : l'appli porte sa propre base. Ni téléphone, ni autre machine. | Windows 10 ou 11, 64 bits — [son guide](appli-windows.md) |
+| **Appli pour Linux** — un fichier, `Pecule-linux-x86_64.AppImage` | Suivre ses finances depuis un seul ordinateur, sans serveur ni Docker : l'appli porte sa propre base. Ni téléphone, ni autre machine. | Une distribution de 2022 ou plus récente, 64 bits Intel ou AMD — [son guide](appli-linux.md) |
 
 Une fois le serveur en place, Pécule s'installe sur chaque appareil comme une appli : « Sur l'écran d'accueil » du
 téléphone, « Ajouter au Dock » sur un Mac (le manuel intégré à l'appli le détaille).
@@ -413,7 +414,7 @@ la lecture d'une photo ou d'un scan qu'il lise les images : l'essai du fournisse
 Ollama sert des modèles ouverts sur votre machine ou votre réseau : rien ne part chez un fournisseur, et rien n'est
 facturé à l'appel — sauf pour ses modèles « cloud », qu'il ne fait que relayer en ligne (la liste les marque). Installez-le, téléchargez un modèle (`ollama pull <modèle>`), puis donnez son adresse à Pécule.
 
-- **Pécule installé sans Docker, ou l'appli pour Mac ou pour Windows** : `http://localhost:11434`.
+- **Pécule installé sans Docker, ou l'appli de bureau** : `http://localhost:11434`.
 - **Pécule dans Docker, Ollama sur la même machine** : `http://host.docker.internal:11434` (« localhost » ne désigne
   que le conteneur de Pécule). Ollama doit écouter au-delà de sa propre machine : lancez-le avec
   `OLLAMA_HOST=0.0.0.0`. Sous Linux, le nom `host.docker.internal` n'existe que si le service « pecule » de
@@ -462,7 +463,7 @@ machine où Pécule tourne, le bloc « Intelligence artificielle » propose sa f
 y pose son adresse et lit ses modèles ; il reste à le tester et à le choisir, comme tout autre fournisseur. Rien
 n'est réglé sans vous, et une fiche déjà entamée — une adresse, une clé — n'est pas touchée.
 
-Pécule cherche là où cette machine a toutes les chances d'être la vôtre : avec l'appli pour Mac ou pour Windows, dans Docker (il
+Pécule cherche là où cette machine a toutes les chances d'être la vôtre : avec l'appli de bureau, dans Docker (il
 interroge alors la machine qui porte le conteneur, par `host.docker.internal` — sous Linux, ce nom n'existe que si le
 service « pecule » le déclare, voir plus haut), ou quand il est servi à une adresse de la machine ou du réseau local.
 Installé sans Docker à une adresse publique, il ne cherche pas : chez un hébergeur mutualisé, « localhost » est une

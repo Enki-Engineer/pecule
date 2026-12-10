@@ -10,7 +10,7 @@ import { it as manualIt } from "../../i18n/manual/it.ts";
 import { GUIDE_SYSTEMS, foreignWords, type GuideSystem } from "../desktop-guide.ts";
 import { extendDict, registerDict, type Lang } from "../i18n.ts";
 import { articleMarkdown, blockTexts, findArticle, manualTargets, manualText } from "../manual.ts";
-import { DESKTOP_ARTICLES, DESKTOP_POINTS, DESKTOP_SHARED, desktopArticle, type DesktopTexts } from "./appli-bureau.ts";
+import { DESKTOP_ARTICLES, DESKTOP_BAR_IN_WINDOW, DESKTOP_POINTS, DESKTOP_SHARED, desktopArticle, type DesktopTexts } from "./appli-bureau.ts";
 
 registerDict("en", en);
 extendDict("en", manualEn);
@@ -88,8 +88,8 @@ describe("les articles « L'appli pour … » du manuel", () => {
     expect(targets.filter((to) => others(system).some((other) => to.startsWith(`/manuel/appli-${other}`)))).toEqual([]);
   });
 
-  it("ne nomme aucun système dans ce qui se dit partout dans les mêmes mots", () => {
-    const named = Object.values(DESKTOP_SHARED).flatMap((text) => LANGUAGES.flatMap((lang) => foreignWords(manualText(text, lang, false)).map((word) => `${lang} : « ${word} » dans « ${text.slice(0, 40)}… »`)));
+  it("ne nomme aucun système dans ce qui se dit dans les mêmes mots sur plus d'un", () => {
+    const named = [...Object.values(DESKTOP_SHARED), ...Object.values(DESKTOP_BAR_IN_WINDOW)].flatMap((text) => LANGUAGES.flatMap((lang) => foreignWords(manualText(text, lang, false)).map((word) => `${lang} : « ${word} » dans « ${text.slice(0, 40)}… »`)));
     expect(named).toEqual([]);
   });
 
@@ -102,5 +102,7 @@ describe("les articles « L'appli pour … » du manuel", () => {
     expect(foreignWords("Rien ne sort de la machine : voir pecule-mac.sh.", "windows")).toEqual([]);
     expect(foreignWords("Dans le Dock, sur ton Mac.", "mac")).toEqual([]);
     expect(foreignWords("Dans le Dock, ou sur ton PC.").sort()).toEqual(["Dock", "PC"]);
+    expect(foreignWords("Comme sous Linux, où l'appli est une AppImage.", "windows").sort()).toEqual(["AppImage", "Linux"]);
+    expect(foreignWords("Près de l'horloge de Windows.", "linux")).toEqual(["Windows"]);
   });
 });

@@ -3,6 +3,143 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.112.0
+
+Pécule a son appli pour Linux : `Pecule-linux-x86_64.AppImage`, joint à cette version, ouvre sur un ordinateur sous
+Linux le même Pécule que les applis pour Mac et pour Windows — sans serveur ni Docker, les données sur l'ordinateur,
+ou comme fenêtre d'un Pécule en ligne. Le mode vocal, lui, entend mieux partout. Aucune migration, aucun réglage
+nouveau pour qui héberge.
+
+- **L'appli pour Linux** est un seul fichier, pour un ordinateur 64 bits (Intel ou AMD) et une distribution de 2022
+  ou plus récente — Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora, Arch et celles qui en viennent —, sous X11 comme
+  sous Wayland. Rien ne s'installe, aucun droit d'administrateur n'est demandé : le fichier se télécharge depuis la
+  page de la version, reçoit le droit de se lancer (`chmod +x Pecule-linux-x86_64.AppImage`) et se lance. À son
+  premier lancement, Pécule s'ajoute de lui-même au menu des applications de ta session, avec son icône ; déplacé ou
+  renommé, le fichier relancé une fois de sa nouvelle place y remet son entrée. Linux ne dit rien d'un fichier
+  téléchargé : son empreinte se compare à `SHA256SUMS-linux`. Marche à suivre : `docs/guide/appli-linux.md`, et dans
+  le manuel « L'appli pour Linux ». Il n'y a pas encore d'appli pour les processeurs ARM.
+- **Ce qu'elle attend de Linux** : le fichier porte ce qu'il lui faut, sa fenêtre web comprise (WebKitGTK), sauf ce
+  qui tient à la machine — de quoi dessiner à l'écran, que tout bureau installe, et de quoi ouvrir son fichier, qui
+  se monte comme un disque (FUSE). Sans le premier, l'appli le dit avant d'ouvrir sa fenêtre et nomme les paquets
+  de ta distribution ; sans le second, le fichier le dit et s'arrête : le guide dit quel paquet installer, et
+  comment déplier l'appli une fois là où rien ne se monte.
+- **Une barre de menus dans la fenêtre** — Fichier, Édition, Affichage, Aller, Aide. « Fichier » porte ce qui crée
+  et ce qui lance : « Nouvelle opération… » (Ctrl+N) dans un compte tenu à la main, « Nouvelle conversation » avec
+  l'assistant (Ctrl+Maj+N), « Déposer un document… » (Ctrl+O), « Synchroniser les banques », « Imprimer… »
+  (Ctrl+P), « Réglages… » (Ctrl+,), « Changer de Pécule… », « Fermer la fenêtre » (Ctrl+W) et « Quitter Pécule »
+  (Ctrl+Q). « Aller » ouvre chaque écran, les plus courants de Ctrl+1 à Ctrl+9 ; « Rechercher… » (Ctrl+K) est dans
+  Édition, la taille de l'affichage, l'assistant, le menu replié, les montants masqués et le plein écran (F11) dans
+  Affichage, le manuel (F1) et « Rechercher une mise à jour… » dans Aide. Chaque menu s'ouvre par Alt et sa lettre
+  soulignée ; un écran que le foyer a retiré est grisé, et tout ce qui parle à l'écran l'est hors d'une page de
+  Pécule. Rien d'un navigateur ne s'y montre : F5 recharge l'écran, Ctrl+F ouvre la recherche de Pécule, et le clic
+  droit ne garde que ce qui touche au texte.
+- **« Imprimer… »** (Ctrl+P) imprime l'écran où l'on est, et lui seul — sans le menu, la barre du haut ni
+  l'assistant, en clair —, par le dialogue d'impression de ton bureau : le choix de l'imprimante, ou « Imprimer
+  dans un fichier » pour un PDF. L'écran se range pour la feuille de ton pays, A4 ou Letter.
+- **Un document se dépose d'où qu'on soit** : glissé sur la fenêtre, quel que soit l'écran, il part au Coffre, qui
+  s'ouvre ; « Déposer un document… » ouvre le choix de fichiers de ton bureau pour le même dépôt ; et des fichiers
+  ou un dossier remis à l'appli à son lancement — glissés sur son icône, là où le bureau le permet, ou nommés dans
+  un terminal — partent de même au Coffre. Pécule ne devient l'appli d'aucun type de fichier.
+- **Garder Pécule ouvert, fenêtre fermée** (Réglages → Cet appareil ; éteint d'origine : fermer la fenêtre quitte
+  l'appli, et Pécule ne synchronise et n'envoie d'alertes que tant qu'il est ouvert). Allumé, Pécule garde son icône
+  parmi celles que ton bureau montre pour les applis qui tournent — un clic rouvre la fenêtre, son menu mène à la
+  recherche, à une conversation neuve, aux écrans les plus courants et à la synchronisation des banques —, la base
+  tourne et les notifications continuent d'arriver. Le réglage n'est proposé que si ton bureau a de quoi montrer
+  cette icône : la zone des icônes d'un tableau de bord (Xfce, KDE Plasma, Cinnamon…) ; GNOME n'en a que par une
+  extension. Et si le bureau cesse de la montrer pendant que la fenêtre est fermée, la fenêtre revient d'elle-même.
+- **Les gestes de l'icône, et sa pastille.** Un clic droit sur Pécule, au menu des applications ou dans le lanceur
+  de ton bureau, propose la recherche, une conversation neuve, les écrans les plus courants et la synchronisation
+  des banques : ouverte, l'appli fait le geste dans sa fenêtre ; fermée, elle s'ouvre, puis le fait. Là où le
+  lanceur sait l'afficher — celui d'Ubuntu, la barre des tâches de KDE Plasma —, l'icône porte le nombre de lignes
+  de « À traiter » (Réglages → Cet appareil, « Pastille sur l'icône de Pécule »).
+- **Ouvrir Pécule à l'ouverture de session** (Réglages → Cet appareil) : ton bureau le lance avec ta session — sans
+  montrer sa fenêtre si tu le gardes ouvert, fenêtre fermée. Coupé dans la liste des applications au démarrage de
+  ton bureau, l'interrupteur de Pécule se montre éteint ; le rallumer le rétablit.
+- **La fenêtre garde la taille que tu lui donnes**, et sous X11 la place où tu l'as posée ; sous Wayland, c'est le
+  bureau qui place une fenêtre, à la taille gardée. Elle se rouvre sur l'écran de Pécule où tu l'as quittée, et sa
+  barre de menus prend le clair ou le sombre de Pécule. La taille de l'affichage se règle dans les réglages, par le
+  menu Affichage, au pavé numérique, et par Ctrl et la molette — un cran, un palier.
+- **Les notifications de l'ordinateur** (Réglages → Notifications) arrivent par le service de notifications de ton
+  bureau, sans question préalable ; un clic ouvre l'écran concerné, là où ce service rend les clics. Sans service
+  de notifications — un gestionnaire de fenêtres seul —, l'écran le dit et ne propose rien.
+- **Elle se met à jour quand tu le demandes** : l'accueil annonce la version, « Mettre à jour » télécharge le
+  fichier de la nouvelle version, vérifie sa signature — celle du projet —, le met à la place du sien, sous le même
+  nom, puis rouvre l'appli. Là où elle ne peut pas remplacer son fichier — un dossier où ton compte n'écrit pas, un
+  fichier déplacé pendant qu'elle tourne, une appli lancée dépliée —, elle le sait avant de rien télécharger et dit
+  seulement qu'une version est là.
+- **La retirer** : rien n'a été installé. `./Pecule-linux-x86_64.AppImage --desinscrire` retire ce que Pécule a
+  posé dans ton compte pour que le bureau le connaisse — son entrée au menu des applications, ses icônes, son
+  ouverture avec la session —, puis le fichier se supprime. Tes données restent dans `~/.local/share/pecule` ; le
+  Pécule de l'ordinateur ne s'efface que depuis l'appli, en passant par la corbeille.
+- **Une première version, et ce qu'on en sait.** Le fichier publié est celui que les essais ont ouvert : à chaque
+  version, il est lancé en entier sur Ubuntu 22.04, 24.04 et 26.04, et ce qui tourne sans fenêtre — Pécule et sa
+  base — sur Debian 12 et 13, Fedora, openSUSE Tumbleweed et Arch ; sa fenêtre passe ses essais sous X11 et sous
+  Wayland, sur Ubuntu 24.04. Ce sont des machines sans écran et des essais sans main : personne n'a encore ouvert
+  cette appli sur l'ordinateur de quelqu'un. KDE Plasma et l'extension de GNOME qui montre les icônes ne sont pas
+  essayés — l'icône d'un Pécule resté ouvert a été vue devant le tableau de bord de Xfce —, ni une vraie
+  imprimante, ni un vrai micro. Ce que tu y trouves nous aide : un ticket, avec ta distribution et ton bureau.
+- **Sur Mac, sous Windows et dans un navigateur aussi** :
+  - **Le mode vocal lit le micro voie par voie.** Sur un appareil dont le moteur remet les deux voies d'un micro
+    en décalé — la fenêtre de Linux, un navigateur bâti sur WebKitGTK —, une phrase arrivait affaiblie, ou trouée,
+    à la transcription : la page garde désormais chaque voie et prend la plus forte. La première phrase part aussi
+    un peu plus de deux secondes plus tôt.
+  - Déjà là depuis la 1.111.5, sans que ses notes le disent : **le mode vocal marche sur un appareil dont le
+    moteur se dit prêt à enregistrer et n'écrit rien** (la fenêtre de Linux, un navigateur sur WebKitGTK avec un
+    GStreamer d'avant la 1.24.9 : Ubuntu 24.04, Debian 12) — la page enregistre alors la phrase elle-même. Et si
+    rien ne s'enregistre malgré tout, il s'arrête et dit pourquoi (« Je t'entends, mais rien ne s'enregistre sur
+    cet appareil… »), au lieu de redire « Enregistrement vide » à chaque phrase.
+  - De même : **« Imprimer… », dans l'appli de bureau, n'imprime plus un message de l'appli resté à l'écran**
+    (« Tout est à jour ») par-dessus le titre de l'écran.
+- **Toute version porte désormais les trois applis** : une version de Pécule n'est publiée que si l'appli pour
+  Mac, celle pour Windows et celle pour Linux ont été fabriquées et ont passé leurs essais. Le tableau en tête des
+  notes d'une version propose les trois.
+
+Pour qui modifie le code :
+
+- **L'appli pour Linux retient une version, comme celles du Mac et de Windows.** Le flux de publication appelle le
+  flux « Appli de bureau (Linux) » (`bureau-linux.yml`, `publication: true`) : ses trois tâches — le socle, la
+  fabrication du fichier, son essai sur chaque système — gardent leurs étapes souples, pour que le bilan les dise
+  toutes, et c'est la dernière étape de chacune qui fait échouer la tâche si l'une n'est pas passée. Le fichier joint
+  à la version est celui que l'essai a ouvert (`appli-linux`). La signature attend les trois applis
+  (`needs: [bureau, windows, linux]`) et signe, sur une autre machine que celle qui a fabriqué le fichier, ce que
+  l'appli lit pour se mettre à jour (`pecule-linux.json`) ; la version joint `Pecule-linux-x86_64.AppImage`,
+  `pecule-linux.json` et `SHA256SUMS-linux`, et atteste la provenance du fichier. Aucune étape n'est écrite « si
+  l'appli pour Linux est là », et le flux de Linux ne porte aucun secret (des tests le gardent).
+- **Ce que dit la publication** : `etiquette.mjs` nomme les étapes qui ont retenu une version sous Windows ou sous
+  Linux (`heldSteps`, `src/lib/release-queue.ts`, lu dans les bilans) et contrôle que la version publiée porte le
+  fichier de Linux ; le tableau des notes ne propose l'appli pour Linux que si la version la porte (`installBlock`,
+  `LINUX_FILES`, `src/lib/release-notes.ts` ; `notes-de-version.mjs --linux`). Le serveur, qui retient ce qu'une
+  version porte, n'annonce une version à la fenêtre de Linux que si elle a son appli (`appCarried`).
+- **Le fichier** (`buildLinux`, `bureau/fabriquer.mjs`) : une AppImage — la coque, sa fenêtre (WebKitGTK, GTK et ce
+  qu'ils chargent) et les pièces —, fabriquée dans un conteneur `ubuntu:22.04`, le plus ancien système visé
+  (`LINUX_GLIBC`), avec les licences de ce qu'elle porte. Elle ne porte plus la bibliothèque des indicateurs, que
+  l'outil de Tauri y range dès que l'icône est une option de la coque : la fabrication retire ce que plus rien ne
+  demande (`APPIMAGE_UNUSED`, `src/lib/desktop.ts` ; `leavesWith`, `src/lib/elf-file.ts`).
+- **La fenêtre** (`bureau/src-tauri/src/linux.rs`, règles pures dans `apparence.rs` et `menus.rs`) : la barre de
+  menus de Windows, sous les mêmes identifiants ; les touches et la molette lues à la fenêtre et à la vue de
+  WebKitGTK, avant la page ; la fenêtre de devant retenue au fil de l'eau, puisque GTK ne la dit pas à l'instant
+  d'un geste du menu ; sous Wayland, une fenêtre rappelée que le bureau ne rend pas active est remontrée, sauf si on
+  l'a fermée depuis (`apparence::rappel`).
+- **Hors de la fenêtre** : l'appli lancée depuis son fichier (`appimage::fichier` : un montage que le noyau dit
+  tenu par FUSE) s'inscrit elle-même dans le compte et s'en retire (`inscription.rs` : l'entrée `pecule.desktop`,
+  ses icônes, le schéma « pecule:// », les gestes de l'icône en « Actions ») ; l'ouverture avec la session est une
+  entrée d'`autostart` (`ouverture.rs`) ; la pastille passe par le signal que lisent les lanceurs (`pastille.rs`) ;
+  l'icône d'un Pécule resté ouvert est un « StatusNotifierItem » publié sur le bus de session, en Rust, sans
+  bibliothèque du système (`zone.rs`) ; les notifications vont au service du bureau par GIO (`notifications.rs`).
+- **La mise à jour** : le fichier de la nouvelle version, vérifié, mis à la place de celui d'où l'appli tourne ; ce
+  qui l'empêche se sait avant de télécharger (`appimage::remplacable`).
+- **Le mode vocal** (`src/lib/voice.ts`, `src/client/voice.ts`) : WebKitGTK remet les voies d'un micro au graphe
+  audio une à une, et une voie en retard d'un bloc le reste ; lues par un nœud d'une seule voie, deux voies
+  décalées s'annulent en partie. La page demande deux voies (`MIC_CHANNELS`), garde chacune et rend la plus forte
+  (`loudest`).
+- **Essais** (`bureau/essais/`) : la fenêtre sous X11 et sous Wayland, sans écran (`fenetre.mjs`) ; le fichier en
+  cinq temps — son empreinte et son lanceur, lancé tel quel, renommé, déplié (l'appli n'inscrit alors rien dans le
+  compte), inscrit dans un compte à l'essai (`appimage.mjs`) ; la mise à jour d'un fichier par un autre, sous une
+  clé tirée pour l'essai (`maj.mjs`) ; ce qui tourne sans fenêtre dans le conteneur de chaque distribution visée
+  (`distributions.mjs`).
+- **Guide et manuel** : `docs/guide/appli-linux.md` et l'article « L'appli pour Linux » sont écrits sur le plan
+  commun aux trois systèmes (`GUIDE_SYSTEMS`, `DESKTOP_ARTICLES`) ; chacun se lit seul.
+
 ## 1.111.5
 
 L'appli pour Windows change de dossier : elle s'installe désormais dans `%LOCALAPPDATA%\Pecule.org`, et quitte

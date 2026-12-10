@@ -738,7 +738,8 @@ describe("fabrication de l'appli", () => {
     // Un secret d'environnement ne se lit que d'une étape du flux appelant : la signature n'est pas dans le flux appelé.
     expect(signing).toContain("environment: publication");
     expect(signing).toContain("pnpm install --frozen-lockfile --ignore-scripts");
-    expect(signing).toContain("needs: [bureau, windows]");
+    // Les trois applis : la clé ne signe que ce qui a passé ses essais, sur le Mac, sous Windows et sous Linux.
+    expect(signing).toContain("needs: [bureau, windows, linux]");
     expect(publication).toMatch(/\n  publication:\n    needs: signature\n/);
     expect(publication.replace(signing, "")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
     expect(read(".github/workflows/bureau.yml")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");

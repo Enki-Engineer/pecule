@@ -156,6 +156,7 @@ Jede Version erscheint in drei Formaten, angehängt an [ihre Seite](https://gith
 | **Quellcode** — `git clone -b stable` | Mitentwickeln, oder ein Hoster, der von GitHub baut. | Node.js 24, pnpm, eine Datenbank |
 | **Mac-App** — ein Befehl im Terminal ([Anleitung, auf Französisch](docs/guide/appli-mac.md)) | Die eigenen Finanzen von einem einzigen Mac aus verfolgen, ohne Server und ohne Docker: Die App bringt ihre eigene Datenbank mit. | Ein Mac mit Apple-Chip, macOS 14 |
 | **Windows-App** — ein Installationsprogramm ([Anleitung, auf Französisch](docs/guide/appli-windows.md)) | Die eigenen Finanzen von einem einzigen PC aus verfolgen, ohne Server und ohne Docker: Die App bringt ihre eigene Datenbank mit. | Windows 10 oder 11, 64 Bit |
+| **Linux-App** — eine einzige Datei, ein AppImage ([Anleitung, auf Französisch](docs/guide/appli-linux.md)) | Die eigenen Finanzen von einem einzigen Rechner aus verfolgen, ohne Server und ohne Docker: Die App bringt ihre eigene Datenbank mit. | Eine Distribution von 2022 oder neuer (Ubuntu 22.04, Debian 12, Fedora…), 64 Bit, Intel oder AMD |
 
 Auf dem eigenen Computer, ohne Server und ohne Docker, bringt die Desktop-App ihre eigene Datenbank mit, und alles bleibt auf dem Gerät. Auf einem Mac mit Apple-Chip wird sie mit einem Befehl im Terminal installiert ([Anleitung, auf Französisch](docs/guide/appli-mac.md)):
 
@@ -164,6 +165,8 @@ curl -fsSL https://github.com/Enki-Engineer/pecule/releases/latest/download/pecu
 ```
 
 Unter Windows 10 oder 11 wird sie mit [`Pecule-windows-setup.exe`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-windows-setup.exe) installiert, in deinem eigenen Konto und ohne Administratorrechte ([Anleitung, auf Französisch](docs/guide/appli-windows.md)).
+
+Unter Linux ist sie eine einzige Datei, [`Pecule-linux-x86_64.AppImage`](https://github.com/Enki-Engineer/pecule/releases/latest/download/Pecule-linux-x86_64.AppImage): Mach sie ausführbar und öffne sie — installiert wird nichts ([Anleitung, auf Französisch](docs/guide/appli-linux.md)).
 
 Mit Docker drei Befehle — nichts zu klonen, kein Node, keine Einstellungsdatei zu schreiben:
 
@@ -208,8 +211,7 @@ ins Dock: Es verhält sich wie eine App. Die Anleitungen sind auf Französisch g
 Die erste öffentliche Version von Pécule stammt vom November 2026, und jede Woche kommen Neuerungen hinzu: Die
 [Versionshinweise](https://github.com/Enki-Engineer/pecule/releases) sagen, was sich für einen Haushalt ändert.
 
-Als Nächstes: Die Desktop-App gibt es für Mac und für Windows, die für Linux ist in Arbeit; Konnektoren zu großen
-Händlern wie Amazon, um deine Rechnungen automatisch abzurufen, sind geplant.
+Als Nächstes: Konnektoren zu großen Händlern wie Amazon, um deine Rechnungen automatisch abzurufen, sind geplant.
 
 - Eine Idee, etwas fehlt? [Schlag sie vor](https://github.com/Enki-Engineer/pecule/issues/new?template=idee.md).
 - Etwas funktioniert nicht? [Melde ein Problem](https://github.com/Enki-Engineer/pecule/issues/new?template=probleme.md)

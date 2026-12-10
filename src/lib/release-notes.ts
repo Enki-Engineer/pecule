@@ -25,21 +25,27 @@ export const MAC_FILES = { app: "Pecule-mac.zip", update: "Pecule-mac.app.tar.gz
 export const WINDOWS_FILES = { setup: "Pecule-windows-setup.exe", manifest: "pecule-windows.json", sums: "SHA256SUMS-windows" } as const;
 
 /**
- * L'appli de bureau pour Linux est en construction : aucune version ne la porte encore. Le fichier qui l'annoncera
- * est nommé dès maintenant, pour que le serveur sache dire qu'une version publiée ne la porte pas (`appCarried`,
- * src/lib/update-notice.ts) — sa fenêtre ne se voit proposer aucune mise à jour qu'elle ne pourrait pas installer.
+ * Pièces jointes de l'appli de bureau pour Linux (`bureau/fabriquer.mjs`) : son fichier, une AppImage — le même pour
+ * la lancer et pour se mettre à jour —, ce qui l'annonce, son empreinte. Comme les deux autres, elle retient une
+ * version : publiée, la version les porte. Une version d'avant elle ne les a pas, et le serveur le lit au nom du
+ * fichier qui l'annonce (`appCarried`, src/lib/update-notice.ts) : la fenêtre d'un système ne se voit proposer aucune
+ * mise à jour qu'elle ne pourrait pas installer.
  */
-export const LINUX_FILES = { manifest: "pecule-linux.json" } as const;
+export const LINUX_FILES = { appimage: "Pecule-linux-x86_64.AppImage", manifest: "pecule-linux.json", sums: "SHA256SUMS-linux" } as const;
+
+/** Les applis de bureau qu'une version peut ne pas porter : celles qui sont arrivées après le tableau des notes. */
+export type CarriedApps = { windows?: boolean; linux?: boolean };
 
 /** L'image Docker d'un dépôt : celle du projet, ou celle d'une copie (`ghcr.io/<propriétaire>/<dépôt>`, en minuscules). */
 const imageOf = (repo: string) => (repo === DEFAULT_REPO ? DOCKER_IMAGE : `ghcr.io/${repo.toLowerCase()}`);
 
 /**
- * Le tableau « Installer ou mettre à jour » d'une version, avec les adresses de ses pièces jointes. `windows` : la
- * version porte l'appli pour Windows — ce que le flux de publication dit toujours ; sans quoi (les notes d'une
- * version d'avant elle) le tableau ne la propose pas, plutôt qu'un lien qui ne mène nulle part.
+ * Le tableau « Installer ou mettre à jour » d'une version, avec les adresses de ses pièces jointes. `apps` : la
+ * version porte l'appli pour Windows, celle pour Linux — ce que le flux de publication dit toujours des deux ; sans
+ * quoi (les notes d'une version d'avant l'une ou l'autre) le tableau ne la propose pas, plutôt qu'un lien qui ne
+ * mène nulle part.
  */
-export function installBlock(version: string, repo: string = DEFAULT_REPO, windows = false): string {
+export function installBlock(version: string, repo: string = DEFAULT_REPO, { windows = false, linux = false }: CarriedApps = {}): string {
   const tag = `v${version}`;
   const site = `https://github.com/${repo}`;
   const file = (name: string) => `[\`${name}\`](${site}/releases/download/${tag}/${name})`;
@@ -57,9 +63,11 @@ export function installBlock(version: string, repo: string = DEFAULT_REPO, windo
     `| **Appli pour Mac** | Un Mac à puce Apple, sans serveur ni Docker | dans le Terminal : \`curl -fsSL ${site}/releases/download/${tag}/${MAC_FILES.installer} \\| sh\` | menu Pécule → « Rechercher une mise à jour… » |`,
     // L'installateur se lance d'un double-clic : il pose l'appli dans le compte, sans droits d'administrateur.
     ...(windows ? [`| **Appli pour Windows** | Un PC sous Windows 10 ou 11 (64 bits), sans serveur ni Docker | ${file(WINDOWS_FILES.setup)}, à lancer | menu Aide → « Rechercher une mise à jour… » |`] : []),
+    // Un seul fichier, que rien n'installe : on lui donne le droit de se lancer, comme à tout fichier téléchargé.
+    ...(linux ? [`| **Appli pour Linux** | Un ordinateur sous Linux (64 bits, Intel ou AMD), sans serveur ni Docker | ${file(LINUX_FILES.appimage)} : lui donner le droit de se lancer (\`chmod +x\`), puis le lancer | menu Aide → « Rechercher une mise à jour… » |`] : []),
     `| **Sources** | Contribuer, construire soi-même | \`git clone -b ${tag} ${site}.git\` | \`node scripts/maj.mjs\` |`,
     "",
-    `Image : \`${imageOf(repo)}:${version}\` (amd64 et arm64) · empreintes des fichiers : ${file(RELEASE_FILES.sums)}, ${file(MAC_FILES.sums)}${windows ? `, ${file(WINDOWS_FILES.sums)}` : ""}`,
+    `Image : \`${imageOf(repo)}:${version}\` (amd64 et arm64) · empreintes des fichiers : ${file(RELEASE_FILES.sums)}, ${file(MAC_FILES.sums)}${windows ? `, ${file(WINDOWS_FILES.sums)}` : ""}${linux ? `, ${file(LINUX_FILES.sums)}` : ""}`,
     "",
     `Pas à pas : [installer](${doc("installation")}) · [installer avec une IA](${doc("installer-avec-une-ia")}) · [mettre à jour](${doc("mise-a-jour")})`,
     "",
@@ -69,7 +77,7 @@ export function installBlock(version: string, repo: string = DEFAULT_REPO, windo
 }
 
 /** Les notes complètes d'une version : le tableau des formats, puis ce qui change. */
-export const releaseNotes = (version: string, changes: string, repo: string = DEFAULT_REPO, windows = false): string => `${installBlock(version, repo, windows)}\n\n${changes.trim()}\n`;
+export const releaseNotes = (version: string, changes: string, repo: string = DEFAULT_REPO, apps: CarriedApps = {}): string => `${installBlock(version, repo, apps)}\n\n${changes.trim()}\n`;
 
 /** Ce qui change dans une version, sans le tableau des formats : ce que l'appli montre à l'administrateur. */
 export function releaseChanges(notes: string): string {

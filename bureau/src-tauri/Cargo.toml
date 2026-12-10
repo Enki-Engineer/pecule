@@ -42,18 +42,23 @@ objc2-web-kit = { version = "0.3", features = ["WKOpenPanelParameters", "WKWebVi
 # raccourci que chaque élément affiche, les touches que la coque lit avant la page —, ce que la page demande sans
 # geste, et pour la recette cette barre telle que GTK la tient et une touche remise à la fenêtre comme l'écran
 # lui remet les siennes ; les questions d'une page (src/dialogues.rs) ; l'image de la page (src/recette.rs). Ce
-# sont les paquets que la bibliothèque de la fenêtre prend déjà, aux mêmes versions.
+# sont les paquets que la bibliothèque de la fenêtre prend déjà, aux mêmes versions. L'icône de Pécule resté ouvert,
+# fenêtre fermée (src/zone.rs), est celle de Tauri, sous sa forme d'objet du bus de session (« linux-ksni » : un
+# « StatusNotifierItem », que l'hôte d'icônes du bureau montre) — écrite en Rust, elle ne charge aucune bibliothèque
+# du système, à l'inverse de l'autre forme, qui charge en cours de route celle des indicateurs (libayatana-appindicator),
+# qu'un bureau n'a pas toujours.
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
 webkit2gtk = "3"
+tauri = { version = "2.13", features = ["tray-icon", "linux-ksni"] }
 
 # Sous Windows, la coque parle à Windows et à WebView2 eux-mêmes : questions de la coque et des pages
 # (src/dialogues.rs), corbeille (src/lieu.rs), heure de l'ordinateur (src/main.rs) ; en recette, capture de la page
 # (src/recette.rs), notifications de l'ordinateur (src/notifications.rs), touches que la page ne rend pas à la barre
 # de menus (src/main.rs) ; en recette encore, la barre de menus telle que Windows la tient, une touche frappée au
 # clavier et un fichier déposé sur la page, sur le bureau à l'écran seulement. Ce sont les paquets que la bibliothèque de la fenêtre prend déjà, aux
-# mêmes versions. L'icône de la zone de notification (src/zone.rs) est celle de Tauri, que seul Windows prend : sur
-# Mac, le Dock tient ce rôle.
+# mêmes versions. L'icône de la zone de notification (src/zone.rs) est celle de Tauri, que Windows et Linux
+# prennent : sur Mac, le Dock tient ce rôle.
 [target.'cfg(windows)'.dependencies]
 tauri = { version = "2.13", features = ["tray-icon"] }
 webview2-com = "0.39"

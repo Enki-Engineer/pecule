@@ -32,7 +32,7 @@ mod ouverture;
 #[cfg(any(target_os = "linux", test))]
 mod pastille;
 mod recette;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 mod zone;
 
 use std::collections::HashMap;
@@ -232,9 +232,9 @@ fn montrer_demarrage(app: &AppHandle) {
         // La page dira son état en finissant de se charger (`page_chargee`).
         let _ = principale.navigate(a);
     }
-    // Sous Windows, une fenêtre que l'ouverture de session a ouverte sans la montrer ne vient pas à l'écran pour
-    // dire que Pécule démarre (`zone::se_montre`) : seulement pour une erreur, ou pour le lieu à choisir.
-    #[cfg(windows)]
+    // Sous Windows et sous Linux, une fenêtre que l'ouverture de session a ouverte sans la montrer ne vient pas à
+    // l'écran pour dire que Pécule démarre (`zone::se_montre`) : seulement pour une erreur, ou pour le lieu à choisir.
+    #[cfg(any(windows, target_os = "linux"))]
     {
         let statut = coque.statut();
         if !zone::demarrage_montre(statut["erreur"] == json!(true) || statut["choix"].is_object()) {
@@ -242,7 +242,7 @@ fn montrer_demarrage(app: &AppHandle) {
         }
     }
     let _ = principale.show();
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     premiere_vue(app, &principale);
 }
 
@@ -271,9 +271,9 @@ fn demarrer(app: &AppHandle) {
         *coque.dossier.lock().unwrap() = Some(d.clone());
         *coque.zoom.lock().unwrap() = apparence::zoom_garde(d);
     }
-    // Sous Windows, Pécule garde son icône dans la zone de notification si la personne a choisi de le garder ouvert,
-    // fenêtre fermée.
-    #[cfg(windows)]
+    // Sous Windows et sous Linux, Pécule garde son icône dans la zone de notification — ou des icônes du bureau — si
+    // la personne a choisi de le garder ouvert, fenêtre fermée.
+    #[cfg(any(windows, target_os = "linux"))]
     zone::au_lancement(app);
     // Sous Linux, l'appli lancée depuis son fichier s'inscrit dans le menu des applications du compte, et tient
     // cette inscription à jour (`inscription.rs`) — à moins que la personne l'ait coupée. Son entrée d'ouverture
@@ -643,8 +643,9 @@ fn second_lancement(app: &AppHandle, message: instance::Message, jeton: Option<S
     }
 }
 
-/// Sous Linux, ramène la fenêtre de Pécule devant : réduite, ou derrière une autre. Le bureau décide de ce qu'il en
-/// fait — plus d'un ne laisse pas une fenêtre passer devant d'elle-même, et fait alors clignoter son bouton.
+/// Sous Linux, ramène la fenêtre de Pécule devant : cachée (fermée, quand Pécule reste ouvert, son icône parmi
+/// celles du bureau), réduite, ou derrière une autre. Le bureau décide de ce qu'il en fait — plus d'un ne laisse pas
+/// une fenêtre passer devant d'elle-même, et fait alors clignoter son bouton.
 #[cfg(target_os = "linux")]
 pub fn ramener(app: &AppHandle) {
     ramener_par(app, None);
@@ -659,6 +660,7 @@ pub fn ramener(app: &AppHandle) {
 fn ramener_par(app: &AppHandle, jeton: Option<String>) {
     let Some(principale) = fenetre(app, PRINCIPALE) else { return };
     let _ = principale.show();
+    premiere_vue(app, &principale);
     let _ = principale.unminimize();
     if jeton.is_none() && !linux::sous_wayland() {
         let _ = principale.set_focus();
@@ -683,6 +685,15 @@ pub(crate) fn premiere_vue(app: &AppHandle, principale: &WebviewWindow) {
     if zone::montree() && dossier_des_donnees(app).is_some_and(|d| apparence::agrandie_gardee(&d)) {
         let _ = principale.maximize();
         app.state::<Coque>().noter(json!({ "agrandie": "rouverte" }));
+    }
+}
+
+/// Sous Linux, la fenêtre vient à l'écran : si l'ouverture de session l'avait ouverte sans la montrer
+/// (`zone::discrete`), elle redevient la fenêtre de toujours — l'écran de démarrage s'y montre de nouveau.
+#[cfg(target_os = "linux")]
+pub(crate) fn premiere_vue(app: &AppHandle, _: &WebviewWindow) {
+    if zone::montree() {
+        app.state::<Coque>().noter(json!({ "zone": "premiere-vue" }));
     }
 }
 
@@ -1248,8 +1259,8 @@ fn naviguer_principale(app: &AppHandle, url: &Url) -> bool {
                         notifications::ouvrir_reglages(&app);
                         notifications::veiller(&app, notifications::Etat::Refusees);
                     }
-                    // « Garder Pécule ouvert, fenêtre fermée », dans les réglages de l'appli pour Windows.
-                    #[cfg(windows)]
+                    // « Garder Pécule ouvert, fenêtre fermée », dans les réglages de l'appli pour Windows et pour Linux.
+                    #[cfg(any(windows, target_os = "linux"))]
                     ("fermeture", _, _) => {
                         if let Some(garder) = zone::geste(&geste) {
                             zone::regler(&app, garder);
@@ -1685,8 +1696,9 @@ fn dire_a_la_page(app: &AppHandle, window: &WebviewWindow) {
     let _ = window.eval(apparence::dire_zoom(zoom));
     #[cfg(windows)]
     tenir_le_zoom(app, window, apparence::ZOOM_RELECTURES, false);
-    // Sous Windows, ce que fait la fermeture de la fenêtre : quitter, ou garder Pécule ouvert.
-    #[cfg(windows)]
+    // Sous Windows et sous Linux, ce que fait la fermeture de la fenêtre : quitter, ou garder Pécule ouvert — sous
+    // Linux, seulement là où le bureau a de quoi montrer son icône.
+    #[cfg(any(windows, target_os = "linux"))]
     zone::dire_a(app, window);
     // … et l'allure que la fenêtre porte — claire, sombre, celle du système : la page dit celle qu'elle veut.
     #[cfg(any(windows, target_os = "linux"))]
@@ -1753,6 +1765,10 @@ pub fn chaque_minute(app: &AppHandle) {
     montrer_la_pastille(app, false);
     #[cfg(target_os = "linux")]
     pastille::chaque_minute(app);
+    // … et l'hôte qui montre l'icône de Pécule resté ouvert, fenêtre fermée : la page apprend s'il est là, et une
+    // fenêtre cachée que plus rien ne ramènerait revient (`zone::chaque_minute`).
+    #[cfg(target_os = "linux")]
+    zone::chaque_minute(app);
 }
 
 // ---------- Taille de l'affichage ----------
@@ -1873,7 +1889,13 @@ fn poser_pastille(app: &AppHandle, pastille: Option<String>) {
     #[cfg(windows)]
     montrer_la_pastille(app, true);
     #[cfg(target_os = "linux")]
-    pastille::porter(app, pastille);
+    {
+        pastille::porter(app, pastille);
+        // Fenêtre fermée, c'est l'icône de Pécule parmi celles du bureau qui dit que quelque chose attend : un
+        // point, et le nombre dans sa bulle (`zone::suivre`). Son image se lit sur le fil de la fenêtre.
+        let pour_fil = app.clone();
+        let _ = app.run_on_main_thread(move || zone::suivre(&pour_fil));
+    }
 }
 
 /// Sous Windows, la pastille que la coque tient est montrée là où elle peut l'être : sur le bouton de la barre des
@@ -2256,8 +2278,9 @@ fn regler_le_menu(app: &AppHandle) {
             }
         }
     }
-    // Le menu de l'icône de la zone de notification, sous Windows, suit la même règle.
-    #[cfg(windows)]
+    // Le menu de l'icône de la zone de notification, sous Windows — de l'icône parmi celles du bureau, sous Linux —
+    // suit la même règle.
+    #[cfg(any(windows, target_os = "linux"))]
     zone::offrir(&offert);
     dock::regler(offert);
 }
@@ -2806,9 +2829,19 @@ pub(crate) fn identifiant_declare() -> Option<String> {
 }
 
 /// La fenêtre que la personne regarde (celle de Pécule, à défaut).
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 fn fenetre_active(app: &AppHandle) -> Option<WebviewWindow> {
     app.webview_windows().into_values().find(|w| w.is_focused().unwrap_or(false)).or_else(|| fenetre(app, PRINCIPALE))
+}
+/// Sous Linux, c'est la dernière que le bureau a mise devant (`linux::devant`, règle pure
+/// `menus::derniere_devant`), retenue au fil de l'eau : ni ce que la bibliothèque dit du clavier à l'instant du
+/// geste — le menu qu'on déroule le prend à sa fenêtre —, ni l'état de fenêtre active, que plus d'un bureau sous
+/// X11 laisse vrai de toutes les fenêtres à la fois.
+#[cfg(target_os = "linux")]
+fn fenetre_active(app: &AppHandle) -> Option<WebviewWindow> {
+    let montrees: Vec<String> = app.webview_windows().into_iter().filter(|(_, f)| f.is_visible().unwrap_or(false)).map(|(label, _)| label).collect();
+    let devant = linux::devant();
+    menus::derniere_devant(devant.as_deref(), &montrees).and_then(|label| fenetre(app, label)).or_else(|| fenetre(app, PRINCIPALE))
 }
 /// Sous Windows, c'est à Windows qu'on le demande (`menus::fenetre_devant`) : Tauri y dit sans clavier une fenêtre
 /// dont la page l'a pris.
@@ -2911,14 +2944,14 @@ pub fn action_menu(app: &AppHandle, id: &str) {
     };
     match id {
         "quitter" => quitter(app),
-        // « Ouvrir Pécule », dans le menu de son icône de la zone de notification.
-        #[cfg(windows)]
+        // « Ouvrir Pécule », dans le menu de son icône de la zone de notification — ou des icônes du bureau.
+        #[cfg(any(windows, target_os = "linux"))]
         "ouvrir" => ramener(app),
-        // « Fermer la fenêtre », dans le menu « Fichier » de Windows : ce que fait la croix de la fenêtre dont le
-        // menu a servi. La principale quitte, ou se cache quand la personne garde Pécule ouvert ; celle d'un
-        // document ou de la banque, qui porte la même barre, ne ferme qu'elle — fermer la principale à sa place
-        // quitterait Pécule derrière le document qu'on voulait refermer. Sur Mac, c'est un élément du système.
-        #[cfg(windows)]
+        // « Fermer la fenêtre », dans le menu « Fichier » de Windows et de Linux : ce que fait la croix de la
+        // fenêtre dont le menu a servi. La principale quitte, ou se cache quand la personne garde Pécule ouvert ;
+        // celle d'un document ou de la banque, qui porte la même barre, ne ferme qu'elle — fermer la principale à sa
+        // place quitterait Pécule derrière le document qu'on voulait refermer. Sur Mac, c'est un élément du système.
+        #[cfg(any(windows, target_os = "linux"))]
         "fermer" => {
             if let Some(devant) = fenetre_active(app) {
                 let _ = devant.close();
@@ -3136,12 +3169,13 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
         .inner_size(largeur, hauteur)
         .min_inner_size(apparence::LARGEUR_MIN, apparence::HAUTEUR_MIN)
         .on_navigation(move |url| naviguer_principale(&a, url));
-    // Sous Windows, lancée par l'ouverture de session, l'appli que la personne garde ouverte, fenêtre fermée,
-    // s'ouvre sans montrer sa fenêtre : personne ne vient de la demander, et son icône de la zone de notification
-    // est là pour la ramener (`zone::discrete` : sinon la fenêtre s'ouvre, comme toujours).
-    #[cfg(windows)]
+    // Sous Windows et sous Linux, lancée par l'ouverture de session, l'appli que la personne garde ouverte, fenêtre
+    // fermée, s'ouvre sans montrer sa fenêtre : personne ne vient de la demander, et son icône de la zone de
+    // notification — ou des icônes du bureau — est là pour la ramener (`zone::discrete` : sinon la fenêtre s'ouvre,
+    // comme toujours).
+    #[cfg(any(windows, target_os = "linux"))]
     let discrete = ouverture::par_la_session() && dossier_des_donnees(app).is_some_and(|dossier| zone::discrete(app, &dossier));
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let constructeur = constructeur.visible(!discrete);
     // Sous Windows et sous Linux, la fenêtre naît avec l'allure gardée — claire, sombre, ou celle du système : ses
     // barres n'attendent pas que la page ait dit la sienne (`regler_l_allure`).
@@ -3351,14 +3385,14 @@ fn main() {
         .on_window_event(|window, evenement| {
             // Fermer la fenêtre de Pécule ne quitte pas : elle se cache, et le Dock la ramène. La base tourne toujours.
             // Hors du Mac, rien ne ramènerait une fenêtre cachée : la fermer quitte l'appli, qui arrête tout proprement
-            // — sauf sous Windows quand la personne a choisi de garder Pécule ouvert : son icône de la zone de
-            // notification la ramène (`zone.rs`).
+            // — sauf quand la personne a choisi de garder Pécule ouvert, sous Windows ou sous Linux : son icône de la
+            // zone de notification, ou des icônes du bureau, la ramène (`zone.rs`).
             if let (PRINCIPALE, WindowEvent::CloseRequested { api, .. }) = (window.label(), evenement) {
                 api.prevent_close();
                 garder_l_ecran(window.app_handle());
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "linux"))]
                 let reste = zone::garde(window.app_handle());
-                #[cfg(not(windows))]
+                #[cfg(not(any(windows, target_os = "linux")))]
                 let reste = cfg!(target_os = "macos");
                 if reste {
                     let _ = window.hide();

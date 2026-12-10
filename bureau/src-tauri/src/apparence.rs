@@ -309,16 +309,17 @@ pub fn garder_place(dossier: &Path, place: (f64, f64)) -> Option<(f64, f64)> {
     Some((x, y))
 }
 
-/// Sous Windows, fermer la fenêtre quitte l'appli, à moins que la personne ait choisi de garder Pécule ouvert dans
-/// la zone de notification (`zone.rs`) : vrai seulement si elle l'a choisi.
-#[cfg(any(windows, test))]
+/// Sous Windows et sous Linux, fermer la fenêtre quitte l'appli, à moins que la personne ait choisi de garder
+/// Pécule ouvert, son icône dans la zone de notification — ou des icônes du bureau (`zone.rs`) : vrai seulement si
+/// elle l'a choisi.
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn fermeture_gardee(dossier: &Path) -> bool {
     retenu(dossier).get("fermeture").and_then(Value::as_str) == Some("garder")
 }
 
 /// Garde ce choix pour les prochaines ouvertures ; le fichier n'est pas récrit pour celui qu'il porte déjà, ni pour
 /// dire « quitter » là où rien n'a jamais été choisi.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn garder_fermeture(dossier: &Path, garder: bool) {
     if fermeture_gardee(dossier) != garder {
         retenir(dossier, "fermeture", json!(if garder { "garder" } else { "quitter" }));
@@ -459,8 +460,9 @@ pub fn pastille_de_barre(pastille: &str) -> String {
 }
 
 /// La couleur de la pastille de Windows : le rouge que le système donne à ce qui attend, lisible sur une barre des
-/// tâches claire comme sur une sombre, et sous des chiffres blancs.
-#[cfg(any(windows, test))]
+/// tâches claire comme sur une sombre, et sous des chiffres blancs. C'est aussi celle du point que porte l'icône de
+/// l'appli restée ouverte, fenêtre fermée, sous Windows et sous Linux (`avec_point`).
+#[cfg(any(windows, target_os = "linux", test))]
 const ROUGE_PASTILLE: [u8; 3] = [196, 43, 28];
 
 /// Les signes que la pastille sait écrire, sur trois points par cinq : les chiffres et « + ». Une rangée par
@@ -484,7 +486,7 @@ fn signe(c: char) -> Option<[u8; 5]> {
 }
 
 /// Combien de fois chaque point est sondé, par côté, pour adoucir un bord.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 const SONDES: usize = 4;
 
 /// Les points de la pastille de Windows : un disque rouge qui va d'un bord à l'autre, ce qu'elle écrit en blanc au
@@ -527,8 +529,9 @@ pub fn points_de_pastille(ecrit: &str, cote: usize) -> Vec<u8> {
 }
 
 /// L'icône de la zone de notification quand quelque chose attend : la même, un point rouge dans son coin bas droit —
-/// fenêtre fermée, le bouton de la barre des tâches n'est plus là pour porter la pastille.
-#[cfg(any(windows, test))]
+/// fenêtre fermée, le bouton de la barre des tâches n'est plus là pour porter la pastille. Sous Linux de même, dans
+/// la zone des icônes du bureau.
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn avec_point(points: &[u8], cote: usize) -> Vec<u8> {
     let rayon = cote as f64 * 0.3;
     let centre = cote as f64 - rayon;
@@ -965,6 +968,23 @@ fn dessiner(app: &AppHandle, octets: Option<&[u8]>) {
         TAILLES_D_ICONE.iter().filter(|taille| **taille <= cote).map(|taille| (reduire(&points, cote, *taille), *taille)).collect::<Vec<_>>()
     });
     crate::linux::icone(app, image.filter(|tailles| !tailles.is_empty()));
+    // L'icône de l'appli restée ouverte, fenêtre fermée, si le bureau la montre, prend le même logo.
+    crate::zone::suivre(app);
+}
+
+/// Le côté, en points, de l'image que l'appli donne à l'hôte d'icônes d'un bureau de Linux (`zone.rs`). Elle n'en
+/// donne qu'une, que l'hôte met à sa taille : 48 points se réduisent de moitié, tout rond, pour un tableau de bord
+/// de 24 points, et vont tels quels à celui d'un écran qui en compte le double. C'est l'une des tailles du logo de
+/// la fenêtre (`TAILLES_D_ICONE`).
+#[cfg(any(target_os = "linux", test))]
+pub const COTE_DE_ZONE: usize = 48;
+
+/// L'icône de l'appli à cette taille, tirée une fois de celle que l'appli embarque : rouge, vert, bleu et opacité,
+/// et son côté.
+#[cfg(target_os = "linux")]
+pub fn icone_de_zone() -> Option<(Vec<u8>, usize)> {
+    static TIREE: std::sync::OnceLock<Option<(Vec<u8>, usize)>> = std::sync::OnceLock::new();
+    TIREE.get_or_init(|| points_du_logo(include_bytes!("../icons/128x128.png")).map(|(points, cote)| (reduire(&points, cote, COTE_DE_ZONE), COTE_DE_ZONE.min(cote)))).clone()
 }
 
 /// Les côtés, en points, des images qu'une fenêtre de Linux reçoit pour son icône, de la plus grande à la plus
@@ -990,6 +1010,8 @@ mod tests {
     fn les_images_de_l_icone_tiennent_dans_ce_que_gtk_remet_au_bureau() {
         // De la plus grande à la plus petite, aucune plus grande que le logo, et toutes ensemble sous la borne.
         assert!(TAILLES_D_ICONE.windows(2).all(|paire| paire[0] > paire[1]));
+        // L'image donnée à l'hôte d'icônes est l'une d'elles : le logo choisi à l'écran s'y trouve tel quel.
+        assert!(TAILLES_D_ICONE.contains(&COTE_DE_ZONE));
         assert!(TAILLES_D_ICONE.iter().all(|taille| (16..=512).contains(taille)));
         assert!(TAILLES_D_ICONE.iter().map(|taille| 2 + taille * taille).sum::<usize>() <= ICONE_MAX);
         // Le logo entier n'y tiendrait pas : c'est pourquoi la plus grande image est sa moitié.

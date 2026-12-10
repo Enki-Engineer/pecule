@@ -99,10 +99,10 @@ export function desktopSays(dark) {
  * (« pret »), ce qu'il a dit (`said`), de quoi lui parler (`tell`) et l'arrêter (`stop`) — ou la raison pour laquelle
  * il n'a pas pu démarrer : `held` est celle d'un nom que quelqu'un tient déjà, `who` le nomme dans les autres.
  */
-function busActor(name, who, held) {
+function busActor(name, who, held, more = []) {
   const script = fileURLToPath(new URL(`./${name}`, import.meta.url));
   // « -I » : rien n'est chargé du dossier courant ni de l'environnement.
-  const served = spawn("python3", ["-I", script], { stdio: ["pipe", "pipe", "pipe"] });
+  const served = spawn("python3", ["-I", script, ...more], { stdio: ["pipe", "pipe", "pipe"] });
   const said = [];
   let [pending, complaint] = ["", ""];
   served.stdout.setEncoding("utf8").on("data", (chunk) => {
@@ -189,6 +189,52 @@ export async function desktopLauncher() {
   return {
     updates: () => said.filter((x) => x.update).map((x) => x.update),
     gone: () => said.filter((x) => x.parti).map((x) => x.parti),
+    leave: () => once({ lacher: true }, "lache"),
+    comeBack: () => once({ prendre: true }, "pret"),
+    stop,
+  };
+}
+
+/**
+ * Sous Linux, l'hôte d'icônes d'un bureau — là où un tableau de bord montre les applis restées ouvertes —, joué pour
+ * l'essai (`hote.py`, à côté) : il prend sur le bus de la session le nom du veilleur auprès de qui l'icône d'une appli
+ * s'annonce — sur une machine à l'essai seul —, et lit cette icône comme un hôte la lit. `host: false` : le veilleur
+ * est là, sans qu'aucun hôte se soit inscrit auprès de lui. Rend de quoi lire les icônes annoncées (`registered`),
+ * celles qui ont quitté le bus (`gone`), leurs signaux (`signals`) et ce qu'elles ont refusé (`refusals`) ; ce qu'un
+ * hôte lit de la première (`read` : identifiant, titre, bulle, image, menu — `null` sans icône) ; un clic sur elle
+ * (`activate`), le choix d'un élément de son menu par son numéro (`choose`) ; l'hôte qui s'en va et revient, le
+ * veilleur restant (`hostLeaves`, `hostComesBack`), le tableau de bord entier (`leave`, `comeBack` : le nom rendu,
+ * repris) ; et tout arrêter (`stop`) — ou la raison pour laquelle il n'a pas pu démarrer. Chaque demande rend `false`
+ * si rien ne l'a suivie dans les dix secondes.
+ */
+export async function iconHost({ host = true } = {}) {
+  const actor = await busActor("hote.py", "l'hôte d'icônes", "un veilleur d'icônes tient déjà le bus de cette session — cet essai se joue sur une machine à lui", host ? [] : ["--sans-hote"]);
+  if (actor.raison) return actor;
+  const { said, tell, stop } = actor;
+  const facts = (kind) => said.filter((x) => kind in x).map((x) => x[kind]);
+  /** La demande, puis le fait qui la suit — dans les dix secondes, sans quoi la promesse rend `false`. */
+  const once = (request, fact) => {
+    const before = facts(fact).length;
+    tell(request);
+    return new Promise((resolve) => {
+      const limit = Date.now() + 10_000;
+      const seen = setInterval(() => {
+        if (facts(fact).length === before && Date.now() < limit) return;
+        clearInterval(seen);
+        resolve(facts(fact).length > before);
+      }, 50);
+    });
+  };
+  return {
+    registered: () => facts("inscrite"),
+    gone: () => facts("partie"),
+    signals: () => facts("signal"),
+    refusals: () => facts("refus"),
+    read: async () => ((await once({ lire: true }, "lue")) ? facts("lue").at(-1) : undefined),
+    activate: (x = 0, y = 0) => once({ activer: [x, y] }, "activee"),
+    choose: (numero) => once({ choisir: numero }, "choisi"),
+    hostLeaves: () => once({ hote: false }, "hote"),
+    hostComesBack: () => once({ hote: true }, "hote"),
     leave: () => once({ lacher: true }, "lache"),
     comeBack: () => once({ prendre: true }, "pret"),
     stop,

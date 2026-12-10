@@ -655,7 +655,8 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   ajoutée au délégué de l'appli) porte les jumeaux de la recherche, d'une conversation neuve, des cinq premiers
   écrans et de la lecture des banques (`menus::du_dock`, préfixe `dock:`) : même geste, même grisage. Sous
   Windows, c'est le menu de l'icône de la zone de notification qui les porte (`zone.rs`, préfixe `zone:`, grisés par
-  `zone::offrir`) : là aussi, fenêtre fermée, un écran choisi la ramène.
+  `zone::offrir`) : là aussi, fenêtre fermée, un écran choisi la ramène. Sous Linux, c'est le menu de l'icône que
+  l'appli publie sur le bus de session, par le même module et sous le même préfixe.
   La liste de raccourcis de la barre des tâches, sous Windows (`bureau/src-tauri/src/liste.rs`) : ce que montre un
   clic droit sur le bouton de l'appli porte les mêmes gestes, en tâches (`taches`, tirées de `menus::du_dock`).
   Une tâche n'est pas un élément de menu : c'est un raccourci que Windows garde sous l'identifiant de l'appli et
@@ -1230,7 +1231,17 @@ passent par ce que les bureaux ont en commun : les entrées du compte et un sign
 font le Mac et Windows). Dans la recette de la fenêtre, rien n'en sort : la coque retient ce qu'elle aurait écrit ou
 dit, et joue elle-même le lanceur du bureau. Sur le fichier, dans un compte à l'essai, tout est pour de bon
 (`bureau/essais/appimage.mjs`) : l'entrée est lue et un geste lancé par GIO (`desktopEntry`, `lib/entree.py`), et
-l'essai tient lui-même le nom du lanceur sur le bus (`desktopLauncher`, `lib/lanceur.py`). Ce que l'essai de la
+l'essai tient lui-même le nom du lanceur sur le bus (`desktopLauncher`, `lib/lanceur.py`). « Garder Pécule ouvert,
+fenêtre fermée » y existe aussi, par les règles de Windows (`zone.rs`), là où le bureau a un hôte d'icônes : l'icône
+est un objet que l'appli publie sur le bus de session (« StatusNotifierItem », par la bibliothèque et son option
+`linux-ksni`) et annonce au veilleur du bureau, à qui la coque demande si un hôte s'est inscrit. Le réglage ne se
+propose que là, fermer ne cache que là, et la page le réapprend chaque minute ; une fenêtre cachée dont l'hôte manque
+à deux relèves de suite revient d'elle-même, et celle que l'ouverture de session ouvre sans la montrer laisse vingt
+secondes à l'hôte pour arriver. Dans la recette, l'icône et l'hôte sont joués ; sur une machine à l'essai seul,
+l'appli publie la vraie et l'essai tient le veilleur et l'hôte (`iconHost`, `lib/hote.py`). La fenêtre à qui vaut un
+geste de la barre de menus — la fermer, la recharger, le plein écran — est la dernière que le bureau a mise devant,
+que la coque retient au fil de l'eau (`linux::devant`, règle pure `menus::derniere_devant`) : rien ne la désigne à
+l'instant du geste, et une question de la coque se pose sur elle aussi. Ce que l'essai de la
 fenêtre ne sait pas encore jouer sous Linux, il le dit lui-même (`notYet`, `LINUX_PENDING`, `fenetre.mjs`), sans le
 jouer, et le compte.
 

@@ -41,7 +41,7 @@ export const updateMenu = (): string => (shellBarInWindow() ? t("Aide") : "Pécu
  * Demande quelque chose à la fenêtre de l'appli de bureau : la taille de l'affichage, l'icône du Dock, sa mise à jour,
  * les notifications de cet ordinateur (la question du système, une relève, ses réglages), « Changer de Pécule… »
  * (la fenêtre pose alors sa propre question avant de quitter ce Pécule), l'ouverture du navigateur pour s'y connecter
- * (`src/client/window-login.ts`), l'ouverture de l'appli avec la session, ce que fait la fermeture de la fenêtre sous Windows (`useShellClosing`),
+ * (`src/client/window-login.ts`), l'ouverture de l'appli avec la session, ce que fait la fermeture de la fenêtre sous Windows et sous Linux (`useShellClosing`),
  * l'entrée de l'appli dans le menu des applications sous Linux (`useShellMenuEntry`). La page n'a aucune API de la fenêtre ; elle part vers une adresse à elle
  * (« pecule-action://… »), que la fenêtre reconnaît et n'ouvre pas — rien ne bouge à l'écran. À n'appeler que si
  * `useShell()` : un navigateur n'en ferait rien — et que pour le geste de la personne (un bouton, un choix) : ce qui
@@ -117,9 +117,11 @@ export function useShellNotifications(): { state: ShellNotifications | null; dev
 }
 
 /**
- * Sous Windows, ce que fait la fermeture de la fenêtre de l'appli — quitter Pécule, ou le garder ouvert dans la zone
- * de notification —, tel que la fenêtre l'annonce ; suit ses changements. Rien là où le choix n'existe pas (le Mac,
- * un navigateur, une fenêtre d'avant ce réglage) : il ne s'y propose pas.
+ * Sous Windows et sous Linux, ce que fait la fermeture de la fenêtre de l'appli — quitter Pécule, ou le garder ouvert,
+ * son icône dans la zone de notification ou parmi celles que le bureau montre —, tel que la fenêtre l'annonce ; suit
+ * ses changements. Rien là où le choix n'existe pas (le Mac, un navigateur, une fenêtre d'avant ce réglage, un bureau
+ * de Linux qui n'a pas, ou plus, de quoi montrer cette icône : la fenêtre retire alors ce qu'elle avait écrit) : il ne
+ * s'y propose pas.
  */
 export function useShellClosing(): ShellClosing | null {
   const read = () => shownClosing(document.documentElement.dataset[CLOSING_DATASET]);

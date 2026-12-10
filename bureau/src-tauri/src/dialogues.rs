@@ -113,9 +113,11 @@ fn montrer(titre: &str, message: &str, valider: &str, annuler: Option<&str>) -> 
 fn montrer(titre: &str, message: &str, valider: &str, annuler: Option<&str>) -> bool {
     use gtk::prelude::*;
 
+    // « Devant » : la dernière fenêtre que le bureau a mise devant (`linux::devant`), si elle est encore montrée —
+    // ce que GTK dit d'une fenêtre active ne désigne pas toujours une fenêtre, ni une seule.
     let parent = APPLI.get().and_then(|app| {
-        let ouvertes: Vec<gtk::ApplicationWindow> = app.webview_windows().values().filter_map(|f| f.gtk_window().ok()).collect();
-        ouvertes.iter().find(|f| f.is_active()).cloned().or_else(|| app.get_webview_window(crate::PRINCIPALE).and_then(|f| f.gtk_window().ok()))
+        let devant = crate::linux::devant().and_then(|label| app.get_webview_window(&label)).filter(|f| f.is_visible().unwrap_or(false));
+        devant.or_else(|| app.get_webview_window(crate::PRINCIPALE)).and_then(|f| f.gtk_window().ok())
     });
     let genre = if annuler.is_some() { gtk::MessageType::Question } else { gtk::MessageType::Info };
     let (entete, corps) = if titre == "Pécule" { (message, None) } else { (titre, Some(message)) };

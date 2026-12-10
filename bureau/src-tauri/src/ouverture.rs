@@ -207,7 +207,7 @@ mod systeme {
 pub const PAR_LA_SESSION: &str = "--session";
 
 /// L'appli vient-elle d'être lancée par l'ouverture de session ?
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub fn par_la_session() -> bool {
     std::env::args_os().skip(1).any(|argument| argument == PAR_LA_SESSION)
 }

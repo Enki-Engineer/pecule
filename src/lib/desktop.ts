@@ -775,10 +775,12 @@ export function wheelZoom(state: WheelZoom, delta: number, at: number): [WheelZo
 // ---------- Fermeture de la fenêtre, sous Windows ----------
 
 /**
- * Sous Windows, fermer la fenêtre de l'appli quitte Pécule — à moins que la personne ait choisi de le garder ouvert
- * dans la zone de notification, près de l'horloge (`bureau/src-tauri/src/zone.rs`). La fenêtre écrit sur la page ce
- * qu'il en est (`data-pecule-fermeture`) et le dit par cet événement. Là où le choix n'existe pas — le Mac, où le Dock
- * tient ce rôle, ou une fenêtre d'avant ce réglage — elle n'écrit rien : le réglage ne s'y propose pas.
+ * Sous Windows et sous Linux, fermer la fenêtre de l'appli quitte Pécule — à moins que la personne ait choisi de le
+ * garder ouvert, son icône dans la zone de notification de Windows, près de l'horloge, ou parmi celles que montre un
+ * bureau de Linux (`bureau/src-tauri/src/zone.rs`). La fenêtre écrit sur la page ce qu'il en est
+ * (`data-pecule-fermeture`) et le dit par cet événement. Là où le choix n'existe pas — le Mac, où le Dock tient ce
+ * rôle, une fenêtre d'avant ce réglage, un bureau de Linux sans hôte d'icônes — elle n'écrit rien, ou retire ce
+ * qu'elle avait écrit, par le même événement : le réglage ne s'y propose pas.
  */
 export const CLOSING_DATASET = "peculeFermeture";
 export const CLOSING_EVENT = "pecule-fermeture";

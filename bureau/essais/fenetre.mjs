@@ -17,8 +17,9 @@
 // --ouverture-reelle (machine jetable seulement : l'appli fabriquée s'inscrit pour de bon à l'ouverture de session, puis s'en retire),
 // --panneau-reel (machine jetable seulement : le choix de fichiers du système s'ouvre pour de bon, la coque le referme),
 // --dialogue-reel (sous Linux, machine jetable seulement : les dialogues de GTK s'ouvrent pour de bon — impression,
-// choix de fichiers —, la coque les referme ; un glisser y prend la souris de la session, le temps du geste ; et ce
-// que la fenêtre ouvre hors d'elle part pour de bon, vers une appli que l'essai pose pour ce lancement seul),
+// choix de fichiers —, la coque les referme ; un glisser y prend la souris de la session, le temps du geste ; ce
+// que la fenêtre ouvre hors d'elle part pour de bon, vers une appli que l'essai pose pour ce lancement seul ; et
+// l'essai y tient sur le bus de la session le service de notifications et l'hôte d'icônes d'un bureau),
 // --micro (sous Linux, machine jetable seulement : l'essai y lance un serveur de son et y pose un micro qui ne mène
 // nulle part ; le mode vocal de l'assistant s'y joue pour de vrai),
 // --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »),
@@ -34,7 +35,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { again, forgetApp, keptWhen, reach, socketOpen, SPY, SPY_READ } from "./lib/coque.mjs";
-import { desktopSays, LINUX, notificationService, screenShot, UPDATE_SEARCHED, virtualMic, windowIcon, WINDOWS } from "./lib/systeme.mjs";
+import { desktopSays, iconHost, LINUX, notificationService, screenShot, UPDATE_SEARCHED, virtualMic, windowIcon, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -200,7 +201,9 @@ async function launch(env = {}, more = []) {
   const out = shellLog ? openSync(shellLog, "a") : "ignore";
   shell = spawn(binary, ["--recette", socket, "--donnees", data, ...more], { env: shellEnv(env), stdio: ["ignore", out, out] });
   if (shellLog) closeSync(out);
-  shell.exited = new Promise((resolve) => shell.once("exit", (code) => resolve(code)));
+  // Comment elle a fini — son code, ou le signal qui l'a arrêtée : dit quand elle ne répond plus (`scenario`).
+  const launched = shell;
+  shell.exited = new Promise((resolve) => shell.once("exit", (code, signal) => ((launched.ended = signal ? `arrêtée par le signal ${signal}` : `sortie avec le code ${code}`), resolve(code))));
   return socketOpen(socket, shell);
 }
 let sent = 0;
@@ -730,6 +733,192 @@ async function keptOpen() {
   await waitApp();
 }
 const sameSizeOf = (a, b) => Array.isArray(a) && Array.isArray(b) && Math.abs(a[0] - b[0]) <= 1 && Math.abs(a[1] - b[1]) <= 1;
+/** Le réglage « Garder Pécule ouvert, fenêtre fermée », dans Réglages → Cet appareil : son interrupteur. */
+const KEEP_OPEN = `document.querySelector('button[role="switch"][aria-label="Garder Pécule ouvert, fenêtre fermée"]')`;
+/** Ce que la fenêtre a écrit sur la page de ce que fait sa fermeture : « garder », « quitter » — ou rien. */
+const closingSaid = () => js("document.documentElement.dataset.peculeFermeture ?? ''").catch(() => "");
+/** Ouvre Réglages → Cet appareil, et rend l'état de l'interrupteur : « true », « false » — ou rien s'il n'est pas proposé. */
+async function keepOpenSetting(ms = 20_000) {
+  // La fenêtre est parfois déjà sur cet écran : la page d'avant est marquée, pour ne pas être prise pour celle qui
+  // arrive — ce qui suit la lirait pendant qu'elle se recharge, sans corps encore.
+  await js(`(window.__essaiAvant = 1, location.assign(${JSON.stringify(`${origin}/reglages/appareil`)}), 1)`);
+  await until(async () => ((await js("window.__essaiAvant !== 1 && document.readyState === 'complete' && location.pathname")) === "/reglages/appareil" ? true : null), 60_000, "les réglages de cet appareil ne s'ouvrent pas");
+  await waitApp();
+  await until(async () => ((await text()).includes("Où sont tes données") ? true : null), 20_000, "les réglages de cet appareil ne s'affichent pas");
+  return until(async () => js(`${KEEP_OPEN}?.getAttribute("aria-checked") ?? null`), ms, "").catch(() => null);
+}
+/**
+ * Sous Linux, de même : fermer la fenêtre quitte l'appli — à moins que la personne ait choisi de garder Pécule
+ * ouvert, là où le bureau a un hôte d'icônes pour montrer la sienne (bureau/src-tauri/src/zone.rs). L'icône n'y est
+ * pas une fenêtre mais un objet du bus de la session, et l'hôte qui la montre s'en va et revient avec le tableau de
+ * bord qui le porte : sans lui, le réglage ne se propose pas, fermer quitte, et une fenêtre cachée revient. Ici la
+ * coque joue l'icône et l'hôte — rien ne sort sur le bus (le scénario « icône du bureau » le joue pour de bon).
+ * Rend la main avec l'appli ouverte, le choix revenu à « quitter ».
+ */
+async function keptOpenLinux() {
+  const zoneNow = () => ask({ zone: true });
+  const shown = async (visible) => until(async () => ((await windowOf("main"))?.visible === visible ? true : null), 15_000, "").catch(() => false);
+  const size = async () => (await windowOf("main"))?.taille;
+  const corner = async () => (await windowOf("main"))?.coin;
+  const zoneNotes = async (kind) => (await journal("zone")).filter((j) => j.zone === kind);
+  const before = await held();
+  const first = await zoneNow();
+  check(first.jouee === true && first.barre === true && first.choisie === false && first.posee === false && (await closingSaid()) === "quitter" && !("fermeture" in before), "tant qu'on ne l'a pas choisi, Pécule ne pose aucune icône, et la page sait que fermer quitte", JSON.stringify({ first, dit: await closingSaid(), fermeture: before.fermeture }));
+  // Ce que la page ne peut pas demander : autre chose que l'un des deux choix.
+  await js(`(location.assign("pecule-action://fermeture?geste=toujours"), 1)`);
+  await sleep(800);
+  check((await zoneNow()).posee === false && !("fermeture" in (await held())), "une demande qui n'est pas l'un des deux choix ne change rien", JSON.stringify(await zoneNow()));
+  // Le choix, par le réglage de l'écran : Réglages → Cet appareil.
+  const offered = await keepOpenSetting();
+  check(offered === "false" && (await text()).includes("L'appli sur cet ordinateur"), "le réglage « Garder Pécule ouvert, fenêtre fermée » est proposé dans Réglages → Cet appareil, sous « L'appli sur cet ordinateur », éteint", String(offered));
+  check(!/horloge|zone de notification|barre des tâches|Dock/.test(await js(`document.getElementById("fenetre-fermee")?.innerText ?? ""`)) && /parmi celles que ton bureau montre/.test(await js(`document.getElementById("fenetre-fermee")?.innerText ?? ""`)), "… dans les mots d'un bureau de Linux : ni horloge, ni zone de notification de Windows", await js(`document.getElementById("fenetre-fermee")?.innerText ?? ""`));
+  await capture("fenetre-fermee-reglage");
+  // Un bureau qui n'a pas, ou plus, d'hôte d'icônes : la fenêtre retire de la page ce qu'elle y écrivait, et le
+  // réglage ne se propose plus — fermer quitterait, quoi qu'on choisisse. L'hôte revenu, il se propose de nouveau.
+  const hostNotes = (await zoneNotes("hote")).length;
+  await ask({ hote: false });
+  const withdrawn = await until(async () => ((await closingSaid()) === "" && (await js(`${KEEP_OPEN} === null`)) ? true : null), 10_000, "").catch(() => false);
+  check(withdrawn === true && (await zoneNow()).barre === false && (await zoneNotes("hote")).at(-1)?.la === false, "sans hôte d'icônes sur le bureau, la fenêtre n'écrit plus rien sur la page, et le réglage ne se propose plus", JSON.stringify({ dit: await closingSaid(), zone: await zoneNow(), notes: (await zoneNotes("hote")).slice(hostNotes) }));
+  await ask({ hote: true });
+  const offeredAgain = await until(async () => ((await closingSaid()) === "quitter" && (await js(`${KEEP_OPEN}?.getAttribute("aria-checked") ?? null`)) === "false" ? true : null), 10_000, "").catch(() => false);
+  check(offeredAgain === true && (await zoneNotes("hote")).at(-1)?.la === true, "l'hôte revenu, le réglage se propose de nouveau, sans recharger la page", JSON.stringify({ dit: await closingSaid(), notes: (await zoneNotes("hote")).slice(hostNotes) }));
+  await js(`(${KEEP_OPEN}?.click(), 1)`);
+  const kept = await held((k) => k.fermeture === "garder");
+  const zone = await until(async () => { const z = await zoneNow(); return z.posee ? z : null; }, 10_000, "").catch(() => zoneNow());
+  const told = await until(async () => ((await closingSaid()) === "garder" ? true : null), 10_000, "").catch(() => false);
+  const lit = await until(async () => ((await js(`${KEEP_OPEN}?.getAttribute("aria-checked") ?? null`)) === "true" ? true : null), 10_000, "").catch(() => false);
+  check(kept.fermeture === "garder" && zone.choisie === true && zone.posee === true && told === true && lit === true, "allumé, le choix est gardé dans le dossier des données, l'icône posée, et l'écran le montre", JSON.stringify({ fermeture: kept.fermeture, zone, dit: await closingSaid(), allume: lit }));
+  check(kept.zoom === before.zoom && kept.appareil === before.appareil && kept.lieu === before.lieu && JSON.stringify(kept.taille) === JSON.stringify(before.taille), "… à côté de ce que la fenêtre gardait, sans rien en effacer", JSON.stringify(kept));
+  console.log(`  (icône du bureau : ${JSON.stringify(zone)})`);
+  // Fenêtre fermée, ce qu'il y a à traiter se lit sur l'icône — un point rouge, et le nombre dans sa bulle, qui ne
+  // redit pas le nom de l'appli : un hôte l'écrit déjà, c'est le titre de l'icône. Dit ici comme la page le dit.
+  const say = (n) => js(`(window.open(${JSON.stringify(`pecule-action://pastille?n=${n}`)}), 1)`);
+  const marked = (point, bulle) => until(async () => { const z = await zoneNow(); return z.point === point && z.bulle === bulle ? z : null; }, 10_000, "").catch(() => zoneNow());
+  await say(7);
+  const dotted = await marked(true, "À traiter : 7");
+  check(dotted.point === true && dotted.bulle === "À traiter : 7", "quelque chose attend : l'icône porte un point, et sa bulle dit combien", JSON.stringify(dotted));
+  await say(0);
+  const plain = await marked(false, "");
+  check(plain.point === false && plain.bulle === "", "plus rien n'attend : ni point, ni bulle", JSON.stringify(plain));
+  await say(7);
+  await marked(true, "À traiter : 7");
+  const lock = lockOf();
+  const stopped = async (code) => code === 0 && !alive(lock.pid) && !alive(lock.mysql) && !alive(lock.server) && !existsSync(path.join(data, "bureau.json"));
+  const opened = await size();
+  const [placedAt, placeKept] = [await corner(), (await held()).place];
+  const close = async () => (await ask({ fermer: true }), shown(false));
+  check((await close()) && alive(lock.pid) && alive(lock.mysql) && alive(lock.server) && (await zoneNotes("fenetre-cachee")).length === 1, "fermer la fenêtre la cache : Pécule tourne toujours, son serveur et sa base aussi", JSON.stringify(await windowOf("main")));
+  check((await js("document.visibilityState !== undefined && 1 + 1").catch(() => null)) === 2, "… et sa page répond toujours : les notifications de l'ordinateur continuent d'être relevées");
+  await ask({ zone: "clic" });
+  check((await shown(true)) && sameSizeOf(await size(), opened), "un clic sur l'icône ramène la fenêtre, à la taille qu'elle avait", JSON.stringify({ opened, fenetre: await size() }));
+  // Le bureau pose de nouveau une fenêtre qu'on remontre : sa place est rendue par la coque, et rien n'en est gardé
+  // de plus — la personne n'a rien déplacé. Sous Wayland, une appli ne lit ni ne choisit sa place.
+  if (!WAYLAND) {
+    await sleep(1_500);
+    check(sameSizeOf(await corner(), placedAt) && JSON.stringify((await held()).place) === JSON.stringify(placeKept), "… à la place qu'elle avait, sans qu'une place soit gardée pour un geste que personne n'a fait", JSON.stringify({ avant: placedAt, fenetre: await corner(), gardee: (await held()).place, gardeeAvant: placeKept }));
+  }
+  await close();
+  await ask({ menu: "ouvrir" });
+  check(await shown(true), "« Ouvrir Pécule », dans le menu de l'icône, la ramène aussi");
+  // Le menu de l'icône porte ce que le menu du Dock porte sur Mac : la recherche, une conversation neuve, les
+  // écrans les plus courants, la lecture des banques — offerts devant Pécule, comme dans la barre de menus.
+  await js(`(location.assign(${JSON.stringify(`${origin}/`)}), 1)`);
+  await waitPath((p) => p === "/", "l'accueil ne s'ouvre pas");
+  await waitApp();
+  await shellUp();
+  const tray = await until(async () => { const m = (await zoneNow()).menu ?? []; return m.length && m.every((e) => e.actif) ? m : null; }, 30_000, "").catch(async () => (await zoneNow()).menu ?? []);
+  check(JSON.stringify(tray.map((e) => e.titre)) === JSON.stringify(["Rechercher…", "Nouvelle conversation", "Tableau de bord", "Opérations", "Analyse", "Budget", "Soldes à venir", "Synchroniser les banques"]) && tray.every((e) => e.actif === true), "le menu de l'icône porte la recherche, une conversation, les cinq premiers écrans et la lecture des banques, tous offerts devant Pécule", JSON.stringify(tray));
+  await js("(window.__essaiZone = 1, 1)");
+  // « Fermer la fenêtre » (Ctrl+W), dans « Fichier » : ce que fait sa croix.
+  await ask({ menu: "fermer" });
+  check((await shown(false)) && alive(lock.pid) && alive(lock.server), "Fichier → « Fermer la fenêtre » la cache comme sa croix : Pécule tourne toujours", JSON.stringify(await windowOf("main")));
+  // Fenêtre fermée, un écran choisi dans le menu de l'icône la ramène, sur cet écran.
+  await ask({ menu: "zone:aller:/budget" });
+  const there = await until(async () => ((await windowOf("main"))?.visible === true && (await js("location.pathname")) === "/budget" ? true : null), 20_000, "la fenêtre fermée ne revient pas sur le budget").catch((e) => e);
+  check(there === true && (await js("window.__essaiZone === 1")) && (await journal("menu")).some((x) => x.menu === "zone:aller:/budget"), "fenêtre fermée, un écran choisi dans le menu de l'icône la ramène, sur cet écran, sans recharger la page — et le journal dit d'où vient le geste", there instanceof Error ? `${there.message} — ${JSON.stringify(await windowOf("main"))}` : JSON.stringify((await journal("menu")).slice(-2)));
+  // Fenêtre fermée, un geste de l'entrée de l'appli au menu des applications la ramène de même, sur son écran : le
+  // bureau lance le fichier avec le nom du geste, qui le remet à l'appli restée ouverte.
+  await close();
+  const task = await again(binary, ["--donnees", data, "--geste", "aller:/operations"], shellEnv());
+  const brought = await until(async () => ((await windowOf("main"))?.visible === true && (await js("location.pathname")) === "/operations" ? true : null), 20_000, "la fenêtre fermée ne revient pas sur les opérations").catch((e) => e);
+  check(task === 0 && brought === true && (await js("window.__essaiZone === 1")) && (await journal("menu")).some((x) => x.menu === "liste:aller:/operations"), "fenêtre fermée, un geste de son entrée au menu des applications la ramène aussi, sur son écran, sans recharger la page", brought instanceof Error ? `${brought.message} — ${JSON.stringify(await windowOf("main"))}` : JSON.stringify({ task, menu: (await journal("menu")).slice(-2) }));
+  await close();
+  const again2 = await again(binary, ["--donnees", data], shellEnv());
+  check(again2 === 0 && (await shown(true)) && lockOf().pid === lock.pid, "l'appli lancée une seconde fois ramène la fenêtre cachée, sans rien lancer d'autre", String(again2));
+  // L'hôte s'en va, fenêtre cachée — un tableau de bord qu'on retire, une extension coupée : plus rien ne la
+  // ramènerait. Une relève ne dit rien (un tableau de bord qu'on relance manque un instant) ; à la seconde, la
+  // fenêtre revient d'elle-même. (« relever » : ce que la coque fait chaque minute, sans l'attendre.)
+  await close();
+  await ask({ hote: false });
+  await ask({ relever: true });
+  await sleep(1_500);
+  const once = { visible: (await windowOf("main"))?.visible, revenue: (await zoneNotes("revenue")).length };
+  await ask({ relever: true });
+  const cameBack = await shown(true);
+  check(once.visible === false && once.revenue === 0 && cameBack === true && (await zoneNotes("revenue")).at(-1)?.absences === 2, "fenêtre cachée, l'hôte d'icônes parti : elle reste cachée à la première relève, et revient d'elle-même à la seconde", JSON.stringify({ premiere: once, revenue: cameBack, notes: await zoneNotes("revenue") }));
+  check((await closingSaid()) === "" && (await zoneNow()).posee === true && (await held()).fermeture === "garder", "… la page n'en dit plus rien, et le choix reste gardé pour le jour où l'hôte revient", JSON.stringify({ dit: await closingSaid(), zone: await zoneNow() }));
+  // Sans hôte pour montrer l'icône, fermer la fenêtre quitte, quoi qu'on ait choisi : une fenêtre cachée serait
+  // perdue. Par « Fermer la fenêtre », dans « Fichier » : sur la fenêtre principale, ce que fait sa croix.
+  const t0 = Date.now();
+  await ask({ menu: "fermer" });
+  const code = await Promise.race([shell.exited, sleep(100_000).then(() => "toujours là")]);
+  check(await stopped(code), `sans hôte pour montrer l'icône, « Fermer la fenêtre » quitte quand même : le serveur et la base s'arrêtent (${((Date.now() - t0) / 1000).toFixed(1)} s)`, String(code));
+  // Lancée par l'ouverture de session (« --session »), l'appli qu'on garde ouverte ne montre pas sa fenêtre : son
+  // icône est là, et Pécule tourne.
+  await launch({}, ["--session"]);
+  await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
+  const quiet = await until(async () => { const z = await zoneNow(); return z.posee ? z : null; }, 15_000, "").catch(() => zoneNow());
+  const loaded = await until(async () => ((await mainPath()) && (await js("document.readyState").catch(() => "")) === "complete" && (await js("!!document.documentElement.dataset.peculeFermeture").catch(() => false)) ? true : null), 90_000, "").catch(() => false);
+  const unseen = await windowOf("main");
+  check(unseen?.visible === false && quiet.posee === true && quiet.barre === true && loaded === true && (await zoneNotes("ouverture-discrete")).at(-1)?.hote === true, "lancée par l'ouverture de session, l'appli qu'on garde ouverte ne montre pas sa fenêtre : son icône est posée, Pécule tourne, sa page est chargée", JSON.stringify({ fenetre: unseen, zone: quiet, chargee: loaded, notes: await zoneNotes("ouverture-discrete") }));
+  // Sa page vit sans être vue : elle dit ce qu'il y a à traiter, que l'icône porte.
+  const counted = await until(async () => {
+    const n = (await jsAsync(`return (await fetch("/api/attention")).json()`).catch(() => null))?.items?.length;
+    const z = await zoneNow();
+    return n != null && z.point === n > 0 && z.bulle === (n > 0 ? `À traiter : ${n}` : "") ? { n, z } : null;
+  }, 60_000, "").catch(() => null);
+  check(counted != null, `… et sans être vue, sa page dit ce qu'il y a à traiter (${counted?.n ?? "?"}) : l'icône ${counted?.n ? "porte son point" : "ne porte rien"}`, JSON.stringify(await zoneNow()));
+  await ask({ zone: "clic" });
+  check((await shown(true)) && (await mainPath()) != null && (await zoneNotes("premiere-vue")).length === 1, "un clic sur son icône montre la fenêtre, ouverte sur Pécule", JSON.stringify(await windowOf("main")));
+  // Fenêtre fermée, ce qui ferme l'appli de dehors la trouve quand même : « --quitter » arrête tout.
+  const again3 = lockOf();
+  await close();
+  const t1 = Date.now();
+  const asked = await again(binary, ["--donnees", data, "--quitter"], shellEnv(), 150_000);
+  const ended = await Promise.race([shell.exited, sleep(10_000).then(() => "toujours là")]);
+  check(asked === 0 && ended === 0 && !alive(again3.pid) && !alive(again3.mysql) && !alive(again3.server) && !existsSync(path.join(data, "bureau.json")), `« --quitter » ferme aussi un Pécule resté ouvert fenêtre fermée : le serveur et la base s'arrêtent (${((Date.now() - t1) / 1000).toFixed(1)} s)`, JSON.stringify({ asked, ended }));
+  // Une session qui s'ouvre lance souvent l'appli avant le tableau de bord qui porte l'hôte d'icônes : la fenêtre
+  // s'ouvre sans être montrée, et lui laisse le temps d'arriver. Il arrive : elle reste où elle est.
+  await launch({ PECULE_ZONE_SANS_HOTE: "1" }, ["--session"]);
+  await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
+  const early = await until(async () => ((await zoneNotes("ouverture-discrete")).at(-1) ?? null), 15_000, "").catch(() => null);
+  const hiddenEarly = (await windowOf("main"))?.visible;
+  await ask({ hote: true });
+  const arrived = await until(async () => ((await zoneNotes("hote-arrive")).length ? true : null), 10_000, "").catch(() => false);
+  await sleep(2_000);
+  check(early?.hote === false && hiddenEarly === false && arrived === true && (await windowOf("main"))?.visible === false && (await zoneNotes("ouverture-montree")).length === 0, "lancée avec la session avant l'hôte d'icônes, la fenêtre s'ouvre sans être montrée et l'attend : l'hôte arrivé, elle reste cachée", JSON.stringify({ early, hiddenEarly, arrived, fenetre: await windowOf("main"), notes: await journal("zone") }));
+  await quit();
+  // Il n'arrive pas : la fenêtre se montre — rien ne ramènerait une fenêtre qui ne s'est jamais montrée.
+  await launch({ PECULE_ZONE_SANS_HOTE: "1" }, ["--session"]);
+  await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
+  const waited = Date.now();
+  const hiddenFirst = (await windowOf("main"))?.visible;
+  const shownAtLast = await until(async () => ((await zoneNotes("ouverture-montree")).length && (await windowOf("main"))?.visible === true ? true : null), 40_000, "").catch(() => false);
+  check(hiddenFirst === false && shownAtLast === true, `lancée avec la session sur un bureau sans hôte d'icônes, la fenêtre l'attend, puis se montre (${((Date.now() - waited) / 1000).toFixed(0)} s) : rien ne ramènerait une fenêtre jamais montrée`, JSON.stringify({ hiddenFirst, shownAtLast, fenetre: await windowOf("main"), notes: await journal("zone") }));
+  await waitApp();
+  // Revenir à « quitter », par le même réglage : l'hôte revenu, il se montre allumé, et l'éteindre retire l'icône.
+  await ask({ hote: true });
+  const still = await keepOpenSetting();
+  check(still === "true", "… et l'hôte revenu, le réglage se montre allumé", String(still));
+  await js(`(${KEEP_OPEN}?.click(), 1)`);
+  const left = await held((k) => k.fermeture === "quitter");
+  const gone = await until(async () => { const z = await zoneNow(); return z.posee ? null : z; }, 10_000, "").catch(() => zoneNow());
+  const toldBack = await until(async () => ((await closingSaid()) === "quitter" ? true : null), 10_000, "").catch(() => false);
+  check(left.fermeture === "quitter" && gone.choisie === false && gone.posee === false && toldBack === true, "éteint, le choix est gardé, l'icône retirée, et la page l'apprend", JSON.stringify({ fermeture: left.fermeture, gone, dit: await closingSaid() }));
+  await js(`(location.assign(${JSON.stringify(`${origin}/`)}), 1)`);
+  await waitPath((p) => p === "/", "l'accueil ne revient pas");
+  await waitApp();
+}
 /**
  * Dans une fenêtre qui porte sa barre de menus — sous Windows, sous Linux —, ce que le clavier fait de plus : « F1 »,
  * la taille de l'affichage, le plein écran, « F5 » et « Ctrl+F », « Alt » puis la lettre d'un menu, le clic droit,
@@ -1799,7 +1988,7 @@ const scenario = async (name, run) => {
     // Ce que la coque sait à cet instant, et ce que la fenêtre montre : de quoi comprendre sans y être.
     const seen = await state().catch(() => null);
     if (seen) console.error(`  fenêtres : ${JSON.stringify(seen.fenetres.map((f) => `${f.label} ${f.url.replace(/jeton=[^&]+/, "jeton=…")}`))} · statut : ${JSON.stringify(seen.statut?.titre)} · journal : ${JSON.stringify(seen.journal.slice(-5)).replace(/jeton=[^&"]+/g, "jeton=…")}`);
-    else console.error("  la coque ne répond plus");
+    else console.error(`  la coque ne répond plus${shell?.ended ? ` : elle est ${shell.ended}` : ""}`);
     const shown = await text().catch(() => "");
     if (shown) console.error(`  écran : ${shown.replace(/\n+/g, " | ").slice(0, 300)}`);
     await capture(`echec-${name.replace(/[^a-z0-9]+/gi, "-")}`).catch(() => undefined);
@@ -2132,6 +2321,43 @@ try {
       const said = (await journal("ferme")).some((x) => x.ferme === second.label);
       check(closed === true && said && main?.visible === true && main.url.startsWith(origin) && alive(lockOf().pid) && alive(lockOf().server), `« Ctrl+W », frappé dans la fenêtre d'un document (${struck?.chemin}), ne ferme qu'elle`, JSON.stringify({ front, struck, closed, said, main: main?.visible }));
       if (REAL_KEYS) check(front?.premier_plan === true && struck?.chemin === "le clavier de la machine", "… et c'est bien le clavier de la machine qui l'a frappé, la fenêtre du document au premier plan", JSON.stringify({ front, struck }));
+      if ((await state()).fenetres.some((f) => f.label === second.label)) await ask({ fermer: true, fenetre: second.label });
+    }
+    if (LINUX) {
+      // De même sous Linux : la fenêtre d'un document porte la barre de menus de l'appli, et « Fermer la fenêtre » y
+      // ferme le document, jamais la fenêtre principale. La coque retient la dernière fenêtre que le bureau a mise
+      // devant : ni le clavier de l'instant, que le menu déroulé prend à sa fenêtre, ni l'état de fenêtre active
+      // (`active`), que le bureau de cet essai, sous X11, dit vrai des deux à la fois.
+      const actives = async () => (await state()).fenetres.map((f) => [f.label, f.devant, f.active]);
+      const front = await until(async () => { const all = (await state()).fenetres; return all.find((f) => f.label === doc.label)?.devant === true && all.filter((f) => f.devant === true).length === 1 ? true : null; }, 10_000, "").catch(() => false);
+      check(front === true, "la fenêtre du document, qui vient de s'ouvrir, est celle que la coque tient pour devant — elle seule", JSON.stringify(await actives()));
+      await ask({ menu: "fermer" });
+      const gone = await until(async () => ((await state()).fenetres.some((f) => f.label === doc.label) ? null : true), 10_000, "").catch(() => false);
+      let main = await windowOf("main");
+      check(gone === true && main?.visible === true && main.url.startsWith(origin) && alive(lockOf().pid) && alive(lockOf().server), "Fichier → « Fermer la fenêtre », devant la fenêtre d'un document, ne ferme qu'elle : la fenêtre principale reste, Pécule aussi", JSON.stringify({ gone, main: main?.visible, url: main?.url, actives: await actives() }));
+      // Son raccourci, que la barre de cette fenêtre annonce : frappé dans un document, il le ferme — lui seul. Une
+      // autre touche de la barre n'y est pas prise : elle est au document (l'imprimer, y chercher).
+      const before = (await state()).fenetres.map((f) => f.label);
+      await js(`(window.open("/api/health", "_blank", "noopener"), 1)`);
+      const second = await until(async () => (await state()).fenetres.find((f) => f.label.startsWith("document-") && !before.includes(f.label)), 10_000, "un second document ne s'ouvre pas");
+      await until(async () => (await text(second.label)).includes('"pret"'), 10_000, "le second document ne s'affiche pas");
+      const printed = (await journal("imprimer")).length;
+      await ask({ frappe: "Ctrl+P", fenetre: second.label });
+      await sleep(500);
+      check((await journal("imprimer")).length === printed && (await state()).fenetres.some((f) => f.label === second.label), "dans la fenêtre d'un document, la coque ne prend pas « Ctrl+P » : la touche est au document", JSON.stringify((await journal("imprimer")).slice(printed)));
+      // « F11 », que la barre annonce aussi : le plein écran de cette fenêtre-là, d'où la même touche fait revenir.
+      const fullOf = async (label) => (await windowOf(label))?.plein;
+      await ask({ frappe: "F11", fenetre: second.label });
+      const full = await until(async () => ((await fullOf(second.label)) === true ? true : null), 10_000, "").catch(() => false);
+      const mainFull = await fullOf("main");
+      await ask({ frappe: "F11", fenetre: second.label });
+      const back = await until(async () => ((await fullOf(second.label)) === false ? true : null), 10_000, "").catch(() => false);
+      check(full === true && back === true && mainFull === false, "« F11 », frappé dans la fenêtre d'un document, la met en plein écran — elle, pas la fenêtre de Pécule —, puis l'en retire", JSON.stringify({ full, back, mainFull }));
+      await ask({ frappe: "Ctrl+W", fenetre: second.label });
+      const closed = await until(async () => ((await state()).fenetres.some((f) => f.label === second.label) ? null : true), 10_000, "").catch(() => false);
+      main = await windowOf("main");
+      const said = (await journal("ferme")).some((x) => x.ferme === second.label);
+      check(closed === true && said && main?.visible === true && main.url.startsWith(origin) && alive(lockOf().pid) && alive(lockOf().server), "« Ctrl+W », frappé dans la fenêtre d'un document, ne ferme qu'elle", JSON.stringify({ closed, said, main: main?.visible }));
       if ((await state()).fenetres.some((f) => f.label === second.label)) await ask({ fermer: true, fenetre: second.label });
     }
     if ((await state()).fenetres.some((f) => f.label === doc.label)) await ask({ fermer: true, fenetre: doc.label });
@@ -3421,12 +3647,12 @@ try {
     }
     const leftAt = await held((k) => k.ecran?.chemin === LEFT);
     check(leftAt.ecran?.chemin === LEFT && leftAt.ecran?.ou === "local" && sameSize(leftAt.taille, chosen), "en quittant, la fenêtre garde l'écran où elle était — son chemin, pour ce Pécule —, à côté du reste", JSON.stringify(leftAt));
-    // Sous Windows, l'appli est relancée comme le fait l'ouverture de session (« --session ») : tant que la personne
-    // n'a pas choisi de garder Pécule ouvert, fenêtre fermée, cela ne change rien — la fenêtre s'ouvre.
-    await launch({}, WINDOWS ? ["--session"] : []);
+    // Sous Windows et sous Linux, l'appli est relancée comme le fait l'ouverture de session (« --session ») : tant
+    // que la personne n'a pas choisi de garder Pécule ouvert, fenêtre fermée, cela ne change rien — la fenêtre s'ouvre.
+    await launch({}, IN_WINDOW ? ["--session"] : []);
     await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
     await waitApp();
-    if (WINDOWS) check((await windowOf("main"))?.visible === true && !(await journal("zone")).some((j) => j.zone === "ouverture-discrete") && (await ask({ zone: true })).posee === false, "lancée par l'ouverture de session sans que la personne ait choisi de la garder ouverte, l'appli montre sa fenêtre, comme toujours", JSON.stringify({ fenetre: await windowOf("main"), zone: await ask({ zone: true }) }));
+    if (IN_WINDOW) check((await windowOf("main"))?.visible === true && !(await journal("zone")).some((j) => j.zone === "ouverture-discrete") && (await ask({ zone: true })).posee === false, "lancée par l'ouverture de session sans que la personne ait choisi de la garder ouverte, l'appli montre sa fenêtre, comme toujours", JSON.stringify({ fenetre: await windowOf("main"), zone: await ask({ zone: true }) }));
     const me = await until(() => jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000), 60_000, "la page ne répond pas");
     check(me.user?.name === "Alex", "à la réouverture, la session est toujours là : Pécule s'ouvre sans rien demander", JSON.stringify(me).slice(0, 120));
     const reopened = await until(async () => (await mainPath()) === LEFT && (await text()).includes("Échéancier"), 30_000, "la fenêtre ne se rouvre pas sur l'écran quitté").catch((e) => e);
@@ -3497,8 +3723,9 @@ try {
       await held((k) => samePlace(k.place, cornerOpened));
     }
     if (!ONE_PER_FOLDER) return void (await quit());
-    // Sous Windows, Pécule peut rester ouvert fenêtre fermée, dans la zone de notification.
-    if (WINDOWS) await keptOpen();
+    // Pécule peut rester ouvert fenêtre fermée : dans la zone de notification de Windows ; sous Linux, son icône
+    // parmi celles que le bureau montre.
+    await (WINDOWS ? keptOpen() : keptOpenLinux());
     // Ce que l'installateur demande avant de toucher aux fichiers de l'appli (« --quitter », src-tauri/windows/accroches.nsh) :
     // qu'elle se ferme d'elle-même, son serveur et sa base arrêtés, et qu'on ne lui rende la main qu'après. Sous
     // Linux, où rien n'installe encore l'appli, la même demande la ferme de la même façon.
@@ -3518,6 +3745,167 @@ try {
     check(noted, "… par la demande d'un second lancement, que la fenêtre a notée avant de s'arrêter");
     check((await again(binary, ["--donnees", data, "--quitter"], shellEnv())) === 0, "… et ne fait rien quand l'appli n'est pas ouverte");
   });
+
+  // ---------- 10 (Linux). L'icône de Pécule est un objet du bus de session, que l'hôte d'icônes du bureau montre ----------
+  // Jusqu'ici la coque jouait l'icône et l'hôte. Ici elle publie la vraie (« PECULE_ZONE_REELLE »), et c'est l'essai
+  // qui tient le veilleur et l'hôte d'icônes de la session (lib/hote.py) — il prend le nom du veilleur sur le bus :
+  // sur une machine à l'essai seul, ailleurs il prendrait la place de celui d'un bureau.
+  if (LINUX)
+    await scenario("icône du bureau", async () => {
+      if (!REAL_DIALOG) return void console.log("  (l'hôte d'icônes du bureau n'est joué que sur une machine à l'essai seul : --dialogue-reel)");
+      if (shell && shell.exitCode === null) await quit();
+      const zoneNow = () => ask({ zone: true });
+      const zoneNotes = async (kind) => (await journal("zone")).filter((j) => j.zone === kind);
+      const shown = async (visible) => until(async () => ((await windowOf("main"))?.visible === visible ? true : null), 15_000, "").catch(() => false);
+      const switchNow = () => js(`${KEEP_OPEN}?.getAttribute("aria-checked") ?? null`);
+      const close = async () => (await ask({ fermer: true }), shown(false));
+      // Le point que l'appli pose sur son image quand quelque chose attend : rouge, opaque.
+      const RED = JSON.stringify([196, 43, 28, 255]);
+      await launch({ PECULE_ZONE_REELLE: "1" });
+      await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
+      await waitApp();
+      // Sans veilleur : la machine de l'essai n'en a pas. Ni hôte, ni réglage — fermer quitterait.
+      const none = await keepOpenSetting(3_000);
+      const bare = await zoneNow();
+      check(bare.jouee === false && bare.barre === false && bare.posee === false && none === null && (await closingSaid()) === "", "sans veilleur d'icônes sur le bus de la session, la fenêtre n'écrit rien sur la page, et le réglage ne se propose pas", `${JSON.stringify({ zone: bare, reglage: none, dit: await closingSaid() })} — cet essai se joue sur une machine sans hôte d'icônes`);
+      const host = await iconHost({ host: false });
+      if (host.raison) throw new Error(`l'hôte d'icônes de l'essai : ${host.raison}`);
+      try {
+        // Un veilleur que nul hôte n'a rejoint — un bureau dont on a retiré la zone des icônes : rien non plus.
+        // (« relever » : ce que la coque fait chaque minute, sans l'attendre.)
+        await ask({ relever: true });
+        await sleep(1_500);
+        check((await zoneNow()).barre === false && (await closingSaid()) === "" && (await switchNow()) === null, "un veilleur sans hôte inscrit auprès de lui : rien non plus", JSON.stringify({ zone: await zoneNow(), dit: await closingSaid() }));
+        // L'hôte s'inscrit : la page l'apprend à la relève suivante, sans être rechargée.
+        await host.hostComesBack();
+        await ask({ relever: true });
+        const offered = await until(async () => ((await closingSaid()) === "quitter" && (await switchNow()) === "false" ? true : null), 10_000, "").catch(() => false);
+        check(offered === true && (await zoneNow()).barre === true && host.registered().length === 0, "un hôte inscrit auprès du veilleur : à la relève suivante le réglage se propose, éteint — et rien n'est encore publié sur le bus", JSON.stringify({ dit: await closingSaid(), reglage: await switchNow(), zone: await zoneNow(), annoncees: host.registered() }));
+        // Allumé : l'icône est publiée sur le bus, et s'annonce au veilleur.
+        await js(`(${KEEP_OPEN}?.click(), 1)`);
+        const announced = await until(() => host.registered().at(-1) ?? null, 15_000, "").catch(() => null);
+        const zone = await until(async () => { const z = await zoneNow(); return z.posee ? z : null; }, 10_000, "").catch(() => zoneNow());
+        const told = await until(async () => ((await closingSaid()) === "garder" ? true : null), 10_000, "").catch(() => false);
+        check(announced != null && /^org\.kde\.StatusNotifierItem-\d+-\d+$/.test(announced.service) && zone.posee === true && zone.jouee === false && told === true && (await held()).fermeture === "garder", "allumé, Pécule publie son icône sur le bus de la session et l'annonce au veilleur du bureau", JSON.stringify({ announced, zone, dit: await closingSaid(), refus: host.refusals() }));
+        // Ce que la page dit de « À traiter » à la fenêtre, dit ici comme elle le dit. Joué à la suite des autres
+        // scénarios, le foyer de l'essai a déjà de quoi traiter : la page l'a dit en arrivant, et ne le redit que
+        // si le nombre change. « Rien n'attend » est donc dit ici, une fois qu'elle a parlé — pas supposé.
+        const say = (n) => js(`(window.open(${JSON.stringify("pecule-action://pastille?n=")} + ${n}), 1)`);
+        // L'hôte lit les propriétés de l'icône une à une : une lecture prise pendant que l'appli change son image
+        // puis sa bulle porte parfois la bulle d'après et l'image d'avant (vu une fois sur les machines de GitHub,
+        // sous Wayland ; lu dans la bibliothèque : chaque propriété se lit à part). Un hôte relit à chaque signal ;
+        // l'essai attend les deux ensemble — la bulle, et le point ou son absence.
+        const dotOf = (r) => JSON.stringify(r?.images?.[0]?.point) === RED;
+        const readWhen = (texte, dot) => until(async () => { const r = await host.read(); return r?.bulle?.texte === texte && dotOf(r) === dot ? r : null; }, 10_000, "").catch(() => host.read());
+        const spoke = await until(async () => ((await said("pastille")) >= 1 ? true : null), 30_000, "").catch(() => false);
+        await say(0);
+        // Ce qu'un hôte en lit : son identifiant, son nom, son image, sa bulle, son menu.
+        const read = await until(async () => { const r = await host.read(); return r?.menu?.length && r.menu.filter((e) => !e.filet).every((e) => e.actif) && r.bulle?.texte === "" && !dotOf(r) ? r : null; }, 30_000, "").catch(() => host.read());
+        const picture = read?.images?.[0];
+        check(read?.id === "pecule" && read.titre === "Pécule" && read.etat === "Active" && read.categorie === "ApplicationStatus" && read.menu_au_clic === false && read.nom_d_image === "", "un hôte y lit l'identifiant de l'appli, son nom, et qu'un clic n'y ouvre pas un menu", JSON.stringify({ ...read, menu: undefined, images: undefined }));
+        check(read?.images?.length === 1 && JSON.stringify(picture.cotes) === "[48,48]" && picture.entiere === true && JSON.stringify(picture.point) !== RED, "… son image — une seule, 48 points de côté, entière —, sans point tant que rien n'attend", JSON.stringify({ images: read?.images, "la page a parlé": spoke }));
+        check(read?.bulle?.titre === "Pécule" && read.bulle.texte === "", "… sa bulle, qui ne dit que son nom", JSON.stringify(read?.bulle));
+        const titles = (read?.menu ?? []).filter((e) => e.visible && !e.filet).map((e) => e.titre);
+        check(JSON.stringify(titles) === JSON.stringify(["Ouvrir Pécule", "Rechercher…", "Nouvelle conversation", "Tableau de bord", "Opérations", "Analyse", "Budget", "Soldes à venir", "Synchroniser les banques", "Quitter Pécule"]) && read.menu.filter((e) => !e.filet).every((e) => e.actif === true) && read.menu.some((e) => e.filet), "… et son menu : « Ouvrir Pécule », la recherche, une conversation, les cinq premiers écrans, la lecture des banques, « Quitter Pécule » — tous offerts devant Pécule", JSON.stringify(read?.menu));
+        // Quelque chose attend : un point rouge sur l'image, le nombre dans la bulle — et l'hôte en est prévenu, sans
+        // quoi il montrerait l'image d'avant. (Un instant d'abord : ce que l'hôte a entendu pour « rien n'attend »
+        // ne doit pas passer pour ce qu'il entend ici.)
+        await sleep(1_000);
+        const heardBefore = host.signals().length;
+        await say(7);
+        const dotted = await readWhen("À traiter : 7", true);
+        const heard = host.signals().slice(heardBefore).map((s) => s.nom);
+        check(dotted?.bulle?.texte === "À traiter : 7" && JSON.stringify(dotted.images?.[0]?.point) === RED && JSON.stringify(dotted.images[0].haut) === JSON.stringify(picture?.haut) && heard.includes("NewIcon") && heard.includes("NewToolTip"), "quelque chose attend : l'image porte un point rouge, la bulle dit combien, et l'hôte en est prévenu", JSON.stringify({ bulle: dotted?.bulle, images: dotted?.images, avant: picture, signaux: heard }));
+        await say(0);
+        const plain = await readWhen("", false);
+        check(plain?.bulle?.texte === "" && JSON.stringify(plain.images?.[0]?.point) === JSON.stringify(picture?.point), "plus rien n'attend : l'image d'avant, et une bulle qui ne dit que le nom", JSON.stringify({ bulle: plain?.bulle, images: plain?.images, avant: picture }));
+        // Hors d'une page de Pécule — l'écran du lieu, qui est à la coque — le menu de l'icône ne propose plus que ce
+        // qui est à l'appli, et l'hôte le lit ainsi ; de retour devant Pécule, tout y est offert de nouveau.
+        const OWN = ["Ouvrir Pécule", "Quitter Pécule"];
+        const itemsWhen = async (test) => {
+          const items = async () => ((await host.read())?.menu ?? []).filter((e) => !e.filet);
+          return until(async () => { const m = await items(); return m.length && test(m) ? m : null; }, 20_000, "").catch(items);
+        };
+        await ask({ menu: "changer" });
+        await until(async () => (await text().catch(() => "")).includes("Y rester"), 30_000, "l'écran du lieu ne s'ouvre pas");
+        const greyed = await itemsWhen((m) => m.every((e) => e.actif === OWN.includes(e.titre)));
+        check(greyed.length === 10 && greyed.every((e) => e.actif === OWN.includes(e.titre)), "hors d'une page de Pécule, l'hôte lit le menu de l'icône grisé : seuls « Ouvrir Pécule » et « Quitter Pécule » y restent offerts", JSON.stringify(greyed.map((e) => [e.titre, e.actif])));
+        await press("Y rester", async () => (await windowOf("main"))?.url.startsWith(origin) && !(await text()).includes("Y rester"), "« Y rester » ne ramène pas devant Pécule");
+        await waitApp();
+        const back = await itemsWhen((m) => m.every((e) => e.actif));
+        const kept = await until(async () => ((await closingSaid()) === "garder" ? true : null), 20_000, "").catch(() => false);
+        check(back.length === 10 && back.every((e) => e.actif === true) && kept === true, "de retour devant Pécule, l'hôte y lit tout offert de nouveau", JSON.stringify({ menu: back.map((e) => [e.titre, e.actif]), dit: await closingSaid() }));
+        // Fenêtre fermée, un clic sur l'icône — c'est l'hôte qui le remet à l'appli — la ramène.
+        const lock = lockOf();
+        check((await close()) && alive(lock.pid) && alive(lock.mysql) && alive(lock.server), "fermer la fenêtre la cache : un hôte est là pour montrer l'icône qui la ramène", JSON.stringify(await windowOf("main")));
+        const clicks = (await zoneNotes("clic")).length;
+        const activated = await host.activate(12, 8);
+        check(activated === true && (await shown(true)) && (await zoneNotes("clic")).length === clicks + 1, "un clic sur l'icône, que l'hôte remet à l'appli, ramène la fenêtre", JSON.stringify({ activated, refus: host.refusals(), fenetre: await windowOf("main") }));
+        // Son menu, tel que l'hôte le montre : un élément s'y choisit par son numéro, relu à chaque fois.
+        const pick = async (title) => {
+          const numero = (await host.read())?.menu?.find((e) => e.titre === title)?.numero;
+          return numero == null ? false : host.choose(numero);
+        };
+        await close();
+        check((await pick("Ouvrir Pécule")) === true && (await shown(true)), "« Ouvrir Pécule », choisi dans le menu que l'hôte montre, la ramène aussi", JSON.stringify({ refus: host.refusals(), fenetre: await windowOf("main") }));
+        await js("(window.__essaiZone = 1, 1)");
+        await close();
+        const picked = await pick("Budget");
+        const there = await until(async () => ((await windowOf("main"))?.visible === true && (await js("location.pathname")) === "/budget" ? true : null), 20_000, "la fenêtre fermée ne revient pas sur le budget").catch((e) => e);
+        check(picked === true && there === true && (await js("window.__essaiZone === 1")) && (await journal("menu")).some((x) => x.menu === "zone:aller:/budget"), "fenêtre fermée, un écran choisi dans ce menu la ramène, sur cet écran, sans recharger la page", there instanceof Error ? `${there.message} — ${JSON.stringify({ picked, refus: host.refusals(), fenetre: await windowOf("main") })}` : JSON.stringify({ picked, menu: (await journal("menu")).slice(-2) }));
+        // L'hôte s'en va, le veilleur reste — une zone des icônes qu'on retire du tableau de bord : la coque le lit
+        // au veilleur à sa relève, et la fenêtre cachée, que plus rien ne ramènerait, revient à la seconde.
+        await close();
+        await host.hostLeaves();
+        await ask({ relever: true });
+        await sleep(1_500);
+        const once = (await windowOf("main"))?.visible;
+        await ask({ relever: true });
+        const cameBack = await shown(true);
+        check(once === false && cameBack === true && (await zoneNotes("revenue")).at(-1)?.absences === 2 && (await closingSaid()) === "", "l'hôte parti, fenêtre cachée : la coque le lit au veilleur, la fenêtre revient à la seconde relève, et la page n'en dit plus rien", JSON.stringify({ premiere: once, revenue: cameBack, notes: await zoneNotes("revenue"), dit: await closingSaid() }));
+        // Le tableau de bord entier s'en va, puis revient — le veilleur rend son nom et le reprend : l'icône
+        // s'annonce de nouveau d'elle-même, et la page réapprend le réglage à la relève.
+        await host.hostComesBack();
+        const known = host.registered().length;
+        await host.leave();
+        await ask({ relever: true });
+        const lost = await until(async () => ((await zoneNow()).barre === false && (await closingSaid()) === "" ? true : null), 10_000, "").catch(() => false);
+        await host.comeBack();
+        const again = await until(() => (host.registered().length > known ? host.registered().at(-1) : null), 15_000, "").catch(() => null);
+        await ask({ relever: true });
+        const relearned = await until(async () => ((await closingSaid()) === "garder" ? true : null), 10_000, "").catch(() => false);
+        check(lost === true && again != null && again.service === announced?.service && relearned === true && (await host.read())?.id === "pecule", "le veilleur parti puis revenu — un tableau de bord qu'on relance : l'icône s'annonce de nouveau d'elle-même, et le réglage revient", JSON.stringify({ lost, again, relearned, refus: host.refusals() }));
+        // « Quitter Pécule », dans ce menu : tout s'arrête, et l'icône quitte le bus.
+        const goneBefore = host.gone().length;
+        const t0 = Date.now();
+        const leaving = await pick("Quitter Pécule");
+        const code = await Promise.race([shell.exited, sleep(100_000).then(() => "toujours là")]);
+        const left = await until(() => (host.gone().length > goneBefore ? true : null), 10_000, "").catch(() => false);
+        check(leaving === true && code === 0 && !alive(lock.pid) && !alive(lock.mysql) && !alive(lock.server) && left === true, `« Quitter Pécule », choisi dans ce menu, arrête tout — le serveur et la base (${((Date.now() - t0) / 1000).toFixed(1)} s) —, et l'icône quitte le bus`, JSON.stringify({ leaving, code, left, parties: host.gone() }));
+        // Relancée par l'ouverture de session, le choix gardé : l'icône est publiée dès le lancement, avant toute
+        // page, et la fenêtre n'est pas montrée — un clic sur l'icône la montre.
+        const before = host.registered().length;
+        await launch({ PECULE_ZONE_REELLE: "1" }, ["--session"]);
+        await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
+        const early = await until(() => (host.registered().length > before ? host.registered().at(-1) : null), 15_000, "").catch(() => null);
+        const loaded = await until(async () => ((await mainPath()) && (await js("document.readyState").catch(() => "")) === "complete" && (await closingSaid()) === "garder" ? true : null), 90_000, "").catch(() => false);
+        const unseen = (await windowOf("main"))?.visible;
+        check(early != null && loaded === true && unseen === false && (await zoneNotes("ouverture-discrete")).at(-1)?.hote === true, "relancée par l'ouverture de session, le choix gardé : l'icône est publiée dès le lancement, et la fenêtre n'est pas montrée", JSON.stringify({ early, loaded, unseen, notes: await zoneNotes("ouverture-discrete") }));
+        check((await host.activate()) === true && (await shown(true)) && (await zoneNotes("premiere-vue")).length === 1, "… un clic sur l'icône la montre", JSON.stringify({ refus: host.refusals(), fenetre: await windowOf("main") }));
+        await waitApp();
+        // Éteint : l'icône quitte le bus, l'hôte n'en a plus.
+        const still = await keepOpenSetting();
+        const goneNow = host.gone().length;
+        await js(`(${KEEP_OPEN}?.click(), 1)`);
+        const off = await held((k) => k.fermeture === "quitter");
+        const withdrawn = await until(() => (host.gone().length > goneNow ? true : null), 10_000, "").catch(() => false);
+        check(still === "true" && off.fermeture === "quitter" && withdrawn === true && (await zoneNow()).posee === false && (await host.read()) === null, "éteint, le réglage retire l'icône du bus : l'hôte n'en a plus", JSON.stringify({ still, fermeture: off.fermeture, withdrawn, zone: await zoneNow(), parties: host.gone() }));
+      } finally {
+        await host.stop();
+      }
+      // L'hôte de l'essai parti, la suite se joue comme avant : l'icône et l'hôte sont joués.
+      await quit();
+    });
 
   // ---------- 10 bis. L'appli fermée, lancée par un document lâché sur son icône ----------
   // Sur Mac : c'est macOS qui lance l'appli et lui remet le fichier, avant sa première page. Cette page est aussi la

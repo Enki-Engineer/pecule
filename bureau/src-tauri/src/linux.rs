@@ -12,6 +12,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use gtk::gdk;
@@ -36,6 +37,7 @@ pub fn fenetre_prete(app: &AppHandle, fenetre: &WebviewWindow) {
         reconnaitre_l_affichage();
         let Ok(tenue) = pour_fil.gtk_window() else { return };
         touches(&app, pour_fil.label(), &tenue);
+        suivre_le_devant(pour_fil.label(), &tenue);
         sans_pincement(&pour_fil);
         afficher_les_raccourcis(&pour_fil, 50);
         if pour_fil.label() == crate::PRINCIPALE {
@@ -375,7 +377,15 @@ fn ouverture(app: &AppHandle, fenetre: &WebviewWindow, tenue: &gtk::ApplicationW
         glib::timeout_add_local_once(apparence::REPOS, a_la_pose.clone());
         glib::Propagation::Proceed
     });
-    glib::timeout_add_local_once(Duration::from_secs(3), noter);
+    // Une fenêtre ouverte sans être montrée — lancée avec la session, quand Pécule reste ouvert fenêtre fermée
+    // (`zone::discrete`) — n'a rien à noter tant que le bureau ne l'a pas posée : c'est en venant à l'écran qu'elle
+    // l'annoncera.
+    let attendue = tenue.clone();
+    glib::timeout_add_local_once(Duration::from_secs(3), move || {
+        if attendue.is_visible() {
+            noter();
+        }
+    });
 }
 
 /// La taille d'une fenêtre, en points, telle que GTK la tient : celle qu'on lui redonne pour la rouvrir de même. La
@@ -395,6 +405,53 @@ pub fn taille_de(fenetre: &WebviewWindow) -> Option<(f64, f64)> {
 /// (`is_focused`), qui ne suit que les entrées et sorties d'un clavier : sans clavier branché, il ne bouge pas.
 pub fn est_active(fenetre: &WebviewWindow) -> Option<bool> {
     demander(fenetre, active)
+}
+
+/// La dernière fenêtre de l'appli que le bureau a mise devant — son nom. C'est à elle que vaut un geste de la barre
+/// de menus (« Fermer la fenêtre », recharger, le plein écran), et cela se retient au fil de l'eau : à l'instant du
+/// geste, il n'y a personne à qui le demander. Ce que la bibliothèque dit du clavier (`is_focused`, qui est
+/// `is_active` de GTK) ne suit que les entrées et sorties d'un clavier — le menu qu'on déroule le prend à sa
+/// fenêtre, et sous Wayland, sans clavier, il ne bouge pas. Et l'état de fenêtre active (`active`) n'est juste que
+/// là où le bureau le dit : sous X11, un gestionnaire de fenêtres qui ne l'annonce pas laisse GDK le tenir pour
+/// vrai de toutes — la fenêtre de Pécule et celle d'un document l'étaient ensemble, et « Fermer la fenêtre »,
+/// devant le document, fermait l'une ou l'autre au hasard : une fois sur deux, c'est Pécule qui quittait (relevé
+/// le 10/12/2026 sous openbox, cinq passages sur cinq).
+static DEVANT: Mutex<Option<String>> = Mutex::new(None);
+
+/// Retient la fenêtre chaque fois que le bureau la met devant (`DEVANT`) : sous Wayland, quand il la dit active ;
+/// sous X11, quand le clavier lui arrive — le menu qu'on y déroule le lui prend, mais ne le donne à aucune autre
+/// fenêtre de l'appli. Une fenêtre déjà devant quand on se met à la suivre est retenue aussitôt.
+fn suivre_le_devant(label: &str, tenue: &gtk::ApplicationWindow) {
+    let retenir = {
+        let label = label.to_string();
+        move || *DEVANT.lock().unwrap() = Some(label.clone())
+    };
+    if sous_wayland() {
+        if active(tenue) {
+            retenir();
+        }
+        tenue.connect_window_state_event(move |_, etat| {
+            let active = gdk::WindowState::FOCUSED;
+            if etat.changed_mask().contains(active) && etat.new_window_state().contains(active) {
+                retenir();
+            }
+            glib::Propagation::Proceed
+        });
+    } else {
+        if tenue.is_active() {
+            retenir();
+        }
+        tenue.connect_focus_in_event(move |_, _| {
+            retenir();
+            glib::Propagation::Proceed
+        });
+    }
+}
+
+/// Le nom de la dernière fenêtre de l'appli que le bureau a mise devant (`DEVANT`) — elle peut s'être fermée
+/// depuis : c'est à l'appelant de le voir (`menus::derniere_devant`).
+pub fn devant() -> Option<String> {
+    DEVANT.lock().unwrap().clone()
 }
 
 /// Ce que GTK sait d'une fenêtre, demandé sur son fil — GTK ne se lit que là — et attendu ici.
@@ -634,6 +691,12 @@ pub fn icone(app: &AppHandle, image: Option<Vec<(Vec<u8>, usize)>>) {
             }
         }
     });
+}
+
+/// Le logo que la coque a donné à la fenêtre, à ce côté — à défaut, à sa plus grande taille : ses points et son
+/// côté. Rien tant que la fenêtre porte l'icône de l'appli. Sur le fil de la fenêtre.
+pub fn logo_a(cote: usize) -> Option<(Vec<u8>, usize)> {
+    ICONES.with(|icones| icones.borrow().1.as_ref().and_then(|tailles| tailles.iter().find(|(_, taille)| *taille == cote).or(tailles.first()).cloned()))
 }
 
 /// Pour la recette : l'icône que la fenêtre porte, relue dans GTK — sa plus grande image, en PNG —, si c'est bien

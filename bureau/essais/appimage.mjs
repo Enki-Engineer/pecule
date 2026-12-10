@@ -294,8 +294,11 @@ async function registered() {
     );
   /** Réglages → Cet appareil ; rend l'état de l'interrupteur, ou rien s'il n'y est pas. */
   async function setting(one, origin) {
-    await one.r.js(`(location.assign(${JSON.stringify(`${origin}/reglages/appareil`)}), 1)`);
-    await one.r.waitPath((p) => p === "/reglages/appareil", "les réglages de cet appareil ne s'ouvrent pas");
+    // La fenêtre se rouvre sur l'écran où on l'a quittée — souvent celui-ci : la page d'avant est marquée, pour ne
+    // pas être prise pour celle qui arrive. Sans cela l'interrupteur était lu sur la page d'avant, et la suite sur
+    // une page en plein rechargement, sans corps encore (vu une fois sur les machines de GitHub, le 10/12/2026).
+    await one.r.js(`(window.__essaiAvant = 1, location.assign(${JSON.stringify(`${origin}/reglages/appareil`)}), 1)`);
+    await until(async () => ((await one.r.js("window.__essaiAvant !== 1 && document.readyState === 'complete' && location.pathname")) === "/reglages/appareil" ? true : null), 60_000, "les réglages de cet appareil ne s'ouvrent pas");
     return until(() => lit(one), 30_000, "").catch(() => null);
   }
   /**

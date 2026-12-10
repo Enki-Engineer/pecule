@@ -73,8 +73,9 @@ updates:
       # Ce que la coque demande elle-même (Cargo.toml)…
       - dependency-type: "direct"
       # … et la famille de la bibliothèque, que seul le verrou nomme : la page (wry), la fenêtre (tao), les menus
-      # (muda), l'icône de la zone de notification (tray-icon). Une de leurs corrections compte autant qu'une version
-      # de Tauri. Sans « all », une règle par nom ne vaut que pour un paquet de Cargo.toml.
+      # (muda), l'icône de la zone de notification (tray-icon) et ce par quoi elle se publie sur le bus de session
+      # sous Linux (ksni). Une de leurs corrections compte autant qu'une version de Tauri. Sans « all », une règle par
+      # nom ne vaut que pour un paquet de Cargo.toml.
       - dependency-name: "tauri*"
         dependency-type: "all"
       - dependency-name: "wry"
@@ -84,6 +85,8 @@ updates:
       - dependency-name: "muda"
         dependency-type: "all"
       - dependency-name: "tray-icon"
+        dependency-type: "all"
+      - dependency-name: "ksni"
         dependency-type: "all"
     ignore:
       # Les paquets par lesquels la coque parle elle-même au système sont ceux que la bibliothèque prend déjà, en une

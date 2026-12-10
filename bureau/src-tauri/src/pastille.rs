@@ -82,8 +82,9 @@ mod systeme {
     static FOIS: AtomicU32 = AtomicU32::new(0);
 
     /// Le bus de session, tel que GIO le tient pour toute l'appli. Demandé une fois : une session qui n'en a pas
-    /// n'en aura pas plus tard.
-    fn bus() -> Option<gio::DBusConnection> {
+    /// n'en aura pas plus tard. C'est aussi par lui que la coque demande au bureau s'il montre l'icône d'une appli
+    /// restée ouverte (`zone.rs`).
+    pub fn bus() -> Option<gio::DBusConnection> {
         static TENU: OnceLock<Option<gio::DBusConnection>> = OnceLock::new();
         TENU.get_or_init(|| gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()).clone()
     }

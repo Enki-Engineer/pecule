@@ -907,9 +907,11 @@ function MemorySection() {
  * `data-pecule-ouverture`), quel que soit le système — sous Linux, la pastille ne se propose que là où le bureau a
  * un lanceur pour la porter, et à l'appli inscrite au menu des applications. L'ouverture avec la session est tenue par le système :
  * l'interrupteur montre ce qu'il en dit — que la fenêtre récrit après chaque geste et à chaque retour devant elle —,
- * jamais ce qu'on vient de demander. Sous Windows, fermer la fenêtre quitte Pécule — rien n'y ramènerait une fenêtre
- * cachée, là où le Mac a son Dock — : la dernière ligne le garde ouvert, fenêtre fermée, dans la zone de notification
- * (`useShellClosing` : elle ne se montre que là où la fenêtre sait le faire).
+ * jamais ce qu'on vient de demander. Sous Windows et sous Linux, fermer la fenêtre quitte Pécule — rien n'y ramènerait
+ * une fenêtre cachée, là où le Mac a son Dock — : une ligne le garde ouvert, fenêtre fermée, son icône dans la zone
+ * de notification de Windows ou parmi celles que montre un bureau de Linux (`useShellClosing` : elle ne se montre que
+ * là où la fenêtre sait le faire — sous Linux, tant que le bureau a de quoi montrer cette icône, ce que la fenêtre
+ * redit chaque minute).
  */
 function ShellComfortSetting() {
   const shell = useShell();
@@ -950,7 +952,11 @@ function ShellComfortSetting() {
             toggle
             id="fenetre-fermee"
             label={closingLabel}
-            hint={t("Fermer la fenêtre ne quitte plus Pécule : il reste ouvert près de l'horloge, dans la zone de notification de Windows — sous sa flèche, si son icône n'y est pas en vue. Ses notifications continuent d'arriver, et un clic sur son icône le rouvre aussitôt. Pour l'arrêter : « Quitter Pécule », dans le menu de cette icône ou dans le menu Fichier.")}
+            hint={
+              shellOnLinux()
+                ? t("Fermer la fenêtre ne quitte plus Pécule : il reste ouvert, son icône parmi celles que ton bureau montre pour les applis qui tournent. Ses notifications continuent d'arriver ; un clic sur cette icône, ou « Ouvrir Pécule » dans son menu, le rouvre. Pour l'arrêter : « Quitter Pécule », dans le menu de cette icône ou dans le menu Fichier. Si ton bureau cesse de montrer ces icônes, fermer la fenêtre quitte de nouveau Pécule.")
+                : t("Fermer la fenêtre ne quitte plus Pécule : il reste ouvert près de l'horloge, dans la zone de notification de Windows — sous sa flèche, si son icône n'y est pas en vue. Ses notifications continuent d'arriver, et un clic sur son icône le rouvre aussitôt. Pour l'arrêter : « Quitter Pécule », dans le menu de cette icône ou dans le menu Fichier.")
+            }
           >
             <Switch checked={closing === "garder"} label={closingLabel} onChange={(on) => shellAction("fermeture", { geste: on ? "garder" : "quitter" })} />
           </SettingRow>

@@ -122,7 +122,9 @@ jobs:
           # Ce que l'essai demande à la session : dire que le bureau passe au sombre (dbus-send), relire l'icône
           # de la fenêtre dans le serveur d'affichage (xprop, xwininfo), prendre une image de l'écran (import), et
           # jouer le service de notifications d'un bureau (bureau/essais/lib/notifications.py : Python et GIO) —
-          # aucun vrai service de notifications : la machine doit rester sans, l'essai joue aussi cet état.
+          # aucun vrai service de notifications : la machine doit rester sans, l'essai joue aussi cet état. De même
+          # pour le veilleur et l'hôte d'icônes d'un bureau (lib/hote.py), devant qui l'appli publie l'icône de
+          # Pécule resté ouvert, fenêtre fermée : aucun vrai tableau de bord.
           sudo apt-get install -y -qq --no-install-recommends dbus-bin x11-utils imagemagick python3-gi gir1.2-glib-2.0
           # Le micro et le son de l'essai (« --micro ») : un serveur de son où poser un micro et une sortie virtuels
           # (pulseaudio, pactl, pacat, parec), et ce que le moteur demande à GStreamer pour les joindre et pour
@@ -173,7 +175,9 @@ jobs:
       # La recette de la fenêtre, dans la vraie fenêtre de Linux (WebKitGTK), sans personne devant : l'essai sait ce
       # que cette fenêtre ne passe pas encore, ne le joue pas et le compte (« laissé de côté »).
       # « --dialogue-reel » : cette machine est à l'essai seul — le vrai dialogue d'impression s'y ouvre, deux fois,
-      # le vrai choix de fichiers une fois, et des fichiers sont glissés sur la fenêtre par un vrai glisser de GTK.
+      # le vrai choix de fichiers une fois, et des fichiers sont glissés sur la fenêtre par un vrai glisser de GTK ;
+      # l'appli y parle au vrai bus de session — ses notifications, l'icône qu'elle garde fenêtre fermée —, devant
+      # un service et un hôte d'icônes que l'essai tient lui-même.
       # « --micro » : l'essai lance un serveur de son pour la durée de la recette, avec un micro virtuel où il parle
       # et une sortie qu'il écoute — le mode vocal s'y joue aussi loin que ce système sait aller : sa phrase est
       # enregistrée, ou l'écran dit que rien ne s'enregistre ici.
@@ -364,8 +368,9 @@ jobs:
       # de dehors, ce que l'appli a inscrit dans le compte, et qu'il fait ouvrir une adresse « pecule://… » comme le
       # bureau le ferait. Python et GIO (python3-gi), pour ce que l'essai joue ou lit à la place d'un bureau : son
       # service de notifications (bureau/essais/lib/notifications.py), le lanceur qui porte la pastille de l'icône
-      # (lib/lanceur.py), et l'entrée de l'appli lue comme un bureau la lit (lib/entree.py) — sans aucun vrai service
-      # ni vrai dock : l'essai joue aussi la machine qui n'en a pas, et prend lui-même leur nom sur le bus.
+      # (lib/lanceur.py), l'hôte qui montre l'icône de Pécule resté ouvert, fenêtre fermée (lib/hote.py), et l'entrée
+      # de l'appli lue comme un bureau la lit (lib/entree.py) — sans aucun vrai service, vrai dock ni vrai tableau de
+      # bord : l'essai joue aussi la machine qui n'en a pas, et prend lui-même leur nom sur le bus.
       # Le fichier téléchargé n'a plus le droit de se lancer — la personne le lui rend.
       - name: Outillage de l'essai (écran virtuel, son)
         id: outillage

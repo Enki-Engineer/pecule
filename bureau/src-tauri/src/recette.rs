@@ -119,7 +119,7 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
                 let coin = crate::coin_de(&f).map(|(x, y)| json!([x, y]));
                 // Où elle est sur son écran, en points : la zone de travail de l'écran, et la fenêtre avec son cadre.
                 let place = crate::place_de(&f).zip(crate::taille_de(&f)).map(|((zone, cadre, coin), (largeur, hauteur))| json!({ "zone": [zone.0, zone.1, zone.2, zone.3], "fenetre": [coin.0, coin.1, largeur + cadre.0, hauteur + cadre.1] }));
-                json!({ "label": label, "url": f.url().map(|u| u.to_string()).unwrap_or_default(), "titre": f.title().unwrap_or_default(), "visible": f.is_visible().unwrap_or(false), "agrandie": f.is_maximized().unwrap_or(false), "reduite": f.is_minimized().unwrap_or(false), "active": active(&f), "plein": f.is_fullscreen().unwrap_or(false), "taille": taille, "coin": coin, "place": place, "sombre": f.theme().ok().map(|theme| theme == tauri::Theme::Dark), "affichage": affichage() })
+                json!({ "label": label, "url": f.url().map(|u| u.to_string()).unwrap_or_default(), "titre": f.title().unwrap_or_default(), "visible": f.is_visible().unwrap_or(false), "agrandie": f.is_maximized().unwrap_or(false), "reduite": f.is_minimized().unwrap_or(false), "active": active(&f), "devant": devant(&label), "plein": f.is_fullscreen().unwrap_or(false), "taille": taille, "coin": coin, "place": place, "sombre": f.theme().ok().map(|theme| theme == tauri::Theme::Dark), "affichage": affichage() })
             })
             .collect();
         // Les écrans branchés, coin et taille de chacun, dans les unités de `coin`.
@@ -231,11 +231,19 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         return tourner(app, i32::try_from(crans.clamp(-10, 10)).unwrap_or(0), demande["ctrl"] == json!(true), (part(0), part(1)));
     }
     // { "zone": true } : où en est l'icône de Pécule dans la zone de notification de Windows — le choix gardé,
-    // l'icône posée ou non, la barre des tâches de ce bureau, la place que Windows lui donne. { "zone": "clic" } :
-    // ce que fait un clic sur elle.
-    #[cfg(windows)]
+    // l'icône posée ou non, la barre des tâches de ce bureau, la place que Windows lui donne. Sous Linux, son icône
+    // parmi celles du bureau : posée ou non, si un hôte est là pour la montrer, et si la coque les joue.
+    // { "zone": "clic" } : ce que fait un clic sur elle.
+    #[cfg(any(windows, target_os = "linux"))]
     if demande["zone"] == json!(true) {
         return crate::zone::etat(app);
+    }
+    // { "hote": false } : sous Linux, l'hôte d'icônes que la recette joue — celui qui montre l'icône de Pécule resté
+    // ouvert, fenêtre fermée — s'en va ; { "hote": true } : il revient. La page de Pécule l'apprend.
+    #[cfg(target_os = "linux")]
+    if let Some(la) = demande["hote"].as_bool() {
+        crate::zone::jouer(app, la);
+        return json!({ "ok": true });
     }
     // { "liste": true } : la liste de raccourcis de la barre des tâches — ce que la coque a donné à Windows en
     // dernier (ses tâches et leur ligne de commande), si c'était pour de bon, et ce qu'il a refusé. Sous Linux, les
@@ -245,7 +253,7 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
     if demande["liste"] == json!(true) {
         return crate::liste::etat(app);
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     if demande["zone"] == json!("clic") {
         let pour_fil = app.clone();
         return json!({ "ok": app.run_on_main_thread(move || crate::zone::clic(&pour_fil)).is_ok() });
@@ -1190,7 +1198,9 @@ fn affichage() -> Option<&'static str> {
 }
 
 /// La fenêtre est-elle celle que le système tient pour active. Sous Linux, ce que le bureau en dit à GDK
-/// (`linux::est_active`) : sous Wayland, c'est à cela qu'un essai lit une fenêtre réduite, puis revenue.
+/// (`linux::est_active`) : sous Wayland, c'est à cela qu'un essai lit une fenêtre réduite, puis revenue. Sous X11,
+/// cet état est vrai de plus d'une fenêtre à la fois (relevé le 10/12/2026 sous openbox, la fenêtre de Pécule et
+/// celle d'un document) : il ne dit pas laquelle est devant — `devant`, plus bas.
 #[cfg(target_os = "linux")]
 fn active(fenetre: &WebviewWindow) -> bool {
     crate::linux::est_active(fenetre).unwrap_or(false)
@@ -1198,6 +1208,17 @@ fn active(fenetre: &WebviewWindow) -> bool {
 #[cfg(not(target_os = "linux"))]
 fn active(fenetre: &WebviewWindow) -> bool {
     fenetre.is_focused().unwrap_or(false)
+}
+
+/// Sous Linux : la fenêtre est-elle la dernière que le bureau a mise devant (`linux::devant`) — celle à qui vaut un
+/// geste de la barre de menus. Ailleurs, la question se pose au système, et l'état n'en dit rien.
+#[cfg(target_os = "linux")]
+fn devant(label: &str) -> Option<bool> {
+    Some(crate::linux::devant().as_deref() == Some(label))
+}
+#[cfg(not(target_os = "linux"))]
+fn devant(_: &str) -> Option<bool> {
+    None
 }
 
 /// L'image de la page, écrite en PNG : c'est WebKit qui la rend, sans capture d'écran (aucune autorisation à demander).

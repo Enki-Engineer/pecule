@@ -498,6 +498,15 @@ pub fn fenetre_devant<'a>(premier_plan: isize, active: isize, fenetres: &'a [(St
     [premier_plan, active].into_iter().filter(|poignee| *poignee != 0).find_map(|poignee| fenetres.iter().find(|(_, tenue)| *tenue == poignee).map(|(label, _)| label.as_str()))
 }
 
+/// La fenêtre de l'appli à qui vaut un geste de sa barre de menus, sous Linux : la dernière que le bureau a mise
+/// devant, si elle est toujours là et montrée. Personne sinon — aucune ne l'a encore été, ou celle-là s'est fermée
+/// sans qu'une autre lui succède : c'est à l'appelant de dire ce qu'il fait alors (la fenêtre de Pécule).
+#[cfg(any(target_os = "linux", test))]
+pub fn derniere_devant<'a>(derniere: Option<&str>, montrees: &'a [String]) -> Option<&'a str> {
+    let derniere = derniere?;
+    montrees.iter().map(String::as_str).find(|label| *label == derniere)
+}
+
 /// Ce qu'une fenêtre de document, ou celle de la banque, prend à sa page sous Windows : les raccourcis de ce que sa
 /// barre de menus fait pour elle seule — « Fermer la fenêtre », et le plein écran, d'où l'on revient par la touche
 /// qui y mène. Tout le reste est à la page : chercher dans un document, l'imprimer, le lire à une autre taille.
@@ -1045,6 +1054,20 @@ mod tests {
         assert_eq!(fenetre_devant(999, 998, &fenetres), None);
         // Une poignée nulle ne désigne jamais une fenêtre, même mal lue.
         assert_eq!(fenetre_devant(0, 0, &[("main".to_string(), 0)]), None);
+    }
+
+    #[test]
+    fn sous_linux_un_geste_de_la_barre_vaut_pour_la_derniere_fenetre_mise_devant() {
+        let montrees = vec!["main".to_string(), "document-2".to_string()];
+        // Le document vient de passer devant : c'est lui, jamais la fenêtre de Pécule derrière lui.
+        assert_eq!(derniere_devant(Some("document-2"), &montrees), Some("document-2"));
+        assert_eq!(derniere_devant(Some("main"), &montrees), Some("main"));
+        // Aucune ne l'a encore été, ou celle qui l'était s'est fermée — ou n'est plus montrée — sans qu'une autre
+        // lui succède : personne, et l'appelant prend la fenêtre de Pécule.
+        assert_eq!(derniere_devant(None, &montrees), None);
+        assert_eq!(derniere_devant(Some("document-1"), &montrees), None);
+        assert_eq!(derniere_devant(Some("main"), &["document-2".to_string()]), None);
+        assert_eq!(derniere_devant(Some("main"), &[]), None);
     }
 
     #[test]

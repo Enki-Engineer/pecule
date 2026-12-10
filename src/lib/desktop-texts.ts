@@ -107,6 +107,9 @@ export const SHELL_TEXTS = {
   // ni « à jour », ni la connexion à vérifier.
   updateNoAnswer: tk("Pécule n'a pas pu lire la page de ses versions pour l'instant : réessaie un peu plus tard. Tu as la version {version}."),
   updateStep: tk("Ta version est trop ancienne pour passer d'un coup à la {version} : installe d'abord la version {palier}. La page de Pécule dit comment."),
+  // Sous Linux, l'appli est un fichier, qu'elle remplace elle-même — sauf dépliée dans un dossier, ou rangée là où le
+  // compte n'écrit pas : elle dit alors qu'il y a une version, et comment la prendre.
+  updateByHand: tk("Pécule {version} est disponible. Ici, l'appli ne peut pas remplacer son fichier elle-même : télécharge la nouvelle version sur pecule.org et mets-la à la place de celle-ci. Tes données ne sont pas touchées."),
   // Questions d'une page (`confirm`), et de la coque
   cancel: tk("Annuler"),
   // Fenêtre de la banque, mot de passe oublié

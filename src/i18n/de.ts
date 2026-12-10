@@ -4792,4 +4792,5 @@ export const de: Dict = {
   "Pécule est retiré du menu des applications de ce compte. Tes données ne sont pas touchées : tu peux supprimer le fichier de l'appli.": "Pécule wurde aus dem Anwendungsmenü dieses Kontos entfernt. Deine Daten wurden nicht angerührt: Du kannst die Datei der App löschen.",
   "Pécule n'est pas inscrit au menu des applications de ce compte : rien à retirer.": "Pécule steht nicht im Anwendungsmenü dieses Kontos: Es gibt nichts zu entfernen.",
   "Pécule n'a pas pu régler son entrée dans le menu des applications : {raison}": "Pécule konnte seinen Eintrag im Anwendungsmenü nicht einrichten: {raison}",
+  "Pécule {version} est disponible. Ici, l'appli ne peut pas remplacer son fichier elle-même : télécharge la nouvelle version sur pecule.org et mets-la à la place de celle-ci. Tes données ne sont pas touchées.": "Pécule {version} ist verfügbar. Hier kann die App ihre Datei nicht selbst ersetzen: Lade die neue Version von pecule.org herunter und lege sie an die Stelle der jetzigen. Deine Daten bleiben unberührt.",
 };

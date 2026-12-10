@@ -365,10 +365,13 @@ mod systeme {
         }
     }
 
-    /// La coque lancée depuis une AppImage, dans un compte qui a un dossier pour ses données ; rien sinon.
+    /// La coque lancée depuis son fichier, que son lanceur a monté (`appimage::fichier` : jamais la seule variable
+    /// « APPIMAGE », qu'un terminal ouvert par une autre AppImage laisse en héritage — c'est le fichier de celle-ci
+    /// que le menu des applications aurait lancé sous le nom de Pécule), dans un compte qui a un dossier pour ses
+    /// données ; rien sinon.
     fn vue() -> Option<Vue> {
         let appdir = PathBuf::from(OsStr::from_bytes(crate::appimage::montee()?));
-        let fichier = dossier_dit("APPIMAGE").filter(|fichier| fichier.is_file())?.into_os_string().into_string().ok()?;
+        let fichier = crate::appimage::fichier()?.to_path_buf().into_os_string().into_string().ok()?;
         Some(Vue { fichier, appdir, donnees: donnees_du_compte()? })
     }
 

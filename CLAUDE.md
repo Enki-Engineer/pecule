@@ -311,8 +311,9 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   de bureau » (Mac), « Appli de bureau (Windows) » et « Appli de bureau (Linux) », et `etiquette.mjs --controle` lit
   le bilan de chacun.
 - **L'appli pour Linux est en construction : son socle est là, sa fenêtre s'ouvre, son fichier se fabrique — une
-  AppImage, plus bas —, et rien n'en est publié.** Aucun guide n'en parle, elle ne se met pas encore à jour, et son
-  flux (`bureau-linux.yml`) ne retient aucune version. Ce qui est propre à
+  AppImage, plus bas —, elle sait se mettre à jour, et rien n'en est publié.** Aucun guide n'en parle, aucune
+  version ne porte encore ce qu'elle lirait pour se mettre à jour (`pecule-linux.json`), et son flux
+  (`bureau-linux.yml`) ne retient aucune version. Ce qui est propre à
   Linux se garde par `process.platform === "linux"` dans le superviseur et dans les essais. **Rien n'y dépend d'un
   outil que toute machine n'a pas** : « ps » et « lsof » manquent sur plus d'une — ce que le superviseur demande
   d'un processus se lit dans `/proc` (`parseLinuxProcess`, `src/lib/desktop.ts` : sa ligne de commande, et l'instant
@@ -398,7 +399,7 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
 - **L'AppImage s'inscrit elle-même dans le compte, et s'en retire** (`bureau/src-tauri/src/inscription.rs`) : rien
   ne s'installe, donc rien ne la ferait connaître du bureau — ni entrée au menu des applications, ni icône, ni appli
   à qui le navigateur rende une adresse « pecule://… », par quoi l'on entre dans un Pécule en ligne. Lancée depuis
-  son fichier (`APPIMAGE`), la coque tient cette inscription à jour à chaque lancement, hors du fil de la fenêtre
+  son fichier (`appimage::fichier`), la coque tient cette inscription à jour à chaque lancement, hors du fil de la fenêtre
   (`tenir`) : l'entrée `pecule.desktop` du compte (« XDG_DATA_HOME », à défaut `~/.local/share`) — celle que
   l'AppImage porte, la seule de son dossier d'applications, où `Exec`, `TryExec` et la marque `X-Pecule-AppImage`
   nomment le fichier (`entree`) —, ses icônes, celles que l'AppImage porte, et l'appli du schéma si personne ne la
@@ -442,6 +443,45 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   le 09/12/2026 : l'interrupteur « manquait » au second lancement). Ce qui reste : si une autre appli a pris le
   schéma après Pécule, le retrait laisse son nom parmi celles qui savent l'ouvrir ; « --desinscrire » n'est pas
   coordonné avec une appli ouverte ; l'entrée retirée à la main, il ne retire ni les icônes ni l'association.
+- **Sous Linux, une mise à jour est le fichier de la nouvelle version, que l'appli met elle-même à la place du
+  sien.** Rien ne s'installe : ce que la fabrication signe pour Linux est l'AppImage, et ce qui l'annonce est
+  `pecule-linux.json` (`UPDATES`, `bureau/fabriquer.mjs` ; `LINUX_FILES`) — sous la clé du projet, dans la seule
+  tâche « signature » de la publication, le jour où l'appli pour Linux sera publiée. **« L'appli tourne depuis son
+  fichier » n'a qu'une définition** (`appimage::fichier`) : son dossier (`APPDIR`) est un point de montage que le
+  noyau dit tenu par FUSE (`monte_par_fuse`, lu dans « /proc/self/mountinfo »), et `APPIMAGE` nomme un fichier —
+  jamais la variable seule : tout programme lancé depuis une AppImage en hérite, et l'appli dépliée dans un dossier,
+  lancée d'un terminal qu'une autre AppImage a ouvert, tenait le fichier de celle-ci pour le sien. L'inscription au
+  menu passe par la même. **La bibliothèque des mises à jour ne pose pas le fichier** : elle écrirait à l'adresse que
+  dit `APPIMAGE` sans regarder d'où l'appli tourne — à défaut à la place du programme lui-même — et récrirait le
+  fichier sur place, octet après octet (lu dans ses sources). Elle télécharge et vérifie la signature (`download`),
+  et c'est la coque qui pose (`appimage::remplacer`) : ce qui n'est pas une AppImage est refusé
+  (`est_une_appimage`), le fichier s'écrit à côté de l'ancien, prend ses droits, et se met à sa place d'une pièce
+  — l'appli ouverte tourne toujours depuis l'ancien, que le noyau garde tant qu'il est monté. **Elle sait si elle
+  peut le faire avant de rien demander** (`appimage::remplacable`, avant la question et avant d'arrêter la base) :
+  son fichier est encore à sa place, dans un dossier où le compte écrit — un fichier d'essai s'y crée, et en repart
+  aussitôt. Sinon — dépliée dans un dossier, rangée là où le compte ne pose rien, déplacée ou renommée pendant
+  qu'elle est ouverte —, elle dit qu'une version est là et comment la prendre (`updateByHand`, « a-la-main » au
+  journal), sans question, sans rien arrêter ni toucher : pas après un téléchargement qui ne mènerait nulle part.
+  **Elle se rouvre sur place**, à son dernier instant (`RunEvent::Exit` ; `rouvrir_en_quittant`, `rouvrir`) : le
+  programme est remplacé par le nouveau fichier — le même numéro pour le système —, avec l'environnement d'avant
+  l'AppImage, les seuls arguments qui disent où elle travaille (`instance::a_garder` : « --recette »,
+  « --donnees » ; ni l'adresse « pecule:// » ni les fichiers du lancement d'avant, qui ont déjà servi) et rien de
+  tenu de l'ancien fichier, qui se démonte alors de lui-même. Essai : `bureau/essais/maj.mjs`, comme sur les deux
+  autres systèmes — une page des versions jouée sur la machine : absente, en panne, un palier, un fichier abîmé que
+  la signature ne couvre pas —, sur deux AppImage : l'ancienne (0.9.0), recopiée sous un nom à espace et accent, aux
+  droits d'une seule personne, et la nouvelle, signée par une clé tirée pour l'essai (`--fabriquer`, comme sous
+  Windows : sa moitié privée est détruite sitôt la signature faite). Il y joue les trois cas « à la main » — le
+  dossier fermé en écriture ; le fichier renommé ; l'appli dépliée, avec le fichier d'une autre appli dans
+  `APPIMAGE`, qui doit rester intact —, puis la vraie mise à jour : même numéro de programme, depuis le nouveau
+  fichier monté ailleurs ; la ligne de commande réduite ; l'ancien montage parti, plus aucun programme dessous ; le
+  nom et les droits de l'ancien, rien à côté ; le foyer et la session qui traversent ; et rien de laissé en
+  quittant. Un compte « root », à qui aucun dossier n'est fermé, fait échouer l'essai : il ne saute pas le
+  contrôle. Dans le flux, la tâche « AppImage » fait les deux versions à la suite de la fabrication et ne remet de
+  plus que l'ancienne et l'annonce — la nouvelle est le fichier que les essais ont déjà, et un test garde que le
+  flux ne lit aucun secret ; la tâche « essai » joue la mise à jour sur ses trois machines. **Un essai long ne se
+  joue pas sur une machine qui s'endort** : la veille du Mac fait sauter l'horloge du banc, et tous les délais de
+  l'essai tombent d'un coup — le journal du système le dit (`pmset -g log`), et le banc se tient éveillé
+  (`caffeinate`) ; relevé le 10/12/2026, où un passage avait semblé montrer une appli figée.
 - **La fenêtre sous Linux** (WebKitGTK) n'est ni celle du Mac ni celle de Windows : ce que la coque y fait à même
   GTK vit dans `bureau/src-tauri/src/linux.rs`, sous `cfg(target_os = "linux")`, et se relève sur une vraie fenêtre
   avant d'être supposé. La barre de menus est dans la fenêtre — celle de Windows, `menus::barre_de_fenetre` — et le

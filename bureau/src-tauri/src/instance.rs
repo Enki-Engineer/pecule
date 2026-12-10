@@ -185,6 +185,31 @@ pub fn fichiers_portes<I: IntoIterator<Item = String>>(arguments: I) -> Vec<Path
     remis
 }
 
+/// Les options qui disent où l'appli travaille et pour qui — pas ce qu'un lancement lui porte.
+#[cfg(any(target_os = "linux", test))]
+const DU_LIEU: [&str; 2] = ["--donnees", "--recette"];
+
+/// Ce qu'une appli qui se rouvre d'elle-même, une fois mise à jour, garde de sa ligne de commande : les options qui
+/// disent où elle travaille, avec leur valeur. Ce que ce lancement portait — une adresse, un geste, des fichiers
+/// qu'on lui faisait ouvrir — a déjà été remis, et le serait une seconde fois ; une option d'un autre genre
+/// (« --quitter », « --session ») ne vaut pas pour une appli qu'on rouvre.
+#[cfg(any(target_os = "linux", test))]
+pub fn a_garder<A: AsRef<std::ffi::OsStr> + Clone>(arguments: &[A]) -> Vec<A> {
+    let mut gardes = Vec::new();
+    let mut rang = 0;
+    while rang < arguments.len() {
+        let nom = arguments[rang].as_ref().to_str().unwrap_or_default();
+        if AVEC_VALEUR.contains(&nom) {
+            if DU_LIEU.contains(&nom) && rang + 1 < arguments.len() {
+                gardes.extend([arguments[rang].clone(), arguments[rang + 1].clone()]);
+            }
+            rang += 1;
+        }
+        rang += 1;
+    }
+    gardes
+}
+
 /// Un nom de geste bien écrit : des lettres sans accent, des chiffres, et les signes qu'un nom de geste porte
 /// (« aller:/budget », « assistant-plein ») — ni espace, ni rien qu'un script ou une ligne de commande lirait
 /// autrement, et une lettre d'abord : une option qui suivrait n'est pas un nom.
@@ -600,6 +625,33 @@ mod tests {
         let lues: Vec<&str> = include_str!("main.rs").split("option(\"").skip(1).filter_map(|suite| suite.split('"').next()).filter(|nom| nom.starts_with("--")).collect();
         assert!(!lues.is_empty() && lues.iter().all(|nom| AVEC_VALEUR.contains(nom)), "{lues:?}");
         let _ = std::fs::remove_dir_all(&dossier);
+    }
+
+    #[test]
+    fn une_appli_qui_se_rouvre_ne_garde_que_ce_qui_dit_ou_elle_travaille() {
+        let garde = |arguments: &[&str]| a_garder(arguments).join(" ");
+        assert_eq!(garde(&[]), "");
+        assert_eq!(garde(&["--recette", "/tmp/essai/recette.sock", "--donnees", "/tmp/essai/Mon Pécule"]), "--recette /tmp/essai/recette.sock --donnees /tmp/essai/Mon Pécule");
+        // Ce que le lancement portait a déjà été remis : ni l'adresse qu'un navigateur a rendue, ni les fichiers
+        // qu'on lui faisait ouvrir, ni un geste — et une option d'un autre genre ne vaut pas pour une appli rouverte.
+        assert_eq!(garde(&["pecule://connexion?code=abc"]), "");
+        assert_eq!(garde(&["/home/alex/facture.pdf", "--donnees", "/tmp/essai", "/home/alex/Papiers"]), "--donnees /tmp/essai");
+        assert_eq!(garde(&["--geste", "aller:/budget", "--session", "--quitter", "--desinscrire"]), "");
+        // La valeur d'une option n'est jamais lue comme une option : un geste nommé « --donnees » n'ouvre aucun dossier.
+        assert_eq!(garde(&["--geste", "--donnees", "/tmp/ailleurs"]), "");
+        assert_eq!(garde(&["--donnees", "--recette", "/tmp/essai/recette.sock"]), "--donnees --recette");
+        // Une option sans sa valeur ne se garde pas à moitié.
+        assert_eq!(garde(&["--recette", "/tmp/essai/recette.sock", "--donnees"]), "--recette /tmp/essai/recette.sock");
+        // Ce qui dit où l'appli travaille porte une valeur, et se lit comme les autres options.
+        assert!(DU_LIEU.iter().all(|nom| AVEC_VALEUR.contains(nom)));
+        // Un argument que le système n'écrit pas en Unicode est gardé tel quel, à l'octet près.
+        #[cfg(unix)]
+        {
+            use std::ffi::OsString;
+            use std::os::unix::ffi::OsStringExt;
+            let coupe = OsString::from_vec(b"/tmp/Mon P\xc3".to_vec());
+            assert_eq!(a_garder(&[OsString::from("--donnees"), coupe.clone(), coupe.clone()]), vec![OsString::from("--donnees"), coupe]);
+        }
     }
 
     #[test]

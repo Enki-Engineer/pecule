@@ -1087,7 +1087,9 @@ suite de `LICENCES.txt`, avec le lanceur et `AppRun`, leur licence et l'adresse 
 lecture — le fichier se monte sous le compte de la personne, tel qu'il est écrit ; écrit le fichier (le lanceur,
 puis `mksquashfs`) ; et le relit tel qu'il est écrit (`--appimage-offset`, `unsquashfs` : les pièces qu'on en
 ressort sont celles qui y sont entrées, à l'octet et au droit près). `publishLinux` le pose dans `dist/bureau` avec
-son empreinte (`SHA256SUMS-linux`) ; il ne se signe pas encore. Le 09/12/2026 : 164 Mo, 531 Mo une fois monté,
+son empreinte (`SHA256SUMS-linux`) ; `--signer` le signe pour les mises à jour et écrit ce qui l'annonce
+(`pecule-linux.json`, `UPDATES`) — par la clé de l'essai aujourd'hui, par celle du projet le jour où l'appli sera
+publiée. Le 09/12/2026 : 164 Mo, 531 Mo une fois monté,
 WebKitGTK 2.50 et GStreamer 1.20, ceux d'Ubuntu 22.04.
 
 Dans l'AppImage, la coque sait ce qui n'est fait que pour elle (`bureau/src-tauri/src/appimage.rs`). Le lanceur et
@@ -1124,6 +1126,22 @@ adresse) retire l'entrée, les icônes, l'association si c'est la sienne et le r
 le choix et ne touche pas aux données. En recette rien n'est écrit (`jouee`), sauf demandé par l'essai
 (`PECULE_INSCRIPTION_REELLE`) dans un compte à lui ; `{ "inscription": true }` rend ce que la coque lit du compte.
 
+Une mise à jour, sous Linux, est le fichier de la nouvelle version, mis à la place de celui d'où l'appli tourne
+(`mise_a_jour`, `main.rs` ; `appimage.rs`). `fichier` dit ce fichier, une fois pour toutes : la coque a été lancée
+par le lanceur (`montee`), son dossier est un point de montage FUSE (`de_la_table` lit « /proc/self/mountinfo »,
+`monte_par_fuse` y cherche le dossier), et `APPIMAGE` nomme un fichier — l'inscription s'en sert aussi. Une
+version trouvée, `remplacable` contrôle avant toute question que ce fichier est encore à sa place et que le compte
+écrit dans son dossier (un fichier voisin créé, puis retiré) ; sinon l'appli dit comment prendre la version
+(`updateByHand`) et s'en tient là. L'accord donné, la base arrêtée, la bibliothèque télécharge et vérifie la
+signature (`download`) ; `remplacer` refuse ce qui n'est pas une AppImage (`est_une_appimage` : l'en-tête d'un
+programme de Linux, et la marque du lanceur), écrit le fichier à côté de l'ancien (`voisin`), lui donne ses droits,
+le fait écrire sur le disque, puis le renomme à sa place. `rouvrir_en_quittant` retient qu'il faut se rouvrir, et
+c'est au dernier instant de l'appli (`RunEvent::Exit`, une fois ce que la bibliothèque tient rendu) que `rouvrir`
+remplace le programme par le nouveau fichier (`relancer`) : l'environnement d'avant l'AppImage, les arguments que
+garde `instance::a_garder`, et tout ce que le programme tenait d'ouvert fermé au passage — sans quoi l'ancien
+fichier resterait monté sous la nouvelle appli. Un téléchargement ou une pose qui échoue laisse l'appli en place,
+qui relance sa base et le dit (`updateFailed`).
+
 `bureau/essais/appimage.mjs` joue ce qui tient au fichier, sur une machine qui n'a rien installé pour lui : son
 empreinte et son lanceur ; lancé tel quel, jusqu'à la première page de Pécule ; renommé « Pé cule.AppImage », puis
 « Mon Pécule.AppImage » ; déplié (`--appimage-extract`) et lancé par son « AppRun ». À chaque lancement il lit dans
@@ -1140,6 +1158,11 @@ contre son empreinte — : d'abord sans de quoi dessiner, ce qu'aucune de ces ma
 bibliothèques graphiques installées, l'essai du fichier et la recette sous Xvfb ; et sur 24.04, l'essai en ligne et
 la recette sous Wayland. Sur 24.04, les greffons de GStreamer du système sont posés exprès à côté de ceux de l'appli,
 avec les bibliothèques graphiques et pas avant : leurs paquets amènent de quoi dessiner à l'écran.
+`bureau/essais/maj.mjs` joue la mise à jour sur deux AppImage — l'ancienne, compilée en 0.9.0, qui ne croit que la
+clé de l'essai et cherche sa version sur la machine ; la nouvelle, le fichier fabriqué, signé par cette clé
+(`--fabriquer`, dans la tâche « AppImage ») : la page des versions absente, en panne, à palier, le fichier abîmé ;
+les trois cas où l'appli ne peut pas remplacer son fichier ; puis la mise à jour, lue dans « /proc » — le même
+numéro de programme, depuis le nouveau fichier, monté ailleurs ; l'ancien montage parti ; les droits repris.
 
 La fenêtre de Linux est celle de WebKitGTK, dans une fenêtre de GTK. Ce que la coque y fait hors de la bibliothèque
 est dans `bureau/src-tauri/src/linux.rs` ; les règles, elles, sont celles de Windows, dans `menus.rs`, ouvertes à

@@ -3007,6 +3007,14 @@ fn mise_a_jour(app: &AppHandle, accord_donne: bool) {
             coque.noter(json!({ "maj": "non-installee", "version": nouvelle.version }));
             return;
         }
+        // Sous Linux, l'appli est un fichier, et c'est lui qu'elle remplace : il lui faut tourner depuis ce fichier,
+        // rangé dans un dossier où le compte écrit (`appimage::remplacable`). Dépliée dans un dossier, ou rangée là
+        // où elle ne peut rien poser, elle dit qu'il y a une version et comment la prendre — avant de demander quoi
+        // que ce soit et d'arrêter la base, pas après un téléchargement qui ne mènerait nulle part.
+        #[cfg(target_os = "linux")]
+        let Some(fichier) = appimage::remplacable() else {
+            return annoncer(&app, "a-la-main", coque.texte("updateByHand").replace("{version}", &nouvelle.version));
+        };
         let accepte = accord_donne || dialogues::demander_depuis(&app, annonce, coque.texte("updateAsk"), coque.texte("updateInstall"), Some(coque.texte("updateLater")));
         if !accepte {
             return;
@@ -3017,13 +3025,27 @@ fn mise_a_jour(app: &AppHandle, accord_donne: bool) {
         arreter_superviseur(&app);
         dire(&app, &coque.texte("updating"), None, false);
         montrer_demarrage(&app);
-        match nouvelle.download_and_install(|_, _| {}, || {}).await {
+        #[cfg(not(target_os = "linux"))]
+        let installee = nouvelle.download_and_install(|_, _| {}, || {}).await.map_err(|erreur| erreur.to_string());
+        // Sous Linux, la bibliothèque télécharge et vérifie la signature ; le fichier, c'est la coque qui le pose
+        // (`appimage::remplacer` : d'une pièce, à la place du sien). La bibliothèque, elle, écrirait à l'adresse que
+        // dit « APPIMAGE » sans regarder d'où l'appli tourne — à défaut à la place du programme lui-même —, et
+        // récrirait le fichier sur place, octet après octet.
+        #[cfg(target_os = "linux")]
+        let installee = match nouvelle.download(|_, _| {}, || {}).await {
+            Ok(octets) => appimage::remplacer(fichier, &octets).map_err(|erreur| erreur.to_string()),
+            Err(erreur) => Err(erreur.to_string()),
+        };
+        match installee {
             Ok(()) => {
                 coque.noter(json!({ "maj": "installee", "version": nouvelle.version }));
+                // Sous Linux, c'est l'appli qui se rouvre, à son dernier instant (`RunEvent::Exit`).
+                #[cfg(target_os = "linux")]
+                appimage::rouvrir_en_quittant();
                 app.restart();
             }
-            Err(e) => {
-                coque.noter(json!({ "maj": "echec", "detail": e.to_string() }));
+            Err(detail) => {
+                coque.noter(json!({ "maj": "echec", "detail": detail }));
                 // L'appli en place n'a pas été touchée : elle reprend.
                 lancer_superviseur(&app);
                 annoncer(&app, "echec", coque.texte("updateFailed"));
@@ -3473,7 +3495,18 @@ fn main() {
             }
         }
         // Tous les chemins de sortie passent ici (menu, Dock, extinction du Mac) : rien ne reste derrière l'appli.
-        RunEvent::Exit => arreter_superviseur(app),
+        RunEvent::Exit => {
+            arreter_superviseur(app);
+            // Sous Linux, l'appli qui vient de remplacer son fichier se rouvre elle-même, sur place
+            // (`appimage::rouvrir`) : la relance de la bibliothèque, qui suit ce rappel, lancerait la nouvelle appli
+            // avant que celle-ci soit partie, dans l'environnement de l'ancienne. Elle reste le repli si le
+            // remplacement n'a pas lieu.
+            #[cfg(target_os = "linux")]
+            if appimage::a_rouvrir() {
+                app.cleanup_before_exit();
+                appimage::rouvrir();
+            }
+        }
         _ => {}
     });
 }

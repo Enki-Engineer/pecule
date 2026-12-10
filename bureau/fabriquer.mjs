@@ -25,7 +25,8 @@
 // par l'appli), leurs empreintes, pecule-mac.sh (l'installation par une commande) et — si la clé qui signe les mises
 // à jour est donnée (TAURI_SIGNING_PRIVATE_KEY : la clé, ou son fichier) — pecule-mac.json, que l'appli lit pour se
 // mettre à jour. Sous Windows : Pecule-windows-setup.exe, son empreinte (SHA256SUMS-windows) et pecule-windows.json.
-// Sous Linux : Pecule-linux-x86_64.AppImage et son empreinte (SHA256SUMS-linux) ; elle ne se signe pas encore.
+// Sous Linux : Pecule-linux-x86_64.AppImage, son empreinte (SHA256SUMS-linux) et pecule-linux.json — l'appli met
+// l'AppImage d'une version plus récente à la place de son propre fichier.
 // La clé ne sert qu'à cette dernière étape, que « --signer » joue seule, sur n'importe quel système, pour ce qui a
 // été fabriqué : dans un flux automatique, rien de ce qui se télécharge ou se compile ne tourne avec elle.
 //
@@ -808,6 +809,8 @@ const SETUP = "Pecule-windows-setup.exe";
 const UPDATES = [
   { archive: UPDATE, manifest: "pecule-mac.json", platform: "darwin-aarch64" },
   { archive: SETUP, manifest: "pecule-windows.json", platform: "windows-x86_64" },
+  // Sous Linux, la mise à jour est l'AppImage elle-même : l'appli la met à la place de son fichier.
+  { archive: APPIMAGE, manifest: "pecule-linux.json", platform: "linux-x86_64" },
 ];
 
 async function publish(app) {
@@ -873,15 +876,15 @@ const versionOf = (app) => run("plutil", ["-extract", "CFBundleShortVersionStrin
 
 // ---------- 5. La signature de ce que l'appli télécharge pour se mettre à jour ----------
 /**
- * Signe ce qui a été fabriqué — l'archive du Mac, l'installateur de Windows, ou les deux si le dossier de sortie les
- * réunit — et écrit pour chacun ce que l'appli lit pour savoir si une version plus récente est publiée, où la
- * prendre, et quelle signature elle doit porter (`pecule-mac.json`, `pecule-windows.json`). Sans la clé : rien, et
- * l'appli fabriquée ne peut pas servir de mise à jour.
+ * Signe ce qui a été fabriqué — l'archive du Mac, l'installateur de Windows, l'AppImage de Linux, ou tous ceux que
+ * le dossier de sortie réunit — et écrit pour chacun ce que l'appli lit pour savoir si une version plus récente est
+ * publiée, où la prendre, et quelle signature elle doit porter (`pecule-mac.json`, `pecule-windows.json`,
+ * `pecule-linux.json`). Sans la clé : rien, et l'appli fabriquée ne peut pas servir de mise à jour.
  */
 function sign() {
   const key = process.env.TAURI_SIGNING_PRIVATE_KEY?.trim();
   const made = UPDATES.filter((u) => existsSync(path.join(out, u.archive)));
-  if (!key) return void say(`  (pas de ${(made.length ? made : UPDATES.filter((u) => u.platform.startsWith(WINDOWS ? "windows" : "darwin"))).map((u) => u.manifest).join(" ni de ")} : la clé qui signe les mises à jour, TAURI_SIGNING_PRIVATE_KEY, n'est pas donnée)`);
+  if (!key) return void say(`  (pas de ${(made.length ? made : UPDATES.filter((u) => u.platform.startsWith(WINDOWS ? "windows" : LINUX ? "linux" : "darwin"))).map((u) => u.manifest).join(" ni de ")} : la clé qui signe les mises à jour, TAURI_SIGNING_PRIVATE_KEY, n'est pas donnée)`);
   if (!made.length) fail(`${UPDATES.map((u) => path.join(out, u.archive)).join(" et ")} manquent : fabrique d'abord l'appli.`);
   // La clé elle-même, ou le chemin de son fichier : jamais sur la ligne de commande, que d'autres comptes liraient.
   const env = { ...process.env, TAURI_SIGNING_PRIVATE_KEY: key };
@@ -922,5 +925,4 @@ if (argv.includes("--preparer")) {
 if (WINDOWS) await publishWindows(buildWindows());
 else if (LINUX) await publishLinux(await buildLinux());
 else await publish(build());
-// L'AppImage ne se signe pas encore pour les mises à jour : l'appli pour Linux n'en cherche pas encore.
-if (!LINUX) sign();
+sign();

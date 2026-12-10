@@ -97,6 +97,52 @@ pub fn manquantes<'a>(attendues: &[&'a str], ouvre: impl Fn(&str) -> bool) -> Ve
     attendues.iter().copied().filter(|nom| !ouvre(nom)).collect()
 }
 
+/// Un chemin tel que le noyau l'écrit dans sa table des montages : une espace, une tabulation, un saut de ligne et
+/// une barre oblique inverse y sont dits par leur code, en octal (« \040 ») — le reste à l'octet près.
+fn de_la_table(ecrit: &[u8]) -> Vec<u8> {
+    let mut chemin = Vec::with_capacity(ecrit.len());
+    let mut reste = ecrit;
+    while let Some((&octet, suite)) = reste.split_first() {
+        let code = (octet == b'\\' && suite.len() >= 3 && suite[..3].iter().all(|chiffre| (b'0'..=b'7').contains(chiffre)))
+            .then(|| suite[..3].iter().fold(0u32, |code, chiffre| code * 8 + u32::from(chiffre - b'0')))
+            .and_then(|code| u8::try_from(code).ok());
+        match code {
+            Some(code) => {
+                chemin.push(code);
+                reste = &suite[3..];
+            }
+            None => {
+                chemin.push(octet);
+                reste = suite;
+            }
+        }
+    }
+    chemin
+}
+
+/// Ce dossier est-il, dans la table des montages du noyau (« /proc/self/mountinfo »), celui où un système de
+/// fichiers FUSE est monté ? C'est ce que fait le lanceur d'une AppImage : il monte son fichier sur le dossier qu'il
+/// annonce (relevé le 10/12/2026 : « … / /tmp/.mount_Pé\040cuXXXXXX ro,nosuid,nodev,relatime - fuse.Pé\040cule.AppImage
+/// Pé\040cule.AppImage ro,… »). Le cinquième champ d'une ligne est le dossier, et le type suit le tiret seul ; le
+/// dernier montage posé sur un dossier est celui qu'on y voit.
+pub fn monte_par_fuse(table: &[u8], dossier: &[u8]) -> bool {
+    let dossier = sans_barre(dossier);
+    let mut genre: Option<&[u8]> = None;
+    for ligne in table.split(|octet| *octet == b'\n') {
+        let mut champs = ligne.split(|octet| *octet == b' ');
+        if champs.nth(4).is_some_and(|point| de_la_table(point) == dossier) {
+            genre = champs.skip_while(|champ| *champ != b"-".as_slice()).nth(1);
+        }
+    }
+    genre.is_some_and(|genre| genre == b"fuse" || genre.starts_with(b"fuse."))
+}
+
+/// Ces octets commencent-ils comme une AppImage ? Un programme de Linux (ELF) dont l'en-tête porte la marque du
+/// format : « AI », puis 2 — ce que l'appli contrôle avant de mettre quoi que ce soit à la place de son fichier.
+pub fn est_une_appimage(octets: &[u8]) -> bool {
+    octets.len() > 11 && octets.starts_with(b"\x7fELF") && &octets[8..11] == b"AI\x02"
+}
+
 #[cfg(target_os = "linux")]
 pub use systeme::*;
 
@@ -162,14 +208,36 @@ mod systeme {
     /// Posée par la coque sur le lancement qu'elle refait, pour ne le refaire qu'une fois.
     const RELANCEE: &str = "PECULE_APPIMAGE_RELANCEE";
 
-    /// À faire en tout premier, avant tout fil d'exécution : montée dans un dossier dont le chemin ne se lit pas
-    /// partout (`lisible`), l'AppImage est lancée de nouveau, sous un nom sûr — même fichier, mêmes arguments,
-    /// l'environnement d'avant elle, le dossier d'où on l'avait lancée. Le programme est remplacé sur place : même
-    /// numéro, même sortie, et qui l'a lancé n'y voit rien. Ce qu'il tenait du premier montage n'est pas remis au
-    /// second — le lanceur garde son fichier monté tant qu'un programme tient ce qu'il lui a ouvert, et le premier
-    /// dossier resterait monté aussi longtemps que l'appli. Une seule fois : si le second chemin ne se lit pas
-    /// mieux (un dossier temporaire au nom abîmé), l'appli continue, et son écran dit ce qui ne démarre pas.
-    pub fn relancer_au_besoin() {
+    /// Le fichier d'où l'appli tourne : son AppImage, que son lanceur a montée. Le lanceur le dit (« APPIMAGE »), mais
+    /// une variable se reçoit en héritage : l'appli dépliée dans un dossier et lancée d'un terminal qu'une autre
+    /// AppImage a ouvert tiendrait le fichier de celle-ci pour le sien — et c'est ce fichier qu'elle relance, inscrit
+    /// au menu des applications et remplace par une version plus récente. Il n'est donc cru que si le dossier de
+    /// l'appli est bien celui où un lanceur a monté son fichier (`monte_par_fuse`), ce que le noyau dit. Lancée
+    /// dépliée — par son « AppRun », ou par le lanceur à qui l'on demande de la déplier d'abord
+    /// (« --appimage-extract-and-run » : il pose « APPIMAGE » aussi, sans rien monter, relevé le 10/12/2026) —,
+    /// l'appli n'a pas de fichier à elle. Lu une fois, au premier appel.
+    pub fn fichier() -> Option<&'static Path> {
+        static FICHIER: OnceLock<Option<PathBuf>> = OnceLock::new();
+        FICHIER
+            .get_or_init(|| {
+                // Le noyau écrit le chemin tel qu'il est, liens suivis : le dossier annoncé se compare de même.
+                let appdir = Path::new(std::ffi::OsStr::from_bytes(montee()?)).canonicalize().ok()?;
+                let table = std::fs::read("/proc/self/mountinfo").ok()?;
+                if !super::monte_par_fuse(&table, appdir.as_os_str().as_bytes()) {
+                    return None;
+                }
+                dossier_dit("APPIMAGE").filter(|fichier| fichier.is_file())
+            })
+            .as_deref()
+    }
+
+    /// Remplace le programme, sur place, par un lancement de ce fichier : même numéro, même sortie, et qui l'avait
+    /// lancé n'y voit rien. L'environnement est celui d'avant l'AppImage, le dossier celui d'où on l'avait lancée,
+    /// et le nom un nom sûr (`NOM_SUR`). Ce que le programme tenait du montage en cours n'est pas remis au suivant —
+    /// le lanceur garde son fichier monté tant qu'un programme tient ce qu'il lui a ouvert, et ce dossier resterait
+    /// monté aussi longtemps que l'appli. Ne rend la main que si le remplacement n'a pas eu lieu : tout est alors
+    /// comme avant.
+    fn relancer(fichier: &Path, arguments: impl IntoIterator<Item = OsString>, propre: Vec<(OsString, OsString)>) {
         use std::os::raw::c_int;
         use std::os::unix::process::CommandExt;
         extern "C" {
@@ -182,14 +250,6 @@ mod systeme {
         const SIGPIPE: c_int = 13;
         const SIG_IGN: usize = 1;
 
-        let deja = std::env::var_os(RELANCEE).is_some();
-        std::env::remove_var(RELANCEE);
-        let Some(appdir) = montee() else { return };
-        if deja || super::lisible(appdir) {
-            return;
-        }
-        let Some(fichier) = dossier_dit("APPIMAGE").filter(|fichier| fichier.is_file()) else { return };
-        let Some(propre) = environnement() else { return };
         let Ok(ici) = std::env::current_dir() else { return };
         // Tout ce que le programme tient d'ouvert, hors son entrée et ses deux sorties, se ferme au remplacement.
         let mut fermes: Vec<c_int> = Vec::new();
@@ -203,7 +263,7 @@ mod systeme {
         }
         let la = dossier_dit("OWD").filter(|dossier| dossier.is_dir()).unwrap_or_else(|| PathBuf::from("/"));
         if std::env::set_current_dir(&la).is_ok() {
-            let erreur = std::process::Command::new(&fichier).arg0(NOM_SUR).args(std::env::args_os().skip(1)).env_clear().envs(propre).env(RELANCEE, "1").exec();
+            let erreur = std::process::Command::new(fichier).arg0(NOM_SUR).args(arguments).env_clear().envs(propre).env(RELANCEE, "1").exec();
             eprintln!("Pécule : son fichier ne se relance pas ({erreur}).");
         }
         // Le remplacement n'a pas eu lieu : la coque continue là où elle est, comme si de rien n'était — son
@@ -218,6 +278,100 @@ mod systeme {
             }
         }
         unsafe { signal(SIGPIPE, SIG_IGN) };
+    }
+
+    /// À faire en tout premier, avant tout fil d'exécution : montée dans un dossier dont le chemin ne se lit pas
+    /// partout (`lisible`), l'AppImage est lancée de nouveau, sous un nom sûr — même fichier, mêmes arguments
+    /// (`relancer`). Une seule fois : si le second chemin ne se lit pas mieux (un dossier temporaire au nom abîmé),
+    /// l'appli continue, et son écran dit ce qui ne démarre pas.
+    pub fn relancer_au_besoin() {
+        let deja = std::env::var_os(RELANCEE).is_some();
+        std::env::remove_var(RELANCEE);
+        let Some(appdir) = montee() else { return };
+        if deja || super::lisible(appdir) {
+            return;
+        }
+        let (Some(fichier), Some(propre)) = (fichier(), environnement()) else { return };
+        relancer(fichier, std::env::args_os().skip(1), propre);
+    }
+
+    /// Le fichier voisin par lequel passe ce qui s'écrit à la place de celui de l'appli : même dossier, donc même
+    /// volume, et un nom que les bureaux ne montrent pas.
+    fn voisin(fichier: &Path, suite: &str) -> Option<PathBuf> {
+        let mut nom = OsString::from(".");
+        nom.push(fichier.file_name()?);
+        nom.push(suite);
+        Some(fichier.with_file_name(nom))
+    }
+
+    /// Le fichier que l'appli peut remplacer elle-même par une version plus récente : le sien (`fichier`), encore
+    /// à sa place — on a pu le déplacer ou le renommer pendant qu'elle est ouverte —, dans un dossier où le compte
+    /// écrit — un fichier s'y crée, et en repart aussitôt. À demander avant d'arrêter quoi que ce soit : rangée dans
+    /// un dossier du système, sur un disque en lecture seule, ou lancée dépliée, l'appli le dit et ne touche à rien.
+    pub fn remplacable() -> Option<&'static Path> {
+        let fichier = fichier().filter(|fichier| fichier.is_file())?;
+        let essai = voisin(fichier, &format!(".essai-{}", std::process::id()))?;
+        let cree = std::fs::OpenOptions::new().write(true).create_new(true).open(&essai).is_ok();
+        let _ = std::fs::remove_file(&essai);
+        cree.then_some(fichier)
+    }
+
+    /// Met ces octets à la place du fichier de l'appli, d'une pièce : écrits dans un fichier voisin, aux droits du
+    /// fichier en place, remis au disque, puis mis à sa place. Le fichier d'avant n'est jamais à moitié récrit — il
+    /// est là, entier, jusqu'à l'instant où le nouveau prend son nom —, et l'appli ouverte ne perd rien : le lanceur
+    /// qui l'a monté le tient ouvert. Rien n'est écrit si ce n'est pas une AppImage (`est_une_appimage`) : la
+    /// signature dit de qui viennent les octets, pas ce qu'ils sont.
+    pub fn remplacer(fichier: &Path, octets: &[u8]) -> std::io::Result<()> {
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        if !super::est_une_appimage(octets) {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "ce qui a été téléchargé n'est pas une AppImage"));
+        }
+        let droits = std::fs::metadata(fichier)?.permissions().mode() & 0o777;
+        let neuf = voisin(fichier, ".maj").ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "le fichier de l'appli n'a pas de nom"))?;
+        // Ce qu'une mise à jour coupée aurait laissé là.
+        let _ = std::fs::remove_file(&neuf);
+        let pose = (|| {
+            let mut ecrit = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&neuf)?;
+            ecrit.write_all(octets)?;
+            ecrit.set_permissions(std::fs::Permissions::from_mode(droits))?;
+            ecrit.sync_all()?;
+            drop(ecrit);
+            std::fs::rename(&neuf, fichier)
+        })();
+        if pose.is_err() {
+            let _ = std::fs::remove_file(&neuf);
+            return pose;
+        }
+        // Le nom neuf est remis au disque avec son dossier : une coupure de courant ne rend pas l'ancien fichier.
+        if let Some(dossier) = fichier.parent().and_then(|dossier| std::fs::File::open(dossier).ok()) {
+            let _ = dossier.sync_all();
+        }
+        Ok(())
+    }
+
+    /// L'appli vient de remplacer son fichier : en s'en allant, elle se rouvrira d'elle-même (`rouvrir`).
+    static A_ROUVRIR: AtomicBool = AtomicBool::new(false);
+
+    pub fn rouvrir_en_quittant() {
+        A_ROUVRIR.store(true, Ordering::SeqCst);
+    }
+
+    pub fn a_rouvrir() -> bool {
+        A_ROUVRIR.load(Ordering::SeqCst)
+    }
+
+    /// Rouvre l'appli depuis son fichier, qui vient d'être remplacé : le dernier geste d'une mise à jour, une fois
+    /// le serveur et la base arrêtés et l'appli prête à s'en aller. Le programme est remplacé sur place
+    /// (`relancer`), il n'en lance pas un autre avant de partir : la nouvelle appli arriverait pendant que
+    /// l'ancienne tient encore le verrou du dossier des données, lui « rendrait la main » et s'en irait — et elle
+    /// naîtrait dans l'environnement de l'ancienne AppImage, dont le dossier n'est plus. Elle ne garde de la ligne
+    /// de commande que ce qui dit où l'appli travaille (`instance::a_garder`) : ce que ce lancement portait — une
+    /// adresse, des fichiers — a déjà été remis. Rend la main si le remplacement n'a pas eu lieu.
+    pub fn rouvrir() {
+        let (Some(fichier), Some(propre)) = (fichier(), environnement()) else { return };
+        let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
+        relancer(fichier, crate::instance::a_garder(&arguments), propre);
     }
 
     /// À faire avant tout fil d'exécution et toute fenêtre : ce que le lanceur de l'AppImage a réglé pour la coque
@@ -462,6 +616,94 @@ mod tests {
         let coupe = [b"/tmp/.mount_Mon P".as_slice(), &[0xc3], b"AbCdEf"].concat();
         assert_eq!(&"Mon Pécule.AppImage".as_bytes()[..6], &coupe[12..18]);
         assert!(!lisible(&coupe));
+    }
+
+    #[test]
+    fn reconnait_le_dossier_ou_un_lanceur_a_monte_son_fichier() {
+        // Telle que le noyau l'écrit (relevé le 10/12/2026) : l'espace du nom y est dite par son code.
+        let table = "224 166 0:69 / / rw,relatime - overlay overlay rw\n\
+            226 224 0:78 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw\n\
+            179 224 0:71 / /tmp/.mount_Pé\\040cunAGKcA ro,nosuid,nodev,relatime - fuse.Pé\\040cule.AppImage Pé\\040cule.AppImage ro,user_id=1000,group_id=1000\n\
+            180 224 0:72 / /tmp/.mount_PeculeAbCdEf ro,nosuid,nodev,relatime shared:12 master:3 - fuse Pecule ro,user_id=1000,group_id=1000\n\
+            181 224 0:73 / /tmp/deplie rw,relatime - tmpfs tmpfs rw\n\
+            182 224 8:17 / /media/disque rw,relatime - fuseblk /dev/sdb1 rw\n";
+        let monte = |dossier: &str| monte_par_fuse(table.as_bytes(), dossier.as_bytes());
+        assert!(monte("/tmp/.mount_Pé cunAGKcA"));
+        assert!(monte("/tmp/.mount_Pé cunAGKcA/"));
+        // Des champs de plus avant le tiret, et un type sans rien à sa suite.
+        assert!(monte("/tmp/.mount_PeculeAbCdEf"));
+        // Un dossier déplié, même posé sur un montage à lui, n'est pas le fichier monté par son lanceur ; ni un
+        // disque dont le pilote passe par FUSE.
+        assert!(!monte("/tmp/deplie"));
+        assert!(!monte("/media/disque"));
+        // Ni un dossier dans le montage, ni celui qui le porte, ni un dossier que la table ne nomme pas.
+        assert!(!monte("/tmp/.mount_PeculeAbCdEf/usr"));
+        assert!(!monte("/tmp"));
+        assert!(!monte("/tmp/appimage_extracted_520a663f0942aac0a4e5dead25538466"));
+        assert!(!monte(""));
+        // Le nom écrit avec son code n'est pas le nom du dossier.
+        assert!(!monte("/tmp/.mount_Pé\\040cunAGKcA"));
+        // Le dernier montage posé sur un dossier est celui qu'on y voit.
+        let recouvert = format!("{table}183 224 0:74 / /tmp/.mount_PeculeAbCdEf rw - tmpfs tmpfs rw\n");
+        assert!(!monte_par_fuse(recouvert.as_bytes(), b"/tmp/.mount_PeculeAbCdEf"));
+        // Un nom coupé au milieu d'un signe se compare à l'octet près, et une ligne sans type ne dit rien.
+        let coupe = b"179 224 0:71 / /tmp/.mount_Mon\\040P\xc3AbCdEf ro - fuse.x x ro\n190 1 0:1 / /tmp/sans ro\n";
+        assert!(monte_par_fuse(coupe, b"/tmp/.mount_Mon P\xc3AbCdEf"));
+        assert!(!monte_par_fuse(coupe, b"/tmp/sans"));
+        assert_eq!(de_la_table(b"a\\040b\\011c\\134d\\12\\999\\"), b"a b\tc\\d\\12\\999\\");
+    }
+
+    #[test]
+    fn ne_prend_pour_une_appimage_que_ce_qui_en_porte_la_marque() {
+        assert!(est_une_appimage(b"\x7fELF\x02\x01\x01\x00AI\x02\x00\x00\x00\x00\x00suite"));
+        // Un programme ordinaire, une archive, un script, une page d'erreur, un fichier coupé.
+        assert!(!est_une_appimage(b"\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00suite"));
+        assert!(!est_une_appimage(b"\x7fELF\x02\x01\x01\x00AI\x01\x00\x00\x00\x00\x00suite"));
+        assert!(!est_une_appimage(b"\x1f\x8b\x08\x00\x00\x00\x00\x00AI\x02\x00"));
+        assert!(!est_une_appimage(b"#!/bin/sh\nexec pecule\n"));
+        assert!(!est_une_appimage(b"<!doctype html>"));
+        assert!(!est_une_appimage(b"\x7fELF\x02\x01\x01\x00AI\x02"));
+        assert!(!est_une_appimage(b""));
+    }
+
+    /// La pose du fichier d'une version plus récente, sur un vrai disque : d'une pièce, aux droits de l'ancien, sans
+    /// rien laisser à côté — et rien n'est touché quand ce qui arrive n'est pas une AppImage.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn met_le_fichier_d_une_version_a_la_place_de_l_ancien() {
+        use std::os::unix::fs::PermissionsExt;
+        let dossier = std::env::temp_dir().join(format!("pecule-essai-remplacer-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dossier);
+        std::fs::create_dir_all(&dossier).unwrap();
+        let fichier = dossier.join("Mon Pécule.AppImage");
+        let voisins = || {
+            let mut noms: Vec<String> = std::fs::read_dir(&dossier).unwrap().flatten().map(|entree| entree.file_name().to_string_lossy().into_owned()).collect();
+            noms.sort();
+            noms
+        };
+        std::fs::write(&fichier, b"l'ancienne").unwrap();
+        std::fs::set_permissions(&fichier, std::fs::Permissions::from_mode(0o750)).unwrap();
+        // Ce qu'une mise à jour coupée aurait laissé à côté.
+        std::fs::write(dossier.join(".Mon Pécule.AppImage.maj"), b"une moiti\xc3").unwrap();
+
+        // Une page d'erreur, un programme ordinaire : refusés, et l'ancien fichier est là, entier.
+        for octets in [b"<!doctype html>".as_slice(), b"\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00suite".as_slice()] {
+            let refus = remplacer(&fichier, octets).unwrap_err();
+            assert_eq!(refus.kind(), std::io::ErrorKind::InvalidData);
+            assert_eq!(std::fs::read(&fichier).unwrap(), b"l'ancienne");
+        }
+
+        let neuve = b"\x7fELF\x02\x01\x01\x00AI\x02\x00\x00\x00\x00\x00la nouvelle";
+        remplacer(&fichier, neuve).unwrap();
+        assert_eq!(std::fs::read(&fichier).unwrap(), neuve);
+        assert_eq!(std::fs::metadata(&fichier).unwrap().permissions().mode() & 0o777, 0o750);
+        assert_eq!(voisins(), vec!["Mon Pécule.AppImage".to_string()]);
+
+        // Le fichier parti — déplacé pendant que l'appli est ouverte — : rien n'est écrit à son ancien nom.
+        std::fs::remove_file(&fichier).unwrap();
+        assert!(remplacer(&fichier, neuve).is_err());
+        assert_eq!(voisins(), Vec::<String>::new());
+        std::fs::remove_dir_all(&dossier).unwrap();
     }
 
     #[test]

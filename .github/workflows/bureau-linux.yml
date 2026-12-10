@@ -12,17 +12,21 @@ name: Appli de bureau (Linux)
 # compositeur de GNOME, sans écran.
 #
 # « AppImage », dans un conteneur de la plus ancienne distribution visée : le fichier unique par lequel l'appli se
-# donne sous Linux, fabriqué comme il le serait pour une version (bureau/fabriquer.mjs), et remis aux essais.
+# donne sous Linux, fabriqué comme il le serait pour une version (bureau/fabriquer.mjs), et remis aux essais. Puis
+# les deux versions de l'essai des mises à jour : ce fichier, signé par une clé tirée pour l'essai, et la même appli
+# en 0.9.0, qui cherche ses mises à jour sur la machine.
 #
 # « essai », une fois par système : ce fichier, sur une machine qui n'a rien installé pour lui — ni GTK, ni
 # WebKitGTK, ni GStreamer. Ce qu'il fait sans de quoi dessiner à l'écran, le fichier lui-même (lancé tel quel,
-# renommé, déplié), puis la recette de la fenêtre ; et, sur un des systèmes, la fenêtre ouverte sur un Pécule en
-# ligne et la recette sous Wayland.
+# renommé, déplié), la recette de la fenêtre, puis la mise à jour — l'ancienne version télécharge la nouvelle,
+# vérifie sa signature, la met à la place de son fichier et s'y relance ; et, sur un des systèmes, la fenêtre
+# ouverte sur un Pécule en ligne et la recette sous Wayland.
 #
 # Rien n'appelle ce flux pour une version — l'appli pour Linux n'est pas publiée et n'en retient aucune. Lancé à la
 # main (« Run workflow ») ou par une branche « bureau/… », à côté des flux « Appli de bureau » (Mac) et « Appli de
-# bureau (Windows) », il sert à essayer un changement. Il ne publie ni ne signe rien. Chaque tâche finit par son
-# bilan : `etiquette.mjs --controle` les lit toutes (`jobsBilan`, src/lib/release-queue.ts).
+# bureau (Windows) », il sert à essayer un changement. Il ne publie rien, et la clé qui signe les mises à jour de
+# Pécule n'y est jamais : aucun secret. Chaque tâche finit par son bilan : `etiquette.mjs --controle` les lit toutes
+# (`jobsBilan`, src/lib/release-queue.ts).
 on:
   workflow_dispatch:
   push:
@@ -224,7 +228,8 @@ jobs:
     name: AppImage
     runs-on: ubuntu-24.04
     container: ubuntu:22.04
-    # Une dizaine de minutes : trois et demie pour les outils du conteneur, cinq pour la fabrication.
+    # Dix à treize minutes : une à trois et demie pour les outils du conteneur, cinq pour la fabrication, trois pour
+    # les deux versions de l'essai des mises à jour (relevé le 10/12/2026).
     timeout-minutes: 45
     env:
       SOUPLE: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
@@ -281,11 +286,31 @@ jobs:
           path: dist/bureau
           if-no-files-found: error
           retention-days: 7
+      # Pour l'essai des mises à jour, deux versions de plus, faites à la suite (bureau/essais/maj.mjs) : l'AppImage
+      # qu'on vient de fabriquer, recopiée et signée par une clé tirée ici — sans mot de passe, détruite aussitôt la
+      # signature faite, et qui ne signe que ce fichier —, et la même appli compilée en 0.9.0, qui ne croit que cette
+      # clé et cherche ses mises à jour sur la machine. La coque est recompilée : ce qui précède a déjà été remis.
+      - name: Les deux versions de l'essai des mises à jour
+        id: versions
+        if: ${{ steps.fabrication.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: node bureau/essais/maj.mjs --fabriquer
+      # L'ancienne version, et ce qui annonce la nouvelle : la nouvelle elle-même est le fichier déjà remis.
+      - name: Les versions de l'essai, remises aux essais
+        if: ${{ steps.versions.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: maj-linux
+          path: |
+            dist/bureau-ancienne/Pecule-linux-x86_64.AppImage
+            dist/bureau-nouvelle/pecule-linux.json
+          if-no-files-found: error
+          retention-days: 7
       # La dernière étape : rien de ce qui peut échouer ne la suit.
       - name: Bilan des essais
         if: ${{ always() }}
         env:
-          BILAN: "linux — outillage : ${{ steps.outillage.outcome }} · fabrication : ${{ steps.fabrication.outcome }}"
+          BILAN: "linux — outillage : ${{ steps.outillage.outcome }} · fabrication : ${{ steps.fabrication.outcome }} · versions de l'essai : ${{ steps.versions.outcome }}"
         run: |
           echo "$BILAN" | tee -a "$GITHUB_STEP_SUMMARY"
           case "$BILAN" in *failure*|*cancelled*|*skipped*) echo "::warning::Une étape n'est pas passée sous Linux — $BILAN" ;; esac
@@ -308,7 +333,8 @@ jobs:
             complet: true
           - machine: ubuntu-26.04
     runs-on: ${{ matrix.machine }}
-    # Sept minutes ; douze là où tout est joué (relevé le 09/12/2026).
+    # Sept à huit minutes, dont une demie pour la mise à jour ; onze à douze là où tout est joué (relevé le
+    # 10/12/2026).
     timeout-minutes: 60
     env:
       SOUPLE: ${{ startsWith(github.ref, 'refs/heads/bureau/') }}
@@ -387,6 +413,27 @@ jobs:
         run: |
           xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- sh -c 'openbox >/dev/null 2>&1 & sleep 1; exec "$@"' sh \
             node bureau/essais/fenetre.mjs --appli "$FICHIER" --captures "$RUNNER_TEMP/captures/fenetre" --dialogue-reel --micro
+      # La mise à jour, de bout en bout : l'ancienne version de l'essai, recopiée sous un nom qu'une personne lui
+      # donnerait, cherche sa version sur la machine — une page absente, en panne, un palier, un fichier abîmé qu'elle
+      # refuse —, dit comment faire là où elle ne peut pas remplacer son fichier (un dossier fermé en écriture, un
+      # fichier déplacé, l'appli dépliée), puis télécharge la nouvelle, vérifie sa signature, la met à la place de son
+      # fichier et s'y relance, avec son foyer et sa session. La nouvelle est le fichier qu'on vient d'essayer : c'est
+      # lui que la clé de l'essai a signé.
+      - name: Les versions de l'essai des mises à jour
+        if: ${{ steps.graphique.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: maj-linux
+          path: maj
+      - name: Mise à jour — l'ancienne AppImage se remplace par la nouvelle et s'y relance
+        id: maj
+        if: ${{ steps.graphique.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: |
+          cp "$FICHIER" maj/bureau-nouvelle/ && chmod +x maj/bureau-ancienne/Pecule-linux-x86_64.AppImage
+          xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- sh -c 'openbox >/dev/null 2>&1 & sleep 1; exec "$@"' sh \
+            node bureau/essais/maj.mjs --ancienne "$GITHUB_WORKSPACE/maj/bureau-ancienne" --nouvelle "$GITHUB_WORKSPACE/maj/bureau-nouvelle"
       # Le « serveur en ligne » de l'essai suivant est un Pécule ordinaire, lancé sur cette machine : il lui faut ses
       # pièces et Pécule construit — pas pour l'AppImage, qui porte les siens.
       - name: Préparation (le Pécule en ligne de l'essai)
@@ -421,7 +468,7 @@ jobs:
       - name: Bilan des essais
         if: ${{ always() }}
         env:
-          BILAN: "linux — outillage : ${{ steps.outillage.outcome }} · sans graphique : ${{ steps.sans_graphique.outcome }} · bibliothèque graphique : ${{ steps.graphique.outcome }} · fichier : ${{ steps.fichier.outcome }} · fenêtre : ${{ steps.fenetre.outcome }}${{ matrix.complet && format(' · préparation : {0} · en ligne : {1} · Wayland : {2}', steps.preparation.outcome, steps.enligne.outcome, steps.wayland.outcome) || '' }}"
+          BILAN: "linux — outillage : ${{ steps.outillage.outcome }} · sans graphique : ${{ steps.sans_graphique.outcome }} · bibliothèque graphique : ${{ steps.graphique.outcome }} · fichier : ${{ steps.fichier.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · mise à jour : ${{ steps.maj.outcome }}${{ matrix.complet && format(' · préparation : {0} · en ligne : {1} · Wayland : {2}', steps.preparation.outcome, steps.enligne.outcome, steps.wayland.outcome) || '' }}"
         run: |
           echo "$BILAN" | tee -a "$GITHUB_STEP_SUMMARY"
           case "$BILAN" in *failure*|*cancelled*|*skipped*) echo "::warning::Une étape n'est pas passée sous Linux — $BILAN" ;; esac

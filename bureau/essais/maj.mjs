@@ -22,14 +22,25 @@
 //   node bureau/essais/maj.mjs --machine-jetable     [--ancienne dist/bureau-ancienne] [--nouvelle dist/bureau-nouvelle]
 // « --fabriquer » recompile la coque en 0.9.0 : le programme de target/release n'est plus, ensuite, celui de la
 // version courante — ce qui doit s'essayer sur lui s'essaie avant.
+//
+// Sous Linux, la mise à jour est l'AppImage de la nouvelle version : l'appli la télécharge, vérifie sa signature, la
+// met à la place de son propre fichier et se relance sur place. Rien ne s'installe : l'essai travaille sur une copie
+// de l'ancienne AppImage, dans un dossier à lui, et ne touche pas au compte. Il y joue aussi les cas où l'appli ne
+// peut pas remplacer son fichier — rangée là où le compte n'écrit pas, déplacée pendant qu'elle est ouverte,
+// dépliée dans un dossier — : elle le dit, et ne touche à rien. « --fabriquer » y fait les deux fabrications comme
+// sous Windows, à la suite de celle de la version courante, sans la clé de Pécule.
+//   node bureau/fabriquer.mjs                        la version courante (dist/bureau)
+//   node bureau/essais/maj.mjs --fabriquer           dist/bureau-nouvelle (signée pour l'essai) et dist/bureau-ancienne
+//   node bureau/essais/maj.mjs                       [--ancienne dist/bureau-ancienne] [--nouvelle dist/bureau-nouvelle]
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { again, forgetApp, recette, sleep, socketOpen, until } from "./lib/coque.mjs";
-import { commandOf, fileVersion, installedApp, peculeFound, runningFrom, shortcutFolders, stopFrom, UPDATE_SEARCHED, WINDOWS } from "./lib/systeme.mjs";
+import { allCommands, commandOf, fileVersion, installedApp, LINUX, peculeFound, runningFrom, shortcutFolders, stopFrom, UPDATE_SEARCHED, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -42,24 +53,28 @@ const stop = (message) => {
  * Ce que l'appli télécharge pour se mettre à jour, ce qui l'annonce, et le nom qu'elle donne à sa machine quand elle
  * cherche sa version — par système (bureau/fabriquer.mjs) ; `start` : ce dont part l'ancienne appli de l'essai.
  */
+/** Le processeur de cette machine, comme Linux et la page des versions le nomment. */
+const MACHINE = { x64: "x86_64", arm64: "aarch64" }[process.arch];
 const KIT = WINDOWS
   ? { archive: "Pecule-windows-setup.exe", manifest: "pecule-windows.json", platform: "windows-x86_64", start: "Pecule-windows-setup.exe", type: "application/octet-stream" }
-  : { archive: "Pecule-mac.app.tar.gz", manifest: "pecule-mac.json", platform: "darwin-aarch64", start: "Pecule-mac.zip", type: "application/gzip" };
+  : LINUX
+    ? { archive: `Pecule-linux-${MACHINE}.AppImage`, manifest: "pecule-linux.json", platform: `linux-${MACHINE}`, start: `Pecule-linux-${MACHINE}.AppImage`, type: "application/octet-stream" }
+    : { archive: "Pecule-mac.app.tar.gz", manifest: "pecule-mac.json", platform: "darwin-aarch64", start: "Pecule-mac.zip", type: "application/gzip" };
 const older = path.resolve(root, value("ancienne") ?? "dist/bureau-ancienne");
-const newer = path.resolve(root, value("nouvelle") ?? (WINDOWS ? "dist/bureau-nouvelle" : "dist/bureau"));
+const newer = path.resolve(root, value("nouvelle") ?? (WINDOWS || LINUX ? "dist/bureau-nouvelle" : "dist/bureau"));
 const port = Number(value("port") ?? 47990);
 /** Sous Windows, un fichier que seule l'ancienne version de l'essai porte : la mise à jour doit le retirer. */
 const MARKER = "ancienne-version.txt";
 
 /**
- * Les deux fabrications de l'essai, sous Windows. La nouvelle version est l'installateur déjà fabriqué
- * (dist/bureau), recopié dans un dossier à lui et signé là ; l'ancienne est la même appli, compilée en 0.9.0, qui
- * cherche ses mises à jour sur cette machine. La clé qui signe est tirée ici, sans mot de passe, dans un dossier
- * temporaire : elle ne signe que cet installateur, ne quitte pas la machine, et sa moitié privée est détruite dès
- * la signature faite. Celle de Pécule n'est jamais là.
+ * Les deux fabrications de l'essai, sous Windows et sous Linux. La nouvelle version est ce qui est déjà fabriqué
+ * (dist/bureau : l'installateur, ou l'AppImage), recopié dans un dossier à lui et signé là ; l'ancienne est la même
+ * appli, compilée en 0.9.0, qui cherche ses mises à jour sur cette machine. La clé qui signe est tirée ici, sans mot
+ * de passe, dans un dossier temporaire : elle ne signe que ce fichier, ne quitte pas la machine, et sa moitié privée
+ * est détruite dès la signature faite. Celle de Pécule n'est jamais là.
  */
 function fabricate() {
-  if (!WINDOWS) stop("« --fabriquer » fait les deux fabrications de l'essai sous Windows ; sur Mac, elles se font à la main, avec la clé de signature (voir l'en-tête de ce script).");
+  if (!WINDOWS && !LINUX) stop("« --fabriquer » fait les deux fabrications de l'essai sous Windows et sous Linux ; sur Mac, elles se font à la main, avec la clé de signature (voir l'en-tête de ce script).");
   const made = path.join(root, "dist", "bureau", KIT.archive);
   if (!existsSync(made)) stop(`${made} manque : « node bureau/fabriquer.mjs » fabrique d'abord la version courante.`);
   const tauri = path.join(root, "bureau", "src-tauri");
@@ -80,16 +95,19 @@ function fabricate() {
     cpSync(made, path.join(newer, KIT.archive));
     node(["bureau/fabriquer.mjs", "--signer", "--sortie", newer], { TAURI_SIGNING_PRIVATE_KEY: key, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "" });
     rmSync(key, { force: true });
-    if (!existsSync(path.join(newer, KIT.manifest))) stop(`${KIT.manifest} n'a pas été écrit : l'installateur n'est pas signé.`);
-    // L'ancienne version : elle ne croit que cette clé, cherche ses mises à jour ici, et porte un fichier de plus.
-    const marker = path.join(tauri, "target", "essai-maj", MARKER);
-    mkdirSync(path.dirname(marker), { recursive: true });
-    writeFileSync(marker, "Ce fichier n'existe que dans l'ancienne version de l'essai des mises à jour.\n");
+    if (!existsSync(path.join(newer, KIT.manifest))) stop(`${KIT.manifest} n'a pas été écrit : ${KIT.archive} n'est pas signé.`);
+    // L'ancienne version : elle ne croit que cette clé et cherche ses mises à jour ici.
     const config = {
       version: "0.9.0",
       plugins: { updater: { pubkey, endpoints: [`http://127.0.0.1:${port}/${KIT.manifest}`], dangerousInsecureTransportProtocol: true } },
-      bundle: { resources: { [`target/essai-maj/${MARKER}`]: MARKER } },
     };
+    if (WINDOWS) {
+      // … et porte un fichier de plus, que l'installateur de la nouvelle doit retirer.
+      const marker = path.join(tauri, "target", "essai-maj", MARKER);
+      mkdirSync(path.dirname(marker), { recursive: true });
+      writeFileSync(marker, "Ce fichier n'existe que dans l'ancienne version de l'essai des mises à jour.\n");
+      config.bundle = { resources: { [`target/essai-maj/${MARKER}`]: MARKER } };
+    }
     rmSync(older, { recursive: true, force: true });
     node(["bureau/fabriquer.mjs", "--sans-preparer", "--sans-construire", "--sortie", older, "--config", JSON.stringify(config)]);
     if (!existsSync(path.join(older, KIT.start))) stop("L'ancienne version n'a pas été fabriquée.");
@@ -145,15 +163,63 @@ await new Promise((resolve) => releases.listen(port, "127.0.0.1", resolve));
 const work = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pecule-recette-maj-")));
 const socket = path.join(work, "recette.sock");
 const data = path.join(work, "donnees");
-/** L'appli de l'essai. Sur Mac, dépliée dans le dossier de l'essai ; sous Windows, là où son installateur la pose. */
-let app = WINDOWS ? null : path.join(work, "Pécule.app");
-const binary = () => (WINDOWS ? path.join(app, "pecule.exe") : path.join(app, "Contents", "MacOS", "pecule"));
+/**
+ * L'appli de l'essai. Sur Mac, dépliée dans le dossier de l'essai ; sous Windows, là où son installateur la pose ;
+ * sous Linux, son fichier, recopié dans un dossier à lui sous un nom qu'une personne lui donnerait — une espace, un
+ * accent : c'est ce fichier-là, sous ce nom-là, que la nouvelle version doit remplacer.
+ */
+let app = WINDOWS ? null : LINUX ? path.join(work, "appli", "Mon Pécule.AppImage") : path.join(work, "Pécule.app");
+const binary = () => (WINDOWS ? path.join(app, "pecule.exe") : LINUX ? app : path.join(app, "Contents", "MacOS", "pecule"));
 // En recette, la coque n'installe rien d'elle-même : cet essai, lui, le lui demande (PECULE_RECETTE_MAJ).
 const r = recette(socket);
+const printOf = (bytes) => createHash("sha256").update(bytes).digest("hex");
+/** Sous Linux, l'appli est un fichier : la version en place se reconnaît à son empreinte, l'ancienne ou la nouvelle. */
+const PRINTS = LINUX ? new Map([[printOf(readFileSync(path.join(older, KIT.start))), "0.9.0"], [printOf(archive), manifest.version]]) : null;
 // Sous Windows, la version qu'un programme porte s'écrit parfois sur quatre nombres : le dernier ne dit rien ici.
 const versionOnDisk = () =>
-  WINDOWS ? fileVersion(binary()).replace(/^(\d+\.\d+\.\d+)\.0$/, "$1") : (spawnSync("plutil", ["-extract", "CFBundleShortVersionString", "raw", path.join(app, "Contents", "Info.plist")], { encoding: "utf8" }).stdout ?? "").trim();
+  WINDOWS
+    ? fileVersion(binary()).replace(/^(\d+\.\d+\.\d+)\.0$/, "$1")
+    : LINUX
+      ? existsSync(app) ? PRINTS.get(printOf(readFileSync(app))) ?? "ni l'ancien fichier ni le nouveau" : "aucun fichier"
+      : (spawnSync("plutil", ["-extract", "CFBundleShortVersionString", "raw", path.join(app, "Contents", "Info.plist")], { encoding: "utf8" }).stdout ?? "").trim();
 const lastUpdate = async () => (await r.journal("maj")).at(-1);
+// ---------- Ce que l'essai lit du système, sous Linux : dans « /proc », en octets ----------
+/** Les arguments d'un programme, un à un ; aucun s'il n'existe plus. */
+const argsOf = (pid) => {
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").slice(0, -1);
+  } catch {
+    return [];
+  }
+};
+/** Le dossier de l'appli que le lanceur a dit à ce programme (« APPDIR ») ; rien d'autre de son environnement n'est lu. */
+const appdirOf = (pid) => {
+  try {
+    return readFileSync(`/proc/${pid}/environ`, "latin1").split("\0").find((line) => line.startsWith("APPDIR="))?.slice("APPDIR=".length).replace(/\/+$/, "") ?? null;
+  } catch {
+    return null;
+  }
+};
+/** Le fichier d'où tourne un programme, tel que le noyau le dit. */
+const programOf = (pid) => {
+  try {
+    return readlinkSync(`/proc/${pid}/exe`, "latin1");
+  } catch {
+    return "";
+  }
+};
+const numbers = () => readdirSync("/proc").filter((name) => /^\d+$/.test(name)).map(Number);
+/** Les programmes qui tournent depuis ce dossier. */
+const programsUnder = (dir) => numbers().filter((pid) => programOf(pid).startsWith(`${dir}/`));
+/** Ceux que cet essai a lancés, ou qu'ils ont lancés : leur ligne de commande nomme son dossier. */
+const mine = () => numbers().filter((pid) => pid !== process.pid && commandOf(pid).includes(work));
+/** Les dossiers où le lanceur d'une AppImage a monté son fichier, tels que le dossier temporaire les nomme. */
+const mounts = () => new Set(readdirSync(os.tmpdir(), { encoding: "latin1" }).filter((name) => name.startsWith(".mount_")));
+const mountsBefore = LINUX ? mounts() : null;
+/** La base de Pécule tourne-t-elle sur ce dossier de données ? */
+const baseRuns = () => allCommands().some((line) => line.includes(`--datadir=${path.join(data, "base")}`));
+/** Un argument de plus au lancement, qui ne dit pas où l'appli travaille : rouverte après sa mise à jour, elle ne le porte plus. */
+const EXTRA = LINUX ? ["--session"] : [];
 // L'appli tourne sur ses propres pièces : rien, dans son environnement, ne lui en désigne d'autres.
 const plain = { ...process.env, PECULE_COQUE_LANGUE: "fr", PECULE_RECETTE_MAJ: "installer" };
 for (const name of ["PECULE_COQUE_NODE", "PECULE_COQUE_MYSQL", "PECULE_COQUE_PECULE"]) delete plain[name];
@@ -166,14 +232,28 @@ const shortcuts = () => {
 let shell = null;
 function launch() {
   rmSync(socket, { force: true });
-  shell = spawn(binary(), ["--recette", socket, "--donnees", data], { env: plain, stdio: "ignore" });
+  shell = spawn(binary(), ["--recette", socket, "--donnees", data, ...EXTRA], { env: plain, stdio: "ignore" });
   return socketOpen(socket, shell);
+}
+/**
+ * Sous Linux : l'appli cherche une mise à jour là où elle ne peut pas remplacer son fichier. Rend ce qu'elle en dit
+ * — « à la main », attendu ; ou ce qu'elle a fait à la place, que le contrôle dira — et, sous `questions`, ce
+ * qu'elle a demandé en chemin : rien, puisqu'il n'y a rien à accepter.
+ */
+async function withoutFile(pilot, what) {
+  const [before, asked] = [(await pilot.journal("maj")).length, (await pilot.journal("dialogue")).length];
+  await pilot.ask({ menu: "maj" });
+  const note = await until(async () => (await pilot.journal("maj")).slice(before).find((j) => ["a-la-main", "installee", "echec"].includes(j.maj)) ?? null, 240_000, `${what} : l'appli ne dit rien de la version qu'elle a trouvée`);
+  // Ce qu'elle dit est montré dans une fenêtre du système, notée un instant après : tout ce qui est noté d'autre est une question.
+  const shown = await until(async () => { const all = (await pilot.journal("dialogue")).slice(asked); return all.some((d) => d.dialogue === note.texte) ? all : null; }, 10_000, "").catch(() => null);
+  return { ...note, questions: shown ? shown.filter((d) => d.dialogue !== note.texte).map((d) => d.dialogue) : ["(ce que l'appli dit n'a pas été montré)"] };
 }
 /**
  * L'appli revient-elle d'elle-même dans la nouvelle version ? Sur Mac, elle se remplace et se rouvre. Sous Windows,
  * elle s'en va en lançant l'installateur, qui la rouvre quand il a fini — avec les mêmes arguments, donc sur le
  * même socket de recette. Si l'installateur a fini (Windows connaît la nouvelle version) et que rien ne revient,
- * c'est dit, sans attendre le délai entier.
+ * c'est dit, sans attendre le délai entier. Sous Linux, elle met le nouveau fichier à la place du sien et s'y
+ * relance sur place : le même programme, sur le même socket.
  */
 async function reopened() {
   const deadline = Date.now() + 600_000;
@@ -194,6 +274,11 @@ try {
     const code = await again(path.join(older, KIT.start), ["/S"], process.env, 600_000);
     app = installedApp()?.dossier ?? null;
     if (code !== 0 || !app) throw new Error(`l'ancienne version ne s'installe pas (code ${code})`);
+  } else if (LINUX) {
+    mkdirSync(path.dirname(app));
+    copyFileSync(path.join(older, KIT.start), app);
+    // Les droits que la personne a donnés à son fichier, et à elle seule : la nouvelle version doit les reprendre.
+    chmodSync(app, 0o700);
   } else spawnSync("ditto", ["-x", "-k", path.join(older, KIT.start), work]);
   check(versionOnDisk() === "0.9.0", "l'appli de départ est l'ancienne (0.9.0)", versionOnDisk());
   if (WINDOWS) check(existsSync(path.join(app, MARKER)) && shortcuts(), "… installée dans le compte, avec ses raccourcis et un fichier que la nouvelle version n'a plus", `${MARKER} : ${existsSync(path.join(app, MARKER))} ; raccourcis : ${shortcuts()}`);
@@ -243,9 +328,71 @@ try {
   const still = await session(30_000, "la page ne reprend pas");
   check(still.user?.name === "Alex", "… et Pécule reprend, session comprise");
 
+  // ---------- 2 bis. Sous Linux : là où l'appli ne peut pas remplacer son fichier, elle le dit et ne touche à rien ----------
+  if (LINUX) {
+    served = "vraie";
+    const folder = path.dirname(app);
+    const untouched = async () => versionOnDisk() === "0.9.0" && readdirSync(folder).length === 1 && !!(await r.state()).origine && baseRuns();
+    const byHand = (note) => note.maj === "a-la-main" && note.texte.includes(manifest.version) && note.texte.includes("pecule.org") && note.questions.length === 0;
+    const told = (note) => `${note.maj} : ${note.texte ?? note.detail ?? ""} ; questions posées : ${note.questions.join(" | ") || "aucune"} ; fichier en place : ${versionOnDisk()} ; dossier : ${readdirSync(folder).join(", ")} ; base : ${baseRuns()}`;
+
+    // Rangée dans un dossier où le compte n'écrit pas : la question n'est même pas posée, la base n'est pas arrêtée.
+    if (process.getuid() === 0) check(false, "rangée dans un dossier où le compte n'écrit pas, l'appli dit comment prendre la nouvelle version", "l'essai tourne sous le compte « root », à qui aucun dossier n'est fermé : ce contrôle ne peut pas s'y jouer");
+    else {
+      chmodSync(folder, 0o555);
+      try {
+        said = await withoutFile(r, "dans un dossier où le compte n'écrit pas");
+      } finally {
+        chmodSync(folder, 0o755);
+      }
+      check(byHand(said) && (await untouched()), "rangée dans un dossier où le compte n'écrit pas, l'appli dit qu'une version est là et comment la prendre : ni question, ni base arrêtée, ni fichier touché", told(said));
+    }
+
+    // Son fichier renommé pendant qu'elle est ouverte : il n'est plus là où elle le remplacerait.
+    const elsewhere = path.join(folder, "Rangé autrement.AppImage");
+    renameSync(app, elsewhere);
+    try {
+      said = await withoutFile(r, "son fichier renommé pendant qu'elle est ouverte");
+    } finally {
+      renameSync(elsewhere, app);
+    }
+    check(byHand(said) && (await untouched()), "son fichier renommé pendant qu'elle est ouverte, de même : rien n'est écrit à l'ancien nom", told(said));
+
+    // Dépliée dans un dossier, et lancée d'un terminal qu'une autre AppImage a ouvert : elle hérite du fichier de
+    // celle-ci (« APPIMAGE »), qui n'est pas le sien — elle ne le remplace pas, ni son propre programme.
+    const loose = path.join(work, "depliee");
+    mkdirSync(loose);
+    const unfolded = spawnSync(app, ["--appimage-extract"], { cwd: loose, stdio: "ignore", timeout: 600_000 });
+    const run = path.join(loose, "squashfs-root", "AppRun");
+    if (unfolded.status !== 0 || !existsSync(run)) throw new Error(`l'AppImage ne se déplie pas (« --appimage-extract » : ${unfolded.error?.message ?? `code ${unfolded.status}`})`);
+    const program = path.join(loose, "squashfs-root", "usr", "bin", "pecule");
+    const programBefore = printOf(readFileSync(program));
+    const DECOY = "Le fichier d'une autre appli : l'essai des mises à jour de Pécule contrôle qu'il n'est pas touché.\n";
+    const decoy = path.join(work, "Une autre appli.AppImage");
+    writeFileSync(decoy, DECOY, { mode: 0o755 });
+    const [socket2, data2] = [path.join(loose, "recette.sock"), path.join(loose, "donnees")];
+    const other = spawn(run, ["--recette", socket2, "--donnees", data2], { env: { ...plain, APPIMAGE: decoy }, stdio: "ignore" });
+    const gone = new Promise((resolve) => other.once("exit", resolve));
+    try {
+      await socketOpen(socket2, other);
+      const r2 = recette(socket2);
+      await until(async () => (await r2.state()).statut.choix, 60_000, "l'appli dépliée ne pose pas la question du premier lancement");
+      const heard = await withoutFile(r2, "dépliée dans un dossier");
+      const intact = readFileSync(decoy, "utf8") === DECOY && printOf(readFileSync(program)) === programBefore && (await r2.state()).version === "0.9.0";
+      check(byHand(heard) && intact, "dépliée dans un dossier, avec le fichier d'une autre appli reçu en héritage (« APPIMAGE ») : elle dit comment prendre la nouvelle version, et ne remplace ni ce fichier ni son propre programme", `${heard.maj} : ${heard.texte ?? heard.detail ?? ""} ; questions posées : ${heard.questions.join(" | ") || "aucune"} ; fichier de l'autre appli intact : ${readFileSync(decoy, "utf8") === DECOY} ; programme intact : ${printOf(readFileSync(program)) === programBefore}`);
+      await r2.ask({ quitter: true }).catch(() => undefined);
+      await Promise.race([gone, sleep(60_000)]);
+    } finally {
+      if (other.exitCode === null && other.signalCode === null) other.kill("SIGKILL");
+    }
+    check((await untouched()) && (await session(30_000, "la page ne répond plus")).user?.name === "Alex", "… et pendant tout cela, le Pécule ouvert est resté ouvert, session comprise");
+  }
+
   // ---------- 3. La vraie mise à jour ----------
   served = "vraie";
   const before = shell.pid;
+  // Sous Linux : d'où tourne l'appli avant sa mise à jour, et ce que sa ligne de commande porte.
+  const [mountedBefore, argsBefore] = LINUX ? [appdirOf(before), argsOf(before)] : [null, []];
   const t0 = Date.now();
   // Par le bouton « Mettre à jour » des réglages, cette fois : la page le demande à sa fenêtre, sans seconde question.
   await r.ask({ dialogues: false });
@@ -260,11 +407,31 @@ try {
     const known = installedApp();
     check(known?.version === manifest.version && known.dossier.toLowerCase() === app.toLowerCase() && shortcuts(), "Windows la connaît à sa nouvelle version, au même endroit, et ses raccourcis sont restés", `${JSON.stringify(known)} ; raccourcis : ${shortcuts()}`);
     check(!existsSync(path.join(app, MARKER)), "ce que l'ancienne version avait posé, et que la nouvelle n'a plus, est retiré");
+  } else if (LINUX) {
+    // Elle s'est relancée sur place : le même programme pour le système, depuis le nouveau fichier, monté ailleurs.
+    const [mountedAfter, from] = [appdirOf(before), programOf(before)];
+    check(
+      !!mountedBefore && !!mountedAfter && mountedAfter !== mountedBefore && from.startsWith(`${mountedAfter}/`),
+      "elle s'est relancée sur place — le même programme pour le système —, depuis le nouveau fichier, que son lanceur a monté ailleurs",
+      `avant : ${mountedBefore} ; après : ${mountedAfter} ; programme : ${from || "aucun, sous ce numéro"}`,
+    );
+    // Rouverte, elle ne porte que ce qui dit où elle travaille : le reste de sa ligne de commande a déjà servi.
+    check(
+      argsBefore.includes(EXTRA[0]) && JSON.stringify(argsOf(before).slice(1)) === JSON.stringify(["--recette", socket, "--donnees", data]),
+      "… avec ce qui dit où elle travaille, et rien d'autre de sa ligne de commande",
+      `avant : ${argsBefore.slice(1).join(" ")} ; après : ${argsOf(before).slice(1).join(" ")}`,
+    );
+    // L'ancien fichier n'a plus de nom, mais il reste monté tant qu'un programme le tient : plus aucun ne le doit.
+    const freed = await until(() => !mounts().has(path.basename(mountedBefore ?? "")) && programsUnder(mountedBefore ?? "").length === 0, 30_000, "").then(() => true, () => false);
+    check(freed, "l'ancien fichier n'est plus monté, et plus aucun programme n'en tourne", `monté : ${mounts().has(path.basename(mountedBefore ?? ""))} ; programmes : ${programsUnder(mountedBefore ?? "").map((pid) => `${pid} ${programOf(pid)}`).join(", ")}`);
+    const rights = (statSync(app).mode & 0o777).toString(8);
+    check(rights === "700" && readdirSync(path.dirname(app)).join(" | ") === path.basename(app), "le nouveau fichier porte le nom et les droits de l'ancien, et rien ne reste à côté de lui", `droits : ${rights} ; dossier : ${readdirSync(path.dirname(app)).join(" | ")}`);
   } else check(spawnSync("codesign", ["--verify", "--strict", app]).status === 0, "sa signature est intacte");
   await until(async () => (await r.state()).origine, 300_000, "Pécule ne redémarre pas après la mise à jour");
   const after = await session(60_000, "la page ne répond pas après la mise à jour");
   check(after.user?.name === "Alex", "le foyer et la session ont traversé la mise à jour", JSON.stringify(after).slice(0, 120));
-  check(!commandOf(before).includes("pecule"), "l'ancienne appli n'est plus là", commandOf(before));
+  // Sous Linux, c'est le même programme, relancé sur place : ce qui précède dit qu'il ne tient plus rien de l'ancien.
+  if (!LINUX) check(!commandOf(before).includes("pecule"), "l'ancienne appli n'est plus là", commandOf(before));
 
   // ---------- 4. La nouvelle appli cherche à son tour : sur la vraie page des versions, cette fois ----------
   // Si la page porte une version plus récente que celle de l'essai — une branche en retard sur la dernière
@@ -293,6 +460,22 @@ try {
       await again(path.join(left.dossier, "uninstall.exe"), ["/S"], process.env, 120_000);
       await until(() => !installedApp() && !existsSync(left.dossier), 300_000, "la désinstallation de fin d'essai ne se termine pas").catch(() => undefined);
     }
+  } else if (LINUX) {
+    // L'essai ne laisse rien de lui, ni programme ni fichier monté — sans « pkill », que toute machine n'a pas : ce
+    // qu'il a lancé se reconnaît à son dossier, dans « /proc ».
+    await until(() => mine().length === 0, 100_000, "").catch(() => undefined);
+    const stayed = mine().map((pid) => `${pid} ${commandOf(pid).slice(0, 120)}`);
+    for (const pid of mine()) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // Parti entre-temps.
+      }
+    }
+    const mounted = await until(() => [...mounts()].every((name) => mountsBefore.has(name)), 30_000, "").then(() => [], () => [...mounts()].filter((name) => !mountsBefore.has(name)));
+    check(stayed.length === 0 && mounted.length === 0, "quittée, l'appli ne laisse ni programme ni fichier monté", `programmes : ${stayed.join(" ; ") || "aucun"} ; montages : ${mounted.join(", ") || "aucun"}`);
+    // Un dossier resté fermé en écriture (un essai coupé au mauvais instant) ne se retirerait pas.
+    if (existsSync(path.dirname(app))) chmodSync(path.dirname(app), 0o755);
   } else {
     await sleep(4000);
     spawnSync("pkill", ["-f", `${app}/Contents/MacOS/pecule`]);

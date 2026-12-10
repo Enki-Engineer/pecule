@@ -607,6 +607,11 @@ describe("fabrication de l'appli", () => {
     const [checked, run] = ['echo "$RUSTUP_SHA256  $RUNNER_TEMP/rustup-init" | sha256sum -c -', '"$RUNNER_TEMP/rustup-init" -y'].map((line) => made.indexOf(line));
     expect(checked).toBeGreaterThan(0);
     expect(run).toBeGreaterThan(checked!);
+    // Les deux versions de l'essai des mises à jour se font à la suite, là où est l'outillage. Seules l'ancienne et
+    // l'annonce de la nouvelle sont remises de plus : la nouvelle est le fichier que les essais ont déjà.
+    const versions = made.indexOf("run: node bureau/essais/maj.mjs --fabriquer\n");
+    expect(versions).toBeGreaterThan(made.indexOf("run: node bureau/fabriquer.mjs\n"));
+    expect(made).toContain(`\n            dist/bureau-ancienne/Pecule-linux-x86_64.AppImage\n            dist/bureau-nouvelle/${LINUX_FILES.manifest}\n`);
     // Les essais : la machine de la fabrication et de plus récentes, nommées par leur version, et le fichier contrôlé
     // contre son empreinte avant quoi que ce soit.
     const tried = task("essais");
@@ -616,7 +621,10 @@ describe("fabrication de l'appli", () => {
     for (const machine of machines) expect(machine).toMatch(/^ubuntu-\d+\.\d+$/);
     expect(tried).toContain("sha256sum -c SHA256SUMS-linux");
     // L'arrêt expliqué se joue avant que la machine reçoive de quoi dessiner : après, il ne pourrait plus se jouer.
-    const order = ['appimage.mjs --appimage "$FICHIER" --sans-graphique', "--no-install-recommends libgles2\n", 'appimage.mjs --appimage "$FICHIER"\n', 'fenetre.mjs --appli "$FICHIER"'].map((line) => tried.indexOf(line));
+    // La mise à jour se joue après la recette : la nouvelle version est le fichier qu'on vient d'essayer, recopié à
+    // côté de son annonce — c'est lui que la clé de l'essai a signé, pas une fabrication de plus.
+    const updated = 'maj.mjs --ancienne "$GITHUB_WORKSPACE/maj/bureau-ancienne" --nouvelle "$GITHUB_WORKSPACE/maj/bureau-nouvelle"';
+    const order = ['appimage.mjs --appimage "$FICHIER" --sans-graphique', "--no-install-recommends libgles2\n", 'appimage.mjs --appimage "$FICHIER"\n', 'fenetre.mjs --appli "$FICHIER"', 'cp "$FICHIER" maj/bureau-nouvelle/', updated].map((line) => tried.indexOf(line));
     for (const at of order) expect(at).toBeGreaterThan(0);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // Avant lui, la machine ne reçoit que l'outillage de l'essai : ni la bibliothèque graphique, ni les greffons de
@@ -731,8 +739,15 @@ describe("fabrication de l'appli", () => {
     expect(publication).toMatch(/\n  publication:\n    needs: signature\n/);
     expect(publication.replace(signing, "")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
     expect(read(".github/workflows/bureau.yml")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
-    // Le flux Windows essaie les mises à jour avec une clé tirée pour l'essai (bureau/essais/maj.mjs) : aucun secret.
-    expect(read(".github/workflows/bureau-windows.yml")).not.toMatch(/TAURI_SIGNING_PRIVATE_KEY|secrets\./);
+    // Les flux de Windows et de Linux essaient les mises à jour avec une clé tirée pour l'essai
+    // (bureau/essais/maj.mjs) : aucun secret.
+    for (const flow of ["bureau-windows.yml", "bureau-linux.yml"]) expect(read(`.github/workflows/${flow}`), flow).not.toMatch(/TAURI_SIGNING_PRIVATE_KEY|secrets\./);
+    // Cette clé-là est tirée dans un dossier temporaire, ne signe que la version de l'essai, et sa moitié privée est
+    // détruite sitôt la signature faite — avant que l'ancienne version soit fabriquée.
+    const trial = read("bureau/essais/maj.mjs");
+    const [drawn, signed, gone, older] = ['mkdtempSync(path.join(os.tmpdir(), "pecule-cle-essai-"))', '"--signer", "--sortie", newer]', "rmSync(key, { force: true });", '"--sortie", older,'].map((line) => trial.indexOf(line));
+    for (const at of [drawn, signed, gone, older]) expect(at).toBeGreaterThan(0);
+    expect([drawn, signed, gone, older]).toEqual([drawn, signed, gone, older].sort((a, b) => a! - b!));
   });
 
   type LinuxConf = {
@@ -777,6 +792,33 @@ describe("fabrication de l'appli", () => {
     expect(said.every((found) => found[2]!.trim().length > 20)).toBe(true);
     // La fabrication relit ce que l'outil en a fait dans l'AppImage.
     for (const kept of ["StartupNotify=true", "x-scheme-handler/pecule"]) expect(build, kept).toContain(kept);
+  });
+
+  it("sous Linux, une mise à jour est le fichier de la nouvelle version, que l'appli met elle-même à la place du sien", () => {
+    // Ce qui est signé est l'AppImage, et ce qui l'annonce porte le nom que l'appli demande à la page des versions ;
+    // l'essai sert ce même fichier, sous ce même nom.
+    expect(read("bureau/fabriquer.mjs")).toContain(`{ archive: APPIMAGE, manifest: "${LINUX_FILES.manifest}", platform: "linux-x86_64" }`);
+    expect(read("bureau/essais/maj.mjs")).toContain(`manifest: "${LINUX_FILES.manifest}", platform: \`linux-\${MACHINE}\``);
+    const shell = read("bureau/src-tauri/src/main.rs");
+    const update = shell.slice(shell.indexOf("\nfn mise_a_jour("), shell.indexOf("\nfn quitter("));
+    // Elle sait si elle peut remplacer son fichier avant de demander quoi que ce soit et d'arrêter la base : là où
+    // elle ne le peut pas, elle dit qu'une version est là et comment la prendre, sans rien toucher.
+    const order = ["let Some(fichier) = appimage::remplacable() else {", 'coque.texte("updateByHand")', "let accepte = accord_donne ||", "arreter_superviseur(&app);", "nouvelle.download(", "appimage::remplacer(fichier, &octets)", "appimage::rouvrir_en_quittant();", "app.restart();"].map((line) => update.indexOf(line));
+    for (const at of order) expect(at).toBeGreaterThan(0);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // La bibliothèque ne pose pas le fichier elle-même : elle écrirait à l'adresse que dit « APPIMAGE », sans
+    // regarder d'où l'appli tourne. Sous Linux, elle ne fait que télécharger et vérifier la signature.
+    expect(update).toMatch(/#\[cfg\(not\(target_os = "linux"\)\)\]\n\s+let installee = nouvelle\.download_and_install\(/);
+    // « L'appli tourne depuis son fichier » n'a qu'une définition, que l'inscription au menu partage : le fichier que
+    // le lanceur a monté là d'où elle tourne — jamais la variable seule, dont tout programme lancé d'une AppImage
+    // hérite.
+    const file = read("bureau/src-tauri/src/appimage.rs");
+    expect(file).toContain("pub fn fichier() -> Option<&'static Path>");
+    expect(file).toContain("monte_par_fuse(");
+    for (const other of ["main.rs", "inscription.rs", "instance.rs"]) expect(read(`bureau/src-tauri/src/${other}`), other).not.toContain('"APPIMAGE"');
+    // Elle se rouvre sur place, à son dernier instant, avec ce qui dit où elle travaille et rien d'autre.
+    expect(shell).toMatch(/\n        RunEvent::Exit => \{\n            arreter_superviseur\(app\);\n(?: +(?:\/\/|#\[).*\n)* +if appimage::a_rouvrir\(\) \{\n +app\.cleanup_before_exit\(\);\n +appimage::rouvrir\(\);\n/);
+    expect(file).toContain("crate::instance::a_garder(&arguments)");
   });
 
   type WindowsConf = {

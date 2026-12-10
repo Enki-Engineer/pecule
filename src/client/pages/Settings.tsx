@@ -12,7 +12,7 @@ import { AccessPolicy, PasswordSettings } from "../components/PasswordSettings.t
 import { BackLink, Card, PageHeader, Segmented } from "../components/ui.tsx";
 import { AccentChoice, DensityChoice, SeasonChoice, StyleChoice, ThemeChoice } from "../components/LookChoice.tsx";
 import { useAppearance, useTheme } from "../theme.ts";
-import { shellAction, shellBarInWindow, shellOnWindows, useDesktop, useShell, useShellBadgeAble, useShellClosing, useShellLogin, useShellMenuEntry, useZoom } from "../desktop.ts";
+import { shellAction, shellBarInWindow, shellOnLinux, shellOnWindows, useDesktop, useShell, useShellBadgeAble, useShellClosing, useShellLogin, useShellMenuEntry, useZoom } from "../desktop.ts";
 import { setBadgeWanted, useBadgeWanted } from "../shellBadge.ts";
 import { useDevicePush } from "../push-device.ts";
 import { ZOOM_LEVELS } from "../../lib/desktop.ts";
@@ -904,7 +904,8 @@ function MemorySection() {
 /**
  * Ce que l'appli de bureau fait sur cet ordinateur hors de sa fenêtre : la pastille de son icône, son ouverture avec
  * la session. Une ligne ne se montre que si la fenêtre dit savoir le faire (`data-pecule-pastille`,
- * `data-pecule-ouverture`), quel que soit le système. L'ouverture avec la session est tenue par le système :
+ * `data-pecule-ouverture`), quel que soit le système — sous Linux, la pastille ne se propose que là où le bureau a
+ * un lanceur pour la porter, et à l'appli inscrite au menu des applications. L'ouverture avec la session est tenue par le système :
  * l'interrupteur montre ce qu'il en dit — que la fenêtre récrit après chaque geste et à chaque retour devant elle —,
  * jamais ce qu'on vient de demander. Sous Windows, fermer la fenêtre quitte Pécule — rien n'y ramènerait une fenêtre
  * cachée, là où le Mac a son Dock — : la dernière ligne le garde ouvert, fenêtre fermée, dans la zone de notification
@@ -918,7 +919,8 @@ function ShellComfortSetting() {
   const closing = useShellClosing();
   const menuEntry = useShellMenuEntry();
   if (!shell || (!badgeAble && !login && !closing && !menuEntry)) return null;
-  const badgeLabel = shellOnWindows() ? t("Pastille sur l'icône de la barre des tâches") : t("Pastille sur l'icône du Dock");
+  // Sous Linux, c'est le lanceur du bureau qui la porte — un dock, une barre des tâches : l'écran ne sait pas lequel.
+  const badgeLabel = shellOnWindows() ? t("Pastille sur l'icône de la barre des tâches") : shellOnLinux() ? t("Pastille sur l'icône de Pécule") : t("Pastille sur l'icône du Dock");
   const loginLabel = t("Ouvrir Pécule à l'ouverture de session");
   const closingLabel = t("Garder Pécule ouvert, fenêtre fermée");
   const menuEntryLabel = t("Pécule dans le menu des applications");

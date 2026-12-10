@@ -170,8 +170,8 @@ export const SHELL_TEXTS = {
   forgotOnline: tk("Ce Pécule vit sur un serveur : c'est son administrateur qui te redonne un accès, depuis Réglages → Membres."),
   // Sous Linux : l'entrée de l'appli dans le menu des applications du compte (`inscription.rs`). Ce que répond
   // « --desinscrire », sur la sortie du programme, et ce que dit la fenêtre quand le compte refuse l'entrée.
-  unregistered: tk("Pécule est retiré du menu des applications de ce compte. Tes données ne sont pas touchées : tu peux supprimer le fichier de l'appli."),
-  nothingRegistered: tk("Pécule n'est pas inscrit au menu des applications de ce compte : rien à retirer."),
+  unregistered: tk("Pécule a retiré ce qu'il avait posé dans ce compte : son entrée au menu des applications, son ouverture avec ta session. Tes données ne sont pas touchées : tu peux supprimer le fichier de l'appli."),
+  nothingRegistered: tk("Pécule n'a rien posé dans ce compte, ni au menu des applications ni à l'ouverture de session : rien à retirer."),
   menuEntryFailed: tk("Pécule n'a pas pu régler son entrée dans le menu des applications : {raison}"),
   // Sous Linux, avant toute fenêtre : le système n'a pas les bibliothèques graphiques que la fenêtre lui demande
   // (`appimage::GRAPHIQUES`, bureau/src-tauri/src/appimage.rs). Les paquets sont nommés, jamais une commande à lancer.

@@ -76,9 +76,8 @@ pub const DE_LA_LISTE: &str = "liste:";
 /// Le menu de l'icône de l'appli dans le Dock : la recherche et une conversation neuve, les écrans les plus courants
 /// — les cinq premiers raccourcis de « Aller » —, puis la synchronisation. `None` : un filet. Chaque élément porte
 /// l'identifiant de son jumeau de la barre des menus et le texte de la coque qui le nomme (`textes.json`).
-/// Compilé là où quelque chose le porte : le Dock du Mac, l'icône de la zone de notification et la liste de raccourcis
-/// de Windows. Sous Linux, rien encore — ce que l'appli fait hors de sa fenêtre y vient après elle.
-#[cfg(any(target_os = "macos", windows, test))]
+/// C'est aussi ce que portent l'icône de la zone de notification et la liste de raccourcis de Windows, et, sous
+/// Linux, les gestes de l'entrée de l'appli au menu des applications (`liste.rs`).
 pub fn du_dock(ecrans: &[Ecran]) -> Vec<Option<(String, String)>> {
     let element = |id: &str, texte: &str| Some((id.to_string(), texte.to_string()));
     let mut menu = vec![element("recherche", "find"), element("conversation", "newConversation"), None];

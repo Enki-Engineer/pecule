@@ -71,9 +71,10 @@ const shellLog = value("sortie") ? path.resolve(value("sortie")) : null;
 /**
  * « --ouverture-reelle » : l'appli s'inscrit pour de bon à l'ouverture de session auprès du système, puis s'en retire.
  * Seulement sur une machine jetable, et pour l'appli fabriquée : c'est son paquet que le système inscrit. Sans cela,
- * la coque en recette joue le registre du système et n'y touche pas.
+ * la coque en recette joue le registre du système et n'y touche pas. Sous Linux, ce registre est un fichier du
+ * compte : l'appli s'y inscrit pour de bon dans un compte à l'essai, par l'essai de son fichier (`appimage.mjs`).
  */
-const REAL_LOGIN = argv.includes("--ouverture-reelle") && bundled && !WINDOWS;
+const REAL_LOGIN = argv.includes("--ouverture-reelle") && bundled && !WINDOWS && !LINUX;
 /**
  * « --panneau-reel » : une question de la page va pour de bon jusqu'au panneau de choix de fichiers du système, que
  * la coque referme elle-même. Seulement sur une machine jetable : ailleurs, il s'ouvrirait sur l'écran de quelqu'un.
@@ -1785,7 +1786,7 @@ const only = value("seulement")?.split(",").map((x) => x.trim());
  * de l'essai les compte parmi ce qui est laissé de côté. Nommé par « --seulement », un scénario est joué quand même :
  * c'est ainsi qu'on y travaille. Il sort de cette liste le jour où il passe.
  */
-const LINUX_PENDING = ["pastille et ouverture de session"];
+const LINUX_PENDING = [];
 const scenario = async (name, run) => {
   if (only && !only.includes(name)) return;
   if (!only && LINUX && LINUX_PENDING.includes(name)) return void notYet(`le scénario « ${name} », en entier`);
@@ -2403,14 +2404,21 @@ try {
       await home();
     });
 
-  // ---------- 6 quater. La liste de raccourcis de la barre des tâches (Windows) ----------
+  // ---------- 6 quater. La liste de raccourcis de la barre des tâches (Windows), les gestes de l'icône (Linux) ----------
   // Ce que montre un clic droit sur le bouton de Pécule dans la barre des tâches : des tâches que Windows garde et
   // lance lui-même — le programme, avec le nom du geste (« --geste », liste.rs). Windows ne rend pas la liste qu'il
   // tient, et en recette elle ne lui est pas donnée : l'essai lit ce que la coque lui aurait donné, et joue chaque
   // tâche comme Windows la jouerait, par un vrai lancement du programme. La liste donnée pour de bon, sur l'appli
   // installée, et retirée avec elle : `installateur.mjs`.
-  if (WINDOWS)
+  // Sous Linux, ce sont les gestes de l'entrée de l'appli au menu des applications (« Actions ») : le bureau les
+  // propose au clic droit sur son icône, et les lance de même. En recette, rien n'est écrit dans le compte : l'essai
+  // lit les gestes que la coque aurait donnés à l'entrée, et les joue par un vrai lancement du programme. L'entrée
+  // écrite pour de bon, lue et lancée par GIO dans un compte à l'essai : `appimage.mjs`.
+  if (WINDOWS || LINUX)
     await scenario("liste de raccourcis", async () => {
+      // Qui garde ces tâches et les lance ; Windows les sépare par des filets, une entrée du bureau n'en a pas.
+      const keeper = WINDOWS ? "Windows" : "le bureau";
+      const RULE = WINDOWS ? ["—"] : [];
       const screen = () => js("location.pathname + location.search");
       const count = async (kind) => (await journal(kind)).length;
       const last = async (kind) => (await journal(kind)).at(-1)?.[kind];
@@ -2428,25 +2436,31 @@ try {
       const marked = () => js("window.__essaiListe === 1");
       await home();
 
-      const FULL = ["recherche", "conversation", "—", "aller:/", "aller:/operations", "aller:/mois", "aller:/budget", "aller:/soldes", "—", "synchroniser"];
+      const FULL = ["recherche", "conversation", ...RULE, "aller:/", "aller:/operations", "aller:/mois", "aller:/budget", "aller:/soldes", ...RULE, "synchroniser"];
+      const TITLES = ["Rechercher…", "Nouvelle conversation", ...RULE, "Tableau de bord", "Opérations", "Analyse", "Budget", "Soldes à venir", ...RULE, "Synchroniser les banques"];
       const list = await until(async () => { const l = await listed(); return shape(l) === JSON.stringify(FULL) ? l : null; }, 20_000, "").catch(() => listed());
       const tasks = (list.taches ?? []).filter(Boolean);
       const quoted = /[ \t"]/.test(data) ? `"${data}"` : data;
       check(
-        list.donnee === true && list.reelle === false && (list.refus ?? null) === null && shape(list) === JSON.stringify(FULL) && JSON.stringify((list.taches ?? []).map((t) => t?.titre ?? "—")) === JSON.stringify(["Rechercher…", "Nouvelle conversation", "—", "Tableau de bord", "Opérations", "Analyse", "Budget", "Soldes à venir", "—", "Synchroniser les banques"]),
-        "la liste de raccourcis porte ce que porte le menu de l'icône — la recherche, une conversation, les cinq premiers écrans, la lecture des banques, sous les mêmes noms — et, en recette, elle n'est pas donnée à Windows",
+        list.donnee === true && list.reelle === false && (list.refus ?? null) === null && shape(list) === JSON.stringify(FULL) && JSON.stringify((list.taches ?? []).map((t) => t?.titre ?? "—")) === JSON.stringify(TITLES),
+        WINDOWS
+          ? "la liste de raccourcis porte ce que porte le menu de l'icône — la recherche, une conversation, les cinq premiers écrans, la lecture des banques, sous les mêmes noms — et, en recette, elle n'est pas donnée à Windows"
+          : "les gestes de l'icône sont ceux que porte son menu sur les autres systèmes — la recherche, une conversation, les cinq premiers écrans, la lecture des banques, sous les mêmes noms — et, en recette, l'entrée du compte ne les reçoit pas",
         JSON.stringify(list),
       );
-      check(tasks.length === 8 && tasks.every((t) => t.arguments === `--donnees ${quoted} --geste ${t.geste}`), "chaque tâche relance le programme sur le même Pécule, avec le nom de son geste", JSON.stringify(tasks.map((t) => t.arguments)));
+      if (WINDOWS) check(tasks.length === 8 && tasks.every((t) => t.arguments === `--donnees ${quoted} --geste ${t.geste}`), "chaque tâche relance le programme sur le même Pécule, avec le nom de son geste", JSON.stringify(tasks.map((t) => t.arguments)));
+      // Une entrée du bureau nomme ses gestes par des lettres, des chiffres et des tirets : « aller:/budget » n'en est pas un.
+      else check(JSON.stringify(tasks.map((t) => t.identifiant)) === JSON.stringify(["recherche", "conversation", "aller", "aller-operations", "aller-mois", "aller-budget", "aller-soldes", "synchroniser"]), "chaque geste a, pour l'entrée du bureau, un identifiant qu'elle sait écrire, et tous diffèrent", JSON.stringify(tasks.map((t) => t.identifiant)));
 
-      // Une tâche choisie : Windows lance le programme, qui remet le geste à la fenêtre ouverte et s'arrête.
+      // Une tâche choisie : Windows — le bureau, sous Linux — lance le programme, qui remet le geste à la fenêtre
+      // ouverte et s'arrête.
       const launches = await count("second-lancement");
       const went = await task("--geste", "aller:/budget");
       const there = await until(async () => ((await screen()) === "/budget" ? true : null), 20_000, "le budget ne s'ouvre pas").catch((e) => e);
       const windows = (await state()).fenetres.filter((f) => f.label === "main");
       check(
         went === 0 && there === true && (await last("second-lancement")) === "geste" && (await played("liste:aller:/budget")) === 1 && (await marked()) && windows.length === 1 && windows[0].visible === true,
-        "une tâche de la liste — un vrai lancement du programme, comme Windows le fait — ouvre son écran dans la fenêtre déjà ouverte, sans recharger la page ; le programme lancé s'arrête, et le journal dit d'où vient le geste",
+        `une tâche de la liste — un vrai lancement du programme, comme ${keeper} le fait — ouvre son écran dans la fenêtre déjà ouverte, sans recharger la page ; le programme lancé s'arrête, et le journal dit d'où vient le geste`,
         JSON.stringify({ went, there: there instanceof Error ? there.message : there, porte: await last("second-lancement"), menu: (await journal("menu")).slice(-2), fenetres: windows.length }),
       );
       const found = await task("--geste", "recherche");
@@ -2484,7 +2498,7 @@ try {
       // Pécule en ligne d'avant ces gestes — : la liste ne les porte plus, et ne garde pas un filet seul en queue.
       const given = await count("liste");
       await js(`(window.open("pecule-action://menu?sans=&avec="), 1)`);
-      const LESS = ["recherche", "—", "aller:/", "aller:/operations", "aller:/mois", "aller:/budget", "aller:/soldes"];
+      const LESS = ["recherche", ...RULE, "aller:/", "aller:/operations", "aller:/mois", "aller:/budget", "aller:/soldes"];
       const less = await until(async () => { const l = await listed(); return shape(l) === JSON.stringify(LESS) ? l : null; }, 10_000, "").catch(() => listed());
       check(shape(less) === JSON.stringify(LESS) && (await count("liste")) === given + 1, "une page qui ne nomme ni la conversation ni les banques : la liste est refaite sans elles", `${shape(less)} · refaite ${(await count("liste")) - given} fois`);
       // Hors d'une page de Pécule — l'écran du lieu —, une tâche ne joue rien : la fenêtre revient devant, l'écran reste.
@@ -2904,7 +2918,8 @@ try {
     await settings();
     const written = (name) => js(`document.documentElement.dataset.${name} ?? null`);
     // --- La pastille : le nombre de lignes de « À traiter », dit par la page, porté par l'icône du Dock — sous
-    // Windows, par le bouton de la barre des tâches, où la pastille est une petite icône que la coque dessine.
+    // Windows, par le bouton de la barre des tâches, où la pastille est une petite icône que la coque dessine ; sous
+    // Linux, par le lanceur du bureau — son dock, sa barre des tâches —, à qui la coque dit le nombre.
     const badge = () => ask({ pastille: true });
     const lines = async () => (await jsAsync(`return (await fetch("/api/attention")).json()`)).items.length;
     const label = (n) => (n > 0 ? String(n) : null);
@@ -2914,10 +2929,14 @@ try {
     const taskbar = WINDOWS && (await ask({ zone: true })).barre === true;
     const onButton = (n) => (n > 99 ? "99+" : label(n));
     const given = (b, n) => (n === 0 && b.barre == null) || ((b.barre?.ecrit ?? null) === onButton(n) && (b.barre?.ok === true || !taskbar));
-    const carried = (b, n) => !!b && (b.posee ?? null) === label(n) && (WINDOWS ? given(b, n) : (b.dock || null) === label(n));
+    // Le lanceur d'un bureau de Linux ne rend pas non plus ce qu'il montre, et en recette il est joué : c'est ce que
+    // la coque lui aurait dit — le nombre, et s'il se montre —, sans que rien parte sur le bus de la session.
+    const launcherTold = (b, n) => b.bureau?.jouee === true && b.bureau.lanceur === true && b.bureau.dit?.nombre === n && b.bureau.dit.visible === n > 0 && b.bureau.dit.emis === false;
+    const carried = (b, n) => !!b && (b.posee ?? null) === label(n) && (WINDOWS ? given(b, n) : LINUX ? launcherTold(b, n) : (b.dock || null) === label(n));
     const settled = (n, what) => until(async () => (carried(await badge(), n) ? true : null), 30_000, what).catch((e) => e);
-    const [icon, ofIcon] = WINDOWS ? ["le bouton de la barre des tâches", "de la barre des tâches"] : ["l'icône du Dock", "du Dock"];
-    const able = await until(async () => (await written("peculePastille")) === "1" && (await text()).includes(WINDOWS ? "Pastille sur l'icône de la barre des tâches" : "Pastille sur l'icône du Dock"), 20_000, "la fenêtre ne dit pas qu'elle porte une pastille").catch((e) => e);
+    const [icon, ofIcon] = WINDOWS ? ["le bouton de la barre des tâches", "de la barre des tâches"] : LINUX ? ["l'icône de Pécule", "que le lanceur du bureau reçoit"] : ["l'icône du Dock", "du Dock"];
+    const badgeSetting = WINDOWS ? "Pastille sur l'icône de la barre des tâches" : LINUX ? "Pastille sur l'icône de Pécule" : "Pastille sur l'icône du Dock";
+    const able = await until(async () => (await written("peculePastille")) === "1" && (await text()).includes(badgeSetting), 20_000, "la fenêtre ne dit pas qu'elle porte une pastille").catch((e) => e);
     check(able === true, "la fenêtre dit qu'elle sait porter une pastille, et l'écran en propose le réglage, dans « Cet appareil »", able instanceof Error ? able.message : "");
     const before = await lines();
     const told = await until(async () => ((await said("pastille")) >= 1 ? true : null), 30_000, "la page ne dit pas ce qu'il y a à traiter").catch((e) => e);
@@ -2931,6 +2950,7 @@ try {
       const shown = await settled(more, "la pastille ne suit pas la liste");
       check(more === before + 1 && shown === true, `une ligne de plus dans « À traiter » : la pastille ${ofIcon} dit ${more}`, JSON.stringify({ before, more, badge: await badge() }));
       if (WINDOWS) console.log(`  (pastille — ce que la coque a donné à la barre des tâches : ${JSON.stringify((await badge()).barre)}${taskbar ? "" : " ; pas de barre des tâches sur ce bureau"})`);
+      if (LINUX) console.log(`  (pastille — ce que la coque aurait dit au lanceur du bureau : ${JSON.stringify((await badge()).bureau)})`);
       await capture("pastille");
       await screenImage("pastille");
       // Dire le nombre ne retient pas la fenêtre : une page demandée dans le même tour s'ouvre, et la coque a lu.
@@ -2973,6 +2993,44 @@ try {
       const beat = await until(async () => ((await js("window.__essaiRythme")) >= 1 ? true : null), 10_000, "la page ne reçoit pas le rythme de la pastille").catch((e) => e);
       await sleep(800);
       check(beat === true && carried(await badge(), more) && (await said("pastille")) === reads, "chaque minute, la fenêtre redit à la page qu'elle porte une pastille ; une liste fraîche n'est ni relue ni redite", JSON.stringify({ beat: String(beat), badge: await badge() }));
+      if (LINUX) {
+        // Un lanceur relancé a tout oublié : chaque minute, la coque lui redit ce que l'icône porte.
+        const times = (await badge()).bureau.fois;
+        await ask({ relever: true });
+        const retold = await until(async () => ((await badge()).bureau.fois > times ? true : null), 10_000, "").catch(() => false);
+        check(retold === true && carried(await badge(), more), "chaque minute, le lanceur du bureau réapprend ce que l'icône porte : relancé, il a tout oublié", JSON.stringify(await badge()));
+        // La coque n'écrit pas de nombre au-delà de 999 ; le lanceur reçoit ce nombre-là — il a sa façon de dire « beaucoup ».
+        await js(`(window.open("pecule-action://pastille?n=2500"), 1)`);
+        const many = await until(async () => { const b = await badge(); return b.posee === "999+" && launcherTold(b, 999) ? true : null; }, 15_000, "").catch(() => false);
+        check(many === true, "au-delà de 999 lignes, la coque tient « 999+ » et dit 999 au lanceur", JSON.stringify(await badge()));
+        await js(`(window.open(${JSON.stringify(`pecule-action://pastille?n=${more}`)}), 1)`);
+        await settled(more, "la pastille ne revient pas au nombre de lignes");
+        // Le lanceur s'en va — un dock qu'on éteint — : plus rien ne porte de pastille. La page l'apprend, cesse de
+        // dire ce qu'il y a à traiter, et le réglage n'est plus proposé.
+        const [notes, toldBefore] = [(await journal("pastille-lanceur")).length, (await badge()).bureau.fois];
+        await ask({ lanceur: false });
+        const left = await until(async () => (await written("peculePastille")) === null && !(await text()).includes(badgeSetting) && (await js(`!document.querySelector("#pastille")`)), 15_000, "la page ne cesse pas de proposer la pastille").then(() => true, (e) => e.message);
+        const quiet = await said("pastille");
+        await settings();
+        await sleep(1_500);
+        const away = await badge();
+        check(
+          left === true && (await journal("pastille-lanceur")).slice(notes).map((j) => j["pastille-lanceur"]).join() === "false" && (await written("peculePastille")) === null && !(await text()).includes(badgeSetting) && (await said("pastille")) === quiet && away.bureau.lanceur === false && away.bureau.fois === toldBefore,
+          "le lanceur du bureau parti, plus rien ne porte de pastille : la page l'apprend, le réglage n'est plus proposé — à la page suivante non plus —, elle ne dit plus rien, et la coque n'a plus rien dit à personne",
+          JSON.stringify({ left, notes: (await journal("pastille-lanceur")).slice(notes), dits: (await said("pastille")) - quiet, badge: away }),
+        );
+        // Il revient : la page l'apprend à la minute suivante, le réglage revient, et le lanceur apprend aussitôt ce
+        // que l'icône porte.
+        await ask({ lanceur: true });
+        const returned = await until(async () => (await written("peculePastille")) === "1" && (await text()).includes(badgeSetting), 15_000, "la page ne propose pas de nouveau la pastille").then(() => true, (e) => e.message);
+        const again = await settled(more, "le lanceur revenu n'apprend pas ce que l'icône porte");
+        const backNote = (await journal("pastille-bureau")).at(-1)?.["pastille-bureau"];
+        check(
+          returned === true && again === true && (await journal("pastille-lanceur")).slice(notes).map((j) => j["pastille-lanceur"]).join() === "false,true" && (await badge()).bureau.fois > toldBefore && backNote?.nombre === more && backNote.visible === true,
+          "revenu, il réapprend ce que l'icône porte, et la page propose de nouveau le réglage",
+          JSON.stringify({ returned, again: String(again), notes: (await journal("pastille-lanceur")).slice(notes), note: backNote, badge: await badge() }),
+        );
+      }
     } finally {
       // La tâche de l'essai s'en va : la suite compte sur un Pécule sans rien à traiter de plus.
       if (task?.id) await jsAsync(`return (await fetch("/api/agenda/${Number(task.id)}", { method: "DELETE" })).status`).catch(() => undefined);
@@ -3008,14 +3066,17 @@ try {
     await js(`(${login}.click(), 1)`);
     const yes = await loginIs("oui", "true");
     check(yes === true && (await journal("ouverture")).slice(asked).map((j) => j.ouverture).join() === "oui", "allumé, l'interrupteur le demande à la fenêtre, et montre ce que le système en dit ensuite", String(yes));
-    // La personne coupe l'appli dans les réglages du système : l'écran le dit, et y renvoie.
-    await ask({ ouverture: "a-approuver" });
-    const cut = await until(async () => (await written("peculeOuverture")) === "a-approuver" && (await js(`!!document.querySelector('[data-ouverture="a-approuver"]')`)), 20_000, "l'écran ne dit pas que l'ouverture est coupée dans les réglages du système").catch((e) => e);
-    check(cut === true && (await text()).includes("coupée dans les réglages de cet ordinateur"), "coupée dans les réglages du système, l'ouverture avec la session le dit à l'écran", cut instanceof Error ? cut.message : "");
-    await capture("ouverture-de-session");
-    await js(`(document.querySelector('[data-ouverture="a-approuver"] button').click(), 1)`);
-    const sent = await until(async () => ((await journal("ouverture")).at(-1)?.ouverture === "reglages" ? true : null), 15_000, "le bouton ne demande pas les réglages du système").catch((e) => e);
-    check(sent === true, "… et le bouton demande à la fenêtre d'ouvrir les réglages de l'ordinateur", sent instanceof Error ? sent.message : "");
+    // La personne coupe l'appli dans les réglages du système : l'écran le dit, et y renvoie. Un bureau de Linux
+    // n'a pas ce réglage-là : l'ouverture avec la session y est un fichier du compte, là ou non — rien « à approuver ».
+    if (!LINUX) {
+      await ask({ ouverture: "a-approuver" });
+      const cut = await until(async () => (await written("peculeOuverture")) === "a-approuver" && (await js(`!!document.querySelector('[data-ouverture="a-approuver"]')`)), 20_000, "l'écran ne dit pas que l'ouverture est coupée dans les réglages du système").catch((e) => e);
+      check(cut === true && (await text()).includes("coupée dans les réglages de cet ordinateur"), "coupée dans les réglages du système, l'ouverture avec la session le dit à l'écran", cut instanceof Error ? cut.message : "");
+      await capture("ouverture-de-session");
+      await js(`(document.querySelector('[data-ouverture="a-approuver"] button').click(), 1)`);
+      const sent = await until(async () => ((await journal("ouverture")).at(-1)?.ouverture === "reglages" ? true : null), 15_000, "le bouton ne demande pas les réglages du système").catch((e) => e);
+      check(sent === true, "… et le bouton demande à la fenêtre d'ouvrir les réglages de l'ordinateur", sent instanceof Error ? sent.message : "");
+    } else await capture("ouverture-de-session");
     // Coupée là-bas, l'appli est toujours inscrite : l'interrupteur reste allumé, et l'éteindre la retire.
     await js(`(${login}.click(), 1)`);
     const no = await loginIs("non", "false");
@@ -3594,10 +3655,11 @@ try {
       await quit();
     });
 
-  // ---------- 10 ter. L'appli fermée, lancée par une tâche de sa liste de raccourcis (Windows) ----------
-  // La liste reste au bouton de l'appli épinglée, fermée : la tâche lance alors le programme lui-même, et son geste
-  // attend la page de Pécule — elle se rouvre d'abord où on l'avait quittée, puis fait le geste.
-  if (WINDOWS)
+  // ---------- 10 ter. L'appli fermée, lancée par une tâche de sa liste de raccourcis (Windows, Linux) ----------
+  // La liste reste au bouton de l'appli épinglée, fermée — comme les gestes de son icône, sous Linux : la tâche lance
+  // alors le programme lui-même, et son geste attend la page de Pécule — elle se rouvre d'abord où on l'avait
+  // quittée, puis fait le geste.
+  if (WINDOWS || LINUX)
     await scenario("lancée par une tâche de la liste de raccourcis", async () => {
       if (shell && shell.exitCode === null) await quit();
       // L'écran où l'appli se rouvrirait : il est rendu à la fin, la suite n'en saura rien.

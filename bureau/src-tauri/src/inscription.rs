@@ -7,6 +7,10 @@
 //! - **l'entrée du bureau** (`applications/pecule.desktop`, dans le dossier des données du compte) : celle que
 //!   l'AppImage porte, dont la commande devient le chemin du fichier (`entree`), avec `TryExec` — le fichier
 //!   parti, le bureau ne la montre plus — et une clé à elle (`MARQUE`), par quoi elle se reconnaît ;
+//! - **ses gestes** (« Actions », `[Desktop Action …]`) : ce qu'un bureau montre au clic droit sur l'icône de l'appli
+//!   — dans son dock, sa barre des tâches, son menu des applications. Ils portent ce que porte le menu du Dock sur
+//!   Mac et la liste de raccourcis de la barre des tâches sous Windows (`liste.rs`) : chacun relance le fichier avec
+//!   le nom de son geste (« --geste aller:/budget »), que l'appli ouverte reçoit par l'instance unique ;
 //! - **ses icônes** (`icons/hicolor/…/apps/pecule.png`) ;
 //! - **l'appli du schéma « pecule:// »**, donnée à GIO, que la fenêtre charge déjà : aucun outil à trouver sur la
 //!   machine (« xdg-mime », « update-desktop-database » ne sont pas partout), et écrire l'entrée ne suffit pas —
@@ -101,20 +105,41 @@ fn argument(chemin: &str) -> String {
     ecrit
 }
 
-/// La commande qui lance ce fichier et lui remet les adresses qu'on lui fait ouvrir (« %U »). Par « env » quand le
-/// chemin porte un « % » (voir en tête). Rien pour un chemin qui ne s'écrit pas dans une entrée : il n'est pas
-/// entier, ou porte un saut de ligne ou un autre signe de commande.
-pub fn commande(fichier: &str) -> Option<String> {
+/// Ce qui lance ce fichier, dans une commande : son chemin, écrit comme un argument — par « env » quand il porte un
+/// « % » (voir en tête). Rien pour un chemin qui ne s'écrit pas dans une entrée : il n'est pas entier, ou porte un
+/// saut de ligne ou un autre signe de commande.
+pub fn lanceur(fichier: &str) -> Option<String> {
     if !fichier.starts_with('/') || fichier.chars().any(char::is_control) {
         return None;
     }
     let detour = if fichier.contains('%') { "env " } else { "" };
-    Some(format!("{detour}{} %U", argument(fichier)))
+    Some(format!("{detour}{}", argument(fichier)))
+}
+
+/// La commande qui lance ce fichier et lui remet les adresses qu'on lui fait ouvrir (« %U »).
+pub fn commande(fichier: &str) -> Option<String> {
+    Some(format!("{} %U", lanceur(fichier)?))
+}
+
+/// Un geste de l'entrée : le nom que la coque lui donne (celui de l'élément de menu qui fait la même chose), et le
+/// titre que le bureau montre — celui d'origine, puis par langue (« fr », « de »…).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Geste {
+    pub nom: String,
+    pub titre: String,
+    pub titres: Vec<(String, String)>,
+}
+
+/// L'identifiant d'un geste dans une entrée, d'après son nom : ses mots — des lettres et des chiffres —, joints
+/// d'un tiret (« aller:/budget » : « aller-budget »). Un nom de geste porte des signes qu'un identifiant ne porte
+/// pas, et celui-ci sépare les identifiants entre eux (« ; »).
+pub fn identifiant(geste: &str) -> String {
+    geste.split(|signe: char| !signe.is_ascii_alphanumeric()).filter(|mot| !mot.is_empty()).collect::<Vec<_>>().join("-")
 }
 
 /// Une valeur, telle qu'elle s'écrit dans une entrée : « \ » doublé, et une espace finale dite « \s » — écrite
 /// telle quelle, elle ne se distinguerait pas de la fin de la ligne.
-fn chaine(texte: &str) -> String {
+pub fn chaine(texte: &str) -> String {
     let ecrit = texte.replace('\\', "\\\\");
     match ecrit.strip_suffix(' ') {
         Some(debut) => format!("{debut}\\s"),
@@ -203,16 +228,22 @@ fn nom_de(ligne: &str) -> Option<&str> {
     ligne.split_once('=').map(|(nom, _)| nom.trim())
 }
 
-/// Les lignes du groupe « [Desktop Entry] » d'une entrée du bureau.
-fn du_groupe(contenu: &str) -> impl Iterator<Item = &str> {
+/// Les lignes d'un groupe d'une entrée du bureau, par son titre (« [Desktop Entry] »).
+fn d_un_groupe<'a>(contenu: &'a str, titre: &str) -> impl Iterator<Item = &'a str> {
+    let titre = titre.to_string();
     let mut dedans = false;
     contenu.lines().filter(move |ligne| {
         if ligne.starts_with('[') {
-            dedans = ligne.trim_end() == "[Desktop Entry]";
+            dedans = ligne.trim_end() == titre;
             return false;
         }
         dedans
     })
+}
+
+/// Les lignes du groupe « [Desktop Entry] » d'une entrée du bureau.
+fn du_groupe(contenu: &str) -> impl Iterator<Item = &str> {
+    d_un_groupe(contenu, "[Desktop Entry]")
 }
 
 /// La valeur d'une clé d'une entrée, telle qu'elle y est écrite (à lire par `dechaine`).
@@ -223,8 +254,16 @@ pub fn cle<'a>(contenu: &'a str, nom: &str) -> Option<&'a str> {
 /// L'entrée du bureau à écrire dans le compte pour ce fichier, d'après celle que l'AppImage porte (`modele`) : la
 /// même — son nom, sa phrase dans chaque langue, son icône, ce qu'elle sait ouvrir —, dont la commande lance le
 /// fichier, avec `TryExec` et la marque de Pécule. Rien si le chemin ne s'y écrit pas, ou si le modèle ne lance rien.
+#[cfg(test)]
 pub fn entree(modele: &str, fichier: &str) -> Option<String> {
-    let lance = chaine(&commande(fichier)?);
+    entree_avec(modele, fichier, &[])
+}
+
+/// La même, avec ses gestes : nommés dans son groupe (« Actions »), puis un groupe chacun — son titre, dans chaque
+/// langue, et la commande qui relance le fichier avec le nom du geste. Ceux que le modèle porterait ne sont pas
+/// repris.
+pub fn entree_avec(modele: &str, fichier: &str, gestes: &[Geste]) -> Option<String> {
+    let (lanceur, lance) = (lanceur(fichier)?, chaine(&commande(fichier)?));
     let chemin = chaine(fichier);
     let mut lignes = vec!["[Desktop Entry]".to_string()];
     let mut commandee = false;
@@ -235,15 +274,38 @@ pub fn entree(modele: &str, fichier: &str) -> Option<String> {
                 lignes.push(format!("Exec={lance}"));
                 lignes.push(format!("TryExec={chemin}"));
             }
-            Some("Exec" | "TryExec" | MARQUE) => {}
+            Some("Exec" | "TryExec" | "Actions" | MARQUE) => {}
             _ => lignes.push(ligne.to_string()),
         }
     }
     if !commandee {
         return None;
     }
+    if !gestes.is_empty() {
+        lignes.push(format!("Actions={};", gestes.iter().map(|geste| identifiant(&geste.nom)).collect::<Vec<_>>().join(";")));
+    }
     lignes.push(format!("{MARQUE}={chemin}"));
+    for geste in gestes {
+        lignes.push(String::new());
+        lignes.push(format!("[Desktop Action {}]", identifiant(&geste.nom)));
+        lignes.push(format!("Name={}", chaine(&geste.titre)));
+        lignes.extend(geste.titres.iter().map(|(langue, titre)| format!("Name[{langue}]={}", chaine(titre))));
+        lignes.push(format!("Exec={}", chaine(&format!("{lanceur} {} {}", crate::instance::OPTION_DU_GESTE, argument(&geste.nom)))));
+    }
     Some(lignes.join("\n") + "\n")
+}
+
+/// Les gestes que porte une entrée, par le nom que la coque leur donne : celui que leur commande remet au fichier.
+/// Ce qu'elle nomme sans le décrire, ou dont la commande ne remet pas de nom de geste, n'en est pas un.
+pub fn gestes_de(contenu: &str) -> Vec<String> {
+    let Some(nommes) = cle(contenu, "Actions") else { return Vec::new() };
+    let d_un = |identifiant: &str| {
+        let lance = d_un_groupe(contenu, &format!("[Desktop Action {identifiant}]")).find(|ligne| nom_de(ligne) == Some("Exec")).and_then(|ligne| ligne.split_once('=')).map(|(_, valeur)| valeur.trim_start())?;
+        let lus = mots(&dechaine(lance))?;
+        let rang = lus.iter().position(|mot| mot == crate::instance::OPTION_DU_GESTE)?;
+        lus.get(rang + 1).cloned()
+    };
+    dechaine(nommes).split(';').filter(|identifiant| !identifiant.is_empty()).filter_map(d_un).collect()
 }
 
 /// Cette entrée a-t-elle été écrite par Pécule ?
@@ -292,7 +354,7 @@ mod systeme {
     use serde_json::json;
     use tauri::{AppHandle, Manager};
 
-    use super::{dire, entree, la_notre, situation, Etat, ENTREE, ICONE, SCHEMA};
+    use super::{dire, entree_avec, gestes_de, la_notre, lance, situation, Etat, Geste, ENTREE, ICONE, SCHEMA};
     use crate::appimage::dossier_dit;
     use crate::Coque;
 
@@ -307,8 +369,13 @@ mod systeme {
     /// un compte à lui : il donne à l'appli ses propres dossiers (« XDG_DATA_HOME », « XDG_CONFIG_HOME »).
     const REELLE: &str = "PECULE_INSCRIPTION_REELLE";
 
-    /// Une écriture à la fois : le lancement qui tient l'inscription à jour, et le geste des réglages.
+    /// Une écriture à la fois : le lancement qui tient l'inscription à jour, le geste des réglages, et la page qui
+    /// dit ce qu'elle sait faire.
     static UNE_A_LA_FOIS: Mutex<()> = Mutex::new(());
+
+    /// Les gestes que la page du Pécule ouvert a dit savoir faire, par leur nom (`porter`) ; rien tant qu'aucune
+    /// n'a parlé.
+    static GESTES: Mutex<Option<Vec<String>>> = Mutex::new(None);
 
     /// Le dossier des données du compte, où un bureau cherche les entrées et les icônes qu'on y pose.
     fn donnees_du_compte() -> Option<PathBuf> {
@@ -352,16 +419,35 @@ mod systeme {
             }
             std::fs::read_to_string(seule).ok()
         }
+        /// Les gestes que l'entrée du compte porte, si elle est à Pécule et en porte.
+        fn gestes_portes(&self) -> Option<Vec<String>> {
+            std::fs::read_to_string(self.la()).ok().filter(|contenu| la_notre(contenu)).map(|contenu| gestes_de(&contenu)).filter(|noms| !noms.is_empty())
+        }
+        /// Les gestes à écrire dans l'entrée : ceux que la page du Pécule ouvert a dit savoir faire ; avant qu'une
+        /// page ait parlé, ceux que l'entrée du compte porte déjà — elle n'est pas récrite à chaque lancement pour
+        /// être refaite l'instant d'après — ; à défaut, tous.
+        fn gestes(&self) -> Vec<Geste> {
+            let dits = GESTES.lock().unwrap().clone();
+            crate::liste::gestes_de_l_entree(dits.or_else(|| self.gestes_portes()).as_deref())
+        }
         fn voulue(&self) -> Option<String> {
-            entree(&self.modele()?, &self.fichier)
+            entree_avec(&self.modele()?, &self.fichier, &self.gestes())
         }
         /// Les autres entrées du compte.
         fn voisines(&self) -> Vec<String> {
             let Ok(posees) = std::fs::read_dir(self.applications()) else { return Vec::new() };
             posees.flatten().map(|entree| entree.path()).filter(|chemin| chemin.extension() == Some(OsStr::new("desktop")) && chemin.file_name() != Some(OsStr::new(ENTREE))).filter_map(|chemin| std::fs::read_to_string(chemin).ok()).collect()
         }
+        /// Où en est le compte. L'entrée voulue y est celle qui porterait les gestes que le compte porte déjà : ce
+        /// que la page vient de dire savoir faire ne fait pas d'une appli inscrite une appli qui ne l'est plus — ses
+        /// gestes sont récrits (`porter`), son inscription n'a pas bougé, et le réglage ne clignote pas.
         fn etat(&self) -> Etat {
-            situation(self.voulue().as_deref(), std::fs::read_to_string(self.la()).ok().as_deref(), &self.voisines(), &self.fichier)
+            let gestes = match self.gestes_portes() {
+                Some(noms) => crate::liste::gestes_de_l_entree(Some(&noms)),
+                None => self.gestes(),
+            };
+            let voulue = self.modele().and_then(|modele| entree_avec(&modele, &self.fichier, &gestes));
+            situation(voulue.as_deref(), std::fs::read_to_string(self.la()).ok().as_deref(), &self.voisines(), &self.fichier)
         }
     }
 
@@ -394,7 +480,7 @@ mod systeme {
 
     /// Écrit un fichier du compte d'une pièce — dans un voisin, puis mis à sa place — s'il ne dit pas déjà cela.
     /// Rend vrai s'il a été écrit.
-    fn poser(fichier: &Path, contenu: &[u8]) -> std::io::Result<bool> {
+    pub fn poser(fichier: &Path, contenu: &[u8]) -> std::io::Result<bool> {
         if std::fs::read(fichier).is_ok_and(|la| la == contenu) {
             return Ok(false);
         }
@@ -494,6 +580,48 @@ mod systeme {
             if let Some(fenetre) = crate::fenetre_sur_pecule(&app) {
                 let _ = fenetre.eval(dire(apres));
             }
+            // C'est par son entrée qu'un lanceur du bureau retrouve l'appli : la pastille de son icône en dépend.
+            if avant != apres {
+                crate::pastille::revoir(&app);
+            }
+        });
+    }
+
+    /// La page du Pécule ouvert vient de dire ce qu'elle sait faire : l'entrée du compte porte ces gestes-là,
+    /// récrite si elle en portait d'autres. Seulement une entrée déjà là, à Pécule, et qui lance ce fichier :
+    /// l'inscription elle-même se décide au lancement et dans les réglages — une entrée que la personne a retirée
+    /// ne revient pas par ici, et celle d'un autre fichier n'est pas reprise. Hors du fil de la fenêtre, comme
+    /// `tenir`.
+    pub fn porter(app: &AppHandle, noms: Vec<String>) {
+        {
+            let mut gestes = GESTES.lock().unwrap();
+            if gestes.as_ref() == Some(&noms) {
+                return;
+            }
+            *gestes = Some(noms);
+        }
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let coque = app.state::<Coque>();
+            if jouee(&coque) {
+                return;
+            }
+            let Some(vue) = vue() else { return };
+            let (avant, apres) = {
+                let _une = UNE_A_LA_FOIS.lock().unwrap_or_else(|e| e.into_inner());
+                let avant = vue.etat();
+                if avant == Etat::Indisponible || !std::fs::read_to_string(vue.la()).is_ok_and(|contenu| la_notre(&contenu) && lance(&contenu, &vue.fichier)) {
+                    return;
+                }
+                if let Err(raison) = vue.voulue().ok_or_else(|| "l'entrée ne s'écrit pas".to_string()).and_then(|voulue| poser(&vue.la(), voulue.as_bytes()).map_err(|erreur| erreur.to_string())) {
+                    crate::notifications::consigner_sous("inscription", &format!("le compte n'a pas pris les gestes de l'entrée de l'appli : {raison}"));
+                }
+                (avant, vue.etat())
+            };
+            coque.noter(json!({ "inscription-gestes": { "avant": avant.mot(), "apres": apres.mot() } }));
+            if let Some(fenetre) = crate::fenetre_sur_pecule(&app) {
+                let _ = fenetre.eval(dire(apres));
+            }
         });
     }
 
@@ -538,19 +666,32 @@ mod systeme {
         if let Some(fenetre) = crate::fenetre_sur_pecule(app) {
             let _ = fenetre.eval(dire(vue.etat()));
         }
+        // La pastille de l'icône ne se propose qu'à l'appli inscrite : elle suit.
+        crate::pastille::revoir(app);
     }
 
     /// « --desinscrire » : pour qui va supprimer le fichier de l'appli. Ce qu'elle a posé dans le compte s'en va —
-    /// son entrée, ses icônes, l'appli du schéma si c'est elle, le registre de GStreamer qu'elle tient dans le
-    /// cache —, et le choix est gardé : relancée, elle ne s'inscrit pas de nouveau. Les données ne sont pas
-    /// touchées. Dit s'il y avait une inscription à retirer.
+    /// son entrée et ses gestes, ses icônes, l'appli du schéma si c'est elle, son entrée d'ouverture de session
+    /// (`ouverture::retirer`), le registre de GStreamer qu'elle tient dans le cache —, et le choix est gardé :
+    /// relancée, elle ne s'inscrit pas de nouveau. Les données ne sont pas touchées. Dit s'il y avait quelque chose
+    /// à retirer.
     pub fn retirer(dossier: Option<&Path>) -> bool {
-        let retiree = donnees_du_compte().is_some_and(|donnees| desinscrire(&donnees));
+        let au_menu = donnees_du_compte().is_some_and(|donnees| desinscrire(&donnees));
+        let retiree = crate::ouverture::retirer() || au_menu;
         if let Some(dossier) = dossier.filter(|dossier| dossier.is_dir()) {
             crate::apparence::garder_inscription(dossier, false);
         }
         crate::appimage::oublier_le_registre();
         retiree
+    }
+
+    /// Les gestes que l'entrée du compte porte ; rien en recette, où rien n'y est écrit, ni pour une appli qui
+    /// n'y est pas inscrite.
+    pub fn gestes_du_compte(app: &AppHandle) -> Option<Vec<String>> {
+        if jouee(&app.state::<Coque>()) {
+            return None;
+        }
+        vue()?.gestes_portes()
     }
 
     /// Pour un essai : ce que la coque lit du compte.
@@ -562,6 +703,7 @@ mod systeme {
             "etat": etat(app).mot(),
             "fichier": vue.as_ref().map(|vue| vue.fichier.clone()),
             "entree": vue.as_ref().map(|vue| vue.la()),
+            "gestes": vue.as_ref().and_then(|vue| vue.gestes_portes()),
             "schema": par_defaut(),
         })
     }
@@ -807,6 +949,75 @@ mod tests {
         assert_eq!(entree(&avec_action, "/home/alex/Applications/Pecule.AppImage").as_deref(), Some(ecrite.as_str()));
         assert_eq!(entree("[Desktop Entry]\nName=Pécule\n", "/home/alex/Pecule.AppImage"), None);
         assert_eq!(entree("Exec=pecule %U\n", "/home/alex/Pecule.AppImage"), None);
+    }
+
+    /// Trois gestes, comme la coque les donne : leur nom, leur titre d'origine, et dans une langue.
+    fn trois_gestes() -> Vec<Geste> {
+        let geste = |nom: &str, titre: &str, fr: &str| Geste { nom: nom.to_string(), titre: titre.to_string(), titres: vec![("fr".to_string(), fr.to_string())] };
+        vec![geste("recherche", "Search…", "Rechercher…"), geste("aller:/operations", "Transactions", "Opérations"), geste("synchroniser", "Sync bank accounts", "Synchroniser les banques")]
+    }
+
+    #[test]
+    fn ecrit_les_gestes_de_l_entree() {
+        let fichier = "/home/alex/Applications/Pecule.AppImage";
+        let (sans, ecrite) = (entree(MODELE, fichier).unwrap(), entree_avec(MODELE, fichier, &trois_gestes()).unwrap());
+        // Son groupe est celui de l'entrée sans geste, plus la ligne qui les nomme ; puis un groupe par geste : son
+        // titre, dans chaque langue, et la commande qui relance le fichier avec son nom.
+        let (groupe, suite) = ecrite.split_once("\n\n").unwrap();
+        assert_eq!(format!("{groupe}\n"), sans.replace(&format!("{MARQUE}="), &format!("Actions=recherche;aller-operations;synchroniser;\n{MARQUE}=")));
+        assert_eq!(
+            suite,
+            "[Desktop Action recherche]\nName=Search…\nName[fr]=Rechercher…\nExec=/home/alex/Applications/Pecule.AppImage --geste recherche\n\n[Desktop Action aller-operations]\nName=Transactions\nName[fr]=Opérations\nExec=/home/alex/Applications/Pecule.AppImage --geste aller:/operations\n\n[Desktop Action synchroniser]\nName=Sync bank accounts\nName[fr]=Synchroniser les banques\nExec=/home/alex/Applications/Pecule.AppImage --geste synchroniser\n"
+        );
+        // Refaite d'après elle-même avec les mêmes gestes, elle ne change pas ; avec d'autres, ou sans, les anciens
+        // s'en vont.
+        assert_eq!(entree_avec(&ecrite, fichier, &trois_gestes()).as_deref(), Some(ecrite.as_str()));
+        assert_eq!(entree_avec(&ecrite, fichier, &[]).as_deref(), Some(sans.as_str()));
+        let un = entree_avec(&ecrite, fichier, &trois_gestes()[1..2]).unwrap();
+        assert!(un.contains("\nActions=aller-operations;\n") && un.matches("[Desktop Action ").count() == 1);
+        // Elle reste celle de Pécule, pour ce fichier : son groupe se lit comme avant.
+        assert!(la_notre(&ecrite) && lance(&ecrite, fichier));
+        assert_eq!(cle(&ecrite, "Exec"), Some("/home/alex/Applications/Pecule.AppImage %U"));
+        assert_eq!(situation(Some(&ecrite), Some(&ecrite), &[], fichier), Etat::Oui);
+        // La commande d'un geste lance le fichier comme celle de l'entrée : entre guillemets, par « env ».
+        let espace = entree_avec(MODELE, "/home/alex/Mes applis/Pécule.AppImage", &trois_gestes()).unwrap();
+        assert!(espace.contains("\nExec=\"/home/alex/Mes applis/Pécule.AppImage\" --geste aller:/operations\n"), "{espace}");
+        let pour_cent = entree_avec(MODELE, "/home/alex/100%/Pecule.AppImage", &trois_gestes()).unwrap();
+        assert!(pour_cent.contains("\nExec=env /home/alex/100%%/Pecule.AppImage --geste recherche\n"), "{pour_cent}");
+        // Un titre s'écrit comme toute valeur d'une entrée.
+        let barre = [Geste { nom: "recherche".to_string(), titre: "Chercher \\ trouver ".to_string(), titres: Vec::new() }];
+        assert!(entree_avec(MODELE, fichier, &barre).unwrap().contains("\nName=Chercher \\\\ trouver\\s\n"));
+    }
+
+    #[test]
+    fn relit_les_gestes_qu_une_entree_porte() {
+        let fichier = "/home/alex/Applications/Pecule.AppImage";
+        // Les noms que la coque a donnés, dans l'ordre — quel que soit le chemin du fichier.
+        for chemin in [fichier, "/home/alex/Mes applis/Pécule.AppImage", "/home/alex/100%/Pecule.AppImage", "/home/alex/a$b`c/Pecule.AppImage"] {
+            assert_eq!(gestes_de(&entree_avec(MODELE, chemin, &trois_gestes()).unwrap()), ["recherche", "aller:/operations", "synchroniser"], "{chemin}");
+        }
+        assert_eq!(gestes_de(&entree(MODELE, fichier).unwrap()), Vec::<String>::new());
+        // Ce qu'elle nomme sans le décrire, ou dont la commande ne remet pas de nom de geste, n'en est pas un.
+        let ecrite = entree_avec(MODELE, fichier, &trois_gestes()).unwrap();
+        assert_eq!(gestes_de(&ecrite.replace("Actions=recherche;", "Actions=inconnu;recherche;")), ["recherche", "aller:/operations", "synchroniser"]);
+        assert_eq!(gestes_de(&ecrite.replace(" --geste recherche", " --autre recherche")), ["aller:/operations", "synchroniser"]);
+        assert_eq!(gestes_de(&ecrite.replace(" --geste synchroniser", " --geste")), ["recherche", "aller:/operations"]);
+        // Un groupe que l'entrée ne nomme pas n'est pas lu.
+        assert_eq!(gestes_de(&ecrite.replace("Actions=recherche;aller-operations;synchroniser;", "Actions=synchroniser;")), ["synchroniser"]);
+    }
+
+    #[test]
+    fn donne_a_chaque_geste_un_identifiant_d_entree() {
+        assert_eq!(identifiant("recherche"), "recherche");
+        assert_eq!(identifiant("aller:/"), "aller");
+        assert_eq!(identifiant("aller:/operations"), "aller-operations");
+        assert_eq!(identifiant("aller:/reglages/appareil"), "aller-reglages-appareil");
+        // Ceux du menu de l'icône : tous différents, et rien que des lettres, des chiffres et des tirets — un
+        // identifiant ne porte ni blanc ni « ; », qui les sépare.
+        let noms: Vec<String> = crate::menus::du_dock(&crate::menus::ecrans()).into_iter().flatten().map(|(nom, _)| nom).collect();
+        let identifiants: std::collections::HashSet<String> = noms.iter().map(|nom| identifiant(nom)).collect();
+        assert_eq!(identifiants.len(), noms.len(), "{identifiants:?}");
+        assert!(identifiants.iter().all(|id| !id.is_empty() && id.bytes().all(|signe| signe.is_ascii_alphanumeric() || signe == b'-')), "{identifiants:?}");
     }
 
     #[test]

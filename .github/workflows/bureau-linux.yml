@@ -362,8 +362,10 @@ jobs:
       # l'écran, un serveur de son pour le micro de l'essai. Pas « libgles2 » : ces machines ne l'ont pas, et l'étape
       # qui suit en a besoin ainsi. Et « gio » (libglib2.0-bin), que tout bureau porte : c'est par lui que l'essai lit,
       # de dehors, ce que l'appli a inscrit dans le compte, et qu'il fait ouvrir une adresse « pecule://… » comme le
-      # bureau le ferait. Python et GIO (python3-gi), pour le service de notifications que l'essai joue
-      # (bureau/essais/lib/notifications.py) — et aucun vrai service : l'essai joue aussi la machine qui n'en a pas.
+      # bureau le ferait. Python et GIO (python3-gi), pour ce que l'essai joue ou lit à la place d'un bureau : son
+      # service de notifications (bureau/essais/lib/notifications.py), le lanceur qui porte la pastille de l'icône
+      # (lib/lanceur.py), et l'entrée de l'appli lue comme un bureau la lit (lib/entree.py) — sans aucun vrai service
+      # ni vrai dock : l'essai joue aussi la machine qui n'en a pas, et prend lui-même leur nom sur le bus.
       # Le fichier téléchargé n'a plus le droit de se lancer — la personne le lui rend.
       - name: Outillage de l'essai (écran virtuel, son)
         id: outillage
@@ -400,7 +402,9 @@ jobs:
       # Le fichier lui-même : son empreinte et son lanceur, lancé tel quel, renommé — une espace, un accent, un
       # accent que le lanceur coupe en deux —, puis déplié et lancé par son « AppRun », avec ses licences et ses notices.
       # Puis ce qu'il inscrit dans le compte, dans un compte à l'essai : son entrée au menu des applications, l'adresse
-      # « pecule://… » que le bureau lui remet, le fichier déplacé, l'interrupteur des réglages, « --desinscrire ».
+      # « pecule://… » que le bureau lui remet, le fichier déplacé, l'interrupteur des réglages, « --desinscrire ». Et
+      # ce qu'il fait hors de sa fenêtre : les gestes de son icône, lus et lancés par GIO, son ouverture avec la
+      # session, et la pastille dite à un lanceur que l'essai joue sur le bus de la session.
       - name: AppImage — le fichier, lancé tel quel, renommé, déplié, inscrit dans le compte
         id: fichier
         if: ${{ steps.graphique.outcome == 'success' }}

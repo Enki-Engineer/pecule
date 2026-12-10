@@ -28,6 +28,13 @@
 //      gardé ; le fichier déplacé — une espace et un accent, puis un « % » —, l'entrée le suit ; elle ne touche ni
 //      à une entrée qui n'est pas à elle, ni au compte quand l'essai ne le demande pas ; « --desinscrire » retire
 //      tout, sauf les données. Il faut « gio », l'outil de GIO par quoi un bureau ouvre une adresse.
+//      Et ce que l'appli fait hors de sa fenêtre, par ce compte et par le bus de la session : les gestes de son
+//      icône (« Actions » de l'entrée : lus par GIO dans la langue de la session, l'un d'eux lancé par lui et remis
+//      à l'appli ouverte, récrits quand la page en nomme d'autres) ; son ouverture avec la session (une entrée de
+//      session du compte, posée par l'interrupteur, coupée par un outil du bureau, qui suit le fichier déplacé et ne
+//      se propose pas pour un chemin que tous ne liraient pas) ; la pastille de son icône, dite au lanceur du
+//      bureau — l'essai en joue un (`lib/lanceur.py` : il prend son nom sur le bus de la session, sur une machine
+//      à l'essai seul). Il faut Python et GIO (python3-gi).
 //
 // « --inscription » : seulement ce dernier point.
 //
@@ -41,7 +48,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { keptWhen, recette, sleep, socketOpen, until } from "./lib/coque.mjs";
-import { allCommands, LINUX } from "./lib/systeme.mjs";
+import { allCommands, desktopEntry, desktopLauncher, LINUX } from "./lib/systeme.mjs";
 import { defaultDataDir, LINUX_GRAPHICS, LINUX_SYSTEM_LIBS } from "../../src/lib/desktop.ts";
 
 const argv = process.argv.slice(2);
@@ -171,8 +178,10 @@ const told = (facts) => JSON.stringify({ ...facts, appdir: facts.appdir && said(
 
 /**
  * 5. Ce que l'AppImage inscrit dans le compte, et son retrait. Dans un compte à l'essai : l'appli y reçoit ses
- * dossiers, et la recette n'y écrit pour de bon que parce que l'essai le demande (`PECULE_INSCRIPTION_REELLE`). Ce
- * que le bureau tient du compte est lu de dehors, par « gio » : c'est par lui aussi qu'une adresse est ouverte.
+ * dossiers, et la recette n'y écrit pour de bon que parce que l'essai le demande (`PECULE_INSCRIPTION_REELLE` ; de
+ * même pour son ouverture avec la session, `PECULE_OUVERTURE_REELLE`, et pour ce qu'elle dit au lanceur du bureau,
+ * `PECULE_PASTILLE_REELLE`). Ce que le bureau tient du compte est lu de dehors, par « gio » et par GIO
+ * (`desktopEntry`) : c'est par eux aussi qu'une adresse est ouverte, un geste lancé.
  */
 async function registered() {
   const account = path.join(work, "compte");
@@ -180,12 +189,14 @@ async function registered() {
   for (const dir of Object.values(xdg)) mkdirSync(dir, { recursive: true });
   // Ce qu'une session de ce compte donne à un programme : c'est d'elle que le bureau lance l'appli.
   const session = { ...process.env, PECULE_COQUE_LANGUE: "fr", ...xdg };
-  const armed = { ...session, PECULE_INSCRIPTION_REELLE: "1" };
+  const armed = { ...session, PECULE_INSCRIPTION_REELLE: "1", PECULE_OUVERTURE_REELLE: "1", PECULE_PASTILLE_REELLE: "1" };
   // Le dossier des données de l'appli dans ce compte : celui d'un lancement qui n'en nomme aucun — celui du bureau.
   const data = defaultDataDir({ platform: process.platform, home: os.homedir(), env: xdg });
   const entry = path.join(xdg.XDG_DATA_HOME, "applications", "pecule.desktop");
   const mimeapps = path.join(xdg.XDG_CONFIG_HOME, "mimeapps.list");
   const icons = path.join(xdg.XDG_DATA_HOME, "icons");
+  /** L'entrée par laquelle la session du compte lance l'appli à son ouverture. */
+  const loginEntry = path.join(xdg.XDG_CONFIG_HOME, "autostart", "pecule.desktop");
 
   const gio = (args, env) => {
     const r = spawnSync("gio", args, { env, encoding: "utf8", timeout: 30_000 });
@@ -200,13 +211,33 @@ async function registered() {
   /** Ce qu'une entrée dit du fichier : ce qu'elle lance, ce dont elle contrôle la présence, de quel fichier elle est. */
   const points = (content) => JSON.stringify({ lance: keyOf(content, "Exec"), essaie: keyOf(content, "TryExec"), marque: keyOf(content, "X-Pecule-AppImage") });
   const pointsFor = (lance, program) => JSON.stringify({ lance, essaie: program, marque: program });
-  /** Le reste d'une entrée : son nom, sa phrase dans chaque langue, son icône, ce qu'elle sait ouvrir. */
-  const rest = (content) => (content ?? "").split("\n").filter((line) => line.trim() && !/^(Exec|TryExec|X-Pecule-AppImage)=/.test(line));
+  /** Le reste d'une entrée, hors de ses gestes : son nom, sa phrase dans chaque langue, son icône, ce qu'elle sait ouvrir. */
+  const rest = (content) => (content ?? "").split(/^\[Desktop Action /m)[0].split("\n").filter((line) => line.trim() && !/^(Exec|TryExec|Actions|X-Pecule-AppImage)=/.test(line));
+  /** Les gestes de l'icône : leur identifiant dans l'entrée, le nom que la coque leur donne, leur titre en français. */
+  const GESTURES = [
+    ["recherche", "recherche", "Rechercher…"],
+    ["conversation", "conversation", "Nouvelle conversation"],
+    ["aller", "aller:/", "Tableau de bord"],
+    ["aller-operations", "aller:/operations", "Opérations"],
+    ["aller-mois", "aller:/mois", "Analyse"],
+    ["aller-budget", "aller:/budget", "Budget"],
+    ["aller-soldes", "aller:/soldes", "Soldes à venir"],
+    ["synchroniser", "synchroniser", "Synchroniser les banques"],
+  ];
+  /** Ceux d'une page qui ne nomme ni la conversation ni les banques. */
+  const FEWER = GESTURES.filter(([, name]) => !["conversation", "synchroniser"].includes(name));
+  /** Les gestes d'une entrée, tels qu'elle les écrit : ceux qu'elle nomme, puis l'identifiant et la commande de chacun. */
+  const actions = (content) => JSON.stringify({ nommes: keyOf(content, "Actions"), gestes: (content ?? "").split(/^\[Desktop Action /m).slice(1).map((group) => ({ id: group.slice(0, group.indexOf("]")), lance: keyOf(group, "Exec") })) });
+  const actionsFor = (lance, kept = GESTURES) => JSON.stringify({ nommes: `${kept.map(([id]) => id).join(";")};`, gestes: kept.map(([id, name]) => ({ id, lance: `${lance} --geste ${name}` })) });
+  /** L'entrée du compte, lue comme un bureau la lit — par GIO —, dans une langue de session. */
+  const read = (lang) => desktopEntry(entry, { ...session, LANGUAGE: lang });
   /** Les icônes de Pécule sous un dossier d'icônes, par leur chemin sous lui. */
   const iconsUnder = (root) => (existsSync(path.join(root, "hicolor")) ? readdirSync(path.join(root, "hicolor")).map((size) => path.join("hicolor", size, "apps", "pecule.png")).filter((icon) => existsSync(path.join(root, icon))) : []);
 
   const sessions = [];
   const stores = [];
+  /** Le lanceur du bureau que l'essai joue, le temps de la pastille. */
+  let dock = null;
   /**
    * L'appli lancée en recette sur un dossier de données, dans l'environnement donné. En recette, la fenêtre range ce
    * que ses pages retiennent — la session du membre — dans le dossier du socket : il est le même d'un lancement à
@@ -301,10 +332,19 @@ async function registered() {
     const carried = existsSync(path.join(share, "applications")) ? readdirSync(path.join(share, "applications")).filter((name) => name.endsWith(".desktop")) : [];
     const model = carried.length === 1 ? readFileSync(path.join(share, "applications", carried[0]), "utf8") : "";
     check(model !== "" && JSON.stringify(rest(posed)) === JSON.stringify(rest(model)) && rest(model).includes("Icon=pecule") && rest(model).includes("MimeType=x-scheme-handler/pecule;"), "… et pour le reste, c'est l'entrée que l'AppImage porte : son nom, sa phrase dans chaque langue, son icône, le schéma « pecule:// »", JSON.stringify({ portees: carried, posee: rest(posed).slice(0, 3) }));
+    // Ses gestes : ce que le bureau propose au clic droit sur son icône. Avant qu'une page de Pécule ait dit ce
+    // qu'elle sait faire, tous.
+    check(actions(posed) === actionsFor(app), "elle porte les gestes de l'icône — la recherche, une conversation, les cinq premiers écrans, la lecture des banques —, chacun relançant ce fichier avec le nom de son geste", actions(posed));
+    const [inFrench, inEnglish] = [read("fr"), read("en")];
+    check(
+      inFrench.lue === true && inFrench.commande === `${app} %U` && JSON.stringify(inFrench.gestes) === JSON.stringify(GESTURES.map(([id, , nom]) => ({ id, nom }))) && inEnglish.gestes?.length === GESTURES.length && inEnglish.gestes[0].nom === "Search…",
+      "GIO, par quoi un bureau lit une entrée, y trouve ces gestes, nommés dans la langue de la session",
+      JSON.stringify({ fr: inFrench, en: inEnglish.gestes?.slice(0, 2) ?? inEnglish }),
+    );
     const carriedIcons = iconsUnder(path.join(share, "icons"));
     check(carriedIcons.length > 0 && iconsUnder(icons).length === carriedIcons.length && carriedIcons.every((icon) => existsSync(path.join(icons, icon)) && readFileSync(path.join(icons, icon)).equals(readFileSync(path.join(share, "icons", icon)))), `ses icônes sont dans le compte : celles que l'AppImage porte (${carriedIcons.length})`, JSON.stringify({ portees: carriedIcons, posees: iconsUnder(icons) }));
     const told = await seen(one);
-    check(told.jouee === false && told.etat === "oui" && told.fichier === app && told.entree === entry && told.schema === "pecule.desktop" && (readOr(mimeapps) ?? "").includes("x-scheme-handler/pecule=pecule.desktop"), "elle est l'appli des adresses « pecule:// » : GIO le dit à la coque, et le compte le garde (mimeapps.list)", JSON.stringify({ told, mimeapps: readOr(mimeapps) }));
+    check(told.jouee === false && told.etat === "oui" && told.fichier === app && told.entree === entry && JSON.stringify(told.gestes) === JSON.stringify(GESTURES.map(([, name]) => name)) && told.schema === "pecule.desktop" && (readOr(mimeapps) ?? "").includes("x-scheme-handler/pecule=pecule.desktop"), "elle est l'appli des adresses « pecule:// » : GIO le dit à la coque, et le compte le garde (mimeapps.list)", JSON.stringify({ told, mimeapps: readOr(mimeapps) }));
     check(handler() === "pecule.desktop", "… et un autre programme de la session le lit de même (« gio mime »)", schemeSaid().slice(0, 200));
     await one.r.waitText("Mon Pécule en ligne");
     if (!(await one.r.click("Créer mon Pécule ici"))) throw new Error("« Créer mon Pécule ici » ne se touche pas");
@@ -320,8 +360,128 @@ async function registered() {
     await one.r.waitPath((p) => p === "/inscription", "l'écran « Protège ton accès » ne s'ouvre pas");
     await one.r.press("Plus tard", async () => ((await one.r.mainPath()) ?? "").startsWith("/bienvenue"), "la présentation de bienvenue ne s'ouvre pas");
     await one.r.press("Passer", async () => !((await one.r.mainPath()) ?? "").startsWith("/bienvenue"), "la présentation ne se ferme pas");
+
+    // ----- Les gestes de l'icône -----
+    // La page de Pécule dit ce qu'elle sait faire : l'entrée portait déjà ces gestes, elle n'est pas récrite.
+    const spoke = await until(async () => (await one.r.journal("inscription-gestes")).length >= 1, 60_000, "").then(
+      () => true,
+      () => false,
+    );
+    check(spoke && readOr(entry) === posed && (await one.r.ask({ liste: true })).reelle === true, "la page de Pécule dit ce qu'elle sait faire : ce sont les gestes que l'entrée du compte porte déjà, elle n'est pas récrite", JSON.stringify({ notes: await one.r.journal("inscription-gestes"), liste: await one.r.ask({ liste: true }) }));
+    // Le bureau en lance un : GIO lit la commande du geste dans l'entrée et lance le fichier — sans dossier de
+    // données nommé, celui du compte —, qui remet le geste à l'appli ouverte et s'en va.
+    const launches = (await one.r.journal("second-lancement")).length;
+    const byDesktop = desktopEntry(entry, { ...session, LANGUAGE: "fr" }, { launch: "aller-operations" });
+    const went = await until(async () => (await one.r.mainPath()) === "/operations", 90_000, "").then(
+      () => true,
+      () => false,
+    );
+    const carriedBy = (await one.r.journal("second-lancement")).slice(launches).map((j) => j["second-lancement"]);
+    check(
+      byDesktop.lance === "aller-operations" && went && carriedBy.join() === "geste" && (await one.r.journal("menu")).filter((j) => j.menu === "liste:aller:/operations").length === 1,
+      "le bureau lance un geste de l'icône (GIO) : l'entrée relance le fichier, qui remet le geste à l'appli ouverte — l'écran des opérations s'y ouvre",
+      JSON.stringify({ byDesktop, went, carriedBy, menu: (await one.r.journal("menu")).slice(-2), ecran: await one.r.mainPath() }),
+    );
+    // Une page qui ne nomme ni la conversation ni les banques — un Pécule en ligne d'avant ces gestes — : l'entrée
+    // est récrite sans eux, et l'appli n'a pas cessé d'être inscrite.
+    const rewrites = (await one.r.journal("inscription-gestes")).length;
+    await one.r.js(`(window.open("pecule-action://menu?sans=&avec="), 1)`);
+    const rewritten = await until(() => actions(readOr(entry)) === actionsFor(app, FEWER), 20_000, "").then(
+      () => true,
+      () => false,
+    );
+    // La coque note ce qu'elle a fait de l'entrée une fois qu'elle l'a récrite.
+    const noted = await until(async () => (await one.r.journal("inscription-gestes"))[rewrites]?.["inscription-gestes"] ?? null, 20_000, "").catch(() => null);
+    const fewer = read("fr");
+    check(
+      rewritten && noted?.avant === "oui" && noted.apres === "oui" && points(readOr(entry)) === pointsFor(`${app} %U`, app) && JSON.stringify(rest(readOr(entry))) === JSON.stringify(rest(posed)) && JSON.stringify(fewer.gestes?.map((g) => g.id)) === JSON.stringify(FEWER.map(([id]) => id)) && (await written(one)) === "oui" && handler() === "pecule.desktop",
+      "une page qui ne nomme ni la conversation ni les banques : l'entrée est récrite sans ces gestes — GIO ne les lit plus —, pour le reste elle n'a pas changé, et l'appli reste inscrite",
+      JSON.stringify({ rewritten, noted, entree: actions(readOr(entry)), lus: fewer.gestes?.map((g) => g.id) ?? fewer, dit: await written(one) }),
+    );
+
     const offered = await setting(one, origin);
     check(offered === "true" && (await one.r.text()).includes("L'appli sur cet ordinateur"), "Réglages → Cet appareil propose « Pécule dans le menu des applications », allumé", String(offered));
+    // La page rechargée redit ce qu'elle sait faire : l'entrée retrouve tous ses gestes.
+    const full = await until(() => actions(readOr(entry)) === actionsFor(app), 30_000, "").then(
+      () => true,
+      () => false,
+    );
+    check(full && readOr(entry) === posed, "la page suivante redit ce qu'elle sait faire, et l'entrée retrouve tous ses gestes — celle du premier lancement, à l'octet près", actions(readOr(entry)));
+
+    // ----- L'ouverture avec la session : une entrée de session du compte -----
+    const login = `document.querySelector("#ouverture-session [role=switch]")`;
+    const loginIs = (shown, state, checked) =>
+      until(async () => (await shown.r.js("document.documentElement.dataset.peculeOuverture ?? null")) === state && (await shown.r.js(`${login}?.getAttribute("aria-checked") ?? null`)) === checked, 20_000, "").then(
+        () => true,
+        () => false,
+      );
+    const loginSaid = (shown) => shown.r.ask({ ouverture: true });
+    const unset = await loginSaid(one);
+    check(unset.jouee === false && unset.etat === "non" && unset.brut === 0 && (await loginIs(one, "non", "false")) && !existsSync(loginEntry), "rien ne lance l'appli à l'ouverture de session de ce compte, et l'écran le montre : l'interrupteur est là, éteint", JSON.stringify(unset));
+    await one.r.js(`(${login}?.click(), 1)`);
+    const loginLit = await loginIs(one, "oui", "true");
+    const loginPosed = readOr(loginEntry);
+    const loginRead = desktopEntry(loginEntry, session);
+    check(
+      loginLit && (await loginSaid(one)).brut === 1 && points(loginPosed) === pointsFor(`${app} --session`, app) && !/^Hidden=/m.test(loginPosed ?? "") && loginRead.lue === true && loginRead.commande === `${app} --session`,
+      "allumé, il pose dans le compte une entrée de session — elle lance ce fichier, en disant que c'est la session qui l'ouvre —, que GIO lit, et l'écran montre ce que le compte porte",
+      JSON.stringify({ loginLit, dit: await loginSaid(one), entree: points(loginPosed), lue: loginRead, refus: (await one.r.journal("ouverture-refusee")).at(-1) ?? null }),
+    );
+    // Un outil du bureau la coupe sans la retirer (« Hidden », la façon de la spécification) : l'écran le montre à
+    // la page suivante, et la rallumer récrit l'entrée telle que Pécule l'écrit.
+    writeFileSync(loginEntry, `${loginPosed}Hidden=true\n`);
+    await setting(one, origin);
+    const loginCut = (await loginIs(one, "non", "false")) && (await loginSaid(one)).brut === 0;
+    await one.r.js(`(${login}?.click(), 1)`);
+    const loginBack = await loginIs(one, "oui", "true");
+    check(loginCut && loginBack && readOr(loginEntry) === loginPosed, "coupée par un outil du bureau (« Hidden »), l'ouverture avec la session se montre éteinte ; rallumée, son entrée est récrite telle que Pécule l'écrit", JSON.stringify({ loginCut, loginBack, entree: readOr(loginEntry) }));
+
+    // ----- La pastille de l'icône : le lanceur du bureau la porte, s'il y en a un -----
+    // Une ligne dans « À traiter » : une tâche en retard.
+    await one.r.jsAsync(`const r = await fetch("/api/agenda", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "Essai de la pastille", dueDate: "2020-01-15" }) }); return r.status`);
+    const lines = (await one.r.jsAsync(`return (await fetch("/api/attention")).json()`)).items.length;
+    const BADGE = "Pastille sur l'icône de Pécule";
+    const badgeAble = () => one.r.js("document.documentElement.dataset.peculePastille ?? null");
+    const badgeOffered = (yes) =>
+      until(async () => ((await badgeAble()) === "1") === yes && (await one.r.text()).includes(BADGE) === yes, 20_000, "").then(
+        () => true,
+        () => false,
+      );
+    const noDock = (await one.r.ask({ pastille: true })).bureau;
+    check(lines >= 1 && noDock?.jouee === false && noDock.lanceur === false && noDock.dit === null && (await badgeOffered(false)), "sans lanceur sur le bus de la session pour la porter, la pastille de l'icône n'est pas proposée, et la coque ne dit rien à personne", JSON.stringify({ lines, noDock }));
+    dock = await desktopLauncher();
+    if (dock.raison) throw new Error(`le lanceur de l'essai ne démarre pas : ${dock.raison}`);
+    const lastUpdate = () => dock.updates().at(-1) ?? null;
+    const carries = (update, n) => update?.appli === "application://pecule.desktop" && update.porte?.count === n && update.porte["count-visible"] === n > 0;
+    // Un lanceur arrive — un dock qu'on allume : la coque le remarque à la minute suivante, que « relever » joue.
+    await one.r.ask({ relever: true });
+    const arrived = await badgeOffered(true);
+    const shown = await until(() => carries(lastUpdate(), lines), 30_000, "").then(
+      () => true,
+      () => false,
+    );
+    check(
+      arrived && shown && dock.updates().every((update) => update.appli === "application://pecule.desktop" && update.objet === "/com/canonical/unity/launcherentry/pecule" && update.de === dock.updates()[0].de),
+      `un lanceur arrive : la page l'apprend, le réglage se propose, et le lanceur reçoit de l'appli — nommée par son entrée — le nombre de lignes de « À traiter » (${lines}), à montrer`,
+      JSON.stringify({ arrived, shown, recus: dock.updates() }),
+    );
+    // Il s'en va, puis revient : relancé, un lanceur a tout oublié, et réapprend ce que l'icône porte.
+    const leftBus = await dock.leave();
+    const saidBefore = (await one.r.ask({ pastille: true })).bureau.fois;
+    await one.r.ask({ relever: true });
+    const withdrawn = await badgeOffered(false);
+    // Le lanceur de l'essai n'écoute plus : c'est la coque qui dit si elle a encore parlé à quelqu'un.
+    const silent = (await one.r.ask({ pastille: true })).bureau.fois === saidBefore;
+    const heard = dock.updates().length;
+    const backOnBus = await dock.comeBack();
+    await one.r.ask({ relever: true });
+    const offeredAgain = await badgeOffered(true);
+    const retold = await until(() => dock.updates().length > heard && carries(lastUpdate(), lines), 30_000, "").then(
+      () => true,
+      () => false,
+    );
+    check(leftBus && withdrawn && silent && backOnBus && offeredAgain && retold, "le lanceur parti, la pastille n'est plus proposée et la coque ne dit plus rien ; revenu, il réapprend ce que l'icône porte, et le réglage revient", JSON.stringify({ leftBus, withdrawn, silent, backOnBus, offeredAgain, retold, recus: dock.updates().slice(heard) }));
+
     await one.r.js(`(${toggle}?.click(), 1)`);
     const cut = (await writtenIs(one, "non")) && (await litIs(one, "false"));
     const choice = await keptWhen(data, (k) => k.inscription === "non");
@@ -330,13 +490,25 @@ async function registered() {
     const sizes = existsSync(path.join(icons, "hicolor")) ? readdirSync(path.join(icons, "hicolor")) : null;
     check(iconsUnder(icons).length === 0 && sizes?.length === 0 && !(readOr(mimeapps) ?? "").includes("pecule.desktop"), "… ni icônes, ni dossier vide laissé derrière elles, ni son nom dans ce que le compte garde de ses applis par défaut", JSON.stringify({ tailles: sizes, mimeapps: readOr(mimeapps) }));
     check(choice.inscription === "non" && choice.lieu === "local", "le choix est gardé dans le dossier des données, à côté de ce que la fenêtre y gardait", JSON.stringify(choice));
+    // Sans son entrée, aucun lanceur ne saurait de quelle icône on parle : la pastille n'est plus proposée. L'entrée
+    // de session, elle, est un autre réglage : elle reste.
+    check((await badgeOffered(false)) && readOr(loginEntry) === loginPosed && (await loginIs(one, "oui", "true")), "retirée du menu des applications, l'appli n'a plus d'icône où porter une pastille — le réglage n'est plus proposé — ; son ouverture avec la session, un autre réglage, n'a pas bougé", JSON.stringify({ pastille: await badgeAble(), bureau: (await one.r.ask({ pastille: true })).bureau, session: existsSync(loginEntry) }));
+    const sender = dock.updates()[0]?.de ?? null;
     await quit(one);
+    // Quittée, l'appli quitte le bus : c'est là qu'un lanceur oublie ce qu'elle lui a dit. Elle n'a rien à retirer.
+    const forgotten = await until(() => sender !== null && dock.gone().includes(sender), 20_000, "").then(
+      () => true,
+      () => false,
+    );
+    check(forgotten, "quittée, l'appli quitte le bus de la session : le lanceur n'a plus personne derrière ce qu'il montrait", JSON.stringify({ sender, partis: dock.gone() }));
+    await dock.stop();
 
     // ----- Relancée : le choix tient, et l'interrupteur la remet -----
     const two = await opened(app, armed, data, "inscription coupée");
     const origin2 = await ready(two);
     const second = await held(two);
     check(second.voulue === false && second.avant === "non" && second.apres === "non" && !existsSync(entry), "coupée, l'inscription ne revient pas au lancement suivant", JSON.stringify(second));
+    check(readOr(loginEntry) === loginPosed && (await two.r.journal("ouverture-tenue")).length === 0, "l'entrée de session, qui lance toujours ce fichier, n'est pas récrite", JSON.stringify(await two.r.journal("ouverture-tenue")));
     await onPecule(two, origin2);
     const dark = await setting(two, origin2);
     await two.r.js(`(${toggle}?.click(), 1)`);
@@ -353,6 +525,13 @@ async function registered() {
     const origin3 = await ready(three);
     const third = await held(three);
     check(third.avant === "non" && third.apres === "oui" && points(readOr(entry)) === pointsFor(`"${spaced}" %U`, spaced), "le fichier déplacé et renommé — une espace, un accent —, l'entrée le suit au lancement suivant, son chemin entre guillemets", JSON.stringify({ third, entree: points(readOr(entry)) }));
+    const followed = await until(async () => (await three.r.journal("ouverture-tenue")).length === 1, 20_000, "").then(
+      () => true,
+      () => false,
+    );
+    const loginMoved = desktopEntry(loginEntry, session);
+    check(followed && points(readOr(loginEntry)) === pointsFor(`"${spaced}" --session`, spaced) && loginMoved.lue === true && (await loginSaid(three)).brut === 1, "… et l'entrée de session de même : c'est toujours ce fichier que la session ouvrira", JSON.stringify({ followed, entree: points(readOr(loginEntry)), lue: loginMoved }));
+    check(actions(readOr(entry)) === actionsFor(`"${spaced}"`), "… comme chacun des gestes de l'icône", actions(readOr(entry)));
     await onPecule(three, origin3);
     const quoted = await handed(three, "pecule://essai/deplacee");
     check(quoted.arrived && quoted.gone && handler() === "pecule.desktop", "… et le bureau lui remet une adresse « pecule://… » comme avant", JSON.stringify(quoted));
@@ -368,6 +547,17 @@ async function registered() {
     await onPecule(four, origin4);
     const detour = await handed(four, "pecule://essai/pour-cent");
     check(detour.arrived && detour.gone && handler() === "pecule.desktop", "… et le bureau lui remet une adresse « pecule://… » de même", JSON.stringify(detour));
+    check(actions(readOr(entry)) === actionsFor(`env "${percent.replaceAll("%", "%%")}"`) && read("fr").gestes?.length === GESTURES.length, "… ses gestes passent par « env » eux aussi, et GIO les lit", actions(readOr(entry)));
+    // Ce qui lance une entrée de session ne relit pas tous de la même façon un chemin qui porte un « % » : l'appli
+    // ne propose pas de s'ouvrir avec la session depuis ce dossier, et ne touche pas à l'entrée du compte.
+    const loginBefore = readOr(loginEntry);
+    await setting(four, origin4);
+    const unoffered = await loginSaid(four);
+    check(
+      unoffered.etat === null && unoffered.brut === null && (await four.r.js("document.documentElement.dataset.peculeOuverture ?? null")) === null && !(await four.r.text()).includes("Ouvrir Pécule à l'ouverture de session") && readOr(loginEntry) === loginBefore && (await four.r.journal("ouverture-tenue")).length === 0,
+      "depuis un dossier dont le nom porte un « % », l'ouverture avec la session ne se propose pas, et l'entrée de session du compte n'est pas touchée",
+      JSON.stringify({ unoffered, intacte: readOr(loginEntry) === loginBefore, tenue: await four.r.journal("ouverture-tenue") }),
+    );
     await quit(four);
 
     // ----- Ce qui n'est pas à elle -----
@@ -397,7 +587,8 @@ async function registered() {
     const french = { ...session, LC_ALL: "fr_FR.UTF-8", LANG: "fr_FR.UTF-8" };
     const un = spawnSync(percent, ["--desinscrire"], { env: french, encoding: "utf8", timeout: 120_000 });
     const kept = await keptWhen(data, (k) => k.inscription === "non");
-    check(un.status === 0 && (un.stdout ?? "").includes("Pécule est retiré du menu des applications de ce compte") && !existsSync(entry) && iconsUnder(icons).length === 0 && !(readOr(mimeapps) ?? "").includes("pecule.desktop") && handler() === null, "« --desinscrire » retire l'appli du compte — son entrée, ses icônes, les adresses « pecule:// » — et le dit", JSON.stringify({ fin: un.signal ?? un.status, dit: `${un.stdout ?? ""}${un.stderr ?? ""}`.slice(0, 300), entree: existsSync(entry), icones: iconsUnder(icons), schema: schemeSaid().slice(0, 120) }));
+    check(un.status === 0 && (un.stdout ?? "").includes("Pécule a retiré ce qu'il avait posé dans ce compte") && !existsSync(entry) && iconsUnder(icons).length === 0 && !(readOr(mimeapps) ?? "").includes("pecule.desktop") && handler() === null, "« --desinscrire » retire l'appli du compte — son entrée et ses gestes, ses icônes, les adresses « pecule:// » — et le dit", JSON.stringify({ fin: un.signal ?? un.status, dit: `${un.stdout ?? ""}${un.stderr ?? ""}`.slice(0, 300), entree: existsSync(entry), icones: iconsUnder(icons), schema: schemeSaid().slice(0, 120) }));
+    check(loginBefore !== null && !existsSync(loginEntry), "… avec son entrée de session, quel que soit le fichier qu'elle lançait", JSON.stringify({ avant: points(loginBefore), reste: existsSync(loginEntry) }));
     check(!existsSync(path.dirname(registry)), "… avec le registre que l'appli tenait dans le cache du compte, et son dossier", JSON.stringify(existsSync(path.dirname(registry)) ? readdirSync(path.dirname(registry)) : []));
     check(kept.inscription === "non" && kept.lieu === "local" && existsSync(path.join(data, "base")) && !existsSync(path.join(data, "bureau.json")) && !allCommands().some((line) => line.includes(data)), "… sans toucher aux données ni rien lancer ; le choix est gardé pour les lancements suivants", JSON.stringify(kept));
     const twice = spawnSync(percent, ["--desinscrire"], { env: french, encoding: "utf8", timeout: 120_000 });
@@ -409,7 +600,7 @@ async function registered() {
     // La coque tient son inscription hors du fil de la fenêtre : la question posée, elle a eu le temps de le faire.
     await sleep(1_500);
     const plain = await seen(six);
-    check(plain.jouee === true && plain.etat === null && !existsSync(entry) && iconsUnder(icons).length === 0 && (await six.r.journal("inscription-tenue")).length === 0, "en recette, sans que l'essai le demande, l'appli n'écrit rien dans le compte et n'y propose rien", JSON.stringify(plain));
+    check(plain.jouee === true && plain.etat === null && !existsSync(entry) && !existsSync(loginEntry) && iconsUnder(icons).length === 0 && (await six.r.journal("inscription-tenue")).length === 0 && (await six.r.journal("ouverture-tenue")).length === 0, "en recette, sans que l'essai le demande, l'appli n'écrit rien dans le compte et n'y propose rien", JSON.stringify(plain));
     await quit(six);
     check(readOr(ownEntry) === ownBefore, "le compte de la machine n'a pas été touché par l'essai", ownEntry);
   } finally {
@@ -420,6 +611,7 @@ async function registered() {
       one.shell.kill("SIGKILL");
     }
     if (still.length) await until(() => !allCommands().some((line) => line.includes(account) || line.includes(path.join(work, "autre-dossier")) || line.includes(path.join(work, "sans-le-demander"))), 30_000, "").catch(() => undefined);
+    await dock?.stop?.();
   }
 }
 

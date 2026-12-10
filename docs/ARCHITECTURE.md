@@ -593,7 +593,13 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   demande par un geste de la personne. La commande de Windows porte un argument à elle (`PAR_LA_SESSION`) : lancée
   ainsi, l'appli que la personne garde ouverte, fenêtre fermée, s'ouvre sans montrer sa fenêtre (`zone::discrete`,
   aux conditions d'une fenêtre qu'on ferme sans quitter) ; le désinstallateur retire cette commande
-  (`accroches.nsh`), une mise à jour la laisse. Qui complète `fenetre.json` le relit d'abord : une
+  (`accroches.nsh`), une mise à jour la laisse. Sous Linux, la pastille est dite au lanceur du bureau
+  (`bureau/src-tauri/src/pastille.rs` : le signal « com.canonical.Unity.LauncherEntry.Update » du bus de session, que
+  le dock d'Ubuntu et la barre des tâches de Plasma écoutent), là où quelqu'un tient le nom du lanceur et où l'appli
+  est inscrite au menu des applications — c'est par le nom de son entrée qu'il la retrouve ; et l'ouverture avec la
+  session est une entrée de session du compte (`autostart/pecule.desktop` ; règles pures `entree_de_session`,
+  `statut_de_l_entree`, `a_reprendre`), pour l'appli lancée depuis son fichier, qui suit le fichier déplacé et que
+  « --desinscrire » retire. Qui complète `fenetre.json` le relit d'abord : une
   écriture à la fois (`lieu::ECRITURE`) ; le logo choisi est lu sur le serveur local et posé dans le Dock, avec la marge et
   l'arrondi d'une icône de Mac, le temps que l'appli est ouverte (`bureau/src-tauri/src/apparence.rs`). Le serveur
   dit à l'écran que la fenêtre est là (`shell`, dans `/auth/me`).
@@ -665,7 +671,11 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   liste n'est donnée pour de bon qu'à l'appli installée (`reelle` ; en recette, ce que la coque aurait donné est
   retenu, `{ liste: true }`), et c'est le désinstallateur qui la retire, sous le même identifiant — le modèle de
   Tauri le fait de lui-même, hors d'une mise à jour (`DeleteAppUserModelId`), et l'essai de l'installateur le
-  contrôle sur une machine jetable (`taskLists`, `bureau/essais/lib/systeme.mjs`).
+  contrôle sur une machine jetable (`taskLists`, `bureau/essais/lib/systeme.mjs`). Sous Linux, ces gestes sont les
+  « Actions » de l'entrée de l'appli au menu des applications (`inscription::entree_avec`, `liste::gestes` : un
+  groupe par geste, son titre dans chaque langue de la coque, une commande qui relance le fichier avec « --geste ») :
+  l'entrée du compte est récrite quand la page dit savoir faire autre chose (`inscription::porter`), le bureau lance
+  un geste comme Windows une tâche, et le même module le joue (`liste::jouer`, `attendre`).
   L'impression (`bureau/src-tauri/src/impression.rs`) : « Imprimer… » imprime l'écran où l'on est. La coque lit la
   place que la feuille du système laisse, marges ôtées, la dit à la page (`pecule-impression`), attend qu'elle se
   range (350 ms), puis lance l'impression de la page par WebKit (`printOperationWithPrintInfo`), attachée à la
@@ -1215,9 +1225,14 @@ avec l'écran où elle mène (`Montrees`). Le clic revient par un signal, écout
 ne dit qu'un numéro, qui ne mène qu'à l'écran gardé pour lui, une fois ; le jeton d'activation dit avec lui ramène la
 fenêtre comme un second lancement, et la notification est retirée du bureau. L'essai joue lui-même ce service, sur une
 machine à lui (`bureau/essais/lib/notifications.py`, `notificationService`, `lib/systeme.mjs`), et un autre programme de
-la session qui émet le signal du clic à sa place. Ce que cette fenêtre ne sait pas encore — la pastille et l'ouverture
-avec la session — est dit par l'essai lui-même (`notYet`, `LINUX_PENDING`, `fenetre.mjs`), qui ne le joue pas et le
-compte.
+la session qui émet le signal du clic à sa place. Les gestes de l'icône, la pastille et l'ouverture avec la session
+passent par ce que les bureaux ont en commun : les entrées du compte et un signal du bus (plus haut, avec ce qu'en
+font le Mac et Windows). Dans la recette de la fenêtre, rien n'en sort : la coque retient ce qu'elle aurait écrit ou
+dit, et joue elle-même le lanceur du bureau. Sur le fichier, dans un compte à l'essai, tout est pour de bon
+(`bureau/essais/appimage.mjs`) : l'entrée est lue et un geste lancé par GIO (`desktopEntry`, `lib/entree.py`), et
+l'essai tient lui-même le nom du lanceur sur le bus (`desktopLauncher`, `lib/lanceur.py`). Ce que l'essai de la
+fenêtre ne sait pas encore jouer sous Linux, il le dit lui-même (`notYet`, `LINUX_PENDING`, `fenetre.mjs`), sans le
+jouer, et le compte.
 
 ## Démarrage
 

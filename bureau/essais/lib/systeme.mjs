@@ -93,17 +93,14 @@ export function desktopSays(dark) {
 }
 
 /**
- * Sous Linux, le service de notifications d'un bureau, joué pour l'essai (`notifications.py`, à côté : Python et
- * GIO, que l'essai attend de la machine) : il prend le nom du service sur le bus de la session — sur une machine à
- * l'essai seul —, note ce que l'appli lui remet et joue ce qu'on lui demande. Rend de quoi lire les notifications
- * reçues (`notified`) et celles que l'appli a retirées (`closed`), jouer le clic d'une personne (`touch` : dit à
- * l'appli qui a remis la notification, comme KDE et dunst, ou à toute la session, comme GNOME — `aTous`), changer
- * ce que le service annonce savoir faire (`capabilities`), faire émettre le signal d'un clic par un autre programme
- * de la session, qui n'est pas le service (`stranger` : le nombre de programmes à qui il l'a dit) et tout arrêter
- * (`stop`) — ou la raison pour laquelle le service n'a pas pu démarrer.
+ * Sous Linux, quelqu'un du bus de la session, joué pour l'essai par un programme posé à côté (Python et GIO, que
+ * l'essai attend de la machine) : il prend un nom sur le bus — sur une machine à l'essai seul —, écrit une ligne de
+ * JSON par fait et en lit une par demande, et s'arrête quand son entrée se ferme. Rend, une fois le nom pris
+ * (« pret »), ce qu'il a dit (`said`), de quoi lui parler (`tell`) et l'arrêter (`stop`) — ou la raison pour laquelle
+ * il n'a pas pu démarrer : `held` est celle d'un nom que quelqu'un tient déjà, `who` le nomme dans les autres.
  */
-export function notificationService() {
-  const script = fileURLToPath(new URL("./notifications.py", import.meta.url));
+function busActor(name, who, held) {
+  const script = fileURLToPath(new URL(`./${name}`, import.meta.url));
   // « -I » : rien n'est chargé du dossier courant ni de l'environnement.
   const served = spawn("python3", ["-I", script], { stdio: ["pipe", "pipe", "pipe"] });
   const said = [];
@@ -125,24 +122,99 @@ export function notificationService() {
   return new Promise((resolve) => {
     const refuse = (raison) => resolve({ raison });
     served.once("error", (e) => refuse(`python3 ne se lance pas : ${e.message}`));
-    served.once("exit", (code) => refuse(said.some((x) => x.perdu) ? "un service de notifications tient déjà le bus de cette session — cet essai se joue sur une machine à lui" : `le service s'est arrêté (code ${code}) : ${complaint.trim().split("\n").at(-1) || "sans un mot"}`));
+    served.once("exit", (code) => refuse(said.some((x) => x.perdu) ? held : `${who} s'est arrêté (code ${code}) : ${complaint.trim().split("\n").at(-1) || "sans un mot"}`));
     const ready = setInterval(() => {
       if (!said.some((x) => x.pret)) return;
       clearInterval(ready);
-      resolve({
-        notified: () => said.filter((x) => x.notification).map((x) => x.notification),
-        closed: () => said.filter((x) => "fermee" in x).map((x) => x.fermee),
-        touch: (numero, { geste = "default", jeton = null, aTous = false } = {}) => tell({ touche: numero, geste, jeton, a_tous: aTous }),
-        capabilities: (capacites) => tell({ capacites }),
-        stranger: (numero) => {
-          const sent = spawnSync("python3", ["-I", script, "--intrus", String(numero)], { encoding: "utf8", timeout: 20_000 });
-          return sent.status === 0 ? JSON.parse(sent.stdout.trim().split("\n").at(-1)).intrus : new Error(sent.error?.message || sent.stderr?.trim().split("\n").at(-1) || `code ${sent.status}`);
-        },
-        stop,
-      });
+      resolve({ script, said, tell, stop });
     }, 50);
     served.once("exit", () => clearInterval(ready));
   });
+}
+
+/**
+ * Sous Linux, le service de notifications d'un bureau, joué pour l'essai (`notifications.py`, à côté : Python et
+ * GIO, que l'essai attend de la machine) : il prend le nom du service sur le bus de la session — sur une machine à
+ * l'essai seul —, note ce que l'appli lui remet et joue ce qu'on lui demande. Rend de quoi lire les notifications
+ * reçues (`notified`) et celles que l'appli a retirées (`closed`), jouer le clic d'une personne (`touch` : dit à
+ * l'appli qui a remis la notification, comme KDE et dunst, ou à toute la session, comme GNOME — `aTous`), changer
+ * ce que le service annonce savoir faire (`capabilities`), faire émettre le signal d'un clic par un autre programme
+ * de la session, qui n'est pas le service (`stranger` : le nombre de programmes à qui il l'a dit) et tout arrêter
+ * (`stop`) — ou la raison pour laquelle le service n'a pas pu démarrer.
+ */
+export async function notificationService() {
+  const actor = await busActor("notifications.py", "le service", "un service de notifications tient déjà le bus de cette session — cet essai se joue sur une machine à lui");
+  if (actor.raison) return actor;
+  const { script, said, tell, stop } = actor;
+  return {
+    notified: () => said.filter((x) => x.notification).map((x) => x.notification),
+    closed: () => said.filter((x) => "fermee" in x).map((x) => x.fermee),
+    touch: (numero, { geste = "default", jeton = null, aTous = false } = {}) => tell({ touche: numero, geste, jeton, a_tous: aTous }),
+    capabilities: (capacites) => tell({ capacites }),
+    stranger: (numero) => {
+      const sent = spawnSync("python3", ["-I", script, "--intrus", String(numero)], { encoding: "utf8", timeout: 20_000 });
+      return sent.status === 0 ? JSON.parse(sent.stdout.trim().split("\n").at(-1)).intrus : new Error(sent.error?.message || sent.stderr?.trim().split("\n").at(-1) || `code ${sent.status}`);
+    },
+    stop,
+  };
+}
+
+/**
+ * Sous Linux, le lanceur d'un bureau — son dock, sa barre des tâches —, joué pour l'essai (`lanceur.py`, à côté) : il
+ * prend sur le bus de la session le nom par lequel un lanceur porte la pastille d'une icône, comme le dock d'Ubuntu
+ * et la barre des tâches de Plasma — sur une machine à l'essai seul —, et note ce que l'appli lui dit. Rend de quoi
+ * lire ce qu'il a reçu (`updates` : qui l'a dit, sous quel objet, pour quelle appli, et ce que son icône porte) et
+ * les programmes qui lui avaient parlé et ont quitté le bus (`gone` : c'est là qu'un vrai lanceur oublie), le faire
+ * partir et revenir (`leave`, `comeBack` : rendues une fois le nom rendu, repris) et tout arrêter (`stop`) — ou la
+ * raison pour laquelle il n'a pas pu démarrer.
+ */
+export async function desktopLauncher() {
+  const actor = await busActor("lanceur.py", "le lanceur", "un lanceur tient déjà le bus de cette session — cet essai se joue sur une machine à lui");
+  if (actor.raison) return actor;
+  const { said, tell, stop } = actor;
+  const count = (fact) => said.filter((x) => x[fact]).length;
+  /** La demande, puis le fait qui la suit — dans les dix secondes, sans quoi la promesse rend `false`. */
+  const once = (request, fact) => {
+    const before = count(fact);
+    tell(request);
+    return new Promise((resolve) => {
+      const limit = Date.now() + 10_000;
+      const seen = setInterval(() => {
+        if (count(fact) === before && Date.now() < limit) return;
+        clearInterval(seen);
+        resolve(count(fact) > before);
+      }, 50);
+    });
+  };
+  return {
+    updates: () => said.filter((x) => x.update).map((x) => x.update),
+    gone: () => said.filter((x) => x.parti).map((x) => x.parti),
+    leave: () => once({ lacher: true }, "lache"),
+    comeBack: () => once({ prendre: true }, "pret"),
+    stop,
+  };
+}
+
+/**
+ * Sous Linux, une entrée du bureau (« pecule.desktop ») lue comme un bureau la lit — par GIO (`entree.py`, à côté) :
+ * sa commande et ses gestes, ce qu'un clic droit sur l'icône de l'appli propose, nommés dans la langue de `env`
+ * (« LANGUAGE »). `launch` : le geste de cet identifiant est lancé par GIO, comme le bureau le lancerait — pour de
+ * bon : dans un compte à l'essai. Rend `{ lue, commande, gestes: [{ id, nom }], lance }`, ou `{ raison }`.
+ */
+export function desktopEntry(file, env, { launch = null } = {}) {
+  const script = fileURLToPath(new URL("./entree.py", import.meta.url));
+  const read = spawnSync("python3", ["-I", script, file, ...(launch ? ["--lancer", launch] : [])], { encoding: "utf8", env, timeout: launch ? 90_000 : 30_000 });
+  // Une ligne de JSON par fait ; ce qui n'en est pas une — un avertissement de GLib — n'est pas un fait.
+  const facts = (read.stdout ?? "").split("\n").flatMap((line) => {
+    try {
+      const fact = JSON.parse(line);
+      return fact && typeof fact === "object" && !Array.isArray(fact) ? [fact] : [];
+    } catch {
+      return [];
+    }
+  });
+  if (!facts.length) return { raison: read.error?.message || read.stderr?.trim().split("\n").at(-1) || `code ${read.status}` };
+  return Object.assign({}, ...facts);
 }
 
 /**

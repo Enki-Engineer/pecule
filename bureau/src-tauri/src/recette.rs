@@ -238,8 +238,10 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         return crate::zone::etat(app);
     }
     // { "liste": true } : la liste de raccourcis de la barre des tâches — ce que la coque a donné à Windows en
-    // dernier (ses tâches et leur ligne de commande), si c'était pour de bon, et ce qu'il a refusé.
-    #[cfg(windows)]
+    // dernier (ses tâches et leur ligne de commande), si c'était pour de bon, et ce qu'il a refusé. Sous Linux, les
+    // gestes de l'entrée de l'appli au menu des applications : ceux que la coque lui a donnés en dernier, et si
+    // l'entrée du compte les porte pour de bon.
+    #[cfg(any(windows, target_os = "linux"))]
     if demande["liste"] == json!(true) {
         return crate::liste::etat(app);
     }
@@ -335,8 +337,20 @@ fn repondre(app: &AppHandle, demande: &Value) -> Value {
         let dock = reception.recv_timeout(Duration::from_secs(15)).unwrap_or(Value::Null);
         #[cfg(windows)]
         return json!({ "posee": posee, "dock": dock, "barre": crate::apparence::pastille_de_la_barre() });
-        #[cfg(not(windows))]
+        // Sous Linux, le lanceur du bureau ne rend pas non plus ce qu'il montre : « bureau » est ce que la coque
+        // lui a dit en dernier, et s'il y en a un pour la porter.
+        #[cfg(target_os = "linux")]
+        return json!({ "posee": posee, "dock": dock, "bureau": crate::pastille::etat(app) });
+        #[cfg(not(any(windows, target_os = "linux")))]
         return json!({ "posee": posee, "dock": dock });
+    }
+
+    // { "lanceur": false } : sous Linux, le lanceur du bureau que la recette joue — celui qui porte la pastille de
+    // l'icône — s'en va ; { "lanceur": true } : il revient. La page de Pécule l'apprend.
+    #[cfg(target_os = "linux")]
+    if let Some(la) = demande["lanceur"].as_bool() {
+        crate::pastille::jouer(app, la);
+        return json!({ "ok": true });
     }
 
     // { "ouverture": "a-approuver" } : ce que le système dit de l'ouverture de l'appli avec la session, tel que la

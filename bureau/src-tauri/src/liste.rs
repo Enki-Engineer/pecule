@@ -15,6 +15,13 @@
 //! qu'à l'appli installée (`reelle`) — en recette, ce que la coque aurait donné est seulement retenu. C'est son
 //! désinstallateur qui la retire : le modèle de Tauri le fait de lui-même, sous le même identifiant
 //! (« DeleteAppUserModelId », quand l'appli s'en va pour de bon ; un essai de l'installateur le contrôle).
+//!
+//! Sous Linux, ces gestes sont ceux de l'entrée du bureau de l'appli (« Actions », `inscription.rs`) : ce qu'un dock,
+//! une barre des tâches ou un menu des applications montre au clic droit sur son icône. Le bureau lance de même le
+//! fichier de l'appli avec le nom du geste (« --geste aller:/budget »), appli ouverte ou non, et tout ce qui précède
+//! vaut : l'entrée ne porte que ce que la page du Pécule ouvert a dit savoir faire, récrite quand cela change, et un
+//! nom reçu ne se joue que s'il est celui d'une tâche, et offert. L'entrée n'existe que pour l'appli inscrite dans
+//! le compte ; c'est « --desinscrire » qui la retire, avec ses gestes.
 
 use crate::menus::{self, Ecran};
 
@@ -51,6 +58,7 @@ pub fn connu(geste: &str, ecrans: &[Ecran]) -> bool {
 
 /// Un argument de la ligne de commande de Windows : entre guillemets s'il porte un blanc — et les barres obliques
 /// inverses qui précèdent un guillemet doublées, comme le programme les relira.
+#[cfg(any(windows, test))]
 fn argument(texte: &str) -> String {
     if !texte.is_empty() && !texte.contains([' ', '\t', '"']) {
         return texte.to_string();
@@ -76,8 +84,9 @@ fn argument(texte: &str) -> String {
     ecrit
 }
 
-/// Ce que la tâche d'un geste donne au programme : le dossier des données, si l'appli a été lancée avec le sien —
-/// la tâche rouvre le même Pécule —, puis le nom du geste.
+/// Ce que la tâche d'un geste donne au programme, sous Windows : le dossier des données, si l'appli a été lancée
+/// avec le sien — la tâche rouvre le même Pécule —, puis le nom du geste.
+#[cfg(any(windows, test))]
 pub fn arguments(donnees: Option<&str>, geste: &str) -> String {
     let mut ecrits: Vec<String> = Vec::new();
     if let Some(dossier) = donnees {
@@ -99,7 +108,27 @@ pub fn a_donner(memes: bool, refusee: bool, refus: u32) -> bool {
     !memes || (refusee && refus < ESSAIS)
 }
 
-#[cfg(windows)]
+/// La langue dans laquelle une entrée du bureau écrit un titre sans dire de langue : celle de son modèle.
+#[cfg(any(target_os = "linux", test))]
+const D_ORIGINE: &str = "en";
+
+/// Les gestes de l'entrée du bureau de l'appli, sous Linux, dans l'ordre du menu du Dock : leur nom, et leur titre
+/// dans chaque langue de la coque (`textes` : par langue, puis par clé) — c'est le bureau qui choisit la sienne, pas
+/// l'appli. `gardes` : seulement ceux-là, par leur nom ; sans cela, tous. Une entrée n'a pas de filets.
+#[cfg(any(target_os = "linux", test))]
+pub fn gestes(ecrans: &[Ecran], gardes: Option<&[String]>, textes: &std::collections::HashMap<String, std::collections::HashMap<String, String>>) -> Vec<crate::inscription::Geste> {
+    let titre_en = |langue: &str, cle: &str| textes.get(langue).and_then(|mots| mots.get(cle)).cloned();
+    let mut langues: Vec<&String> = textes.keys().filter(|langue| langue.as_str() != D_ORIGINE).collect();
+    langues.sort();
+    let d_un = |(nom, cle): (String, String)| {
+        let titre = titre_en(D_ORIGINE, &cle)?;
+        let titres = langues.iter().filter_map(|langue| Some(((*langue).clone(), titre_en(langue, &cle)?))).collect();
+        Some(crate::inscription::Geste { nom, titre, titres })
+    };
+    menus::du_dock(ecrans).into_iter().flatten().filter(|(nom, _)| gardes.is_none_or(|gardes| gardes.contains(nom))).filter_map(d_un).collect()
+}
+
+#[cfg(any(windows, target_os = "linux"))]
 pub use systeme::*;
 
 #[cfg(windows)]
@@ -301,6 +330,116 @@ mod systeme {
     }
 }
 
+#[cfg(target_os = "linux")]
+mod systeme {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+
+    use serde_json::{json, Value};
+    use tauri::{AppHandle, Manager};
+
+    use crate::inscription::Geste;
+    use crate::{menus, Coque};
+
+    /// Le temps qu'un geste demandé au lancement attend une page de Pécule qui sache le jouer : celui d'un
+    /// démarrage et d'une connexion, comme un dépôt.
+    const PATIENCE: Duration = Duration::from_secs(180);
+    /// Ce qu'on laisse à la page qui vient de dire ce qu'elle sait faire avant de lui demander le geste du
+    /// lancement : la coquille de Pécule parle dès qu'elle est montée, et ce qui retient certains gestes — la
+    /// recherche, l'assistant — se pose un instant après elle. Un écran, lui, s'ouvrirait de toute façon.
+    const ELAN: Duration = Duration::from_millis(1200);
+
+    /// Les gestes que la coque a donnés en dernier à l'entrée du bureau — ou lui aurait donnés, là où le compte ne
+    /// la porte pas —, par leur nom.
+    static DONNES: Mutex<Option<Vec<String>>> = Mutex::new(None);
+    /// Le geste que portait le lancement de l'appli, et depuis quand il attend.
+    static ATTENDU: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+
+    /// Les gestes de l'entrée du bureau (`super::gestes`), avec les mots de la coque dans toutes ses langues.
+    pub fn gestes_de_l_entree(gardes: Option<&[String]>) -> Vec<Geste> {
+        static TEXTES: OnceLock<HashMap<String, HashMap<String, String>>> = OnceLock::new();
+        super::gestes(&menus::ecrans(), gardes, TEXTES.get_or_init(|| serde_json::from_str(include_str!("../textes.json")).unwrap_or_default()))
+    }
+
+    /// La page du Pécule ouvert vient de dire ce qu'elle sait faire : l'entrée du bureau suit (`inscription::porter`,
+    /// qui ne récrit que l'entrée d'une appli inscrite, et seulement si ses gestes changent). Ce qu'une page a dit
+    /// d'un autre Pécule ne compte pas.
+    fn suivre(app: &AppHandle) {
+        let coque = app.state::<Coque>();
+        let origine = coque.origine();
+        let (ou, retires) = coque.sans.lock().unwrap().clone();
+        if origine.is_none() || ou != origine {
+            return;
+        }
+        let noms: Vec<String> = super::taches(&menus::ecrans(), &retires, |cle| cle.to_string()).into_iter().flatten().map(|tache| tache.geste).collect();
+        let memes = DONNES.lock().unwrap().replace(noms.clone()).is_some_and(|avant| avant == noms);
+        if !memes {
+            coque.noter(json!({ "liste": noms.len() }));
+        }
+        crate::inscription::porter(app, noms);
+    }
+
+    /// L'appli vient d'être lancée par un geste de son entrée : il attend la page de Pécule.
+    pub fn attendre(app: &AppHandle, geste: String) {
+        app.state::<Coque>().noter(json!({ "liste-attend": super::connu(&geste, &menus::ecrans()) }));
+        if super::connu(&geste, &menus::ecrans()) {
+            *ATTENDU.lock().unwrap() = Some((geste, Instant::now()));
+        }
+    }
+
+    /// La page vient de dire ce qu'elle sait faire : l'entrée la suit, et le geste qui l'attendait depuis le
+    /// lancement lui est demandé — une fois, et pas s'il a trop attendu.
+    pub fn la_page_ecoute(app: &AppHandle) {
+        suivre(app);
+        let attendu = ATTENDU.lock().unwrap().take();
+        match attendu {
+            Some((geste, depuis)) if depuis.elapsed() <= PATIENCE => {
+                let pour_fil = app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(ELAN);
+                    jouer(&pour_fil, &geste);
+                });
+            }
+            Some(_) => app.state::<Coque>().noter(json!({ "liste-oublie": true })),
+            None => {}
+        }
+    }
+
+    /// Joue le geste d'une entrée du bureau, comme l'élément de menu du même nom : s'il est celui d'une tâche, et
+    /// si la fenêtre l'offre à cet instant — sur l'écran de démarrage ou celui du lieu, rien ne se joue.
+    pub fn jouer(app: &AppHandle, geste: &str) {
+        let coque = app.state::<Coque>();
+        if !super::connu(geste, &menus::ecrans()) {
+            // Jamais le nom reçu au journal : il vient de la ligne de commande, de n'importe qui.
+            coque.noter(json!({ "liste-geste": "inconnu" }));
+            return;
+        }
+        if crate::offre(app)(geste) != Some(true) {
+            coque.noter(json!({ "liste-geste": "pas-offert", "geste": geste }));
+            return;
+        }
+        let (pour_fil, id) = (app.clone(), format!("{}{geste}", menus::DE_LA_LISTE));
+        let _ = app.run_on_main_thread(move || crate::action_menu(&pour_fil, &id));
+    }
+
+    /// Pour la recette : les gestes que la coque a donnés en dernier à l'entrée du bureau — leur nom, leur titre
+    /// dans la langue de la coque, leur identifiant dans l'entrée —, si l'entrée du compte les porte pour de bon
+    /// (`reelle` : en recette, rien n'y est écrit), et si un geste du lancement attend encore sa page.
+    pub fn etat(app: &AppHandle) -> Value {
+        let coque = app.state::<Coque>();
+        let attend = ATTENDU.lock().unwrap().is_some();
+        let donnes = DONNES.lock().unwrap().clone();
+        match donnes {
+            Some(noms) => {
+                let ecrits: Vec<Value> = super::taches(&menus::ecrans(), &[], |cle| coque.texte(cle)).into_iter().flatten().filter(|tache| noms.contains(&tache.geste)).map(|tache| json!({ "geste": tache.geste, "titre": tache.titre, "identifiant": crate::inscription::identifiant(&tache.geste) })).collect();
+                json!({ "donnee": true, "reelle": crate::inscription::gestes_du_compte(app).is_some_and(|portes| portes == noms), "taches": ecrits, "attend": attend })
+            }
+            None => json!({ "donnee": false, "attend": attend }),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -346,6 +485,32 @@ mod tests {
         }
         // Un écran facultatif que le foyer a retiré n'y change rien : la liste ne porte que des écrans de toujours.
         assert_eq!(gestes(&["crypto", "immobilier"]), gestes(&[]));
+    }
+
+    #[test]
+    fn les_gestes_de_l_entree_portent_leur_titre_dans_chaque_langue() {
+        let ecrans = menus::ecrans();
+        let textes: std::collections::HashMap<String, std::collections::HashMap<String, String>> = serde_json::from_str(include_str!("../textes.json")).unwrap();
+        // Tous : ceux du menu du Dock, dans son ordre, sans ses filets.
+        let tous = gestes(&ecrans, None, &textes);
+        let attendus: Vec<String> = menus::du_dock(&ecrans).into_iter().flatten().map(|(nom, _)| nom).collect();
+        assert_eq!(tous.iter().map(|geste| geste.nom.clone()).collect::<Vec<_>>(), attendus);
+        assert_eq!(tous.len(), 8);
+        // Le titre d'origine est celui de la langue du modèle de l'entrée ; les autres langues de la coque suivent,
+        // rangées — une entrée récrite ne change pas d'un lancement à l'autre.
+        let recherche = &tous[0];
+        assert_eq!((recherche.nom.as_str(), recherche.titre.as_str()), ("recherche", "Search…"));
+        assert_eq!(recherche.titres, [("de", "Suchen…"), ("es", "Buscar…"), ("fr", "Rechercher…"), ("it", "Cerca…")].map(|(langue, titre)| (langue.to_string(), titre.to_string())));
+        assert!(tous.iter().all(|geste| !geste.titre.is_empty() && geste.titres.len() == textes.len() - 1 && geste.titres.iter().all(|(_, titre)| !titre.is_empty())));
+        // Un titre s'affiche tel quel : aucun signe de commande n'y marque une lettre d'accès.
+        assert!(tous.iter().all(|geste| !geste.titre.contains(['&', '_']) && geste.titres.iter().all(|(_, titre)| !titre.contains(['&', '_']))));
+        // Seulement ceux qu'on garde, dans l'ordre du menu — pas dans celui où on les nomme ; un nom inconnu n'ajoute rien.
+        let gardes = ["synchroniser".to_string(), "aller:/budget".to_string(), "recherche".to_string(), "quitter".to_string()];
+        assert_eq!(gestes(&ecrans, Some(&gardes), &textes).iter().map(|geste| geste.nom.as_str()).collect::<Vec<_>>(), ["recherche", "aller:/budget", "synchroniser"]);
+        assert!(gestes(&ecrans, Some(&[]), &textes).is_empty());
+        // Sans les mots de la langue d'origine, pas de geste : une entrée ne porte pas un titre vide.
+        let sans_origine: std::collections::HashMap<String, std::collections::HashMap<String, String>> = textes.iter().filter(|(langue, _)| langue.as_str() != D_ORIGINE).map(|(langue, mots)| (langue.clone(), mots.clone())).collect();
+        assert!(gestes(&ecrans, None, &sans_origine).is_empty());
     }
 
     #[test]

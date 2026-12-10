@@ -24,11 +24,13 @@ mod instance;
 mod lieu;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 mod liste;
 mod menus;
 mod notifications;
 mod ouverture;
+#[cfg(any(target_os = "linux", test))]
+mod pastille;
 mod recette;
 #[cfg(any(windows, test))]
 mod zone;
@@ -274,9 +276,12 @@ fn demarrer(app: &AppHandle) {
     #[cfg(windows)]
     zone::au_lancement(app);
     // Sous Linux, l'appli lancée depuis son fichier s'inscrit dans le menu des applications du compte, et tient
-    // cette inscription à jour (`inscription.rs`) — à moins que la personne l'ait coupée.
+    // cette inscription à jour (`inscription.rs`) — à moins que la personne l'ait coupée. Son entrée d'ouverture
+    // de session, si le compte en porte une, suit le fichier de même (`ouverture::tenir`).
     #[cfg(target_os = "linux")]
     inscription::tenir(app);
+    #[cfg(target_os = "linux")]
+    ouverture::tenir(app);
     let garde = dossier.as_deref().and_then(lieu::lieu_garde);
     let deja_ici = dossier.as_deref().is_some_and(lieu::installation_locale);
     match garde.or(deja_ici.then_some(lieu::Lieu::Local)) {
@@ -631,15 +636,10 @@ fn second_lancement(app: &AppHandle, message: instance::Message, jeton: Option<S
         instance::Message::Depot(remis) => {
             depot::arrivent(app, remis);
         }
-        // Une tâche de la liste de raccourcis de la barre des tâches : la fenêtre revient, et le geste est joué
-        // comme par l'élément de menu du même nom — s'il est celui d'une tâche, et offert (`liste::jouer`). Sous
-        // Linux, où l'appli n'a pas encore de tâches, ce n'est qu'un lancement : la fenêtre revient.
-        instance::Message::Geste(geste) => {
-            #[cfg(windows)]
-            liste::jouer(app, &geste);
-            #[cfg(not(windows))]
-            let _ = geste;
-        }
+        // Une tâche de la liste de raccourcis de la barre des tâches — sous Linux, un geste de l'entrée de l'appli
+        // au menu des applications — : la fenêtre revient, et le geste est joué comme par l'élément de menu du même
+        // nom — s'il est celui d'une tâche, et offert (`liste::jouer`).
+        instance::Message::Geste(geste) => liste::jouer(app, &geste),
     }
 }
 
@@ -1699,10 +1699,13 @@ fn dire_a_la_page(app: &AppHandle, window: &WebviewWindow) {
     #[cfg(target_os = "linux")]
     inscription::dire_a(app, window);
     // L'icône de l'appli sait porter une pastille — celle du Dock, ou celle du bouton de la barre des tâches — : la
-    // page peut dire ce qu'il y a à traiter.
+    // page peut dire ce qu'il y a à traiter. Sous Linux, seulement là où un lanceur du bureau la porte
+    // (`pastille.rs`) : c'est demandé au bus de session, hors du fil de la fenêtre.
     if cfg!(any(target_os = "macos", windows)) {
         let _ = window.eval(apparence::DIRE_PASTILLE);
     }
+    #[cfg(target_os = "linux")]
+    pastille::dire_a(app, window);
     // Le logo que la page annonce pour l'écran d'accueil est celui que la personne a choisi : c'est celui du Dock.
     let pour_icone = app.clone();
     let _ = window.eval_with_callback("(document.querySelector('link[rel=\"apple-touch-icon\"]') || {}).href || ''", move |lien| {
@@ -1735,7 +1738,9 @@ fn relever_les_notifications(app: &AppHandle) {
 /// notifications, garder l'écran où la fenêtre est — une extinction ou une mise à jour ne préviennent pas — et
 /// redire à la page que son icône porte une pastille : c'est à ce rythme que la page relit ce qu'il y a à traiter
 /// (ses propres minuteurs sont ralentis par le système dès que la fenêtre n'est plus à l'écran). Sous Windows, la
-/// pastille est aussi redonnée à la barre des tâches, qui l'oublie quand elle refait son bouton.
+/// pastille est aussi redonnée à la barre des tâches, qui l'oublie quand elle refait son bouton ; sous Linux, au
+/// lanceur du bureau, s'il y en a un pour la porter — et la page apprend s'il vient d'arriver ou de partir
+/// (`pastille::chaque_minute`).
 pub fn chaque_minute(app: &AppHandle) {
     notifications::relever(app);
     garder_l_ecran(app);
@@ -1746,6 +1751,8 @@ pub fn chaque_minute(app: &AppHandle) {
     }
     #[cfg(windows)]
     montrer_la_pastille(app, false);
+    #[cfg(target_os = "linux")]
+    pastille::chaque_minute(app);
 }
 
 // ---------- Taille de l'affichage ----------
@@ -1847,7 +1854,8 @@ fn garder_l_ecran(app: &AppHandle) {
 
 /// La pastille de l'icône de l'appli : ce que la page a dit du nombre de lignes de « À traiter »
 /// (`apparence::pastille`), ou rien. Sur Mac, c'est celle du Dock ; sous Windows, celle du bouton de la barre des
-/// tâches (`montrer_la_pastille`) ; ailleurs, la page ne le dit pas.
+/// tâches (`montrer_la_pastille`) ; sous Linux, celle que porte le lanceur du bureau, là où il y en a un
+/// (`pastille::porter`) — ailleurs, la page ne le dit pas.
 fn poser_pastille(app: &AppHandle, pastille: Option<String>) {
     let coque = app.state::<Coque>();
     {
@@ -1864,6 +1872,8 @@ fn poser_pastille(app: &AppHandle, pastille: Option<String>) {
     }
     #[cfg(windows)]
     montrer_la_pastille(app, true);
+    #[cfg(target_os = "linux")]
+    pastille::porter(app, pastille);
 }
 
 /// Sous Windows, la pastille que la coque tient est montrée là où elle peut l'être : sur le bouton de la barre des
@@ -2540,9 +2550,9 @@ fn ecrans_retires(app: &AppHandle, sans: &str, avec: &str) {
     }
     // La page vient de dire ce qu'elle sait faire : c'est le moment de lui remettre un dépôt qui l'attendait.
     depot::la_page_ecoute(app);
-    // Sous Windows, la liste de raccourcis de la barre des tâches suit ce qu'elle a dit, et le geste d'une tâche
-    // qui a lancé l'appli lui est demandé.
-    #[cfg(windows)]
+    // Sous Windows, la liste de raccourcis de la barre des tâches suit ce qu'elle a dit — sous Linux, les gestes de
+    // l'entrée de l'appli au menu des applications —, et le geste d'une tâche qui a lancé l'appli lui est demandé.
+    #[cfg(any(windows, target_os = "linux"))]
     liste::la_page_ecoute(app);
 }
 
@@ -3462,7 +3472,6 @@ fn main() {
                 instance::Message::Depot(remis) => {
                     depot::arrivent(&app, remis);
                 }
-                #[cfg(windows)]
                 instance::Message::Geste(geste) => liste::attendre(&app, geste),
                 _ => {}
             }

@@ -111,7 +111,9 @@ jobs:
         run: node bureau/essais/mcp.mjs --mysql bureau/src-tauri/ressources/mysql --captures "$RUNNER_TEMP/captures/mcp"
       # Ce que la coque demande pour se compiler sous Linux : WebKitGTK, GTK et ce que Tauri y ajoute. Et ce qu'il
       # faut pour ouvrir sa fenêtre sur une machine sans écran : un écran virtuel (Xvfb), un gestionnaire de fenêtres
-      # — sans lui, aucune fenêtre n'a le clavier —, un bus de session, le rendu logiciel de Mesa.
+      # — sans lui, aucune fenêtre n'a le clavier —, un bus de session, le rendu logiciel de Mesa. La bibliothèque
+      # des indicateurs (libayatana-appindicator3-dev) y sert aussi à l'essai : il contrôle, sur une machine qui la
+      # porte, que la coque ne la charge pas, son icône posée (« icône du bureau »).
       - name: Outillage de la coque (WebKitGTK, GTK, écran virtuel)
         id: outillage
         continue-on-error: ${{ env.SOUPLE == 'true' }}
@@ -244,7 +246,10 @@ jobs:
     steps:
       # Le conteneur est nu : de quoi cloner et télécharger, de quoi compiler la coque (les paquets de l'outillage du
       # socle), ce que l'outil de Tauri demande pour remplir une AppImage (file, patchelf, binutils, squashfs-tools),
-      # et les greffons de GStreamer dont l'appli garde une part (`APPIMAGE_GSTREAMER`). Rust n'y est pas : son
+      # et les greffons de GStreamer dont l'appli garde une part (`APPIMAGE_GSTREAMER`). La bibliothèque des
+      # indicateurs (libayatana-appindicator3-dev) y reste : l'outil de Tauri la cherche dès que la coque prend
+      # l'option « tray-icon » et s'arrête s'il ne la trouve pas — la fabrication retire ensuite de l'AppImage ce
+      # qu'il en range (`APPIMAGE_UNUSED`). Rust n'y est pas : son
       # installateur est pris à sa version, contrôlé par son empreinte, et pose la version stable du jour — comme les
       # machines de GitHub portent la leur pour le Mac et pour Windows.
       - name: Outillage du conteneur (compilation, WebKitGTK, GStreamer, Rust)

@@ -292,20 +292,23 @@ export function virtualMic() {
    * Un son de 440 Hz au micro, pendant `ms` ; rendu une fois joué en entier. Il est remis d'un bloc au serveur de
    * son, sans avance comptée au plus juste : joué avec 40 ms d'avance, il se vidait dès que la machine était
    * chargée — l'écran du mode vocal y suffit —, et le micro portait un son troué (relevé le 09/12/2026 : 80 ms de
-   * son, 10 à 40 ms de silence, à l'écoute du micro comme dans ce que la page en enregistre).
+   * son, 10 à 40 ms de silence, à l'écoute du micro comme dans ce que la page en enregistre). `droite` : le son
+   * n'est dit que sur la seconde voie du micro, la première muette — un micro branché sur la seconde entrée d'une
+   * carte son.
    */
-  const say = (ms) =>
+  const say = (ms, { droite = false } = {}) =>
     new Promise((resolve, reject) => {
       const samples = Math.round((44_100 * ms) / 1000);
-      const sound = Buffer.alloc(samples * 2);
-      for (let i = 0; i < samples; i++) sound.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * i) / 44_100) * 0.4 * 32_767), i * 2);
-      const player = spawn("pacat", ["--playback", "--device=voix", "--latency-msec=2000", ...FORMAT], { stdio: ["pipe", "ignore", "ignore"] });
+      const voies = droite ? 2 : 1;
+      const sound = Buffer.alloc(samples * 2 * voies);
+      for (let i = 0; i < samples; i++) sound.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * i) / 44_100) * 0.4 * 32_767), (i * voies + voies - 1) * 2);
+      const player = spawn("pacat", ["--playback", "--device=voix", "--latency-msec=2000", ...FORMAT.map((option) => (option === "--channels=1" ? `--channels=${voies}` : option))], { stdio: ["pipe", "ignore", "ignore"] });
       player.once("error", reject);
       player.once("exit", (code) => (code === 0 ? resolve() : reject(new Error(`pacat a rendu ${code}`))));
       player.stdin.end(sound);
     });
-  /** Ce qui passe par `device` pendant `ms`, à son écoute : le niveau de chaque vingtième de seconde. */
-  const levels = (device, ms) =>
+  /** Ce qui passe par `device` pendant `ms`, à son écoute : le niveau de chaque vingtième de seconde — ou de chaque `block` échantillons. */
+  const levels = (device, ms, block = 2205) =>
     new Promise((resolve, reject) => {
       const recorder = spawn("parec", [`--device=${device}`, "--latency-msec=40", ...FORMAT], { stdio: ["ignore", "pipe", "ignore"] });
       const parts = [];
@@ -314,7 +317,7 @@ export function virtualMic() {
       setTimeout(() => recorder.kill("SIGTERM"), ms);
       recorder.once("exit", () => {
         const all = Buffer.concat(parts);
-        const BLOCK = 2205 * 2;
+        const BLOCK = block * 2;
         const each = [];
         for (let from = 0; from + BLOCK <= all.length; from += BLOCK) {
           let sum = 0;
@@ -330,9 +333,28 @@ export function virtualMic() {
    * Le temps, en secondes, pendant lequel le micro a porté un son au cours de `ms` : ce que la page pouvait y lire.
    * C'est le témoin d'une phrase — quand la page n'a pas enregistré le son dit, il départage le micro de l'essai,
    * qui ne l'aurait pas porté, de la fenêtre, qui ne l'aurait pas lu. Il se met à l'écoute pendant que le son part :
-   * il peut en manquer le tout début, jamais en compter trop.
+   * il peut en manquer le tout début, jamais en compter trop. Avec lui, `plages` : du premier son au dernier, les
+   * plages fortes (+) et faibles (-) comptées en centièmes de seconde — un son troué à la source s'y lit, là où le
+   * compte par vingtièmes de seconde ne voit pas un trou de quelques centièmes.
    */
-  const carried = (ms) => levels("micro", ms).then((each) => each.filter((level) => level > 0.05).length / 20);
+  const carried = (ms) =>
+    levels("micro", ms, 441).then((each) => {
+      const fine = each.map((level) => level > 0.05);
+      // Un vingtième de seconde est fort quand son niveau d'ensemble l'est : cinq centièmes, pris ensemble.
+      let secondes = 0;
+      for (let from = 0; from + 5 <= each.length; from += 5) if (Math.sqrt(each.slice(from, from + 5).reduce((sum, level) => sum + level * level, 0) / 5) > 0.05) secondes += 0.05;
+      const a = fine.indexOf(true);
+      const b = fine.lastIndexOf(true);
+      let plages = "";
+      for (let i = a, run = 0; a >= 0 && i <= b; i++) {
+        run++;
+        if (i === b || fine[i + 1] !== fine[i]) {
+          plages += run + (fine[i] ? "+" : "-");
+          run = 0;
+        }
+      }
+      return { secondes: Math.round(secondes * 100) / 100, plages: plages.slice(0, 600) };
+    });
   return { say, heard, carried, stop };
 }
 

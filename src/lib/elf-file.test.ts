@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { elfFound, elfLoaded, elfNeeds, glibcAbove, isLinuxBase, looseNeeds, systemNeeds } from "./elf-file.ts";
+import { elfFound, elfLoaded, elfNeeds, glibcAbove, isLinuxBase, leavesWith, looseNeeds, systemNeeds } from "./elf-file.ts";
 import type { ElfNeeds } from "./elf-file.ts";
 
 /**
@@ -207,5 +207,61 @@ describe("ce que les programmes d'une AppImage attendent du système", () => {
     const aside = { ...inside, "usr/lib/pecule/mysql/lib/private/libgbm.so.1": needs({}) };
     expect(systemNeeds(aside, dirs).map((need) => need.lib)).toContain("libgbm.so.1");
     expect(systemNeeds({ ...inside, "usr/lib/x86_64-linux-gnu/libgbm.so.1": needs({}) }, dirs).map((need) => need.lib)).not.toContain("libgbm.so.1");
+  });
+});
+
+describe("ce qui part d'une AppImage avec une bibliothèque qu'on en retire", () => {
+  const dirs = ["usr/lib", "usr/lib/x86_64-linux-gnu"];
+  // La bibliothèque des indicateurs, telle que l'outil la range : elle demande les siennes, et GTK avec tout le monde.
+  const inside = {
+    "usr/bin/pecule": needs({ needed: ["libgtk-3.so.0", "libc.so.6"], runpath: ["$ORIGIN/../lib"] }),
+    "usr/lib/libgtk-3.so.0": needs({ needed: ["libglib-2.0.so.0", "libm.so.6"] }),
+    "usr/lib/libglib-2.0.so.0": needs({ needed: ["libc.so.6"] }),
+    "usr/lib/libindicateurs.so.1": needs({ needed: ["libindicateur.so.7", "libmenu-gtk.so.4", "libmenu.so.4", "libgtk-3.so.0", "libc.so.6"] }),
+    "usr/lib/libindicateur.so.7": needs({ needed: ["libcommandes.so.0", "libgtk-3.so.0"] }),
+    "usr/lib/libcommandes.so.0": needs({ needed: ["libgtk-3.so.0", "libglib-2.0.so.0"] }),
+    "usr/lib/libmenu-gtk.so.4": needs({ needed: ["libmenu.so.4", "libgtk-3.so.0"] }),
+    "usr/lib/libmenu.so.4": needs({ needed: ["libglib-2.0.so.0"] }),
+  };
+  const root = ["usr/lib/libindicateurs.so.1"];
+
+  it("retire la bibliothèque et, de proche en proche, ce qu'elle seule demandait", () => {
+    expect(leavesWith(inside, root, dirs)).toEqual(["usr/lib/libcommandes.so.0", "usr/lib/libindicateur.so.7", "usr/lib/libindicateurs.so.1", "usr/lib/libmenu-gtk.so.4", "usr/lib/libmenu.so.4"]);
+  });
+
+  it("laisse ce qu'un programme qui reste demande aussi, et tout ce que cela demande", () => {
+    expect(leavesWith(inside, root, dirs)).not.toContain("usr/lib/libgtk-3.so.0");
+    expect(leavesWith(inside, root, dirs)).not.toContain("usr/lib/libglib-2.0.so.0");
+    // Un greffon qui reste et demande la bibliothèque des menus : elle reste, celle qui ne servait qu'aux indicateurs part.
+    const shared = { ...inside, "usr/lib/gtk-3.0/modules/libgreffon.so": needs({ needed: ["libmenu.so.4"] }) };
+    expect(leavesWith(shared, root, dirs)).toEqual(["usr/lib/libcommandes.so.0", "usr/lib/libindicateur.so.7", "usr/lib/libindicateurs.so.1", "usr/lib/libmenu-gtk.so.4"]);
+  });
+
+  it("ne retire pas une bibliothèque nommée qu'un programme qui reste demande encore", () => {
+    const asked = { ...inside, "usr/bin/pecule": needs({ needed: ["libgtk-3.so.0", "libindicateurs.so.1"], runpath: ["$ORIGIN/../lib"] }) };
+    expect(leavesWith(asked, root, dirs)).toEqual([]);
+  });
+
+  it("retire d'un bloc deux bibliothèques qui se demandent l'une l'autre", () => {
+    const ring = { ...inside, "usr/lib/libmenu.so.4": needs({ needed: ["libmenu-gtk.so.4", "libglib-2.0.so.0"] }) };
+    expect(leavesWith(ring, root, dirs)).toContain("usr/lib/libmenu.so.4");
+    expect(leavesWith(ring, root, dirs)).toContain("usr/lib/libmenu-gtk.so.4");
+  });
+
+  it("trouve ce qui est demandé par le dossier de recherche du programme comme par ceux du lanceur", () => {
+    const aside = {
+      "usr/bin/pecule": needs({ needed: ["libc.so.6"] }),
+      "usr/lib/libindicateurs.so.1": needs({ needed: ["libprive.so.1", "libautre.so.2"], runpath: ["$ORIGIN/prive"] }),
+      "usr/lib/prive/libprive.so.1": needs({}),
+      "usr/lib/x86_64-linux-gnu/libautre.so.2": needs({}),
+      // Rangée hors de tout dossier de recherche : personne ne la trouve là, elle n'est à personne.
+      "usr/lib/pecule/libautre.so.2": needs({}),
+    };
+    expect(leavesWith(aside, root, dirs)).toEqual(["usr/lib/libindicateurs.so.1", "usr/lib/prive/libprive.so.1", "usr/lib/x86_64-linux-gnu/libautre.so.2"]);
+  });
+
+  it("ne retire rien quand la bibliothèque nommée n'y est pas", () => {
+    expect(leavesWith(inside, ["usr/lib/libabsente.so.1"], dirs)).toEqual([]);
+    expect(leavesWith(inside, [], dirs)).toEqual([]);
   });
 });

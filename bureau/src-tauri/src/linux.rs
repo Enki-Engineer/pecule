@@ -465,9 +465,8 @@ fn demander<T: Send + 'static>(fenetre: &WebviewWindow, quoi: impl FnOnce(&gtk::
     reception.recv_timeout(Duration::from_secs(5)).ok().flatten()
 }
 
-/// Ce qu'on laisse au bureau pour rendre active la fenêtre qui vient de se présenter, avant de la remontrer
-/// (`rappeler`) — sa réponse tient en quelques millièmes de seconde —, et le pas auquel on la guette.
-const REPONSE_DU_BUREAU: Duration = Duration::from_millis(500);
+/// Le pas auquel on guette la fenêtre qui vient de se présenter (`rappeler`), le temps laissé au bureau pour la
+/// rendre active (`apparence::REPONSE_DU_BUREAU`).
 const GUET: Duration = Duration::from_millis(100);
 
 /// La fenêtre de Pécule rappelée devant — par un second lancement, par un geste venu d'ailleurs que d'elle
@@ -488,11 +487,20 @@ const GUET: Duration = Duration::from_millis(100);
 /// Wayland. La fenêtre active se lit dans ce que le compositeur dit d'elle (`active`) : c'est le seul état qu'il
 /// annonce — il ne dit pas une fenêtre réduite.
 ///
-/// Ce repli ne vaut que pour la fenêtre qu'on vient de rappeler, tant qu'elle n'est pas revenue : déjà active, elle
-/// n'arme rien, et le guet cesse dès que le bureau l'a rendue active. Une seule attente d'une demi-seconde agissait
-/// sur ce que la fenêtre était devenue entre-temps — rappelée alors qu'elle était devant, puis réduite aussitôt,
-/// elle était remontrée contre le geste qu'on venait de faire (relevé le 09/12/2026 : l'essai enchaîne plus vite
-/// qu'une main).
+/// Ce repli ne vaut que pour la fenêtre qu'on vient de rappeler, tant qu'elle n'est pas revenue et qu'on ne l'a pas
+/// fermée (`apparence::rappel`) : déjà active, elle n'arme rien ; le guet cesse dès que le bureau l'a rendue
+/// active, et dès qu'elle n'est plus montrée. Une seule attente d'une demi-seconde agissait sur ce que la fenêtre
+/// était devenue entre-temps — rappelée alors qu'elle était devant, puis réduite aussitôt, elle était remontrée
+/// contre le geste qu'on venait de faire (relevé le 09/12/2026 : l'essai enchaîne plus vite qu'une main) ; et
+/// rappelée alors qu'elle était cachée, puis fermée avant que le bureau l'ait rendue active, elle revenait de même
+/// (relevé le 10/12/2026 sur une machine de GitHub, une fois sur des dizaines de passages).
+///
+/// Quand le guet s'arme (relevé le 10/12/2026, GTK 3.24.38 et 3.24.41, mutter 43 et 46) : GDK tient pour active
+/// une fenêtre qu'il vient de montrer, jusqu'à ce que le compositeur dise le contraire, et une fenêtre cachée garde
+/// l'état qu'elle avait. Une fenêtre cachée que ce rappel montre lui-même n'arme donc rien. Mais `ramener_par`
+/// demande d'abord à la bibliothèque de la montrer, et l'ordre des deux sur le fil de la fenêtre n'est pas fixe :
+/// montrée la première, et dite « pas active » par le compositeur avant que ce rappel ne passe, elle est guettée
+/// comme une fenêtre réduite — c'est là qu'une fermeture venue dans la demi-seconde était défaite.
 pub fn rappeler(app: &AppHandle, fenetre: &WebviewWindow, jeton: Option<&str>) {
     let Ok(tenue) = fenetre.gtk_window() else { return };
     if let Some(jeton) = jeton {
@@ -504,15 +512,17 @@ pub fn rappeler(app: &AppHandle, fenetre: &WebviewWindow, jeton: Option<&str>) {
     }
     let (app, depuis) = (app.clone(), std::time::Instant::now());
     glib::timeout_add_local(GUET, move || {
-        if active(&tenue) {
-            return glib::ControlFlow::Break;
+        let ecoule = u64::try_from(depuis.elapsed().as_millis()).unwrap_or(u64::MAX);
+        match apparence::rappel(active(&tenue), tenue.is_visible(), ecoule) {
+            apparence::Rappel::Attendre => return glib::ControlFlow::Continue,
+            apparence::Rappel::Revenue => {}
+            apparence::Rappel::Fermee => app.state::<crate::Coque>().noter(json!({ "rappel": "fermee-depuis" })),
+            apparence::Rappel::Remontrer => {
+                tenue.hide();
+                tenue.show();
+                app.state::<crate::Coque>().noter(json!({ "rappel": "remontree" }));
+            }
         }
-        if depuis.elapsed() < REPONSE_DU_BUREAU {
-            return glib::ControlFlow::Continue;
-        }
-        tenue.hide();
-        tenue.show();
-        app.state::<crate::Coque>().noter(json!({ "rappel": "remontree" }));
         glib::ControlFlow::Break
     });
 }

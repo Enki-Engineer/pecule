@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SpeechStream, VOICES, VoiceGate, isPhantom, recordedBy, speechSsml, speechText, spokenDecision, spokenFarewell, voiceFor, voicesOf, wavOf } from "./voice.ts";
+import { SpeechStream, VOICES, VoiceGate, isPhantom, loudest, recordedBy, speechSsml, speechText, spokenDecision, spokenFarewell, voiceFor, voicesOf, wavOf } from "./voice.ts";
 import { LANGS, langInfo } from "./i18n.ts";
 
 describe("speechText", () => {
@@ -233,6 +233,24 @@ describe("la phrase que la page enregistre elle-même", () => {
     expect(Buffer.from(wavOf(pieces, 44_100)).equals(Buffer.from(wavOf([whole], 44_100)))).toBe(true);
     expect(samples(wavOf([Float32Array.of(2, -2, 0.5)], 16_000))).toEqual([32_767, -32_768, 16_384]);
     expect(wavOf([], 48_000).length).toBe(44);
+  });
+
+  it("d'un micro à deux voies, garde la plus forte — jamais leur somme, qui s'efface quand les voies se décalent", () => {
+    const first = sine(44_100, 440, 1);
+    // La seconde voie, en retard de neuf blocs de 128 échantillons : ce que la fenêtre de Linux fait d'un micro.
+    const late = Float32Array.from(first, (_, i) => (i < 9 * 128 ? 0 : first[i - 9 * 128]!));
+    const sum = Float32Array.from(first, (v, i) => (v + late[i]!) / 2);
+    const peak = (wav: Uint8Array) => Math.max(...samples(wav).slice(8_000));
+    // Leur somme : le son à un cinquantième de son niveau. La plus forte : le son entier.
+    expect(peak(wavOf([sum], 44_100))).toBeLessThan(400);
+    expect(peak(wavOf(loudest([[first], [late]]), 44_100))).toBeGreaterThan(14_000);
+    expect(peak(wavOf(loudest([[late], [first]]), 44_100))).toBeGreaterThan(14_000);
+    // À égalité, la première ; un micro qui ne parle que sur sa seconde voie : la seconde, morceau par morceau.
+    expect(loudest([[first], [Float32Array.from(first)]])[0]).toBe(first);
+    expect(loudest([[new Float32Array(4_096), new Float32Array(4_096)], [first.subarray(0, 4_096), first.subarray(4_096, 8_192)]])).toEqual([first.subarray(0, 4_096), first.subarray(4_096, 8_192)]);
+    // Rien d'enregistré : rien, sans erreur.
+    expect(loudest([])).toEqual([]);
+    expect(loudest([[], []])).toEqual([]);
   });
 
   it("garde l'enregistrement du moteur s'il existe, sinon celui de la page, sinon rien", () => {

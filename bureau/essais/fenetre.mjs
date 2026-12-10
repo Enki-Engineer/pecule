@@ -180,6 +180,8 @@ const procText = (bytes) => {
   return Buffer.from(said, "utf8").toString("latin1") === bytes ? said : bytes;
 };
 /** L'environnement d'un programme, lu dans « /proc » (Linux). */
+/** Sous Linux : le nom des bibliothèques des indicateurs (« libayatana-appindicator », « libappindicator ») et de ce qu'elles seules demandent. */
+const INDICATORS = /appindicator|ayatana|dbusmenu/;
 const procEnviron = (pid) => Object.fromEntries(readFileSync(`/proc/${pid}/environ`, "latin1").split("\0").filter(Boolean).map((line) => [line.slice(0, line.indexOf("=")), procText(line.slice(line.indexOf("=") + 1))]));
 
 let shell = null;
@@ -842,12 +844,32 @@ async function keptOpenLinux() {
   const task = await again(binary, ["--donnees", data, "--geste", "aller:/operations"], shellEnv());
   const brought = await until(async () => ((await windowOf("main"))?.visible === true && (await js("location.pathname")) === "/operations" ? true : null), 20_000, "la fenêtre fermée ne revient pas sur les opérations").catch((e) => e);
   check(task === 0 && brought === true && (await js("window.__essaiZone === 1")) && (await journal("menu")).some((x) => x.menu === "liste:aller:/operations"), "fenêtre fermée, un geste de son entrée au menu des applications la ramène aussi, sur son écran, sans recharger la page", brought instanceof Error ? `${brought.message} — ${JSON.stringify(await windowOf("main"))}` : JSON.stringify({ task, menu: (await journal("menu")).slice(-2) }));
+  if (WAYLAND) {
+    // Rappelée sans que le bureau la rende active — réduite, sous Wayland —, la fenêtre est guettée une
+    // demi-seconde, puis cachée et montrée de nouveau (`linux::rappeler`). Fermée entre-temps, elle reste
+    // fermée : le guet cesse et le note — il la remontrait, contre le geste qu'on venait de faire. (La pause :
+    // le guet d'un rappel d'avant, s'il y en a un, a fini.)
+    await sleep(700);
+    const [noted, told] = [(await journal("rappel")).length, (await journal("second-lancement")).length];
+    await ask({ reduire: true });
+    const away = await until(async () => (tuckedAway(await windowOf("main")) ? true : null), 10_000, "").catch(() => false);
+    const recalled = await again(binary, ["--donnees", data], shellEnv());
+    await until(async () => (await journal("second-lancement")).length === told + 1, 10_000, "").catch(() => false);
+    await ask({ fermer: true });
+    await sleep(1_500);
+    const guet = (await journal("rappel")).slice(noted).map((j) => j.rappel);
+    check(away === true && recalled === 0 && (await windowOf("main"))?.visible === false && JSON.stringify(guet) === JSON.stringify(["fermee-depuis"]), "réduite, rappelée par un second lancement puis fermée aussitôt, la fenêtre reste fermée : la coque ne la remontre pas contre ce geste", JSON.stringify({ away, recalled, visible: (await windowOf("main"))?.visible, rappel: guet }));
+  }
   await close();
   const again2 = await again(binary, ["--donnees", data], shellEnv());
   check(again2 === 0 && (await shown(true)) && lockOf().pid === lock.pid, "l'appli lancée une seconde fois ramène la fenêtre cachée, sans rien lancer d'autre", String(again2));
   // L'hôte s'en va, fenêtre cachée — un tableau de bord qu'on retire, une extension coupée : plus rien ne la
   // ramènerait. Une relève ne dit rien (un tableau de bord qu'on relance manque un instant) ; à la seconde, la
   // fenêtre revient d'elle-même. (« relever » : ce que la coque fait chaque minute, sans l'attendre.)
+  // La fenêtre vient d'être rappelée par un second lancement, et l'essai la ferme aussitôt. Sous Wayland, si le
+  // bureau l'avait montrée sans l'avoir encore rendue active quand le rappel est passé, le guet du rappel la
+  // laissait revenir seule une demi-seconde plus tard (`apparence::rappel` ; relevé le 10/12/2026, une fois sur
+  // des dizaines de passages). Ce qui suit le dirait : la fenêtre ne serait plus cachée.
   await close();
   await ask({ hote: false });
   await ask({ relever: true });
@@ -855,7 +877,7 @@ async function keptOpenLinux() {
   const once = { visible: (await windowOf("main"))?.visible, revenue: (await zoneNotes("revenue")).length };
   await ask({ relever: true });
   const cameBack = await shown(true);
-  check(once.visible === false && once.revenue === 0 && cameBack === true && (await zoneNotes("revenue")).at(-1)?.absences === 2, "fenêtre cachée, l'hôte d'icônes parti : elle reste cachée à la première relève, et revient d'elle-même à la seconde", JSON.stringify({ premiere: once, revenue: cameBack, notes: await zoneNotes("revenue") }));
+  check(once.visible === false && once.revenue === 0 && cameBack === true && (await zoneNotes("revenue")).at(-1)?.absences === 2, "fenêtre cachée, l'hôte d'icônes parti : elle reste cachée à la première relève, et revient d'elle-même à la seconde", JSON.stringify({ premiere: once, revenue: cameBack, notes: await zoneNotes("revenue"), rappel: (await journal("rappel")).slice(-3) }));
   check((await closingSaid()) === "" && (await zoneNow()).posee === true && (await held()).fermeture === "garder", "… la page n'en dit plus rien, et le choix reste gardé pour le jour où l'hôte revient", JSON.stringify({ dit: await closingSaid(), zone: await zoneNow() }));
   // Sans hôte pour montrer l'icône, fermer la fenêtre quitte, quoi qu'on ait choisi : une fenêtre cachée serait
   // perdue. Par « Fermer la fenêtre », dans « Fichier » : sur la fenêtre principale, ce que fait sa croix.
@@ -2949,9 +2971,27 @@ try {
           }
           crossings.sort((a, b) => a - b);
           const first = loud[0] ?? 0, last = loud[loud.length - 1] ?? 0;
-          return { taux: rate, voies: view.getUint16(22, true), bits: view.getUint16(34, true), secondes: Math.round((count / rate) * 100) / 100, fort: loud.length / 20, debut: first / 20, trous: loud.length ? last - first + 1 - loud.length : 0, crete: Math.round(peak * 100) / 100, hertz: loud.length ? crossings[loud.length >> 1] * 10 : 0 };
+          // Le détail, pour lire un son troué : du premier son au dernier, les plages fortes (+) et faibles (-),
+          // comptées en centièmes de seconde, et les suites de zéros d'un millième de seconde au moins — leur
+          // longueur en échantillons, et combien de fois. Des zéros par blocs entiers du moteur (128 échantillons de
+          // son débit, 43 à 16 000 Hz pour un moteur à 48 000) : c'est lui qui était à court ; des plages faibles de
+          // longueur quelconque : c'est ce qu'il a reçu.
+          const FINE = Math.round(rate / 100), fine = [];
+          for (let from = 0; from + FINE <= count; from += FINE) {
+            let sum = 0;
+            for (let i = from; i < from + FINE; i++) sum += (view.getInt16(44 + i * 2, true) / 32768) ** 2;
+            fine.push(Math.sqrt(sum / FINE) > 0.05);
+          }
+          const a = fine.indexOf(true), b = fine.lastIndexOf(true), zeros = {};
+          let plages = "";
+          for (let i = a, run = 0; a >= 0 && i <= b; i++) { run++; if (i === b || fine[i + 1] !== fine[i]) { plages += run + (fine[i] ? "+" : "-"); run = 0; } }
+          for (let i = Math.max(a, 0) * FINE, run = 0; a >= 0 && i < (b + 1) * FINE; i++) { if (view.getInt16(44 + i * 2, true) === 0) run++; else { if (run >= 16) zeros[run] = (zeros[run] || 0) + 1; run = 0; } }
+          return { taux: rate, voies: view.getUint16(22, true), bits: view.getUint16(34, true), secondes: Math.round((count / rate) * 100) / 100, fort: loud.length / 20, debut: first / 20, trous: loud.length ? last - first + 1 - loud.length : 0, crete: Math.round(peak * 100) / 100, hertz: loud.length ? crossings[loud.length >> 1] * 10 : 0, plages: plages.slice(0, 600), zeros };
         };
         window.__essaiVoix = [];
+        // Le WAV lui-même, gardé pour l'essai, qui le range avec ses images (« --captures ») : un son troué se relit.
+        window.__essaiVoixBrut = [];
+        const base64 = (bytes) => { let text = ""; for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(text); };
         window.fetch = async (input, init) => {
           const url = String(typeof input === "string" ? input : input.url);
           if (url.endsWith("/api/voice/status")) return reply({ enabled: true, service: "essai", voices: [], voice: null });
@@ -2960,6 +3000,7 @@ try {
             const bytes = sent && sent.arrayBuffer ? new Uint8Array(await sent.arrayBuffer()) : new Uint8Array();
             const tete = String.fromCharCode(...bytes.subarray(0, 4)) + String.fromCharCode(...bytes.subarray(8, 12));
             window.__essaiVoix.push({ octets: bytes.length, type: (sent && sent.type) || "", son: tete === "RIFFWAVE" && bytes.length > 44 ? sound(bytes) : null });
+            window.__essaiVoixBrut.push(tete === "RIFFWAVE" ? base64(bytes) : null);
             return reply({ text: "" });
           }
           return real(input, init);
@@ -2997,22 +3038,44 @@ try {
       // pour finie, et l'envoie à l'écoute ; l'écoute ne comprend rien, et l'appli réécoute. Le micro de l'essai est
       // écouté à côté de la page, le temps de la phrase : ce qu'il a porté (`micro`, en secondes) se lit avec ce que
       // la page en a enregistré.
-      const phrase = async (ms, nth) => {
+      const phrase = async (ms, nth, how = {}) => {
         const carried = mic.carried(ms + 1_000);
-        const said = mic.say(ms);
-        await until(async () => ((await voice()) ?? "").includes("Je t'entends"), 10_000, "le mode vocal n'entend pas le micro");
+        const said = mic.say(ms, how);
+        // Le niveau que la page lit au micro, tel qu'elle l'écrit sur son écran : devant un micro qu'elle n'entend
+        // pas, il dit si elle n'y a rien lu du tout, et le témoin dit si le micro portait le son.
+        let top = 0;
+        const level = () => js(`(() => { const d = [...document.querySelectorAll('[role="dialog"]')].find((e) => (e.getAttribute("aria-label") || "").startsWith("Mode vocal")); return d ? Number(d.style.getPropertyValue("--voice-level")) || 0 : 0; })()`).catch(() => 0);
+        try {
+          await until(async () => ((top = Math.max(top, await level())), ((await voice()) ?? "").includes("Je t'entends")), 10_000, "le mode vocal n'entend pas le micro");
+        } catch (e) {
+          const { secondes, plages } = await carried;
+          said.catch(() => undefined);
+          throw new Error(`${e.message} — au micro de l'essai : ${secondes} s de son (plages ${plages || "aucune"}) ; le niveau le plus haut que la page y a lu : ${top}`);
+        }
         await said;
         const ended = await until(async () => {
           const v = (await voice()) ?? "";
           const sent = await js("window.__essaiVoix");
           return v.includes("rien ne s'enregistre") || (sent.length >= nth && v.includes("Je t'écoute")) ? { v, sent } : null;
         }, 30_000, "la phrase finie, le mode vocal ne dit rien : ni écoute, ni arrêt expliqué");
-        return { ...ended, micro: await carried };
+        const { secondes, plages } = await carried;
+        const son = ended.sent[nth - 1]?.son;
+        const kept = shots && son ? await js(`window.__essaiVoixBrut[${nth - 1}] ?? null`).catch(() => null) : null;
+        if (kept) writeFileSync(path.join(shots, `mode-vocal-phrase-${nth}.wav`), Buffer.from(kept, "base64"));
+        console.log(`  (phrase ${nth}, ${ms / 1000} s dite${how.droite ? " sur la seule seconde voie" : ""} — au micro de l'essai : ${secondes} s, plages ${plages || "aucune"} ; dans le WAV de la page : ${son ? JSON.stringify(son) : "pas de WAV"})`);
+        return { ...ended, micro: secondes, plages };
       };
-      // Ce WAV porte-t-il le son dit — sa hauteur, sa durée à un quart de seconde près, d'une traite ? Sinon, la
-      // phrase dit qui l'a perdu : le micro de l'essai, s'il ne l'a pas porté non plus, ou la fenêtre.
-      const carries = (s, ms) => !!s && Math.abs(s.hertz - 440) <= 20 && Math.abs(s.fort - ms / 1000) < 0.25 && s.trous === 0;
-      const lost = (said, ms) => (said.micro > ms / 1000 - 0.25 ? `le micro de l'essai a porté ce son (${said.micro} s) : c'est la fenêtre qui ne l'a pas lu en entier` : `le micro de l'essai n'a porté que ${said.micro} s de son : c'est l'essai qui est en cause, pas la fenêtre`);
+      // Ce WAV porte-t-il le son dit — sa hauteur, sa durée à un quart de seconde près, et à son niveau (0,4, à un
+      // vingtième près) ? Le niveau dit ce que la page a fait des voies du micro : leur somme le rend plus bas dès
+      // qu'elles se décalent (relevé le 10/12/2026 dans la fenêtre de Linux : 0,34 pour trois blocs de 128
+      // échantillons d'écart, 0,007 pour neuf — le son, entier au micro, semblait troué), et à moitié quand une
+      // seule voie parle. D'une traite, à 0,2 s de silence près : sur une machine à court de processeur, le moteur
+      // glisse des silences dans ce qu'il remet à la page, et le son reprend où il en était — rien n'en est perdu
+      // (relevé le même jour sur un banc à un seul processeur : 29 à 150 ms d'un coup) ; un son qui n'y est pas en
+      // entier, lui, est un échec. La phrase dit alors qui l'a perdu : le micro de l'essai, s'il ne l'a pas porté
+      // non plus, ou la fenêtre.
+      const carries = (s, ms) => !!s && Math.abs(s.hertz - 440) <= 20 && Math.abs(s.fort - ms / 1000) < 0.25 && s.trous <= 4 && s.crete >= 0.38;
+      const lost = (said, ms) => `${said.micro > ms / 1000 - 0.25 ? `le micro de l'essai a porté ce son (${said.micro} s) : c'est la fenêtre qui ne l'a pas lu en entier` : `le micro de l'essai n'a porté que ${said.micro} s de son : c'est l'essai qui est en cause, pas la fenêtre`} — au micro, plages fortes (+) et faibles (-) en centièmes de seconde : ${said.plages || "aucune"}`;
       const sounds = mic.heard(7_000);
       const after = await phrase(1_500, 1);
       check(true, "un son au micro : la page lit son niveau, et entend qu'on lui parle");
@@ -3031,14 +3094,21 @@ try {
           // voie, 16 bits, 16 000 Hz) et porte le son dit — sa hauteur, et sa durée à un quart de seconde près.
           const s = one.son;
           check(after.sent.length === 1 && !!s && s.voies === 1 && s.bits === 16 && s.taux === 16_000, `le moteur de ce système n'enregistre rien : la page enregistre elle-même, et la phrase part à l'écoute en WAV (${one.octets} octets, ${s?.secondes} s)`, JSON.stringify(after.sent));
-          check(carries(s, 1_500), `… et ce WAV porte le son dit au micro : ${s?.hertz} Hz pendant ${s?.fort} s`, `${lost(after, 1_500)} — ${JSON.stringify(s)}`);
+          check(carries(s, 1_500), `… et ce WAV porte le son dit au micro : ${s?.hertz} Hz pendant ${s?.fort} s, au niveau ${s?.crete}`, `${lost(after, 1_500)} — ${JSON.stringify(s)}`);
         } else check(after.sent.length === 1 && one.octets > 1_000 && one.type.startsWith("audio/"), `le moteur de ce système enregistre : la phrase part à l'écoute (${one.octets} octets, « ${one.type} »)`, JSON.stringify(after.sent));
         check(after.v.includes("Je t'écoute"), "l'écoute n'a rien compris : l'appli réécoute, sans un mot");
         // Une seconde phrase : l'enregistreur retenu à la première sert encore.
         const again = await phrase(1_000, 2);
         const two = again.sent[1];
         check(again.sent.length === 2 && !!two && two.type === one.type && two.octets > 1_000, `une seconde phrase part de même (${two?.octets} octets, « ${two?.type} »)`, JSON.stringify(again.sent));
-        if (byPage) check(carries(two?.son, 1_000), `… et son WAV porte le son dit, lui aussi : ${two?.son?.hertz} Hz pendant ${two?.son?.fort} s`, `${lost(again, 1_000)} — ${JSON.stringify(two?.son)}`);
+        if (byPage) check(carries(two?.son, 1_000), `… et son WAV porte le son dit, lui aussi : ${two?.son?.hertz} Hz pendant ${two?.son?.fort} s, au niveau ${two?.son?.crete}`, `${lost(again, 1_000)} — ${JSON.stringify(two?.son)}`);
+        if (byPage) {
+          // Une troisième, dite sur la seule seconde voie du micro — un micro branché sur la seconde entrée d'une
+          // carte son. La page garde la voie qui porte la voix, entière : la moyenne des deux la rendrait à mi-niveau.
+          const right = await phrase(1_000, 3, { droite: true });
+          const three = right.sent[2];
+          check(right.sent.length === 3 && carries(three?.son, 1_000), `une phrase dite sur la seule seconde voie du micro arrive entière : ${three?.son?.hertz} Hz pendant ${three?.son?.fort} s, au niveau ${three?.son?.crete}`, `${lost(right, 1_000)} — ${JSON.stringify(three?.son)}`);
+        }
       }
       if (LINUX && bundled) {
         // Ce que la fenêtre a chargé de GStreamer pour écouter et pour jouer vient de l'AppImage, greffons compris :
@@ -3809,16 +3879,28 @@ try {
         check(JSON.stringify(titles) === JSON.stringify(["Ouvrir Pécule", "Rechercher…", "Nouvelle conversation", "Tableau de bord", "Opérations", "Analyse", "Budget", "Soldes à venir", "Synchroniser les banques", "Quitter Pécule"]) && read.menu.filter((e) => !e.filet).every((e) => e.actif === true) && read.menu.some((e) => e.filet), "… et son menu : « Ouvrir Pécule », la recherche, une conversation, les cinq premiers écrans, la lecture des banques, « Quitter Pécule » — tous offerts devant Pécule", JSON.stringify(read?.menu));
         // Quelque chose attend : un point rouge sur l'image, le nombre dans la bulle — et l'hôte en est prévenu, sans
         // quoi il montrerait l'image d'avant. (Un instant d'abord : ce que l'hôte a entendu pour « rien n'attend »
-        // ne doit pas passer pour ce qu'il entend ici.)
+        // ne doit pas passer pour ce qu'il entend ici.) Les signaux s'attendent avant toute lecture : la
+        // bibliothèque ne prévient que de ce que personne n'a lu depuis le changement — elle change l'image, rend
+        // son verrou, puis compare ce qu'elle a servi en dernier à ce qu'elle tient (ksni 0.3.8, `Handle::update`,
+        // `get_icon_pixmap`, `icon_pixmap_changed`). Une lecture tombée entre les deux tient lieu d'annonce, et
+        // « NewIcon » ne part pas : vu une fois sur les machines de GitHub, sous Wayland, quand l'essai lisait
+        // d'abord. Un hôte seul n'y perd rien — il vient de lire l'image —, mais l'essai n'entendait pas le signal.
         await sleep(1_000);
         const heardBefore = host.signals().length;
         await say(7);
+        const heardSince = () => host.signals().slice(heardBefore).map((s) => s.nom);
+        const heard = await until(() => (heardSince().includes("NewIcon") && heardSince().includes("NewToolTip") ? heardSince() : null), 10_000, "").catch(heardSince);
         const dotted = await readWhen("À traiter : 7", true);
-        const heard = host.signals().slice(heardBefore).map((s) => s.nom);
         check(dotted?.bulle?.texte === "À traiter : 7" && JSON.stringify(dotted.images?.[0]?.point) === RED && JSON.stringify(dotted.images[0].haut) === JSON.stringify(picture?.haut) && heard.includes("NewIcon") && heard.includes("NewToolTip"), "quelque chose attend : l'image porte un point rouge, la bulle dit combien, et l'hôte en est prévenu", JSON.stringify({ bulle: dotted?.bulle, images: dotted?.images, avant: picture, signaux: heard }));
         await say(0);
         const plain = await readWhen("", false);
         check(plain?.bulle?.texte === "" && JSON.stringify(plain.images?.[0]?.point) === JSON.stringify(picture?.point), "plus rien n'attend : l'image d'avant, et une bulle qui ne dit que le nom", JSON.stringify({ bulle: plain?.bulle, images: plain?.images, avant: picture }));
+        // L'icône est posée, son menu lu : la coque les tient elle-même sur le bus. Elle n'a chargé ni la bibliothèque
+        // des indicateurs ni celle de leurs menus — que l'AppImage ne porte donc pas (`APPIMAGE_UNUSED`,
+        // src/lib/desktop.ts). Lu dans « /proc » : les fichiers que son programme tient en mémoire.
+        const mapped = [...new Set(readFileSync(`/proc/${shell.pid}/maps`, "utf8").split("\n").map((line) => line.split(/\s+/).slice(5).join(" ")).filter(Boolean))];
+        const indicators = mapped.filter((file) => INDICATORS.test(path.basename(file)));
+        check(mapped.some((file) => /libgtk-3\.so/.test(file)) && indicators.length === 0, "l'icône posée, la coque n'a chargé ni la bibliothèque des indicateurs ni celle de leurs menus : son icône est à elle, sur le bus", JSON.stringify({ lus: mapped.length, indicateurs: indicators }));
         // Hors d'une page de Pécule — l'écran du lieu, qui est à la coque — le menu de l'icône ne propose plus que ce
         // qui est à l'appli, et l'hôte le lit ainsi ; de retour devant Pécule, tout y est offert de nouveau.
         const OWN = ["Ouvrir Pécule", "Quitter Pécule"];
@@ -3985,6 +4067,14 @@ try {
       const mount = environ(shell.pid).APPDIR?.replace(/\/+$/, "") || null;
       const inside = !!mount && linked(shell.pid, "exe").startsWith(`${mount}/`);
       check(inside === bundled, bundled ? "l'appli fabriquée tourne depuis son AppImage, montée" : "la coque compilée ne se croit pas dans une AppImage", JSON.stringify({ mount, exe: linked(shell.pid, "exe") }));
+      // L'AppImage ne porte que ce dont l'appli se sert : ni la bibliothèque des indicateurs et ce qu'elle seule
+      // demandait, que l'outil de Tauri y range et que la fabrication retire (`APPIMAGE_UNUSED`, src/lib/desktop.ts),
+      // ni les descriptions d'introspection de la machine qui l'a fabriquée.
+      if (inside) {
+        const carried = readdirSync(path.join(mount, "usr", "lib")).filter((name) => INDICATORS.test(name));
+        const described = existsSync(path.join(mount, "usr", "lib", "girepository-1.0"));
+        check(carried.length === 0 && !described && existsSync(path.join(mount, "usr", "lib", "libgtk-3.so.0")), "l'AppImage ne porte ni la bibliothèque des indicateurs ni descriptions d'introspection : rien dans l'appli ne s'en sert", JSON.stringify({ indicateurs: carried, introspection: described }));
+      }
       // Ce qui, dans l'environnement d'un programme, vient de l'AppImage : ce que son lanceur pose pour elle seule, et
       // tout ce qui nomme le dossier où elle est montée. Seuls des noms sont rendus, jamais une valeur :
       // l'environnement du serveur porte ses secrets.

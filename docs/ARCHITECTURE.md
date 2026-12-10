@@ -1111,7 +1111,12 @@ de Tauri leur donne : il ne télécharge que ce qu'il n'y trouve pas, et la fabr
 chose que le greffon de ses propres adresses, dont Pécule ne se sert pas. Le greffon par lequel `linuxdeploy`
 écrirait le fichier y est une marque : l'outil ne rend que le dossier de l'appli. De GStreamer, il ne voit que les
 vingt-sept greffons gardés (`APPIMAGE_GSTREAMER`, recopiés dans un dossier à part : `GSTREAMER_PLUGINS_DIR`). La
-fabrication pose alors les pièces — Node, MySQL, Pécule, leurs licences — dans `usr/lib/pecule`, après le passage de
+fabrication retire d'abord ce que l'outil a rangé là et dont l'appli ne se sert pas (`APPIMAGE_UNUSED`) : la
+bibliothèque des indicateurs, qu'il pose dès que la coque prend l'option « tray-icon » — l'icône de Pécule est un
+objet du bus de session, la coque ne la charge pas —, avec ce qu'elle seule demandait (`leavesWith`,
+`src/lib/elf-file.ts` : cinq bibliothèques le 10/12/2026), les notices de leurs paquets, et les descriptions
+d'introspection que le greffon GTK recopie d'un bloc (quarante fichiers, que rien dans l'appli ne lit). Elle pose
+alors les pièces — Node, MySQL, Pécule, leurs licences — dans `usr/lib/pecule`, après le passage de
 l'outil, qui récrit dans tout programme qu'il traite où chercher ses bibliothèques ; lit chaque programme de la
 fenêtre (`elfNeeds`) et les dossiers que le lanceur donne au chargeur (`launcherLibDirs`, lus dans `AppRun`), et
 s'arrête si ce qui est demandé hors de l'AppImage n'est pas exactement `LINUX_SYSTEM_LIBS` (`systemNeeds` : dix-huit
@@ -1239,9 +1244,13 @@ l'ordinateur — WebM et Ogg à partir de la 1.24.9, rien d'écrit en dessous, o
 09/12/2026 sur Debian 12 et sur Ubuntu 24.04). Le mode vocal ne s'y fie donc pas, sur aucun appareil : la première
 phrase d'une conversation est enregistrée par le moteur et par la page elle-même (`tapeOn`, `src/client/voice.ts` ;
 `wavOf`, `src/lib/voice.ts` : un WAV de 16 kHz), celui qui a écrit est gardé pour la suite (`recordedBy`), et si
-personne n'a rien écrit la conversation s'arrête en le disant (`unrecorded`). L'essai le joue par un serveur de son à
+personne n'a rien écrit la conversation s'arrête en le disant (`unrecorded`). Le micro s'y lit voie par voie, jamais par
+la somme de ses voies : WebKitGTK les remet au graphe audio une à une, celle qui prend un bloc de retard le garde, et
+leur somme s'efface alors par endroits (relevé le 10/12/2026) — le niveau est celui de la voie la plus forte, la phrase
+que la page enregistre aussi (`loudest`, `src/lib/voice.ts`). L'essai le joue par un serveur de son à
 lui, un micro où il parle et une sortie qu'il écoute (`virtualMic`, `bureau/essais/lib/systeme.mjs`), et contrôle, quand
-c'est la page qui enregistre, que son WAV porte le son dit ; il écoute lui-même ce micro le temps de la phrase, pour
+c'est la page qui enregistre, que son WAV porte le son dit, à son niveau, et qu'une phrase dite sur la seule seconde
+voie du micro arrive entière ; il écoute lui-même ce micro le temps de la phrase, pour
 dire, devant un son qui manquerait, si c'est le micro ou la fenêtre qui l'a perdu. Dans l'AppImage, c'est toujours la page : son GStreamer,
 celui d'Ubuntu 22.04, n'offre aucun format à l'enregistreur du moteur. Les notifications y sont remises au bureau : à
 son service du bus de session (« org.freedesktop.Notifications »), par GIO (`notifications.rs`, module `systeme` de

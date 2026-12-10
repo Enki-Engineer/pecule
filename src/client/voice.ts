@@ -1,4 +1,4 @@
-import { VoiceGate, recordedBy, wavOf } from "../lib/voice.ts";
+import { MIC_CHANNELS, VoiceGate, loudest, recordedBy, wavOf } from "../lib/voice.ts";
 import { t } from "../lib/i18n.ts";
 import { appLang } from "./i18n.ts";
 
@@ -16,6 +16,10 @@ import { appLang } from "./i18n.ts";
  * rien écrire (WebKitGTK sous un GStreamer d'avant la 1.24.9) : la première phrase d'une conversation est donc
  * enregistrée aussi par la page elle-même (`tapeOn` : les échantillons du micro, rendus en WAV), et ce que le moteur
  * en a fait décide de la suite — lui seul s'il a écrit, la page seule sinon.
+ *
+ * Le micro se lit voie par voie, jamais par la somme de ses voies : son niveau est celui de la plus forte, et la
+ * phrase que la page enregistre est celle de la plus forte (`loudest`). Un moteur peut laisser les voies d'un micro
+ * se décaler l'une de l'autre (WebKitGTK, relevé le 10/12/2026), et leur somme s'efface alors par endroits.
  */
 
 export type VoiceState = "starting" | "listening" | "hearing" | "transcribing" | "thinking" | "speaking" | "stopped";
@@ -118,29 +122,32 @@ const rms = (analyser: AnalyserNode, samples: Float32Array<ArrayBuffer>) => {
 };
 const MIMES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
 
-/** L'enregistreur de la page : les échantillons du micro, gardés tels quels tant qu'il tourne. */
-type Tape = { start(): void; take(): Float32Array[]; rest(): void; close(): void };
+/** L'enregistreur de la page : les échantillons du micro, gardés tels quels tant qu'il tourne ; il rend ceux d'une voie. */
+type Tape = { start(): void; take(): readonly Float32Array[]; rest(): void; close(): void };
 
 /**
  * Pose l'enregistreur de la page sur le micro ; null si le moteur n'a pas de quoi. Un nœud de traitement, que les
  * moteurs gardent tous — sans module à charger —, relié à la sortie par un volume nul : sans sortie, il ne tourne pas.
+ * Il garde chaque voie du micro à part, et rend la plus forte (`loudest`) : le nœud qui n'en lirait qu'une recevrait
+ * leur somme.
  * Quand il ne sert plus, il est mis au repos (`rest`) et reste branché jusqu'à la fin de la conversation : rien ne
  * se débranche du micro pendant qu'on l'écoute — sous WebKitGTK, un nœud rebranché sur un micro n'y lit plus que du
  * silence (relevé le 09/12/2026), et l'écoute de la voix tient au même micro.
  */
 function tapeOn(ctx: AudioContext, mic: AudioNode): Tape | null {
   if (typeof ctx.createScriptProcessor !== "function") return null;
-  let chunks: Float32Array[] = [];
+  let chunks: Float32Array[][] = [];
   let on = false;
   let node: ScriptProcessorNode;
   let mute: GainNode;
   try {
-    node = ctx.createScriptProcessor(4096, 1, 1);
+    node = ctx.createScriptProcessor(4096, MIC_CHANNELS, 1);
     mute = ctx.createGain();
     mute.gain.value = 0;
     node.onaudioprocess = (e) => {
+      if (!on) return;
       // Une copie : le moteur réemploie son tampon d'un bloc au suivant.
-      if (on) chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      for (let channel = 0; channel < e.inputBuffer.numberOfChannels; channel++) (chunks[channel] ??= []).push(new Float32Array(e.inputBuffer.getChannelData(channel)));
     };
     mic.connect(node);
     node.connect(mute);
@@ -156,7 +163,7 @@ function tapeOn(ctx: AudioContext, mic: AudioNode): Tape | null {
     },
     take() {
       on = false;
-      const taken = chunks;
+      const taken = loudest(chunks);
       chunks = [];
       return taken;
     },
@@ -194,7 +201,8 @@ export class VoiceSession {
   sounds = voiceSounds();
   private ctx: AudioContext | null = null;
   private stream: MediaStream | null = null;
-  private analyser: AnalyserNode | null = null;
+  /** Une écoute par voie du micro : son niveau est celui de la plus forte. */
+  private ears: AnalyserNode[] = [];
   /** Niveau de la voix de l'assistant, pour l'animation pendant la réponse. */
   private output: AnalyserNode | null = null;
   private samples: Float32Array<ArrayBuffer> | null = null;
@@ -231,12 +239,20 @@ export class VoiceSession {
       await this.ctx.resume();
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       if (this.state === "stopped") return this.release();
-      this.analyser = this.ctx.createAnalyser();
-      this.analyser.fftSize = 1024;
-      this.samples = new Float32Array(this.analyser.fftSize);
-      const mic = this.ctx.createMediaStreamSource(this.stream);
-      mic.connect(this.analyser);
-      this.rate = this.ctx.sampleRate;
+      const ctx = this.ctx;
+      const mic = ctx.createMediaStreamSource(this.stream);
+      // Une écoute par voie : le niveau de leur somme tomberait avec elle quand les voies se décalent. Une voie que
+      // le micro n'a pas reste muette.
+      const split = ctx.createChannelSplitter(MIC_CHANNELS);
+      mic.connect(split);
+      this.ears = Array.from({ length: MIC_CHANNELS }, (_, channel) => {
+        const ear = ctx.createAnalyser();
+        ear.fftSize = 1024;
+        split.connect(ear, channel);
+        return ear;
+      });
+      this.samples = new Float32Array(1024);
+      this.rate = ctx.sampleRate;
       this.tape = tapeOn(this.ctx, mic);
       if (!this.tape) this.by = "engine";
       this.output = this.ctx.createAnalyser();
@@ -386,11 +402,12 @@ export class VoiceSession {
   /**
    * Arrête l'enregistrement et rend la phrase : celle du moteur s'il a écrit quelque chose, sinon celle que la page
    * a lue elle-même au micro, en WAV. La première phrase tranche pour la conversation — le moteur seul s'il écrit,
-   * la page seule sinon. Une phrase vide : personne n'a rien enregistré.
+   * la page seule sinon. Une phrase vide : personne n'a rien enregistré. La bande de la page est prise d'abord :
+   * l'enregistreur du moteur met un moment à s'arrêter, et elle y gagnerait autant de silence à transcrire.
    */
   private async finish(): Promise<Blob> {
-    const engine = this.by === "page" ? null : await this.written();
     const read = this.by === "engine" ? [] : (this.tape?.take() ?? []);
+    const engine = this.by === "page" ? null : await this.written();
     const who = recordedBy(engine?.size ?? 0, read.reduce((n, c) => n + c.length, 0));
     if (this.by === "both" && who) {
       this.by = who;
@@ -401,11 +418,12 @@ export class VoiceSession {
   }
 
   private tick() {
-    if (!this.analyser || !this.output || !this.samples) return;
+    const samples = this.samples;
+    if (!this.ears.length || !this.output || !samples) return;
     const hearing = this.state === "listening" || this.state === "hearing";
-    const level = rms(this.analyser, this.samples);
+    const level = Math.max(...this.ears.map((ear) => rms(ear, samples)));
     // Animation : la voix de l'utilisateur pendant l'écoute, celle de l'assistant pendant la réponse, rien sinon.
-    this.handlers?.onLevel(hearing ? level : this.state === "speaking" ? rms(this.output, this.samples) : 0);
+    this.handlers?.onLevel(hearing ? level : this.state === "speaking" ? rms(this.output, samples) : 0);
     if (this.state === "transcribing" || this.state === "thinking") {
       this.waited += TICK_MS;
       if (this.waited >= this.nextPulse) {

@@ -603,6 +603,21 @@ export const LINUX_SYSTEM_LIBS: readonly string[] = [
 export const LINUX_GRAPHICS: readonly string[] = ["libGLESv2.so.2", "libEGL.so.1"];
 
 /**
+ * Ce que l'outil de Tauri range dans l'AppImage et dont l'appli ne se sert pas : la fabrication le retire
+ * (bureau/fabriquer.mjs). `libs` : la bibliothèque des indicateurs, sous l'un ou l'autre de ses noms — il l'y pose
+ * dès que la coque prend l'option « tray-icon » (crates/tauri-cli/src/interface/rust.rs, relu à la version 2.13.0),
+ * et linuxdeploy va chercher ce qu'elle demande. L'icône de Pécule est un objet du bus de session (« linux-ksni »,
+ * bureau/src-tauri/src/zone.rs) : la coque ne charge jamais cette bibliothèque, et avec elle part ce qu'elle seule
+ * demandait (`leavesWith`, src/lib/elf-file.ts). `dirs` : les descriptions d'introspection de la machine qui
+ * fabrique, que le greffon GTK de linuxdeploy recopie d'un bloc — elles servent aux programmes écrits en Python ou
+ * en JavaScript de GNOME ; rien dans l'appli n'en lit une.
+ */
+export const APPIMAGE_UNUSED: { readonly libs: readonly string[]; readonly dirs: readonly string[] } = {
+  libs: ["libayatana-appindicator3.so.1", "libappindicator3.so.1"],
+  dirs: ["usr/lib/girepository-1.0"],
+};
+
+/**
  * Ce que l'AppImage garde de GStreamer, par quoi la fenêtre de Linux joue et écoute un son : les greffons de ce
  * dont Pécule se sert — lire un son (WAV, MP3, Ogg, Opus, FLAC), le mettre en forme, le jouer et ouvrir le micro par
  * le serveur de son du bureau (PulseAudio, ou PipeWire qui parle comme lui) ou par ALSA. L'outil de Tauri, laissé

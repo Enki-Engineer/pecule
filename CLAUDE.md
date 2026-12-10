@@ -353,7 +353,13 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   ne doit pas apporter et que tout bureau installe), si un programme exige plus que `LINUX_GLIBC`, ou si
   l'AppImage porte une copie de ce qui dessine à l'écran, qui répondrait à la place du pilote de la machine. De
   GStreamer, elle ne garde que les greffons dont Pécule se sert (`APPIMAGE_GSTREAMER` : l'outil, laissé faire,
-  recopie tous ceux de la machine et ce que chacun charge). Puis elle relit le fichier tel qu'il est écrit : ses
+  recopie tous ceux de la machine et ce que chacun charge). **Ce que l'outil y range et dont l'appli ne se sert pas
+  en est retiré** (`APPIMAGE_UNUSED`) : la bibliothèque des indicateurs, qu'il pose dès que la coque prend l'option
+  « tray-icon » alors que l'icône de Pécule est un objet du bus de session, avec ce qu'elle seule demandait
+  (`leavesWith`, `src/lib/elf-file.ts` — jamais une liste de noms écrite à la main : ce qu'un programme resté
+  demande reste), les notices de leurs paquets, et les descriptions d'introspection de la machine qui fabrique.
+  L'essai contrôle les deux bouts : la coque, son icône posée, n'a pas chargé cette bibliothèque sur une machine
+  qui la porte, et l'AppImage ne la porte pas. Puis elle relit le fichier tel qu'il est écrit : ses
   premiers octets sont le lanceur, l'image commence où il dit la chercher, et les pièces qu'on en ressort sont
   celles qui y sont entrées, à l'octet et au droit près. **L'environnement d'une AppImage n'est fait que pour la
   coque** (`bureau/src-tauri/src/appimage.rs` ; règles pures sur des octets — un nom de fichier de Linux n'est pas
@@ -593,17 +599,38 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   du silence — ; la page sinon, sans plus lancer l'enregistreur du moteur ; et si personne n'a rien écrit, la
   conversation s'arrête et l'écran dit pourquoi (`unrecorded`). Un moteur sans nœud de traitement enregistre seul, comme
   avant. Un long silence vide l'enregistrement de la phrase à venir (« timeout », `VoiceGate`, `src/lib/voice.ts`) —
-  jamais pendant qu'un son monte : la phrase qui commençait à cet instant y perdait son début. Un son joué à l'instant où le micro s'ouvre s'y perd le plus souvent : le premier signal « à toi » ne s'est
+  jamais pendant qu'un son monte : la phrase qui commençait à cet instant y perdait son début. **Le micro se lit voie par voie, jamais par la
+  somme de ses voies** (relevé le 10/12/2026). WebKitGTK remet au graphe audio les voies d'un micro une à une, chacune
+  par sa file (`AudioSourceProviderGStreamer`, lu dans ses sources, 2.50.6) : la voie qui n'a pas son bloc de 128
+  échantillons à l'instant où le graphe le demande reçoit du silence, et garde ce retard jusqu'à la fin de la
+  conversation — les deux voies lues à part sur un banc à court de processeur : dix blocs d'écart pris pendant une
+  phrase, encore là à la suivante. Un nœud d'une seule voie en reçoit la moyenne, qui s'efface alors par endroits : le
+  son de l'essai, 440 Hz, entier au micro, tombait dans le WAV de la page à 0,86 de son niveau pour trois blocs d'écart
+  et à un cinquantième pour neuf — la forme du son « troué » relevé sur la machine de GitHub —, et une voix y perd
+  des fréquences. La page garde donc chaque voie à part (`MIC_CHANNELS`) : le niveau est celui de la plus forte (une écoute
+  par voie, `ears`, `src/client/voice.ts`), la phrase enregistrée celle de la plus forte (`loudest`,
+  `src/lib/voice.ts`) — la plus forte, et non la première : un micro branché sur la seconde entrée d'une carte son
+  n'écrit que sur la seconde voie, et la moyenne le rendait à mi-niveau. Le moteur ne sait pas ramener un micro à une
+  voie (ses réglages de capture ne portent pas `channelCount` : lu dans ses sources, pas essayé). La phrase finie, la
+  bande de la page est prise avant d'attendre l'arrêt de l'enregistreur du moteur : laissée tourner pendant cet arrêt,
+  elle portait deux secondes de silence de plus à la première phrase. Ce qui reste au moteur, sur une machine à court
+  de processeur : il glisse des silences dans ce qu'il remet à la page (29 à 150 ms relevés ; le son reprend où il en
+  était, rien n'est perdu) et, très à court, n'en remet pas tout. Un son joué à l'instant où le micro s'ouvre s'y perd le plus souvent : le premier signal « à toi » ne s'est
   entendu que sur deux passages sur neuf, les suivants toujours (l'essai dit ce qu'il trouve, et compte le signal perdu,
   `notYet`). L'essai joue le mode vocal avec un micro et une sortie virtuels (`fenetre.mjs --micro` ; `virtualMic`,
   `bureau/essais/lib/systeme.mjs` : un serveur de son lancé pour lui, donc sur une machine à lui seul) : il parle au
   micro, écoute la sortie, dit lequel des deux a enregistré, et contrôle que la phrase part au serveur — et, quand c'est
-  la page, que son WAV porte le son dit, à sa hauteur et pour sa durée — la hauteur d'un vingtième de seconde plein,
+  la page, que son WAV porte le son dit, à sa hauteur, à son niveau et pour sa durée — la hauteur d'un vingtième de seconde plein,
   jamais une moyenne sur toute la phrase : les deux vingtièmes qu'elle ne remplit qu'en partie, à son début et à sa
   fin, la tiraient vers le bas, jusqu'à sortir de la marge une fois sur sept (relevé le 09/12/2026). Il écoute
   lui-même son micro le temps de la phrase (`carried`) : devant un WAV qui ne porte pas le son dit, l'essai dit si
   le micro l'a porté — la fenêtre ne l'a pas lu — ou non — l'essai est en cause. Un essai qui ne peut pas poser son
-  micro échoue, il ne se saute pas. Le son de l'essai est remis d'un bloc au serveur de son : joué avec quelques dizaines de
+  micro échoue, il ne se saute pas. Le niveau du WAV dit ce que la page a fait des voies du micro — leur somme le
+  rend plus bas dès qu'elles se décalent —, et une troisième phrase est dite sur la seule seconde voie
+  (`say(ms, { droite: true })`) : elle arrive entière, là où la moyenne des voies la rendait à mi-niveau. Un silence que
+  le moteur glisse dans le son n'est pas une perte : l'essai en laisse passer 0,2 s ; un son qui n'y est pas en entier
+  est un échec. Devant un micro que la page n'entend pas, il dit ce que le micro a porté et le niveau que la page y a
+  lu (celui qu'elle écrit sur son écran, `--voice-level`). Le son de l'essai est remis d'un bloc au serveur de son : joué avec quelques dizaines de
   millisecondes d'avance, il se trouait dès que la machine était chargée, et ces trous se lisaient dans l'enregistrement
   de la page comme un défaut de l'appli — devant un son abîmé, on écoute d'abord la source. L'AppImage porte le GStreamer
   d'Ubuntu 22.04 (1.20), réduit à ce dont Pécule se sert, sans transcodeur : le moteur n'y annonce aucun format à
@@ -621,9 +648,15 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   inventé : rien). Rappelée, la fenêtre se présente, avec le jeton du lancement s'il en portait un ; si le bureau ne l'a
   pas rendue active une demi-seconde plus tard, elle est cachée puis montrée de nouveau (`rappeler`) : le bureau la pose
   comme une fenêtre qui s'ouvre, à la taille qu'elle avait. Ce repli ne vaut que pour la fenêtre qu'on vient de
-  rappeler, tant qu'elle n'est pas revenue : déjà active, elle n'arme rien, et le guet cesse dès que le bureau l'a
-  rendue active — une attente seule agissait sur ce que la fenêtre était devenue entre-temps, et remontrait celle qu'on
-  venait de réduire. La fenêtre active se lit dans ce que le bureau dit à GDK (`active`), jamais dans `is_focused()` de
+  rappeler, tant qu'elle n'est pas revenue et qu'on ne l'a pas fermée (règle pure `apparence::rappel`) : déjà active,
+  elle n'arme rien, et le guet cesse dès que le bureau l'a rendue active, ou qu'elle n'est plus montrée — une attente
+  seule agissait sur ce que la fenêtre était devenue entre-temps, et remontrait celle qu'on venait de réduire ; un guet
+  qui ne regardait que la fenêtre active remontrait celle qu'on venait de fermer avant que le bureau l'ait rendue
+  active (relevé le 10/12/2026 : rappelée par un second lancement, fermée aussitôt, la fenêtre cachée revenait
+  seule — GDK tient pour active une fenêtre qu'il vient de montrer, jusqu'à ce que le compositeur dise le
+  contraire : le guet ne s'arme pour une fenêtre qui était cachée que si la bibliothèque l'a montrée, et le
+  compositeur dite « pas active », avant que le rappel ne passe ; l'essai joue le cas sûr, la fenêtre réduite). La
+  fenêtre active se lit dans ce que le bureau dit à GDK (`active`), jamais dans `is_focused()` de
   la bibliothèque, qui ne suit que le clavier — c'est à cela que l'essai y lit une fenêtre réduite ; la fenêtre à qui
   vaut un geste de la barre de menus, elle, ne se lit pas à l'instant du geste : elle se retient (« la fenêtre de
   devant », plus bas). Le thème de la session s'y lit dans les réglages du bureau (GSettings),

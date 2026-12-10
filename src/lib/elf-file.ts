@@ -145,6 +145,35 @@ export function elfLoaded(programs: Record<string, ElfNeeds>, entry: string): st
   return [...seen];
 }
 
+/**
+ * Parmi les programmes d'une AppImage, ce qui part avec `roots` quand on les retire : eux, et de proche en proche les
+ * bibliothèques qu'eux seuls demandaient. Une bibliothèque qu'un programme qui reste demande aussi reste, et avec
+ * elle tout ce qu'elle demande — `roots` compris : nommer une bibliothèque ne suffit pas à la retirer. `dirs` : les
+ * dossiers que le lanceur donne au chargeur, comme pour `systemNeeds`. La fabrication s'en sert pour retirer une
+ * bibliothèque que l'outil y range et que l'appli ne charge pas, sans garder derrière elle ce qu'elle seule faisait
+ * venir. Ne part jamais que ce que les partants demandaient : une bibliothèque qu'un programme charge en cours de
+ * route, sans la demander à son chargement, n'est pas touchée.
+ */
+export function leavesWith(programs: Record<string, ElfNeeds>, roots: readonly string[], dirs: readonly string[]): string[] {
+  const where = (by: string, lib: string): string | null => elfFound(programs, by, lib) ?? dirs.map((dir) => tidy(`${dir}/${lib}`)).find((file) => programs[file]) ?? null;
+  const reached = (from: readonly string[]): Set<string> => {
+    const seen = new Set<string>();
+    const walk = (file: string): void => {
+      if (seen.has(file) || !programs[file]) return;
+      seen.add(file);
+      for (const lib of programs[file]!.needed) {
+        const found = where(file, lib);
+        if (found) walk(found);
+      }
+    };
+    from.forEach(walk);
+    return seen;
+  };
+  const theirs = reached(roots);
+  const kept = reached(Object.keys(programs).filter((file) => !theirs.has(file)));
+  return [...theirs].filter((file) => !kept.has(file)).sort();
+}
+
 const numbers = (version: string): number[] => version.split(".").map(Number);
 /** La plus récente de deux versions écrites « 2.28 ». */
 const newer = (a: string, b: string): string => {

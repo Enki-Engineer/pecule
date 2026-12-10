@@ -7,7 +7,7 @@
  * - spokenFarewell : « au revoir » dit à voix haute, qui termine la conversation ;
  * - isPhantom : phrases que la transcription invente sur du bruit ;
  * - VoiceGate : détection de la parole (début, fin de phrase) à partir du niveau sonore du micro ;
- * - wavOf, recordedBy : la phrase que la page enregistre elle-même, là où le moteur n'en écrit rien.
+ * - wavOf, loudest, recordedBy : la phrase que la page enregistre elle-même, là où le moteur n'en écrit rien.
  */
 
 import { currentLang, langInfo, t, tk, type Lang } from "./i18n.ts";
@@ -332,6 +332,32 @@ export function wavOf(chunks: readonly Float32Array[], rate: number, target = TA
       }
     }
   return bytes;
+}
+
+/** Voies du micro que la page lit, chacune à part : deux. Un micro d'une seule voie les remplit du même son. */
+export const MIC_CHANNELS = 2;
+
+/**
+ * Ce qu'un micro a enregistré sur chacune de ses voies, rendu par une seule : la plus forte, la première à égalité —
+ * jamais leur somme. Relevé le 10/12/2026 : WebKitGTK remet au graphe audio les voies d'un micro une à une, chacune
+ * par sa file, et celle qui a un bloc de retard à un instant le garde jusqu'à la fin de la conversation — 128
+ * échantillons, puis d'autres. La somme de deux voies ainsi décalées s'efface par endroits : un son de 440 Hz y tombait
+ * à un cinquantième de son niveau pour neuf blocs d'écart, et une voix y perd des fréquences. Prise seule, une voie
+ * est entière. La plus forte, et non la première : un micro branché sur la seconde entrée d'une carte son n'écrit que
+ * sur la seconde voie.
+ */
+export function loudest(channels: readonly (readonly Float32Array[])[]): readonly Float32Array[] {
+  let best: readonly Float32Array[] = [];
+  let top = -1;
+  for (const blocks of channels) {
+    let energy = 0;
+    for (const block of blocks) for (const v of block) energy += v * v;
+    if (energy > top) {
+      top = energy;
+      best = blocks;
+    }
+  }
+  return best;
 }
 
 /**

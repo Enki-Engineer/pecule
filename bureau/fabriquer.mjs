@@ -53,8 +53,8 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { debData } from "../src/lib/deb-file.ts";
-import { APPIMAGE_GSTREAMER, INSTALLER_NSIS, installerNsis, launcherLibDirs, LINUX_GLIBC, LINUX_GRAPHICS, LINUX_SYSTEM_LIBS, machineNsis, VC_RUNTIME, withoutNsis } from "../src/lib/desktop.ts";
-import { elfLoaded, elfNeeds, glibcAbove, looseNeeds, systemNeeds } from "../src/lib/elf-file.ts";
+import { APPIMAGE_GSTREAMER, APPIMAGE_UNUSED, INSTALLER_NSIS, installerNsis, launcherLibDirs, LINUX_GLIBC, LINUX_GRAPHICS, LINUX_SYSTEM_LIBS, machineNsis, VC_RUNTIME, withoutNsis } from "../src/lib/desktop.ts";
+import { elfLoaded, elfNeeds, glibcAbove, leavesWith, looseNeeds, systemNeeds } from "../src/lib/elf-file.ts";
 import { bmp, readPng, rgbOf, SIDE_ART, sidePanel } from "../src/lib/installer-art.ts";
 import { looseImports, peImports } from "../src/lib/pe-file.ts";
 
@@ -509,9 +509,11 @@ function filesOf(dir, rel = "") {
  * n'a aucune bibliothèque à lui. La fabrication retrouve donc le paquet de chaque fichier par la place qu'il avait
  * sur la machine qui fabrique, complète les notices, et s'arrête devant un programme qu'elle ne sait rendre à aucun
  * paquet : rien n'entre dans l'AppImage sans qu'on sache d'où il vient. `files` : les fichiers de la fenêtre, depuis
- * la racine de l'AppImage ; `programs` : ceux qui sont des programmes ; `own` : ceux qui ne viennent d'aucun paquet.
+ * la racine de l'AppImage ; `programs` : ceux qui sont des programmes ; `own` : ceux qui ne viennent d'aucun paquet ;
+ * `gone` : ceux que la fabrication vient d'en retirer — la notice de leur paquet, que linuxdeploy avait posée, part
+ * avec eux, à moins que le paquet y garde un fichier.
  */
-function appImageNotice(appdir, files, programs, own, machine, system) {
+function appImageNotice(appdir, files, programs, own, machine, system, gone = []) {
   const multi = `${machine}-linux-gnu`;
   const doc = path.join(appdir, "usr", "share", "doc");
   const named = (file) => path.posix.basename(file);
@@ -545,7 +547,10 @@ function appImageNotice(appdir, files, programs, own, machine, system) {
   const orphans = Object.keys(programs).filter((file) => !from.has(file) && !own.includes(file));
   if (orphans.length) fail(`L'AppImage porte ${orphans.length} programme(s) qui ne viennent d'aucun paquet de cette machine : ${orphans.join(", ")}. Sa notice et ses sources ne peuvent pas être dites.`);
 
-  const names = [...new Set([...(existsSync(doc) ? readdirSync(doc) : []), ...[...from.values()].flat()])].sort();
+  const still = new Set([...from.values()].flat());
+  const left = gone.length ? new Set([...owners([...new Set(gone.flatMap(twins))]).values()].flat()) : new Set();
+  for (const name of left) if (!still.has(name)) rmSync(path.join(doc, name), { recursive: true, force: true });
+  const names = [...new Set([...(existsSync(doc) ? readdirSync(doc) : []), ...still])].sort();
   const known = run("dpkg-query", ["-W", "-f", "${Package}\t${Version}\t${source:Package}\t${source:Version}\n", ...names])
     .split("\n")
     .filter(Boolean)
@@ -675,24 +680,45 @@ async function buildLinux() {
     // Ce que la fenêtre porte, lu fichier par fichier — les pièces ont eu leur contrôle (`checkLinuxPrograms`) et
     // ne cherchent rien hors d'elles. Aucun lien ne sort de l'AppImage.
     const shell = `usr/bin/${conf.mainBinaryName}`;
-    const carried = [];
-    const programs = {};
-    for (const file of filesOf(appdir)) {
-      const full = path.join(appdir, file);
-      const stat = lstatSync(full);
-      if (stat.isSymbolicLink()) {
-        const target = path.resolve(path.dirname(full), readlinkSync(full));
-        if (path.isAbsolute(readlinkSync(full)) || !target.startsWith(`${appdir}${path.sep}`) || !existsSync(target)) fail(`Un lien de l'AppImage ne désigne rien en elle : ${file} → ${readlinkSync(full)}.`);
-      } else if (!stat.isFile()) fail(`L'AppImage porte autre chose qu'un fichier, un dossier ou un lien : ${file}.`);
-      else if (!file.startsWith("usr/lib/pecule/")) {
-        carried.push(file);
-        const needs = stat.size > 64 ? elfNeeds(readFileSync(full)) : null;
-        if (needs) programs[file] = needs;
+    const readWindow = () => {
+      const carried = [];
+      const programs = {};
+      for (const file of filesOf(appdir)) {
+        const full = path.join(appdir, file);
+        const stat = lstatSync(full);
+        if (stat.isSymbolicLink()) {
+          const target = path.resolve(path.dirname(full), readlinkSync(full));
+          if (path.isAbsolute(readlinkSync(full)) || !target.startsWith(`${appdir}${path.sep}`) || !existsSync(target)) fail(`Un lien de l'AppImage ne désigne rien en elle : ${file} → ${readlinkSync(full)}.`);
+        } else if (!stat.isFile()) fail(`L'AppImage porte autre chose qu'un fichier, un dossier ou un lien : ${file}.`);
+        else if (!file.startsWith("usr/lib/pecule/")) {
+          carried.push(file);
+          const needs = stat.size > 64 ? elfNeeds(readFileSync(full)) : null;
+          if (needs) programs[file] = needs;
+        }
       }
-    }
+      return { carried, programs };
+    };
+    // Ce que l'outil de Tauri a rangé là et dont l'appli ne se sert pas s'en va d'abord (`APPIMAGE_UNUSED`,
+    // src/lib/desktop.ts) : la bibliothèque des indicateurs, qu'il pose dès que la coque prend l'option
+    // « tray-icon » — l'icône de Pécule est un objet du bus de session, la coque ne la charge jamais —, avec ce
+    // qu'elle seule demandait, et les descriptions d'introspection que le greffon GTK recopie d'un bloc. Le lanceur
+    // dit lui-même où il fait chercher les bibliothèques.
+    const libDirs = launcherLibDirs(readFileSync(path.join(appdir, "AppRun.wrapped"), "latin1"));
+    if (!libDirs?.includes("usr/lib")) fail("Le lanceur de l'appli (AppRun.wrapped) ne dit plus où il fait chercher les bibliothèques : la fabrication ne peut pas relire ce que l'AppImage attend du système.");
+    const filled = readWindow();
+    const named = APPIMAGE_UNUSED.libs.flatMap((lib) => libDirs.map((dir) => `${dir}/${lib}`)).filter((file) => filled.programs[file]);
+    const unused = leavesWith(filled.programs, named, libDirs);
+    const asked = named.filter((file) => !unused.includes(file));
+    if (asked.length) fail(`Un programme de l'AppImage demande ${asked.join(", ")} à son chargement : la bibliothèque des indicateurs ne se retire plus (APPIMAGE_UNUSED, src/lib/desktop.ts ; l'icône de la coque, bureau/src-tauri/src/zone.rs).`);
+    const described = filled.carried.filter((file) => APPIMAGE_UNUSED.dirs.some((dir) => file.startsWith(`${dir}/`)));
+    const removed = [...unused, ...described];
+    for (const file of removed) rmSync(path.join(appdir, file));
+    for (const dir of APPIMAGE_UNUSED.dirs) rmSync(path.join(appdir, dir), { recursive: true, force: true });
+    // Puis ce qu'elle porte, relu : les liens y sont contrôlés de nouveau, sans ce qui vient de partir.
+    const { carried, programs } = readWindow();
     if (!programs[shell]) fail(`L'AppImage ne porte pas la coque (${shell}).`);
     // D'où vient chaque fichier, et la notice de son paquet ; les licences de l'appli le disent.
-    const notice = appImageNotice(appdir, carried, programs, [shell, "AppRun.wrapped"], machine, system);
+    const notice = appImageNotice(appdir, carried, programs, [shell, "AppRun.wrapped"], machine, system, removed);
     const licences = readFileSync(path.join(resources, "LICENCES.txt"), "utf8");
     writeFileSync(path.join(inside, "LICENCES.txt"), `${licences}${notice.text}`);
 
@@ -713,11 +739,8 @@ async function buildLinux() {
     };
     walk(appdir);
 
-    // Ce que les programmes de la fenêtre chargent. Le lanceur dit lui-même où il fait chercher les bibliothèques :
-    // ce qu'aucun de ces dossiers ne porte est demandé au système, et ce doit être, ni plus ni moins, ce que l'appli
-    // dit attendre de lui (`LINUX_SYSTEM_LIBS`).
-    const libDirs = launcherLibDirs(readFileSync(path.join(appdir, "AppRun.wrapped"), "latin1"));
-    if (!libDirs?.includes("usr/lib")) fail("Le lanceur de l'appli (AppRun.wrapped) ne dit plus où il fait chercher les bibliothèques : la fabrication ne peut pas relire ce que l'AppImage attend du système.");
+    // Ce que les programmes de la fenêtre chargent : ce qu'aucun des dossiers du lanceur ne porte est demandé au
+    // système, et ce doit être, ni plus ni moins, ce que l'appli dit attendre de lui (`LINUX_SYSTEM_LIBS`).
     const outside = systemNeeds(programs, libDirs);
     const extra = outside.filter((o) => !LINUX_SYSTEM_LIBS.includes(o.lib));
     const gone = LINUX_SYSTEM_LIBS.filter((lib) => !outside.some((o) => o.lib === lib));
@@ -791,6 +814,7 @@ async function buildLinux() {
     say(`  ✓ ${Object.keys(programs).length} programmes de la fenêtre lus : ${outside.length} bibliothèques attendues du système, celles que l'appli annonce ; glibc ${glibc} au plus exigée, ${LINUX_GLIBC} permise`);
     say(`  ✓ ${compared} fichiers des pièces relus dans l'AppImage, identiques ; ${kept.length} greffons de GStreamer`);
     say(`  ✓ ${notice.attributed} fichiers de la fenêtre rendus à ${notice.count} paquets d'${system}, chacun avec sa notice (${notice.added} que linuxdeploy n'avait pas posées)`);
+    say(`  ✓ retiré de ce que l'outil de Tauri y avait rangé, et dont l'appli ne se sert pas : ${unused.length ? unused.map((file) => path.posix.basename(file)).join(", ") : "aucune bibliothèque"} ; ${described.length} descriptions d'introspection`);
     return { file, version };
   } finally {
     rmSync(work, { recursive: true, force: true });

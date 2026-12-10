@@ -23,6 +23,44 @@ pub fn palier_voisin(zoom: f64, plus_grand: bool) -> f64 {
     voisin.copied().unwrap_or(if plus_grand { ZOOM_MAX } else { ZOOM_MIN })
 }
 
+/// Ce qu'on laisse au bureau, en millisecondes, pour rendre active la fenêtre qui vient de se présenter, avant de la
+/// remontrer (`rappel`) — sa réponse tient en quelques millièmes de seconde.
+#[cfg(any(target_os = "linux", test))]
+pub const REPONSE_DU_BUREAU: u64 = 500;
+
+/// Ce que devient le guet d'une fenêtre rappelée sous Wayland (`linux::rappeler`).
+#[cfg(any(target_os = "linux", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rappel {
+    /// Le bureau l'a rendue active : elle est revenue.
+    Revenue,
+    /// On l'a fermée depuis — cachée, quand Pécule reste ouvert : la remontrer irait contre ce geste.
+    Fermee,
+    /// Le bureau n'a pas encore répondu.
+    Attendre,
+    /// Il n'a pas répondu à temps : la fenêtre est cachée puis montrée de nouveau.
+    Remontrer,
+}
+
+/// Où en est une fenêtre rappelée sous Wayland, `ecoule` millisecondes après son rappel : `active`, le bureau l'a
+/// rendue active ; `montree`, elle est toujours montrée — une fenêtre réduite l'est encore, une fenêtre fermée ne
+/// l'est plus. Le repli ne vaut que pour la fenêtre qu'on vient de rappeler, tant qu'elle n'est pas revenue et
+/// qu'on ne l'a pas fermée : rappelée par un second lancement puis fermée avant que le bureau ait répondu, elle
+/// n'était jamais dite active, et le guet la remontrait une demi-seconde plus tard, contre le geste qu'on venait de
+/// faire (relevé le 10/12/2026 sous mutter, sans écran : l'essai ferme plus vite que le bureau ne répond).
+#[cfg(any(target_os = "linux", test))]
+pub fn rappel(active: bool, montree: bool, ecoule: u64) -> Rappel {
+    if active {
+        Rappel::Revenue
+    } else if !montree {
+        Rappel::Fermee
+    } else if ecoule < REPONSE_DU_BUREAU {
+        Rappel::Attendre
+    } else {
+        Rappel::Remontrer
+    }
+}
+
 /// Ce qu'il faut de molette pour un palier, sous Linux, dans l'unité de GDK — un cran d'une souris y vaut 1, un pavé
 /// tactile et une molette fine annoncent de petits pas : un cran, à peu de chose près. C'est la marge de la page
 /// sous Windows (`WHEEL_STEP` sur `WHEEL_NOTCH`, src/lib/desktop.ts ; un test compare).
@@ -1005,6 +1043,23 @@ fn dessiner(_: &AppHandle, _: Option<&[u8]>) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ne_remontre_que_la_fenetre_rappelee_qui_n_est_ni_revenue_ni_fermee() {
+        // Le bureau l'a rendue active : elle est revenue, tôt ou tard.
+        assert_eq!(rappel(true, true, 0), Rappel::Revenue);
+        assert_eq!(rappel(true, true, 900), Rappel::Revenue);
+        // Il n'a pas encore répondu : on attend ; passé le temps qu'on lui laisse, elle est remontrée — c'est le
+        // cas de la fenêtre réduite, toujours montrée, que rien d'autre ne sort de là.
+        assert_eq!(rappel(false, true, 100), Rappel::Attendre);
+        assert_eq!(rappel(false, true, REPONSE_DU_BUREAU - 1), Rappel::Attendre);
+        assert_eq!(rappel(false, true, REPONSE_DU_BUREAU), Rappel::Remontrer);
+        // Fermée depuis le rappel, avant que le bureau ait répondu : elle n'est pas active et ne le sera pas — le
+        // guet cesse, à son premier pas comme au dernier, et rien ne la remontre.
+        assert_eq!(rappel(false, false, 40), Rappel::Fermee);
+        assert_eq!(rappel(false, false, REPONSE_DU_BUREAU), Rappel::Fermee);
+        assert_eq!(rappel(false, false, 5_000), Rappel::Fermee);
+    }
 
     #[test]
     fn les_images_de_l_icone_tiennent_dans_ce_que_gtk_remet_au_bureau() {

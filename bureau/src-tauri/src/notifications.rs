@@ -14,6 +14,13 @@
 // il ouvre le retour d'une connexion (`instance.rs`) ; n'importe quel site peut en écrire une, celle d'une
 // notification porte donc un mot tiré à ce lancement, sans lequel elle ne mène nulle part (`clic`).
 //
+// Sous Linux, les notifications sont au bureau : un service du bus de session (« org.freedesktop.Notifications »), que
+// GNOME, KDE et la plupart des bureaux tiennent et qu'un gestionnaire de fenêtres nu n'a pas. Il ne pose pas de
+// question, et ne dit pas à une appli qu'on a coupé les siennes : il y en a un, ou il n'y en a pas. Rien ne s'installe
+// pour lui parler — la coque l'appelle par GIO, que la fenêtre charge déjà. Le clic revient par un signal de ce
+// service, qui ne porte qu'un numéro : l'écran où il mène est celui que la coque a gardé pour ce numéro (`Montrees`),
+// jamais ce que dirait le signal.
+//
 // En recette, personne n'est là pour répondre à la question du système, et aucune vraie notification ne doit sortir :
 // l'autorisation est celle que la recette a réglée, et chaque notification est notée au journal.
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
@@ -32,12 +39,14 @@ pub static ETAT_RECETTE: AtomicU8 = AtomicU8::new(0);
 /// Ce que l'ordinateur dit des notifications de l'appli.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Etat {
-    /// La question n'a pas encore été posée (sur Mac : Windows n'en pose pas).
+    /// La question n'a pas encore été posée (sur Mac : ni Windows ni un bureau de Linux n'en posent).
     ADemander,
     Accordees,
-    /// Refusées par la personne : elles se rétablissent dans les réglages de l'ordinateur.
+    /// Refusées par la personne : elles se rétablissent dans les réglages de l'ordinateur. Un bureau de Linux ne le
+    /// dit pas à l'appli.
     Refusees,
-    /// L'appli n'est pas en mesure d'en afficher (lancée hors de son paquet, ou sans avoir été installée).
+    /// L'appli n'est pas en mesure d'en afficher (lancée hors de son paquet, ou sans avoir été installée ; sous Linux,
+    /// le bureau n'a pas de service de notifications).
     Indisponibles,
 }
 
@@ -170,9 +179,9 @@ pub fn oublier() -> bool {
     systeme::oublier().is_ok()
 }
 
-/// Note au journal ce que Windows répond des notifications de l'appli quand ce n'est pas un réglage. La même phrase
+/// Note au journal ce que le système répond des notifications de l'appli quand ce n'est pas un réglage. La même phrase
 /// n'y est pas redite, et rien n'est retenu tant que le dossier des données, où vit le journal, n'est pas connu.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn consigner_une_fois(texte: &str) {
     static DITES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
     let Some(app) = APPLI.get() else { return };
@@ -201,7 +210,8 @@ pub fn installee() -> bool {
 }
 
 /// Vrai si l'appli passe par le centre de notifications de l'ordinateur : hors recette, et connue du système — sur
-/// Mac, lancée depuis son paquet ; sous Windows, installée. `PECULE_NOTIFICATIONS_REELLES=1` le force pour un essai.
+/// Mac, lancée depuis son paquet ; sous Windows, installée ; sous Linux, toujours : tout programme de la session parle
+/// au service de notifications du bureau. `PECULE_NOTIFICATIONS_REELLES=1` le force pour un essai.
 fn reelles(app: &AppHandle) -> bool {
     let forcees = std::env::var("PECULE_NOTIFICATIONS_REELLES").is_ok_and(|v| v == "1");
     (forcees || !app.state::<Coque>().recette) && systeme::en_paquet()
@@ -369,6 +379,12 @@ pub fn toast(n: &Notification, adresse: &str) -> String {
 
 /// Le clic sur une notification : la fenêtre revient, sur l'écran dont elle parle.
 pub fn ouvrir(vers: &str) {
+    ouvrir_par(vers, None);
+}
+
+/// Le même, avec le jeton d'activation que le bureau de Linux remet au clic : c'est lui qui laisse la fenêtre passer
+/// devant les autres, ou revenir de là où elle était réduite (`ramener_par`, main.rs).
+fn ouvrir_par(vers: &str, jeton: Option<String>) {
     let Some(app) = APPLI.get() else { return };
     if !chemin_de_pecule(vers) {
         return;
@@ -378,15 +394,88 @@ pub fn ouvrir(vers: &str) {
         let coque = app.state::<Coque>();
         coque.noter(json!({ "notification-ouverte": vers }));
         let (Some(origine), Some(fenetre)) = (coque.origine(), app.get_webview_window(crate::PRINCIPALE)) else { return };
-        let _ = fenetre.show();
-        #[cfg(windows)]
-        crate::premiere_vue(&app, &fenetre);
-        let _ = fenetre.unminimize();
-        let _ = fenetre.set_focus();
+        #[cfg(target_os = "linux")]
+        crate::ramener_par(&app, jeton);
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = jeton;
+            let _ = fenetre.show();
+            #[cfg(windows)]
+            crate::premiere_vue(&app, &fenetre);
+            let _ = fenetre.unminimize();
+            let _ = fenetre.set_focus();
+        }
         if let Ok(adresse) = origine.join(&vers) {
             let _ = fenetre.navigate(adresse);
         }
     });
+}
+
+/// Un texte tel que le service de notifications d'un bureau de Linux le reçoit. Le titre y est toujours lu tel quel ;
+/// le texte est lu comme du balisage là où le service l'annonce (« body-markup » : « <b> » y met en gras, relevé le
+/// 10/12/2026 sur dunst 1.9) — ses signes réservés sont alors écrits autrement (`balise`), pour que ce que dit une
+/// notification ne soit jamais lu comme une balise ; ailleurs, les écrire autrement les montrerait tels quels. Ce qu'un
+/// texte n'a pas à porter — un signe de commande, qui couperait la chaîne remise au bus — est retiré.
+#[cfg(any(target_os = "linux", test))]
+pub fn pour_le_bus(texte: &str, balise: bool) -> String {
+    let mut ecrit = String::with_capacity(texte.len());
+    for signe in texte.chars() {
+        match signe {
+            '&' if balise => ecrit.push_str("&amp;"),
+            '<' if balise => ecrit.push_str("&lt;"),
+            '>' if balise => ecrit.push_str("&gt;"),
+            '\t' | '\n' => ecrit.push(signe),
+            signe if signe.is_control() => {}
+            signe => ecrit.push(signe),
+        }
+    }
+    ecrit
+}
+
+/// Les notifications remises au bureau de Linux, sous le numéro qu'il a rendu pour chacune : l'écran où elle mène.
+/// Le clic revient par un signal qui ne porte que ce numéro — et sous plus d'un bureau tout programme de la session
+/// reçoit ce signal, pour les notifications de tous : seul un numéro gardé ici mène quelque part, et à l'écran gardé.
+/// Une notification reste au centre de notifications du bureau après que sa bulle est partie : son numéro est gardé
+/// tant que `BORNE` autres ne sont pas venues après elle. Et il ne sert qu'une fois : touchée, la notification est
+/// retirée du bureau, et son numéro ne mène plus nulle part.
+#[cfg(any(target_os = "linux", test))]
+#[derive(Default)]
+pub struct Montrees(std::collections::VecDeque<(u32, String)>);
+
+#[cfg(any(target_os = "linux", test))]
+impl Montrees {
+    /// Combien de notifications gardent leur écran : au-delà, la plus ancienne ne mène plus nulle part.
+    pub const BORNE: usize = 64;
+
+    pub const fn new() -> Self {
+        Montrees(std::collections::VecDeque::new())
+    }
+
+    /// Le bureau a pris la notification sous ce numéro. Zéro n'en est pas un : il ne rend que des numéros plus
+    /// grands, et rien n'est gardé sous celui-là.
+    pub fn garder(&mut self, numero: u32, vers: &str) {
+        if numero == 0 {
+            return;
+        }
+        self.0.retain(|(garde, _)| *garde != numero);
+        self.0.push_back((numero, vers.to_string()));
+        while self.0.len() > Self::BORNE {
+            self.0.pop_front();
+        }
+    }
+
+    /// L'écran où mène la notification de ce numéro, si elle est des nôtres — sans rien en retirer.
+    #[cfg(test)]
+    pub fn vers(&self, numero: u32) -> Option<&str> {
+        self.0.iter().find(|(garde, _)| *garde == numero).map(|(_, vers)| vers.as_str())
+    }
+
+    /// La notification de ce numéro vient d'être touchée : l'écran où elle mène, si elle est des nôtres. Son numéro
+    /// est rendu avec lui — le même signal, redit, ne mène plus nulle part.
+    pub fn prendre(&mut self, numero: u32) -> Option<String> {
+        let rang = self.0.iter().position(|(garde, _)| *garde == numero)?;
+        self.0.remove(rang).map(|(_, vers)| vers)
+    }
 }
 
 /// L'adresse par laquelle la page rend à la coque ce que le serveur gardait pour cet ordinateur : la réponse la suit.
@@ -686,7 +775,182 @@ mod systeme {
     }
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(target_os = "linux")]
+mod systeme {
+    use super::{Etat, Montrees, Notification};
+    use crate::Coque;
+    use gtk::gio;
+    use gtk::gio::prelude::*;
+    use gtk::glib;
+    use serde_json::json;
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    use tauri::Manager;
+
+    /// Le service de notifications d'un bureau, sur le bus de session : son nom, qui est aussi celui de son
+    /// interface, et son objet (spécification « Desktop Notifications » de freedesktop.org).
+    const SERVICE: &str = "org.freedesktop.Notifications";
+    const OBJET: &str = "/org/freedesktop/Notifications";
+    /// Le bus lui-même : c'est à lui qu'on demande qui tient un nom.
+    const BUS: &str = "org.freedesktop.DBus";
+    const OBJET_DU_BUS: &str = "/org/freedesktop/DBus";
+    /// Le geste d'une notification qu'on touche : le nom que la spécification lui donne.
+    const GESTE: &str = "default";
+    /// Ce qu'on laisse au bus pour dire qui tient un nom — il répond dans l'instant —, et au service pour prendre
+    /// une notification : le bus peut avoir à le lancer d'abord.
+    const REPONSE_DU_BUS: i32 = 1_000;
+    const REPONSE_DU_SERVICE: i32 = 10_000;
+
+    static MONTREES: Mutex<Montrees> = Mutex::new(Montrees::new());
+    /// Le jeton d'activation que le bureau vient de dire pour une notification, juste avant son clic.
+    static JETON: Mutex<Option<(u32, String)>> = Mutex::new(None);
+
+    /// Rien à installer : tout programme de la session parle au service de notifications du bureau.
+    pub fn en_paquet() -> bool {
+        true
+    }
+
+    /// Le bus de session, tel que GIO le tient pour toute l'appli — GTK s'y est relié en créant l'appli. Demandé
+    /// une fois : une session qui n'en a pas n'en aura pas plus tard.
+    fn bus() -> Option<gio::DBusConnection> {
+        static TENU: OnceLock<Option<gio::DBusConnection>> = OnceLock::new();
+        TENU.get_or_init(|| gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()).clone()
+    }
+
+    fn rendu(forme: &str) -> Option<&glib::VariantTy> {
+        glib::VariantTy::new(forme).ok()
+    }
+
+    /// Le bureau a-t-il un service de notifications ? Quelqu'un tient son nom sur le bus, ou le bus sait qui lancer
+    /// pour le tenir (dunst, celui de XFCE : ils ne démarrent qu'à la première notification). Demandé au bus, sans
+    /// rien lancer.
+    fn service() -> bool {
+        let Some(bus) = bus() else { return false };
+        let demander = |quoi: &str, dit: Option<glib::Variant>, forme: &str| bus.call_sync(Some(BUS), OBJET_DU_BUS, BUS, quoi, dit.as_ref(), rendu(forme), gio::DBusCallFlags::NONE, REPONSE_DU_BUS, gio::Cancellable::NONE).ok();
+        let tenu = demander("NameHasOwner", Some((SERVICE,).to_variant()), "(b)").and_then(|reponse| reponse.get::<(bool,)>()).is_some_and(|(tenu,)| tenu);
+        tenu || demander("ListActivatableNames", None, "(as)").and_then(|reponse| reponse.get::<(Vec<String>,)>()).is_some_and(|(noms,)| noms.iter().any(|nom| nom == SERVICE))
+    }
+
+    /// Le clic revient par un signal du service. L'écoute est prise sur le fil de la fenêtre — c'est là que GIO
+    /// rend ses signaux — et vit autant que l'appli. GIO ne remet que les signaux du programme qui tient le nom du
+    /// service : celui qu'un autre programme de la session émettrait sous ce chemin n'arrive pas ici.
+    pub fn ecouter() {
+        let Some(app) = super::APPLI.get() else { return };
+        let _ = app.run_on_main_thread(|| {
+            let Some(bus) = bus() else { return };
+            let ecoute = |signal: &str, suite: fn(u32, String)| {
+                bus.subscribe_to_signal(Some(SERVICE), Some(SERVICE), Some(signal), Some(OBJET), None, gio::DBusSignalFlags::NONE, move |recu| {
+                    if let Some((numero, dit)) = recu.parameters.get::<(u32, String)>() {
+                        suite(numero, dit);
+                    }
+                })
+            };
+            // Le jeton est dit juste avant le clic, pour le même numéro.
+            let jeton = ecoute("ActivationToken", |numero, jeton| *JETON.lock().unwrap() = Some((numero, jeton)));
+            let clic = ecoute("ActionInvoked", clic);
+            std::mem::forget((jeton, clic));
+        });
+    }
+
+    /// Une notification a été touchée. Le signal ne dit qu'un numéro et un geste : il ne mène quelque part que si ce
+    /// numéro est celui d'une notification de l'appli, et à l'écran qu'elle a gardé pour lui — une fois : le numéro
+    /// est rendu. Puis la notification est retirée : plus d'un service la laisserait à l'écran.
+    fn clic(numero: u32, geste: String) {
+        let jeton = JETON.lock().unwrap().take().filter(|(pour, jeton)| *pour == numero && crate::instance::jeton_bien_ecrit(jeton)).map(|(_, jeton)| jeton);
+        if geste != GESTE {
+            return;
+        }
+        let Some(vers) = MONTREES.lock().unwrap().prendre(numero) else { return };
+        if let Some(app) = super::APPLI.get() {
+            // Jamais le jeton au journal de la recette : seulement qu'il y en avait un.
+            app.state::<Coque>().noter(json!({ "notification-touchee": numero, "jeton": jeton.is_some() }));
+        }
+        super::ouvrir_par(&vers, jeton);
+        if let Some(bus) = bus() {
+            bus.call(Some(SERVICE), OBJET, SERVICE, "CloseNotification", Some(&(numero,).to_variant()), None, gio::DBusCallFlags::NONE, REPONSE_DU_SERVICE, gio::Cancellable::NONE, |_| {});
+        }
+    }
+
+    pub fn etat(rendre: impl FnOnce(Etat) + Send + 'static) {
+        rendre(if service() {
+            Etat::Accordees
+        } else {
+            super::consigner_une_fois("aucun service de notifications sur le bus de session de ce bureau : l'appli n'a rien par quoi en afficher");
+            Etat::Indisponibles
+        });
+    }
+
+    /// Un bureau de Linux ne pose pas de question : ce qu'il répond est ce qu'il a.
+    pub fn demander(rendre: impl FnOnce(Etat) + Send + 'static) {
+        etat(rendre);
+    }
+
+    /// Ce que le service reçoit pour une notification (« Notify ») : le nom de l'appli, son titre tel quel, son
+    /// texte écrit pour un service qui lit du balisage ou non (`balise`), et le geste de qui la touche, si le
+    /// service sait en rendre un (`geste` : son nom à l'écran — un service qui ne sait pas en rendre montre une
+    /// notification qui en porte dans une fenêtre de question). Quand le compte porte l'entrée de l'appli
+    /// (`inscrite`), elle est nommée : c'est par elle que le bureau trouve son icône et la range parmi ses applis.
+    fn demande(titre: &str, texte: &str, balise: bool, geste: Option<&str>, inscrite: bool) -> glib::Variant {
+        let nom = |fichier: &'static str| fichier.rsplit_once('.').map_or(fichier, |(nom, _)| nom);
+        let gestes: Vec<String> = geste.map(|ecrit| vec![GESTE.to_string(), ecrit.to_string()]).unwrap_or_default();
+        let mut indices: HashMap<&str, glib::Variant> = HashMap::new();
+        if inscrite {
+            indices.insert("desktop-entry", nom(crate::inscription::ENTREE).to_variant());
+        }
+        let icone = if inscrite { nom(crate::inscription::ICONE) } else { "" };
+        // « -1 » : le temps que le bureau donne à une notification.
+        ("Pécule", 0u32, icone, super::pour_le_bus(titre, false), super::pour_le_bus(texte, balise), gestes, indices, -1i32).to_variant()
+    }
+
+    pub fn montrer(n: &Notification) {
+        let Some(app) = super::APPLI.get() else { return };
+        // L'entrée du compte se lit sur le disque : ici, avant de passer sur le fil de la fenêtre.
+        let inscrite = crate::inscription::etat(app) == crate::inscription::Etat::Oui;
+        let geste = app.state::<Coque>().texte("openApp");
+        let (titre, texte, vers) = (n.titre.clone(), n.texte.clone(), n.vers.clone());
+        // GIO rend ses réponses sur le fil qui les demande, s'il a une boucle : c'est celui de la fenêtre.
+        let _ = app.run_on_main_thread(move || {
+            let Some(bus) = bus() else { return super::consigner("le bureau n'a pas affiché la notification : pas de bus de session") };
+            let ensuite = bus.clone();
+            // Ce que le service sait faire se demande à chaque fois : c'est lui qui change quand le bureau change.
+            bus.call(Some(SERVICE), OBJET, SERVICE, "GetCapabilities", None, rendu("(as)"), gio::DBusCallFlags::NONE, REPONSE_DU_SERVICE, gio::Cancellable::NONE, move |reponse| {
+                let capacites = reponse.ok().and_then(|reponse| reponse.get::<(Vec<String>,)>()).map(|(capacites,)| capacites).unwrap_or_default();
+                let sait = |quoi: &str| capacites.iter().any(|capacite| capacite == quoi);
+                let dit = demande(&titre, &texte, sait("body-markup"), sait("actions").then_some(geste.as_str()), inscrite);
+                ensuite.call(Some(SERVICE), OBJET, SERVICE, "Notify", Some(&dit), rendu("(u)"), gio::DBusCallFlags::NONE, REPONSE_DU_SERVICE, gio::Cancellable::NONE, move |reponse| match reponse.map(|reponse| reponse.get::<(u32,)>()) {
+                    Ok(Some((numero,))) => MONTREES.lock().unwrap().garder(numero, &vers),
+                    Ok(None) => super::consigner("le bureau a pris la notification sans rendre son numéro : son clic ne mènera nulle part"),
+                    Err(erreur) => super::consigner(&format!("le bureau n'a pas affiché la notification : {erreur}")),
+                });
+            });
+        });
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn ecrit_pour_le_bus_une_notification_de_la_forme_que_le_service_attend() {
+            let dite = demande("Solde bas <12 €>", "Compte <b>commun</b> & co", true, Some("Ouvrir Pécule"), true);
+            assert_eq!(dite.type_().as_str(), "(susssasa{sv}i)");
+            let (appli, remplace, icone, titre, texte, gestes, indices, duree) = dite.get::<(String, u32, String, String, String, Vec<String>, HashMap<String, glib::Variant>, i32)>().unwrap();
+            assert_eq!((appli.as_str(), remplace, icone.as_str(), duree), ("Pécule", 0, "pecule", -1));
+            // Le titre tel quel, le texte sans rien qu'un service lirait comme une balise.
+            assert_eq!((titre.as_str(), texte.as_str()), ("Solde bas <12 €>", "Compte &lt;b&gt;commun&lt;/b&gt; &amp; co"));
+            assert_eq!(gestes, ["default", "Ouvrir Pécule"]);
+            assert_eq!(indices.get("desktop-entry").and_then(|nom| nom.str()), Some("pecule"));
+            assert_eq!(indices.len(), 1);
+            // Un service qui ne lit pas de balisage ni ne rend de geste, un compte sans l'entrée de l'appli.
+            let nue = demande("Solde bas", "Compte <commun> & co", false, None, false);
+            let (_, _, icone, _, texte, gestes, indices, _) = nue.get::<(String, u32, String, String, String, Vec<String>, HashMap<String, glib::Variant>, i32)>().unwrap();
+            assert_eq!((icone.as_str(), texte.as_str()), ("", "Compte <commun> & co"));
+            assert!(gestes.is_empty() && indices.is_empty());
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 mod systeme {
     use super::{Etat, Notification};
     pub fn en_paquet() -> bool {
@@ -805,6 +1069,44 @@ mod tests {
         ] {
             assert_eq!(lu(&adresse), None, "{adresse}");
         }
+    }
+
+    #[test]
+    fn ecrit_pour_le_bus_de_linux_un_texte_qui_ne_se_lit_pas_comme_une_balise() {
+        // Devant un service qui lit du balisage, les signes réservés sont écrits autrement ; devant un autre, ils
+        // restent tels quels — écrits autrement, ils s'afficheraient ainsi.
+        assert_eq!(pour_le_bus("Compte <b>commun</b> & « co »", true), "Compte &lt;b&gt;commun&lt;/b&gt; &amp; « co »");
+        assert_eq!(pour_le_bus("Compte <b>commun</b> & « co »", false), "Compte <b>commun</b> & « co »");
+        // Déjà écrit autrement, il l'est une fois de plus : ce que la notification dit s'affiche à la lettre.
+        assert_eq!(pour_le_bus("&lt;", true), "&amp;lt;");
+        // Un signe de commande ne passe pas ; un retour à la ligne, si.
+        assert_eq!(pour_le_bus("a\u{0000}b\u{0007}c\u{001b}[1md\ne\tf\r", false), "abc[1md\ne\tf");
+        assert_eq!(pour_le_bus("", true), "");
+    }
+
+    #[test]
+    fn un_clic_ne_mene_qu_a_l_ecran_garde_pour_son_numero() {
+        let mut montrees = Montrees::new();
+        assert_eq!(montrees.vers(1), None);
+        montrees.garder(7, "/soldes");
+        montrees.garder(8, "/echeancier");
+        assert_eq!((montrees.vers(7), montrees.vers(8), montrees.vers(9)), (Some("/soldes"), Some("/echeancier"), None));
+        // Zéro n'est le numéro d'aucune notification.
+        montrees.garder(0, "/reglages");
+        assert_eq!(montrees.vers(0), None);
+        // Un numéro rendu une seconde fois — la notification remplacée — mène à son dernier écran.
+        montrees.garder(7, "/operations");
+        assert_eq!(montrees.vers(7), Some("/operations"));
+        // Au-delà de la borne, la plus ancienne ne mène plus nulle part ; les autres restent.
+        for numero in 100..100 + Montrees::BORNE as u32 - 1 {
+            montrees.garder(numero, "/");
+        }
+        assert_eq!((montrees.vers(8), montrees.vers(7), montrees.vers(100)), (None, Some("/operations"), Some("/")));
+        montrees.garder(1_000, "/");
+        assert_eq!((montrees.vers(7), montrees.vers(1_000)), (None, Some("/")));
+        // Touchée, une notification rend son numéro : il ne sert qu'une fois, et les autres restent.
+        assert_eq!((montrees.prendre(1_000), montrees.prendre(1_000), montrees.prendre(9)), (Some("/".to_string()), None, None));
+        assert_eq!(montrees.vers(100), Some("/"));
     }
 
     #[test]

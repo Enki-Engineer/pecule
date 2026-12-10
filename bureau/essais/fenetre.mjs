@@ -34,7 +34,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { again, forgetApp, keptWhen, reach, socketOpen, SPY, SPY_READ } from "./lib/coque.mjs";
-import { desktopSays, LINUX, screenShot, UPDATE_SEARCHED, virtualMic, windowIcon, WINDOWS } from "./lib/systeme.mjs";
+import { desktopSays, LINUX, notificationService, screenShot, UPDATE_SEARCHED, virtualMic, windowIcon, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -1785,7 +1785,7 @@ const only = value("seulement")?.split(",").map((x) => x.trim());
  * de l'essai les compte parmi ce qui est laissé de côté. Nommé par « --seulement », un scénario est joué quand même :
  * c'est ainsi qu'on y travaille. Il sort de cette liste le jour où il passe.
  */
-const LINUX_PENDING = ["pastille et ouverture de session", "notifications"];
+const LINUX_PENDING = ["pastille et ouverture de session"];
 const scenario = async (name, run) => {
   if (only && !only.includes(name)) return;
   if (!only && LINUX && LINUX_PENDING.includes(name)) return void notYet(`le scénario « ${name} », en entier`);
@@ -3036,12 +3036,15 @@ try {
     check(told.etat === "a-demander" && /^[0-9a-f]{32}$/.test(told.appareil ?? ""), "la fenêtre dit à la page où en sont les notifications, et sous quel identifiant elle s'inscrit", JSON.stringify(told));
     check((await held((k) => k.appareil === told.appareil)).appareil === told.appareil, "cet identifiant est gardé dans le dossier des données");
     const shown = await text();
-    // Sur Mac, la fenêtre fermée ne quitte pas l'appli ; sous Windows, si — l'écran le dit dans chaque cas.
-    check(shown.includes("tant que Pécule est ouvert") && shown.includes(WINDOWS ? "une fois sa fenêtre fermée" : "fenêtre fermée comprise") && !shown.includes("pas encore de notifications"), "l'écran dit quand les notifications arrivent", shown.replace(/\n+/g, " | ").slice(-400));
+    // Sur Mac, la fenêtre fermée ne quitte pas l'appli ; sous Windows et sous Linux, si — l'écran le dit dans chaque cas.
+    check(shown.includes("tant que Pécule est ouvert") && shown.includes(MAC ? "fenêtre fermée comprise" : "une fois sa fenêtre fermée") && !shown.includes("pas encore de notifications"), "l'écran dit quand les notifications arrivent", shown.replace(/\n+/g, " | ").slice(-400));
     await capture("notifications");
     // « Activer » : la question du système (ici : accordée), puis l'appli devient un appareil du membre.
     await ask({ dialogues: true });
-    check(await click("Activer sur cet ordinateur"), "« Activer sur cet ordinateur » se touche");
+    // Le bouton est à l'écran avant d'être prêt : grisé tant que la page n'a pas la clé du serveur. Touché à cet
+    // instant, il ne répondait pas (relevé le 10/12/2026 sous Linux, où ce scénario se jouait pour la première fois).
+    const activated = await until(() => click("Activer sur cet ordinateur"), 20_000, "").catch(() => false);
+    check(activated === true, "« Activer sur cet ordinateur » se touche");
     await waitText("Désactiver sur cet ordinateur");
     check((await journal("notifications")).some((x) => x.notifications === "demande" && x.etat === "accordees"), "la question est posée par la fenêtre, pas par la page");
     const devices = await jsAsync(`return (await fetch("/api/push/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: "pecule-bureau://" + document.documentElement.dataset.peculeAppareil }) })).json()`);
@@ -3057,11 +3060,11 @@ try {
     check((await journal("notification")).length === before + 1, "une notification n'est montrée qu'une fois", JSON.stringify((await state()).journal.filter((x) => "releve" in x || "notification" in x).slice(-8)));
     check((await held((k) => k.notifications_vues === 1)).notifications_vues === 1, "l'appli retient la dernière notification relevée");
     // Le clic sur une notification : la fenêtre revient, sur l'écran dont elle parle — et nulle part ailleurs.
-    // (Sous Windows, fermer la fenêtre quitte l'appli : la notification la trouve ouverte, et l'y mène.)
-    if (!WINDOWS) await ask({ fermer: true });
+    // (Sous Windows et sous Linux, fermer la fenêtre quitte l'appli : la notification la trouve ouverte, et l'y mène.)
+    if (MAC) await ask({ fermer: true });
     await ask({ "notification-ouverte": "/echeancier" });
     await waitPath((p) => p === "/echeancier", "le clic sur une notification n'ouvre pas son écran");
-    check((await windowOf("main")).visible === true, WINDOWS ? "le clic sur une notification mène la fenêtre à son écran" : "le clic sur une notification rouvre la fenêtre sur son écran");
+    check((await windowOf("main")).visible === true, MAC ? "le clic sur une notification rouvre la fenêtre sur son écran" : "le clic sur une notification mène la fenêtre à son écran");
     await ask({ "notification-ouverte": "https://exemple.invalid/ailleurs" });
     await sleep(500);
     check((await mainPath()) === "/echeancier" && (await windowOf("main")).url.startsWith(origin), "une notification ne mène jamais hors de Pécule");
@@ -3097,6 +3100,34 @@ try {
     // Un autre type d'alerte coupé sur cet ordinateur seulement : c'est un appareil comme un autre.
     if (!rendered.landed) await js(`(location.assign(${JSON.stringify(`${origin}/reglages/notifications`)}), 1)`);
     await waitText("Désactiver sur cet ordinateur");
+    const subscribed = () => jsAsync(`return (await fetch("/api/push/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: "pecule-bureau://" + document.documentElement.dataset.peculeAppareil }) })).json()`);
+    /** Recharge la page, et attend que la page neuve — pas celle d'avant — dise cet état et montre ce texte. */
+    const reloaded = async (etat, shows, what) => {
+      await js(`(window.__avantRechargement = true, location.reload(), 1)`);
+      await until(async () => (await js("!window.__avantRechargement && document.documentElement.dataset.peculeNotifications")) === etat && (await text()).includes(shows), 30_000, what);
+    };
+    if (LINUX) {
+      // Sous Linux, un bureau ne pose pas de question et ne dit pas à une appli qu'il a coupé ses notifications : il
+      // a un service pour les afficher, ou il n'en a pas — et l'écran le dit alors, sans rien proposer.
+      await ask({ notifications: "indisponibles" });
+      await reloaded("indisponibles", "n'a pas de service de notifications", "sans service de notifications, l'écran ne le dit pas");
+      const told = await text();
+      check(!/(Activer|Désactiver) sur cet ordinateur|Ouvrir les réglages de l'ordinateur|Essai/.test(told), "sans service de notifications, l'écran le dit dans les mots de ce système, et ne propose rien", told.replace(/\n+/g, " | ").slice(-300));
+      const silent = (await journal("notification")).length;
+      await jsAsync(`return (await fetch("/api/push/test", { method: "POST" })).status`);
+      await ask({ relever: true });
+      await sleep(1500);
+      check((await journal("notification")).length === silent, "sans service de notifications, l'appli ne relève rien");
+      // Le service revenu : ce qui attendait arrive, et l'écran retrouve l'appareil.
+      await ask({ notifications: "accordees" });
+      await ask({ relever: true });
+      await until(async () => (await journal("notification")).length === silent + 1, 20_000, "ce qui attendait n'arrive pas une fois le service revenu");
+      check(true, "le service revenu, ce qui attendait arrive");
+      await reloaded("accordees", "Désactiver sur cet ordinateur", "le service revenu, l'écran ne retrouve pas l'appareil");
+      await press("Désactiver sur cet ordinateur", async () => (await text()).includes("Activer sur cet ordinateur"), "l'appareil ne se retire pas");
+      check((await subscribed()).subscription === null, "« Désactiver sur cet ordinateur » retire l'appareil");
+      return;
+    }
     // Notifications refusées dans les réglages du Mac : l'écran y mène.
     await ask({ notifications: "refusees" });
     await js(`(location.reload(), 1)`);
@@ -3137,6 +3168,105 @@ try {
     await ask({ dialogues: true });
     await press("Désactiver sur cet ordinateur", async () => (await text()).includes("Activer sur cet ordinateur"), "l'appareil ne se retire pas");
   });
+
+  // ---------- 9 bis. Sous Linux, c'est le bureau qui affiche : son service de notifications, sur le bus de session ----------
+  // Jusqu'ici la coque notait ce qu'elle aurait montré. Ici elle le remet pour de bon au service de notifications
+  // de la session (« PECULE_NOTIFICATIONS_REELLES ») — celui que l'essai joue (lib/notifications.py), qui prend le
+  // nom du service sur le bus : sur une machine à l'essai seul, ailleurs il prendrait la place de celui d'un bureau.
+  if (LINUX)
+    await scenario("notifications du bureau", async () => {
+      if (!REAL_DIALOG) return void console.log("  (le service de notifications du bureau n'est joué que sur une machine à l'essai seul : --dialogue-reel)");
+      const settings = `${origin}/reglages/notifications`;
+      const saidNow = () => js("document.documentElement.dataset.peculeNotifications");
+      const reloaded = async (etat, shows, what) => {
+        await js(`(window.__avantRechargement = true, location.reload(), 1)`);
+        await until(async () => (await js("!window.__avantRechargement && document.documentElement.dataset.peculeNotifications")) === etat && (await text()).includes(shows), 30_000, what);
+      };
+      await launch({ PECULE_NOTIFICATIONS_REELLES: "1" });
+      await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
+      await waitApp();
+      // Sans service : la machine de l'essai n'en a pas, et rien ne sait en lancer un. L'écran le dit, le journal aussi.
+      await js(`(location.assign(${JSON.stringify(settings)}), 1)`);
+      await until(async () => (await mainPath()) === "/reglages/notifications" && /service de notifications|sur cet ordinateur/.test(await text()), 30_000, "les réglages des notifications ne s'ouvrent pas");
+      const none = await saidNow();
+      check(none === "indisponibles" && (await text()).includes("n'a pas de service de notifications"), "sans service de notifications sur le bus de la session, la fenêtre le dit à la page, qui ne propose rien", `${none} — cet essai se joue sur une machine sans service de notifications`);
+      const logged = () => (existsSync(path.join(data, "journaux", "coque.log")) ? readFileSync(path.join(data, "journaux", "coque.log"), "utf8") : "");
+      check(logged().includes("aucun service de notifications sur le bus de session"), "… et le journal de la coque dit pourquoi rien ne s'affichera");
+      const service = await notificationService();
+      if (service.raison) throw new Error(`le service de notifications de l'essai : ${service.raison}`);
+      try {
+        // Le service arrivé : l'écran propose d'activer, et l'appli devient un appareil du membre sans question —
+        // un bureau de Linux n'en pose pas.
+        await reloaded("accordees", "Activer sur cet ordinateur", "un service de notifications arrivé, l'écran ne propose pas d'activer");
+        await press("Activer sur cet ordinateur", async () => (await text()).includes("Désactiver sur cet ordinateur"), "l'appli ne devient pas un appareil du membre");
+        const mine = await jsAsync(`return (await fetch("/api/push/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: "pecule-bureau://" + document.documentElement.dataset.peculeAppareil }) })).json()`);
+        check(mine.subscription?.device === "Cet ordinateur (appli Pécule)" && !(await journal("notifications")).some((x) => x.notifications === "demande"), "un service de notifications sur le bus : l'appli devient un appareil du membre, sans qu'aucune question soit posée", JSON.stringify(mine).slice(0, 200));
+        // « Essai », de bout en bout : la page le demande au serveur, l'appli le relève, le service du bureau le reçoit.
+        const before = service.notified().length;
+        await press("Essai", () => service.notified().length > before, "la notification d'essai n'arrive pas au service de notifications du bureau");
+        const first = service.notified()[before];
+        check(first.appli === "Pécule" && first.titre === "Pécule" && first.remplace === 0 && first.duree === -1 && JSON.stringify(first.gestes) === JSON.stringify(["default", "Ouvrir Pécule"]), "« Essai » arrive au service de notifications du bureau, au nom de Pécule, avec le geste de qui la touche", JSON.stringify(first));
+        // En recette, l'appli ne s'inscrit pas au menu du compte : la notification ne nomme aucune entrée.
+        check(first.icone === "" && Object.keys(first.indices).length === 0, "sans entrée de l'appli dans le compte, la notification n'en nomme aucune", JSON.stringify(first));
+        // Ce que dit une notification ne se lit pas comme une balise : devant un service qui lit du balisage, le
+        // texte part avec ses signes réservés écrits autrement ; le titre, lu tel quel partout, part tel quel.
+        const where = "/operations?nature=prelevement&mois=2026-11";
+        const sent = async (notification) => {
+          const count = service.notified().length;
+          await ask({ notification });
+          return until(() => service.notified()[count], 10_000, "la notification n'arrive pas au service de notifications du bureau");
+        };
+        const one = await sent({ title: "Prélèvement <nouveau> & « inhabituel »", body: "Compte <b>commun</b> & co", url: where });
+        check(one.titre === "Prélèvement <nouveau> & « inhabituel »" && one.texte === "Compte &lt;b&gt;commun&lt;/b&gt; &amp; co", "le titre part tel quel, le texte sans rien qu'un service lirait comme une balise", JSON.stringify(one));
+        // Le clic : le service ne dit qu'un numéro — précédé du jeton d'activation que le bureau tire pour ce geste.
+        // La fenêtre, réduite, revient, sur l'écran que l'appli avait gardé pour ce numéro, et la notification est retirée.
+        await ask({ reduire: true });
+        const away = await until(async () => (tuckedAway(await windowOf("main")) ? true : null), 10_000, "").catch(() => false);
+        const opened = (await journal("notification-ouverte")).length;
+        service.touch(one.numero, { jeton: "jeton-d-essai-que-nul-bureau-ne-reconnait" });
+        await until(async () => (await journal("notification-ouverte")).length === opened + 1, 10_000, "le clic sur une notification n'arrive pas à la fenêtre");
+        await until(async () => (await js("location.pathname + location.search")) === where, 20_000, "le clic sur une notification n'ouvre pas son écran");
+        const back = await until(async () => (inView(await windowOf("main")) ? true : null), 10_000, "").catch(() => false);
+        const touched = (await journal("notification-touchee")).at(-1);
+        check(away === true && back === true && touched?.["notification-touchee"] === one.numero && touched.jeton === true, "touchée, la notification ramène la fenêtre réduite sur son écran, avec le jeton d'activation que le bureau a dit", JSON.stringify({ away, back, touched, fenetre: await windowOf("main") }));
+        const removed = await until(() => service.closed().includes(one.numero), 10_000, "").catch(() => false);
+        check(removed === true, "… et l'appli la retire du bureau : plus d'un service la laisserait à l'écran", JSON.stringify(service.closed()));
+        // Ce qui ne mène nulle part : un numéro qui n'est pas celui d'une notification de l'appli, celui d'une
+        // notification déjà touchée — un numéro ne sert qu'une fois —, un autre geste que celui d'une notification
+        // qu'on touche — et le même signal, bon numéro et bon geste, émis par un autre programme de la session que
+        // le service, à chaque programme du bus un à un puis à tous.
+        const two = await sent({ title: "Échéance demain", body: "", url: "/echeancier" });
+        service.touch(4_000_000);
+        service.touch(one.numero);
+        service.touch(two.numero, { geste: "autre" });
+        const strangers = service.stranger(two.numero);
+        await sleep(1500);
+        check(typeof strangers === "number" && strangers >= 1 && (await journal("notification-ouverte")).length === opened + 1 && (await js("location.pathname + location.search")) === where, "un numéro inconnu, une notification déjà touchée, un autre geste, ou le signal du clic émis par un autre programme que le service ne changent pas l'écran", JSON.stringify({ strangers: strangers instanceof Error ? strangers.message : strangers, ouvertes: (await journal("notification-ouverte")).length - opened }));
+        // Le service, lui, est toujours entendu — ici comme GNOME le dit : à toute la session, et sans jeton : celui
+        // que l'autre programme a laissé pour ce numéro n'est pas celui du service, et la fenêtre ne le reçoit pas.
+        service.touch(two.numero, { aTous: true });
+        await until(async () => (await mainPath()) === "/echeancier", 20_000, "le clic dit à toute la session n'ouvre pas son écran");
+        check((await journal("notification-touchee")).at(-1).jeton === false, "le clic que le service dit à toute la session mène à son écran — et le jeton de l'autre programme n'a pas été retenu");
+        // Un service qui ne lit pas de balisage et ne sait rendre aucun geste : le texte part tel quel, sans geste —
+        // une notification qui en porterait s'y montrerait dans une fenêtre de question.
+        service.capabilities(["body"]);
+        const plain = await sent({ title: "Solde bas", body: "Compte <commun> & co", url: "/soldes" });
+        check(plain.texte === "Compte <commun> & co" && plain.gestes.length === 0, "devant un service qui ne lit pas de balisage et ne rend pas de geste, le texte part tel quel, sans geste", JSON.stringify(plain));
+        service.capabilities(["actions", "body", "body-markup"]);
+        // L'appareil est rendu comme trouvé.
+        await js(`(location.assign(${JSON.stringify(settings)}), 1)`);
+        await press("Désactiver sur cet ordinateur", async () => (await text()).includes("Activer sur cet ordinateur"), "l'appareil ne se retire pas");
+      } finally {
+        await service.stop();
+      }
+      // Le service parti, l'écran le dit de nouveau.
+      await reloaded("indisponibles", "n'a pas de service de notifications", "le service de notifications parti, l'écran ne le dit pas");
+      check(true, "le service de notifications parti, l'écran le dit de nouveau");
+      // La suite se joue comme avant : ce que la coque aurait montré est noté.
+      await launch();
+      await until(async () => (await state()).origine, 120_000, "Pécule ne revient pas");
+      await waitApp();
+    });
 
   // ---------- 10. Fermer la fenêtre ne quitte pas ; quitter arrête tout ; la session revient ----------
   await scenario("fermeture et retour", async () => {

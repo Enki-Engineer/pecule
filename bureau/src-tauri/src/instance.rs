@@ -226,7 +226,7 @@ pub fn geste_porte(arguments: &[String]) -> Option<String> {
 
 /// Un jeton d'activation bien écrit : des signes visibles, sans espace ni rien qui couperait une ligne. Ce qu'il vaut
 /// n'est pas décidé ici : c'est le bureau qui l'a tiré, et lui seul le reconnaît — un jeton inventé ne ramène rien.
-fn jeton_bien_ecrit(texte: &str) -> bool {
+pub(crate) fn jeton_bien_ecrit(texte: &str) -> bool {
     !texte.is_empty() && texte.len() <= LONGUEUR_D_UN_JETON && texte.bytes().all(|signe| signe.is_ascii_graphic())
 }
 

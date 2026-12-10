@@ -93,6 +93,59 @@ export function desktopSays(dark) {
 }
 
 /**
+ * Sous Linux, le service de notifications d'un bureau, joué pour l'essai (`notifications.py`, à côté : Python et
+ * GIO, que l'essai attend de la machine) : il prend le nom du service sur le bus de la session — sur une machine à
+ * l'essai seul —, note ce que l'appli lui remet et joue ce qu'on lui demande. Rend de quoi lire les notifications
+ * reçues (`notified`) et celles que l'appli a retirées (`closed`), jouer le clic d'une personne (`touch` : dit à
+ * l'appli qui a remis la notification, comme KDE et dunst, ou à toute la session, comme GNOME — `aTous`), changer
+ * ce que le service annonce savoir faire (`capabilities`), faire émettre le signal d'un clic par un autre programme
+ * de la session, qui n'est pas le service (`stranger` : le nombre de programmes à qui il l'a dit) et tout arrêter
+ * (`stop`) — ou la raison pour laquelle le service n'a pas pu démarrer.
+ */
+export function notificationService() {
+  const script = fileURLToPath(new URL("./notifications.py", import.meta.url));
+  // « -I » : rien n'est chargé du dossier courant ni de l'environnement.
+  const served = spawn("python3", ["-I", script], { stdio: ["pipe", "pipe", "pipe"] });
+  const said = [];
+  let [pending, complaint] = ["", ""];
+  served.stdout.setEncoding("utf8").on("data", (chunk) => {
+    const read = (pending + chunk).split("\n");
+    pending = read.pop();
+    for (const line of read) if (line.trim()) said.push(JSON.parse(line));
+  });
+  served.stderr.setEncoding("utf8").on("data", (chunk) => (complaint += chunk));
+  const tell = (request) => void served.stdin.write(`${JSON.stringify(request)}\n`);
+  const stop = () =>
+    new Promise((resolve) => {
+      if (served.exitCode !== null) return resolve();
+      served.once("exit", () => resolve());
+      served.stdin.end();
+      setTimeout(() => served.kill("SIGKILL"), 5_000).unref();
+    });
+  return new Promise((resolve) => {
+    const refuse = (raison) => resolve({ raison });
+    served.once("error", (e) => refuse(`python3 ne se lance pas : ${e.message}`));
+    served.once("exit", (code) => refuse(said.some((x) => x.perdu) ? "un service de notifications tient déjà le bus de cette session — cet essai se joue sur une machine à lui" : `le service s'est arrêté (code ${code}) : ${complaint.trim().split("\n").at(-1) || "sans un mot"}`));
+    const ready = setInterval(() => {
+      if (!said.some((x) => x.pret)) return;
+      clearInterval(ready);
+      resolve({
+        notified: () => said.filter((x) => x.notification).map((x) => x.notification),
+        closed: () => said.filter((x) => "fermee" in x).map((x) => x.fermee),
+        touch: (numero, { geste = "default", jeton = null, aTous = false } = {}) => tell({ touche: numero, geste, jeton, a_tous: aTous }),
+        capabilities: (capacites) => tell({ capacites }),
+        stranger: (numero) => {
+          const sent = spawnSync("python3", ["-I", script, "--intrus", String(numero)], { encoding: "utf8", timeout: 20_000 });
+          return sent.status === 0 ? JSON.parse(sent.stdout.trim().split("\n").at(-1)).intrus : new Error(sent.error?.message || sent.stderr?.trim().split("\n").at(-1) || `code ${sent.status}`);
+        },
+        stop,
+      });
+    }, 50);
+    served.once("exit", () => clearInterval(ready));
+  });
+}
+
+/**
  * Sous Linux, un micro et une sortie de son pour l'essai, sur une machine à l'essai seul : un serveur de son
  * (PulseAudio) lancé pour lui, et deux sorties qui ne mènent nulle part — « voix », dont l'écoute est reprise en
  * source ordinaire (le micro que voit la fenêtre), et « sortie », où part le son de l'appli. Elles sont deux : avec

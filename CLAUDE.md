@@ -311,8 +311,8 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   de bureau » (Mac), « Appli de bureau (Windows) » et « Appli de bureau (Linux) », et `etiquette.mjs --controle` lit
   le bilan de chacun.
 - **L'appli pour Linux est en construction : son socle est là, sa fenêtre s'ouvre, son fichier se fabrique — une
-  AppImage, plus bas —, elle sait se mettre à jour, et rien n'en est publié.** Aucun guide n'en parle, aucune
-  version ne porte encore ce qu'elle lirait pour se mettre à jour (`pecule-linux.json`), et son flux
+  AppImage, plus bas —, elle sait se mettre à jour et remettre ses notifications au bureau, et rien n'en est
+  publié.** Aucun guide n'en parle, aucune version ne porte encore ce qu'elle lirait pour se mettre à jour (`pecule-linux.json`), et son flux
   (`bureau-linux.yml`) ne retient aucune version. Ce qui est propre à
   Linux se garde par `process.platform === "linux"` dans le superviseur et dans les essais. **Rien n'y dépend d'un
   outil que toute machine n'a pas** : « ps » et « lsof » manquent sur plus d'une — ce que le superviseur demande
@@ -638,6 +638,41 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   fenêtre, sous un écran virtuel : Xvfb, un bus de session, et un gestionnaire de fenêtres — sans lui, aucune fenêtre
   n'a le clavier ; puis l'essai de la fenêtre ouverte sur un Pécule en ligne (`enligne.mjs`), où le retour du navigateur
   arrive par un second lancement ; puis la recette de la fenêtre une seconde fois, sous Wayland (`lib/wayland.sh`).
+- **Sous Linux, c'est le bureau qui affiche les notifications** (`notifications.rs`, module `systeme` de Linux) : son
+  service du bus de session, « org.freedesktop.Notifications », à qui la coque parle par GIO, que la fenêtre charge déjà
+  — aucune bibliothèque de plus. Un bureau ne pose pas de question et ne dit pas à une appli qu'il a coupé ses
+  notifications : il a un service, ou il n'en a pas. Elles sont « accordées » si le nom du service a un titulaire ou si
+  le bus sait le lancer (`NameHasOwner`, `ListActivatableNames` — plus d'un bureau ne lance le sien qu'à la première
+  notification), « indisponibles » sinon : l'écran dit alors que le bureau n'a pas de service de notifications, sans
+  rien proposer, et le journal de la coque le note. **Un appel au bus qui attend sa réponse sans retenir la fenêtre part
+  du fil de la fenêtre** (`run_on_main_thread`) : la bibliothèque de GIO pour Rust exige que le fil qui appelle tienne
+  le contexte principal, et arrêterait le programme depuis un fil de la coque ; seule la question de l'état, bornée à
+  une seconde, se pose de n'importe quel fil (`call_sync`). **Ce qu'une notification porte se règle sur ce que le
+  service annonce** (`GetCapabilities` ; relevé le 10/12/2026 sur dunst 1.9) : le titre part tel quel — aucun service ne
+  le lit comme un balisage — ; le texte, devant un service qui en lit (« body-markup »), part avec ses signes réservés
+  écrits autrement (`pour_le_bus`), tel quel sinon ; le geste de qui la touche (« default ») n'est porté que devant un
+  service qui sait en rendre (« actions ») — un autre montrerait la notification dans une fenêtre de question — ;
+  l'entrée et l'icône de l'appli ne sont nommées que si elle est inscrite dans le compte (`inscription::etat`). **Le
+  clic revient par un signal du bus, que tout programme de la session peut émettre** — et que plus d'un bureau dit à
+  toute la session, pour les notifications de toutes les applis. La coque n'écoute que celui dont l'émetteur est le
+  titulaire du nom du service, et un numéro ne mène qu'à l'écran qu'elle a elle-même gardé pour lui en remettant la
+  notification (`Montrees` : bornée, et un numéro n'y sert qu'une fois) — le signal ne dit aucun chemin, et rien n'en
+  est lu d'autre qu'un numéro, un geste et un jeton. Le jeton d'activation que le bureau dit juste avant le clic
+  (`ActivationToken`), pour le même numéro et d'une forme contrôlée, est donné à la fenêtre comme celui d'un second
+  lancement (`ramener_par`) ; puis la notification est retirée du bureau (`CloseNotification` : plus d'un service la
+  laisserait à l'écran). Fermer la fenêtre quitte l'appli : plus rien n'arrive ensuite, et l'écran le dit, comme sous
+  Windows. Essais : les règles pures et la forme de la demande (`cargo test`) ; en recette rien ne sort sur le bus, sauf
+  si l'essai le demande (`PECULE_NOTIFICATIONS_REELLES`), sur une machine à lui (`fenetre.mjs --dialogue-reel`, scénario
+  « notifications du bureau »). Il y joue lui-même le service (`bureau/essais/lib/notifications.py`,
+  `notificationService` : Python et GIO, rien d'autre) — qui prend le nom du service sur le bus de la session, donc
+  jamais sur le bureau de quelqu'un, et ne le dispute pas à un service déjà là — : la machine sans service, puis avec ;
+  « Essai », de la page au service ; le texte devant un service qui lit du balisage, puis devant un qui n'en lit pas et
+  ne rend aucun geste ; le clic, son jeton, la fenêtre réduite qui revient et la notification retirée ; et ce qui ne
+  mène nulle part — un numéro inconnu, une notification déjà touchée, un autre geste, et le même signal émis par un
+  autre programme de la session, à chaque programme du bus puis à tous, avec son jeton. Une machine qui porte déjà un
+  service de notifications fait échouer l'essai : il ne saute pas le contrôle. Ce contrôle s'est vu échouer : la coque
+  compilée sans le filtre sur l'émetteur, le signal de l'autre programme ouvrait l'écran. Ce qui reste : GNOME et KDE ne
+  sont que lus dans leurs sources, pas mesurés.
 - **La fenêtre sous Windows** (WebView2) ne se comporte pas comme WKWebView, et la coque n'y suppose rien du Mac :
   l'adresse d'une fenêtre qui vient d'être créée est une page vide tant que rien n'est chargé (ce qu'on veut en
   retenir se prend à son premier chargement, `page_chargee`) ; une navigation que le réseau refuse remplace la page
@@ -823,23 +858,25 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   « pecule://… » : le retour d'une connexion n'est rendu à la page que s'il répond à la demande partie d'elle
   (`connexion.rs`), et le clic d'une notification de Windows — qui revient par une telle adresse, faute de revenir à
   l'appli elle-même comme sur Mac — ne mène à son écran que s'il porte le mot tiré à ce lancement et un chemin de Pécule
-  (`clic`, `notifications.rs`). Une adresse de plus au schéma de l'appli se donne de même de quoi la reconnaître, et son
-  essai joue celle qu'un site écrirait. Sous Windows et sous Linux, où l'adresse arrive par la ligne de commande d'un
-  lancement, ce lancement ne fait que la remettre (`par_adresse`, `main.rs`) : un programme qui la passerait sans
-  protéger ses guillemets laisserait écrire des options à sa suite — il n'arrête rien (« --quitter »), n'oublie rien, ne
-  se laisse pas piloter (« --recette »), et dans un dossier nommé à sa suite il ne joint qu'une appli déjà ouverte, sans
-  rien y créer (`instance::joindre`). La ligne de commande se lit par `arguments()`, qui ne s'arrête pas sur un argument
-  que Windows ne sait pas écrire en Unicode. Sous Windows, les notifications passent par le centre de notifications sous
-  l'identifiant de l'appli, que seul l'installateur fait connaître : elles s'essaient donc sur l'appli installée
-  (`installateur.mjs`, `PECULE_NOTIFICATIONS_REELLES`), qui se sait installée parce que Windows la range parmi les
-  applis de l'ordinateur (`en_paquet`) — jamais d'après le réglage de ses notifications, que Windows Server ne tient
-  pour aucune appli : un réglage absent ne coupe rien ; ce qu'une notification dit s'écrit par la règle qui l'échappe
-  (`toast`), jamais par un texte collé dans du XML. Cet identifiant, le programme le déclare lui-même à Windows avant sa
-  première fenêtre (`declarer_l_appli`, `main.rs`) : la bibliothèque ne le fait pas, et Windows ne rattache alors la
-  fenêtre au raccourci de l'appli — à l'icône qu'on épingle à la barre des tâches — que si c'est par lui qu'elle a été
-  lancée ; ouverte avec la session, par une mise à jour ou par une adresse « pecule://… », elle y prendrait un second
-  bouton. Un essai relit ce que Windows en tient, dans la fenêtre comme dans l'appli installée, et le compare à
-  l'identifiant du raccourci.
+  (`clic`, `notifications.rs`). Sous Linux, ce clic ne revient pas par une adresse mais par un signal du bus de session,
+  que tout programme de la session peut émettre : il n'est écouté que du service de notifications, et ne mène qu'à
+  l'écran gardé pour son numéro (« Sous Linux, c'est le bureau qui affiche les notifications », plus haut). Une adresse
+  de plus au schéma de l'appli se donne de même de quoi la reconnaître, et son essai joue celle qu'un site écrirait.
+  Sous Windows et sous Linux, où l'adresse arrive par la ligne de commande d'un lancement, ce lancement ne fait que la
+  remettre (`par_adresse`, `main.rs`) : un programme qui la passerait sans protéger ses guillemets laisserait écrire des
+  options à sa suite — il n'arrête rien (« --quitter »), n'oublie rien, ne se laisse pas piloter (« --recette »), et
+  dans un dossier nommé à sa suite il ne joint qu'une appli déjà ouverte, sans rien y créer (`instance::joindre`). La
+  ligne de commande se lit par `arguments()`, qui ne s'arrête pas sur un argument que Windows ne sait pas écrire en
+  Unicode. Sous Windows, les notifications passent par le centre de notifications sous l'identifiant de l'appli, que
+  seul l'installateur fait connaître : elles s'essaient donc sur l'appli installée (`installateur.mjs`,
+  `PECULE_NOTIFICATIONS_REELLES`), qui se sait installée parce que Windows la range parmi les applis de l'ordinateur
+  (`en_paquet`) — jamais d'après le réglage de ses notifications, que Windows Server ne tient pour aucune appli : un
+  réglage absent ne coupe rien ; ce qu'une notification dit s'écrit par la règle qui l'échappe (`toast`), jamais par un
+  texte collé dans du XML. Cet identifiant, le programme le déclare lui-même à Windows avant sa première fenêtre
+  (`declarer_l_appli`, `main.rs`) : la bibliothèque ne le fait pas, et Windows ne rattache alors la fenêtre au raccourci
+  de l'appli — à l'icône qu'on épingle à la barre des tâches — que si c'est par lui qu'elle a été lancée ; ouverte avec
+  la session, par une mise à jour ou par une adresse « pecule://… », elle y prendrait un second bouton. Un essai relit
+  ce que Windows en tient, dans la fenêtre comme dans l'appli installée, et le compare à l'identifiant du raccourci.
 
 ## Interface
 

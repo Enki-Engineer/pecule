@@ -4793,4 +4793,5 @@ export const es: Dict = {
   "Pécule n'est pas inscrit au menu des applications de ce compte : rien à retirer.": "Pécule no está en el menú de aplicaciones de esta cuenta: no hay nada que quitar.",
   "Pécule n'a pas pu régler son entrée dans le menu des applications : {raison}": "Pécule no ha podido configurar su entrada en el menú de aplicaciones: {raison}",
   "Pécule {version} est disponible. Ici, l'appli ne peut pas remplacer son fichier elle-même : télécharge la nouvelle version sur pecule.org et mets-la à la place de celle-ci. Tes données ne sont pas touchées.": "Pécule {version} está disponible. Aquí, la app no puede reemplazar su archivo por sí sola: descarga la nueva versión desde pecule.org y ponla en lugar de esta. Tus datos no se tocan.",
+  "Le bureau de cet ordinateur n'a pas de service de notifications : l'appli n'a rien par quoi en afficher. Installe celui de ton bureau, puis reviens ici.": "El escritorio de este ordenador no tiene servicio de notificaciones: la app no tiene con qué mostrarlas. Instala el de tu escritorio y vuelve aquí.",
 };

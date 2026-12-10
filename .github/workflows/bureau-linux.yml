@@ -120,8 +120,10 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev build-essential pkg-config
           sudo apt-get install -y -qq --no-install-recommends xvfb xauth openbox dbus-daemon libgl1-mesa-dri libegl1
           # Ce que l'essai demande à la session : dire que le bureau passe au sombre (dbus-send), relire l'icône
-          # de la fenêtre dans le serveur d'affichage (xprop, xwininfo), prendre une image de l'écran (import).
-          sudo apt-get install -y -qq --no-install-recommends dbus-bin x11-utils imagemagick
+          # de la fenêtre dans le serveur d'affichage (xprop, xwininfo), prendre une image de l'écran (import), et
+          # jouer le service de notifications d'un bureau (bureau/essais/lib/notifications.py : Python et GIO) —
+          # aucun vrai service de notifications : la machine doit rester sans, l'essai joue aussi cet état.
+          sudo apt-get install -y -qq --no-install-recommends dbus-bin x11-utils imagemagick python3-gi gir1.2-glib-2.0
           # Le micro et le son de l'essai (« --micro ») : un serveur de son où poser un micro et une sortie virtuels
           # (pulseaudio, pactl, pacat, parec), et ce que le moteur demande à GStreamer pour les joindre et pour
           # enregistrer (pulseaudio ; « good » : le son qu'il joue ; « bad » : le transcodeur de son enregistreur).
@@ -360,13 +362,15 @@ jobs:
       # l'écran, un serveur de son pour le micro de l'essai. Pas « libgles2 » : ces machines ne l'ont pas, et l'étape
       # qui suit en a besoin ainsi. Et « gio » (libglib2.0-bin), que tout bureau porte : c'est par lui que l'essai lit,
       # de dehors, ce que l'appli a inscrit dans le compte, et qu'il fait ouvrir une adresse « pecule://… » comme le
-      # bureau le ferait. Le fichier téléchargé n'a plus le droit de se lancer — la personne le lui rend.
+      # bureau le ferait. Python et GIO (python3-gi), pour le service de notifications que l'essai joue
+      # (bureau/essais/lib/notifications.py) — et aucun vrai service : l'essai joue aussi la machine qui n'en a pas.
+      # Le fichier téléchargé n'a plus le droit de se lancer — la personne le lui rend.
       - name: Outillage de l'essai (écran virtuel, son)
         id: outillage
         continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends xvfb xauth openbox dbus x11-utils imagemagick libgl1-mesa-dri libegl1 pulseaudio pulseaudio-utils libglib2.0-bin
+          sudo apt-get install -y -qq --no-install-recommends xvfb xauth openbox dbus x11-utils imagemagick libgl1-mesa-dri libegl1 pulseaudio pulseaudio-utils python3-gi gir1.2-glib-2.0 libglib2.0-bin
           . /etc/os-release && echo "$PRETTY_NAME" && ldd --version | sed -n 1p
           dpkg-query -W -f='${Package} ${Version}\n' libgtk-3-0 libgtk-3-0t64 libwebkit2gtk-4.1-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good libgles2 2>/dev/null || true
           (cd appimage && sha256sum -c SHA256SUMS-linux)

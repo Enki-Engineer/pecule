@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Bell, BellOff, Send } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../api.ts";
-import { shellAction, shellOnWindows, useDesktop, useShell, useShellClosing, useShellNotifications } from "../desktop.ts";
+import { shellAction, shellOnLinux, shellOnWindows, useDesktop, useShell, useShellClosing, useShellNotifications } from "../desktop.ts";
 import { desktopEndpoint } from "../../lib/desktop-push.ts";
 import { Card } from "./ui.tsx";
 import { dateFr } from "../format.ts";
@@ -40,9 +40,13 @@ export function NotificationsSettings() {
   const mac = useShellNotifications();
   // Sous Windows, l'appli ne pose pas de question, fermer sa fenêtre la quitte, et un refus se lève dans ses paramètres.
   const windows = shell && shellOnWindows();
-  // Sous Windows, fermer la fenêtre quitte Pécule, sauf si la personne a choisi de le garder ouvert : les alertes
-  // arrivent alors fenêtre fermée, comme sur Mac.
+  // Sous Linux, c'est le bureau qui affiche les notifications, par un service à lui : il n'en a pas toujours un, il
+  // ne pose pas de question, et ne dit pas à l'appli qu'on a coupé les siennes.
+  const linux = shell && shellOnLinux();
+  // Sous Windows et sous Linux, fermer la fenêtre quitte Pécule, sauf si la personne a choisi de le garder ouvert :
+  // les alertes arrivent alors fenêtre fermée, comme sur Mac.
   const closing = useShellClosing();
+  const closingQuits = (windows || linux) && closing !== "garder";
 
   // L'appli de bureau est-elle déjà un appareil du membre ?
   useEffect(() => {
@@ -166,7 +170,14 @@ export function NotificationsSettings() {
 
   // L'appli de bureau ouverte dans un navigateur, hors de sa fenêtre : c'est la fenêtre qui affiche les notifications.
   if (desktop && !shell) return <Card className="p-4 text-sm text-muted">{t("Les notifications de cet ordinateur s'activent dans la fenêtre de l'appli.")}</Card>;
-  if (shell && (mac.state === "indisponibles" || !mac.device)) return <Card className="p-4 text-sm text-muted">{t("Cet ordinateur ne laisse pas l'appli afficher de notifications.")}</Card>;
+  if (shell && (mac.state === "indisponibles" || !mac.device))
+    return (
+      <Card className="p-4 text-sm text-muted">
+        {linux && mac.device
+          ? t("Le bureau de cet ordinateur n'a pas de service de notifications : l'appli n'a rien par quoi en afficher. Installe celui de ton bureau, puis reviens ici.")
+          : t("Cet ordinateur ne laisse pas l'appli afficher de notifications.")}
+      </Card>
+    );
   if (!shell && !supported())
     return (
       <Card className="p-4 text-sm text-muted">
@@ -200,7 +211,7 @@ export function NotificationsSettings() {
       ) : !endpoint ? (
         <div className="space-y-3 px-4 py-3">
           <p className="text-sm text-muted">
-            {windows && closing !== "garder"
+            {closingQuits
               ? t("Reçois sur cet ordinateur les alertes utiles : opérations à classer, prélèvement nouveau ou inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, et le résumé de la semaine. Elles arrivent tant que Pécule est ouvert ; une fois sa fenêtre fermée, plus rien n'arrive.")
               : shell
                 ? t("Reçois sur cet ordinateur les alertes utiles : opérations à classer, prélèvement nouveau ou inhabituel, solde bas, loyer non reçu, échéances, garanties, enveloppes, et le résumé de la semaine. Elles arrivent tant que Pécule est ouvert, fenêtre fermée comprise ; une fois l'appli quittée, plus rien n'arrive.")

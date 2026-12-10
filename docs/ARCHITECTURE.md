@@ -1206,9 +1206,18 @@ personne n'a rien écrit la conversation s'arrête en le disant (`unrecorded`). 
 lui, un micro où il parle et une sortie qu'il écoute (`virtualMic`, `bureau/essais/lib/systeme.mjs`), et contrôle, quand
 c'est la page qui enregistre, que son WAV porte le son dit ; il écoute lui-même ce micro le temps de la phrase, pour
 dire, devant un son qui manquerait, si c'est le micro ou la fenêtre qui l'a perdu. Dans l'AppImage, c'est toujours la page : son GStreamer,
-celui d'Ubuntu 22.04, n'offre aucun format à l'enregistreur du moteur. Ce que cette fenêtre ne sait pas encore — la pastille et
-l'ouverture avec la session, les notifications — est dit par l'essai lui-même (`notYet`, `LINUX_PENDING`,
-`fenetre.mjs`), qui ne le joue pas et le compte.
+celui d'Ubuntu 22.04, n'offre aucun format à l'enregistreur du moteur. Les notifications y sont remises au bureau : à
+son service du bus de session (« org.freedesktop.Notifications »), par GIO (`notifications.rs`, module `systeme` de
+Linux). Elles sont « accordées » dès que ce service a un titulaire ou que le bus sait le lancer, « indisponibles » sinon
+— un bureau ne pose pas de question. La notification se règle sur ce que le service annonce (le texte échappé devant un
+service qui lit du balisage, le geste de qui la touche seulement s'il sait en rendre), et le numéro qu'il rend est gardé
+avec l'écran où elle mène (`Montrees`). Le clic revient par un signal, écouté du seul titulaire du nom du service : il
+ne dit qu'un numéro, qui ne mène qu'à l'écran gardé pour lui, une fois ; le jeton d'activation dit avec lui ramène la
+fenêtre comme un second lancement, et la notification est retirée du bureau. L'essai joue lui-même ce service, sur une
+machine à lui (`bureau/essais/lib/notifications.py`, `notificationService`, `lib/systeme.mjs`), et un autre programme de
+la session qui émet le signal du clic à sa place. Ce que cette fenêtre ne sait pas encore — la pastille et l'ouverture
+avec la session — est dit par l'essai lui-même (`notYet`, `LINUX_PENDING`, `fenetre.mjs`), qui ne le joue pas et le
+compte.
 
 ## Démarrage
 

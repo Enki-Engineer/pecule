@@ -179,14 +179,31 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   échouer ne la suit ; sous Windows, elle compte l'installateur remis — qui fait échouer la tâche si l'une n'est
   pas passée. Le flux de Linux a trois tâches, chacune avec son bilan : le socle, la fabrication du fichier, puis
   l'essai de ce fichier sur chaque système — c'est ce fichier-là, essayé, que la version joint (`appli-linux`),
-  et l'essai ne part que s'il est fabriqué : pour une version, la tâche qui fabrique échoue sinon. La signature
-  attend les trois applis et la version attend la signature, sans condition écrite qui laisserait passer l'une
-  sans l'autre : aucune étape de la publication n'est écrite « si l'appli pour Windows est là », ni « si l'appli
-  pour Linux est là » (un test le garde). Un essai de l'appli pour Windows ou pour Linux qui ne passe pas est donc
-  un échec de la publication, comme sur Mac : `etiquette.mjs` dit quelles étapes l'ont retenue (`heldSteps`), on
-  lit le journal ; un essai qui a flanché sans que le code soit en cause se rejoue sur la même étiquette
-  (`gh run rerun <flux> --failed`), sinon le correctif est une nouvelle version ; une tâche restée sans machine, du
-  Mac, de Windows ou de Linux, se redemande d'elle-même (`publicationOutcome`, `src/lib/release-queue.ts`). Une
+  et l'essai ne part que s'il est fabriqué : pour une version, la tâche qui fabrique échoue sinon. **Quand GitHub
+  n'a pas de machine Mac à donner, le flux du Mac refait sa demande de lui-même** (`bureau.yml`) : aucune ne s'est
+  libérée en un quart d'heure, et GitHub annule la tâche sans en avoir joué une étape. Trois tâches y jouent les
+  mêmes étapes, écrites une fois — « mac », « mac (reprise 1) », « mac (reprise 2) » (`MAC_REQUESTS`,
+  `src/lib/release-queue.ts`) —, et une reprise ne part que derrière une demande qui n'a rien joué : une tâche qui
+  a eu sa machine le dit à sa première étape (`partie`), qu'elle passe ensuite, échoue ou dépasse son délai — un
+  essai en échec ne se rejoue jamais de lui-même, il se lit. Trois quarts d'heure d'attente au pire, au lieu d'une
+  publication à redemander en entier. **La publication a trois conditions écrites, et aucune autre** : la demande
+  refusée reste une tâche « annulée », et GitHub saute ce qui suit une tâche annulée sans condition écrite, même
+  quand la reprise a remis l'appli (relevé le 11/12/2026 sur une maquette du flux). La signature, la version et la
+  fiche du registre portent donc chacune la leur, épinglée mot pour mot par un test : chacune exige ce qui la
+  précède — pour le Mac, ce que son flux rend (`appli` : vrai seulement si une de ses demandes est allée jusqu'à sa
+  dernière étape, l'appli remise) ; pour Windows, Linux, la signature et la version, un résultat « success » —,
+  aucune ne passe outre un échec (`always()`, ou un « n'a pas échoué » qu'une tâche sautée satisfait), et aucune
+  étape n'est écrite « si l'appli pour Windows est là », ni « si l'appli pour Linux est là ». Une condition retirée
+  ou mal écrite retient la version, elle ne la laisse pas partir. Un flux dont une demande de Mac a été refusée
+  finit « cancelled » dans GitHub, version publiée ou non : ce qui est sorti se lit à ses tâches
+  (`publicationOutcome`), et `etiquette.mjs` le dit. Un essai de l'appli pour Windows ou pour Linux qui ne passe
+  pas est un échec de la publication, comme sur Mac : `etiquette.mjs` dit quelles étapes l'ont retenue
+  (`heldSteps`), on lit le journal ; un essai qui a flanché sans que le code soit en cause se rejoue sur la même
+  étiquette (`gh run rerun <flux> --failed` — qui rejoue aussi une demande de Mac refusée : l'appli pour Mac est
+  alors refabriquée), sinon le correctif est une nouvelle version ; une publication restée sans machine — trois
+  refus pour le Mac, une tâche de Windows ou de Linux annulée avant sa première étape — se redemande d'elle-même
+  (`publicationOutcome`). Le journal d'un flux se lit tâche par tâche (`gh run view --job <tâche> --log`) :
+  demandé d'un bloc, il ne vient pas dès qu'une tâche n'en a pas — une demande refusée. Une
   version d'avant l'appli pour Windows ou d'avant celle pour Linux, ou celle d'une copie du projet, ne porte pas
   forcément les trois : le tableau des notes ne propose l'appli pour Windows, ou celle pour Linux, que si la
   version la porte (`installBlock`, `WINDOWS_FILES`, `LINUX_FILES`, `src/lib/release-notes.ts`), et le serveur, qui retient ce qu'une version porte
@@ -341,7 +358,7 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   le bilan de chacun.
 - **L'appli pour Linux est publiée avec chaque version, comme celles du Mac et de Windows : un seul fichier, une
   AppImage (plus bas), pour un ordinateur x64.** Elle se fabrique dans le conteneur du plus ancien système visé
-  et s'essaie en entier sur trois (`bureau-linux.yml`) — ce flux retient la version (« Versions et publication »,
+  et s'essaie en entier sur les deux suivants (`bureau-linux.yml`) — ce flux retient la version (« Versions et publication »,
   plus haut) ; ce qui tourne sans fenêtre — le superviseur, Pécule, sa base — s'essaie aussi dans un conteneur nu
   de chaque distribution visée. Son guide (`docs/guide/appli-linux.md`) et son article du manuel sont écrits sur
   le plan commun, et le guide dit sur quoi le fichier entier a été essayé : une distribution ne s'y ajoute que
@@ -427,13 +444,21 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   dit que le nom d'une variable, jamais sa valeur : le journal d'un flux est public. Le flux a trois tâches, chacune
   avec son bilan, que `etiquette.mjs --controle` lit toutes (`jobsBilan`, `src/lib/release-queue.ts`) : « socle »
   (ce qui précède, sur la coque compilée) ; « AppImage », la fabrication dans le conteneur, dont le fichier est
-  remis aux essais ; « essai », une fois par machine — `ubuntu-22.04`, `ubuntu-24.04`, `ubuntu-26.04` —, sans rien
+  remis aux essais ; « essai », une fois par machine — `ubuntu-24.04`, `ubuntu-26.04` —, sans rien
   y installer pour l'appli sinon de quoi dessiner : l'arrêt sans bibliothèque graphique d'abord (aucune de ces
   machines ne la porte d'origine, et rien de ce qui l'amène ne s'installe avant lui — les greffons de GStreamer du
   système, posés sur 24.04 pour contrôler qu'ils ne passent pas devant ceux de l'appli, l'amènent avec eux : un
   test garde l'ordre), puis l'essai du fichier et la recette, et sur 24.04 l'essai en ligne et la recette sous
   Wayland. Un fichier remis d'une tâche à l'autre perd son droit de se lancer : l'essai le lui rend,
-  comme la personne à un fichier téléchargé.
+  comme la personne à un fichier téléchargé. **Le plus ancien système visé n'a plus sa machine parmi les essais**,
+  depuis la 1.115.3 : celle de GitHub, `ubuntu-22.04`, s'en va le 17/04/2027, et chaque machine de plus est une
+  demande qui peut rester sans réponse et retenir une version. Ce qui garde ce système : le fichier y est fabriqué,
+  dans son conteneur ; la fabrication refuse ce qui exigerait plus que `LINUX_GLIBC` ; et le socle y joue le
+  superviseur, Pécule et sa base dans un conteneur nu (`distributions.mjs`) — un test tient les trois, et refuse
+  une machine d'essai plus ancienne que la fabrication. Ce qui n'y est plus joué à chaque version : la fenêtre
+  elle-même, ouverte sur ce système du 09/12/2026 à la 1.115.2. Un changement de ce que l'AppImage porte — un
+  outil de sa fabrication, une bibliothèque, un greffon — s'y rejoue donc avant l'étiquette, tant que GitHub garde
+  cette machine : sa ligne se remet à la matrice des essais le temps d'un contrôle, sur la branche `bureau/…`.
 - **L'AppImage s'inscrit elle-même dans le compte, et s'en retire** (`bureau/src-tauri/src/inscription.rs`) : rien
   ne s'installe, donc rien ne la ferait connaître du bureau — ni entrée au menu des applications, ni icône, ni appli
   à qui le navigateur rende une adresse « pecule://… », par quoi l'on entre dans un Pécule en ligne. Lancée depuis
@@ -516,7 +541,7 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   quittant. Un compte « root », à qui aucun dossier n'est fermé, fait échouer l'essai : il ne saute pas le
   contrôle. Dans le flux, la tâche « AppImage » fait les deux versions à la suite de la fabrication et ne remet de
   plus que l'ancienne et l'annonce — la nouvelle est le fichier que les essais ont déjà, et un test garde que le
-  flux ne lit aucun secret ; la tâche « essai » joue la mise à jour sur ses trois machines. **Un essai long ne se
+  flux ne lit aucun secret ; la tâche « essai » joue la mise à jour sur chacune de ses machines. **Un essai long ne se
   joue pas sur une machine qui s'endort** : la veille du Mac fait sauter l'horloge du banc, et tous les délais de
   l'essai tombent d'un coup — le journal du système le dit (`pmset -g log`), et le banc se tient éveillé
   (`caffeinate`) ; relevé le 10/12/2026, où un passage avait semblé montrer une appli figée.
@@ -1364,7 +1389,7 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
 | Une option de la mise à jour | `scripts/maj.mjs` (Node seul, sans dépendance) et `docs/guide/mise-a-jour.md` |
 | Une commande de l'installation | `scripts/<nom>.mjs` (Node seul, `--help`, `--json`) ; pour qu'elle existe avec Docker et dans l'archive : la ligne `COPY` du `Dockerfile` et `SCRIPTS` de `scripts/paquet.mjs` |
 | Une pièce de l'appli de bureau (Node, MySQL) ou sa version | `bureau/pieces.json`, pour chaque système (`darwin-arm64`, `win32-x64`, `linux-x64`) et à la même version sur tous (un test compare) : adresse chez l'éditeur, empreinte SHA-256 du fichier, fichiers gardés, programme que la fabrication lance pour le contrôler ; puis `node bureau/fabriquer.mjs` et les essais de `bureau/essais/`. Sous Windows, ce que MySQL attend de Microsoft reste égal à `VC_RUNTIME` (`src/lib/desktop.ts`) : la fabrication s'arrête sinon. Sous Linux, `bibliotheques` nomme le dossier où le programme cherche les siennes — la fabrication n'en garde que celles qu'il charge, lues dans les fichiers — et `jointes` celles qu'il attend du système et que l'appli porte : un paquet de Debian par bibliothèque, à son adresse chez Debian, épinglé par son empreinte, avec le fichier à prendre, le nom sous lequel le programme le demande (`sous`), sa notice, sa licence — elle doit permettre de la redistribuer — et l'adresse de ses sources ; `LICENCES.txt` les reprend. La fabrication s'arrête si un programme cherche encore autre chose hors de l'appli, ou exige une bibliothèque C plus récente que `LINUX_GLIBC` : une version de MySQL qui en demande une de plus se voit là, pas chez quelqu'un |
-| Un outil de la fabrication de l'AppImage (son lanceur, `AppRun`, `linuxdeploy`) ou sa version | `bureau/outils.json`, sous `linux-x64` : son adresse chez qui le publie — une version nommée, jamais « continuous » ni « latest » —, l'empreinte SHA-256 du fichier, et le nom sous lequel l'outil de Tauri le cherche dans son cache (`sous` : lu dans les sources de l'outil, à l'étiquette de sa version — une version de `@tauri-apps/cli` peut le changer, et la fabrication s'arrête alors sur ce qu'il a téléchargé de lui-même) ; pour le lanceur, sa taille (`octets`) : l'image de l'appli commence là, et la fabrication le relit dans le fichier écrit. Un test contrôle la forme de chaque ligne. Puis une fabrication, et les essais du fichier sur les trois machines du flux (branche `bureau/…`) |
+| Un outil de la fabrication de l'AppImage (son lanceur, `AppRun`, `linuxdeploy`) ou sa version | `bureau/outils.json`, sous `linux-x64` : son adresse chez qui le publie — une version nommée, jamais « continuous » ni « latest » —, l'empreinte SHA-256 du fichier, et le nom sous lequel l'outil de Tauri le cherche dans son cache (`sous` : lu dans les sources de l'outil, à l'étiquette de sa version — une version de `@tauri-apps/cli` peut le changer, et la fabrication s'arrête alors sur ce qu'il a téléchargé de lui-même) ; pour le lanceur, sa taille (`octets`) : l'image de l'appli commence là, et la fabrication le relit dans le fichier écrit. Un test contrôle la forme de chaque ligne. Puis une fabrication, et les essais du fichier sur les machines du flux (branche `bureau/…`) — et, le temps de ce contrôle, sur celle du plus ancien système visé, `ubuntu-22.04`, tant que GitHub la garde : sa ligne se remet à la matrice des essais sur la branche, elle n'y est plus à chaque version |
 | Ce que l'AppImage attend du système, ou garde de GStreamer | `LINUX_SYSTEM_LIBS` (`src/lib/desktop.ts`) : la fabrication s'arrête si ce que les programmes de l'AppImage demandent hors d'elle n'est pas cette liste, et dit laquelle est de plus ou de moins — une bibliothèque n'y entre que si tout bureau l'installe et qu'une appli ne doit pas l'apporter (ce qui dessine, les polices, le son) ; sinon elle se porte. Ce que la fenêtre ouvre sans le déclarer : `LINUX_GRAPHICS` et `GRAPHIQUES` (`bureau/src-tauri/src/appimage.rs` ; un test compare), avec les paquets qui le fournissent dans `graphicsMissing`. Un greffon de GStreamer : `APPIMAGE_GSTREAMER`, et le paquet d'Ubuntu qui le porte dans l'outillage du conteneur (`bureau-linux.yml`) — la fabrication s'arrête s'il manque à la machine, et sa notice suit d'elle-même |
 | Une version de la bibliothèque de l'appli de bureau (les paquets Rust de Tauri : `tauri`, `wry`, `tao`, `muda`, `tray-icon`, `ksni`) | `bureau/src-tauri/Cargo.lock`. Dependabot l'annonce par une seule demande de fusion par mois, tous paquets confondus (`.github/dependabot.yml` : ce que `Cargo.toml` demande, et la famille de la bibliothèque que seul le verrou nomme). C'est un rappel, pas une montée prête à fusionner : ses contrôles ne compilent pas la coque — les flux de l'appli de bureau ne se jouent que sur une branche `bureau/…` —, et la montée se fait à la main, par ce qui suit ; elle faite, la demande se referme d'elle-même. `cargo update` en nommant toute la famille — `tauri` et `tauri-build` seuls ne déverrouillent rien —, et le verrou ne bouge que de ce qu'on nomme. Les paquets par lesquels la coque parle elle-même au système (`windows`, `webview2-com`, `objc2-…`, `png`, `gtk`, `webkit2gtk`) restent ceux que la bibliothèque prend, aux mêmes versions : une montée qui les change se porte dans `Cargo.toml` du même geste — Dependabot n'en propose donc que les correctifs, jamais une série nouvelle (`ignore`), et un paquet de plus pris ainsi s'y ajoute. Avant tout essai, les sources des deux versions se comparent (le registre de Cargo les garde côte à côte) contre ce que la coque fait à la main, hors de la bibliothèque : ce qu'elle lit des menus tels que le système les tient (`recette.rs`, `dock.rs`), les réglages et les écoutes posés à même WebView2 (`sans_touches_de_navigateur`, `sans_fenetre_de_plus`, `sans_demande_refusee`), les éléments tout faits du menu « Édition », l'icône de la zone de notification (`zone.rs` — sous Linux, l'objet qu'elle publie sur le bus de session par le paquet `ksni`, que seul le verrou nomme : son nom sur le bus, ce qu'un hôte y lit, sa façon de s'annoncer de nouveau au veilleur qui revient, tout ce que l'essai « icône du bureau » contrôle), et le magasin à part d'une fenêtre (`a_part`) — un réglage que la bibliothèque renomme peut garder son sens sur un système et en changer sur l'autre : `profile_identifier`, sur Mac le magasin de toujours, ferait sous Windows un profil ailleurs que le dossier où la fenêtre de la banque range ses témoins. Puis `cargo test`, les essais de la fenêtre sur Mac et sur un PC, ceux de l'installateur, et une branche `bureau/…` ; la version publiée, une appli de la version d'avant se met à jour vers elle par son bouton, foyer et session gardés. Une montée change aussi le rythme de la boucle de la fenêtre : un essai qui gagnait une course de peu peut la perdre. Un échec nouveau se rejoue donc plusieurs fois, et contre la coque d'avant compilée à part (les trois fichiers repris de `main`, `CARGO_TARGET_DIR` à lui), avant d'être dit de la bibliothèque — à la 2.13, les deux échecs apparus étaient deux courses d'avant elle (l'interrupteur de l'ouverture de session touché avant que la coque l'ait écrit ; « Réessayer » touché pendant l'arrêt du superviseur) |
 | Une chose que l'écran demande à la fenêtre de l'appli de bureau | son nom dans `shellAction` (`src/client/desktop.ts`, gardé par `useShell()` — et par `shellAtLeast` : l'appli se met à jour à son rythme, une demande nouvelle ne se propose qu'à une fenêtre qui la connaît), son traitement sous « pecule-action » dans `naviguer_principale` (`bureau/src-tauri/src/main.rs` : seulement venue d'une page de Pécule, valeurs contrôlées), son essai dans `bureau/essais/fenetre.mjs` ; la page n'apprend rien de la fenêtre, sinon ce que celle-ci écrit sur elle (`data-pecule-zoom`, `data-pecule-notifications`) et le geste qu'un élément de son menu lui demande (l'évènement `pecule-menu`, qui ne porte qu'un nom de geste ou un chemin de Pécule). `shellAction` est une navigation que la coque refuse : elle ne vaut que pour le geste de la personne (un bouton, un choix). **Ce qui se dit sans elle** — au montage d'un écran, à l'arrivée d'une donnée, au retour d'une demande que la coque a fait jouer à la page — **ne part jamais par une navigation** : même refusée, elle chasse celle que la fenêtre a en cours, sur Mac comme sous Windows, et un chargement de page demandé au même instant ne mène nulle part (relevé le 05/12/2026 dans la fenêtre du Mac : la liste des écrans du foyer, dite ainsi au montage de la coquille, a fait échouer la publication de la 1.105.0). La page demande une fenêtre à cette adresse (`shellNote`, `window.open` ; à une fenêtre d'avant `SHELL_NOTE_SINCE`, la navigation d'avant), que la coque lit et refuse sans rien toucher : son nom s'ajoute à ce qu'elle lit ainsi (`dit_sans_geste`, `main.rs`), la coque le note (« dit »), et son essai demande une page dans le même tour (`saidWhileLeaving`, `fenetre.mjs`) |

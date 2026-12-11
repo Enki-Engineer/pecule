@@ -5,8 +5,23 @@ name: Appli de bureau
 # l'appli à la version ; lancé à la main (« Run workflow ») ou par une branche « bureau/… », il sert à essayer un
 # changement. Il ne publie ni ne signe rien : la signature de l'archive de mise à jour est une étape du flux
 # « Publication », sur une autre machine.
+#
+# La machine Mac de GitHub ne vient pas toujours : quand aucune ne se libère en un quart d'heure, GitHub annule la
+# tâche sans en avoir joué une étape (« The job was not acquired by Runner »). La demande est alors refaite
+# d'elle-même, dans ce flux, deux fois au plus : « mac », puis « mac (reprise 1) », puis « mac (reprise 2) » — trois
+# quarts d'heure d'attente au pire. Les trois tâches jouent les mêmes étapes, écrites une fois (une ancre YAML).
+# Une reprise ne part que si la demande d'avant n'a rien joué : une tâche qui a eu sa machine le dit à sa première
+# étape (`partie`), qu'elle passe ensuite, échoue ou dépasse son délai — un essai en échec ne se rejoue pas de
+# lui-même, il se lit (relevé le 11/12/2026 : une tâche arrêtée par son délai rend bien cette sortie).
 on:
   workflow_call:
+    outputs:
+      # Ce que le flux « Publication » lit avant de signer : l'appli a été fabriquée, a passé tous ses essais et a
+      # été remise, par la première demande de machine ou par une reprise. Le résultat de la tâche appelante ne le
+      # dit pas : une demande refusée y reste « annulée », même quand sa reprise a tout passé.
+      appli:
+        description: "« true » si l'appli pour Mac est fabriquée, essayée et remise."
+        value: ${{ jobs.mac.outputs.remise == 'true' || jobs.mac-2.outputs.remise == 'true' || jobs.mac-3.outputs.remise == 'true' }}
   workflow_dispatch:
   # Une branche « bureau/… » poussée sur le dépôt : pour essayer un changement de l'appli sur une machine Mac de
   # GitHub avant de l'envoyer sur la branche principale.
@@ -25,7 +40,15 @@ jobs:
     # Une machine à puce Apple : l'appli ne se fabrique ni ne s'essaie ailleurs.
     runs-on: macos-15
     timeout-minutes: 60
-    steps:
+    outputs:
+      partie: ${{ steps.machine.outputs.partie }}
+      remise: ${{ steps.remise.outputs.remise }}
+    # Les étapes des trois demandes : écrites ici, reprises telles quelles par les deux autres.
+    steps: &essais
+      # La première étape : la machine est là. C'est ce qui retient les reprises, quoi qu'il arrive ensuite.
+      - name: Machine obtenue
+        id: machine
+        run: echo "partie=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -91,3 +114,35 @@ jobs:
             dist/bureau/SHA256SUMS-mac
           if-no-files-found: error
           retention-days: 7
+      # La dernière étape, sans condition : elle n'est jouée que si tout ce qui précède est passé. Pour une version —
+      # où aucun essai n'est souple —, c'est elle qui dit à la publication que l'appli est là (`appli`, plus haut) :
+      # rien de ce qui peut échouer ne la suit.
+      - name: Appli remise
+        id: remise
+        run: echo "remise=true" >> "$GITHUB_OUTPUT"
+
+  # La demande refaite quand la première n'a pas eu de machine — et seulement alors : si « mac » a joué ne serait-ce
+  # que sa première étape, cette tâche est sautée. « !cancelled() » : un flux qu'on arrête ne redemande rien.
+  mac-2:
+    name: mac (reprise 1)
+    needs: mac
+    if: ${{ !cancelled() && needs.mac.outputs.partie != 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    outputs:
+      partie: ${{ steps.machine.outputs.partie }}
+      remise: ${{ steps.remise.outputs.remise }}
+    steps: *essais
+
+  # La dernière demande : la première reprise est partie — elle n'a pas été sautée — et n'a pas eu de machine non
+  # plus. Après elle, le flux rend la main : `etiquette.mjs` le dit, et redemande une publication plus tard.
+  mac-3:
+    name: mac (reprise 2)
+    needs: mac-2
+    if: ${{ !cancelled() && needs.mac-2.result != 'skipped' && needs.mac-2.outputs.partie != 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    outputs:
+      partie: ${{ steps.machine.outputs.partie }}
+      remise: ${{ steps.remise.outputs.remise }}
+    steps: *essais

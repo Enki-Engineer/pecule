@@ -390,7 +390,13 @@ jobs:
 
   # L'AppImage là où elle servira : un système qui n'a rien installé pour elle. Les machines de GitHub sont des
   # serveurs — ni GTK 3, ni WebKitGTK, ni les greffons de GStreamer — : ce que la fenêtre charge vient donc du
-  # fichier. Trois systèmes : celui où elle est fabriquée, le suivant, et le plus récent.
+  # fichier. Deux systèmes : celui qui suit celui où elle est fabriquée, et le plus récent. Le système où elle est
+  # fabriquée, Ubuntu 22.04, a eu sa machine ici jusqu'à la 1.115.2 ; elle est retirée depuis (la machine
+  # « ubuntu-22.04 » de GitHub s'en va le 17/04/2027, et chaque machine de plus est une demande qui peut rester sans
+  # réponse et retenir une version). Ce qui garde ce système depuis : le fichier y est fabriqué, dans son conteneur,
+  # avec ses propres bibliothèques ; la fabrication refuse un programme qui exigerait une bibliothèque C plus récente
+  # que la sienne (`LINUX_GLIBC`) ; et le socle y joue le superviseur, Pécule et sa base dans un conteneur nu
+  # (bureau/essais/distributions.mjs). Ce qui n'y est plus joué à chaque version : la fenêtre elle-même.
   essais:
     name: essai (${{ matrix.machine }})
     needs: appimage
@@ -399,8 +405,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # « ubuntu-22.04 » s'en va le 17/04/2027 : cette ligne part avec elle.
-          - machine: ubuntu-22.04
           # Sur celle-ci, aussi : la fenêtre ouverte sur un Pécule en ligne, et la recette sous Wayland.
           - machine: ubuntu-24.04
             complet: true

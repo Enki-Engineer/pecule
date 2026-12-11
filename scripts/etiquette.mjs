@@ -3,8 +3,10 @@
 // suit la publication jusqu'au bout, et la redemande si elle n'a pas eu de machine.
 //
 // Pourquoi : l'appli pour Mac se fabrique et s'essaie sur une machine Mac de GitHub. Quand aucune ne se libère en un
-// quart d'heure, GitHub annule la tâche sans l'avoir jouée, et la publication échoue sans que rien ne soit en cause —
-// deux étiquettes poussées ensemble suffisent (01/12/2026 : trois publications à relancer le même après-midi).
+// quart d'heure, GitHub annule la tâche sans l'avoir jouée — deux étiquettes poussées ensemble suffisent (01/12/2026 :
+// trois publications à relancer le même après-midi). Le flux refait sa demande de lui-même, deux fois au plus
+// (`bureau.yml`) ; ce script garde ce qui reste : attendre son tour, et redemander une publication que trois refus de
+// suite — ou une machine de Windows ou de Linux qui n'est pas venue — ont laissée sans rien de joué.
 //
 //   node scripts/etiquette.mjs                      la version de origin/main : attendre, étiqueter, suivre
 //   node scripts/etiquette.mjs --commit <commit>    une version qui n'est plus en tête de la branche
@@ -18,7 +20,7 @@
 // Il faut git et gh (connecté au dépôt). Une étiquette poussée ne se déplace pas : ce script n'en retire aucune, et
 // ne redemande une publication que lorsqu'elle n'a pas eu de machine — un essai en échec se lit et se corrige.
 import { execFileSync } from "node:child_process";
-import { besides, busyRuns, githubRead, GITHUB_TRIES, heldSteps, jobsBilan, LINUX_WORKFLOW, passingFailure, publicationOutcome, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "../src/lib/release-queue.ts";
+import { besides, busyRuns, githubRead, GITHUB_TRIES, heldSteps, jobsBilan, LINUX_WORKFLOW, passingFailure, publicationOutcome, recentFailures, refusedMac, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "../src/lib/release-queue.ts";
 import { LINUX_FILES, WINDOWS_FILES } from "../src/lib/release-notes.ts";
 import { changelogSection } from "../src/lib/version.ts";
 
@@ -78,13 +80,19 @@ const pause = (ms) => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4))
 // Une panne passagère de GitHub (« HTTP 502 », un délai dépassé) n'est pas une réponse : une lecture se redemande,
 // quelques fois, avant que l'outil renonce — un suivi d'une heure ne se perd pas sur une réponse manquée (relevé le
 // 09/12/2026). Une demande qui change quelque chose (« run rerun ») ne se refait pas d'elle-même.
-const gh = (args) => {
+// `missing` : ce que rend une lecture dont l'absence ne doit pas arrêter l'outil (le journal d'une tâche) — sans
+// lui, un refus de GitHub arrête tout.
+const gh = (args, missing) => {
   for (let attempt = 1; ; attempt++) {
     try {
       return run("gh", [...args, "--repo", repo]);
     } catch (e) {
       const said = String(e.stderr || e.message).trim().split("\n")[0];
-      if (attempt >= GITHUB_TRIES || !githubRead(args) || !passingFailure(said)) return fail(`gh ${args.slice(0, 3).join(" ")}… : ${said}`);
+      if (attempt >= GITHUB_TRIES || !githubRead(args) || !passingFailure(said)) {
+        if (missing === undefined) return fail(`gh ${args.slice(0, 3).join(" ")}… : ${said}`);
+        say(`… gh ${args.slice(0, 4).join(" ")} : ${said.slice(0, 80)} — je continue sans`);
+        return missing;
+      }
       say(`… GitHub n'a pas répondu (${said.slice(0, 60)}) : je redemande`);
       pause(attempt * 15_000);
     }
@@ -151,15 +159,21 @@ if (argv.includes("--controle")) {
     }
   };
   // Sur une branche de contrôle, un essai en échec ne fait pas échouer le flux : le bilan se lit dans son journal.
+  // Il se lit tâche par tâche, pour celles qui ont joué : demandé d'un bloc (« gh run view <flux> --log »), le
+  // journal ne vient pas du tout dès qu'une tâche n'en a pas — une demande de machine refusée, annulée avant sa
+  // première étape (« log not found », relevé le 11/12/2026). Chaque ligne commence de même par le nom de sa tâche.
   const read = async (run) => {
     const state = await finished(run);
-    const log = state.jobs.some((j) => (j.steps ?? []).length) ? gh(["run", "view", String(run.databaseId), "--log"]) : "";
+    const log = state.jobs.filter((j) => (j.steps ?? []).length).map((j) => gh(["run", "view", "--job", String(j.databaseId), "--log"], "")).join("\n");
     const failures = log.split("\n").filter((l) => /\t\S+ ✗ /.test(l)).map((l) => l.slice(l.indexOf("✗")).slice(0, 200));
     return { state, log, failures, passed: (log.match(/\t\S+ ✓ /g) ?? []).length };
   };
   const mac = await read(found["Appli de bureau"]);
   const bilan = [...mac.log.matchAll(/superviseur : (\w+) · fenêtre : (\w+) · en ligne : (\w+)/g)].at(-1);
   const macGood = !!bilan && bilan.slice(1).every((x) => x === "success") && mac.failures.length === 0;
+  // La machine Mac n'est pas toujours venue à la première demande : le flux a refait la sienne (`bureau.yml`).
+  const macRefused = refusedMac(mac.state.jobs).length;
+  const macAsked = macRefused && bilan ? ` (machine obtenue à la ${macRefused + 1}ᵉ demande)` : "";
   const windows = found[WINDOWS_WORKFLOW] ? await read(found[WINDOWS_WORKFLOW]) : null;
   const steps = windows ? windowsBilan(windows.log) : null;
   const windowsGood = !!steps?.good && windows.failures.length === 0;
@@ -177,7 +191,7 @@ if (argv.includes("--controle")) {
     for (const f of result.failures.slice(0, 12)) say(`  ${f}`);
     say(`  le journal : gh run view ${run.databaseId} --repo ${repo} --log`);
   };
-  report("Mac", found["Appli de bureau"], mac, macGood, macGood ? "superviseur, fenêtre et en ligne passent" : bilan ? bilan[0] : publicationOutcome(mac.state.conclusion, mac.state.jobs) === "sans-machine" ? "pas de machine Mac en un quart d'heure — à relancer" : `flux ${mac.state.conclusion}`);
+  report("Mac", found["Appli de bureau"], mac, macGood, macGood ? `superviseur, fenêtre et en ligne passent${macAsked}` : bilan ? `${bilan[0]}${macAsked}` : publicationOutcome(mac.state.conclusion, mac.state.jobs) === "sans-machine" ? `pas de machine Mac en ${macRefused} demande${macRefused > 1 ? "s" : ""}, un quart d'heure chacune — à relancer` : `flux ${mac.state.conclusion}`);
   // Windows et Linux : des étapes souples, dont le bilan dit chacune.
   const told = (good, bilan, result) => (good ? `ses ${bilan.steps.length} étapes passent` : bilan ? bilan.steps.filter((step) => step.outcome !== "success").map((step) => `${step.name} : ${step.outcome}`).join(" · ") || "des contrôles en échec" : `flux ${result.state.conclusion}, sans bilan`);
   if (!windows) say(`✗ ${branch}, Windows : aucun flux « ${WINDOWS_WORKFLOW} » n'est parti.`);
@@ -197,6 +211,7 @@ if (argv.includes("--controle")) {
         state: good ? "passe" : "echec",
         passed: mac.passed,
         failures: mac.failures,
+        macRefused,
         windows: windows ? { run: found[WINDOWS_WORKFLOW].databaseId, state: windowsGood ? "passe" : "echec", passed: windows.passed, failures: windows.failures } : null,
         linux: linux ? { run: found[LINUX_WORKFLOW].databaseId, state: linuxGood ? "passe" : "echec", passed: linux.passed, failures: linux.failures } : null,
       }),
@@ -247,18 +262,21 @@ const view = () => JSON.parse(gh(["run", "view", String(id), "--json", "status,c
 let retries = 0;
 let outcome = "";
 let last = null;
-const deadline = Date.now() + Math.max(patience, 90 * 60_000);
+// Deux heures : trois demandes de machine Mac refusées ou servies tard, c'est jusqu'à trois quarts d'heure avant que
+// l'appli commence à se fabriquer.
+const deadline = Date.now() + Math.max(patience, 120 * 60_000);
 for (;;) {
   last = view();
   if (last.status !== "completed") {
-    if (Date.now() > deadline) fail(`La publication de ${tag} n'est pas finie après une heure et demie (flux ${id}).`);
+    if (Date.now() > deadline) fail(`La publication de ${tag} n'est pas finie après deux heures (flux ${id}).`);
     await sleep(30_000);
     continue;
   }
   outcome = publicationOutcome(last.conclusion, last.jobs);
   if (outcome !== "sans-machine" || retries >= 2 || dry) break;
-  // Elle n'a pas eu de machine — celle du Mac, de Windows ou de Linux : on la redemande, une fois la machine libre,
-  // deux fois au plus. (Jamais une version déjà publiée : `publicationOutcome` la dit « publiee ».)
+  // Elle n'a pas eu de machine — celle du Mac, que le flux a pourtant demandée trois fois, de Windows ou de Linux :
+  // on la redemande, une fois la machine libre, deux fois au plus. (Jamais une version déjà publiée :
+  // `publicationOutcome` la dit « publiee ».)
   retries++;
   say(`… ${tag} n'a pas eu de machine (${unserved(last.jobs).map((j) => j.name).join(", ")} : annulée avant sa première étape) : je la redemande (${retries}/2)`);
   await waitTurn(id);
@@ -279,10 +297,14 @@ if (outcome === "publiee") {
   if (!windows) say(`  ✗ sans l'appli pour Windows (${WINDOWS_FILES.setup} n'est pas joint) : le lien des guides vers la dernière version ne mène nulle part.`);
   const linux = latest.assets.some((asset) => asset.name === LINUX_FILES.appimage);
   if (!linux) say(`  ✗ sans l'appli pour Linux (${LINUX_FILES.appimage} n'est pas joint) : le lien des guides vers la dernière version ne mène nulle part.`);
+  // Une demande de machine Mac refusée, dont la reprise a remis l'appli : GitHub dit le flux « annulé », et envoie
+  // son mail, alors que tout ce qui a joué est passé.
+  const refused = refusedMac(last.jobs);
+  if (refused.length) say(`  la machine Mac n'est venue qu'à la ${refused.length + 1}ᵉ demande (${refused.map((j) => j.name).join(", ")} : sans machine en un quart d'heure, rien de joué) : GitHub dit le flux ${id} « ${last.conclusion} », la version est publiée.`);
   // Ce qui n'est pas passé à côté d'elle fait finir le flux en échec sans retenir la version : à lire, pas à redemander.
   const beside = besides(last.jobs);
   if (beside.length) say(`  à côté d'elle, le flux ${id} finit en « ${last.conclusion} » : ${beside.map((j) => `${j.name} : ${j.conclusion}`).join(" · ")} — rien à redemander, la version est publiée.`);
-  if (asJson) console.log(JSON.stringify({ ...report, assets: latest.assets.length, windows, linux, stable, beside: beside.map((j) => j.name) }));
+  if (asJson) console.log(JSON.stringify({ ...report, assets: latest.assets.length, windows, linux, stable, macRefused: refused.length, beside: beside.map((j) => j.name) }));
   process.exit(0);
 }
 if (outcome === "sans-machine") say(`✗ ${tag} n'a toujours pas eu de machine (${unserved(last.jobs).map((j) => j.name).join(", ")})${dry ? " (essai : rien n'a été redemandé)" : ` après ${retries} relances`} : gh run rerun ${id} --failed, plus tard.`);
@@ -304,6 +326,7 @@ else {
   for (const { system, steps: missed } of held) say(`  sous ${system} : ${missed.join(" · ")}`);
   say(`  le journal : gh run view ${id} --repo ${repo} --log-failed`);
   say(`  un essai qui a flanché sans que le code soit en cause se rejoue sur la même étiquette : gh run rerun ${id} --repo ${repo} --failed`);
+  if (refusedMac(last.jobs).length) say("  (une demande de machine Mac y a été refusée : GitHub la rejouera aussi, et l'appli pour Mac sera fabriquée et essayée de nouveau)");
   say("  sinon, une étiquette ne se déplace pas : le correctif part dans une nouvelle version.");
 }
 if (asJson) console.log(JSON.stringify(report));

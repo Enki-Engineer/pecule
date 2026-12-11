@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { besides, busyRuns, flowBilan, githubRead, GITHUB_TRIES, heldSteps, jobsBilan, LINUX_WORKFLOW, OWED_MS, passingFailure, publicationOutcome, PUBLISHING_JOB, recentFailures, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "./release-queue.ts";
+import { besides, busyRuns, flowBilan, githubRead, GITHUB_TRIES, heldSteps, jobsBilan, LINUX_WORKFLOW, MAC_REQUESTS, OWED_MS, passingFailure, publicationOutcome, PUBLISHING_JOB, recentFailures, refusedMac, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "./release-queue.ts";
 
 describe("file des publications", () => {
   it("compte ce qui occupe la machine Mac : publications et essais de l'appli, pas les contrôles", () => {
@@ -40,6 +40,86 @@ describe("file des publications", () => {
     expect(publicationOutcome("failure", [{ name: "etiquette", conclusion: "failure", steps: [{}] }, { name: "bureau / mac", conclusion: "cancelled", steps: [] }])).toBe("echec");
   });
 
+  it("une demande de machine Mac refusée est refaite par le flux : la version sort par la reprise, et trois refus se redemandent", () => {
+    const rest = (done: boolean) => [
+      { name: "windows / windows", conclusion: "success", steps: [{}, {}] },
+      { name: "linux / socle", conclusion: "success", steps: [{}, {}] },
+      { name: "signature", conclusion: done ? "success" : "skipped", steps: done ? [{}] : [] },
+      { name: "publication", conclusion: done ? "success" : "skipped", steps: done ? [{}, {}] : [] },
+      { name: "registre", conclusion: done ? "success" : "skipped", steps: done ? [{}] : [] },
+    ];
+    const refused = (name: string) => ({ name, conclusion: "cancelled", steps: [] });
+    const skipped = (name: string) => ({ name, conclusion: "skipped", steps: [] });
+    // La forme relevée le 11/12/2026 sur une maquette du flux : la première demande annulée avant sa première étape,
+    // sa reprise passée, la suite jouée — et GitHub qui dit le flux « annulé ».
+    const second = [refused("bureau / mac"), { name: "bureau / mac (reprise 1)", conclusion: "success", steps: [{}, {}] }, skipped("bureau / mac (reprise 2)"), ...rest(true)];
+    expect(publicationOutcome("cancelled", second)).toBe("publiee");
+    expect(refusedMac(second).map((j) => j.name)).toEqual(["bureau / mac"]);
+    // La demande refusée n'est pas « ce qui n'est pas passé à côté de la version » : rien n'y a été joué.
+    expect(besides(second)).toEqual([]);
+    expect(besides(second.map((j) => (j.name === "registre" ? { ...j, conclusion: "failure" } : j))).map((j) => j.name)).toEqual(["registre"]);
+    // Deux refus, la dernière demande servie.
+    const third = [refused("bureau / mac"), refused("bureau / mac (reprise 1)"), { name: "bureau / mac (reprise 2)", conclusion: "success", steps: [{}, {}] }, ...rest(true)];
+    expect(publicationOutcome("cancelled", third)).toBe("publiee");
+    expect(refusedMac(third).length).toBe(2);
+    // Trois refus : rien n'a joué sur Mac, rien n'est publié, la version se redemande.
+    const none = [refused("bureau / mac"), refused("bureau / mac (reprise 1)"), refused("bureau / mac (reprise 2)"), ...rest(false)];
+    expect(publicationOutcome("cancelled", none)).toBe("sans-machine");
+    expect(unserved(none).map((j) => j.name)).toEqual(["bureau / mac", "bureau / mac (reprise 1)", "bureau / mac (reprise 2)"]);
+    // La reprise a eu sa machine et un essai n'y passe pas : un échec, à lire — pas une machine qui manquait.
+    const failed = [refused("bureau / mac"), { name: "bureau / mac (reprise 1)", conclusion: "failure", steps: [{}, {}, {}] }, skipped("bureau / mac (reprise 2)"), ...rest(false)];
+    expect(publicationOutcome("failure", failed)).toBe("echec");
+    // La reprise passée, mais l'appli pour Windows retient la version : un échec aussi.
+    expect(publicationOutcome("failure", [refused("bureau / mac"), { name: "bureau / mac (reprise 1)", conclusion: "success", steps: [{}, {}] }, ...rest(false).map((j) => (j.name === "windows / windows" ? { ...j, conclusion: "failure" } : j))])).toBe("echec");
+    // Une tâche arrêtée par son délai a joué (GitHub la dit « annulée », avec ses étapes) : ni refusée, ni reprise.
+    expect(refusedMac([{ name: "bureau / mac", conclusion: "cancelled", steps: [{}, {}, {}] }])).toEqual([]);
+    // Et derrière une demande refusée, une reprise arrêtée par son délai n'est pas une machine qui manquait : la
+    // redemander rejouerait une heure d'essais sans avoir lu pourquoi ils ne finissent pas.
+    const stuck = [refused("bureau / mac"), { name: "bureau / mac (reprise 1)", conclusion: "cancelled", steps: [{}, {}, {}] }, skipped("bureau / mac (reprise 2)"), ...rest(false)];
+    expect(publicationOutcome("cancelled", stuck)).toBe("echec");
+    // Sur une branche de contrôle, le flux « Appli de bureau » les nomme sans préfixe ; une autre tâche restée sans
+    // machine n'est pas une demande de Mac.
+    expect(refusedMac([refused("mac"), refused("windows / windows"), refused("registre")]).map((j) => j.name)).toEqual(["mac"]);
+  });
+
+  it("le flux du Mac écrit ses trois demandes comme le suivi les lit, et une reprise ne part que derrière une demande qui n'a rien joué", () => {
+    const flow = readFileSync(new URL("../../.github/workflows/bureau.yml", import.meta.url), "utf8");
+    const tasks = flow.slice(flow.indexOf("\njobs:\n") + 6).split(/\n {2}(?=[\w-]+:\n)/).slice(1);
+    expect(tasks.map((task) => task.slice(0, task.indexOf(":")))).toEqual(["mac", "mac-2", "mac-3"]);
+    // Leur nom dans GitHub : celui de la tâche, ou celui qu'elle se donne.
+    expect(tasks.map((task) => /\n {4}name: ([^\n]+)\n/.exec(task)?.[1] ?? task.slice(0, task.indexOf(":")))).toEqual([...MAC_REQUESTS]);
+    // Les mêmes étapes, écrites une fois ; la même machine, le même délai, les mêmes sorties.
+    expect(tasks[0]).toContain("\n    steps: &essais\n");
+    for (const task of tasks.slice(1)) expect(task).toMatch(/\n {4}steps: \*essais(?:\n|$)/);
+    expect(flow.match(/&essais|\*essais/g)).toEqual(["&essais", "*essais", "*essais"]);
+    for (const task of tasks) {
+      expect(task).toContain("\n    runs-on: macos-15\n    timeout-minutes: 60\n    outputs:\n      partie: ${{ steps.machine.outputs.partie }}\n      remise: ${{ steps.remise.outputs.remise }}\n");
+    }
+    // La première demande part toujours ; une reprise, seulement si la demande d'avant n'a pas joué sa première
+    // étape — passée, en échec ou arrêtée par son délai, elle l'a jouée, et rien n'est rejoué de soi-même — ; la
+    // seconde reprise, seulement si la première est partie. Un flux qu'on arrête ne redemande rien.
+    expect(tasks[0]).not.toMatch(/\n {4}(?:if|needs):/);
+    expect(tasks[1]).toContain("\n    needs: mac\n    if: ${{ !cancelled() && needs.mac.outputs.partie != 'true' }}\n");
+    expect(tasks[2]).toContain("\n    needs: mac-2\n    if: ${{ !cancelled() && needs.mac-2.result != 'skipped' && needs.mac-2.outputs.partie != 'true' }}\n");
+    // « partie » est dit par la première étape, avant tout ce qui peut échouer ; « remise », par la dernière, sans
+    // condition, après l'appli remise : elle n'est jouée que si tout ce qui précède est passé.
+    const steps = tasks[0]!.slice(tasks[0]!.indexOf("\n    steps: &essais\n")).split(/\n {6}- /).slice(1);
+    expect(steps[0]).toContain('id: machine\n        run: echo "partie=true" >> "$GITHUB_OUTPUT"');
+    const last = steps.at(-1)!.replace(/\n\n[\s\S]*$/, "");
+    expect(last).toBe('name: Appli remise\n        id: remise\n        run: echo "remise=true" >> "$GITHUB_OUTPUT"');
+    expect(steps.at(-2)).toContain("name: appli-mac\n");
+    // Pour une version, aucun essai n'est souple : une étape n'y passe outre un échec que sur une branche de contrôle.
+    const soft = [...tasks[0]!.matchAll(/continue-on-error: ([^\n]+)/g)].map((found) => found[1]);
+    expect(soft.length).toBe(3);
+    for (const rule of soft) expect(rule).toBe("${{ startsWith(github.ref, 'refs/heads/bureau/') }}");
+    // L'outil qui suit une publication lit ces refus, et le journal d'un flux tâche par tâche : d'un bloc, il ne
+    // vient pas dès qu'une tâche n'en a pas — une demande refusée.
+    const tool = readFileSync(new URL("../../scripts/etiquette.mjs", import.meta.url), "utf8");
+    expect(tool).toContain("refusedMac(last.jobs)");
+    expect(tool).toContain('gh(["run", "view", "--job", String(j.databaseId), "--log"], "")');
+    expect(tool).not.toMatch(/"run", "view", String\(run\.databaseId\), "--log"/);
+  });
+
   it("dit publiée une publication passée", () => {
     expect(publicationOutcome("success", [{ name: "publication", conclusion: "success", steps: [{}] }])).toBe("publiee");
   });
@@ -51,7 +131,6 @@ describe("file des publications", () => {
       { name: "windows / windows", conclusion: "success", steps: [{}, {}] },
       { name: "linux / socle", conclusion: "success", steps: [{}, {}] },
       { name: "linux / AppImage", conclusion: "success", steps: [{}, {}] },
-      { name: "linux / essai (ubuntu-22.04)", conclusion: "success", steps: [{}, {}] },
       { name: "linux / essai (ubuntu-24.04)", conclusion: "success", steps: [{}, {}] },
       { name: "linux / essai (ubuntu-26.04)", conclusion: "success", steps: [{}, {}] },
       { name: "signature", conclusion: "success", steps: [{}] },

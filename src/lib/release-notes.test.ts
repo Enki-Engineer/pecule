@@ -44,12 +44,40 @@ describe("notes d'une version", () => {
     for (const name of [MAC_FILES.app, MAC_FILES.sums]) expect(installer).toContain(name);
     expect(read("bureau/src-tauri/tauri.conf.json")).toContain(`/releases/latest/download/${MAC_FILES.manifest}`);
     // La version n'est créée qu'une fois l'appli fabriquée : une version publiée ne reçoit plus de pièce jointe.
-    expect(publication).toMatch(/\n  publication:\n\s+needs: signature\n/);
-    // … et elle attend les trois applis, sans condition écrite qui la ferait partir sans l'une : ni signature ni
-    // version tant que chacune n'a pas passé ses essais.
+    expect(publication).toMatch(/\n  publication:\n(?:\s+#[^\n]*\n)*\s+needs: signature\n/);
+    // … et elle attend les trois applis : ni signature ni version tant que chacune n'a pas passé ses essais.
     expect(publication).toMatch(/\n  signature:\n(?:\s+#[^\n]*\n)*\s+needs: \[bureau, windows, linux\]\n/);
+  });
+
+  it("la publication n'a que trois conditions écrites, et chacune ne dit que ce qui doit être passé", () => {
+    const publication = read(".github/workflows/publication.yml");
+    const bureau = read(".github/workflows/bureau.yml");
+    // Quand GitHub n'a pas de machine Mac à donner, le flux du Mac refait sa demande ; la demande refusée reste une
+    // tâche « annulée », et GitHub saute alors tout ce qui la suit sans condition, même si la reprise a remis
+    // l'appli (relevé le 11/12/2026). La signature, la version et la fiche du registre portent donc chacune la
+    // leur — celles-ci, mot pour mot, et aucune autre : chacune exige ce qui la précède, une ligne retirée ou mal
+    // écrite retient la version au lieu de la laisser partir.
+    const conditions = (job: string) => {
+      // L'en-tête d'une tâche : de son nom à ses étapes, ou à la tâche suivante pour celle qui appelle un autre flux.
+      const at = publication.indexOf(`\n  ${job}:\n`);
+      expect(at, job).toBeGreaterThan(0);
+      const head = publication.slice(at + 1).split(/\n {4}steps:\n|\n {2}[\w-]+:\n/)[0]!;
+      return [...head.matchAll(/\n    if: ([^\n]+)/g)].map((found) => found[1]);
+    };
+    expect(conditions("signature")).toEqual(["${{ !cancelled() && needs.bureau.outputs.appli == 'true' && needs.windows.result == 'success' && needs.linux.result == 'success' }}"]);
+    expect(conditions("publication")).toEqual(["${{ !cancelled() && needs.signature.result == 'success' }}"]);
+    expect(conditions("registre")).toEqual(["${{ !cancelled() && needs.publication.result == 'success' }}"]);
+    for (const job of ["etiquette", "bureau", "windows", "linux"]) expect(conditions(job), job).toEqual([]);
+    // Rien d'autre dans le flux ne lit ce qu'une tâche a donné : aucune étape n'est écrite « si l'appli pour Mac
+    // est là », ni pour Windows, ni pour Linux. Et aucune condition ne passe outre un échec (« always() »,
+    // « failure() ») ni ne se contente d'un « n'a pas échoué » (« != 'failure' »), qu'une tâche sautée satisfait.
+    expect(publication.match(/needs\.[\w-]+\.[\w.]+/g)).toEqual(["needs.bureau.outputs.appli", "needs.windows.result", "needs.linux.result", "needs.signature.result", "needs.publication.result"]);
+    expect(publication).not.toMatch(/always\(\)|failure\(\)|!= 'failure'|!= 'cancelled'/);
+    // L'appli pour Mac ne se lit pas au résultat de sa tâche, qui reste « annulée » après une demande refusée :
+    // elle se lit à ce que le flux du Mac rend — vrai seulement si une de ses trois demandes est allée jusqu'à sa
+    // dernière étape.
     expect(publication).not.toContain("needs.bureau.result");
-    expect(publication).not.toContain("needs.signature.result");
+    expect(bureau).toContain("        value: ${{ jobs.mac.outputs.remise == 'true' || jobs.mac-2.outputs.remise == 'true' || jobs.mac-3.outputs.remise == 'true' }}\n");
   });
 
   it("l'appli pour Windows n'est proposée que par une version qui la porte", () => {
@@ -87,13 +115,14 @@ describe("notes d'une version", () => {
     // … ses étapes restant souples, pour que le bilan les dise toutes…
     expect(windows).toContain("SOUPLE: ${{ startsWith(github.ref, 'refs/heads/bureau/') || inputs.publication == true }}");
     expect(publication).toMatch(/uses: \.\/\.github\/workflows\/bureau-windows\.yml\n\s+with:\n\s+publication: true\n/);
-    // … et rien de la publication ne part sans elle : la signature attend les trois applis, sans condition qui la
-    // laisserait passer, la version attend la signature, et aucune étape n'est écrite « si l'appli pour Windows est là ».
+    // … et rien de la publication ne part sans elle : la signature attend les trois applis et exige que celle de
+    // Windows soit passée, la version attend la signature, et aucune étape n'est écrite « si l'appli pour Windows
+    // est là » — son résultat n'est lu qu'une fois, par la condition de la signature.
     const job = (name: string) => publication.slice(publication.indexOf(`\n  ${name}:\n`), publication.indexOf("\n    steps:", publication.indexOf(`\n  ${name}:\n`)));
     expect(job("signature")).toContain("needs: [bureau, windows, linux]");
-    expect(job("signature")).not.toMatch(/\n    if:/);
+    expect(job("signature")).toContain("needs.windows.result == 'success'");
     expect(job("publication")).toContain("needs: signature");
-    expect(job("publication")).not.toMatch(/\n    if:/);
+    expect(publication.match(/needs\.windows\./g)?.length).toBe(1);
     expect(publication).not.toContain("outputs.passe");
     expect(publication).not.toContain("$WINDOWS");
     expect(publication).toContain('node scripts/notes-de-version.mjs --etiquette "$GITHUB_REF_NAME" --windows --linux > ');
@@ -150,8 +179,10 @@ describe("notes d'une version", () => {
     expect(linux).toMatch(/\non:\n  workflow_call:\n    inputs:\n(?: {6}#[^\n]*\n)* {6}publication:\n {8}type: boolean\n {8}default: false\n/);
     expect(publication).toMatch(/uses: \.\/\.github\/workflows\/bureau-linux\.yml\n\s+with:\n\s+publication: true\n/);
     // L'essai ne se joue que si le fichier est fabriqué : pour une version, la tâche qui fabrique échoue alors, et
-    // l'essai, qui l'attend, ne part pas — rien n'est écrit « si l'appli pour Linux est là » dans la publication.
-    expect(publication).not.toContain("needs.linux.result");
+    // l'essai, qui l'attend, ne part pas — rien n'est écrit « si l'appli pour Linux est là » dans la publication :
+    // son résultat n'y est lu qu'une fois, par la condition de la signature, qui l'exige passé.
+    expect(publication.match(/needs\.linux\./g)).toEqual(["needs.linux."]);
+    expect(publication).toContain("needs.linux.result == 'success'");
     expect(publication).not.toContain("$LINUX");
     // Les adresses que les guides donnent pour la prendre sont celles de la dernière version.
     for (const guide of ["README.md", "README.fr.md", "skills/pecule/SKILL.md"]) expect(read(guide), guide).toContain(`/releases/latest/download/${LINUX_FILES.appimage}`);

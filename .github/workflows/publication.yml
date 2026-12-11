@@ -46,7 +46,10 @@ jobs:
 
   # L'appli de bureau pour Mac : fabriquée, essayée dans sa fenêtre, puis signée pour les mises à jour. Une version
   # déjà publiée ne reçoit plus de pièce jointe : l'appli doit être prête avant que la version ne soit créée, et une
-  # appli qui ne se fabrique pas ou ne passe pas sa recette empêche la publication.
+  # appli qui ne se fabrique pas ou ne passe pas sa recette empêche la publication. Quand GitHub n'a pas de machine
+  # Mac à donner en un quart d'heure, ce flux refait sa demande de lui-même, deux fois au plus (`bureau.yml`) : le
+  # résultat de cette tâche reste alors « annulée » même si une reprise a tout passé — c'est sa sortie `appli` qui
+  # dit que l'appli est là, et c'est elle que la signature lit.
   bureau:
     needs: etiquette
     permissions:
@@ -68,7 +71,7 @@ jobs:
       publication: true
 
   # L'appli de bureau pour Linux : son fichier, fabriqué dans le conteneur du plus ancien système visé puis essayé
-  # sur trois, pendant que le Mac et Windows font la leur. Elle retient une version comme elles : si une étape de
+  # sur deux, pendant que le Mac et Windows font la leur. Elle retient une version comme elles : si une étape de
   # l'une de ses tâches ne passe pas, cette tâche échoue à son bilan (`bureau-linux.yml`) et rien n'est publié —
   # les guides renvoient au fichier de la dernière version (`releases/latest/download/Pecule-linux-x86_64.AppImage`),
   # et l'appli y lit ses mises à jour. Les délais de ses tâches bornent ce qu'une version attend d'elle.
@@ -86,8 +89,13 @@ jobs:
   # demander : une branche poussée sur le dépôt ne la lit pas. (Un secret d'environnement ne se lit que d'une étape du
   # flux appelant : c'est pourquoi la signature est ici, et pas dans le flux « Appli de bureau ».)
   signature:
-    # Les trois applis sont requises : la signature ne part que si chacune a passé ses essais.
+    # Les trois applis sont requises : la signature ne part que si chacune a passé ses essais. La condition est
+    # écrite, et elle n'a qu'une forme : dès qu'une demande de machine Mac a été refusée, GitHub saute tout ce qui
+    # suit sans condition, même si la reprise a remis l'appli (relevé le 11/12/2026). Elle ne dit que ce qui doit
+    # être vrai — l'appli pour Mac remise, Windows et Linux passés — : une ligne oubliée ou mal écrite retient la
+    # version, elle ne la laisse pas partir. « !cancelled() » : un flux qu'on arrête ne signe rien.
     needs: [bureau, windows, linux]
+    if: ${{ !cancelled() && needs.bureau.outputs.appli == 'true' && needs.windows.result == 'success' && needs.linux.result == 'success' }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -156,7 +164,9 @@ jobs:
           retention-days: 7
 
   publication:
+    # La version attend la signature — et rien d'autre : la même raison que plus haut veut que ce soit écrit.
     needs: signature
+    if: ${{ !cancelled() && needs.signature.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       # Tout l'historique, et toutes les branches : l'étape « Branche stable » doit savoir si cette version descend de

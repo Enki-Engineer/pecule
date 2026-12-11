@@ -1031,7 +1031,12 @@ est posée par une feuille de Pécule), `maj.mjs` (une mise à jour de bout en b
 d'installer, par `PECULE_RECETTE_MAJ=installer`, depuis une adresse de la machine) et
 `mcp.mjs` (un assistant de l'ordinateur qui se branche au serveur MCP : métadonnées, accord dans le navigateur,
 jetons, appels d'outils, accès retiré) et `enligne.mjs` (l'appli ouverte sur un Pécule en ligne). Le flux « Appli de
-bureau » joue `cycle.mjs`, `fenetre.mjs` et `enligne.mjs` sur une machine Mac avant toute publication.
+bureau » joue `cycle.mjs`, `fenetre.mjs` et `enligne.mjs` sur une machine Mac avant toute publication. Cette
+machine ne vient pas toujours : quand GitHub n'en a aucune à donner en un quart d'heure, il annule la tâche sans en
+avoir joué une étape, et le flux refait alors sa demande de lui-même, deux fois au plus — trois tâches (« mac »,
+« mac (reprise 1) », « mac (reprise 2) ») aux mêmes étapes, écrites une fois ; une reprise ne part que derrière une
+demande qui n'a rien joué (`partie`, dite par la première étape), jamais derrière un essai en échec. Le flux rend
+à celui qui l'appelle `appli` : vrai seulement si une de ces demandes a remis l'appli, tous ses essais passés.
 
 Sous Windows, les pièces sont celles de `win32-x64` dans `bureau/pieces.json`, dépliées par le `tar` de Windows,
 puis contrôlées — la fabrication lit dans les programmes de MySQL ce qu'ils chargent (`peImports`,
@@ -1083,7 +1088,7 @@ contrôle, `etiquette.mjs --controle` attend les trois flux — Mac, Windows, Li
 (`flowBilan`, `src/lib/release-queue.ts`).
 
 Sous Linux, l'appli est un seul fichier — une AppImage, plus bas —, publié avec chaque version : son flux
-(`bureau-linux.yml`) le fabrique dans le conteneur du plus ancien système visé, l'essaie sur trois, et retient la
+(`bureau-linux.yml`) le fabrique dans le conteneur du plus ancien système visé, l'essaie sur les deux suivants, et retient la
 version comme ceux du Mac et de Windows (« Publication », plus haut : la signature attend les trois applis). Les
 pièces sont celles de
 `linux-x64` dans `bureau/pieces.json` : le Node et le MySQL que leurs éditeurs publient pour tout Linux (MySQL :
@@ -1125,7 +1130,7 @@ sous Wayland, dans le compositeur de GNOME sans écran ni serveur X11 (`bureau/e
 une troisième fois, sous Wayland avec un clavier français, dans le compositeur de KDE (`COMPOSITEUR=kwin CLAVIER=fr`,
 `--clavier-francais` : le seul passage où un chiffre s'écrit avec « Maj »). C'est sa
 première tâche, « socle ». Deux autres suivent, à côté d'elle : « AppImage » fabrique le fichier, et « essai » le
-joue sur trois machines (plus bas). Les étapes sont souples sur une branche de contrôle et chaque tâche finit par son
+joue sur deux machines (plus bas). Les étapes sont souples sur une branche de contrôle et chaque tâche finit par son
 bilan, comme sous Windows — `etiquette.mjs --controle` les lit toutes (`jobsBilan`, `src/lib/release-queue.ts` : la
 dernière ligne de bilan de chaque tâche, une étape nommée par sa tâche). Pour une version, c'est le flux de
 publication qui l'appelle (`publication: true`) : ses étapes y restent souples, et le bilan de chaque tâche la fait
@@ -1226,8 +1231,11 @@ l'interrupteur des réglages, le fichier déplacé, l'entrée qui n'est pas à e
 `--sans-graphique` joue l'arrêt expliqué. `fenetre.mjs` et `enligne.mjs`
 prennent le fichier par `--appli` : la recette y contrôle en plus l'environnement que reçoit le superviseur, et que
 le GStreamer chargé par la fenêtre est celui de l'AppImage. Dans le flux, la tâche « essai » les joue sur
-`ubuntu-22.04`, `ubuntu-24.04` et `ubuntu-26.04` — l'AppImage, remise par la tâche qui l'a fabriquée, contrôlée
-contre son empreinte — : d'abord sans de quoi dessiner, ce qu'aucune de ces machines ne porte d'origine, puis, les
+`ubuntu-24.04` et `ubuntu-26.04` — l'AppImage, remise par la tâche qui l'a fabriquée, contrôlée
+contre son empreinte ; le système où elle est fabriquée, Ubuntu 22.04, a eu sa machine parmi elles jusqu'à la
+1.115.2 (celle de GitHub s'en va le 17/04/2027, et chaque machine de plus est une demande qui peut retenir une
+version) : il reste gardé par la fabrication dans son conteneur, par le plancher `LINUX_GLIBC` et par le conteneur
+nu du socle, mais la fenêtre n'y est plus ouverte à chaque version — : d'abord sans de quoi dessiner, ce qu'aucune de ces machines ne porte d'origine, puis, les
 bibliothèques graphiques installées, l'essai du fichier et la recette sous Xvfb ; et sur 24.04, l'essai en ligne et
 la recette sous Wayland. Sur 24.04, les greffons de GStreamer du système sont posés exprès à côté de ceux de l'appli,
 avec les bibliothèques graphiques et pas avant : leurs paquets amènent de quoi dessiner à l'écran.
@@ -1356,7 +1364,13 @@ membre n'a ni clé d'accès ni mot de passe et a perdu sa session, `lien` redonn
   `scripts/etiquette.mjs` pose l'étiquette
   quand aucune publication ni aucun essai de l'appli n'occupe la machine Mac de GitHub, suit la publication et la
   redemande si elle n'a pas eu de machine (`src/lib/release-queue.ts`) ; `--controle <nom>` essaie d'abord l'appli
-  sur une branche `bureau/<nom>`, sans rien publier. Les actions du flux sont épinglées par
+  sur une branche `bureau/<nom>`, sans rien publier. Une demande de machine Mac que GitHub refuse est refaite par
+  le flux du Mac lui-même (`bureau.yml`, plus haut) : la publication n'est redemandée en entier qu'après trois
+  refus. La demande refusée reste une tâche « annulée », et GitHub saute ce qui suit une tâche annulée sans
+  condition écrite : la signature, la version et la fiche du registre portent donc chacune une condition, qui exige
+  ce qui la précède — pour le Mac, la sortie `appli` de son flux — et rien d'autre (un test les épingle mot pour
+  mot). Un tel flux finit « cancelled » dans GitHub même quand la version est publiée : ce qui est sorti se lit à
+  ses tâches (`publicationOutcome`, `refusedMac`), et l'outil le dit. Les actions du flux sont épinglées par
   l'empreinte de leur commit ; `latest`, `1` et `1.36` ne se posent que sur la version la plus haute de leur rang
   (elles ne reculent jamais) ; l'archive, les applis et l'image reçoivent une attestation de provenance dès que le
   dépôt est public — `SHA256SUMS`, téléchargé au même endroit que l'archive, ne dit que si elle est arrivée entière.

@@ -3,6 +3,25 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.115.3
+
+Une version pour la publication de Pécule elle-même : rien ne change à l'écran, ni dans un navigateur, ni dans les
+applis de bureau. Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Une version ne repart plus de zéro quand GitHub n'a pas de machine Mac à donner.** L'appli pour Mac se fabrique
+  et s'essaie sur une machine Mac de GitHub, qui ne vient pas toujours : quand aucune ne se libère en un quart
+  d'heure, GitHub annule la demande, et toute la publication — les trois applis, leurs essais — était à refaire. La
+  demande est désormais refaite d'elle-même, jusqu'à deux fois, pendant que les applis pour Windows et pour Linux
+  avancent : une version attend au pire une demi-heure de plus, au lieu de tout rejouer. Ce qui retient une version
+  ne change pas : sans l'une de ses trois applis, fabriquée et essayée, elle ne sort pas, et un essai qui échoue ne
+  se rejoue jamais de lui-même. Sur GitHub, le flux d'une publication passée par là s'affiche « annulé » alors que
+  la version est sortie : c'est la demande refusée qui lui donne ce nom.
+- **L'appli pour Linux est essayée en entier sur Ubuntu 24.04 et 26.04 à chaque version, et plus sur
+  Ubuntu 22.04.** Elle reste fabriquée sur Ubuntu 22.04, le plus ancien système qu'elle vise, et Pécule et sa base y
+  sont toujours lancés à chaque version, sans fenêtre. Mais la fenêtre elle-même n'y est plus ouverte à chaque
+  version : GitHub retire sa machine Ubuntu 22.04 le 17 avril 2027, et chaque machine d'essai de plus est une
+  demande qui peut rester sans réponse et retenir une version. Le guide de l'appli pour Linux le dit.
+
 ## 1.115.2
 
 Une version pour l'appli pour Linux : rien ne change dans un navigateur, sur un téléphone, ni dans les applis pour

@@ -51,9 +51,10 @@ Le fichier porte ce qu'il lui faut — sa fenêtre comprise —, sauf ce qui tie
 
 - **Un système de 2022 ou plus récent**, sur un processeur Intel ou AMD 64 bits. Le fichier est fabriqué sur
   Ubuntu 22.04, la plus ancienne distribution visée : il s'ouvre sur un système de cet âge ou plus récent, pas sur
-  un plus ancien. À chaque version, le fichier entier est essayé sur Ubuntu 22.04, 24.04 et 26.04, et ce qui
-  tourne sans fenêtre — Pécule et sa base — sur Debian 12 et 13, Fedora, openSUSE Tumbleweed et Arch ; sur une
-  autre distribution, il devrait s'ouvrir de même, sans que le projet l'ait vu. Il n'y a pas encore d'appli pour
+  un plus ancien. À chaque version, le fichier entier est essayé sur Ubuntu 24.04 et 26.04 — il l'a été sur
+  Ubuntu 22.04 jusqu'à la version 1.115.2 —, et ce qui tourne sans fenêtre — Pécule et sa base — sur Ubuntu 22.04,
+  Debian 12 et 13, Fedora, openSUSE Tumbleweed et Arch ; sur une autre distribution, il devrait s'ouvrir de même,
+  sans que le projet l'ait vu. Il n'y a pas encore d'appli pour
   les processeurs ARM.
 - **De quoi dessiner à l'écran**, qui tient au pilote de la carte graphique : tout bureau l'installe. S'il manque —
   un système installé sans bureau —, l'appli le dit avant d'ouvrir sa fenêtre et nomme les paquets : « libgles2 »

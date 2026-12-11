@@ -615,13 +615,19 @@ describe("fabrication de l'appli", () => {
     const versions = made.indexOf("run: node bureau/essais/maj.mjs --fabriquer\n");
     expect(versions).toBeGreaterThan(made.indexOf("run: node bureau/fabriquer.mjs\n"));
     expect(made).toContain(`\n            dist/bureau-ancienne/Pecule-linux-x86_64.AppImage\n            dist/bureau-nouvelle/${LINUX_FILES.manifest}\n`);
-    // Les essais : la machine de la fabrication et de plus récentes, nommées par leur version, et le fichier contrôlé
-    // contre son empreinte avant quoi que ce soit.
+    // Les essais : deux machines au moins, nommées par leur version, aucune plus ancienne que le système de la
+    // fabrication, et le fichier contrôlé contre son empreinte avant quoi que ce soit.
     const tried = task("essais");
     const machines = [...tried.matchAll(/\n          - machine: (\S+)/g)].map((m) => m[1]!);
-    expect(machines).toContain(`ubuntu-${built}`);
-    expect(machines.length).toBeGreaterThanOrEqual(3);
+    expect(machines.length).toBeGreaterThanOrEqual(2);
     for (const machine of machines) expect(machine).toMatch(/^ubuntu-\d+\.\d+$/);
+    for (const machine of machines) expect(Number(machine.slice("ubuntu-".length)), machine).toBeGreaterThanOrEqual(Number(built));
+    // Le système de la fabrication n'a plus sa machine parmi elles depuis la 1.115.3 (celle de GitHub s'en va le
+    // 17/04/2027, et chaque machine de plus est une demande qui peut retenir une version) : la fenêtre n'y est plus
+    // essayée à chaque version. Ce qui le garde : le fichier y est fabriqué (plus haut), et le socle y joue le
+    // superviseur, Pécule et sa base dans un conteneur nu — son image reste dans la liste, et le flux les joue toutes.
+    expect(read("bureau/essais/distributions.mjs")).toMatch(new RegExp(`\\nconst IMAGES = \\[[^\\]\\n]*"ubuntu:${built.replace(".", "\\.")}"`));
+    expect(task("linux")).toContain("\n        run: node bureau/essais/distributions.mjs\n");
     expect(tried).toContain("sha256sum -c SHA256SUMS-linux");
     // L'arrêt expliqué se joue avant que la machine reçoive de quoi dessiner : après, il ne pourrait plus se jouer.
     // La mise à jour se joue après la recette : la nouvelle version est le fichier qu'on vient d'essayer, recopié à
@@ -740,7 +746,7 @@ describe("fabrication de l'appli", () => {
     expect(signing).toContain("pnpm install --frozen-lockfile --ignore-scripts");
     // Les trois applis : la clé ne signe que ce qui a passé ses essais, sur le Mac, sous Windows et sous Linux.
     expect(signing).toContain("needs: [bureau, windows, linux]");
-    expect(publication).toMatch(/\n  publication:\n    needs: signature\n/);
+    expect(publication).toMatch(/\n  publication:\n(?:\s+#[^\n]*\n)*\s+needs: signature\n/);
     expect(publication.replace(signing, "")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
     expect(read(".github/workflows/bureau.yml")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
     // Les flux de Windows et de Linux essaient les mises à jour avec une clé tirée pour l'essai

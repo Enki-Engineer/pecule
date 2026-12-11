@@ -1,8 +1,9 @@
 /*
  * Publier une version sans se marcher dessus (`scripts/etiquette.mjs`). L'appli pour Mac se fabrique et s'essaie sur
  * une machine Mac de GitHub ; quand aucune ne se libère en un quart d'heure, GitHub rend la main (« The job was not
- * acquired by Runner ») : la tâche est « annulée » sans avoir rien joué, et la publication échoue sans que rien ne
- * soit en cause. Deux étiquettes poussées ensemble suffisent. Règles pures : qui occupe la machine, et ce qu'une
+ * acquired by Runner ») : la tâche est « annulée » sans avoir rien joué. Deux étiquettes poussées ensemble suffisent.
+ * Le flux refait alors sa demande de lui-même, deux fois au plus (`MAC_REQUESTS`, `bureau.yml`) ; trois refus de
+ * suite, et la publication finit sans que rien ne soit en cause. Règles pures : qui occupe la machine, et ce qu'une
  * publication terminée a donné — pour attendre son tour avant d'étiqueter, et redemander ce qui n'a pas eu de machine.
  */
 
@@ -23,16 +24,20 @@ export const PUBLISHING_JOB = "publication";
 /**
  * Ce qu'une publication terminée a donné :
  *  - « publiee » : tout est passé — ou la tâche qui crée la version est passée, quoi qu'il soit arrivé à ce qui la
- *    suit sans la retenir (la fiche du registre MCP) : la version est là, et la redemander rejouerait ses tâches
- *    sur une version déjà créée ;
+ *    suit sans la retenir (la fiche du registre MCP) ou à ce qui la précède sans l'empêcher (une demande de machine
+ *    Mac refusée, dont la reprise a remis l'appli : GitHub dit alors le flux « annulé ») : la version est là, et
+ *    la redemander rejouerait ses tâches sur une version déjà créée ;
  *  - « sans-machine » : rien n'a échoué, mais une tâche a été annulée avant sa première étape — elle n'a pas eu de
- *    machine, celle du Mac, de Windows ou de Linux. La redemander suffit ;
+ *    machine, celle du Mac (ses trois demandes), de Windows ou de Linux — et la version n'est pas créée. La
+ *    redemander suffit ;
  *  - « echec » : une tâche a joué et n'est pas passée (un essai de l'appli pour Mac, pour Windows ou pour Linux,
- *    une fabrication) : rien n'est publié, il faut lire son journal, et un correctif est une nouvelle version.
+ *    une fabrication) : rien n'est publié, il faut lire son journal, et un correctif est une nouvelle version. Une
+ *    tâche arrêtée après avoir commencé — par son délai, que GitHub dit « annulée », ou par quelqu'un — a joué : à
+ *    côté d'une demande de machine refusée, elle ne fait pas une publication « sans machine ».
  */
 export function publicationOutcome(conclusion: string | null, jobs: QueueJob[]): "publiee" | "sans-machine" | "echec" {
   if (conclusion === "success" || jobs.some((j) => j.name === PUBLISHING_JOB && j.conclusion === "success")) return "publiee";
-  const failed = jobs.some((j) => j.conclusion === "failure" || j.conclusion === "timed_out");
+  const failed = jobs.some((j) => j.conclusion === "failure" || j.conclusion === "timed_out" || (j.conclusion === "cancelled" && (j.steps?.length ?? 0) > 0));
   const neverRan = jobs.some((j) => j.conclusion === "cancelled" && (j.steps?.length ?? 0) === 0);
   return !failed && neverRan ? "sans-machine" : "echec";
 }
@@ -40,8 +45,30 @@ export function publicationOutcome(conclusion: string | null, jobs: QueueJob[]):
 /** Les tâches annulées avant leur première étape : celles qui n'ont pas eu de machine. */
 export const unserved = <T extends QueueJob>(jobs: T[]): T[] => jobs.filter((j) => j.conclusion === "cancelled" && (j.steps?.length ?? 0) === 0);
 
-/** Dans une publication faite, ce qui n'est pas passé à côté d'elle : à dire, sans dire la version en échec. */
-export const besides = <T extends QueueJob>(jobs: T[]): T[] => jobs.filter((j) => j.name !== PUBLISHING_JOB && j.conclusion !== null && !["success", "skipped", "neutral"].includes(j.conclusion));
+/**
+ * Les demandes de machine Mac d'un flux, dans leur ordre : la première, puis ses deux reprises, qui ne partent que si
+ * la demande d'avant n'a pas eu de machine (`bureau.yml` ; un test compare ces noms aux siens). La publication les
+ * nomme sous la tâche qui appelle ce flux : « bureau / mac (reprise 1) ».
+ */
+export const MAC_REQUESTS = ["mac", "mac (reprise 1)", "mac (reprise 2)"] as const;
+
+const macRequest = (job: QueueJob): boolean => (MAC_REQUESTS as readonly string[]).includes(job.name.split(" / ").at(-1)!);
+
+/**
+ * Les demandes de machine Mac restées sans réponse : annulées avant leur première étape. Une, ou deux, et l'appli a
+ * quand même été faite par la demande suivante ; trois, et le flux n'a pas eu de Mac du tout.
+ */
+export const refusedMac = <T extends QueueJob>(jobs: T[]): T[] => unserved(jobs).filter(macRequest);
+
+/**
+ * Dans une publication faite, ce qui n'est pas passé à côté d'elle : à dire, sans dire la version en échec. Une
+ * demande de machine Mac refusée n'en est pas : rien n'y a été joué, et sa reprise a remis l'appli — elle se dit à
+ * part (`refusedMac`).
+ */
+export const besides = <T extends QueueJob>(jobs: T[]): T[] => {
+  const refused: QueueJob[] = refusedMac(jobs);
+  return jobs.filter((j) => j.name !== PUBLISHING_JOB && j.conclusion !== null && !["success", "skipped", "neutral"].includes(j.conclusion) && !refused.includes(j));
+};
 
 /** Le temps laissé à une publication restée sans machine pour être redemandée, avant qu'un essai de contrôle passe. */
 export const OWED_MS = 30 * 60_000;

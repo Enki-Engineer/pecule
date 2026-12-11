@@ -54,7 +54,8 @@ spare time: an answer usually comes within a week. Only the latest published rel
   however, reads labels and documents as they are: only connect an assistant you trust with this data, and keep it
   read-only if you do not need the actions.
 - Every published release carries a **provenance attestation** (see `docs/guide/mise-a-jour.md`): `SHA256SUMS`,
-  downloaded from the same place as the archive, only protects against a corrupted download.
+  downloaded from the same place as the archive, only protects against a corrupted download. A release is only
+  published once attested (since 1.114.1).
 - Documents sent for reading go to the **AI provider you chose**, and nowhere else.
 - Behind more than one proxy (or none), set `TRUST_PROXY`: the sign-in attempt limit is counted per visitor address.
   Without Docker, close the server's port at the firewall: only your https proxy should reach it.

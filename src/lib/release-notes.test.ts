@@ -166,6 +166,42 @@ describe("notes d'une version", () => {
     expect(block).not.toContain("npm create");
   });
 
+  it("une version n'est publiée qu'une fois attestée, et son archive se refabrique à l'identique", () => {
+    const publication = read(".github/workflows/publication.yml");
+    const job = publication.slice(publication.indexOf("\n  publication:\n"), publication.indexOf("\n  registre:\n"));
+    const at = (name: string) => {
+      const index = job.indexOf(`\n      - name: ${name}\n`);
+      expect(index, name).toBeGreaterThan(0);
+      return index;
+    };
+    const proofs = ["Attestation de provenance des pièces jointes", "Attestation de provenance de l'installateur de Windows", "Attestation de provenance du fichier de Linux", "Attestation de provenance de l'image"].map(at);
+    const shown = ["Étiquettes de l'image (une fois attestée)", "Version sur GitHub", "Branche stable"].map(at);
+    // Le journal de Sigstore tombe en panne : le 11/12/2026, la 1.113.3 est sortie sans une attestation, les siennes
+    // venant après la version. Tout ce qui se voit — étiquettes de l'image, version, branche — suit la dernière.
+    expect(Math.max(...proofs)).toBeLessThan(Math.min(...shown));
+    expect(shown).toEqual([...shown].sort((a, b) => a - b));
+    const before = job.slice(0, Math.max(...proofs));
+    for (const published of ["gh release create", "gh release upload", "git push", "imagetools create"]) expect(before, published).not.toContain(published);
+    // L'image part sans étiquette, par sa seule empreinte : personne ne la tire avant qu'elle soit attestée.
+    const build = job.slice(at("Image Docker (envoyée par son empreinte, sans étiquette)"), at("Attestation de provenance de l'image"));
+    expect(build).toContain("push-by-digest=true");
+    expect(build).not.toMatch(/\n\s+tags:/);
+    expect(build).not.toMatch(/\n\s+push: true/);
+    // Ses étiquettes désignent l'empreinte attestée, telle quelle, et chacune est relue au registre.
+    const tags = job.slice(shown[0], shown[1]);
+    expect(tags).toContain('docker buildx imagetools create "${poser[@]}" "$IMAGE@$EMPREINTE"');
+    expect(tags).toContain("EMPREINTE: ${{ steps.image.outputs.digest }}");
+    expect(tags).toMatch(/imagetools inspect "\$etiquette"[^\n]*\n\s+\[ "\$lue" = "\$EMPREINTE" \] \|\| \{ echo "::error::/);
+    expect(job.slice(proofs[3], shown[0])).toContain("subject-digest: ${{ steps.image.outputs.digest }}");
+    // Une publication rejouée atteste le fichier déjà publié : l'archive porte la date du commit, l'ordre des noms,
+    // une compression sans heure — et les contrôles automatiques la fabriquent deux fois pour comparer.
+    const paquet = read("scripts/paquet.mjs");
+    for (const piece of ["utimesSync(path.join(out, entry), stamp, stamp)", '"--no-recursion", "--null", "-T"', "gzipSync(", 'TZ: "UTC"', '"-@"', "SOURCE_DATE_EPOCH", '"--owner=0", "--group=0", "--numeric-owner"', '"--uid", "0", "--gid", "0"']) expect(paquet, piece).toContain(piece);
+    expect(paquet).not.toContain('"-czf"');
+    expect(paquet).not.toMatch(/run\("zip", \[[^\]]*"-r"/);
+    expect(read(".github/workflows/ci.yml")).toContain('diff dist/paquet/SHA256SUMS "$RUNNER_TEMP/paquet-encore/SHA256SUMS"');
+  });
+
   it("l'appli n'en garde que ce qui change", () => {
     const notes = releaseNotes("1.33.0", changes);
     expect(notes.startsWith(INSTALL_START)).toBe(true);

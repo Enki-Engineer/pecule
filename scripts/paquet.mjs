@@ -15,12 +15,16 @@
 // (…/releases/latest/download/pecule.tar.gz), et une version précise à celle de son étiquette.
 // Demande pnpm, tar et zip sur la machine qui construit (pas sur celle qui installe) ; « --dossier », que la
 // fabrication de l'appli de bureau demande, pnpm seul — c'est ainsi qu'elle se prépare aussi sous Windows.
+// Refabriquée depuis le même commit sur la même machine, l'archive est la même, à l'octet : ses fichiers portent la
+// date du commit, pas celle de la fabrication, dans un ordre fixé (voir « Archives », plus bas). Une publication
+// rejouée atteste ainsi le fichier déjà publié, et les contrôles automatiques la fabriquent deux fois pour le voir.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { DEFAULT_REPO } from "../src/lib/version.ts";
 
 const HELP = `Fabrique les pièces jointes d'une version de Pécule (après « pnpm build »).
@@ -64,6 +68,17 @@ const run = (cmd, args, cwd, options = {}) => {
   if (r.status !== 0) fail(`${cmd} ${args.join(" ")} a échoué :\n${(r.stderr || r.stdout).trim().split("\n").slice(-12).join("\n")}`);
   return r.stdout;
 };
+
+/**
+ * La date que portent les fichiers de l'archive : celle du commit, pour qu'une archive refabriquée soit la même.
+ * `SOURCE_DATE_EPOCH` (des secondes) l'emporte ; sans elle ni dépôt git, `null` : les dates restent celles du jour.
+ */
+function archiveDate() {
+  const fixed = process.env.SOURCE_DATE_EPOCH ?? "";
+  const git = /^\d+$/.test(fixed) ? null : spawnSync("git", ["log", "-1", "--format=%ct"], { cwd: root, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
+  const seconds = Number(git ? (git.status === 0 ? git.stdout.trim() : NaN) : fixed);
+  return Number.isFinite(seconds) && seconds > 0 ? new Date(seconds * 1000) : null;
+}
 
 if ([root, path.dirname(root)].includes(out) || root.startsWith(`${out}${path.sep}`)) fail(`--sortie ${out} : le dossier de sortie ne peut pas être le dépôt ni l'un de ses parents.`);
 
@@ -231,8 +246,40 @@ if (argv.includes("--dossier")) {
 }
 
 // ---------- Archives, compose.yaml, empreintes ----------
-run("tar", ["-czf", `${name}.tar.gz`, "pecule"], out);
-run("zip", ["-q", "-r", "-X", `${name}.zip`, "pecule"], out);
+// Deux fabrications du même commit rendent les mêmes fichiers (les contrôles automatiques le mesurent) : ce qui
+// changeait d'une archive à l'autre était autour d'eux — leurs dates, celles de la fabrication ; leur ordre, celui où
+// le système rend un dossier ; et l'heure que la compression écrit dans son en-tête. Les trois sont fixés ici : la
+// date est celle du commit (`SOURCE_DATE_EPOCH` l'emporte, comme partout où l'on refabrique à l'identique), l'ordre
+// est celui des noms, et la compression est faite par Node, qui n'écrit pas d'heure. Hors d'un dépôt git et sans
+// cette variable, rien n'est daté : l'archive se fabrique comme avant, et ne se refait pas à l'octet.
+const stamp = archiveDate();
+const entries = ["pecule"];
+const list = (dir, under) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const at = `${under}/${entry.name}`;
+    entries.push(at);
+    if (entry.isDirectory()) list(path.join(dir, entry.name), at);
+  }
+};
+list(stage, "pecule");
+entries.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+// Les deux outils lisent une liste : un nom qui porterait un saut de ligne la fausserait.
+const odd = entries.find((entry) => /[\n\r\0]/.test(entry));
+if (odd) fail(`Un fichier de l'archive porte un saut de ligne dans son nom : ${JSON.stringify(odd)}`);
+if (stamp) for (const entry of entries) utimesSync(path.join(out, entry), stamp, stamp);
+// tar : la liste telle quelle (ni parcours, ni ordre du système), puis la compression sans heure. GNU tar et celui
+// de macOS lisent tous deux « --no-recursion », « --null » et « -T ». Ni le compte ni le groupe de la machine qui
+// fabrique n'y entrent — celui d'une machine de GitHub change d'une image à l'autre —, ce que les deux outils
+// n'écrivent pas de la même façon ; et sur Mac, pas de fichier « ._ » pour les attributs étendus.
+const names = path.join(out, ".pecule-noms");
+writeFileSync(names, `${entries.join("\0")}\0`);
+const nobody = /GNU tar/.test(run("tar", ["--version"], out)) ? ["--owner=0", "--group=0", "--numeric-owner"] : ["--uid", "0", "--gid", "0", "--uname", "", "--gname", ""];
+run("tar", ["-cf", `${name}.tar`, ...nobody, "--no-recursion", "--null", "-T", names], out, { env: { ...process.env, COPYFILE_DISABLE: "1" } });
+writeFileSync(path.join(out, `${name}.tar.gz`), gzipSync(readFileSync(path.join(out, `${name}.tar`))));
+for (const file of [names, path.join(out, `${name}.tar`)]) rmSync(file, { force: true });
+// zip : les mêmes noms dans le même ordre ; il écrit ses dates à l'heure locale, donc en UTC ici. « -X » en retire
+// ce qui tient à la machine (comptes, dates à la seconde).
+run("zip", ["-q", "-X", `${name}.zip`, "-@"], out, { input: `${entries.join("\n")}\n`, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, TZ: "UTC" } });
 cpSync("compose.yaml", path.join(out, "compose.yaml"));
 const files = OUTPUTS.filter((file) => file !== "SHA256SUMS");
 const sums = files.map((file) => `${createHash("sha256").update(readFileSync(path.join(out, file))).digest("hex")}  ${file}`);

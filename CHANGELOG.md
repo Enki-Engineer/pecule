@@ -3,6 +3,31 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.114.1
+
+Une version pour qui installe Pécule et vérifie ce qu'il installe : rien ne change à l'écran, ni dans un navigateur,
+ni dans les applis de bureau. Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Une version n'est publiée qu'une fois attestée.** Chaque version porte des attestations de provenance — la preuve
+  que ses fichiers et son image ont été fabriqués par le flux public du dépôt, à partir du commit de son étiquette —,
+  que le guide de mise à jour fait vérifier (`gh attestation verify`). Jusqu'ici, elles étaient demandées après la
+  sortie de la version : le 11 décembre 2026, le service public qui les enregistre est tombé en panne pendant la
+  publication de la 1.113.3, et la version est sortie sans elles. Désormais, les fichiers sont attestés dès qu'ils
+  sont réunis, l'image est envoyée au registre sans aucune étiquette, attestée, et ne reçoit ses étiquettes
+  (`1.114.1`, `1.114`, `1`, `latest`) qu'ensuite ; la version n'est créée sur GitHub et la branche `stable` n'avance
+  qu'après. Si le service ne répond pas, rien ne sort : la publication se rejoue quand il est rétabli.
+- **L'archive se refabrique à l'identique.** `pecule.tar.gz` et `pecule.zip`, refabriquées depuis le même commit,
+  sont les mêmes à l'octet près — leurs fichiers portent la date du commit, sont rangés dans le même ordre, et rien
+  de l'heure qu'il est ni du compte qui fabrique n'y entre. Rejouer une publication redonne donc les fichiers déjà
+  publiés, avec les mêmes empreintes, au lieu d'une archive que plus rien n'atteste. Les contrôles automatiques la
+  fabriquent deux fois de suite et comparent. D'un système à l'autre, en revanche, `pecule.tar.gz` n'est pas le
+  même : l'outil de Linux et celui d'un Mac n'écrivent pas le même format. La comparaison vaut sur Linux, là où les
+  versions sont fabriquées.
+- **La 1.113.3 reste sans attestation pour son archive.** Ses empreintes (`SHA256SUMS`) sont justes et ses mises à
+  jour d'appli sont signées comme toujours ; mais `gh attestation verify` échoue sur son `pecule.tar.gz` et son
+  `pecule.zip`, et l'archive d'alors ne se refabriquait pas à l'identique : cette attestation ne peut plus être
+  faite. Qui tient à vérifier la provenance de son archive prend une version plus récente.
+
 ## 1.114.0
 
 Pécule dit maintenant où se crée la clé d'API de chaque fournisseur d'IA, et ce que vaut — ou ne vaut pas — un

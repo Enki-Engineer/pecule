@@ -120,6 +120,13 @@ jobs:
         run: |
           node scripts/paquet.mjs
           ( cd dist/paquet && sha256sum --check SHA256SUMS )
+          # Refabriquée depuis le même commit, l'archive est la même, à l'octet : une publication rejouée atteste ainsi
+          # le fichier déjà publié, et non un autre. Fabriquée une seconde fois, ailleurs et un instant plus tard, elle
+          # doit rendre les mêmes empreintes.
+          sleep 2
+          node scripts/paquet.mjs --sortie "$RUNNER_TEMP/paquet-encore" > /dev/null
+          diff dist/paquet/SHA256SUMS "$RUNNER_TEMP/paquet-encore/SHA256SUMS" \
+            || { echo "::error::L'archive ne se refabrique pas à l'identique : une publication rejouée attesterait un autre fichier que celui qu'elle a publié (scripts/paquet.mjs, « Archives »)."; exit 1; }
           # Le paquet npm tel qu'il se publie — empaqueté, installé hors du dépôt — : c'est lui qui déplie l'archive.
           npm pack ./dist/paquet/npm --pack-destination "$RUNNER_TEMP" > /dev/null
           npm install --global --prefix "$RUNNER_TEMP/npm" "$RUNNER_TEMP/create-pecule-$(node -p "require('./package.json').version").tgz" > /dev/null

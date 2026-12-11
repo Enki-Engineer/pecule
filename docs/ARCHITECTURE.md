@@ -1120,7 +1120,9 @@ une troisième fois, sous Wayland avec un clavier français, dans le compositeur
 première tâche, « socle ». Deux autres suivent, à côté d'elle : « AppImage » fabrique le fichier, et « essai » le
 joue sur trois machines (plus bas). Les étapes sont souples sur une branche de contrôle et chaque tâche finit par son
 bilan, comme sous Windows — `etiquette.mjs --controle` les lit toutes (`jobsBilan`, `src/lib/release-queue.ts` : la
-dernière ligne de bilan de chaque tâche, une étape nommée par sa tâche) ; rien n'appelle ce flux pour une version.
+dernière ligne de bilan de chaque tâche, une étape nommée par sa tâche). Pour une version, c'est le flux de
+publication qui l'appelle (`publication: true`) : ses étapes y restent souples, et le bilan de chaque tâche la fait
+échouer si l'une n'est pas passée — l'appli pour Linux retient une version, comme les deux autres.
 
 L'appli pour Linux se donne en un fichier, une AppImage (`Pecule-linux-x86_64.AppImage`) : un lanceur — ses
 944 632 premiers octets —, puis le dossier de l'appli en une image compressée, que le lanceur monte dans un dossier
@@ -1349,8 +1351,15 @@ membre n'a ni clé d'accès ni mot de passe et a perdu sa session, `lien` redonn
   redemande si elle n'a pas eu de machine (`src/lib/release-queue.ts`) ; `--controle <nom>` essaie d'abord l'appli
   sur une branche `bureau/<nom>`, sans rien publier. Les actions du flux sont épinglées par
   l'empreinte de leur commit ; `latest`, `1` et `1.36` ne se posent que sur la version la plus haute de leur rang
-  (elles ne reculent jamais) ; l'archive et l'image reçoivent une attestation de provenance dès que le dépôt est
-  public — `SHA256SUMS`, téléchargé au même endroit que l'archive, ne dit que si elle est arrivée entière.
+  (elles ne reculent jamais) ; l'archive, les applis et l'image reçoivent une attestation de provenance dès que le
+  dépôt est public — `SHA256SUMS`, téléchargé au même endroit que l'archive, ne dit que si elle est arrivée entière.
+  **Attester d'abord, publier ensuite** : la tâche « publication » atteste les pièces dès qu'elles sont réunies, envoie
+  l'image par sa seule empreinte, l'atteste, et ne pose qu'ensuite ses étiquettes (`docker buildx imagetools create`,
+  chacune relue au registre : elle doit rendre l'empreinte attestée), la version sur GitHub et la branche `stable` —
+  le journal de Sigstore en panne retient donc la version au lieu de la sortir sans preuve (le 11/12/2026, la
+  1.113.3 est sortie ainsi, ses attestations venant alors après la version). Le flux se redemande tel quel : l'archive
+  se refabrique à l'identique (`scripts/paquet.mjs` : dates du commit, ordre des noms, compression sans heure ; les
+  contrôles automatiques la fabriquent deux fois et comparent), c'est donc le même fichier qui est attesté.
 - **Annonce** : une fois par jour, `src/server/updates.ts` demande à GitHub la dernière version publiée et la garde
   (`app_kv`, « maj:etat »). `GET /api/updates` (administrateur, fermé en démo) la donne à Réglages → Mises à jour
   (`components/UpdateSettings.tsx`), à `doctor` et à `maj` ; l'administrateur reçoit une notification (type `maj`)

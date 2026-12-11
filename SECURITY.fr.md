@@ -55,7 +55,8 @@ libre : une réponse arrive en général sous une semaine. Seule la dernière ve
   lit en revanche les libellés et les documents tels quels : n'y connecte qu'un assistant auquel tu confies ces
   données, et garde-le en lecture seule si tu n'as pas besoin des actions.
 - Chaque version publiée porte une **attestation de provenance** (voir `docs/guide/mise-a-jour.md`) : `SHA256SUMS`,
-  téléchargé au même endroit que l'archive, ne protège que d'un téléchargement abîmé.
+  téléchargé au même endroit que l'archive, ne protège que d'un téléchargement abîmé. Une version n'est publiée
+  qu'une fois attestée (depuis la 1.114.1).
 - Les documents envoyés à la lecture partent chez le **fournisseur d'IA que tu as choisi**, et nulle part ailleurs.
 - Derrière plus d'un proxy (ou aucun), règle `TRUST_PROXY` : la limite de tentatives de connexion se compte par
   adresse de visiteur. Sans Docker, ferme au pare-feu le port du serveur : seul ton proxy https doit l'atteindre.

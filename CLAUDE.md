@@ -154,6 +154,16 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   `.github/workflows/publication.yml` refuse une étiquette qui n'est pas la version du paquet, publie l'image
   (`ghcr.io/enki-engineer/pecule`), joint à la version ses formats (`compose.yaml`, `pecule.tar.gz`, `pecule.zip`,
   `SHA256SUMS`, fabriqués par `scripts/paquet.mjs`), crée la version sur GitHub et avance la branche `stable`.
+  **Une version n'est publiée qu'une fois attestée** : la tâche « publication » atteste les pièces dès qu'elles sont
+  réunies, envoie l'image par sa seule empreinte, l'atteste, et ne pose qu'ensuite ce qui se voit — les étiquettes
+  de l'image (chacune relue au registre : elle doit rendre l'empreinte attestée), la version sur GitHub, la branche
+  `stable`. Aucune étape qui publie ne précède une attestation (un test garde l'ordre). Le journal de Sigstore tombe
+  parfois en panne : le 11/12/2026, la 1.113.3 est sortie sans une seule attestation, les siennes venant alors après
+  la version, et son archive n'en recevra plus. Une panne retient désormais la version, et le flux se redemande tel
+  quel (`gh run rerun <flux> --failed`). **L'archive se refabrique à l'identique** (`scripts/paquet.mjs` : ses
+  fichiers portent la date du commit, dans l'ordre de leurs noms, compressés sans heure), pour qu'une publication
+  rejouée atteste le fichier déjà publié et non un autre : les contrôles automatiques la fabriquent deux fois et
+  comparent ses empreintes — ce qu'on ajoute à l'archive ne porte ni la date du jour ni une valeur tirée au sort.
   **Les trois applis de bureau retiennent une version** : sans l'appli pour Mac, sans celle pour Windows ou sans
   celle pour Linux, rien n'est publié — les guides renvoient au fichier de la dernière version, et l'appli y lit
   ses mises à jour : une version sortie sans l'une laisserait ces adresses sans rien au bout. Le flux appelle ceux

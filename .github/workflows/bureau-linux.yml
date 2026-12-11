@@ -130,7 +130,11 @@ jobs:
         id: outillage
         continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: |
-          sudo apt-get update -qq
+          # La machine de GitHub porte aussi les dépôts de paquets d'autres éditeurs, dont rien ne s'installe ici :
+          # l'un d'eux qui ne répond pas ne retient pas une version (403 de packages.microsoft.com le 11/12/2026, à la
+          # publication de la 1.113.3 : les essais de cette machine n'étaient pas partis). Les index qui ont répondu
+          # sont à jour ; s'il manquait celui d'Ubuntu, l'installation qui suit échouerait d'elle-même.
+          sudo apt-get update -qq || echo "::warning::Un dépôt de paquets de la machine n'a pas répondu : l'outillage continue avec les index qu'il a."
           sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev build-essential pkg-config
           sudo apt-get install -y -qq --no-install-recommends xvfb xauth openbox dbus-daemon libgl1-mesa-dri libegl1
           # Ce que l'essai demande à la session : dire que le bureau passe au sombre (dbus-send), relire l'icône
@@ -439,7 +443,11 @@ jobs:
         id: outillage
         continue-on-error: ${{ env.SOUPLE == 'true' }}
         run: |
-          sudo apt-get update -qq
+          # La machine de GitHub porte aussi les dépôts de paquets d'autres éditeurs, dont rien ne s'installe ici :
+          # l'un d'eux qui ne répond pas ne retient pas une version (403 de packages.microsoft.com le 11/12/2026, à la
+          # publication de la 1.113.3 : les essais de cette machine n'étaient pas partis). Les index qui ont répondu
+          # sont à jour ; s'il manquait celui d'Ubuntu, l'installation qui suit échouerait d'elle-même.
+          sudo apt-get update -qq || echo "::warning::Un dépôt de paquets de la machine n'a pas répondu : l'outillage continue avec les index qu'il a."
           sudo apt-get install -y -qq --no-install-recommends xvfb xauth openbox dbus x11-utils imagemagick libgl1-mesa-dri libegl1 pulseaudio pulseaudio-utils python3-gi gir1.2-glib-2.0 libglib2.0-bin
           . /etc/os-release && echo "$PRETTY_NAME" && ldd --version | sed -n 1p
           dpkg-query -W -f='${Package} ${Version}\n' libgtk-3-0 libgtk-3-0t64 libwebkit2gtk-4.1-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good libgles2 2>/dev/null || true

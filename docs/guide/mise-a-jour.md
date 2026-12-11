@@ -126,7 +126,9 @@ gh attestation verify pecule.tar.gz --repo Enki-Engineer/pecule
 gh attestation verify oci://ghcr.io/enki-engineer/pecule:1.38.1 --repo Enki-Engineer/pecule
 ```
 
-Les versions d'avant la 1.38.1 n'ont pas d'attestation : leur vérification échoue, ce qui est attendu.
+Les versions d'avant la 1.38.1 n'ont pas d'attestation : leur vérification échoue, ce qui est attendu. Celle de
+l'archive de la 1.113.3 échoue aussi : le service qui enregistre les attestations était en panne quand elle est sortie
+(11/12/2026). Prenez une version plus récente : depuis la 1.114.1, une version n'est publiée qu'une fois attestée.
 
 Une vérification qui échoue sur une version récente : n'installez pas, et signalez-le (voir `SECURITY.fr.md`). Les
 étiquettes `latest`, `1` et `1.36` de l'image ne désignent jamais une version plus ancienne que celle qu'elles

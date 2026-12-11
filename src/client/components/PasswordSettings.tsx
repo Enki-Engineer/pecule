@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "../api.ts";
-import { blockText, pageBlock, useAccess } from "../access.ts";
+import { blockText, keyOnlyText, pageBlock, useAccess, usePasskeyReach } from "../access.ts";
 import { NewPassword } from "./AccessForms.tsx";
 import { t } from "../../lib/i18n.ts";
 import { ask } from "./Ask.tsx";
@@ -22,6 +22,7 @@ const say = (e: unknown) => toast.error(e instanceof Error ? e.message : t("Acti
 export function PasswordSettings({ name }: { name: string }) {
   const qc = useQueryClient();
   const access = useAccess().data;
+  const keyOnly = usePasskeyReach(access) === "cle-de-securite";
   const [editing, setEditing] = useState(false);
   if (!access) return null;
   const block = pageBlock(access);
@@ -51,6 +52,12 @@ export function PasswordSettings({ name }: { name: string }) {
       )}
       {/* Pourquoi « Ajouter cet appareil » ne peut rien ici, dit avant qu'on essaie. */}
       {block && block !== "adresse" && <div className="text-muted">{blockText(block, access.address)}</div>}
+      {/* … et ce qu'il demandera ici : une clé de sécurité, faute de savoir garder la clé d'accès dans l'appareil. */}
+      {keyOnly && (
+        <div className="text-muted" data-cle="securite">
+          {keyOnlyText(access, true).fact}
+        </div>
+      )}
       {access.password && (
         <div className="flex items-center justify-between gap-3 text-muted">
           <span>{access.hasPassword ? t("Mot de passe choisi") : t("Pas de mot de passe")}</span>

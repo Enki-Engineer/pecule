@@ -367,6 +367,28 @@ function linuxListeners() {
   return ["/proc/net/tcp", "/proc/net/tcp6"].flatMap((file, i) => (i && !existsSync(file) ? [] : procListeners(readFileSync(file, "utf8"))));
 }
 
+/**
+ * L'instant où un processus a été lancé, tel que le système le tient ; vide s'il n'existe plus. Avec son numéro, c'est
+ * ce qui dit qu'un processus est encore le même : un numéro rendu est redonné — sous Windows, aussitôt, et au premier
+ * programme venu (relevé le 11/12/2026 : le numéro de l'appli qu'une mise à jour venait de remplacer était passé à un
+ * programme de la fenêtre de la nouvelle, et le contrôle « l'ancienne appli n'est plus là » lisait la ligne de
+ * commande de celui-ci).
+ */
+export function bornAt(pid) {
+  if (WINDOWS) return powershell(`$p = Get-CimInstance Win32_Process -Filter 'ProcessId = ${Number(pid)}'; if ($p) { $p.CreationDate.ToFileTimeUtc() }`);
+  if (LINUX) {
+    // Le vingt-deuxième champ de « stat », compté par le noyau depuis son démarrage ; le nom du programme, entre
+    // parenthèses, peut porter des espaces : on compte après la dernière.
+    try {
+      const stat = readFileSync(`/proc/${Number(pid)}/stat`, "utf8");
+      return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] ?? "";
+    } catch {
+      return "";
+    }
+  }
+  return (spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8" }).stdout ?? "").trim();
+}
+
 /** Ligne de commande d'un processus ; vide s'il n'existe plus. */
 export function commandOf(pid) {
   if (WINDOWS) return powershell(`(Get-CimInstance Win32_Process -Filter 'ProcessId = ${Number(pid)}').CommandLine`);

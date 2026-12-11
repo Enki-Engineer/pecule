@@ -61,7 +61,7 @@ export const DESKTOP_SHARED = {
   banque: tk("Quand tu relies ta banque, l'accord se donne dans une fenêtre à part, qui se referme d'elle-même."),
   oubli: tk("Mot de passe oublié : ouvre le menu Aide de l'appli, puis « [[Mot de passe oublié…]] »."),
   enLigne: tk("Reliée à un Pécule en ligne, l'appli est annoncée de même quand elle est en retard sur la version publiée, à chaque membre qui s'en sert : [[Mettre à jour]] ne touche qu'à l'appli de cet ordinateur, qui demande d'abord ton accord — jamais au serveur, que son administrateur met à jour de son côté."),
-  cle: tk("Sur un Pécule en ligne, la fenêtre de l'appli ne sait pas présenter une clé d'accès, mais ton navigateur si. Sur l'écran de connexion, [[Se connecter avec le navigateur]] l'ouvre sur ton Pécule : tu t'y connectes comme d'habitude, tu vérifies que le code affiché est celui que montre l'appli, puis [[Ouvrir l'appli]] te ramène dans l'appli, connecté. Un mot de passe, si tu en as choisi un, marche aussi."),
+  cle: tk("Sur un Pécule en ligne, la fenêtre de l'appli ne sait pas présenter une clé d'accès : la connexion passe par ton navigateur. Sur l'écran de connexion, [[Se connecter avec le navigateur]] l'ouvre sur ton Pécule : tu t'y connectes comme d'habitude, tu vérifies que le code affiché est celui que montre l'appli, puis [[Ouvrir l'appli]] te ramène dans l'appli, connecté. Un mot de passe, si tu en as choisi un, marche aussi, dans le navigateur comme dans l'appli."),
 } satisfies Partial<Record<DesktopPoint, string>>;
 
 /** Les points qu'un système dit dans ses mots : tous ceux qui ne sont pas communs. */
@@ -164,9 +164,12 @@ export const DESKTOP_ARTICLES: Record<GuideSystem, DesktopTexts> = {
     },
     own: {
       fenetre: [tk("Sous Wayland, une appli ne choisit pas où sa fenêtre se pose : elle retrouve sa taille, et c'est ton bureau qui la place."), tk("La barre de menus de la fenêtre prend le clair ou le sombre de Pécule : celui que tu choisis dans [[Réglages]] → [[Langue et apparence]], ou celui de ta session tant que Pécule le suit.")],
-      cle: [tk("C'est par son entrée au menu des applications que ton navigateur sait rendre la main à l'appli : garde [[Pécule dans le menu des applications]] allumé, dans [[Réglages]] → [[Cet appareil]].")],
+      cle: [
+        tk("C'est par son entrée au menu des applications que ton navigateur sait rendre la main à l'appli : garde [[Pécule dans le menu des applications]] allumé, dans [[Réglages]] → [[Cet appareil]]."),
+        tk("Sous Linux, tous les navigateurs ne savent pas lire la clé d'accès gardée dans un téléphone : Firefox, par exemple, n'y lit qu'une clé de sécurité, celle qu'on branche à l'ordinateur, et ne montre pas de QR code. La page de connexion de ton Pécule le dit avant que tu essaies : entre alors avec ton mot de passe, dans le navigateur ou dans l'appli. Si tu n'en as pas, il se choisit depuis ton téléphone, dans [[Réglages]] → [[Mon accès]]."),
+      ],
     },
-    words: tk("linux appimage ubuntu debian fedora arch mint gnome kde plasma xfce cinnamon wayland x11 bureau desktop ordinateur appli de bureau application fichier chmod menu des applications lanceur tableau de bord zone de notification boîte à miniatures systray barre de menus menu aller menu fichier imprimer impression papier pdf nouvelle opération nouvelle conversation clic droit quitter fenêtre fermée garder ouvert pastille point rouge ouverture de session démarrage lancer au démarrage dernier écran mise à jour de l'appli zoom zoomer dézoomer taille de l'affichage plus petit plus grand notifications alertes changer de pécule réinitialiser remise à zéro effacer supprimer corbeille désinstaller passer en ligne clé d'accès passkey se connecter avec le navigateur"),
+    words: tk("linux appimage ubuntu debian fedora arch mint gnome kde plasma xfce cinnamon wayland x11 bureau desktop ordinateur appli de bureau application fichier chmod menu des applications lanceur tableau de bord zone de notification boîte à miniatures systray barre de menus menu aller menu fichier imprimer impression papier pdf nouvelle opération nouvelle conversation clic droit quitter fenêtre fermée garder ouvert pastille point rouge ouverture de session démarrage lancer au démarrage dernier écran mise à jour de l'appli zoom zoomer dézoomer taille de l'affichage plus petit plus grand notifications alertes changer de pécule réinitialiser remise à zéro effacer supprimer corbeille désinstaller passer en ligne clé d'accès passkey se connecter avec le navigateur firefox clé de sécurité clé usb qr code téléphone"),
   },
 };
 

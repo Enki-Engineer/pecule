@@ -285,6 +285,9 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   passe** (`src/server/passwords.ts` : empreinte scrypt, essais freinés par membre ; règles communes à l'écran et au
   serveur dans `src/lib/password-rules.ts`). L'écran dit avant le geste pourquoi une clé ne peut pas servir, et
   après un refus s'il vient de la personne ou du navigateur (`src/lib/passkey-check.ts`, `src/client/access.ts`).
+  Il demande aussi au navigateur ce qu'il sait présenter (`passkeyReach`, d'après `getClientCapabilities()`) :
+  là où il ne lit qu'une clé de sécurité — Firefox sous Linux —, la clé d'accès gardée dans un téléphone ne sert
+  pas, et l'écran le dit avant le geste, avec ce qui marche à la place (`KeyOnlyNote`, `components/AccessForms.tsx`).
   L'administrateur peut exiger la clé d'accès de tous (`PUT /api/auth/policy`, gardé dans `app_kv` « acces »).
 - Chaque donnée est **commune** (`owner_user_id` nul) ou **privée** à un membre. Un compte est commun, personnel,
   professionnel ou à une personne sans connexion ; chaque membre règle ce qu'il masque.
@@ -815,8 +818,10 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   `PasskeyBlock` « fenetre ») et le lien de la banque emballé (`bankAuthLink`). Essai :
   `bureau/essais/enligne.mjs`, contre un Pécule ordinaire lancé sur la machine.
 - **Entrer par le navigateur** (`src/lib/window-login.ts`, `bureau/src-tauri/src/connexion.rs`). La fenêtre embarquée
-  ne présente une clé d'accès que pour un domaine déclaré par l'appli ; le navigateur, lui, sait. En ligne, l'écran
-  de connexion passe donc par lui, comme toute appli native (RFC 8252, avec PKCE). La page de la fenêtre tire une
+  ne présente une clé d'accès que pour un domaine déclaré par l'appli ; un navigateur n'a pas cette limite. En
+  ligne, l'écran de connexion passe donc par lui, comme toute appli native (RFC 8252, avec PKCE) — ce que ce
+  navigateur-là sait présenter, la fenêtre l'ignore : c'est sa page de connexion qui le dit (`passkeyReach`), et le
+  mot de passe reste proposé dans la fenêtre pendant qu'elle l'attend. La page de la fenêtre tire une
   preuve qu'elle garde en mémoire, et n'en donne que l'empreinte — le défi — avec le numéro de sa demande ; la coque
   ouvre le navigateur sur la page d'accord du serveur reconnu (`/ouvrir-appli`), à une adresse qu'elle fabrique
   elle-même. Le membre s'y connecte comme d'habitude ; la page d'accord (`pages/OpenApp.tsx`) dit qui est connecté

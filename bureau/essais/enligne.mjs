@@ -339,7 +339,7 @@ try {
   await r.jsAsync(`return (await fetch("/api/auth/logout", { method: "POST" })).status`);
   await go("/connexion", "Se connecter avec le navigateur");
   const offered = await r.text();
-  check(offered.includes("ton navigateur si") && offered.includes("Se connecter avec un mot de passe"), "l'écran de connexion de la fenêtre propose le navigateur d'abord, le mot de passe au choix", offered.replace(/\n+/g, " | ").slice(0, 300));
+  check(offered.includes("la connexion passe par ton navigateur") && !offered.includes("ton navigateur si") && offered.includes("Se connecter avec un mot de passe"), "l'écran de connexion de la fenêtre propose le navigateur d'abord, le mot de passe au choix — sans rien affirmer de ce que ce navigateur sait présenter", offered.replace(/\n+/g, " | ").slice(0, 300));
   await capture("connexion");
   /** Touche « Se connecter avec le navigateur » et rend la demande que la fenêtre fait ouvrir dans le navigateur. */
   const askBrowser = async () => {
@@ -349,6 +349,14 @@ try {
     await r.waitText("Le navigateur doit afficher ce code");
     return { opened, challenge: opened.searchParams.get("defi") ?? "", state: opened.searchParams.get("etat") ?? "", shown: await r.js(`document.querySelector("[data-code-court]")?.textContent ?? ""`) };
   };
+  // Le navigateur ne sait pas toujours présenter la clé d'accès de la personne (Firefox sous Linux ne lit qu'une clé
+  // de sécurité) : c'est devant cette attente qu'elle revient, et le mot de passe y reste à portée — le choisir
+  // renonce à la demande en cours, et l'on revient au navigateur par le même lien.
+  await askBrowser();
+  check((await r.text()).includes("Se connecter avec un mot de passe"), "pendant qu'elle attend le navigateur, la fenêtre propose toujours le mot de passe");
+  await press("Se connecter avec un mot de passe", async () => await r.js(`!!document.querySelector('input[type="password"]')`), "le formulaire du mot de passe ne s'ouvre pas depuis l'attente");
+  check(!(await r.text()).includes("Le navigateur doit afficher ce code"), "le mot de passe choisi, la fenêtre n'attend plus le navigateur");
+  await press("Se connecter avec le navigateur", async () => (await r.text()).includes("la connexion passe par ton navigateur"), "la fenêtre ne revient pas à la connexion par le navigateur");
   const first = await askBrowser();
   check(first.opened.origin === remote && first.opened.pathname === "/ouvrir-appli" && /^[A-Za-z0-9_-]{43}$/.test(first.challenge) && /^[A-Za-z0-9_-]{43}$/.test(first.state), "la fenêtre ouvre le navigateur sur la page d'accord du serveur reconnu, avec le défi et le numéro de sa demande — pas la preuve", first.opened.href);
   check(first.shown === shownCode(sha256(shownCodeInput(first.challenge))) && /^[A-Z2-9]{3}-[A-Z2-9]{3}$/.test(first.shown), "la fenêtre montre le code court de sa demande, que la page d'accord montrera aussi", first.shown);

@@ -40,7 +40,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { again, forgetApp, recette, sleep, socketOpen, until } from "./lib/coque.mjs";
-import { allCommands, commandOf, fileVersion, installedApp, LINUX, peculeFound, runningFrom, shortcutFolders, stopFrom, UPDATE_SEARCHED, WINDOWS } from "./lib/systeme.mjs";
+import { allCommands, bornAt, commandOf, fileVersion, installedApp, LINUX, peculeFound, runningFrom, shortcutFolders, stopFrom, UPDATE_SEARCHED, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
 const value = (name) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
@@ -390,7 +390,8 @@ try {
 
   // ---------- 3. La vraie mise à jour ----------
   served = "vraie";
-  const before = shell.pid;
+  // L'appli d'avant : son numéro, et l'instant de son lancement — son numéro seul peut être redonné à un autre.
+  const [before, bornBefore] = [shell.pid, bornAt(shell.pid)];
   // Sous Linux : d'où tourne l'appli avant sa mise à jour, et ce que sa ligne de commande porte.
   const [mountedBefore, argsBefore] = LINUX ? [appdirOf(before), argsOf(before)] : [null, []];
   const t0 = Date.now();
@@ -431,7 +432,9 @@ try {
   const after = await session(60_000, "la page ne répond pas après la mise à jour");
   check(after.user?.name === "Alex", "le foyer et la session ont traversé la mise à jour", JSON.stringify(after).slice(0, 120));
   // Sous Linux, c'est le même programme, relancé sur place : ce qui précède dit qu'il ne tient plus rien de l'ancien.
-  if (!LINUX) check(!commandOf(before).includes("pecule"), "l'ancienne appli n'est plus là", commandOf(before));
+  // Elle est partie si plus aucun processus ne porte son numéro, ou si celui qui le porte a été lancé à un autre
+  // instant : le système l'a redonné. Sans l'instant relevé avant, rien ne se décide — le contrôle échoue.
+  if (!LINUX) check(!!bornBefore && bornAt(before) !== bornBefore, "l'ancienne appli n'est plus là", `lancée : ${bornBefore || "instant non relevé"} ; sous son numéro : ${bornAt(before)} ${commandOf(before).slice(0, 200)}`);
 
   // ---------- 4. La nouvelle appli cherche à son tour : sur la vraie page des versions, cette fois ----------
   // Si la page porte une version plus récente que celle de l'essai — une branche en retard sur la dernière

@@ -4,8 +4,8 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { Globe, ScanFace, KeyRound } from "lucide-react";
 import { api, freshMe, useMe } from "../api.ts";
-import { blockText, deviceName, pageBlock, useAccess, withPasskey } from "../access.ts";
-import { AddressNotice, NewPassword, PasswordLogin } from "../components/AccessForms.tsx";
+import { blockText, deviceName, pageBlock, useAccess, usePasskeyReach, withPasskey } from "../access.ts";
+import { AddressNotice, KeyOnlyNote, NewPassword, PasswordLogin } from "../components/AccessForms.tsx";
 import { Onboarding } from "../screens.tsx";
 import { ChestLogo, chestOpeningMs } from "../components/ChestLogo.tsx";
 import { RestoreSetup } from "../components/RestoreSetup.tsx";
@@ -147,6 +147,8 @@ export function Login() {
 
   const access = useAccess().data;
   const block = pageBlock(access);
+  // Ce navigateur ne lit-il qu'une clé de sécurité ? L'écran le dit avant le geste : la clé d'un téléphone n'y sert pas.
+  const keyOnly = usePasskeyReach(access) === "cle-de-securite";
   // Choisi par le membre : le formulaire du mot de passe plutôt que la clé d'accès.
   const [byPassword, setByPassword] = useState(false);
 
@@ -229,7 +231,7 @@ export function Login() {
             <ScanFace size={22} />
             {busy ? t("Connexion…") : t("Se connecter")}
           </button>
-          <p className="mt-4 max-w-xs text-sm text-muted">{t("Face ID, Touch ID ou le code de l'appareil, avec la clé d'accès créée à l'inscription.")}</p>
+          {keyOnly ? <KeyOnlyNote access={access} /> : <p className="mt-4 max-w-xs text-sm text-muted">{t("Face ID, Touch ID ou le code de l'appareil, avec la clé d'accès créée à l'inscription.")}</p>}
         </>
       )}
       {viaBrowser && !form && !pending && (
@@ -238,7 +240,8 @@ export function Login() {
             <Globe size={22} />
             {busy ? t("Connexion…") : t("Se connecter avec le navigateur")}
           </button>
-          <p className="mt-4 max-w-xs text-sm text-muted">{t("La fenêtre de l'appli ne sait pas présenter une clé d'accès, ton navigateur si : il s'ouvre sur ce Pécule, tu t'y connectes comme d'habitude, et l'appli s'ouvre.")}</p>
+          {/* Ce que sait présenter le navigateur de la personne, la fenêtre l'ignore : sa page de connexion le dira. */}
+          <p className="mt-4 max-w-xs text-sm text-muted">{t("La fenêtre de l'appli ne sait pas présenter une clé d'accès : la connexion passe par ton navigateur. Il s'ouvre sur ce Pécule, tu t'y connectes comme d'habitude, et l'appli s'ouvre.")}</p>
         </>
       )}
       {viaBrowser && !form && pending && (
@@ -284,8 +287,10 @@ export function Login() {
           {byPassword ? t("Se connecter avec ma clé d'accès") : t("Se connecter avec un mot de passe")}
         </button>
       )}
-      {viaBrowser && password && !pending && (
-        <button type="button" onClick={() => (setByPassword((v) => !v), setError(null))} className={linkButton}>
+      {/* Proposé aussi pendant qu'on attend le navigateur, qui ne sait pas toujours présenter la clé d'accès de la */}
+      {/* personne : c'est là qu'elle revient, sans savoir quoi faire. Le code arrivé s'échange : il n'est plus temps. */}
+      {viaBrowser && password && !(pending && busy) && (
+        <button type="button" onClick={() => (setPending(null), setByPassword((v) => !v), setError(null))} className={linkButton}>
           {byPassword ? t("Se connecter avec le navigateur") : t("Se connecter avec un mot de passe")}
         </button>
       )}
@@ -307,6 +312,8 @@ export function Enroll() {
   const me = useMe().data;
   const access = useAccess().data;
   const block = pageBlock(access);
+  // Ce navigateur ne garde-t-il une clé d'accès que dans une clé de sécurité ? Dit avant le geste.
+  const keyOnly = usePasskeyReach(access) === "cle-de-securite";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -364,6 +371,7 @@ export function Enroll() {
             <KeyRound size={22} />
             {busy ? t("Création…") : t("Créer ma clé d'accès")}
           </button>
+          {keyOnly && <KeyOnlyNote access={access} creating />}
         </>
       )}
       {/* Dit une fois que le serveur a dit où l'on est : avant, l'appli de bureau montrerait un instant le texte d'une adresse IP. */}

@@ -3,6 +3,30 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.115.4
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **L'écran de connexion dit, avant le geste, qu'un navigateur ne lit ici qu'une clé de sécurité.** Tous les
+  navigateurs ne savent pas aller chercher une clé d'accès là où elle est gardée. Sur un ordinateur, la plupart
+  lisent celle d'un téléphone en montrant un QR code ; Firefox sous Linux, lui, ne lit qu'une clé de sécurité, celle
+  qu'on branche à l'ordinateur — et demande d'« appuyer sur sa clé de sécurité », sans QR code ni rien d'autre : qui
+  garde sa clé d'accès dans son téléphone restait devant ce message, sans savoir quoi faire. Pécule pose désormais
+  la question au navigateur. Là où il répond qu'il ne lit qu'une clé de sécurité, l'écran de connexion le dit sous
+  son bouton, et dit ce qui marche à la place : le mot de passe, s'il est admis — et, pour qui n'en a pas, où le
+  choisir depuis l'appareil qui garde sa clé (Réglages → Mon accès) —, sinon un autre appareil ou un autre
+  navigateur. L'écran où l'on crée sa clé d'accès et Réglages → Mon accès le disent de même. Le bouton de la clé
+  d'accès reste : une clé de sécurité, ou un gestionnaire de mots de passe greffé au navigateur, s'en servent. Un
+  navigateur qui ne répond pas à la question, ou qui répond « oui » à tout pour ne pas se laisser reconnaître, ne
+  reçoit pas ce texte. Relevé dans Firefox 153.9 ESR et 162.0 sous Linux, où l'écran a été essayé.
+- **Dans l'appli de bureau ouverte sur un Pécule en ligne, le mot de passe reste à portée pendant qu'elle attend le
+  navigateur.** L'écran « Ton navigateur s'est ouvert… » ne proposait que de rouvrir le navigateur ou d'annuler :
+  il fallait annuler pour retrouver « Se connecter avec un mot de passe ». Le lien y est désormais, pour un Pécule
+  où un mot de passe est admis. Et la fenêtre ne dit plus que le navigateur « sait » présenter une clé d'accès — elle
+  n'en sait rien : elle dit que la connexion passe par lui, et c'est sa page de connexion qui dit ce qu'il sait
+  faire. Le manuel et le guide de l'appli pour Linux le disent aussi ; sous Linux, le navigateur que l'appli ouvre
+  est celui que le système tient pour le navigateur par défaut.
+
 ## 1.115.3
 
 Une version pour la publication de Pécule elle-même : rien ne change à l'écran, ni dans un navigateur, ni dans les

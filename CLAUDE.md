@@ -80,8 +80,19 @@ contrôle qui rejoue dans une copie neuve le commit qui part sur `main` (`script
   (`src/lib/address.ts` ; son jumeau `scripts/lib/adresse.mjs` pour les scripts, un test compare), jamais à un test
   du nom d'hôte écrit sur place. La clé d'accès reste proposée d'abord ; un écran qui la demande dit avant le geste
   pourquoi elle ne peut pas servir (`pageBlock`, `withPasskey`, `src/client/access.ts`), et ne laisse jamais la
-  personne sans moyen d'entrer. Une route d'identification appelée sans session contrôle d'où vient la demande
-  (`fromApp`, `src/server/auth.ts`).
+  personne sans moyen d'entrer. **Ce qu'un navigateur sait présenter lui est demandé** (`usePasskeyReach` ; règle pure
+  `passkeyReach`, `src/lib/passkey-check.ts`, d'après `getClientCapabilities()`), jamais à son nom : là où il ne lit
+  qu'une clé de sécurité — Firefox sous Linux n'a ni l'appareil ni le QR code d'un téléphone (relevé le 11/12/2026
+  dans la 153.9 ESR et la 162.0 : le membre dont la clé d'accès est dans son téléphone y recevait la demande
+  « appuyez sur votre clé de sécurité », sans rien pour comprendre) —, l'écran le dit avant le geste et dit ce qui
+  marche à la place (`KeyOnlyNote` : le mot de passe, à choisir depuis l'appareil qui garde la clé), sur l'écran de
+  connexion, sur celui où la clé se crée et dans « Mon accès ». Le bouton de la clé d'accès reste : une clé de
+  sécurité, ou un gestionnaire de mots de passe greffé au navigateur, s'en sert. Une capacité que le navigateur ne
+  dit pas est inconnue, pas refusée ; un navigateur qui répond « oui » à tout pour ne pas se laisser reconnaître —
+  ce que la branche de développement de Firefox fait de sa résistance au pistage, d'après ses sources ; la 162.0,
+  réglée ainsi, répond encore « non » (mesuré) — ne reçoit rien, et l'écran n'y peut rien. La fenêtre de l'appli
+  de bureau n'affirme rien du navigateur qu'elle ouvre : c'est sa page qui le dit. Une route d'identification
+  appelée sans session contrôle d'où vient la demande (`fromApp`, `src/server/auth.ts`).
 - **Serveur en un seul fichier** (`dist/server.mjs`) : jamais d'`import()` dynamique d'un module local côté serveur
   (le serveur ne retrouverait plus ses migrations). Les paquets de `node_modules` peuvent l'être.
 
@@ -353,7 +364,10 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   sous les deux noms. Un
   volume qui ne garde pas de noms courts : le superviseur s'arrête en disant quoi faire, et le guide a sa page. Un essai de l'appli ne suppose pas le Mac : ce qu'il demande au
   système passe par `bureau/essais/lib/systeme.mjs`, et il joint la coque en recette par `reach` (`lib/coque.mjs` : un
-  socket sur Mac, un port de la machine et un jeton sous Windows). Une branche `bureau/…` joue les trois flux, « Appli
+  socket sur Mac, un port de la machine et un jeton sous Windows). Un essai ne reconnaît pas un processus à son seul
+  numéro : rendu, il est redonné — sous Windows aussitôt, à un programme de la fenêtre de l'appli qui vient de
+  s'ouvrir (relevé le 11/12/2026) ; c'est son numéro et l'instant de son lancement (`bornAt`) qui disent que c'est
+  encore lui. Une branche `bureau/…` joue les trois flux, « Appli
   de bureau » (Mac), « Appli de bureau (Windows) » et « Appli de bureau (Linux) », et `etiquette.mjs --controle` lit
   le bilan de chacun.
 - **L'appli pour Linux est publiée avec chaque version, comme celles du Mac et de Windows : un seul fichier, une

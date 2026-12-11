@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api.ts";
-import { passkeyBlock, passkeyFailure, type PasskeyBlock } from "../lib/passkey-check.ts";
+import { passkeyBlock, passkeyFailure, passkeyReach, type ClientCapabilities, type PasskeyBlock, type PasskeyReach } from "../lib/passkey-check.ts";
 import { t } from "../lib/i18n.ts";
 
 /*
  * Comment on entre dans cette installation (côté écran) : ce que le serveur en dit, ce que la page permet, et les
  * mots pour le dire. Une clé d'accès ne sert qu'à l'adresse de l'installation, en https sur un nom de domaine ou sur
- * http://localhost ; ailleurs, l'écran le dit avant le geste et propose le mot de passe.
+ * http://localhost ; ailleurs, l'écran le dit avant le geste et propose le mot de passe. Il dit de même, avant le
+ * geste, qu'un navigateur ne lit ici qu'une clé de sécurité — pas la clé d'accès gardée dans un téléphone.
  */
 
 /**
@@ -30,6 +31,47 @@ export function blockText(block: PasskeyBlock, address?: string): string {
   if (block === "ip") return t("Une clé d'accès ne peut pas servir sur une adresse IP : il lui faut un nom (un nom de domaine en https, ou http://localhost sur la machine elle-même).");
   if (block === "http") return t("Une clé d'accès demande une adresse en https (ou http://localhost sur la machine elle-même) : en http, le navigateur la refuse.");
   return t("Ce navigateur ne sait pas se servir d'une clé d'accès.");
+}
+
+/** Ce que ce navigateur dit savoir présenter (`getClientCapabilities`) ; `null` s'il n'en dit rien. */
+async function clientCapabilities(): Promise<ClientCapabilities> {
+  const known = window.PublicKeyCredential as { getClientCapabilities?: () => Promise<Record<string, boolean>> } | undefined;
+  if (typeof known?.getClientCapabilities !== "function") return null;
+  return known.getClientCapabilities().catch(() => null);
+}
+
+/**
+ * Où ce navigateur sait trouver une clé d'accès (`passkeyReach`), demandé une fois, avant tout geste. Tant qu'il n'a
+ * pas répondu, et là où une clé d'accès ne peut de toute façon pas servir, l'écran n'a rien à ajouter.
+ */
+export function usePasskeyReach(access?: Access | null): PasskeyReach {
+  const offered = pageBlock(access) === null;
+  const { data } = useQuery({ queryKey: ["passkey-reach"], queryFn: async () => passkeyReach(await clientCapabilities()), staleTime: Infinity, enabled: offered });
+  return offered ? (data ?? "partout") : "partout";
+}
+
+/**
+ * Ce que l'écran dit, avant le geste, là où le navigateur ne lit qu'une clé de sécurité : le fait, puis ce qui marche
+ * à la place — pour se connecter, ou (`creating`) pour créer sa clé d'accès. Les mots sont ceux du navigateur, qui
+ * demandera « une clé de sécurité ».
+ */
+export function keyOnlyText(access: Access | null | undefined, creating = false): { fact: string; way: string } {
+  const screen = t("Mon accès");
+  if (creating)
+    return {
+      fact: t("De lui-même, ce navigateur ne garde ici une clé d'accès que dans une clé de sécurité, celle qu'on branche à l'ordinateur : ni dans cet appareil, ni dans ton téléphone."),
+      way: access?.password
+        ? t("Si tu n'en as pas, choisis plutôt un mot de passe. Ta clé d'accès se créera ensuite depuis ton téléphone : Réglages, « {ecran} ».", { ecran: screen })
+        : t("Si tu n'en as pas, ouvre plutôt cette page sur ton téléphone, ou dans un navigateur qui sait garder une clé d'accès."),
+    };
+  return {
+    fact: t("De lui-même, ce navigateur ne lit ici qu'une clé de sécurité, celle qu'on branche à l'ordinateur : il ne proposera pas la clé d'accès gardée dans ton téléphone, ni de QR code pour elle."),
+    way: access?.passwordLogin
+      ? t("Ta clé d'accès est dans ton téléphone ou dans un autre appareil ? Entre ici avec ton mot de passe. Si tu n'en as pas encore, choisis-en un depuis cet appareil-là : Réglages, « {ecran} ».", { ecran: screen })
+      : access?.password
+        ? t("Ta clé d'accès est dans ton téléphone ou dans un autre appareil ? Choisis un mot de passe depuis cet appareil-là — Réglages, « {ecran} » —, puis recharge cette page : tu entreras ici avec lui.", { ecran: screen })
+        : t("Ta clé d'accès est dans ton téléphone ou dans un autre appareil ? Ce Pécule n'accepte que les clés d'accès : ouvre-le sur cet appareil-là, ou dans un navigateur qui sait lire la clé d'accès d'un téléphone."),
+  };
 }
 
 /**

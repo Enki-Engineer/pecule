@@ -21,6 +21,7 @@ export const securite: ManualTheme = {
         },
         { tip: tk("Crée une clé sur au moins deux appareils : si l'un est perdu, l'autre te laisse entrer.") },
         tk("Une clé d'accès ne sert qu'à l'adresse de l'installation, en https sur un nom de domaine — ou sur http://localhost, sur la machine elle-même. Sur le réseau de la maison en http, sur une adresse IP, ou sur un appareil qui ne sait pas en garder, Pécule le dit avant que tu essaies et propose un mot de passe."),
+        tk("Un navigateur ne sait pas toujours aller chercher ta clé d'accès là où elle est gardée. Sur un ordinateur, la plupart lisent celle d'un téléphone en montrant un QR code ; d'autres — Firefox sous Linux, par exemple — ne lisent qu'une clé de sécurité, celle qu'on branche à l'ordinateur. Pécule pose la question au navigateur et le dit avant que tu essaies : entre alors avec ton mot de passe. Si tu n'en as pas, il se choisit depuis l'appareil qui garde ta clé, dans [[Réglages]] → [[Mon accès]], avec [[Choisir un mot de passe]]."),
         {
           list: [
             tk("À l'inscription, touche [[Choisir plutôt un mot de passe]] : douze caractères au moins, une phrase convient très bien."),
@@ -31,7 +32,7 @@ export const securite: ManualTheme = {
         { warning: tk("En http, le mot de passe et tes données circulent en clair sur le réseau : à garder pour le réseau de la maison. Pour un usage durable, ou hors de chez toi, sers Pécule en https.") },
       ],
       links: [{ to: "/reglages/acces", label: ["Réglages", "Mon accès"] }, { to: "/reglages/membres", label: ["Réglages", "Membres"] }],
-      words: tk("mot de passe password passkey connexion login identifiant face id touch id empreinte authentification adresse ip http https réseau local certificat opération annulée"),
+      words: tk("mot de passe password passkey connexion login identifiant face id touch id empreinte authentification adresse ip http https réseau local certificat opération annulée clé de sécurité clé usb qr code téléphone firefox linux"),
     },
     {
       id: "appareils",

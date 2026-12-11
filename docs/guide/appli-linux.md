@@ -116,14 +116,23 @@ Reliée à un serveur :
 - l'adresse est en **https** ; le http n'est admis que pour un serveur de la maison (`http://192.168.1.20:3000`,
   un nom en `.local`) ;
 - on se connecte **avec sa clé d'accès, en passant par le navigateur** : la fenêtre d'une appli ne sait pas
-  présenter une clé d'accès, le navigateur si. Sur l'écran de connexion, « Se connecter avec le navigateur »
-  l'ouvre sur votre Pécule ; vous vous y connectez comme d'habitude, la page montre le même code court que l'appli,
-  et « Ouvrir l'appli » vous y ramène, connecté — le navigateur demande s'il peut ouvrir Pécule. C'est par son
+  présenter une clé d'accès. Sur l'écran de connexion, « Se connecter avec le navigateur » ouvre votre navigateur
+  sur votre Pécule ; vous vous y connectez comme d'habitude, la page montre le même code court que l'appli, et
+  « Ouvrir l'appli » vous y ramène, connecté — le navigateur demande s'il peut ouvrir Pécule. C'est par son
   entrée au menu des applications que le navigateur sait rendre la main à l'appli : gardez-la allumée (Réglages →
   Cet appareil). Un Pécule réglé pour n'accepter que les clés d'accès s'ouvre donc aussi dans l'appli. Le mot de
-  passe, si vous en avez choisi un, reste proposé. Il faut un serveur en 1.73.0 au moins. N'acceptez sur la page
-  d'accord que la connexion que vous venez de lancer vous-même depuis l'appli, avec le même code : c'est ce qui
-  écarte une demande venue d'ailleurs ;
+  passe, si vous en avez choisi un, reste proposé, dans le navigateur comme dans l'appli. Il faut un serveur en
+  1.73.0 au moins. N'acceptez sur la page d'accord que la connexion que vous venez de lancer vous-même depuis
+  l'appli, avec le même code : c'est ce qui écarte une demande venue d'ailleurs ;
+- **tous les navigateurs ne savent pas lire la clé d'accès gardée dans un téléphone.** Firefox ne lit ici qu'une
+  clé de sécurité, celle qu'on branche à l'ordinateur : il demande d'« appuyer sur votre clé de sécurité » et ne
+  montre pas le QR code par lequel sert la clé d'un téléphone (relevé dans Firefox 153.9 ESR et 162.0). Un serveur
+  en 1.115.4 au moins pose la question au navigateur et le dit sur sa page de connexion, avant le geste : entrez
+  alors avec votre mot de passe, dans le navigateur ou dans l'appli. Si vous n'en avez pas, il se choisit depuis
+  l'appareil qui garde votre clé d'accès, dans Réglages → Mon accès. Chrome et Edge lisent la clé d'un téléphone,
+  si le Bluetooth de l'ordinateur est allumé (d'après le tableau de [passkeys.dev](https://passkeys.dev/device-support/),
+  non essayé ici) — mais c'est le navigateur par défaut que l'appli ouvre : devant un Pécule réglé pour n'accepter
+  que les clés d'accès, c'est lui qu'il faut changer ;
 - la taille de l'affichage, l'icône de l'appli et les notifications de l'ordinateur marchent comme avec le Pécule
   de l'ordinateur ; la mise à jour de l'appli (annoncée sur l'accueil, ou par le menu Aide) ne touche pas au
   serveur, qui se met à jour de son côté.
@@ -395,6 +404,11 @@ assistant en ligne, lui, ne peut pas joindre un Pécule qui ne sort pas de l'ord
   Regardez Réglages → Cet appareil, « Pécule dans le menu des applications » ; le réglage n'est pas proposé si une
   autre entrée lance déjà ce fichier — celle d'un outil qui range les AppImage, par exemple —, et Pécule la laisse
   alors en place. Certains bureaux ne relisent leur menu qu'après un instant, ou à la session suivante.
+- **Le navigateur demande d'appuyer sur une clé de sécurité**, au lieu de montrer un QR code pour le téléphone :
+  c'est Firefox, qui ne lit ici qu'une clé de sécurité, celle qu'on branche à l'ordinateur. Fermez sa demande et
+  entrez avec votre mot de passe — « Se connecter avec un mot de passe », sur la page du navigateur ou dans
+  l'appli. Si vous n'en avez pas, choisissez-en un depuis l'appareil qui garde votre clé d'accès : Réglages → Mon
+  accès. Voir [Sur cet ordinateur, ou en ligne](#sur-cet-ordinateur-ou-en-ligne).
 - **Le navigateur ne rend pas la main à l'appli** après « Se connecter avec le navigateur » : c'est l'entrée de
   Pécule au menu des applications qui le lui permet (Réglages → Cet appareil). Si une autre appli a pris les
   adresses « pecule:// », Pécule ne les lui reprend pas.

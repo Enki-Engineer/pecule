@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { api } from "../api.ts";
-import { blockText, type Access } from "../access.ts";
+import { blockText, keyOnlyText, type Access } from "../access.ts";
 import { useDesktop } from "../desktop.ts";
 import { linkedSetupCode } from "../setup-code.ts";
 import { PASSWORD_MIN, passwordProblem, passwordProblemText } from "../../lib/password-rules.ts";
@@ -25,6 +25,20 @@ export function AddressNotice({ access }: { access: Access }) {
       <a href={code ? `${access.address}/#code=${encodeURIComponent(code)}` : access.address} className="press block rounded-xl bg-accent py-3 text-center font-semibold text-white">
         {t("Ouvrir {adresse}", { adresse: access.address.replace(/^https?:\/\//, "") })}
       </a>
+    </div>
+  );
+}
+
+/**
+ * Dit avant le geste, là où le navigateur ne lit qu'une clé de sécurité (`usePasskeyReach`) : la clé d'accès gardée
+ * dans un téléphone ne peut pas servir ici, et ce qui marche à la place. Le bouton de la clé d'accès reste.
+ */
+export function KeyOnlyNote({ access, creating }: { access?: Access | null; creating?: boolean }) {
+  const { fact, way } = keyOnlyText(access, creating);
+  return (
+    <div className="mt-4 max-w-xs space-y-2 text-sm text-muted" data-cle="securite">
+      <p>{fact}</p>
+      <p className="text-ink">{way}</p>
     </div>
   );
 }

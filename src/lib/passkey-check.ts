@@ -46,6 +46,33 @@ export function passkeyBlock(page: PageFacts): PasskeyBlock | null {
 }
 
 /**
+ * Ce que le navigateur dit savoir faire (`PublicKeyCredential.getClientCapabilities()`, WebAuthn niveau 3). Une
+ * capacité absente n'est pas « non » : elle est inconnue. `null` : il n'en dit rien (un navigateur plus ancien).
+ */
+export type ClientCapabilities = Readonly<Record<string, boolean | undefined>> | null | undefined;
+
+/**
+ * Où ce navigateur sait trouver une clé d'accès :
+ * - `partout` : dans l'appareil lui-même, ou dans un téléphone qu'on approche (le QR code) — ou il n'en dit rien, et
+ *   l'écran ne suppose rien ;
+ * - `cle-de-securite` : ni l'un ni l'autre. De lui-même, il ne lira qu'une clé de sécurité, celle qu'on branche à
+ *   l'ordinateur : la clé d'accès gardée dans un téléphone ne peut pas servir ici, et l'écran le dit avant le geste.
+ *
+ * Relevé le 11/12/2026 : Firefox sous Linux (153.9 ESR et 162.0) répond « non » aux trois — sous Windows et sur Mac,
+ * c'est le système qui lui prête le téléphone et l'appareil, et Linux n'a rien de tel (lu dans ses sources) ;
+ * Chromium 156 sous Linux, sur une machine sans Bluetooth, répond de même. Un Firefox réglé pour résister au pistage
+ * répond encore « non » dans la 162.0 (mesuré) ; sa branche de développement lui fait répondre « oui » aux trois,
+ * quoi qu'il sache faire (lu dans ses sources) : là, l'écran ne pourra rien dire.
+ */
+export type PasskeyReach = "partout" | "cle-de-securite";
+
+export function passkeyReach(capabilities: ClientCapabilities): PasskeyReach {
+  if (!capabilities) return "partout";
+  const { passkeyPlatformAuthenticator: kept, hybridTransport: phone, userVerifyingPlatformAuthenticator: device } = capabilities;
+  return kept === false && phone === false && device !== true ? "cle-de-securite" : "partout";
+}
+
+/**
  * Pourquoi le geste a échoué :
  * - `annule` : la personne a fermé la fenêtre du navigateur, ou laissé passer le délai ;
  * - `refus` : le navigateur a refusé aussitôt, sans rien demander ;

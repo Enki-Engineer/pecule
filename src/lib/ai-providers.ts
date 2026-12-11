@@ -220,8 +220,9 @@ export const AI_PROVIDER_INFO: Record<AiProvider, { label: string; hint: string;
  * Ce qu'il faut faire chez un fournisseur avant de remplir sa fiche : `steps`, la marche à suivre telle que sa
  * documentation la donne (les noms de ses menus restent dans la langue de son site) ; `open`, la page où la clé se
  * crée ; `docs`, la page de sa documentation qui l'explique ; `plan`, ce que l'abonnement à son appli grand public
- * ne donne pas — c'est la confusion la plus courante. La dernière étape, coller la clé dans la fiche, est écrite
- * par l'écran (`KeyGuide`, `components/AiSettings.tsx`).
+ * ne donne pas — c'est la confusion la plus courante. Les deux dernières étapes — quoi poser dans la fiche, puis le
+ * bouton qui essaie le service et le met en service — sont écrites par l'écran, avec les noms de ses champs et de ses
+ * boutons (`KeyGuide`, `components/AiSettings.tsx`).
  */
 export type AiKeyGuide = { title: string; steps: string[]; open: { url: string; label: string }; docs: string; plan?: string };
 
@@ -288,7 +289,7 @@ export const AI_KEY_GUIDES: Partial<Record<AiProvider, AiKeyGuide>> = {
     steps: [
       tk("Ouvre Google AI Studio (aistudio.google.com) avec ton compte Google."),
       tk("Sur la page « API keys », touche « Create API key » et copie la clé."),
-      tk("Une clé gratuite suffit pour essayer, sur une partie des modèles et dans des limites. Hors de l'Espace économique européen, de la Suisse et du Royaume-Uni, ce qui lui est envoyé peut être relu et servir à améliorer les produits de Google : pour tes papiers, ajoute alors la facturation (« Set up billing »)."),
+      tk("Une clé gratuite suffit pour essayer, sur une partie des modèles et dans certaines limites. Hors de l'Espace économique européen, de la Suisse et du Royaume-Uni, ce que tu envoies avec elle peut être relu et servir à améliorer les produits de Google : pour tes papiers, ajoute alors la facturation (« Set up billing »)."),
     ],
     open: { url: "https://aistudio.google.com/api-keys", label: tk("Ouvrir Google AI Studio") },
     docs: "https://aistudio.google.com/docs/api-key",
@@ -304,6 +305,21 @@ export const AI_KEY_GUIDES: Partial<Record<AiProvider, AiKeyGuide>> = {
     docs: "https://docs.ollama.com/quickstart",
   },
 };
+
+/**
+ * Ce que la fiche attend une fois la clé obtenue — la forme de l'avant-dernière étape du guide, que l'écran écrit :
+ * la liste des modèles déjà lue (« liste ») ou l'adresse à écrire pour la lire (« adresse »), pour un serveur de
+ * modèles ; les champs que la marche à suivre a fait relever (« champs ») ; la clé seule (« cle ») ; ou la clé et le
+ * modèle (« cle-modele »), pour un service qui n'a pas de modèle de départ — sans lui, l'essai ne part pas : il
+ * répond « Il manque le modèle ».
+ */
+export type AiKeyFill = "liste" | "adresse" | "champs" | "cle" | "cle-modele";
+export function keyGuideFill(provider: AiProvider, listed: boolean): AiKeyFill {
+  const spec = AI_PROVIDER_SPEC[provider];
+  if (spec.keyOptional) return listed ? "liste" : "adresse";
+  if (spec.address !== "fixe") return "champs";
+  return spec.defaultModel ? "cle" : "cle-modele";
+}
 
 /* ---------- Adresses ---------- */
 

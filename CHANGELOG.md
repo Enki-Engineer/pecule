@@ -11,10 +11,11 @@ abonnement à l'appli Claude, ChatGPT ou Gemini. Aucune migration, aucun réglag
 - **La fiche de chaque fournisseur s'ouvre sur la marche à suivre pour obtenir sa clé.** Dans Réglages →
   Intelligence artificielle comme à l'étape « Brancher une IA » de la présentation de bienvenue, la fiche de
   Microsoft Foundry, de l'API Claude, d'OpenAI, d'OpenRouter, de Mistral, de Google Gemini et d'Ollama dit en
-  trois ou quatre étapes ce qu'il faut faire chez le fournisseur — créer un compte, ajouter des crédits, créer la
-  clé et la copier aussitôt —, puis où la coller dans la fiche. Deux liens l'accompagnent : la page où la clé se
-  crée, et la documentation du fournisseur. La marche à suivre se replie une fois la fiche prête ; une passerelle
-  et un service « compatible » n'en ont pas, c'est celui qui les sert qui donne leur clé.
+  quelques étapes ce qu'il faut faire chez le fournisseur — créer un compte, ajouter des crédits, créer la clé et
+  la copier aussitôt —, puis quoi poser dans la fiche et quel bouton toucher pour que Pécule essaie le service et
+  s'en serve. Deux liens l'accompagnent : la page où la clé se crée, et la documentation du fournisseur. La marche
+  à suivre se replie une fois la fiche prête ; une passerelle et un service « compatible » n'en ont pas, c'est
+  celui qui les sert qui donne leur clé.
 - **« Par où commencer »** — tant qu'aucune IA n'est branchée, un encart en haut du bloc dit ce qu'est une clé
   d'API et mène aux deux fiches par lesquelles on commence le plus souvent : l'API Claude, avec laquelle Pécule a
   été mis au point, et Ollama, pour un modèle qui tourne chez soi, sans clé ni facture.

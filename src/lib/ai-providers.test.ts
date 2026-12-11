@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AI_KEY_GUIDES, AI_PROVIDERS, AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, aiStatusOf, cleanContext, connectorBase, foundryResource, isLocalHost, isPublicHost, normalizeAiUrl, normalizeFoundryUrl, normalizeGatewayUrl, normalizeOllamaUrl, normalizeOpenAiUrl, pingRequest, resolveAiConfig, seeksLocalServers, servedLocally, crampedForAssistant, LOCAL_SERVERS } from "./ai-providers.ts";
+import { AI_KEY_GUIDES, AI_PROVIDERS, AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, aiStatusOf, cleanContext, connectorBase, foundryResource, isLocalHost, isPublicHost, keyGuideFill, normalizeAiUrl, normalizeFoundryUrl, normalizeGatewayUrl, normalizeOllamaUrl, normalizeOpenAiUrl, pingRequest, resolveAiConfig, seeksLocalServers, servedLocally, crampedForAssistant, LOCAL_SERVERS } from "./ai-providers.ts";
 
 const open = (s: string) => (s.startsWith("ok:") ? s.slice(3) : null);
 
@@ -258,6 +258,16 @@ describe("configuration effective", () => {
 });
 
 describe("où obtenir une clé", () => {
+  it("la fiche dit quoi y poser : le modèle aussi, quand le service n'en a pas de départ", () => {
+    expect(keyGuideFill("anthropic", false)).toBe("cle");
+    expect(keyGuideFill("openrouter", false)).toBe("cle-modele");
+    expect(keyGuideFill("foundry", false)).toBe("champs");
+    expect(keyGuideFill("ollama", false)).toBe("adresse");
+    expect(keyGuideFill("ollama", true)).toBe("liste");
+    // Aucun guide ne s'arrête à la clé pour un service sans modèle de départ : l'essai répondrait qu'il manque.
+    for (const p of AI_PROVIDERS) if (AI_KEY_GUIDES[p] && !AI_PROVIDER_SPEC[p].defaultModel) expect(["cle-modele", "adresse", "liste"]).toContain(keyGuideFill(p, false));
+  });
+
   // Le site de chaque fournisseur : la page où la clé se crée et celle de sa documentation n'en sortent pas.
   const SITES: Record<string, string[]> = {
     foundry: ["ai.azure.com", "learn.microsoft.com"],

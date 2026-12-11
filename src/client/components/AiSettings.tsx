@@ -8,7 +8,7 @@ import { cn } from "../cn.ts";
 import { Card } from "./ui.tsx";
 import { mainButton, quietButton } from "./Connector.tsx";
 import { Section } from "./SettingsSection.tsx";
-import { AI_KEY_GUIDES, AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, type AiConnectorStatus, type AiModelChoice, type AiProvider, type AiStatus, type LocalServer } from "../../lib/ai-providers.ts";
+import { AI_KEY_GUIDES, AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, keyGuideFill, type AiConnectorStatus, type AiModelChoice, type AiProvider, type AiStatus, type LocalServer } from "../../lib/ai-providers.ts";
 import { locale, t, tk, tn } from "../../lib/i18n.ts";
 import { ask } from "./Ask.tsx";
 
@@ -39,8 +39,9 @@ const STARTERS: { id: AiProvider; why: string; here?: string }[] = [
 export function AiSettings() {
   const status = useQuery({ queryKey: QUERY, queryFn: () => api<Status>("/ai/config") });
   const [open, setOpen] = useState<AiProvider | null>(null);
-  // La fiche ouverte depuis « Par où commencer » : elle est ramenée sous les yeux (Ollama est au bas de la liste).
-  const [shown, setShown] = useState<AiProvider | null>(null);
+  // La fiche ouverte depuis « Par où commencer » : elle est ramenée sous les yeux (Ollama est au bas de la liste). Le
+  // compte change à chaque geste : toucher de nouveau la même fiche, restée ouverte plus bas, y ramène encore.
+  const [shown, setShown] = useState<{ id: AiProvider; n: number } | null>(null);
   // Le fournisseur d'IA reçoit les documents de tout le foyer : seul l'administrateur le règle.
   const admin = useMe().data?.user?.admin === true;
   const desktop = useDesktop();
@@ -82,7 +83,7 @@ export function AiSettings() {
                   onClick={() => {
                     setSuggested(null);
                     setOpen(s.id);
-                    setShown(s.id);
+                    setShown((was) => ({ id: s.id, n: (was?.n ?? 0) + 1 }));
                   }}
                   className="press flex min-w-0 flex-1 basis-60 items-center gap-2.5 rounded-xl bg-bg px-3.5 py-2.5 text-left ring-line hover:bg-card hover:ring-1"
                 >
@@ -132,7 +133,7 @@ export function AiSettings() {
                     suggested={suggested?.provider === c.id ? suggested.url : undefined}
                     onSaved={() => setSuggested(null)}
                     open={admin && open === c.id}
-                    shown={shown === c.id}
+                    shown={shown?.id === c.id ? shown.n : 0}
                     onToggle={() => {
                       if (!admin) return;
                       setSuggested(null);
@@ -165,12 +166,15 @@ const hostOf = (url: string) => {
   }
 };
 
-function ConnectorRow({ c, ollamaUrl, suggested, onSaved, open, shown, onToggle }: { c: AiConnectorStatus; ollamaUrl?: string; suggested?: string; onSaved: () => void; open: boolean; shown: boolean; onToggle: () => void }) {
+function ConnectorRow({ c, ollamaUrl, suggested, onSaved, open, shown, onToggle }: { c: AiConnectorStatus; ollamaUrl?: string; suggested?: string; onSaved: () => void; open: boolean; shown: number; onToggle: () => void }) {
   const info = AI_PROVIDER_INFO[c.id];
   const row = useRef<HTMLDivElement>(null);
-  // Ouverte depuis « Par où commencer » : son nom vient en haut de l'écran, sa fiche dessous.
+  // Ouverte depuis « Par où commencer » : son nom vient en haut de l'écran, sa fiche dessous. Le clavier la suit :
+  // resté sur l'encart, il ramènerait en haut de l'écran à la touche suivante.
   useEffect(() => {
-    if (shown) row.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (!shown) return;
+    row.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    row.current?.querySelector("button")?.focus({ preventScroll: true });
   }, [shown]);
   return (
     <div ref={row} data-ai-provider={c.id} className="scroll-mt-20">
@@ -195,16 +199,25 @@ function ConnectorRow({ c, ollamaUrl, suggested, onSaved, open, shown, onToggle 
  * documentation (`AI_KEY_GUIDES`). Dépliée tant que la fiche n'a pas de quoi répondre : c'est là qu'on la cherche ;
  * repliée sous son titre ensuite, pour qui renouvelle sa clé.
  */
-function KeyGuide({ provider, ready }: { provider: AiProvider; ready: boolean }) {
+function KeyGuide({ provider, ready, active, listed }: { provider: AiProvider; ready: boolean; active: boolean; listed: boolean }) {
   const guide = AI_KEY_GUIDES[provider];
   const [open, setOpen] = useState(!ready);
   if (!guide) return null;
-  // La dernière étape se fait ici : elle nomme le champ et le bouton de la fiche, dans la langue du membre.
-  const last = AI_PROVIDER_SPEC[provider].keyOptional
-    ? t("Écris ci-dessous l'adresse où il écoute, puis touche « {bouton} » pour choisir ton modèle.", { bouton: t("Voir les modèles du service") })
-    : AI_PROVIDER_INFO[provider].url
-      ? t("Reporte-les dans les champs ci-dessous, puis touche « {bouton} ».", { bouton: t("Tester") })
-      : t("Colle la clé ci-dessous, dans « {champ} », puis touche « {bouton} ».", { champ: t("Clé d'accès##fournisseur d'IA"), bouton: t("Tester") });
+  const field = t("Clé d'accès##fournisseur d'IA");
+  // Les deux dernières étapes se font ici : elles nomment les champs et les boutons de la fiche, tels qu'elle les écrit
+  // à cet instant. Ce qu'il faut y poser d'abord (`keyGuideFill`) : un service sans modèle de départ demande aussi le
+  // sien, un serveur de modèles dont la liste est déjà lue n'a plus qu'à choisir.
+  const fill = {
+    liste: () => t("Choisis ton modèle dans la liste ci-dessous."),
+    adresse: () => t("Écris ci-dessous l'adresse où il écoute, touche « {bouton} », puis choisis ton modèle.", { bouton: t("Voir les modèles du service") }),
+    champs: () => t("Reporte-les dans les champs ci-dessous."),
+    cle: () => t("Colle la clé ci-dessous, dans « {champ} ».", { champ: field }),
+    "cle-modele": () => t("Colle la clé ci-dessous, dans « {champ} », et choisis un modèle dans « {modele} ».", { champ: field, modele: AI_PROVIDER_INFO[provider].modelLabel }),
+  }[keyGuideFill(provider, listed)]();
+  // Puis le bouton qui finit : « Tester » seul n'enregistre rien. Celui d'une fiche déjà choisie n'est pas le même.
+  const finish = active
+    ? t("Touche ensuite « {bouton} » : Pécule essaie le service avant d'enregistrer.", { bouton: t("Enregistrer") })
+    : t("Touche ensuite « {bouton} » : Pécule essaie le service, puis s'en sert.", { bouton: t("Utiliser ce fournisseur") });
   return (
     <div data-key-guide={provider} className="rounded-xl bg-bg px-3.5 py-3">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="press flex w-full items-center gap-2 text-left text-[13.5px] font-semibold">
@@ -218,7 +231,8 @@ function KeyGuide({ provider, ready }: { provider: AiProvider; ready: boolean })
             {guide.steps.map((step) => (
               <li key={step}>{t(step)}</li>
             ))}
-            <li>{last}</li>
+            <li>{fill}</li>
+            <li>{finish}</li>
           </ol>
           {guide.plan && <p className="text-xs leading-relaxed text-muted">{t(guide.plan)}</p>}
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
@@ -413,7 +427,7 @@ function ConnectorForm({ c, ollamaUrl, suggested, onSaved }: { c: AiConnectorSta
     >
       {/* Prêt, la rangée affiche le modèle et l'hôte : la fiche rappelle alors de quel service il s'agit. */}
       {c.ready && <p className="text-xs text-muted">{info.hint}.</p>}
-      <KeyGuide provider={c.id} ready={c.ready} />
+      <KeyGuide provider={c.id} ready={c.ready} active={c.active} listed={models.length > 0} />
       {info.url && (
         <label htmlFor={`${id}-url`} className="block text-[13px] font-medium">
           {info.url.label}

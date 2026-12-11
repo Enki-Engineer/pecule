@@ -384,7 +384,12 @@ souvent qu'une chose à la fois. Chez tout fournisseur traduit, une image PNG à
 blanc (`src/server/png.ts` : un serveur de modèles la verrait noire). Un Ollama ou un LM Studio qui répond à son port
 habituel sur la machine où Pécule tourne est repéré (`findLocalServers`, `GET /api/ai/local`) et sa fiche proposée
 toute prête tant qu'aucune IA n'est en service — une proposition, jamais un réglage, et pas pour un Pécule installé
-sans Docker à une adresse publique, où cette machine se partage (`seeksLocalServers`). Trois usages :
+sans Docker à une adresse publique, où cette machine se partage (`seeksLocalServers`). Ce qu'il faut faire chez un
+fournisseur avant de remplir sa fiche — où sa clé se crée, la page de sa documentation, ce que l'abonnement à son
+appli grand public ne donne pas — est écrit à côté de lui (`AI_KEY_GUIDES`) : la fiche s'ouvre dessus, et tant
+qu'aucune IA n'est en service, « Par où commencer » mène aux fiches par lesquelles on commence, dans les réglages
+comme à l'étape « Brancher une IA » de la présentation (`KeyGuide`, `src/client/components/AiSettings.tsx`). Pécule ne
+se sert jamais de l'abonnement d'un membre à l'appli d'un éditeur : il lui faut une clé d'API. Trois usages :
 lire un document (sortie JSON structurée), l'assistant (boucle d'outils : les lectures s'exécutent, les écritures
 attendent une confirmation — sa mémoire comprise : un fait retenu est joint aux consignes de toutes les conversations
 suivantes, il ne s'écrit donc pas sur la foi d'un texte lu dans un libellé ou un document), et les traductions des

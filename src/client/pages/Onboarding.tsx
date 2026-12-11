@@ -1020,7 +1020,7 @@ function StepReady({
     // Des comptes et une IA : le premier bilan, la demande déjà écrite dans le champ de l'assistant.
     accounts > 0 && assistant && { icon: Sparkles, title: t("Faire le point avec l'assistant"), text: t("Tes revenus, ce qui revient chaque mois, ce qui reste à classer : il regarde et te propose par où commencer."), to: `/assistant?q=${encodeURIComponent(reviewQuestion())}` },
     accounts > 0 && { icon: Tags, title: t("Classer tes opérations"), text: t("Pécule retient tes choix et classe les suivantes de lui-même."), to: "/tri" },
-    admin && !ai && { icon: Sparkles, title: t("Brancher l'assistant"), text: t("Facultatif : avec ta propre clé d'IA, Pécule lit tes factures et répond à tes questions."), to: "/reglages/ia?c=ia" },
+    admin && !ai && { icon: Sparkles, title: t("Brancher l'assistant"), text: t("Facultatif : avec ta propre clé d'IA, Pécule lit tes factures et répond à tes questions. L'écran te dit où la créer."), to: "/reglages/ia?c=ia" },
     admin && alone && { icon: UserPlus, title: t("Inviter un autre adulte"), text: desktop ? t("À chacun son mot de passe et sa vue du foyer.") : t("À chacun sa clé d'accès et sa vue du foyer."), to: "/reglages/membres" },
     !installed && { icon: Smartphone, title: t("Installer Pécule sur ton téléphone"), text: t("Sur l'écran d'accueil, il s'ouvre comme une appli et peut te prévenir."), to: "/manuel/installer-telephone" },
   ];

@@ -3,6 +3,36 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.114.0
+
+Pécule dit maintenant où se crée la clé d'API de chaque fournisseur d'IA, et ce que vaut — ou ne vaut pas — un
+abonnement à l'appli Claude, ChatGPT ou Gemini. Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **La fiche de chaque fournisseur s'ouvre sur la marche à suivre pour obtenir sa clé.** Dans Réglages →
+  Intelligence artificielle comme à l'étape « Brancher une IA » de la présentation de bienvenue, la fiche de
+  Microsoft Foundry, de l'API Claude, d'OpenAI, d'OpenRouter, de Mistral, de Google Gemini et d'Ollama dit en
+  trois ou quatre étapes ce qu'il faut faire chez le fournisseur — créer un compte, ajouter des crédits, créer la
+  clé et la copier aussitôt —, puis où la coller dans la fiche. Deux liens l'accompagnent : la page où la clé se
+  crée, et la documentation du fournisseur. La marche à suivre se replie une fois la fiche prête ; une passerelle
+  et un service « compatible » n'en ont pas, c'est celui qui les sert qui donne leur clé.
+- **« Par où commencer »** — tant qu'aucune IA n'est branchée, un encart en haut du bloc dit ce qu'est une clé
+  d'API et mène aux deux fiches par lesquelles on commence le plus souvent : l'API Claude, avec laquelle Pécule a
+  été mis au point, et Ollama, pour un modèle qui tourne chez soi, sans clé ni facture.
+- **Un abonnement à une appli n'est pas une clé, et la fiche le dit.** Pécule ne se sert pas d'un abonnement à
+  l'appli Claude, ChatGPT ou Gemini : il lui faut une clé d'API, qui se crée à part et se paie à l'usage. Certaines
+  formules incluent toutefois des crédits d'API chaque mois — Max, Ultra et Team chez Anthropic, Pro et Business
+  chez OpenAI selon les pays, Google AI Pro et Ultra chez Google — : la fiche du fournisseur dit lesquelles, et où
+  les réclamer. Dans l'autre sens, rien ne change : l'appli Claude ou ChatGPT interroge ton Pécule par son serveur
+  MCP (Réglages → Accès extérieurs).
+- **La présentation de bienvenue et « Bien démarrer » l'annoncent.** Leur ligne « Brancher l'assistant » dit que
+  l'écran indique où créer la clé ; l'assistant, interrogé depuis l'étape « Brancher une IA », sait le dire aussi.
+- **Le manuel et le guide d'installation suivent.** L'article « Brancher une IA » dit où se crée la clé chez
+  chaque fournisseur et ce qu'il en est des abonnements ; le guide d'installation porte un tableau des
+  fournisseurs, avec la page où la clé se crée et celle de sa documentation.
+
+Les pages des fournisseurs ont été relevées le 11 décembre 2026 dans leur documentation : elles bougent, et les
+formules qui incluent des crédits aussi. Un lien qui ne mène plus au bon endroit se signale par un ticket.
+
 ## 1.113.3
 
 Une correction pour l'appli pour Linux : sur un ordinateur dont la carte graphique est une NVIDIA, sous le pilote de

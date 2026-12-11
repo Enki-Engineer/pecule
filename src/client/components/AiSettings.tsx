@@ -2,12 +2,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { unreadableKeyText, useDesktop } from "../desktop.ts";
 import { toast } from "sonner";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ExternalLink, KeyRound } from "lucide-react";
 import { api, useMe } from "../api.ts";
 import { cn } from "../cn.ts";
 import { Card } from "./ui.tsx";
+import { mainButton, quietButton } from "./Connector.tsx";
 import { Section } from "./SettingsSection.tsx";
-import { AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, type AiConnectorStatus, type AiModelChoice, type AiProvider, type AiStatus, type LocalServer } from "../../lib/ai-providers.ts";
+import { AI_KEY_GUIDES, AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, type AiConnectorStatus, type AiModelChoice, type AiProvider, type AiStatus, type LocalServer } from "../../lib/ai-providers.ts";
 import { locale, t, tk, tn } from "../../lib/i18n.ts";
 import { ask } from "./Ask.tsx";
 
@@ -23,12 +24,23 @@ const FAMILIES = [
 ] as const;
 
 /**
+ * Par quelle fiche commencer quand le foyer n'a encore aucune IA : Claude, avec qui Pécule a été mis au point, et
+ * un modèle qui tourne chez soi, sans clé ni facture. Les sept autres restent à portée, juste dessous.
+ */
+const STARTERS: { id: AiProvider; why: string; here?: string }[] = [
+  { id: "anthropic", why: tk("Claude, avec qui Pécule a été mis au point. Une clé, payée à l'usage.") },
+  { id: "ollama", why: tk("Un modèle qui tourne chez toi : ni clé, ni facture, et rien ne sort."), here: tk("Un modèle qui tourne sur cet ordinateur : ni clé, ni facture, et rien n'en sort.") },
+];
+
+/**
  * Fournisseur d'IA (toute la famille) : qui répond à Pécule, avec son adresse, son modèle et sa clé.
  * Un seul répond à la fois ; les autres peuvent être préparés et essayés en réserve.
  */
 export function AiSettings() {
   const status = useQuery({ queryKey: QUERY, queryFn: () => api<Status>("/ai/config") });
   const [open, setOpen] = useState<AiProvider | null>(null);
+  // La fiche ouverte depuis « Par où commencer » : elle est ramenée sous les yeux (Ollama est au bas de la liste).
+  const [shown, setShown] = useState<AiProvider | null>(null);
   // Le fournisseur d'IA reçoit les documents de tout le foyer : seul l'administrateur le règle.
   const admin = useMe().data?.user?.admin === true;
   const desktop = useDesktop();
@@ -49,6 +61,42 @@ export function AiSettings() {
   const other = data ? AI_PROVIDER_SPEC[data.provider]?.family === "autres" : false;
   return (
     <Section id="fournisseur" title={t("Fournisseur d'IA")}>
+      {/* Aucune IA encore : ce qu'il faut — une clé d'API —, où la créer, et par quelle fiche commencer. */}
+      {admin && data && !data.enabled && (
+        <Card className="mb-3 px-4 py-3.5">
+          <div data-ai-start>
+            <p className="flex items-center gap-2 text-[15px] font-semibold">
+              <KeyRound size={16} className="shrink-0 text-accent" />
+              <span className="min-w-0">{t("Par où commencer")}</span>
+            </p>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted">
+              {t("Pécule joint une IA par une clé d'API, que tu crées chez le fournisseur de ton choix. Ouvre sa fiche : elle donne la marche à suivre, et le lien vers la page où la créer.")}{" "}
+              {t("Un abonnement à l'appli Claude, ChatGPT ou Gemini ne remplace pas cette clé : elle se crée à part, et se paie à l'usage. Certaines formules incluent des crédits d'API : la fiche du fournisseur le dit.")}
+            </p>
+            <div className="mt-3 flex min-w-0 flex-wrap gap-2">
+              {STARTERS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  data-ai-starter={s.id}
+                  onClick={() => {
+                    setSuggested(null);
+                    setOpen(s.id);
+                    setShown(s.id);
+                  }}
+                  className="press flex min-w-0 flex-1 basis-60 items-center gap-2.5 rounded-xl bg-bg px-3.5 py-2.5 text-left ring-line hover:bg-card hover:ring-1"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14px] font-semibold">{AI_PROVIDER_INFO[s.id].label}</span>
+                    <span className="block text-xs leading-snug text-muted">{t(desktop && s.here ? s.here : s.why)}</span>
+                  </span>
+                  <ChevronDown size={15} className="shrink-0 text-muted" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </Card>
+      )}
       {found.map((s) => (
         <Card key={s.id} className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
           <p className="min-w-0 flex-1 basis-64 text-sm">
@@ -84,9 +132,11 @@ export function AiSettings() {
                     suggested={suggested?.provider === c.id ? suggested.url : undefined}
                     onSaved={() => setSuggested(null)}
                     open={admin && open === c.id}
+                    shown={shown === c.id}
                     onToggle={() => {
                       if (!admin) return;
                       setSuggested(null);
+                      setShown(null);
                       setOpen(open === c.id ? null : c.id);
                     }}
                   />
@@ -115,10 +165,15 @@ const hostOf = (url: string) => {
   }
 };
 
-function ConnectorRow({ c, ollamaUrl, suggested, onSaved, open, onToggle }: { c: AiConnectorStatus; ollamaUrl?: string; suggested?: string; onSaved: () => void; open: boolean; onToggle: () => void }) {
+function ConnectorRow({ c, ollamaUrl, suggested, onSaved, open, shown, onToggle }: { c: AiConnectorStatus; ollamaUrl?: string; suggested?: string; onSaved: () => void; open: boolean; shown: boolean; onToggle: () => void }) {
   const info = AI_PROVIDER_INFO[c.id];
+  const row = useRef<HTMLDivElement>(null);
+  // Ouverte depuis « Par où commencer » : son nom vient en haut de l'écran, sa fiche dessous.
+  useEffect(() => {
+    if (shown) row.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [shown]);
   return (
-    <div className="scroll-mt-20">
+    <div ref={row} data-ai-provider={c.id} className="scroll-mt-20">
       <button type="button" onClick={onToggle} aria-expanded={open} className="press flex w-full items-center gap-3 px-4 py-3 text-left">
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-medium">{info.label}</span>
@@ -131,6 +186,51 @@ function ConnectorRow({ c, ollamaUrl, suggested, onSaved, open, onToggle }: { c:
       </button>
       {/* La fiche repart des valeurs enregistrées après chaque modification (adresse remise en forme, clé vidée). */}
       {open && <ConnectorForm key={[c.url, c.model, c.keySource, c.active, c.context, suggested].join("|")} c={c} ollamaUrl={ollamaUrl} suggested={suggested} onSaved={onSaved} />}
+    </div>
+  );
+}
+
+/**
+ * Où obtenir de quoi brancher ce fournisseur : la marche à suivre, la page où la clé se crée et celle de sa
+ * documentation (`AI_KEY_GUIDES`). Dépliée tant que la fiche n'a pas de quoi répondre : c'est là qu'on la cherche ;
+ * repliée sous son titre ensuite, pour qui renouvelle sa clé.
+ */
+function KeyGuide({ provider, ready }: { provider: AiProvider; ready: boolean }) {
+  const guide = AI_KEY_GUIDES[provider];
+  const [open, setOpen] = useState(!ready);
+  if (!guide) return null;
+  // La dernière étape se fait ici : elle nomme le champ et le bouton de la fiche, dans la langue du membre.
+  const last = AI_PROVIDER_SPEC[provider].keyOptional
+    ? t("Écris ci-dessous l'adresse où il écoute, puis touche « {bouton} » pour choisir ton modèle.", { bouton: t("Voir les modèles du service") })
+    : AI_PROVIDER_INFO[provider].url
+      ? t("Reporte-les dans les champs ci-dessous, puis touche « {bouton} ».", { bouton: t("Tester") })
+      : t("Colle la clé ci-dessous, dans « {champ} », puis touche « {bouton} ».", { champ: t("Clé d'accès##fournisseur d'IA"), bouton: t("Tester") });
+  return (
+    <div data-key-guide={provider} className="rounded-xl bg-bg px-3.5 py-3">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="press flex w-full items-center gap-2 text-left text-[13.5px] font-semibold">
+        <KeyRound size={15} className="shrink-0 text-accent" />
+        <span className="min-w-0 flex-1">{t(guide.title)}</span>
+        <ChevronDown size={15} className={cn("shrink-0 text-muted transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="mt-2.5 space-y-2.5">
+          <ol className="list-decimal space-y-1.5 pl-5 text-[13.5px] leading-relaxed">
+            {guide.steps.map((step) => (
+              <li key={step}>{t(step)}</li>
+            ))}
+            <li>{last}</li>
+          </ol>
+          {guide.plan && <p className="text-xs leading-relaxed text-muted">{t(guide.plan)}</p>}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
+            <a href={guide.open.url} target="_blank" rel="noreferrer" className={cn(mainButton, "no-underline")}>
+              {t(guide.open.label)} <ExternalLink size={15} />
+            </a>
+            <a href={guide.docs} target="_blank" rel="noreferrer" className={cn(quietButton, "inline-flex items-center gap-1 no-underline")}>
+              {t("Sa documentation")} <ExternalLink size={13} />
+            </a>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -313,6 +413,7 @@ function ConnectorForm({ c, ollamaUrl, suggested, onSaved }: { c: AiConnectorSta
     >
       {/* Prêt, la rangée affiche le modèle et l'hôte : la fiche rappelle alors de quel service il s'agit. */}
       {c.ready && <p className="text-xs text-muted">{info.hint}.</p>}
+      <KeyGuide provider={c.id} ready={c.ready} />
       {info.url && (
         <label htmlFor={`${id}-url`} className="block text-[13px] font-medium">
           {info.url.label}

@@ -409,6 +409,32 @@ clé se saisissent à l'écran, la clé est gardée chiffrée, et un fournisseur
 Pécule a été mis au point avec Claude. Avec un autre modèle, l'assistant demande qu'il sache appeler des outils, et
 la lecture d'une photo ou d'un scan qu'il lise les images : l'essai du fournisseur le signale.
 
+### Où obtenir la clé
+
+La clé se crée chez le fournisseur, dans un espace à part de son appli grand public, et se paie à l'usage — le plus
+souvent par des crédits achetés d'avance. À l'écran, la fiche de chaque fournisseur s'ouvre sur la marche à suivre et
+sur ces mêmes liens ; tant qu'aucune IA n'est branchée, « Par où commencer » y mène, dans les réglages comme dans la
+présentation de bienvenue.
+
+| Fournisseur | Où la clé se crée | Sa documentation |
+| --- | --- | --- |
+| Microsoft Foundry | [le portail Foundry](https://ai.azure.com), avec un abonnement Azure payant : on y déploie un modèle Claude | [Claude dans Foundry](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/use-foundry-models-claude) |
+| API Claude d'Anthropic | [la console d'Anthropic](https://platform.claude.com/keys/api-keys) | [Obtenir une clé](https://platform.claude.com/docs/en/get-api-key) |
+| OpenAI | [la plateforme d'OpenAI](https://platform.openai.com/api-keys) | [Premiers pas](https://developers.openai.com/api/docs/quickstart) |
+| OpenRouter | [ses clés](https://openrouter.ai/keys) | [Premiers pas](https://openrouter.ai/docs/quickstart) |
+| Mistral | [la console de Mistral](https://console.mistral.ai/api-keys) | [Créer une clé](https://docs.mistral.ai/getting-started/quickstarts/studio/activate-and-generate-api-key) |
+| Google Gemini | [Google AI Studio](https://aistudio.google.com/api-keys) | [Les clés d'API](https://aistudio.google.com/docs/api-key) |
+| Ollama | aucune clé : [l'installer](https://ollama.com/download) | [Premiers pas](https://docs.ollama.com/quickstart) |
+
+Ces pages sont celles relevées le 11/12/2026 ; un fournisseur les déplace parfois, et la fiche de l'appli fait alors
+foi.
+
+**Un abonnement à l'appli Claude, ChatGPT ou Gemini ne remplace pas cette clé** : Pécule ne peut pas s'en servir pour
+lire des documents ni pour répondre. Certaines formules incluent toutefois des crédits d'API chaque mois — Max, Ultra
+et Team chez Anthropic, Pro et Business chez OpenAI, Google AI Pro et Ultra chez Google —, à réclamer chez l'éditeur :
+la fiche du fournisseur dit où. Dans l'autre sens, l'abonnement sert tel quel : l'appli de l'assistant peut interroger
+Pécule par son serveur MCP (Réglages → Accès extérieurs, bloc « Applications connectées »).
+
 ### Ollama
 
 Ollama sert des modèles ouverts sur votre machine ou votre réseau : rien ne part chez un fournisseur, et rien n'est

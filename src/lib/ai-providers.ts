@@ -214,6 +214,97 @@ export const AI_PROVIDER_INFO: Record<AiProvider, { label: string; hint: string;
   ),
 };
 
+/* ---------- Où obtenir une clé ---------- */
+
+/**
+ * Ce qu'il faut faire chez un fournisseur avant de remplir sa fiche : `steps`, la marche à suivre telle que sa
+ * documentation la donne (les noms de ses menus restent dans la langue de son site) ; `open`, la page où la clé se
+ * crée ; `docs`, la page de sa documentation qui l'explique ; `plan`, ce que l'abonnement à son appli grand public
+ * ne donne pas — c'est la confusion la plus courante. La dernière étape, coller la clé dans la fiche, est écrite
+ * par l'écran (`KeyGuide`, `components/AiSettings.tsx`).
+ */
+export type AiKeyGuide = { title: string; steps: string[]; open: { url: string; label: string }; docs: string; plan?: string };
+
+/**
+ * Relevé dans la documentation de chaque fournisseur le 11/12/2026 : ces pages bougent, et un guide qui n'est plus
+ * juste se corrige ici, d'après elle. Une passerelle et un service « compatible » n'en ont pas : c'est celui qui
+ * les sert qui donne leur clé.
+ */
+export const AI_KEY_GUIDES: Partial<Record<AiProvider, AiKeyGuide>> = {
+  foundry: {
+    title: tk("Obtenir une ressource et sa clé chez Microsoft"),
+    steps: [
+      tk("Il faut un abonnement Azure payant, avec un moyen de paiement : ni l'essai gratuit ni une offre étudiante ne donnent accès à Claude."),
+      tk("Sur le portail Foundry (ai.azure.com), ouvre le catalogue des modèles, choisis un modèle Claude et déploie-le (« Deploy »)."),
+      tk("Dans l'onglet « Details » du déploiement, relève le nom de la ressource, celui du déploiement et la clé : ce sont les trois champs de cette fiche."),
+    ],
+    open: { url: "https://ai.azure.com", label: tk("Ouvrir le portail Foundry") },
+    docs: "https://learn.microsoft.com/azure/foundry/foundry-models/how-to/use-foundry-models-claude",
+  },
+  anthropic: {
+    title: tk("Obtenir une clé d'API Claude"),
+    steps: [
+      tk("Ouvre la console d'Anthropic (platform.claude.com) et connecte-toi, ou crée un compte."),
+      tk("Ajoute des crédits dans « Billing » : l'API se paie d'avance, à partir de 5 dollars, et n'a pas d'offre gratuite."),
+      tk("Ouvre « API keys », puis « Create key » : donne un nom à la clé et copie-la aussitôt, elle n'est montrée qu'une fois."),
+    ],
+    open: { url: "https://platform.claude.com/keys/api-keys", label: tk("Ouvrir la console d'Anthropic") },
+    docs: "https://platform.claude.com/docs/en/get-api-key",
+    plan: tk("Un abonnement à l'appli Claude ne remplace pas cette clé. Les formules Max, Ultra et Team incluent toutefois des crédits d'API chaque mois, sans carte à ajouter : dans les réglages de l'appli Claude, « Billing », puis « API credits » et « Link organization » ; la clé se crée ensuite comme ci-dessus. La formule Pro n'en a pas."),
+  },
+  openai: {
+    title: tk("Obtenir une clé d'API OpenAI"),
+    steps: [
+      tk("Ouvre la plateforme d'OpenAI (platform.openai.com) et connecte-toi, ou crée un compte : ce n'est pas l'appli ChatGPT."),
+      tk("Ajoute des crédits dans « Billing » : l'API se paie d'avance, à partir de 5 dollars. Le rechargement automatique y est allumé d'office : coupe-le si tu veux borner la dépense."),
+      tk("Sur la page « API keys », crée une clé et copie-la aussitôt : elle n'est montrée en entier qu'à sa création."),
+    ],
+    open: { url: "https://platform.openai.com/api-keys", label: tk("Ouvrir la plateforme d'OpenAI") },
+    docs: "https://developers.openai.com/api/docs/quickstart",
+    plan: tk("Un abonnement à l'appli ChatGPT ne remplace pas cette clé. Les formules Pro et Business incluent toutefois, selon les pays, des crédits d'API chaque mois, sans moyen de paiement à ajouter : dans les réglages de ChatGPT, « Billing » ; la clé se crée ensuite comme ci-dessus. La formule Plus n'en a pas."),
+  },
+  openrouter: {
+    title: tk("Obtenir une clé OpenRouter"),
+    steps: [
+      tk("Crée un compte sur openrouter.ai."),
+      tk("Ajoute des crédits (« Credits ») : les modèles se paient à l'usage. Quelques-uns sont gratuits, pour un petit nombre de demandes par jour."),
+      tk("Ouvre la page des clés (« Keys »), crée-en une et copie-la aussitôt."),
+    ],
+    open: { url: "https://openrouter.ai/keys", label: tk("Ouvrir les clés d'OpenRouter") },
+    docs: "https://openrouter.ai/docs/quickstart",
+  },
+  mistral: {
+    title: tk("Obtenir une clé d'API Mistral"),
+    steps: [
+      tk("Crée un compte sur la console de Mistral (console.mistral.ai) et choisis-y une formule qui donne accès à l'API."),
+      tk("Ouvre « API Keys », puis « New key » : donne-lui un nom, et une date d'expiration si tu le souhaites."),
+      tk("Copie la clé aussitôt : elle n'est montrée qu'une fois."),
+    ],
+    open: { url: "https://console.mistral.ai/api-keys", label: tk("Ouvrir la console de Mistral") },
+    docs: "https://docs.mistral.ai/getting-started/quickstarts/studio/activate-and-generate-api-key",
+  },
+  gemini: {
+    title: tk("Obtenir une clé d'API Gemini"),
+    steps: [
+      tk("Ouvre Google AI Studio (aistudio.google.com) avec ton compte Google."),
+      tk("Sur la page « API keys », touche « Create API key » et copie la clé."),
+      tk("Une clé gratuite suffit pour essayer, sur une partie des modèles et dans des limites. Hors de l'Espace économique européen, de la Suisse et du Royaume-Uni, ce qui lui est envoyé peut être relu et servir à améliorer les produits de Google : pour tes papiers, ajoute alors la facturation (« Set up billing »)."),
+    ],
+    open: { url: "https://aistudio.google.com/api-keys", label: tk("Ouvrir Google AI Studio") },
+    docs: "https://aistudio.google.com/docs/api-key",
+    plan: tk("Un abonnement à l'appli Gemini ne remplace pas cette clé. Les formules Google AI Pro et Ultra incluent toutefois des crédits d'API chaque mois : dans AI Studio, « Claim monthly credits », pour une clé dont la facturation est en place."),
+  },
+  ollama: {
+    title: tk("Installer Ollama : aucune clé à créer"),
+    steps: [
+      tk("Installe Ollama sur la machine qui fera tourner le modèle."),
+      tk("Télécharge un modèle qui sait appeler des outils : dans l'appli Ollama, ou par « ollama pull » suivi de son nom dans un terminal."),
+    ],
+    open: { url: "https://ollama.com/download", label: tk("Télécharger Ollama") },
+    docs: "https://docs.ollama.com/quickstart",
+  },
+};
+
 /* ---------- Adresses ---------- */
 
 /** Nom de ressource Azure nu : lettres, chiffres et tirets. */

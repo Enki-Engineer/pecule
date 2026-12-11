@@ -94,7 +94,7 @@ const WELCOME_STEP_NOTES: Record<WelcomeStep, string> = {
   comptes:
     "son étape « Tes comptes », qui demande d'où viendront les opérations : relier sa banque par Enable Banking (lecture seule, gratuit pour un usage personnel), importer un fichier de la banque (OFX, QIF ou CSV, sans IA), déposer ses papiers (relevés en PDF, bulletins de paie, avis d'impôt : lus avec une IA), tenir ses comptes à la main (un compte dont il saisit le solde et les opérations, sans service ni IA — son patrimoine, ses impôts, sa retraite se saisissent de même, chacun sur son écran), ou y revenir plus tard",
   banque: "son étape « Relier ta banque » : le guide Enable Banking en quatre temps (article du manuel : relier-une-banque)",
-  ia: "son étape « Brancher une IA » : ce que l'IA ouvre (la lecture des papiers, l'assistant), ce qu'elle coûte et ce qui part chez le fournisseur (article du manuel : brancher-ia)",
+  ia: "son étape « Brancher une IA » : ce que l'IA ouvre (la lecture des papiers, l'assistant), ce qu'elle coûte, ce qui part chez le fournisseur, et où créer la clé d'API qu'il faut — la fiche de chaque fournisseur donne la marche à suivre et le lien vers sa page ; un abonnement à l'appli Claude, ChatGPT ou Gemini ne remplace pas cette clé, mais certaines formules incluent des crédits d'API, ce que dit la fiche du fournisseur (article du manuel : brancher-ia)",
   pret: "sa dernière étape, qui dit quoi faire ensuite : la visite guidée, classer ses opérations, faire le point avec l'assistant, inviter un autre adulte",
 };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AI_PROVIDERS, AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, aiStatusOf, cleanContext, connectorBase, foundryResource, isLocalHost, isPublicHost, normalizeAiUrl, normalizeFoundryUrl, normalizeGatewayUrl, normalizeOllamaUrl, normalizeOpenAiUrl, pingRequest, resolveAiConfig, seeksLocalServers, servedLocally, crampedForAssistant, LOCAL_SERVERS } from "./ai-providers.ts";
+import { AI_KEY_GUIDES, AI_PROVIDERS, AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, aiStatusOf, cleanContext, connectorBase, foundryResource, isLocalHost, isPublicHost, normalizeAiUrl, normalizeFoundryUrl, normalizeGatewayUrl, normalizeOllamaUrl, normalizeOpenAiUrl, pingRequest, resolveAiConfig, seeksLocalServers, servedLocally, crampedForAssistant, LOCAL_SERVERS } from "./ai-providers.ts";
 
 const open = (s: string) => (s.startsWith("ok:") ? s.slice(3) : null);
 
@@ -254,5 +254,43 @@ describe("configuration effective", () => {
     expect(JSON.stringify(status)).not.toMatch(/sk-ant-secret|cle-hebergement/);
     expect(status.connectors.find((c) => c.id === "anthropic")).toMatchObject({ keySet: true, keySource: "reglages", active: false });
     expect(status.connectors.find((c) => c.id === "foundry")).toMatchObject({ keySet: true, keySource: "hebergement", active: true });
+  });
+});
+
+describe("où obtenir une clé", () => {
+  // Le site de chaque fournisseur : la page où la clé se crée et celle de sa documentation n'en sortent pas.
+  const SITES: Record<string, string[]> = {
+    foundry: ["ai.azure.com", "learn.microsoft.com"],
+    anthropic: ["platform.claude.com"],
+    openai: ["platform.openai.com", "developers.openai.com", "help.openai.com"],
+    openrouter: ["openrouter.ai"],
+    mistral: ["console.mistral.ai", "docs.mistral.ai"],
+    gemini: ["aistudio.google.com"],
+    ollama: ["ollama.com", "docs.ollama.com"],
+  };
+  it("tout fournisseur dont l'adresse est fixe, Foundry et Ollama ont leur guide ; un service « compatible », non", () => {
+    for (const id of AI_PROVIDERS) {
+      const expected = AI_PROVIDER_SPEC[id].address === "fixe" || id === "foundry" || id === "ollama";
+      expect(!!AI_KEY_GUIDES[id], id).toBe(expected);
+    }
+    expect(Object.keys(AI_KEY_GUIDES).sort()).toEqual(Object.keys(SITES).sort());
+  });
+  it("chaque guide a un titre, des étapes, et deux adresses en https sur le site de son fournisseur", () => {
+    for (const [id, guide] of Object.entries(AI_KEY_GUIDES)) {
+      expect(guide.title.trim(), id).not.toBe("");
+      expect(guide.steps.length, id).toBeGreaterThanOrEqual(2);
+      for (const step of guide.steps) expect(step.trim().length, `${id} : ${step}`).toBeGreaterThan(20);
+      expect(new Set(guide.steps).size, id).toBe(guide.steps.length);
+      expect(guide.open.label.trim(), id).not.toBe("");
+      for (const address of [guide.open.url, guide.docs]) {
+        const url = new URL(address);
+        expect(url.protocol, address).toBe("https:");
+        expect(SITES[id], address).toContain(url.hostname);
+        expect(url.username + url.password + url.search, address).toBe("");
+      }
+    }
+  });
+  it("là où un abonnement se confond avec l'API, le guide le dit", () => {
+    for (const id of ["anthropic", "openai", "gemini"] as const) expect(AI_KEY_GUIDES[id]?.plan, id).toMatch(/abonnement/);
   });
 });

@@ -157,6 +157,7 @@ export const analyseBudget: ManualTheme = {
           ],
         },
         tk("« Attendu » désigne ce qui revient chaque mois sur tes comptes — un prélèvement, un salaire, un virement — et que Pécule reconnaît dans ton historique."),
+        tk("[[S'abonner##agenda]], à côté du mois, envoie dans ton agenda (Calendrier d'Apple, Google Agenda, Outlook…) ton échéancier et, si tu le veux, ce qui est attendu sur tes comptes."),
       ],
       links: [{ to: "/mois?onglet=calendrier", label: ["Analyse", "Calendrier"] }],
       words: tk("agenda jour par jour prélèvements attendus à venir prévision mensuel"),

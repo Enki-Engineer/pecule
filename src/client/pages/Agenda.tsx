@@ -14,6 +14,7 @@ import { useRoomy } from "../useRoomy.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 import { ask } from "../components/Ask.tsx";
 import { EmptyAction, EmptyState } from "../components/EmptyState.tsx";
+import { CalendarSubscribeButton } from "../components/CalendarSubscribe.tsx";
 import { AgendaRow, CheckDot, EditTask, ICONS, NEW_TASK, SideRow, TaskForm, TaskMenu, UndatedList, UndatedSide, taskBody, type Task, type TaskActions } from "../components/AgendaTasks.tsx";
 
 /*
@@ -189,9 +190,13 @@ export function Agenda() {
         title={t("Échéancier")}
         subtitle={t("Tâches, dates à retenir et échéances")}
         right={
-          <button type="button" onClick={() => setAdding(true)} className="press flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-[14px] font-semibold text-white shadow-[0_1px_2px_color-mix(in_srgb,var(--color-accent)_30%,transparent)] md:h-auto md:rounded-md md:py-1.5 md:text-[13px] md:font-medium">
-            <Plus size={16} /> {t("Ajouter")}
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {/* L'échéancier dans son agenda : le geste est ici, où on le lit, pas seulement dans les réglages. */}
+            <CalendarSubscribeButton look="header" />
+            <button type="button" onClick={() => setAdding(true)} className="press flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-[14px] font-semibold text-white shadow-[0_1px_2px_color-mix(in_srgb,var(--color-accent)_30%,transparent)] md:h-auto md:rounded-md md:py-1.5 md:text-[13px] md:font-medium">
+              <Plus size={16} /> {t("Ajouter")}
+            </button>
+          </div>
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-3">

@@ -195,6 +195,7 @@ export const documents: ManualTheme = {
             tk("[[Sélectionner]] permet d'en traiter plusieurs d'un geste : les cocher, leur donner une date ou les supprimer."),
           ],
         },
+        tk("En haut de l'écran, [[S'abonner##agenda]] envoie l'échéancier dans ton agenda (Calendrier d'Apple, Google Agenda, Outlook…), avec un rappel la veille d'une tâche ou d'une échéance."),
         { tip: tk("L'assistant ajoute un rappel si tu le lui demandes : « rappelle-moi de résilier la box le 15 mars ». Il sait aussi corriger une tâche, lui donner une date ou la retirer : il montre ce qu'il va faire, et tu confirmes.") },
       ],
       links: [{ to: "/echeancier", label: ["Échéancier"] }],
@@ -202,22 +203,36 @@ export const documents: ManualTheme = {
     },
     {
       id: "calendrier-abonnement",
-      title: tk("Voir l'échéancier dans son calendrier"),
-      summary: tk("Abonner Calendrier (iPhone, Mac) à l'échéancier, avec un rappel la veille."),
+      title: tk("Recevoir Pécule dans son agenda"),
+      summary: tk("Abonner son agenda (Calendrier d'Apple, Google Agenda, Outlook…) à l'échéancier et à ce qui est attendu sur ses comptes."),
       body: [
+        tk("Ton agenda peut s'abonner à Pécule par un lien privé : il reçoit ton échéancier et, si tu le veux, ce qui est attendu sur tes comptes."),
         {
           steps: [
-            tk("Ouvre [[Réglages]] → [[Accès extérieurs]], bloc [[Échéancier dans Calendrier]]."),
+            tk("Touche [[S'abonner##agenda]] là où tu regardes un calendrier : dans [[Analyse]] → [[Calendrier]], sur la carte [[Le calendrier du mois]] du téléphone, ou en haut de l'[[Échéancier]]. Le même réglage est dans [[Réglages]] → [[Accès extérieurs]], bloc [[Échéancier dans Calendrier]]."),
+            tk("Choisis ce que ton agenda reçoit : [[Ton échéancier]] y est toujours, [[Ce qui est attendu sur tes comptes]] s'allume ou se coupe."),
             tk("Touche [[Créer le lien d'abonnement]]."),
-            tk("Touche [[S'abonner sur cet appareil]], ou copie le lien pour l'ajouter à un autre agenda. Le lien n'est affiché qu'une fois."),
+            tk("Touche [[S'abonner sur cet appareil]], ou [[Copier le lien]] pour l'ajouter à un autre agenda par son adresse. Le lien n'est affiché qu'une fois."),
           ],
         },
-        tk("L'agenda reçoit tes tâches, les mensualités, les fins de crédit, les garanties, les documents qui expirent et le calendrier fiscal, et se met à jour toutes les six heures."),
-        { warning: tk("Le lien est privé : qui l'a peut lire ton échéancier. [[Nouveau lien]] remplace l'ancien, [[Couper##abonnement]] l'arrête.") },
+        {
+          list: [
+            tk("[[Ton échéancier]] : tes tâches, tes dates à retenir et tes échéances — la prochaine mensualité de chaque crédit, les garanties, les documents qui expirent, les contrats à renouveler, le calendrier fiscal. Une tâche ou une échéance a son rappel la veille ; une date à retenir, comme la fin d'un crédit, n'en a pas."),
+            tk("[[Ce qui est attendu sur tes comptes]] : les prélèvements, virements et revenus qui reviennent chaque mois, pour le mois en cours et les trois suivants, au jour et au montant d'habitude — ce que le calendrier du mois montre en pointillé. Sans rappel, et sans ce qui est en retard."),
+            tk("Ton agenda relit le lien de lui-même : Pécule lui demande de le faire toutes les six heures, et c'est lui qui choisit son rythme."),
+            tk("Une fois le lien créé, le bouton dit [[Abonné]] : il rouvre la fiche, où tu changes ce que l'agenda reçoit sans refaire le lien."),
+          ],
+        },
+        { warning: tk("Le lien est privé : qui l'a peut lire ce calendrier, sans mot de passe. [[Nouveau lien]] remplace l'ancien, [[Couper##abonnement]] l'arrête.") },
+        { note: tk("Dans l'appli de bureau, le lien se copie : colle-le dans ton agenda, en y ajoutant un calendrier par son adresse. Si ton Pécule vit sur ton ordinateur, seule une appli d'agenda de cet ordinateur peut le lire, quand Pécule est ouvert.") },
         { note: tk("Indisponible en mode démo.") },
       ],
-      links: [{ to: "/reglages/acces-exterieurs?c=calendrier", label: ["Réglages", "Accès extérieurs"] }],
-      words: tk("ical agenda apple google calendar abonnement synchroniser le calendrier webcal rappel"),
+      links: [
+        { to: "/mois?onglet=calendrier", label: ["Analyse", "Calendrier"] },
+        { to: "/echeancier", label: ["Échéancier"] },
+        { to: "/reglages/acces-exterieurs?c=calendrier", label: ["Réglages", "Accès extérieurs"] },
+      ],
+      words: tk("ical agenda apple google outlook calendar abonnement s'abonner synchroniser le calendrier webcal rappel prélèvements attendus"),
     },
   ],
 };

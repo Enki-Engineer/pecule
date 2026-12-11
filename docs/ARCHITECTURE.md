@@ -220,7 +220,14 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   main : leur ordre est celui du foyer, une liste d'identifiants gardée d'une pièce (`app_kv`, « agenda:ordre »),
   où chaque membre ne déplace que ce qu'il voit (`mergeOrder`, `src/lib/task-order.ts`) ; l'écran les groupe par
   domaine (`components/AgendaTasks.tsx`), et un geste sur plusieurs lignes passe par `POST /api/agenda/bulk`,
-  tout ou rien.
+  tout ou rien. Un agenda (Calendrier d'Apple, Google Agenda, Outlook…) s'y abonne par un lien privé
+  (`/ical/<jeton>.ics`, `src/server/ical.ts` : un jeton de portée « ical », son empreinte seule en base, un seul
+  actif par membre, montré une fois) : il reçoit l'échéancier et, au choix du membre (`app_kv`, « ical:<membre> » ;
+  `feedExpected` — allumé pour un nouvel abonné, éteint pour qui l'était déjà), ce qui est attendu sur ses comptes
+  (`expectedOperations`, par ses comptes : ce que le calendrier du mois montre en pointillé, sans ce qui est en
+  retard ni le prélèvement qui doublerait la prochaine mensualité d'un crédit, `withoutInstallments`). Le texte du
+  flux et ses règles sont purs (`src/lib/ical.ts`) ; le bouton et sa fiche (`components/CalendarSubscribe.tsx`)
+  sont les mêmes sur le calendrier du mois, sur l'Échéancier et dans Réglages → Accès extérieurs.
 - **Nature d'un contrat** — `documents.topic` (`TOPICS`, `src/lib/contracts.ts`) : assurance auto, habitation,
   emprunteur, santé, énergie, box, mobile, véhicule. Lue par l'IA au rangement, devinée au titre et au résumé sinon
   (`guessTopic`, qui a aussi étiqueté une fois les documents déjà là : `fillDocumentTopics`), corrigible dans la fiche.

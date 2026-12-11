@@ -3,6 +3,38 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.115.0
+
+« S'abonner » se trouve maintenant là où l'on regarde un calendrier, et ton agenda peut recevoir, en plus de
+l'échéancier, ce qui est attendu sur tes comptes. Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **« S'abonner », dans Analyse → Calendrier et en haut de l'Échéancier.** L'abonnement d'un agenda (Calendrier
+  d'Apple, Google Agenda, Outlook…) existait, rangé dans Réglages → Accès extérieurs, où peu de monde allait le
+  chercher. Un bouton l'annonce désormais à côté du mois dans le calendrier de l'Analyse, dans le titre de la carte
+  « Le calendrier du mois » sur téléphone, et à côté de « Ajouter » sur l'Échéancier. Il ouvre la fiche « Pécule
+  dans ton agenda » : ce que l'agenda reçoit, le lien privé à créer, puis « S'abonner sur cet appareil » ou
+  « Copier le lien ». Le lien créé, le bouton dit « Abonné » et rouvre la fiche, où l'on voit quand un agenda a lu
+  le lien pour la dernière fois, et où l'on en refait un ou coupe l'abonnement. Le bloc « Échéancier dans
+  Calendrier » des réglages montre la même chose.
+- **Ton agenda peut recevoir ce qui est attendu sur tes comptes.** Les prélèvements, virements et revenus qui
+  reviennent chaque mois — les étiquettes en pointillé du calendrier du mois —, pour le mois en cours et les trois
+  suivants, au jour et au montant d'habitude, titrés « Attendu · … » et sans rappel ; ce qui est en retard n'y
+  figure pas. C'est un choix, dans la fiche : allumé pour qui s'abonne aujourd'hui, **éteint pour un abonnement
+  déjà en place**, dont l'agenda ne change pas tant que tu ne l'allumes pas — sans refaire le lien, l'agenda suit à
+  sa lecture suivante.
+- **La prochaine mensualité d'un crédit arrive dans l'agenda.** L'abonnement portait la dernière mensualité
+  passée au lieu de la prochaine : elle n'apparaissait qu'une fois prélevée, et son rappel de la veille ne sonnait
+  jamais. L'agenda reçoit maintenant celle qui vient, avec son rappel.
+- **Dans l'appli de bureau, le lien se copie.** Sa fenêtre n'ouvre pas un lien d'abonnement : « S'abonner sur cet
+  appareil » n'y faisait rien. La fiche y propose de copier le lien et dit où le coller ; pour un Pécule qui vit
+  sur l'ordinateur, elle dit aussi que seule une appli d'agenda de cet ordinateur peut le lire, quand Pécule est
+  ouvert.
+- **Le manuel suit.** L'article « Recevoir Pécule dans son agenda » dit où se trouve le bouton et ce que l'agenda
+  reçoit ; ceux de l'échéancier et du calendrier du mois y renvoient.
+
+C'est l'agenda qui choisit quand il relit le lien : Pécule lui demande de le faire toutes les six heures, et
+certains prennent plus de temps.
+
 ## 1.114.1
 
 Une version pour qui installe Pécule et vérifie ce qu'il installe : rien ne change à l'écran, ni dans un navigateur,

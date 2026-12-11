@@ -173,7 +173,7 @@ export function ConnectionsSettings({ part, slots }: { part: ConnectionPart; slo
             <Flat>{slots?.shortcut}</Flat>
           </Part>
         </Connector>
-        <Connector {...block("calendrier")} logo={<ConnectorIcon tone="bg-[#b83e33]"><CalendarClock size={19} /></ConnectorIcon>} name={t("Échéancier dans Calendrier")} state={c.calendar ? "ok" : "off"} stateLabel={c.calendar ? t("Abonné") : t("Non abonné")} summary={t("Tes échéances dans l'appli Calendrier, par un lien privé")}>
+        <Connector {...block("calendrier")} logo={<ConnectorIcon tone="bg-[#b83e33]"><CalendarClock size={19} /></ConnectorIcon>} name={t("Échéancier dans Calendrier")} state={c.calendar ? "ok" : "off"} stateLabel={c.calendar ? t("Abonné") : t("Non abonné")} summary={t("Ton échéancier et ce qui est attendu sur tes comptes, dans ton agenda")}>
           <Part flush>
             <Flat>{slots?.calendar}</Flat>
           </Part>

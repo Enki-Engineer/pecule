@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { Card, ErrorBox, Spinner } from "./ui.tsx";
 import { openDrill } from "./DrillDrawer.tsx";
 import { DateBasisSwitch } from "./DateBasisSwitch.tsx";
+import { CalendarSubscribeButton } from "./CalendarSubscribe.tsx";
 import { money, monthLabel } from "../format.ts";
 import { cn } from "../cn.ts";
 import { keys } from "../keys.ts";
@@ -152,7 +153,7 @@ export function CalendarTab({ period }: { period: string }) {
       <div className="grid gap-x-12 gap-y-8 page-xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.62fr)]">
         <div>
           <div className="text-[19px] text-muted">{t("Calendrier du mois")}</div>
-          <div className="mt-0.5 flex items-center gap-6">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-6 gap-y-3">
             <h2 className="text-[40px] font-semibold leading-none tracking-[-0.03em]">{monthLabel(month)}</h2>
             <div className="flex gap-2.5">
               <button type="button" onClick={() => step(-1)} className={round} title={t("Mois précédent ({touche})", { touche: keys("⌥←") })} aria-label={t("Mois précédent")}>
@@ -161,6 +162,8 @@ export function CalendarTab({ period }: { period: string }) {
               <button type="button" onClick={() => step(1)} className={round} title={t("Mois suivant ({touche})", { touche: keys("⌥→") })} aria-label={t("Mois suivant")}>
                 <ChevronRight size={18} />
               </button>
+              {/* Ce calendrier dans son agenda : là où on le regarde, pas seulement dans les réglages. */}
+              <CalendarSubscribeButton look="pill" className="ml-1" />
             </div>
           </div>
           <div className="mt-7 flex flex-wrap gap-x-14 gap-y-4">
@@ -330,7 +333,10 @@ export function MobileCalendar({ month, onStep }: { month: string; /** Mois pré
     });
   return (
     <Card className={cn("p-4 transition-opacity duration-200", !loaded && "opacity-50")}>
-      <div className="mb-2 text-sm font-semibold">{t("Le calendrier du mois")}</div>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <div className="min-w-0 text-sm font-semibold">{t("Le calendrier du mois")}</div>
+        <CalendarSubscribeButton look="link" />
+      </div>
       <LowBalanceNotes className="mb-3" />
       <div className="grid touch-pan-y grid-cols-7" onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })} onTouchEnd={onTouchEnd}>
         {weekdays().map((d, i) => (

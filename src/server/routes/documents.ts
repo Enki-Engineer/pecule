@@ -10,7 +10,7 @@ import { DOC_MIMES, DOMAINS, KINDS, MAX_DOC_SIZE, TOPICS, classifyDocument, dele
 import { agenda, bulkTasks, checkTask, createTask, deleteTask, reorderTasks, setTaskDone, updateTask } from "../agenda.ts";
 import { ingestUpload } from "../inbox.ts";
 import { env } from "../env.ts";
-import { createCalendarToken } from "../ical.ts";
+import { calendarLink, createCalendarToken, setCalendarExpected, settleCalendarChoice } from "../ical.ts";
 import { t as tr } from "../../lib/i18n.ts";
 import { hourly } from "../limits.ts";
 
@@ -194,24 +194,33 @@ documentsApi.post("/tokens", async (req, res) => {
   res.json({ token: await createDepotToken(req.user!.id, name) });
 });
 
-/** Lien d'abonnement iCal à l'échéancier : un seul actif par membre, montré une seule fois. */
+/**
+ * Lien d'abonnement d'un agenda à l'échéancier : un seul actif par membre, montré une seule fois. `expected` : son
+ * agenda reçoit aussi ce qui est attendu sur ses comptes (le choix du membre, src/server/ical.ts).
+ */
 documentsApi.get("/calendar-link", async (req, res) => {
-  const t = await one<{ created_at: string; last_used_at: string | null }>(
-    "SELECT created_at, last_used_at FROM api_tokens WHERE user_id = ? AND scope = 'ical' AND revoked_at IS NULL ORDER BY id DESC LIMIT 1",
-    [req.user!.id],
-  );
-  res.json({ link: t ?? null });
+  res.json(await calendarLink(req.user!.id));
 });
 
 documentsApi.post("/calendar-link", async (req, res) => {
   if (req.user!.via !== "session") throw new ActionError(403, tr("Lien à créer depuis l'appli"));
+  // Le choix est écrit avant que le lien change : un nouveau lien donne à l'agenda ce que l'ancien lui donnait.
+  await settleCalendarChoice(req.user!.id);
   await exec("UPDATE api_tokens SET revoked_at = UTC_TIMESTAMP() WHERE user_id = ? AND scope = 'ical' AND revoked_at IS NULL", [req.user!.id]);
   const token = await createCalendarToken(req.user!.id);
   const base = (env.APP_URL ?? `${req.protocol}://${req.get("host")}`).replace(/\/$/, "");
   res.json({ url: `${base}/ical/${token}.ics` });
 });
 
+/** Ce que l'agenda reçoit en plus de l'échéancier : le geste est enregistré aussitôt, et vaut à la lecture suivante. */
+documentsApi.put("/calendar-link", async (req, res) => {
+  const { expected } = z.object({ expected: z.boolean() }).parse(req.body);
+  await setCalendarExpected(req.user!.id, expected);
+  res.json(await calendarLink(req.user!.id));
+});
+
 documentsApi.delete("/calendar-link", async (req, res) => {
+  await settleCalendarChoice(req.user!.id);
   await exec("UPDATE api_tokens SET revoked_at = UTC_TIMESTAMP() WHERE user_id = ? AND scope = 'ical' AND revoked_at IS NULL", [req.user!.id]);
   res.json({ ok: true });
 });

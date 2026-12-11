@@ -48,8 +48,10 @@ const ITEM_COLS = "a.id, a.kind, a.title, a.notes, a.due_date, a.domain, a.entit
  * `includeDone` : les lignes déjà faites dont la date tombe dans la période. `recentDone` (en jours, demandé par
  * l'écran Échéancier seulement) : en plus, les tâches cochées depuis moins de N jours, datées ou non, marquées
  * `recent` pour être rangées à part ; chaque ligne saisie porte alors ce qu'il faut à sa fiche (`private`, `doneAt`).
+ * `nextFrom` : le jour à partir duquel chercher la prochaine mensualité d'un crédit, quand la période commence avant
+ * aujourd'hui — sans lui c'est `from`, et une période qui part d'il y a un mois rend la mensualité déjà passée.
  */
-export async function agenda(userId: number, from: string, to: string, opts: { includeDone?: boolean; recentDone?: number } = {}): Promise<AgendaEntry[]> {
+export async function agenda(userId: number, from: string, to: string, opts: { includeDone?: boolean; recentDone?: number; nextFrom?: string } = {}): Promise<AgendaEntry[]> {
   const today = householdDay();
   const out: AgendaEntry[] = [];
   const mine = `(a.owner_user_id IS NULL OR a.owner_user_id = ${Number(userId)})`;
@@ -110,7 +112,7 @@ export async function agenda(userId: number, from: string, to: string, opts: { i
             (SELECT s.date FROM loan_schedule s WHERE s.loan_id = l.id AND s.date >= ? AND s.payment > 0 ORDER BY s.date LIMIT 1) AS next_date,
             (SELECT s.payment FROM loan_schedule s WHERE s.loan_id = l.id AND s.date >= ? AND s.payment > 0 ORDER BY s.date LIMIT 1) AS next_payment
      FROM loans l WHERE (l.owner_user_id IS NULL OR l.owner_user_id = ?)`,
-    [from, from, userId],
+    [opts.nextFrom ?? from, opts.nextFrom ?? from, userId],
   );
   for (const l of loans) {
     if (l.next_date && l.next_date <= to)

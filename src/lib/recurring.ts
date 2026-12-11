@@ -122,7 +122,17 @@ export function recurringSeries(rows: RecurringRow[], current: string): Recurrin
   return out.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
 }
 
-export type Expected = { month: string; day: number; name: string; amount: number; kind: "depense" | "revenu"; category: string | null; nature?: string };
+export type Expected = {
+  month: string;
+  day: number;
+  name: string;
+  amount: number;
+  kind: "depense" | "revenu";
+  category: string | null;
+  nature?: string;
+  /** Clé de sa série : ce qui distingue deux attendus du même nom (deux contrats d'un même créancier). */
+  key: string;
+};
 
 /**
  * Ce qui est attendu pendant les mois donnés : chaque série une fois par mois, sauf si elle y est déjà passée
@@ -135,7 +145,7 @@ export function expectedIn(series: RecurringSeries[], rows: RecurringRow[], mont
   for (const month of months)
     for (const s of series) {
       if (passed.has(`${month}|${s.key}`)) continue;
-      out.push({ month, day: s.day, name: s.name, amount: s.amount, kind: s.kind, category: s.category, nature: s.nature });
+      out.push({ month, day: s.day, name: s.name, amount: s.amount, kind: s.kind, category: s.category, nature: s.nature, key: s.key });
     }
   return out;
 }

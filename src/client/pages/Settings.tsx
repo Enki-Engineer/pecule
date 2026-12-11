@@ -52,6 +52,7 @@ import { sideMenuRoom } from "../../lib/page-room.ts";
 import { LANGS, locale, t, tk, tn } from "../../lib/i18n.ts";
 import { MCP_CLIENTS } from "../../lib/mcp-clients.ts";
 import { ask, ICON_BUTTON } from "../components/Ask.tsx";
+import { CalendarSubscribePanel } from "../components/CalendarSubscribe.tsx";
 
 type Users = { users: { id: number; name: string; hasPassword?: boolean; passkeys: { id_hash: string; device_name: string | null; created_at: string; last_used_at: string | null }[] }[] };
 type Run = { id: number; started_at: string; finished_at: string | null; status: string; source: string; tx_seen: number; tx_new: number; tx_auto: number; error: string | null };
@@ -1147,68 +1148,11 @@ function OfflineSetting() {
   );
 }
 
-/** Abonnement iCal : l'échéancier dans Calendrier Apple (lien privé, montré une seule fois). */
+/** L'abonnement d'un agenda à Pécule : le même contenu que la fiche ouverte depuis un calendrier (components/CalendarSubscribe.tsx). */
 function CalendarSection() {
-  const qc = useQueryClient();
-  const link = useQuery({ queryKey: ["calendar-link"], queryFn: () => api<{ link: { created_at: string; last_used_at: string | null } | null }>("/calendar-link") });
-  const [url, setUrl] = useState<string | null>(null);
-  async function create() {
-    if (link.data?.link && !(await ask(t("Un nouveau lien remplace l'ancien : les agendas abonnés à l'ancien ne se mettront plus à jour. Continuer ?"), { action: t("Nouveau lien") }))) return;
-    try {
-      const r = await api<{ url: string }>("/calendar-link", { method: "POST" });
-      setUrl(r.url);
-      await qc.invalidateQueries({ queryKey: ["calendar-link"] });
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : t("Création impossible"));
-    }
-  }
-  async function revoke() {
-    if (!(await ask(t("Couper l'abonnement ? Les agendas abonnés ne recevront plus l'échéancier."), { action: t("Couper##abonnement"), danger: true }))) return;
-    await api("/calendar-link", { method: "DELETE" });
-    setUrl(null);
-    await qc.invalidateQueries({ queryKey: ["calendar-link"] });
-  }
-  const webcal = url?.replace(/^https?:/, "webcal:");
   return (
     <Section id="calendrier" title={t("Échéancier dans Calendrier")}>
-      <Card className="divide-y divide-line">
-        <div className="px-4 py-3 text-sm text-muted">
-          {t("Abonne Calendrier (iPhone, Mac) à ton échéancier : tâches, mensualités, fins de crédit, garanties, documents qui expirent, calendrier fiscal, avec un rappel la veille. Mis à jour toutes les 6 heures ; le lien est privé, garde-le pour toi.")}
-        </div>
-        {url ? (
-          <div className="space-y-2 px-4 py-3 text-sm">
-            <div className="font-medium text-warn">{t("Copie ce lien maintenant : il ne sera plus affiché.")}</div>
-            <div className="break-all rounded-lg bg-bg p-2 font-mono text-[12px]">{url}</div>
-            <div className="flex flex-wrap gap-2">
-              <a href={webcal} className="press rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white">
-                {t("S'abonner sur cet appareil")}
-              </a>
-              <button type="button" onClick={() => navigator.clipboard.writeText(url).then(() => toast.success(t("Lien copié")))} className="press rounded-lg bg-card px-3 py-2 text-[13px] font-semibold ring-1 ring-line">
-                {t("Copier le lien")}
-              </button>
-            </div>
-          </div>
-        ) : link.data?.link ? (
-          <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-            <span>
-              {t("Abonnement actif depuis le {date}", { date: dateFr(link.data.link.created_at.slice(0, 10)) })}
-              {link.data.link.last_used_at && <span className="text-muted"> · {t("lu {quand}", { quand: timeAgo(link.data.link.last_used_at) })}</span>}
-            </span>
-            <span className="flex shrink-0 gap-3">
-              <button type="button" onClick={create} className="text-[13px] font-medium text-accent">
-                {t("Nouveau lien")}
-              </button>
-              <button type="button" onClick={revoke} className="text-[13px] font-medium text-neg">
-                {t("Couper##abonnement")}
-              </button>
-            </span>
-          </div>
-        ) : (
-          <button type="button" onClick={create} className="press w-full px-4 py-3 text-left text-[15px] font-medium text-accent">
-            {t("Créer le lien d'abonnement")}
-          </button>
-        )}
-      </Card>
+      <CalendarSubscribePanel />
     </Section>
   );
 }

@@ -3958,16 +3958,21 @@ try {
         check(JSON.stringify(titles) === JSON.stringify(["Ouvrir Pécule", "Rechercher…", "Nouvelle conversation", "Tableau de bord", "Opérations", "Analyse", "Budget", "Soldes à venir", "Synchroniser les banques", "Quitter Pécule"]) && read.menu.filter((e) => !e.filet).every((e) => e.actif === true) && read.menu.some((e) => e.filet), "… et son menu : « Ouvrir Pécule », la recherche, une conversation, les cinq premiers écrans, la lecture des banques, « Quitter Pécule » — tous offerts devant Pécule", JSON.stringify(read?.menu));
         // Quelque chose attend : un point rouge sur l'image, le nombre dans la bulle — et l'hôte en est prévenu, sans
         // quoi il montrerait l'image d'avant. (Un instant d'abord : ce que l'hôte a entendu pour « rien n'attend »
-        // ne doit pas passer pour ce qu'il entend ici.) Les signaux s'attendent avant toute lecture : la
-        // bibliothèque ne prévient que de ce que personne n'a lu depuis le changement — elle change l'image, rend
-        // son verrou, puis compare ce qu'elle a servi en dernier à ce qu'elle tient (ksni 0.3.8, `Handle::update`,
-        // `get_icon_pixmap`, `icon_pixmap_changed`). Une lecture tombée entre les deux tient lieu d'annonce, et
-        // « NewIcon » ne part pas : vu une fois sur les machines de GitHub, sous Wayland, quand l'essai lisait
-        // d'abord. Un hôte seul n'y perd rien — il vient de lire l'image —, mais l'essai n'entendait pas le signal.
+        // ne doit pas passer pour ce qu'il entend ici.) L'essai lit l'icône aussitôt, sans attendre ses signaux,
+        // comme le ferait un second programme du bureau : jusqu'à sa version 0.3.8, la bibliothèque de l'icône
+        // (ksni) tenait pour annoncé ce que quelqu'un avait lu entre le changement et son annonce — elle changeait
+        // l'image, rendait son verrou, puis comparait ce qu'elle avait servi en dernier à ce qu'elle tenait —, et
+        // « NewIcon » ne partait pas : vu une fois sur les machines de GitHub, sous Wayland, puis mesuré au banc
+        // sous un lecteur pressé. Signalé à son auteur le 11/12/2026, corrigé le jour même dans la 0.3.9 : lire
+        // une propriété n'y touche plus à ce que l'annonce compare. Ces lectures-ci ne tombent presque jamais
+        // dans l'intervalle : c'est la mesure au banc, avant et après, qui a dit que la correction tient.
         await sleep(1_000);
         const heardBefore = host.signals().length;
-        await say(7);
         const heardSince = () => host.signals().slice(heardBefore).map((s) => s.nom);
+        const sevenSaid = say(7);
+        const readAtOnce = Array.from({ length: 20 }, () => host.read());
+        await sevenSaid;
+        await Promise.all(readAtOnce);
         const heard = await until(() => (heardSince().includes("NewIcon") && heardSince().includes("NewToolTip") ? heardSince() : null), 10_000, "").catch(heardSince);
         const dotted = await readWhen("À traiter : 7", true);
         check(dotted?.bulle?.texte === "À traiter : 7" && JSON.stringify(dotted.images?.[0]?.point) === RED && JSON.stringify(dotted.images[0].haut) === JSON.stringify(picture?.haut) && heard.includes("NewIcon") && heard.includes("NewToolTip"), "quelque chose attend : l'image porte un point rouge, la bulle dit combien, et l'hôte en est prévenu", JSON.stringify({ bulle: dotted?.bulle, images: dotted?.images, avant: picture, signaux: heard }));

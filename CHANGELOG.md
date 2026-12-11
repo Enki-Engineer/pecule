@@ -3,6 +3,18 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.115.2
+
+Une version pour l'appli pour Linux : rien ne change dans un navigateur, sur un téléphone, ni dans les applis pour
+Mac et pour Windows. Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **L'icône de Pécule, fenêtre fermée, est toujours annoncée au bureau.** Sous Linux, quand quelque chose attend
+  dans « À traiter », l'icône que Pécule garde dans la zone des icônes prend un point rouge, et le bureau en est
+  prévenu. La bibliothèque qui publie cette icône tenait l'annonce pour faite dès qu'un programme avait relu
+  l'icône entre le changement et son annonce : sur un bureau où deux programmes la lisent, l'un pouvait garder
+  l'image d'avant jusqu'au changement suivant. Le défaut a été signalé à son auteur le 11 décembre 2026 ; il l'a
+  corrigé et publié le jour même (ksni 0.3.9), et Pécule prend cette version. Merci à lui.
+
 ## 1.115.1
 
 Une version pour qui installe Pécule avec Docker et vérifie ce qu'il installe : rien ne change à l'écran, ni dans un

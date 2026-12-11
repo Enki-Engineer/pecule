@@ -828,7 +828,10 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   pas. L'icône publiée sans hôte ne gêne personne et ne se retire pas : le veilleur qui revient la retrouve, la
   bibliothèque s'y annonce de nouveau d'elle-même. Son image est le logo que la fenêtre porte, en 48 points
   (`apparence::COTE_DE_ZONE`), marqué d'un point rouge quand quelque chose attend (`suivre`, à chaque pastille dite
-  par la page) ; son titre est « Pécule », et sa bulle dit combien de choses attendent. **« Fermer la fenêtre »
+  par la page) ; son titre est « Pécule », et sa bulle dit combien de choses attendent. Un hôte en est prévenu quoi
+  qu'un autre programme ait lu de l'icône entre-temps : la bibliothèque ne l'assure que depuis sa version 0.3.9 —
+  avant, une lecture tombée entre le changement et son annonce retenait le signal (signalé à son auteur le
+  11/12/2026, corrigé le jour même) —, et l'essai lit l'icône sans attendre ses signaux. **« Fermer la fenêtre »
   (menu « Fichier », Ctrl+W) y fait ce que fait la croix**, comme sous Windows : devant la fenêtre de Pécule, il la
   cache ou quitte, par la même règle — sous Linux, l'élément était offert et ne faisait rien (trouvé le 10/12/2026 :
   un élément ne reste jamais offert sans rien faire). Essais : les règles pures (`cargo test`) ; dans la recette de

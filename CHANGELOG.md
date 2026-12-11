@@ -3,6 +3,31 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.113.3
+
+Une correction pour l'appli pour Linux : sur un ordinateur dont la carte graphique est une NVIDIA, sous le pilote de
+son fabricant, l'appli se fermait d'un coup au premier changement d'écran. Rien ne change dans un navigateur, sur un
+téléphone, ni dans les applis pour Mac et pour Windows. Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **L'appli pour Linux ne se ferme plus en changeant d'écran sur un ordinateur à carte NVIDIA.** Depuis sa première
+  version (1.112.0), l'appli s'y fermait sans un mot dès la sortie de l'écran de connexion — à « Plus tard », au
+  premier lancement —, puis à chaque lien du menu : relevé sur un vrai ordinateur, une carte NVIDIA sous le pilote
+  de son fabricant, KDE Plasma sous Wayland. La cause : le moteur de la fenêtre que l'appli porte n'accélère pas ce
+  qu'il dessine devant ce pilote, et le court fondu par lequel Pécule passe d'un écran à l'autre l'arrêtait alors.
+  Ce n'est pas propre à cette carte : l'appli se fermait de même sur tout ordinateur où la session demande au
+  moteur de se passer d'accélération — un réglage répandu, justement, chez qui a une carte NVIDIA. Là où le moteur
+  s'en passe, l'appli change désormais d'écran sans fondu, et rien d'autre ne diffère ; là où il accélère, rien ne
+  change. Aucune des machines d'essai du projet ne porte une telle carte, et l'appli y passait tous ses essais :
+  ils jouent désormais aussi l'appli sans accélération, sur chaque système où le fichier est essayé.
+  **Si ton appli se fermait ainsi**, elle ne saura peut-être pas se mettre à jour d'elle-même : télécharge
+  `Pecule-linux-x86_64.AppImage` de cette version et mets-le à la place de l'ancien, sous le même nom. Tes données
+  ne sont pas dans ce fichier : elles restent où elles sont, et tu retrouves ton Pécule en le rouvrant.
+
+Pour qui héberge ou contribue : le flux de l'appli pour Linux ouvre la coque compilée et le fichier sans
+accélération graphique (`fenetre.mjs --sans-acceleration`), sur chacune de ses machines ; Dependabot propose
+désormais ses mises à jour une fois par mois pour les paquets npm, les actions des flux et l'image Docker — un
+correctif de sécurité n'attend pas ce rendez-vous.
+
 ## 1.113.2
 
 Une version de correction : le pilote par lequel Pécule parle à sa base prend ses correctifs de sécurité, et une

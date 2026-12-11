@@ -239,6 +239,10 @@ ou celui qu'un style impose ; tant que Pécule suit le système, c'est le thème
 fenêtre garde cette allure d'une ouverture à l'autre. La barre de titre, elle, est dessinée par votre bureau et
 suit ses réglages.
 
+**Les écrans se suivent par un court fondu** là où la fenêtre dessine avec l'accélération de la carte graphique.
+Là où elle s'en passe — avec une carte NVIDIA sous le pilote de son fabricant, que le moteur de la fenêtre
+n'accélère pas, ou quand la session le lui demande —, ils changent d'un coup, sans fondu. Rien d'autre ne diffère.
+
 ### L'icône de l'appli
 
 **L'icône de la fenêtre** suit le logo choisi (Réglages → Langue et apparence, « Icône de la fenêtre ») tant que
@@ -376,6 +380,10 @@ assistant en ligne, lui, ne peut pas joindre un Pécule qui ne sort pas de l'ord
   un terminal, il dit lequel.
 - **L'appli dit qu'il manque de quoi dessiner à l'écran** : installez les paquets qu'elle nomme
   ([Ce que l'appli attend de Linux](#ce-que-lappli-attend-de-linux)), puis rouvrez Pécule.
+- **L'appli se ferme d'un coup quand on change d'écran** : c'était le cas des versions 1.112.0 à 1.113.2 sur un
+  ordinateur à carte NVIDIA sous le pilote de son fabricant — dès la sortie de l'écran de connexion, ou au premier
+  lien du menu. Téléchargez le fichier de la dernière version et mettez-le à la place de l'ancien, sous le même
+  nom : vos données ne sont pas dans ce fichier, elles restent où elles sont.
 - **L'appli dit qu'elle n'a pas pu démarrer** : l'écran donne la raison et ouvre les journaux. Le plus souvent, un
   autre programme tient son port — le fermer, puis « Réessayer ».
 - **L'appli dit que Pécule s'est arrêté** : sa base ou son serveur s'est arrêté pendant que vous vous en serviez.

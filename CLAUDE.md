@@ -848,6 +848,38 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   (`dialogues.rs`). La recette dit de chaque fenêtre si elle est celle-là (`devant`, à côté d'`active`), et l'essai
   contrôle, la fenêtre d'un document ouverte, qu'elle seule l'est, puis que « Fermer la fenêtre » ne ferme qu'elle —
   sous X11 et sous Wayland.
+- **Sous Linux, là où le moteur de la fenêtre se passe d'accélération graphique, les écrans changent sans fondu.** Le
+  moteur que l'appli porte — le WebKitGTK d'Ubuntu — renonce de lui-même à l'accélération devant le pilote
+  propriétaire d'une carte NVIDIA, et tout moteur y renonce si la session le lui dit («
+  WEBKIT_DISABLE_COMPOSITING_MODE », « WEBKIT_DISABLE_DMABUF_RENDERER », que plus d'un compte porte pour une telle
+  carte). Il ne crée alors pas le tampon où une page serait composée, et coupe la composition accélérée dans ses
+  réglages : animations, transformations, WebGL, vidéo, tout tient, rendu sans elle. Mais le fondu entre deux états
+  d'une page (`document.startViewTransition`) fait entrer la page en composition accélérée sans rien demander à ces
+  réglages, et la fenêtre met à jour un tampon qui n'existe pas : l'appli s'arrêtait, sur un accès à une adresse
+  nulle, au premier fondu — la sortie de la connexion (`passage`, `src/client/passage.ts`), puis chaque lien du menu
+  et chaque écran du menu « Aller », qui en demandent un (relevé le 11/12/2026 sur un vrai ordinateur, une carte
+  NVIDIA sous KDE Plasma 6, dans la 1.112.0 comme dans la 1.113.2 ; puis lu dans les sources du moteur, 2.50.6). Le
+  moteur dit lui-même s'il accélère : sa politique d'accélération vaut « jamais » exactement là où ce tampon manque.
+  La coque le lit à chaque fenêtre qu'elle crée (`linux::sans_fondu` — celle de Pécule, celle d'un document, celle de
+  la banque) et, là seulement, lui coupe ce qui fait le fondu parmi les fonctionnalités qu'il nomme
+  (`couper_au_moteur`, règle pure `apparence::est_un_fondu` : la bibliothèque de WebKitGTK pour Rust ne sait pas les
+  nommer, les fonctions du moteur sont appelées telles quelles), puis retire de toute façon l'entrée du fondu au début
+  de chaque document (`apparence::SANS_FONDU`) : un moteur plus récent ne nomme plus le fondu parmi ce qu'on peut lui
+  couper (relevé sur la 2.54.4). **Une page demande si le fondu existe avant de s'en servir** — `passage` et React
+  Router le font — : elle change alors d'écran sans lui, et rien d'autre ne change ; là où le moteur accélère, la
+  coque ne touche à rien. **Ce qu'une machine d'essai ne porte pas se joue par le réglage qui y mène** : ni le banc ni
+  les machines de GitHub n'ont cette carte, et l'appli y passait tous ses essais — `fenetre.mjs --sans-acceleration`
+  lance la coque sans accélération, exige que le moteur s'en passe pour de bon (la recette dit ce qu'il fait,
+  `acceleree`), que la page ne voie plus le fondu, et que l'appli tienne de l'ouverture aux liens du menu (scénario «
+  fondu ») ; sur le fichier, il exige en plus que le moteur porté nomme le fondu et ne le lise plus dans une feuille
+  de style — un moteur qui ne le nommerait plus fait échouer ce contrôle, et c'est le jour de relire ce qu'il fait
+  sans accélération. Le passage ordinaire contrôle l'inverse : le fondu reste là où le moteur accélère. Le flux le
+  joue sur la coque compilée et sur le fichier, sur chacune de ses machines. Ce contrôle s'est vu échouer : la coque
+  d'avant, lancée ainsi, s'arrête sur « SIGSEGV » à « Plus tard » ; et une coque compilée pour ne rien couper au
+  moteur tient par le seul retrait de l'entrée. Ce qui reste : une page tierce qui se servirait du fondu sans demander
+  s'il existe lèverait une erreur dans son script, au lieu de fondre ; et ce qui, hors du fondu, ferait entrer une
+  page en composition accélérée n'est pas connu — rien d'autre ne l'a fait dans les essais (animations 3D, «
+  will-change », flou d'arrière-plan, canvas, WebGL, vidéo).
 - **La fenêtre sous Windows** (WebView2) ne se comporte pas comme WKWebView, et la coque n'y suppose rien du Mac :
   l'adresse d'une fenêtre qui vient d'être créée est une page vide tant que rien n'est chargé (ce qu'on veut en
   retenir se prend à son premier chargement, `page_chargee`) ; une navigation que le réseau refuse remplace la page

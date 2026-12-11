@@ -25,6 +25,9 @@
 // --clavier-francais (sous Linux : le bureau de l'essai a reçu un clavier français — lib/wayland.sh, COMPOSITEUR=kwin
 // CLAVIER=fr — ; l'essai exige que la coque le lise, et ne juge pas « Alt » et la lettre d'un menu, que ce
 // compositeur sans écran ne rend pas : les passages sans cette option les jugent),
+// --sans-acceleration (sous Linux : le moteur de la fenêtre est lancé sans accélération graphique, l'état où le met
+// le pilote propriétaire d'une carte NVIDIA, qu'aucune machine d'essai ne porte ; l'essai exige qu'il s'en passe,
+// et que l'appli tienne là où un fondu entre deux écrans l'arrêtait),
 // --seulement <nom>[,<nom>…] (ces scénarios seulement : presque tous demandent « ouverture » et « premier usage »),
 // --clavier (sous Windows, sur une machine où personne ne travaille : la fenêtre vient devant, les touches de
 // l'essai sont frappées pour de vrai, sa souris clique et dépose un fichier, comme sur la machine des contrôles
@@ -108,6 +111,15 @@ const MIC = argv.includes("--micro") && LINUX;
 // sans écran, `CLAVIER=fr`, bureau/essais/lib/wayland.sh). L'essai l'exige alors : un passage qui recevrait le clavier
 // américain passerait sans rien garder de ce qu'il est là pour garder.
 const FRENCH_KEYS = argv.includes("--clavier-francais") && LINUX;
+/**
+ * « --sans-acceleration », sous Linux : la coque est lancée avec « WEBKIT_DISABLE_COMPOSITING_MODE=1 », et le moteur
+ * de sa fenêtre se passe d'accélération graphique. C'est l'état où le met le pilote propriétaire d'une carte NVIDIA —
+ * le moteur que l'appli porte y renonce de lui-même —, et qu'aucune machine d'essai ne porte : le fondu entre deux
+ * écrans y arrêtait l'appli (relevé le 11/12/2026 sur un vrai ordinateur, dans la 1.112.0 et la 1.113.2 : dès
+ * « Plus tard », puis à chaque lien du menu). L'essai exige alors que le moteur s'en passe pour de bon — un passage
+ * où la variable ne ferait plus rien passerait sans rien garder — et joue ce qui fondait (scénario « fondu »).
+ */
+const NO_GPU = argv.includes("--sans-acceleration") && LINUX;
 /**
  * Sous Linux, le bureau où l'essai se joue : Wayland, ou X11. GTK prend Wayland dès qu'un compositeur s'annonce, à
  * moins qu'on lui impose X11 ; la fenêtre dit elle-même ce qu'elle a pris (`affichage`), et l'ouverture contrôle
@@ -201,7 +213,7 @@ function shellEnv(env = {}) {
   const node = prepared ? path.join(prepared, "node", process.platform === "win32" ? "node.exe" : path.join("bin", "node")) : process.execPath;
   const dev = bundled ? {} : { PECULE_COQUE_NODE: node, PECULE_COQUE_MYSQL: path.resolve(mysql), PECULE_COQUE_PECULE: prepared ? path.join(prepared, "pecule") : root };
   // Les mots de la coque suivent la langue du système : la recette les lit en français, où qu'elle soit jouée.
-  return { ...process.env, PECULE_COQUE_LANGUE: "fr", ...(REAL_LOGIN ? { PECULE_OUVERTURE_REELLE: "1" } : {}), ...(REAL_PANEL || REAL_DIALOG || REAL_KEYS ? { PECULE_PANNEAU_REEL: "1" } : {}), ...dev, ...env };
+  return { ...process.env, PECULE_COQUE_LANGUE: "fr", ...(REAL_LOGIN ? { PECULE_OUVERTURE_REELLE: "1" } : {}), ...(REAL_PANEL || REAL_DIALOG || REAL_KEYS ? { PECULE_PANNEAU_REEL: "1" } : {}), ...(NO_GPU ? { WEBKIT_DISABLE_COMPOSITING_MODE: "1" } : {}), ...dev, ...env };
 }
 async function launch(env = {}, more = []) {
   // Une coque restée d'un scénario qui a échoué laisse la place.
@@ -2165,6 +2177,43 @@ try {
     const eb = await jsAsync(`const r = await fetch("/api/bank/enable-banking"); return r.ok ? (await r.json()).redirectUrl : r.status`);
     check(eb === `https://localhost:${new URL(origin).port}/reglages/comptes`, "l'adresse de retour de la banque est celle que la coque reconnaît (https://localhost)", String(eb));
   });
+
+  // ---------- 2 bis. Sous Linux : le fondu entre deux écrans, là où le moteur s'en passe ----------
+  // Pécule change d'écran par un fondu (`document.startViewTransition` : la sortie de la connexion, la présentation,
+  // chaque lien du menu). Là où le moteur de la fenêtre se passe d'accélération graphique — le pilote propriétaire
+  // d'une carte NVIDIA, un réglage de la session —, ce fondu arrêtait l'appli : la coque le retire alors à ses pages
+  // (bureau/src-tauri/src/linux.rs, `sans_fondu`), qui changent d'écran sans lui. « Premier usage » est déjà passé
+  // par deux fondus pour arriver ici ; ce scénario dit ce que le moteur fait, contrôle que la page voit le fondu là
+  // où il accélère et là seulement, puis suit un lien du menu et un écran du menu « Aller ».
+  if (LINUX)
+    await scenario("fondu", async () => {
+      const main = await windowOf("main");
+      check(typeof main?.acceleree === "boolean", "la coque dit si le moteur de sa fenêtre accélère ce qu'il dessine", JSON.stringify(main?.acceleree));
+      if (NO_GPU) check(main?.acceleree === false, "le moteur se passe d'accélération, comme l'essai le demande", JSON.stringify(main?.acceleree));
+      const seen = await js(`({ entree: "startViewTransition" in document, style: CSS.supports("view-transition-name", "essai") })`);
+      const cut = (await journal("sans-fondu")).find((j) => j["sans-fondu"] === "main");
+      if (main?.acceleree === false) {
+        check(seen.entree === false, "sans accélération, la page ne voit plus le fondu entre deux écrans", JSON.stringify(seen));
+        check(!!cut && Array.isArray(cut.moteur), "… et la coque l'a noté pour cette fenêtre", JSON.stringify(cut ?? null));
+        console.log(`  (ce que le moteur nomme du fondu, et que la coque lui a coupé : ${cut?.moteur?.join(", ") || "rien"})`);
+        // Dans l'appli fabriquée, le moteur est celui qu'elle porte : il nomme le fondu, et ne le lit plus dans une
+        // feuille de style — une page tierce n'y fond pas non plus d'un document au suivant. Un moteur qui ne le
+        // nommerait plus fait échouer ce contrôle : c'est le jour de relire ce qu'il fait sans accélération.
+        if (bundled) check(cut?.moteur?.includes("ViewTransitions") && seen.style === false, "… le moteur que l'appli porte ne fond plus rien de lui-même", JSON.stringify({ moteur: cut?.moteur, ...seen }));
+      } else {
+        check(seen.entree === true && !cut, "là où le moteur accélère, le fondu reste : la coque n'y touche pas", JSON.stringify({ ...seen, note: cut ?? null }));
+      }
+      // Un lien du menu (il demande un fondu à chaque écran), puis un écran du menu « Aller », qui en demande un aussi.
+      const to = async (go, wanted, what) => {
+        await go();
+        await pageAt(wanted, `${what} : l'écran ne s'ouvre pas`);
+        check(shell?.exitCode === null && (await js("location.pathname")) === wanted, `${what} : l'écran change, et l'appli tient`);
+      };
+      const link = (href) => js(`(() => { const a = document.querySelector('a[href="${href}"]'); if (!a) return false; a.click(); return true; })()`);
+      await to(async () => check(await link("/budget"), "le menu de l'écran porte un lien vers le budget"), "/budget", "un lien du menu");
+      await to(() => ask({ menu: "aller:/operations" }), "/operations", "un écran du menu « Aller »");
+      await to(async () => check(await link("/"), "… et un lien vers l'accueil"), "/", "le retour à l'accueil");
+    });
 
   // ---------- 3. Menu ----------
   await scenario("menu", async () => {

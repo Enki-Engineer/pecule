@@ -26,9 +26,11 @@ use crate::apparence;
 use crate::menus::{self, Piece};
 
 /// Une fenêtre vient d'être créée : ses touches sont lues avant sa page, sa barre de menus affiche ses raccourcis,
-/// et ce que sa page demande sans geste arrive jusqu'à la coque.
+/// ce que sa page demande sans geste arrive jusqu'à la coque, et, là où le moteur se passe d'accélération, ses pages
+/// changent d'écran sans fondu.
 pub fn fenetre_prete(app: &AppHandle, fenetre: &WebviewWindow) {
     sans_geste(fenetre);
+    sans_fondu(app, fenetre);
     if fenetre.label() == crate::PRINCIPALE {
         clic_droit(app, fenetre);
     }
@@ -157,6 +159,105 @@ fn sans_geste(fenetre: &WebviewWindow) {
             reglages.set_javascript_can_open_windows_automatically(true);
         }
     });
+}
+
+/// Ce que le moteur de la fenêtre fait de l'accélération graphique : 0, pas encore lu ; 1, il accélère ; 2, il s'en
+/// passe — et la coque a retiré le fondu aux pages de ses fenêtres (`sans_fondu`). Le moteur en décide une fois pour
+/// le programme : ce qui vaut pour une fenêtre vaut pour toutes.
+static ACCELERATION: AtomicU8 = AtomicU8::new(0);
+
+/// Pour la recette : le moteur de la fenêtre accélère-t-il ce qu'il dessine ? Rien tant qu'aucune fenêtre ne l'a dit.
+/// Là où il ne le fait pas, une page ne voit plus le fondu entre deux écrans — l'essai contrôle l'un par l'autre.
+pub fn acceleree() -> Option<bool> {
+    match ACCELERATION.load(Ordering::SeqCst) {
+        1 => Some(true),
+        2 => Some(false),
+        _ => None,
+    }
+}
+
+/// Là où le moteur de la fenêtre se passe d'accélération graphique, ses pages changent d'écran sans fondu : le fondu
+/// entre deux états d'une page (`document.startViewTransition`) y arrête l'appli, sur un accès à une adresse nulle.
+/// Relevé le 11/12/2026 sur un vrai ordinateur — une carte NVIDIA sous son pilote propriétaire, KDE Plasma 6 sous
+/// Wayland —, dans la 1.112.0 comme dans la 1.113.2 : l'appli s'arrêtait à « Plus tard », au premier fondu, et
+/// ensuite à chaque lien du menu ; puis lu dans les sources du moteur (WebKitGTK 2.50.6). Le moteur qu'Ubuntu
+/// distribue, celui que le fichier de l'appli porte, renonce à l'accélération devant ce pilote ; il ne crée alors
+/// pas le tampon où la page serait composée (`AcceleratedBackingStore::create`) et coupe la composition accélérée
+/// dans ses réglages — animations, transformations, WebGL, vidéo : tout cela tient, rendu sans elle. Mais un fondu
+/// fait entrer la page en composition accélérée sans le leur demander, et la fenêtre met alors à jour un tampon qui
+/// n'existe pas (`webkitWebViewBaseEnterAcceleratedCompositingMode`). Ce n'est pas le pilote qui est en cause : sous
+/// un pilote libre, un moteur à qui l'on coupe l'accélération (« WEBKIT_DISABLE_COMPOSITING_MODE=1 », ou
+/// « WEBKIT_DISABLE_DMABUF_RENDERER=1 », que plus d'un compte porte pour une carte NVIDIA) s'arrête au même endroit —
+/// c'est ainsi que l'essai le joue, sur une machine sans cette carte.
+///
+/// Le moteur dit lui-même s'il accélère : sa politique d'accélération vaut « jamais » exactement là où ce tampon
+/// n'est pas créé (les deux se décident sur la même question, lu dans ses sources). La coque lui coupe alors ce qui
+/// fait le fondu, là où il le nomme parmi ses fonctionnalités (`couper_au_moteur` : la page ne voit plus
+/// `startViewTransition`, et un document tiers ne fond plus vers le suivant), et retire de toute façon l'entrée du
+/// fondu au début de chaque document (`apparence::SANS_FONDU`) : une version à venir du moteur ne la nomme plus
+/// (relevé sur la 2.54.4, qui n'en liste aucune). La page de Pécule demande si le fondu existe avant de s'en servir
+/// (`passage`, les liens de son menu) : elle change d'écran sans lui, et rien d'autre ne change. Là où le moteur
+/// accélère, rien n'est touché : le fondu reste.
+fn sans_fondu(app: &AppHandle, fenetre: &WebviewWindow) {
+    let (app, nom) = (app.clone(), fenetre.label().to_string());
+    let _ = fenetre.with_webview(move |vue| {
+        use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, UserContentInjectedFrames, UserContentManagerExt, UserScript, UserScriptInjectionTime, WebViewExt};
+        let page = vue.inner();
+        let Some(reglages) = WebViewExt::settings(&page) else { return };
+        let sans = reglages.hardware_acceleration_policy() == HardwareAccelerationPolicy::Never;
+        ACCELERATION.store(if sans { 2 } else { 1 }, Ordering::SeqCst);
+        if !sans {
+            return;
+        }
+        let au_moteur = couper_au_moteur(&reglages);
+        if let Some(scripts) = page.user_content_manager() {
+            scripts.add_script(&UserScript::new(apparence::SANS_FONDU, UserContentInjectedFrames::AllFrames, UserScriptInjectionTime::Start, &[], &[]));
+        }
+        // Le document déjà là, s'il y en a un : ce qui précède ne vaut que pour ceux qui viennent.
+        page.evaluate_javascript(apparence::SANS_FONDU, None, None, None::<&gtk::gio::Cancellable>, |_| {});
+        app.state::<crate::Coque>().noter(json!({ "sans-fondu": nom, "moteur": au_moteur }));
+    });
+}
+
+/// Coupe, dans les réglages d'une fenêtre, les fonctionnalités du moteur qui font le fondu entre deux états d'une
+/// page (`apparence::est_un_fondu`), et rend le nom de celles qu'il a coupées — aucune, si ce moteur n'en nomme pas.
+/// La bibliothèque de WebKitGTK pour Rust ne sait pas nommer une fonctionnalité du moteur : ses fonctions, là depuis
+/// la 2.42, sont appelées telles quelles. La liste rendue par le moteur est à qui la demande, ses éléments à elle.
+fn couper_au_moteur(reglages: &webkit2gtk::Settings) -> Vec<String> {
+    use std::ffi::{c_char, c_int, c_void, CStr};
+    extern "C" {
+        fn webkit_settings_get_all_features() -> *mut c_void;
+        fn webkit_feature_list_get_length(liste: *mut c_void) -> usize;
+        fn webkit_feature_list_get(liste: *mut c_void, rang: usize) -> *mut c_void;
+        fn webkit_feature_list_unref(liste: *mut c_void);
+        fn webkit_feature_get_identifier(fonction: *mut c_void) -> *const c_char;
+        fn webkit_settings_set_feature_enabled(reglages: *mut c_void, fonction: *mut c_void, active: c_int);
+    }
+    let tenus = reglages.as_ptr() as *mut c_void;
+    let mut coupees = Vec::new();
+    // La liste est tenue le temps de la lire et rendue ensuite ; un élément vit autant qu'elle, son nom
+    // autant que lui, et il est recopié avant qu'elle soit rendue. Les réglages sont ceux d'une vue vivante, sur le
+    // fil de la fenêtre.
+    unsafe {
+        let liste = webkit_settings_get_all_features();
+        if liste.is_null() {
+            return coupees;
+        }
+        for rang in 0..webkit_feature_list_get_length(liste) {
+            let fonction = webkit_feature_list_get(liste, rang);
+            let nom = if fonction.is_null() { std::ptr::null() } else { webkit_feature_get_identifier(fonction) };
+            if nom.is_null() {
+                continue;
+            }
+            let nom = CStr::from_ptr(nom).to_string_lossy().into_owned();
+            if apparence::est_un_fondu(&nom) {
+                webkit_settings_set_feature_enabled(tenus, fonction, 0);
+                coupees.push(nom);
+            }
+        }
+        webkit_feature_list_unref(liste);
+    }
+    coupees
 }
 
 /// La barre de menus d'une fenêtre : la bibliothèque la pose en tête de la boîte qui porte la page.

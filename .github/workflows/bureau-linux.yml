@@ -9,7 +9,8 @@ name: Appli de bureau (Linux)
 # Linux (cargo test), puis la coque dans sa vraie fenêtre (WebKitGTK), sous un écran virtuel : la recette de la
 # fenêtre, pour ce qu'elle sait déjà passer — avec un micro et une sortie de son virtuels pour le mode vocal —, la
 # même fenêtre ouverte sur un Pécule en ligne, puis la recette de la fenêtre une seconde fois sous Wayland, dans le
-# compositeur de GNOME, sans écran.
+# compositeur de GNOME, sans écran, son menu et ses raccourcis sous Wayland avec un clavier français, et son
+# ouverture sans accélération graphique — l'état où le pilote propriétaire d'une carte NVIDIA met le moteur.
 #
 # « AppImage », dans un conteneur de la plus ancienne distribution visée : le fichier unique par lequel l'appli se
 # donne sous Linux, fabriqué comme il le serait pour une version (bureau/fabriquer.mjs), et remis aux essais. Puis
@@ -18,7 +19,8 @@ name: Appli de bureau (Linux)
 #
 # « essai », une fois par système : ce fichier, sur une machine qui n'a rien installé pour lui — ni GTK, ni
 # WebKitGTK, ni GStreamer. Ce qu'il fait sans de quoi dessiner à l'écran, le fichier lui-même (lancé tel quel,
-# renommé, déplié), la recette de la fenêtre, puis la mise à jour — l'ancienne version télécharge la nouvelle,
+# renommé, déplié), la recette de la fenêtre, son ouverture sans accélération graphique, puis la mise à jour —
+# l'ancienne version télécharge la nouvelle,
 # vérifie sa signature, la met à la place de son fichier et s'y relance ; et, sur un des systèmes, la fenêtre
 # ouverte sur un Pécule en ligne et la recette sous Wayland.
 #
@@ -237,6 +239,19 @@ jobs:
         run: |
           COMPOSITEUR=kwin CLAVIER=fr sh bureau/essais/lib/wayland.sh \
             node bureau/essais/fenetre.mjs --appli bureau/src-tauri/target/debug/pecule --ressources bureau/src-tauri/ressources --captures "$RUNNER_TEMP/captures/fenetre-clavier" --seulement "ouverture,premier usage,menu" --clavier-francais
+      # L'appli sans accélération graphique — l'état où le pilote propriétaire d'une carte NVIDIA met le moteur de la
+      # fenêtre, et qu'aucune de ces machines ne porte : le fondu entre deux écrans y arrêtait l'appli dès la sortie
+      # de la connexion (relevé le 11/12/2026 sur un vrai ordinateur, dans la 1.112.0 et la 1.113.2). L'état se joue
+      # ici par le réglage que le moteur lit lui-même ; « --sans-acceleration » : l'essai exige que le moteur s'en
+      # passe pour de bon — sans quoi ce passage ne garderait rien —, que la page ne voie plus le fondu, et que
+      # l'appli tienne de l'ouverture aux liens du menu.
+      - name: Fenêtre — sans accélération graphique, là où un fondu arrêtait l'appli
+        id: sans_acceleration
+        if: ${{ steps.coque.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: |
+          xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- sh -c 'openbox >/dev/null 2>&1 & sleep 1; exec "$@"' sh \
+            node bureau/essais/fenetre.mjs --appli bureau/src-tauri/target/debug/pecule --ressources bureau/src-tauri/ressources --captures "$RUNNER_TEMP/captures/fenetre-sans-acceleration" --seulement "ouverture,premier usage,fondu" --sans-acceleration
       - name: Captures des essais
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -251,7 +266,7 @@ jobs:
         if: ${{ always() }}
         env:
           PUBLICATION: ${{ inputs.publication == true }}
-          BILAN: "linux — préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · distributions : ${{ steps.distributions.outcome }} · navigateur : ${{ steps.navigateur.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · outillage : ${{ steps.outillage.outcome }} · règles : ${{ steps.regles.outcome }} · corbeille : ${{ steps.corbeille.outcome }} · inscription : ${{ steps.inscription.outcome }} · coque : ${{ steps.coque.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · en ligne : ${{ steps.enligne.outcome }} · Wayland : ${{ steps.wayland.outcome }} · clavier français : ${{ steps.clavier.outcome }}"
+          BILAN: "linux — préparation : ${{ steps.preparation.outcome }} · superviseur : ${{ steps.cycle.outcome }} · distributions : ${{ steps.distributions.outcome }} · navigateur : ${{ steps.navigateur.outcome }} · premier usage : ${{ steps.parcours.outcome }} · MCP : ${{ steps.mcp.outcome }} · outillage : ${{ steps.outillage.outcome }} · règles : ${{ steps.regles.outcome }} · corbeille : ${{ steps.corbeille.outcome }} · inscription : ${{ steps.inscription.outcome }} · coque : ${{ steps.coque.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · en ligne : ${{ steps.enligne.outcome }} · Wayland : ${{ steps.wayland.outcome }} · clavier français : ${{ steps.clavier.outcome }} · sans accélération : ${{ steps.sans_acceleration.outcome }}"
         run: |
           echo "$BILAN" | tee -a "$GITHUB_STEP_SUMMARY"
           case "$BILAN" in
@@ -474,6 +489,16 @@ jobs:
         run: |
           xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- sh -c 'openbox >/dev/null 2>&1 & sleep 1; exec "$@"' sh \
             node bureau/essais/fenetre.mjs --appli "$FICHIER" --captures "$RUNNER_TEMP/captures/fenetre" --dialogue-reel --micro
+      # Le fichier sans accélération graphique : c'est le moteur qu'il porte qui renonce à l'accélération devant le
+      # pilote propriétaire d'une carte NVIDIA, et c'est donc sur lui que l'essai contrôle ce que la coque lui coupe —
+      # il nomme le fondu, et ne le lit plus dans une feuille de style. Voir la tâche « socle ».
+      - name: Fenêtre — l'AppImage sans accélération graphique
+        id: sans_acceleration
+        if: ${{ steps.graphique.outcome == 'success' }}
+        continue-on-error: ${{ env.SOUPLE == 'true' }}
+        run: |
+          xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- sh -c 'openbox >/dev/null 2>&1 & sleep 1; exec "$@"' sh \
+            node bureau/essais/fenetre.mjs --appli "$FICHIER" --captures "$RUNNER_TEMP/captures/fenetre-sans-acceleration" --seulement "ouverture,premier usage,fondu" --sans-acceleration
       # La mise à jour, de bout en bout : l'ancienne version de l'essai, recopiée sous un nom qu'une personne lui
       # donnerait, cherche sa version sur la machine — une page absente, en panne, un palier, un fichier abîmé qu'elle
       # refuse —, dit comment faire là où elle ne peut pas remplacer son fichier (un dossier fermé en écriture, un
@@ -531,7 +556,7 @@ jobs:
         if: ${{ always() }}
         env:
           PUBLICATION: ${{ inputs.publication == true }}
-          BILAN: "linux — outillage : ${{ steps.outillage.outcome }} · sans graphique : ${{ steps.sans_graphique.outcome }} · bibliothèque graphique : ${{ steps.graphique.outcome }} · fichier : ${{ steps.fichier.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · mise à jour : ${{ steps.maj.outcome }}${{ matrix.complet && format(' · préparation : {0} · en ligne : {1} · Wayland : {2}', steps.preparation.outcome, steps.enligne.outcome, steps.wayland.outcome) || '' }}"
+          BILAN: "linux — outillage : ${{ steps.outillage.outcome }} · sans graphique : ${{ steps.sans_graphique.outcome }} · bibliothèque graphique : ${{ steps.graphique.outcome }} · fichier : ${{ steps.fichier.outcome }} · fenêtre : ${{ steps.fenetre.outcome }} · sans accélération : ${{ steps.sans_acceleration.outcome }} · mise à jour : ${{ steps.maj.outcome }}${{ matrix.complet && format(' · préparation : {0} · en ligne : {1} · Wayland : {2}', steps.preparation.outcome, steps.enligne.outcome, steps.wayland.outcome) || '' }}"
         run: |
           echo "$BILAN" | tee -a "$GITHUB_STEP_SUMMARY"
           case "$BILAN" in

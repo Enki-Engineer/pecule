@@ -1234,7 +1234,13 @@ clavier de GDK, qu'il s'y écrive seul ou avec « Maj ») et joue l'élément pa
 (`ECOUTES_PAR_LA_PAGE`). Le raccourci est écrit à droite de l'élément par son libellé (`AccelLabel::set_accel`),
 ce qui n'en fait pas un raccourci de GTK. Une fenêtre demandée par la page sans geste, que WebKitGTK retiendrait,
 est permise (`sans_geste`) : c'est le chemin de `shellNote`, et la coque refuse ensuite toute fenêtre, comme
-ailleurs. Les questions d'une page passent par `dialogues.rs` (le signal `script-dialog`, une fenêtre de question
+ailleurs. Là où le moteur se passe d'accélération graphique — il y renonce de lui-même devant le pilote propriétaire
+d'une carte NVIDIA —, le fondu entre deux écrans d'une page arrêtait l'appli : la coque lit la politique
+d'accélération du moteur à chaque fenêtre créée et, quand elle vaut « jamais », lui coupe les fonctionnalités du
+fondu qu'il nomme et retire l'entrée du fondu au début de chaque document (`sans_fondu`, `couper_au_moteur` ; règle
+pure `apparence::est_un_fondu`, script `apparence::SANS_FONDU`) — la page, qui demande si le fondu existe, change
+d'écran sans lui ; la recette dit ce que le moteur fait (`acceleree`), et l'essai le joue par le réglage qui y mène
+(`fenetre.mjs --sans-acceleration`). Les questions d'une page passent par `dialogues.rs` (le signal `script-dialog`, une fenêtre de question
 de GTK). La fenêtre s'annonce au serveur comme les autres (`apparence::annonce`, « X11; Linux x86_64 »). Pour la
 recette, `linux.rs` rend la barre telle que GTK la tient, frappe une touche par le chemin que GTK donne aux
 siennes (`gtk_main_do_event` : la fenêtre, les menus, la page — sans passer par le clavier de la machine) et dit

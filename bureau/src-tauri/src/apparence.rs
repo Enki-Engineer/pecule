@@ -470,6 +470,22 @@ pub fn theme_clair(nom: &str) -> Option<String> {
     (propre && !reste.is_empty() && reste.iter().all(|morceau| !morceau.is_empty())).then(|| reste.join("-"))
 }
 
+/// Sous Linux, une fonctionnalité du moteur de la fenêtre, par son identifiant, est-elle de celles qui font le fondu
+/// entre deux états d'une page (« view transition ») : le fondu lui-même, celui d'un document à l'autre, ses classes,
+/// ses types. Là où le moteur se passe d'accélération, la coque les lui coupe (`linux::sans_fondu`) — par ce que
+/// leur nom porte, pas par une liste : une de plus, dans une version à venir du moteur, serait coupée de même.
+#[cfg(any(target_os = "linux", test))]
+pub fn est_un_fondu(identifiant: &str) -> bool {
+    identifiant.contains("ViewTransition")
+}
+
+/// Sous Linux, ce qui retire à une page l'entrée du fondu entre deux écrans, là où le moteur de la fenêtre se passe
+/// d'accélération : joué au début de chaque document, avant la page. Une page qui demande d'abord si le fondu
+/// existe — celle de Pécule (`passage`, `src/client/passage.ts`), les liens de son menu — change alors d'écran sans
+/// lui. C'est le repli pour un moteur qui ne nomme pas le fondu parmi ce qu'on peut lui couper.
+#[cfg(any(target_os = "linux", test))]
+pub const SANS_FONDU: &str = "try { delete Document.prototype.startViewTransition; } catch (_) {}";
+
 /// Ce que la fenêtre écrit sur une page de Pécule quand l'icône de l'appli sait porter une pastille : c'est ce qui
 /// fait dire à la page le nombre de lignes de « À traiter », et proposer le réglage qui la coupe.
 pub const DIRE_PASTILLE: &str = "document.documentElement.dataset.peculePastille = '1'; window.dispatchEvent(new Event('pecule-pastille'));";
@@ -1403,6 +1419,21 @@ mod tests {
         for etrange in ["../../etc-dark", ".cache-dark", "a/b-dark", "Yaru dark-dark", &format!("{}-dark", "a".repeat(90))] {
             assert_eq!(theme_clair(etrange), None, "{etrange}");
         }
+    }
+
+    #[test]
+    fn reconnait_ce_qui_fait_le_fondu_parmi_ce_que_le_moteur_nomme() {
+        // Les quatre que WebKitGTK 2.50 nomme (`UnifiedWebPreferences.yaml`, sans leur « Enabled »).
+        for fondu in ["ViewTransitions", "CrossDocumentViewTransitions", "ViewTransitionClasses", "ViewTransitionTypes"] {
+            assert!(est_un_fondu(fondu), "{fondu}");
+        }
+        // Une de plus, un jour, serait coupée de même ; ce qui n'est pas un fondu ne l'est pas.
+        assert!(est_un_fondu("ScopedViewTransitions"));
+        for autre in ["WebAnimations", "CSSTransitions", "Viewport", "viewtransitions", "AcceleratedCompositing", ""] {
+            assert!(!est_un_fondu(autre), "{autre}");
+        }
+        // Le repli retire l'entrée du fondu là où la page la cherche, sans rien lever si elle n'y est pas.
+        assert!(SANS_FONDU.contains("delete Document.prototype.startViewTransition") && SANS_FONDU.starts_with("try {"));
     }
 
     #[test]

@@ -1150,6 +1150,32 @@ describe("« Ctrl » et la molette, sous Windows", () => {
     expect(main).toMatch(/#\[cfg\(windows\)\]\n\s+\("molette", _, _\) => \{/);
   });
 
+  it("sous Linux, là où le moteur se passe d'accélération, la coque retire le fondu — et le flux joue cet état", () => {
+    // La coque se règle sur ce que le moteur dit lui-même, à chaque fenêtre qu'elle crée, et ne touche à rien ailleurs.
+    const shell = read("bureau/src-tauri/src/linux.rs");
+    expect(shell).toMatch(/pub fn fenetre_prete\(app: &AppHandle, fenetre: &WebviewWindow\) \{\n {4}sans_geste\(fenetre\);\n {4}sans_fondu\(app, fenetre\);\n/);
+    expect(shell).toContain("let sans = reglages.hardware_acceleration_policy() == HardwareAccelerationPolicy::Never;");
+    expect(shell).toMatch(/if !sans \{\n\s+return;\n\s+\}\n\s+let au_moteur = couper_au_moteur\(&reglages\);/);
+    // Les deux retraits : ce que le moteur nomme, et l'entrée du fondu au début de chaque document, dans tout cadre.
+    expect(shell).toContain("if apparence::est_un_fondu(&nom) {\n                webkit_settings_set_feature_enabled(tenus, fonction, 0);");
+    expect(shell).toContain("UserScript::new(apparence::SANS_FONDU, UserContentInjectedFrames::AllFrames, UserScriptInjectionTime::Start, &[], &[])");
+    expect(read("bureau/src-tauri/src/apparence.rs")).toContain('pub const SANS_FONDU: &str = "try { delete Document.prototype.startViewTransition; } catch (_) {}";');
+    // La page demande si le fondu existe avant de s'en servir : c'est ce qui la fait changer d'écran sans lui.
+    expect(read("src/client/passage.ts")).toContain('!("startViewTransition" in document)');
+    // Aucune machine d'essai ne porte la carte qui mène là : l'essai y mène par le réglage que le moteur lit, et
+    // exige qu'il s'en passe pour de bon.
+    const trial = read("bureau/essais/fenetre.mjs");
+    expect(trial).toContain('...(NO_GPU ? { WEBKIT_DISABLE_COMPOSITING_MODE: "1" } : {})');
+    expect(trial).toContain('if (NO_GPU) check(main?.acceleree === false,');
+    expect(read("bureau/src-tauri/src/recette.rs")).toContain('"acceleree": acceleree() })');
+    // Le flux le joue sur la coque compilée et sur le fichier, et chaque bilan le compte.
+    const flow = read(".github/workflows/bureau-linux.yml");
+    const played = '--seulement "ouverture,premier usage,fondu" --sans-acceleration\n';
+    expect(flow).toContain(`--appli bureau/src-tauri/target/debug/pecule --ressources bureau/src-tauri/ressources --captures "$RUNNER_TEMP/captures/fenetre-sans-acceleration" ${played}`);
+    expect(flow).toContain(`--appli "$FICHIER" --captures "$RUNNER_TEMP/captures/fenetre-sans-acceleration" ${played}`);
+    expect(flow.split(" · sans accélération : ${{ steps.sans_acceleration.outcome }}").length).toBe(3);
+  });
+
   it("n'écoute que dans la fenêtre de Windows, et dit le palier sans navigation", () => {
     const page = read("src/client/shellWheel.ts");
     expect(page).toContain('if (!isShellAgent(navigator.userAgent) || shellSystem(navigator.userAgent) !== "windows") return;');

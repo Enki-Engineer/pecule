@@ -219,7 +219,7 @@ describe("file des publications", () => {
       expect(flowBilan(task.replaceAll(/\$\{\{ steps\.\w+\.outcome \}\}/g, "success"), "linux")?.steps.length).toBeGreaterThanOrEqual(2);
     }
     // Une tâche d'essai ne nomme que ce que son système joue : une étape qu'elle saute d'office ne compte pas en échec.
-    expect(flowBilan(tasks[2]!.replaceAll(/\$\{\{ steps\.\w+\.outcome \}\}/g, "success"), "linux")?.steps.map((step) => step.name)).toEqual(["outillage", "sans graphique", "bibliothèque graphique", "fichier", "fenêtre", "mise à jour"]);
+    expect(flowBilan(tasks[2]!.replaceAll(/\$\{\{ steps\.\w+\.outcome \}\}/g, "success"), "linux")?.steps.map((step) => step.name)).toEqual(["outillage", "sans graphique", "bibliothèque graphique", "fichier", "fenêtre", "sans accélération", "mise à jour"]);
     // La tâche qui fabrique dit aussi les deux versions de l'essai des mises à jour : sans elles, la mise à jour ne se joue nulle part.
     expect(flowBilan(tasks[1]!.replaceAll(/\$\{\{ steps\.\w+\.outcome \}\}/g, "success"), "linux")?.steps.map((step) => step.name)).toEqual(["outillage", "fabrication", "versions de l'essai"]);
     expect(tasks[2]).toContain("matrix.complet && format(' · préparation : {0} · en ligne : {1} · Wayland : {2}', steps.preparation.outcome, steps.enligne.outcome, steps.wayland.outcome) || ''");

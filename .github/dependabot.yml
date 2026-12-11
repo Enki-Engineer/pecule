@@ -1,14 +1,14 @@
-# Veille automatique des versions : Dependabot ouvre une demande de fusion dès qu'une dépendance a une nouvelle
-# version — correctifs et mineures regroupés en une seule demande par semaine, chaque montée majeure dans la sienne
-# pour être évaluée à part. Les paquets Rust de l'appli de bureau ont leur rythme à eux : une seule demande par mois
-# (plus bas). Les alertes de sécurité de GitHub s'appuient sur la même configuration.
+# Veille automatique des versions : Dependabot ouvre une demande de fusion quand une dépendance a une nouvelle
+# version — une fois par mois, le premier du mois : correctifs et mineures regroupés en une seule demande, chaque
+# montée majeure dans la sienne pour être évaluée à part. Les paquets Rust de l'appli de bureau ont leur demande à
+# eux, au même rythme (plus bas). Un correctif de sécurité n'attend pas ce rendez-vous : les alertes de GitHub
+# s'appuient sur la même configuration, et leur demande de fusion s'ouvre dès l'alerte.
 version: 2
 updates:
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "07:00"
       timezone: "Europe/Paris"
     open-pull-requests-limit: 10
@@ -24,7 +24,7 @@ updates:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     groups:
-      # Une seule PR par semaine pour tout ce qui n'est pas une majeure.
+      # Une seule PR par mois pour tout ce qui n'est pas une majeure.
       mineures-et-correctifs:
         update-types:
           - "minor"
@@ -35,13 +35,12 @@ updates:
         exclude-patterns:
           - "@tauri-apps/cli"
 
-  # Actions des flux (épinglées par l'empreinte de leur commit) : une demande de fusion par semaine les met à jour,
+  # Actions des flux (épinglées par l'empreinte de leur commit) : une demande de fusion par mois les met à jour,
   # empreinte et commentaire de version ensemble.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "07:00"
       timezone: "Europe/Paris"
     commit-message:
@@ -115,12 +114,12 @@ updates:
         patterns:
           - "*"
 
-  # Image de base du Dockerfile (épinglée par son empreinte) : remise à jour dès qu'elle reçoit ses correctifs.
+  # Image de base du Dockerfile (épinglée par son empreinte) : remise à jour une fois par mois, avec les correctifs
+  # qu'elle a reçus entre-temps.
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "07:00"
       timezone: "Europe/Paris"
     commit-message:

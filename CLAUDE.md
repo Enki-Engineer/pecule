@@ -160,10 +160,17 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   `stable`. Aucune étape qui publie ne précède une attestation (un test garde l'ordre). Le journal de Sigstore tombe
   parfois en panne : le 11/12/2026, la 1.113.3 est sortie sans une seule attestation, les siennes venant alors après
   la version, et son archive n'en recevra plus. Une panne retient désormais la version, et le flux se redemande tel
-  quel (`gh run rerun <flux> --failed`). **L'archive se refabrique à l'identique** (`scripts/paquet.mjs` : ses
-  fichiers portent la date du commit, dans l'ordre de leurs noms, compressés sans heure), pour qu'une publication
-  rejouée atteste le fichier déjà publié et non un autre : les contrôles automatiques la fabriquent deux fois et
-  comparent ses empreintes — ce qu'on ajoute à l'archive ne porte ni la date du jour ni une valeur tirée au sort.
+  quel (`gh run rerun <flux> --failed`). **Une publication rejouée ne refait pas l'image déjà publiée** : si le
+  numéro de la version désigne déjà une image au registre — un passage d'avant s'est arrêté après la pose des
+  étiquettes —, elle est reprise telle quelle, ni reconstruite ni attestée une seconde fois, une fois vérifié que
+  ce dépôt l'a attestée pour ce commit et cette étiquette (`gh attestation verify`, `--source-ref`,
+  `--source-digest` ; sinon la tâche s'arrête). Et l'étape des étiquettes relit ce numéro avant de rien poser :
+  s'il désigne une autre image, elle s'arrête — une étiquette publiée ne se déplace pas, au registre non plus (le
+  test garde les deux ; les étiquettes flottantes, elles, avancent). **L'archive se refabrique à l'identique**
+  (`scripts/paquet.mjs` : ses fichiers portent la date du commit, dans l'ordre de leurs noms, compressés sans
+  heure), pour qu'une publication rejouée atteste le fichier déjà publié et non un autre : les contrôles
+  automatiques la fabriquent deux fois et comparent ses empreintes — ce qu'on ajoute à l'archive ne porte ni la date
+  du jour ni une valeur tirée au sort.
   **Les trois applis de bureau retiennent une version** : sans l'appli pour Mac, sans celle pour Windows ou sans
   celle pour Linux, rien n'est publié — les guides renvoient au fichier de la dernière version, et l'appli y lit
   ses mises à jour : une version sortie sans l'une laisserait ces adresses sans rien au bout. Le flux appelle ceux

@@ -1364,7 +1364,10 @@ membre n'a ni clé d'accès ni mot de passe et a perdu sa session, `lien` redonn
   l'image par sa seule empreinte, l'atteste, et ne pose qu'ensuite ses étiquettes (`docker buildx imagetools create`,
   chacune relue au registre : elle doit rendre l'empreinte attestée), la version sur GitHub et la branche `stable` —
   le journal de Sigstore en panne retient donc la version au lieu de la sortir sans preuve (le 11/12/2026, la
-  1.113.3 est sortie ainsi, ses attestations venant alors après la version). Le flux se redemande tel quel : l'archive
+  1.113.3 est sortie ainsi, ses attestations venant alors après la version). Une publication rejouée ne refait pas
+  l'image déjà publiée : si le numéro de la version la désigne déjà au registre, elle est reprise une fois vérifié
+  que ce dépôt l'a attestée pour ce commit et cette étiquette (`gh attestation verify`), sans être reconstruite ;
+  et l'étape des étiquettes refuse de poser ce numéro sur une autre image. Le flux se redemande tel quel : l'archive
   se refabrique à l'identique (`scripts/paquet.mjs` : dates du commit, ordre des noms, compression sans heure ; les
   contrôles automatiques la fabriquent deux fois et comparent), c'est donc le même fichier qui est attesté.
 - **Annonce** : une fois par jour, `src/server/updates.ts` demande à GitHub la dernière version publiée et la garde

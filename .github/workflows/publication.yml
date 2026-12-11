@@ -299,10 +299,44 @@ jobs:
       - name: Nom de l'image (en minuscules)
         id: nom
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      # Une publication rejouée après la pose des étiquettes ne refait pas l'image : celle que le numéro de la version
+      # désigne déjà au registre est reprise telle quelle — une étiquette publiée ne se déplace pas. Ce numéro n'est
+      # posé qu'une fois l'image attestée : ce passage le vérifie, pour ce commit et cette étiquette, et s'arrête si
+      # ce dépôt n'a pas attesté l'image qu'il trouve là. Rien n'est alors reconstruit ni attesté une seconde fois.
+      - name: Image déjà au registre (une publication rejouée ne la refait pas)
+        id: deja
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ steps.nom.outputs.image }}
+          PRIVE: ${{ github.event.repository.private }}
+        run: |
+          numero="$IMAGE:${GITHUB_REF_NAME#v}"
+          lue=""
+          for essai in 1 2 3; do
+            if lue="$(docker buildx imagetools inspect "$numero" --format '{{.Manifest.Digest}}' 2> "$RUNNER_TEMP/deja.txt")" && [[ "$lue" =~ ^sha256:[0-9a-f]{64}$ ]]; then break; fi
+            lue=""
+            # « not found » est la réponse d'une première publication : le numéro n'y est pas. Toute autre réponse —
+            # un registre qui ne répond pas — se redemande, deux fois.
+            if grep -qi "not found" "$RUNNER_TEMP/deja.txt"; then break; fi
+            [ "$essai" = 3 ] || sleep 10
+          done
+          if [ -n "$lue" ]; then
+            echo "$numero est déjà au registre : $lue."
+            if [ "$PRIVE" != "true" ]; then
+              gh attestation verify "oci://$IMAGE@$lue" --repo "$GITHUB_REPOSITORY" --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" > /dev/null || { echo "::error::$numero désigne $lue, que ce dépôt n'a pas attestée pour ce commit et cette étiquette : rien n'est reconstruit par-dessus, rien n'est publié."; exit 1; }
+              echo "Attestée pour ce commit et cette étiquette : elle est reprise, sans être reconstruite."
+            fi
+          else
+            # Si le numéro existait malgré tout — le registre ne l'a pas dit —, l'étape des étiquettes refuse de le
+            # déplacer.
+            echo "Pas d'image lue sous $numero (le registre dit : $(tr '\n' ' ' < "$RUNNER_TEMP/deja.txt" | cut -c1-300)) : elle est construite."
+          fi
+          echo "empreinte=$lue" >> "$GITHUB_OUTPUT"
       # L'image part d'abord sans étiquette, par sa seule empreinte : personne ne la tire encore — ni « latest », ni
       # son numéro ne la désignent. Elle est attestée, et c'est alors seulement qu'elle reçoit ses étiquettes.
       - name: Image Docker (envoyée par son empreinte, sans étiquette)
         id: image
+        if: ${{ steps.deja.outputs.empreinte == '' }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -310,7 +344,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ steps.nom.outputs.image }},push-by-digest=true,name-canonical=true,push=true
       - name: Attestation de provenance de l'image
-        if: ${{ !github.event.repository.private }}
+        if: ${{ !github.event.repository.private && steps.deja.outputs.empreinte == '' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ steps.nom.outputs.image }}
@@ -323,15 +357,23 @@ jobs:
       - name: Étiquettes de l'image (une fois attestée)
         env:
           IMAGE: ${{ steps.nom.outputs.image }}
-          EMPREINTE: ${{ steps.image.outputs.digest }}
+          EMPREINTE: ${{ steps.deja.outputs.empreinte || steps.image.outputs.digest }}
           ETIQUETTES: ${{ steps.meta.outputs.tags }}
-        # Les étiquettes désignent l'image envoyée plus haut, telle quelle : rien n'est reconstruit ni recopié, et
-        # chacune est relue au registre — elle doit rendre l'empreinte qui vient d'être attestée.
+        # Les étiquettes désignent l'image envoyée plus haut — ou celle qu'un passage d'avant avait déjà publiée —,
+        # telle quelle : rien n'est reconstruit ni recopié, et chacune est relue au registre — elle doit rendre
+        # l'empreinte attestée. Le numéro de la version, lui, ne se déplace pas : s'il désigne déjà une autre image
+        # — le registre ne l'avait pas dit plus haut —, rien n'est posé, et rejouer la publication reprendra celle-là.
         run: |
           case "$EMPREINTE" in sha256:*) ;; *) echo "::error::L'image n'a pas rendu son empreinte : aucune étiquette n'est posée."; exit 1 ;; esac
           poser=()
           while IFS= read -r etiquette; do [ -n "$etiquette" ] && poser+=(--tag "$etiquette"); done <<< "$ETIQUETTES"
           [ "${#poser[@]}" -gt 0 ] || { echo "::error::Aucune étiquette à poser sur l'image."; exit 1; }
+          numero="$IMAGE:${GITHUB_REF_NAME#v}"
+          grep -qxF -- "$numero" <<< "$ETIQUETTES" || { echo "::error::$numero n'est pas parmi les étiquettes à poser : aucune n'est posée."; exit 1; }
+          if en_place="$(docker buildx imagetools inspect "$numero" --format '{{.Manifest.Digest}}' 2> /dev/null)" && [[ "$en_place" =~ ^sha256:[0-9a-f]{64}$ ]] && [ "$en_place" != "$EMPREINTE" ]; then
+            echo "::error::$numero désigne déjà $en_place, pas $EMPREINTE : une étiquette publiée ne se déplace pas. Aucune étiquette n'est posée ; rejouer la publication reprendra l'image en place."
+            exit 1
+          fi
           docker buildx imagetools create "${poser[@]}" "$IMAGE@$EMPREINTE"
           while IFS= read -r etiquette; do
             [ -n "$etiquette" ] || continue

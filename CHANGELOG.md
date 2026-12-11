@@ -3,6 +3,21 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.115.1
+
+Une version pour qui installe Pécule avec Docker et vérifie ce qu'il installe : rien ne change à l'écran, ni dans un
+navigateur, ni dans les applis de bureau. Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Le numéro d'une version ne change plus d'image.** Depuis la 1.114.1, l'image Docker ne reçoit ses étiquettes
+  qu'une fois attestée. Il restait un cas : une publication interrompue juste après — au moment de créer la version
+  sur GitHub, par exemple — puis rejouée reconstruisait l'image et déplaçait vers la nouvelle le numéro de la version
+  (`1.115.1`), que quelqu'un avait pu tirer entre-temps. Désormais, une publication rejouée reprend l'image que ce
+  numéro désigne déjà au registre, sans la reconstruire : elle vérifie d'abord que cette image a bien été attestée
+  par le dépôt, pour le commit et l'étiquette de la version, et s'arrête sinon. Et rien ne pose plus ce numéro sur
+  une autre image que celle qu'il désigne. Ce cas ne s'est pas présenté : c'est une porte fermée d'avance.
+- **Deux paquets à jour**, avec leurs correctifs : celui par lequel Pécule parle à l'API de Claude
+  (`@anthropic-ai/sdk` 1.18.0) et l'outil qui construit l'écran (`vite` 8.4.2).
+
 ## 1.115.0
 
 « S'abonner » se trouve maintenant là où l'on regarde un calendrier, et ton agenda peut recevoir, en plus de

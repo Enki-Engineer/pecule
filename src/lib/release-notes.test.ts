@@ -190,9 +190,25 @@ describe("notes d'une version", () => {
     // Ses étiquettes désignent l'empreinte attestée, telle quelle, et chacune est relue au registre.
     const tags = job.slice(shown[0], shown[1]);
     expect(tags).toContain('docker buildx imagetools create "${poser[@]}" "$IMAGE@$EMPREINTE"');
-    expect(tags).toContain("EMPREINTE: ${{ steps.image.outputs.digest }}");
+    expect(tags).toContain("EMPREINTE: ${{ steps.deja.outputs.empreinte || steps.image.outputs.digest }}");
     expect(tags).toMatch(/imagetools inspect "\$etiquette"[^\n]*\n\s+\[ "\$lue" = "\$EMPREINTE" \] \|\| \{ echo "::error::/);
     expect(job.slice(proofs[3], shown[0])).toContain("subject-digest: ${{ steps.image.outputs.digest }}");
+    // Une publication rejouée après la pose des étiquettes ne refait pas l'image : celle que le numéro de la version
+    // désigne déjà est reprise, si ce dépôt l'a attestée pour ce commit et cette étiquette — ni reconstruite, ni
+    // attestée une seconde fois. Et le numéro d'une version ne se déplace pas : l'étape des étiquettes le relit
+    // avant de rien poser.
+    const already = at("Image déjà au registre (une publication rejouée ne la refait pas)");
+    const found = job.slice(already, at("Image Docker (envoyée par son empreinte, sans étiquette)"));
+    expect(already).toBeGreaterThan(at("Nom de l'image (en minuscules)"));
+    expect(found).toContain('imagetools inspect "$numero"');
+    expect(found).toContain('gh attestation verify "oci://$IMAGE@$lue" --repo "$GITHUB_REPOSITORY" --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" > /dev/null || { echo "::error::');
+    expect(found).toContain('echo "empreinte=$lue" >> "$GITHUB_OUTPUT"');
+    expect(build).toContain("if: ${{ steps.deja.outputs.empreinte == '' }}");
+    expect(job.slice(proofs[3], shown[0])).toContain("if: ${{ !github.event.repository.private && steps.deja.outputs.empreinte == '' }}");
+    const kept = tags.indexOf('[ "$en_place" != "$EMPREINTE" ]; then\n            echo "::error::');
+    expect(kept).toBeGreaterThan(0);
+    expect(tags.slice(kept, tags.indexOf("imagetools create"))).toMatch(/une étiquette publiée ne se déplace pas[^\n]*\n\s+exit 1\n/);
+    expect(tags).toContain('numero="$IMAGE:${GITHUB_REF_NAME#v}"');
     // Une publication rejouée atteste le fichier déjà publié : l'archive porte la date du commit, l'ordre des noms,
     // une compression sans heure — et les contrôles automatiques la fabriquent deux fois pour comparer.
     const paquet = read("scripts/paquet.mjs");

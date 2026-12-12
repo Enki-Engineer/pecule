@@ -21,6 +21,7 @@ export const documents: ManualTheme = {
             tk("Sur téléphone : bouton [[Ajouter]], puis un PDF ou une photo."),
           ],
         },
+        tk("Dès que ton dépôt est pris, le pourtour de l'écran s'éclaire un instant. Ensuite, la lecture se voit tant qu'elle dure : sur ordinateur, un encart en tête de l'import dit quel fichier est lu et combien sont faits ; sur téléphone, une note reste en haut de l'écran jusqu'à ce que le document soit rangé."),
         tk("Pour chaque document, Pécule détermine le type, le domaine, un titre, la date, l'échéance s'il y en a une, un résumé et les faits clés (montants, dates, références). Un document qui a une échéance apparaît dans l'échéancier."),
         {
           list: [
@@ -90,8 +91,10 @@ export const documents: ManualTheme = {
         {
           steps: [
             tk("Sur ordinateur, ouvre le [[Coffre]] et glisse ton dossier sur l'écran, ou touche [[Choisir un dossier]]."),
-            tk("Les fichiers sont envoyés puis lus un à un. Tu peux quitter l'écran : l'import se retrouve dans l'onglet [[Imports]]."),
+            tk("Les fichiers sont envoyés puis lus un à un. En tête de l'import, un encart suit la lecture : le fichier en cours, une jauge, et le nombre de fichiers faits ; la ligne du fichier lu s'anime, celles qui attendent restent calmes."),
+            tk("Tu peux quitter l'écran : la lecture continue. Le [[Coffre]] montre l'import qui lit, avec [[Suivre]] pour y revenir, et un message te prévient quand elle est finie — [[Relire]] t'y ramène. L'import se retrouve aussi dans l'onglet [[Imports]]."),
             tk("Chaque fichier est rangé au coffre. Ceux que Pécule sait lire donnent une proposition, marquée [[À relire]]."),
+            tk("La lecture finie, l'encart dit ce qu'elle laisse : les fichiers à relire, ceux qui n'ont pas pu être lus, et ceux qui sont rangés avec une remarque — un document que Pécule n'a pas reconnu, ou dont il n'a rien pu tirer. La ligne de chaque fichier dit pourquoi."),
             tk("Relis et valide les propositions, ou valide d'un coup les fichiers sûrs."),
           ],
         },

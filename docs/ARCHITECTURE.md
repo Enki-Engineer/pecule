@@ -254,6 +254,19 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   lot (`shared`) et une vue d'ensemble du lot (`overview`). Le schéma d'un extracteur ne porte pas plus de seize
   champs à plusieurs types (« nombre ou null ») : le fournisseur refuse la demande au-delà (`MAX_UNIONS`,
   `unionCount`, `registry.ts` ; un test compte ceux de chaque extracteur).
+- **Une lecture qui se voit** — ce que l'écran montre d'un dépôt et de la lecture qui le suit. À l'instant où le
+  dépôt est pris, le pourtour de l'écran s'éclaire une fois (`flashDrop`, `src/client/reading.ts` ; `DropFlash`,
+  monté dans la coquille). Un lot est lu sur le serveur, où que l'on soit : la liste des imports dit pour chacun
+  combien de fichiers sont à l'envoi, en attente et en lecture, et si la lecture de fond est en pause
+  (`listBatches`, `readingPaused`, `GET /imports`) ; la règle qui en tire l'état d'une lecture est pure
+  (`src/lib/reading.ts` : en cours, en pause, à l'envoi, au repos). L'écran de l'import porte un encart
+  (`ReadingBanner`, `components/Reading.tsx`) et anime la ligne du fichier lu ; le Coffre montre l'import qui lit
+  (`ReadingCard`) ; un lot suivi (`watchBatch`, gardé le temps de l'onglet) a sa fin dite par la coquille
+  (`ImportWatch`), qui relit la liste toutes les quatre secondes tant qu'un lot est suivi, et plus du tout ensuite.
+  Un fichier lu pendant qu'on attend — une facture, un document du téléphone — tient une note en haut de l'écran
+  (`readingNote`). Ce qu'une lecture finie laisse se compte par une règle pure (`batchLeft`, `lineLeft`) : à
+  relire, pas lu, rangé avec une remarque — l'encart et le message de fin ne disent que tout est à sa place que
+  si rien n'est laissé. Allure : `src/styles/lecture.css`.
 - **Reprise d'un historique par les relevés** — l'extracteur `releve` se sert des quatre : un relevé de plusieurs
   comptes donne une proposition par compte, ses opérations se corrigent une à une, le compte choisi pour un relevé
   vaut pour les autres relevés du même compte, et le lot dit si la série s'enchaîne (solde d'arrivée d'un relevé =

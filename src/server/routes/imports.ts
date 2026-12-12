@@ -2,7 +2,7 @@ import { raw, Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { ActionError } from "../actions.ts";
-import { readVaultDocument, batchReport, batchView, cancelBatch, createBatch, discardItem, editItem, itemView, listBatches, receiveFile, retryItem, revertItem, setCostCap, validateItem, validateSafe } from "../imports/batches.ts";
+import { readVaultDocument, batchReport, batchView, cancelBatch, createBatch, discardItem, editItem, itemView, listBatches, readingPaused, receiveFile, retryItem, revertItem, setCostCap, validateItem, validateSafe } from "../imports/batches.ts";
 import { MAX_BATCH_FILES, MAX_FILE_SIZE } from "../../lib/imports.ts";
 import { t } from "../../lib/i18n.ts";
 
@@ -32,7 +32,8 @@ const rowEdit = z.discriminatedUnion("op", [
 ]);
 
 importsApi.get("/imports", async (req, res) => {
-  res.json({ batches: await listBatches(req.user!.id) });
+  // `paused` : le plafond du mois retient les lectures de fond — un lot dont des fichiers attendent ne lit pas, il est en pause.
+  res.json({ batches: await listBatches(req.user!.id), paused: await readingPaused() });
 });
 
 importsApi.post("/imports", async (req, res) => {

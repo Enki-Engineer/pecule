@@ -1,0 +1,238 @@
+/*
+ * La lecture d'un document, rendue visible (components/Reading.tsx ; règles pures src/lib/reading.ts). Quatre signes,
+ * du plus bref au plus durable : l'éclat du pourtour à l'instant où un dépôt est pris (une fois, une seconde) ;
+ * l'anneau qui tourne, là où Pécule travaille ; le reflet qui traverse en boucle ce qui est en cours de lecture ; la
+ * jauge de ce qui est fait. Tout prend la couleur de l'appli : ni le vert ni le rouge, réservés à l'argent, ni un
+ * arc-en-ciel. Le pourtour qui tourne pendant toute une réflexion reste le signe du mode vocal (voix.css) — ici il ne
+ * fait qu'un tour.
+ */
+
+/* ---------- L'éclat du pourtour : « c'est pris » ---------- */
+.drop-flash {
+  /* La durée que l'écran attend avant de retirer l'éclat (FLASH_MS, src/lib/reading.ts : un test compare). */
+  --flash: 1150ms;
+  --w: 34px;
+  /* La teinte de l'appli, éclaircie et avivée, et deux teintes voisines pour les arcs : celles du mode vocal. */
+  --glow: var(--color-accent);
+  --glow-a: var(--color-accent);
+  --glow-b: var(--color-accent);
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  overflow: hidden;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--glow) 40%, transparent);
+  opacity: 0;
+  animation: drop-flash var(--flash) ease-out both;
+  /* Quatre fondus, un par bord : la lumière est pleine au bord et s'éteint vers l'intérieur. */
+  -webkit-mask-image:
+    linear-gradient(to right, #000, rgb(0 0 0 / 0.4) calc(var(--w) * 0.35), transparent var(--w)),
+    linear-gradient(to left, #000, rgb(0 0 0 / 0.4) calc(var(--w) * 0.35), transparent var(--w)),
+    linear-gradient(to bottom, #000, rgb(0 0 0 / 0.4) calc(var(--w) * 0.35), transparent var(--w)),
+    linear-gradient(to top, #000, rgb(0 0 0 / 0.4) calc(var(--w) * 0.35), transparent var(--w));
+  mask-image:
+    linear-gradient(to right, #000, rgb(0 0 0 / 0.4) calc(var(--w) * 0.35), transparent var(--w)),
+    linear-gradient(to left, #000, rgb(0 0 0 / 0.4) calc(var(--w) * 0.35), transparent var(--w)),
+    linear-gradient(to bottom, #000, rgb(0 0 0 / 0.4) calc(var(--w) * 0.35), transparent var(--w)),
+    linear-gradient(to top, #000, rgb(0 0 0 / 0.4) calc(var(--w) * 0.35), transparent var(--w));
+}
+@supports (color: oklch(from red l c h)) {
+  .drop-flash {
+    --glow: oklch(from var(--color-accent) 0.74 0.17 h);
+    --glow-a: oklch(from var(--color-accent) 0.8 0.17 calc(h + 50));
+    --glow-b: oklch(from var(--color-accent) 0.66 0.21 calc(h - 40));
+  }
+}
+/* Deux arcs de lumière font un tour d'écran (un carré plus grand que la fenêtre, vu à travers le masque des bords). */
+.drop-flash > i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 220vmax;
+  height: 220vmax;
+  margin: -110vmax 0 0 -110vmax;
+  background: conic-gradient(from 0deg, transparent 0deg, var(--glow-a) 55deg, transparent 125deg, transparent 180deg, var(--glow-b) 235deg, transparent 305deg);
+  animation: drop-turn var(--flash) cubic-bezier(0.3, 0.1, 0.2, 1) both;
+}
+@keyframes drop-flash {
+  0% {
+    opacity: 0;
+  }
+  14%,
+  58% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes drop-flash-calm {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  25%,
+  60% {
+    opacity: 0.7;
+  }
+}
+@keyframes drop-turn {
+  from {
+    transform: rotate(-50deg);
+  }
+  to {
+    transform: rotate(310deg);
+  }
+}
+
+/* ---------- L'anneau : Pécule travaille ici ---------- */
+/* Il prend la couleur du texte où il est posé, et la taille qu'on lui donne (`size-…`). */
+.read-ring {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  border-radius: 9999px;
+  border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: currentColor;
+  animation: read-spin 0.9s linear infinite;
+}
+.read-ring-lg {
+  border-width: 3px;
+}
+@keyframes read-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Le reflet : ce qui est en cours de lecture ---------- */
+@keyframes read-sheen {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(110%);
+  }
+}
+/* Une ligne (le fichier que Pécule lit) : un reflet la traverse en boucle, sous son texte. */
+.read-sheen {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: color-mix(in srgb, var(--color-accent-soft) 45%, transparent);
+}
+/* Première ou dernière ligne de sa carte, elle en garde les coins : son fond teinté ne dépasse pas de l'arrondi. */
+.card > .read-sheen:first-child {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+.card > .read-sheen:last-child {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+.read-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 36%, color-mix(in srgb, var(--color-accent) 16%, transparent) 50%, transparent 64%);
+  transform: translateX(-110%);
+  animation: read-sheen 2.2s ease-in-out infinite;
+}
+/*
+ * L'encart « Pécule lit tes documents » : l'allure de `.doc-feature` (index.css), dont le reflet d'arrivée est
+ * remplacé — il tourne en boucle tant que la lecture dure, et se tait une fois finie.
+ */
+.doc-feature.read-banner::after {
+  animation: none;
+}
+.doc-feature.read-banner[data-phase="lecture"]::after {
+  animation: read-sheen 2.6s ease-in-out infinite;
+}
+/* La note flottante (une lecture qui se fait pendant qu'on attend) : opaque, elle est posée par-dessus l'écran. */
+.read-note {
+  background: linear-gradient(120deg, var(--color-accent-soft), color-mix(in srgb, var(--color-accent-soft) 35%, var(--color-card)) 78%), var(--color-card);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--color-accent) 55%, transparent),
+    0 12px 30px -12px color-mix(in srgb, var(--color-ink) 45%, transparent);
+}
+
+/* ---------- La jauge : ce qui est fait ---------- */
+.read-gauge {
+  position: relative;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+}
+.read-gauge-sm {
+  height: 0.25rem;
+}
+.read-gauge > i {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  display: block;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--color-accent);
+  transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Tant que la lecture dure, un reflet parcourt la jauge : sur le fond, puis sur ce qui est fait. Elle vit même à zéro. */
+.read-gauge[data-live]::before,
+.read-gauge[data-live] > i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-110%);
+  animation: read-sheen 1.7s ease-in-out infinite;
+}
+.read-gauge[data-live]::before {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-accent) 38%, transparent), transparent);
+}
+.read-gauge[data-live] > i::after {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-card) 50%, transparent), transparent);
+}
+/* Un seul fichier : rien à compter. La jauge va et vient. */
+.read-gauge[data-indeterminate] > i {
+  width: 38%;
+  animation: read-slide 1.5s ease-in-out infinite;
+}
+.read-gauge[data-indeterminate]::before,
+.read-gauge[data-indeterminate] > i::after {
+  content: none;
+}
+@keyframes read-slide {
+  from {
+    transform: translateX(-105%);
+  }
+  to {
+    transform: translateX(270%);
+  }
+}
+
+/* Moins d'animations : l'éclat n'est plus qu'une lueur qui passe, l'anneau et la jauge ne bougent plus, plus de reflet. */
+@media (prefers-reduced-motion: reduce) {
+  .drop-flash {
+    animation-name: drop-flash-calm;
+  }
+  .drop-flash > i {
+    display: none;
+  }
+  .read-ring {
+    animation: none;
+  }
+  .read-sheen::after,
+  .doc-feature.read-banner[data-phase="lecture"]::after,
+  .read-gauge[data-live]::before,
+  .read-gauge[data-live] > i::after {
+    content: none;
+    animation: none;
+  }
+  .read-gauge[data-indeterminate] > i {
+    width: 100%;
+    opacity: 0.45;
+    animation: none;
+  }
+}

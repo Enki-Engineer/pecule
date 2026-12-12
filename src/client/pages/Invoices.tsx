@@ -9,6 +9,7 @@ import {
   invoiceListQuery,
   invalidateInvoices,
   uploadInvoice,
+  useAiReady,
   useCategories,
   useInvoice,
   useMe,
@@ -34,6 +35,8 @@ import { HoldsBox } from "../components/Holds.tsx";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { t, td, tk, tn } from "../../lib/i18n.ts";
 import { ask } from "../components/Ask.tsx";
+import { readingNote } from "../components/Reading.tsx";
+import { flashDrop } from "../reading.ts";
 
 const today = () => new Date().toLocaleDateString("sv-SE");
 
@@ -288,8 +291,13 @@ export function AddInvoiceButton({ onAdded, transactionId, label = t("Ajouter") 
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const ai = useAiReady();
   async function send(file: File) {
     setBusy(true);
+    // Le même signe qu'un dépôt au Coffre : le pourtour s'éclaire, et une note dit que la facture est lue pendant
+    // qu'on attend — le bouton seul le disait en petit.
+    flashDrop();
+    const done = readingNote(ai ? t("Pécule lit ta facture…") : t("Pécule range ta facture…"), file.name);
     try {
       const r = await uploadInvoice(file, transactionId);
       await invalidateInvoices(qc);
@@ -298,6 +306,7 @@ export function AddInvoiceButton({ onAdded, transactionId, label = t("Ajouter") 
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("Envoi impossible"));
     } finally {
+      done();
       setBusy(false);
       if (input.current) input.current.value = "";
     }

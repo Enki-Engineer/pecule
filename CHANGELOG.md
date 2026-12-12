@@ -3,6 +3,36 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.117.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Quand Pécule lit un document, ça se voit.** Jusqu'ici, un dépôt ne laissait qu'un « import en cours » écrit
+  en petit, parmi d'autres informations : on ne savait pas si quelque chose se passait. Désormais, à l'instant où
+  ton dépôt est pris — glissé sur la fenêtre, choisi dans le Coffre, ajouté depuis le téléphone, une facture —, le
+  pourtour de l'écran s'éclaire une fois, dans les teintes de l'appli. Puis l'écran de l'import s'ouvre sur un
+  encart, « Pécule lit tes documents » : un anneau qui tourne, le nom du fichier en cours, une jauge et le compte
+  des fichiers faits (« 3 sur 12 »). La ligne du fichier lu s'anime, celles qui attendent restent calmes.
+- **Tu peux aller ailleurs : la lecture continue, et Pécule te dit quand elle est finie.** L'encart le rappelle.
+  Dans le Coffre, l'import qui lit a sa carte — « Lecture en cours · 3 sur 12 », avec « Suivre » pour y revenir —
+  et sa ligne dans l'onglet « Imports ». Quand la lecture se termine pendant que tu es sur un autre écran, un
+  message le dit — « Lecture terminée : 2 fichiers à relire » — avec « Relire », qui t'y ramène. Resté sur l'import,
+  c'est l'encart qui dit ce qu'elle laisse, avec « Voir ce qui est à relire ».
+- **La fin d'une lecture dit ce qu'il en est.** « Tout est à sa place » n'est écrit que si c'est vrai : un fichier
+  qui n'a pas pu être lu, ou un document rangé au Coffre sans que ses données aient pu être tirées — non reconnu,
+  ou pas celui qu'on attendait — est compté dans l'encart (« 1 fichier rangé avec une remarque »), et le message
+  de fin dit alors « 1 fichier demande un coup d'œil », sans le vert d'une réussite. La ligne du fichier dit
+  pourquoi.
+- **Une facture ajoutée, un document déposé depuis le téléphone : une note tant que Pécule lit.** Elle reste en
+  haut de l'écran, avec le nom du fichier, jusqu'à ce qu'il soit rangé. Sur la fiche d'un document du Coffre,
+  « Extraire les données vers mes écrans » fait de même : l'éclat, puis l'import suivi.
+- **Sur ordinateur, la zone de dépôt du Coffre dit qu'elle prend tes fichiers**, avec une jauge de l'envoi, au
+  lieu d'une ligne de texte. Et si des fichiers ne sont jamais arrivés — un envoi coupé —, l'import le dit, et
+  propose de les déposer de nouveau, sans faire croire qu'une lecture est en cours.
+- Rien ne tourne en continu autour de l'écran : l'éclat ne dure qu'un instant. Avec le réglage « moins
+  d'animations » de ton appareil, il s'allume sans tourner, les anneaux et les reflets se figent, et les jauges
+  restent. Sans fournisseur d'IA, les mots suivent : Pécule « range », il ne « lit » pas.
+
 ## 1.116.2
 
 Une version pour la publication de Pécule elle-même : rien ne change à l'écran, ni dans un navigateur, ni dans les

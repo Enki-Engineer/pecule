@@ -20,6 +20,8 @@ import { CommandPalette, openPalette } from "./CommandPalette.tsx";
 import { newThread, PANEL_MEDIA } from "../assistantBus.ts";
 import { DrillDrawer } from "./DrillDrawer.tsx";
 import { DropAnywhere } from "./DropAnywhere.tsx";
+import { DropFlash, ImportWatch } from "./Reading.tsx";
+import { flashDrop } from "../reading.ts";
 import { handOver } from "../deposit.ts";
 import { pickedFiles, type Picked } from "../importer.ts";
 import { atVaultList, uniquePaths, VAULT_PATH } from "../../lib/deposit.ts";
@@ -243,6 +245,8 @@ export function Layout() {
   // qui le prend. Un lot qu'on y relit prend sa place : on en sort, comme on quitte un autre écran.
   const toVault = (picked: Picked[]) => {
     if (!picked.length) return;
+    // « C'est pris » : le pourtour s'éclaire à l'instant du dépôt, avant même que le Coffre soit ouvert.
+    flashDrop();
     handOver(uniquePaths(picked));
     if (!atVaultList(pathname, search)) navigate(VAULT_PATH);
   };
@@ -354,6 +358,9 @@ export function Layout() {
           porte un repère (`data-shell`) : sous Windows, c'est à lui que la fenêtre de l'appli donne les fichiers qu'on
           lui a remis — glissés sur son raccourci — ; la page les lit comme ceux qu'on y aurait choisis. */}
       <DropAnywhere onFiles={toVault} />
+      {/* Ce qu'un dépôt devient : l'éclat du pourtour quand il est pris, puis la fin de sa lecture, dite où que l'on soit. */}
+      <DropFlash />
+      <ImportWatch />
       <input
         ref={picker}
         type="file"

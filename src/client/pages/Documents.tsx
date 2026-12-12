@@ -4,7 +4,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@t
 import { CalendarClock, ChevronRight, ExternalLink, FolderOpen, FolderUp, ListChecks, Lock, Plus, Scale, Search, Sparkles, TableProperties, Trash2, X } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
-import { api, invalidateDocuments, invalidateInvoices, uploadToInbox, useDemo, useDocument, useMe, type DocDetail, type DocSummary } from "../api.ts";
+import { api, invalidateDocuments, invalidateInvoices, uploadToInbox, useAiReady, useDemo, useDocument, useMe, type DocDetail, type DocSummary } from "../api.ts";
 import { useProperties } from "../api-situation.ts";
 import { Card, Empty, ErrorBox, Field, PageHeader, Sheet, Spinner, Tabs, SheetActions, sheetCancel, sheetSubmit } from "../components/ui.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
@@ -14,6 +14,9 @@ import { CONTRACT_KINDS, OFFER_KINDS } from "../../lib/contracts.ts";
 import { FileIcon } from "./Invoices.tsx";
 import { Batch } from "./Import.tsx";
 import { pickedFiles, startImport, type BatchLine, type Picked, type Progress } from "../importer.ts";
+import { flashDrop, importsQuery, watchBatch } from "../reading.ts";
+import { ReadGauge, ReadingCard, ReadRing, readingNote, readingText } from "../components/Reading.tsx";
+import { lineReading } from "../../lib/reading.ts";
 import { useDropHover, useDropZone, useHandedOver } from "../deposit.ts";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { askAssistant } from "../assistantBus.ts";
@@ -93,7 +96,8 @@ export function Documents() {
   const lot = Number(params.get("lot")) || null;
   const demo = useDemo();
   // Un lot ouvert prend la place de la liste : on le relit, puis on revient au coffre.
-  if (lot && !demo) return <Batch id={lot} onBack={() => setParams({ vue: "imports" }, { replace: true })} />;
+  // `key` : passer d'un lot à un autre — par le message qui dit la fin d'une lecture — repart d'un écran neuf.
+  if (lot && !demo) return <Batch key={lot} id={lot} onBack={() => setParams({ vue: "imports" }, { replace: true })} />;
   return <Vault />;
 }
 
@@ -114,9 +118,20 @@ function Vault() {
     return () => clearTimeout(timer);
   }, [search]);
   // Imports déjà faits (hors démo, où l'import d'un lot n'existe pas) : onglet « Imports » et rappel de ce qui reste à relire.
-  const batches = useQuery({ queryKey: ["imports"], queryFn: () => api<{ batches: BatchLine[] }>("/imports"), enabled: !demo });
+  const batches = useQuery({ ...importsQuery, enabled: !demo });
   const lines = batches.data?.batches ?? [];
-  const toReview = lines.filter((b) => b.status !== "annule" && Number(b.to_review) > 0);
+  const paused = batches.data?.paused === true;
+  // Un import que le serveur lit encore a sa carte en tête du Coffre, et sa lecture est suivie : la liste se relit
+  // d'elle-même tant qu'elle dure (`ImportWatch`), et sa fin est dite. Il n'« attend la relecture » qu'une fois lu.
+  const readingNow = lines.flatMap((b) => {
+    const reading = lineReading(b, paused);
+    return reading.phase === "lecture" ? [{ id: b.id, name: b.name, reading }] : [];
+  });
+  const readingIds = readingNow.map((b) => b.id).join(",");
+  useEffect(() => {
+    for (const id of readingIds.split(",").filter(Boolean)) watchBatch(Number(id));
+  }, [readingIds]);
+  const toReview = lines.filter((b) => b.status !== "annule" && Number(b.to_review) > 0 && !readingNow.some((r) => r.id === b.id));
 
   const list = useInfiniteQuery({
     // Filtres, recherche : la liste reste affichée pendant le chargement de la suivante (pas de squelette).
@@ -165,6 +180,9 @@ function Vault() {
     <>
       <PageHeader title={t("Coffre")} subtitle={t("Tous tes papiers au même endroit : dépose, Pécule range et lit")} right={wide ? undefined : <AddDocumentButton {...deposit} />} />
       {wide && <DropZone {...deposit} />}
+      {readingNow.slice(0, 3).map((b) => (
+        <ReadingCard key={b.id} name={b.name} reading={b.reading} onOpen={() => openBatch(b.id)} />
+      ))}
       {toReview.slice(0, 3).map((b) => (
         <button key={b.id} type="button" onClick={() => openBatch(b.id)} className="press card mb-3 flex w-full items-center gap-3 px-4 py-3 text-left md:py-2.5">
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-warn/15 text-warn">
@@ -188,7 +206,7 @@ function Vault() {
           onChange={(v) => setParam("vue", v === "imports" ? "imports" : null)}
         />
       )}
-      {view === "imports" ? <ImportsList lines={lines} onOpen={openBatch} /> : (
+      {view === "imports" ? <ImportsList lines={lines} paused={paused} onOpen={openBatch} /> : (
       <>
       <div className="sticky top-[calc(44px+env(safe-area-inset-top))] z-20 -mx-4 bg-bg/90 px-4 pb-3 pt-1 backdrop-blur-xl md:static md:mx-0 md:bg-transparent md:px-0 md:backdrop-blur-none">
         <label className="card flex items-center gap-2 px-4 py-3 md:px-3 md:py-1.5">
@@ -293,10 +311,14 @@ type DepositTargets = { onBatch: (id: number) => void; onDocument?: (id: number)
  * Dépôt au coffre, même logique partout. Un lot (plusieurs fichiers, un dossier) ouvre un import : chaque fichier est
  * rangé, lu et proposé à la relecture. Un fichier seul choisi au téléphone (`quick`), ou tout dépôt en démo (où
  * l'import d'un lot n'existe pas), est rangé tout de suite.
+ *
+ * Un dépôt se voit : le pourtour s'éclaire à l'instant où il est pris, puis ce qui se fait est dit en grand — par la
+ * zone de dépôt sur ordinateur, par une note posée en haut de l'écran là où il n'y a qu'un bouton (`note`).
  */
-function useDeposit({ onBatch, onDocument }: DepositTargets) {
+function useDeposit({ onBatch, onDocument }: DepositTargets, note = false) {
   const qc = useQueryClient();
   const demo = useDemo();
+  const ai = useAiReady(!demo);
   const [progress, setProgress] = useState<Progress | "rangement" | null>(null);
 
   async function fileNow(file: File) {
@@ -309,19 +331,27 @@ function useDeposit({ onBatch, onDocument }: DepositTargets) {
 
   async function deposit(picked: Picked[], quick = false) {
     if (!picked.length || progress) return;
+    flashDrop();
+    const now = demo || (quick && picked.length === 1);
+    // Un fichier rangé tout de suite est lu pendant qu'on attend : la note le dit. Un lot, lui, n'est ici qu'envoyé —
+    // sa lecture a son encart, sur l'écran de l'import.
+    const done = note ? readingNote(now ? (ai ? t("Pécule lit ton document…") : t("Pécule range ton document…")) : t("Pécule prend tes fichiers…"), picked.length === 1 ? picked[0].file.name : undefined) : null;
     try {
-      if (demo || (quick && picked.length === 1)) {
+      if (now) {
         setProgress("rangement");
         for (const p of picked.slice(0, 5)) await fileNow(p.file);
         return;
       }
       const name = picked[0].path.includes("/") ? picked[0].path.split("/")[0] : picked.length === 1 ? picked[0].path : t("Fichiers du {date}", { date: dateFr(new Date().toLocaleDateString("sv-SE")) });
       const batch = await startImport(name, picked, setProgress);
+      // La lecture commence sur le serveur : elle est suivie d'où qu'on soit, sa fin sera dite.
+      watchBatch(batch.id);
       void qc.invalidateQueries({ queryKey: ["imports"] });
       onBatch(batch.id);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("Envoi impossible"));
     } finally {
+      done?.();
       setProgress(null);
     }
   }
@@ -338,6 +368,7 @@ function DropZone(targets: DepositTargets) {
   const { progress, deposit, demo } = useDeposit(targets);
   const folder = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
+  const zone = useRef<HTMLElement>(null);
   // La fenêtre entière reçoit le dépôt, d'où qu'on soit (components/DropAnywhere.tsx) : ici, c'est cette zone qui
   // s'allume, et les fichiers lui sont remis (`useDeposit`).
   const over = useDropHover();
@@ -346,9 +377,32 @@ function DropZone(targets: DepositTargets) {
     if (list?.length) void deposit(pickedFiles(list));
     if (input) input.value = "";
   };
-  const ratio = progress && progress !== "rangement" && progress.total ? progress.done / progress.total : null;
+  // Pendant qu'elle travaille, la zone le dit en grand — et se ramène en vue : on a pu déposer en bas d'une longue liste.
+  const busy = progress !== null;
+  useEffect(() => {
+    if (busy) zone.current?.scrollIntoView({ block: "nearest" });
+  }, [busy]);
+  const ratio = progress && progress !== "rangement" && progress.total > 1 ? progress.done / progress.total : null;
+  if (progress) {
+    return (
+      <section ref={zone} aria-label={t("Déposer des documents")} className="doc-feature read-banner mb-5 flex scroll-mt-[calc(var(--shell-top)+1rem)] items-center gap-4 rounded-xl px-5 py-4" data-phase="lecture" data-reading="depot">
+        <span className="relative grid size-12 shrink-0 place-items-center text-accent">
+          <ReadRing className="read-ring-lg absolute inset-0" />
+          <FolderUp size={20} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold">{t("Pécule prend tes fichiers…")}</p>
+          <p role="status" className="mt-0.5 text-[13px] text-muted">
+            {progressLabel(progress)}
+          </p>
+          <ReadGauge className="mt-2.5 max-w-md" ratio={ratio} live label={t("Avancement de l'envoi")} />
+        </div>
+      </section>
+    );
+  }
   return (
     <section
+      ref={zone}
       aria-label={t("Déposer des documents")}
       className={clsx(
         "relative mb-5 flex items-center gap-4 overflow-hidden rounded-xl border-2 border-dashed px-5 py-4 transition-[border-color,background-color,transform] duration-150",
@@ -365,28 +419,17 @@ function DropZone(targets: DepositTargets) {
             ? t("PDF ou photo : le fichier est rangé tout de suite. L'import d'un dossier entier, avec lecture des données, n'est pas proposé en mode démo.")
             : t("PDF, photos, exports de la banque : chaque fichier est rangé, et Pécule lit ceux qu'il reconnaît (bulletins de paie, avis d'impôt, relevés, contrats, factures) pour te proposer leurs données. Rien n'est écrit sans ta validation.")}
         </p>
-        {ratio != null && (
-          <div className="mt-2 h-1 max-w-md overflow-hidden rounded-full bg-line">
-            <div className="h-full rounded-full bg-accent transition-[width] duration-200" style={{ width: `${Math.round(ratio * 100)}%` }} />
-          </div>
+      </div>
+      <div className="flex shrink-0 flex-wrap justify-end gap-2">
+        <button type="button" onClick={() => files.current?.click()} className="press flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-[13px] font-medium text-white shadow-[0_1px_2px_color-mix(in_srgb,var(--color-accent)_30%,transparent)]">
+          <Plus size={15} /> {demo ? t("Choisir un fichier") : t("Choisir des fichiers")}
+        </button>
+        {!demo && (
+          <button type="button" onClick={() => folder.current?.click()} className="press rounded-md border border-line bg-card px-3 py-1.5 text-[13px] font-medium hover:text-accent">
+            {t("Choisir un dossier")}
+          </button>
         )}
       </div>
-      {progress ? (
-        <p className="shrink-0 text-[13px] font-medium text-accent" role="status">
-          {progressLabel(progress)}
-        </p>
-      ) : (
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          <button type="button" onClick={() => files.current?.click()} className="press flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-[13px] font-medium text-white shadow-[0_1px_2px_color-mix(in_srgb,var(--color-accent)_30%,transparent)]">
-            <Plus size={15} /> {demo ? t("Choisir un fichier") : t("Choisir des fichiers")}
-          </button>
-          {!demo && (
-            <button type="button" onClick={() => folder.current?.click()} className="press rounded-md border border-line bg-card px-3 py-1.5 text-[13px] font-medium hover:text-accent">
-              {t("Choisir un dossier")}
-            </button>
-          )}
-        </div>
-      )}
       <input ref={folder} type="file" webkitdirectory="" multiple className="hidden" onChange={(e) => pick(e.target.files, e.target)} />
       <input ref={files} type="file" multiple={!demo} className="hidden" onChange={(e) => pick(e.target.files, e.target)} />
     </section>
@@ -394,23 +437,32 @@ function DropZone(targets: DepositTargets) {
 }
 
 /** Imports déjà faits : un lot se rouvre pour relire, valider ou annuler ce qu'il a apporté. */
-function ImportsList({ lines, onOpen }: { lines: BatchLine[]; onOpen: (id: number) => void }) {
+function ImportsList({ lines, paused, onOpen }: { lines: BatchLine[]; paused: boolean; onOpen: (id: number) => void }) {
   if (!lines.length) return <Empty>{t("Aucun import pour l'instant.")}</Empty>;
   return (
     <>
       <Card className="divide-y divide-line">
-        {lines.map((b) => (
-          <button key={b.id} type="button" onClick={() => onOpen(b.id)} className="press flex w-full items-center gap-3 px-4 py-3 text-left md:py-2.5">
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-medium md:text-[14px]">{b.name}</span>
-              <span className="block text-xs text-muted">
-                {dateFr(b.created_at.slice(0, 10))} · {tn("{n} fichier", "{n} fichiers", Number(b.files), { n: Number(b.files) })}
-                {b.status === "annule" ? ` · ${t("annulé")}` : Number(b.to_review) > 0 ? ` · ${t("{n} à relire", { n: Number(b.to_review) })}` : ""}
+        {lines.map((b) => {
+          const reading = lineReading(b, paused);
+          return (
+            <button key={b.id} type="button" onClick={() => onOpen(b.id)} className={clsx("press flex w-full items-center gap-3 px-4 py-3 text-left md:py-2.5", reading.phase === "lecture" && "read-sheen")}>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-medium md:text-[14px]">{b.name}</span>
+                <span className="block text-xs text-muted">
+                  {dateFr(b.created_at.slice(0, 10))} · {tn("{n} fichier", "{n} fichiers", Number(b.files), { n: Number(b.files) })}
+                  {b.status === "annule" ? ` · ${t("annulé")}` : Number(b.to_review) > 0 ? ` · ${t("{n} à relire", { n: Number(b.to_review) })}` : ""}
+                  {reading.phase === "pause" && ` · ${t("lecture en pause")}`}
+                </span>
+                {reading.phase === "lecture" && (
+                  <span className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-accent">
+                    <ReadRing className="size-3" /> {readingText(reading)}
+                  </span>
+                )}
               </span>
-            </span>
-            <ChevronRight size={17} className="shrink-0 text-muted" />
-          </button>
-        ))}
+              <ChevronRight size={17} className="shrink-0 text-muted" />
+            </button>
+          );
+        })}
       </Card>
       <p className="mt-3 px-1 text-xs text-muted">
         {t("Chaque fichier est rangé au coffre. Ceux que Pécule sait lire donnent une proposition, que tu relis avant qu'elle ne soit écrite dans tes écrans ; tout import peut être annulé. La lecture passe par ton fournisseur d'IA : le coût est estimé avant, mesuré ensuite, et plafonné par lot.")}
@@ -460,7 +512,8 @@ function DocRow({ d, onClick }: { d: DocSummary; onClick: () => void }) {
 
 /** Bouton « Ajouter » (téléphone) : une photo ou un PDF est rangé tout de suite, plusieurs fichiers ouvrent un import. */
 function AddDocumentButton(targets: DepositTargets) {
-  const { progress, deposit, demo } = useDeposit(targets);
+  // Sur téléphone il n'y a que ce bouton : ce qui se fait est dit par une note, en haut de l'écran.
+  const { progress, deposit, demo } = useDeposit(targets, true);
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -503,12 +556,20 @@ function DocumentSheet({ id, onClose }: { id: number; onClose: () => void }) {
   const navigate = useNavigate();
   const d = detail.data;
   // Lecture du document par l'extracteur de son type : la proposition se relit dans le lot ouvert pour lui.
+  const [extracting, setExtracting] = useState(false);
   async function extract() {
+    if (extracting) return;
+    setExtracting(true);
+    // Le même signe qu'un dépôt : c'est pris, et la lecture se suit sur l'écran de l'import, puis d'où qu'on soit.
+    flashDrop();
     try {
       const r = await api<{ batchId: number }>("/imports/from-document", { method: "POST", json: { documentId: id } });
+      watchBatch(r.batchId);
       navigate(`/documents?lot=${r.batchId}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("Lecture impossible"));
+    } finally {
+      setExtracting(false);
     }
   }
   useAssistantEntity(d ? { type: "document", id: String(d.id), label: `${t("Document")} · ${d.title}` } : null);
@@ -580,8 +641,8 @@ function DocumentSheet({ id, onClose }: { id: number; onClose: () => void }) {
             </button>
           </div>
           {d.has_file && EXTRACTABLE.has(d.kind) && !me.data?.user?.demo && (
-            <button type="button" onClick={extract} className="press mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-card py-2.5 text-sm font-semibold ring-1 ring-line">
-              <TableProperties size={16} /> {t("Extraire les données vers mes écrans")}
+            <button type="button" onClick={extract} disabled={extracting} className="press mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-card py-2.5 text-sm font-semibold ring-1 ring-line disabled:opacity-70">
+              {extracting ? <ReadRing className="size-4 text-accent" /> : <TableProperties size={16} />} {t("Extraire les données vers mes écrans")}
             </button>
           )}
           <button

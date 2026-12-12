@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, Check, CheckCheck, ChevronRight, FileDown, Plus, RotateCcw, Trash2, Undo2, X } from "lucide-react";
@@ -9,7 +9,10 @@ import { Card, Empty, ErrorBox, PageHeader, Sheet, Spinner } from "../components
 import { cn } from "../cn.ts";
 import { dateFr, money, moneyIn } from "../format.ts";
 import type { ImportBatch, ImportDetail, ImportField, ImportItem, ImportRows, RowEdit } from "../importer.ts";
-import { isPending, STATUS_LABELS, type ItemStatus } from "../../lib/imports.ts";
+import { STATUS_LABELS, type ItemStatus } from "../../lib/imports.ts";
+import { readingOf } from "../../lib/reading.ts";
+import { ReadingBanner, ReadRing } from "../components/Reading.tsx";
+import { watchBatch } from "../reading.ts";
 import { t, tn } from "../../lib/i18n.ts";
 import { ask } from "../components/Ask.tsx";
 
@@ -50,13 +53,27 @@ export function Batch({ id, onBack }: { id: number; onBack: () => void }) {
   const batch = useQuery({
     queryKey: ["import", id],
     queryFn: () => api<ImportBatch>(`/imports/${id}`),
-    refetchInterval: (q) => (q.state.data && !q.state.data.capped && !q.state.data.budgetPaused && q.state.data.items.some((i) => isPending(i.status)) ? 2000 : false),
+    // Tant que le serveur lit, l'écran suit de près. Des fichiers qui ne sont pas arrivés — un envoi interrompu les
+    // laisse là pour de bon — ne se redemandent que de loin en loin ; en pause ou au repos, plus rien.
+    refetchInterval: (q) => {
+      const phase = q.state.data ? readingOf(q.state.data.counts, q.state.data).phase : "repos";
+      return phase === "lecture" ? 2000 : phase === "envoi" ? 15_000 : false;
+    },
   });
   const [open, setOpen] = useState<number | null>(null);
   const [filter, setFilter] = useState<"tout" | "a_relire" | "autres">("tout");
   const [busy, setBusy] = useState(false);
   const b = batch.data;
   useCrumb(b?.name);
+  // La lecture se fait sur le serveur : l'écran qui la voit la fait suivre — sa fin sera dite où que l'on soit
+  // alors —, et retient qu'il l'a vue, pour dire ici ce qu'elle laisse une fois finie.
+  const phase = b && b.status !== "annule" ? readingOf(b.counts, b).phase : null;
+  const [saw, setSaw] = useState(false);
+  useEffect(() => {
+    if (phase !== "lecture") return;
+    setSaw(true);
+    watchBatch(id);
+  }, [phase, id]);
 
   async function act(run: () => Promise<unknown>, done?: string) {
     setBusy(true);
@@ -74,7 +91,8 @@ export function Batch({ id, onBack }: { id: number; onBack: () => void }) {
 
   if (batch.error) return <ErrorBox error={batch.error} />;
   if (!b) return <Spinner />;
-  const reading = (b.counts.envoi ?? 0) + (b.counts.attente ?? 0) + (b.counts.lecture ?? 0);
+  // Un fichier qui n'est pas arrivé n'est pas « en cours de lecture ».
+  const reading = (b.counts.attente ?? 0) + (b.counts.lecture ?? 0);
   const review = b.counts.a_relire ?? 0;
   const left = (b.counts.ignore ?? 0) + (b.counts.doublon ?? 0) + (b.counts.erreur ?? 0) + (b.counts.ecarte ?? 0);
   const shown = b.items.filter((i) => (filter === "tout" ? true : filter === "a_relire" ? i.status === "a_relire" : i.status !== "a_relire"));
@@ -98,6 +116,7 @@ export function Batch({ id, onBack }: { id: number; onBack: () => void }) {
         }
       />
       <div className="space-y-4">
+        <ReadingBanner batch={b} saw={saw} onReview={() => setFilter("a_relire")} />
         {b.status === "annule" && <Card className="p-4 text-sm text-muted">{t("Cet import a été annulé : ce qu'il avait apporté a été retiré.")}</Card>}
         {!b.ai && b.status !== "annule" && (
           <Card className="p-4 text-sm">
@@ -214,7 +233,13 @@ function Series({ list }: { list: ImportBatch["overview"] }) {
 }
 
 function Pill({ status }: { status: ItemStatus }) {
-  return <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", TONES[status])}>{t(STATUS_LABELS[status])}</span>;
+  return (
+    <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold", TONES[status])}>
+      {/* Le fichier que Pécule lit à cet instant : son anneau tourne. Ce qui attend reste calme. */}
+      {status === "lecture" && <ReadRing className="size-2.5" />}
+      {t(STATUS_LABELS[status])}
+    </span>
+  );
 }
 
 function Row({ item, onOpen }: { item: ImportItem; onOpen: () => void }) {
@@ -228,7 +253,7 @@ function Row({ item, onOpen }: { item: ImportItem; onOpen: () => void }) {
         : (item.summary ?? item.error ?? (item.invoiceId ? t("Rangé dans les factures") : item.status === "range" ? t("Rangé au coffre") : item.status === "doublon" ? t("Déjà dans Pécule") : ""));
   const clickable = !["envoi", "attente", "lecture", "ignore"].includes(item.status);
   return (
-    <button type="button" disabled={!clickable} onClick={onOpen} className={cn("flex w-full items-center gap-3 px-4 py-3 text-left", clickable && "press")}>
+    <button type="button" disabled={!clickable} onClick={onOpen} data-status={item.status} className={cn("flex w-full items-center gap-3 px-4 py-3 text-left", clickable && "press", item.status === "lecture" && "read-sheen")}>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
           <span className="truncate text-[15px] font-medium">{item.title ?? name}</span>

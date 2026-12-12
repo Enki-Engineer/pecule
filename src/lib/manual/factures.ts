@@ -15,7 +15,7 @@ export const factures: ManualTheme = {
           steps: [
             tk("Ouvre [[Factures]] et touche [[Ajouter]]."),
             tk("Choisis le PDF ou la photo du ticket."),
-            tk("Pécule lit le marchand, la date, le total, les articles et la garantie, puis ouvre la fiche de la facture."),
+            tk("Pécule lit le marchand, la date, le total, les articles et la garantie, puis ouvre la fiche de la facture. Tant qu'il lit, une note le dit en haut de l'écran, avec le nom du fichier."),
           ],
         },
         {

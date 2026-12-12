@@ -65,7 +65,10 @@ export type ImportRows = {
   marks: { index: number; note: string }[];
 };
 export type RowEdit = { op: "set"; index: number; values: Record<string, string | number | null> } | { op: "remove"; index: number } | { op: "add"; index?: number; values: Record<string, string | number | null> };
-export type BatchLine = { id: number; name: string; status: string; created_at: string; files: number; to_review: number; done: number; cost_eur: number };
+/** Une ligne de la liste des imports. Où en est sa lecture : `lineReading` (src/lib/reading.ts) — ces champs manquent à une réponse d'avant. */
+export type BatchLine = { id: number; name: string; status: string; created_at: string; files: number; to_review: number; done: number; cost_eur: number; sending?: number; waiting?: number; reading?: number; failed?: number; noted?: number; cost_cap_eur?: number };
+/** La liste des imports : `paused` dit que le plafond du mois retient les lectures de fond. */
+export type BatchList = { batches: BatchLine[]; paused?: boolean };
 
 export type { Picked };
 export { droppedFiles } from "../lib/deposit.ts";

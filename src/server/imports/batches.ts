@@ -149,14 +149,39 @@ function overview(rows: ItemRow[]): Overview[] {
   });
 }
 
+/** Une ligne de la liste des imports : ce que le lot porte, et où en est sa lecture (`lineReading`, src/lib/reading.ts). */
+export type BatchLine = {
+  id: number;
+  name: string;
+  status: string;
+  created_at: string;
+  files: number;
+  to_review: number;
+  done: number;
+  /** Fichiers qui ne sont pas arrivés, qui attendent leur tour, que le serveur lit à cet instant. */
+  sending: number;
+  waiting: number;
+  reading: number;
+  /** Fichiers que la lecture n'a pas pu lire, et fichiers rangés avec une remarque (non reconnus, données non tirées). */
+  failed: number;
+  noted: number;
+  cost_eur: number;
+  cost_cap_eur: number;
+};
+
 export async function listBatches(userId: number) {
-  return q<{ id: number; name: string; status: string; created_at: string; files: number; to_review: number; done: number; cost_eur: number }>(
-    `SELECT b.id, b.name, b.status, b.created_at, COUNT(i.id) AS files, COALESCE(SUM(i.status = 'a_relire'), 0) AS to_review,
-       COALESCE(SUM(i.status IN ('valide', 'range')), 0) AS done, COALESCE(SUM(i.cost_eur), 0) AS cost_eur
+  return q<BatchLine>(
+    `SELECT b.id, b.name, b.status, b.created_at, b.cost_cap_eur, COUNT(i.id) AS files, COALESCE(SUM(i.status = 'a_relire'), 0) AS to_review,
+       COALESCE(SUM(i.status IN ('valide', 'range')), 0) AS done, COALESCE(SUM(i.status = 'envoi'), 0) AS sending,
+       COALESCE(SUM(i.status = 'attente'), 0) AS waiting, COALESCE(SUM(i.status = 'lecture'), 0) AS reading,
+       COALESCE(SUM(i.status = 'erreur'), 0) AS failed, COALESCE(SUM(i.status = 'range' AND i.error IS NOT NULL), 0) AS noted, COALESCE(SUM(i.cost_eur), 0) AS cost_eur
      FROM import_batches b LEFT JOIN import_items i ON i.batch_id = b.id WHERE b.user_id = ? GROUP BY b.id ORDER BY b.id DESC LIMIT 50`,
     [userId],
   );
 }
+
+/** Le plafond du mois arrête-t-il les lectures de fond ? Ce qui attend dans un lot ne partira pas tant qu'il tient. */
+export const readingPaused = async (): Promise<boolean> => aiEnabled() && (await backgroundPaused());
 
 /* ---------- Création du lot et réception des fichiers ---------- */
 

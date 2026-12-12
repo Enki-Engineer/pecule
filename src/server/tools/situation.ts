@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { payslipHistory } from "../payslips.ts";
 import {
+  applyFactPlan,
   budget,
   deleteProjectionPocket,
+  entityFacts,
   listProperties,
   projectionPocket,
   projectionsFor,
@@ -19,8 +21,9 @@ import { ToolError, change, day, money, field, longDate, r2, readTool, today, wr
 import { locale, t as tr, tk, tn } from "../../lib/i18n.ts";
 import { JOINT, returnTotals, taxYears } from "../../lib/taxes.ts";
 import { withholdingRate } from "../../lib/payslips.ts";
-import { deleteScenario, savePayslip, saveTaxReturn, scenarioOfMember, updateScenario } from "../situation-edit.ts";
-import { ageParts, labelStem, scenarioName, scenarioNote } from "../../lib/retirement.ts";
+import { careerPeriodOfMember, deleteCareerPeriod, deleteScenario, savePayslip, saveTaxReturn, scenarioOfMember, updateScenario, type CareerRow } from "../situation-edit.ts";
+import { ageParts, labelStem, sameFactKey, scenarioName, scenarioNote } from "../../lib/retirement.ts";
+import { factText, planFacts } from "../../lib/facts.ts";
 import { q } from "../db.ts";
 import { userAccountsSql } from "../actions.ts";
 import { recurringNow } from "../flows.ts";
@@ -330,6 +333,63 @@ const scenarioDetails = (rows: { age: number | null; gross_monthly: number | nul
 /** Au-delà, une confirmation compte les lignes au lieu de les écrire une à une (un relevé en porte une dizaine). */
 const LINES_SHOWN = 12;
 
+type FactAsked = { key: string; label?: string; value: string | number | null; unit?: string | null };
+
+/**
+ * Ce qu'une demande change aux faits clés de la retraite du membre (voir `planFacts`) : un fait du genre d'un fait déjà
+ * là — « Trimestres enregistrés », quel que soit le jour que porte son libellé — se range sous sa clé, pour que deux
+ * faits ne se disputent pas l'en-tête de l'écran. Sans unité donnée, aucune : « 64 ans » la porte déjà.
+ */
+async function retirementFactPlan(userId: number, asked: FactAsked[] | undefined, on: string) {
+  if (!asked?.length) return null;
+  const existing = await entityFacts(userId, "retirement", String(userId));
+  const wanted = asked.map((f) => ({ key: sameFactKey(existing, f), label: f.label, value: f.value == null ? null : String(f.value), unit: f.unit ?? null, as_of: on }));
+  const plan = planFacts(existing, wanted, today());
+  if (plan.unknown.length) throw new ToolError(`Fait clé inconnu : ${plan.unknown.join(", ")} — pour l'ajouter, donne son libellé (label) ; les faits existants et leur fact_key sont dans get_retirement`);
+  return plan;
+}
+
+type CareerAsked = { period: string; start_year?: number | null; end_year?: number | null; employer?: string | null; income?: number | null; quarters?: number | null; points?: number | null; notes?: string | null };
+type CareerLine = { period: string; startYear: number | null; endYear: number | null; employer: string | null; income: number | null; quarters: number | null; points: number | null; notes: string | null };
+
+const careerOf = (r: CareerRow): CareerLine => ({ period: r.period, startYear: r.start_year, endYear: r.end_year, employer: r.employer, income: r.income != null ? Number(r.income) : null, quarters: r.quarters, points: r.points != null ? Number(r.points) : null, notes: r.notes });
+
+/**
+ * Les périodes de carrière qu'une demande écrit, complétées par ce que le membre a déjà : un champ absent garde sa
+ * valeur, null l'efface — corriger les trimestres d'une année ne lui retire ni son employeur ni son revenu.
+ */
+async function careerPlan(userId: number, asked: CareerAsked[] | undefined) {
+  if (!asked?.length) return [];
+  const rows = await q<CareerRow>("SELECT id, period, start_year, end_year, employer, income, quarters, points, notes FROM career_periods WHERE owner_user_id = ?", [userId]);
+  const known = new Map(rows.map((r) => [r.period, careerOf(r)]));
+  return asked.map((c) => {
+    const before = known.get(c.period.trim()) ?? null;
+    const keep = <T,>(given: T | null | undefined, old: T | null | undefined): T | null => (given !== undefined ? given : (old ?? null));
+    const line: CareerLine = {
+      period: c.period.trim(),
+      startYear: keep(c.start_year, before?.startYear),
+      endYear: keep(c.end_year, before?.endYear),
+      employer: keep(c.employer, before?.employer),
+      income: keep(c.income, before?.income),
+      quarters: keep(c.quarters, before?.quarters),
+      points: keep(c.points, before?.points),
+      notes: keep(c.notes, before?.notes),
+    };
+    return { line, before };
+  });
+}
+
+/** Une période de carrière dans un texte de confirmation : son employeur, son revenu, ses trimestres, ses points. */
+function careerText(c: { employer: string | null; income: number | null; quarters: number | null; points: number | null }) {
+  const parts = [
+    c.employer,
+    c.income != null ? tr("{montant} par an", { montant: money(Number(c.income)) }) : null,
+    c.quarters != null ? tn("{n} trimestre", "{n} trimestres", c.quarters) : null,
+    c.points != null ? field(tr("Points"), Number(c.points).toLocaleString(locale(), { maximumFractionDigits: 2 })) : null,
+  ].filter((x): x is string => !!x);
+  return parts.join(" · ") || "—";
+}
+
 const saveRetirementTool = writeTool({
   name: "save_retirement",
   description:
@@ -338,10 +398,22 @@ const saveRetirementTool = writeTool({
     "Le scénario : une hypothèse que l'utilisateur se donne (partir plus tôt, passer à temps partiel, cesser de travailler à tel âge…) — donne `scenario`, un nom court, le même sur chacune de ses lignes (une ligne par âge de départ : elles forment sa courbe à l'écran, à côté de celle des estimations officielles), et l'hypothèse chiffrée dans `notes`. " +
     "Un montant que tu estimes ou calcules toi-même est toujours un scénario, jamais une estimation officielle : dis à l'utilisateur que c'est une approximation, sur quelles hypothèses elle repose, et que seul le simulateur de sa caisse de retraite donne un chiffre qui fait foi. " +
     "Rejouable : même date et même libellé de simulation, ou même période de carrière = mise à jour. Pour ajouter un âge à un scénario qui existe, reprends son nom tel que le rend get_retirement. " +
-    "L'écran lit les faits dont le libellé commence par « Trimestres enregistrés », « Trimestres requis », « Âge légal », « Âge du taux plein », ou contient « départ au plus tôt ».",
+    "Carrière : une période déjà là (même `period`) est corrigée champ par champ — un champ absent garde sa valeur, null l'efface ; pour en retirer une, delete_career_period. " +
+    "Faits clés : la clé d'un fait déjà là (`fact_key`, dans get_retirement) le corrige — sans `label`, il garde le sien —, `value` null le retire, un fait nouveau exige son libellé. " +
+    "L'écran lit les faits dont le libellé commence par « Trimestres enregistrés », « Trimestres requis », « Âge légal », « Âge du taux plein », ou contient « départ au plus tôt » : un âge s'y écrit « 64 ans » ou « 62 ans et 9 mois », une date de départ AAAA-MM-JJ.",
   input: z.object({
     simulated_on: day.describe("Date du relevé ou de la simulation"),
-    facts: z.array(z.object({ key: z.string().min(1).max(60), label: z.string().min(1).max(160), value: z.union([z.string(), z.number()]), unit: z.string().max(24).nullable().optional() })).max(60).optional(),
+    facts: z
+      .array(
+        z.object({
+          key: z.string().min(1).max(60),
+          label: z.string().min(1).max(160).optional().describe("Libellé affiché ; obligatoire pour un fait nouveau"),
+          value: z.union([z.string().max(500), z.number()]).nullable().describe("null retire le fait"),
+          unit: z.string().max(24).nullable().optional(),
+        }),
+      )
+      .max(60)
+      .optional(),
     simulations: z
       .array(
         z.object({
@@ -376,7 +448,7 @@ const saveRetirementTool = writeTool({
       .max(80)
       .optional(),
   }),
-  async describe(_ctx, i) {
+  async describe({ userId }, i) {
     const sims = i.simulations ?? [];
     // Le nom que l'écriture retiendra (`saveRetirement`) : celui qui est donné, à défaut le début du libellé.
     const nameOf = (s: (typeof sims)[number]) => scenarioName(s.scenario) || (s.source === "scenario" ? labelStem(s.label) : "");
@@ -396,20 +468,57 @@ const saveRetirementTool = writeTool({
       }),
       official.length ? tn("{n} estimation officielle", "{n} estimations officielles", official.length) : null,
       ...lines(official),
-      i.career?.length ? tn("{n} période de carrière", "{n} périodes de carrière", i.career.length) : null,
-      i.facts?.length ? tn("{n} fait clé", "{n} faits clés", i.facts.length) : null,
+      ...(await careerDetails(userId, i.career)),
+      ...(await factDetails(userId, i.facts, i.simulated_on)),
     ].filter((x): x is string => !!x);
     if (!n.length) throw new ToolError("Rien à enregistrer : fournis des simulations, des périodes de carrière ou des faits clés");
     return { label: tr("Enregistrer ta retraite au {date}", { date: longDate(i.simulated_on) }), details: n };
   },
   async run({ userId }, i) {
+    // Les faits d'abord : une clé inconnue arrête tout avant que rien ne soit écrit.
+    const facts = await retirementFactPlan(userId, i.facts, i.simulated_on);
+    const career = await careerPlan(userId, i.career);
     const r = await saveRetirement(userId, {
       simulatedOn: i.simulated_on,
-      facts: i.facts?.map((f) => ({ ...f, value: String(f.value) })),
       simulations: (i.simulations ?? []).map((s) => ({ label: s.label, age: s.age, quarters: s.quarters, basePension: s.base_pension, complementary: s.complementary, grossMonthly: s.gross_monthly, netMonthly: s.net_monthly, adjustment: s.adjustment, source: s.source, scenario: s.scenario, notes: s.notes })),
-      career: (i.career ?? []).map((c) => ({ period: c.period, startYear: c.start_year, endYear: c.end_year, employer: c.employer, income: c.income, quarters: c.quarters, points: c.points, notes: c.notes })),
+      career: career.map((c) => c.line),
     });
-    return `Fait : ${r.simulations} simulation(s) et ${r.career} période(s) de carrière enregistrées.`;
+    if (facts) await applyFactPlan(userId, "retirement", String(userId), facts);
+    return `Fait : ${r.simulations} simulation(s), ${r.career} période(s) de carrière, ${facts?.set.length ?? 0} fait(s) clé(s) enregistrés${facts?.remove.length ? `, ${facts.remove.length} fait(s) clé(s) retiré(s)` : ""}.`;
+  },
+});
+
+/** Les périodes de carrière d'une confirmation : chacune avec ce qu'elle portera, et ce qu'elle portait si elle change. */
+async function careerDetails(userId: number, asked: CareerAsked[] | undefined): Promise<string[]> {
+  const plan = await careerPlan(userId, asked);
+  if (!plan.length) return [];
+  const count = tn("{n} période de carrière", "{n} périodes de carrière", plan.length);
+  if (plan.length > LINES_SHOWN) return [count];
+  return [count, ...plan.map(({ line, before }) => (before && careerText(before) !== careerText(line) ? change(line.period, careerText(before), careerText(line)) : field(line.period, careerText(line))))];
+}
+
+/** Les faits clés d'une confirmation : la valeur écrite, celle d'avant si elle change, et ceux qui sont retirés. */
+async function factDetails(userId: number, asked: FactAsked[] | undefined, on: string): Promise<string[]> {
+  const plan = await retirementFactPlan(userId, asked, on);
+  if (!plan) return [];
+  return [
+    ...plan.set.map((f) => (f.before != null && f.before !== factText(f.value, f.unit) ? change(f.label, f.before, factText(f.value, f.unit)) : field(f.label, factText(f.value, f.unit)))),
+    ...plan.remove.map((f) => tr("Fait clé retiré : {nom}", { nom: f.label })),
+  ];
+}
+
+const deleteCareerPeriodTool = writeTool({
+  name: "delete_career_period",
+  description: "Retire une période de la carrière de l'utilisateur (une année, ou une période de plusieurs années), désignée par son nom tel que le rend get_retirement (`career[].period`). Pour la corriger, c'est save_retirement, avec le même nom de période.",
+  input: z.object({ period: z.string().min(1).max(60).describe("Nom de la période (« 2019 », « 2003-2007 »)") }),
+  async describe({ userId }, i) {
+    const row = await careerPeriodOfMember(userId, i.period);
+    return { label: tr("Retirer la période {periode} de ta carrière", { periode: row.period }), details: [careerText(careerOf(row))] };
+  },
+  async run({ userId }, i) {
+    const row = await careerPeriodOfMember(userId, i.period);
+    await deleteCareerPeriod(userId, row.id);
+    return `Fait : période ${row.period} retirée de la carrière.`;
   },
 });
 
@@ -541,4 +650,4 @@ const savePayslipTool = writeTool({
   },
 });
 
-export const situationTools = [getPayslips, getProperty, getBudget, getRecurring, getTaxes, updateTaxReturn, saveTaxReturnTool, savePayslipTool, getRetirement, getProjections, updateCommitment, setProjection, deleteProjection, saveRetirementTool, updateRetirementScenario, deleteRetirementScenario];
+export const situationTools = [getPayslips, getProperty, getBudget, getRecurring, getTaxes, updateTaxReturn, saveTaxReturnTool, savePayslipTool, getRetirement, getProjections, updateCommitment, setProjection, deleteProjection, saveRetirementTool, updateRetirementScenario, deleteRetirementScenario, deleteCareerPeriodTool];

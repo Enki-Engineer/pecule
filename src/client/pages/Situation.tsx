@@ -3,11 +3,11 @@ import { Link, useNavigate } from "react-router";
 import { BadgeEuro, Landmark, Plus, Sunset, TrendingUp } from "lucide-react";
 import { AddButton, Card, ErrorBox, PageHeader, Spinner } from "../components/ui.tsx";
 import { EmptyAction, EmptyState } from "../components/EmptyState.tsx";
-import { PayslipSheet, ProjectionSheet, PropertyTaxSheet, RetirementSheet, RowEdit, ScenarioSheet, TaxChoice, TaxReturnSheet, ownReturn, pocketOf, type Pocket } from "../components/SituationAdd.tsx";
-import { RetirementChart, ScenarioCards, ageText, chartTitle, useRetirementCurves } from "../components/RetirementScenarios.tsx";
+import { CareerSheet, PayslipSheet, ProjectionSheet, PropertyTaxSheet, RetirementChoice, RetirementSheet, RowEdit, ScenarioSheet, SituationSheet, TaxChoice, TaxReturnSheet, ownReturn, pocketOf, type Pocket, type RetirementKind } from "../components/SituationAdd.tsx";
+import { CareerInvite, EstimatesInvite, RetirementChart, ScenarioCards, SectionAdd, SectionEdit, SituationFacts, ageText, chartTitle, useRetirementCurves } from "../components/RetirementScenarios.tsx";
 import { StackedBars } from "../components/StackedBars.tsx";
 import { HypothesisCard } from "../components/Hypotheses.tsx";
-import { DocList, FactsCard, SectionTitle, Stat, StatGrid, Table } from "../components/blocks.tsx";
+import { DocList, SectionTitle, Stat, StatGrid, Table } from "../components/blocks.tsx";
 import { dateFr, money } from "../format.ts";
 import { usePayslips, useProjections, useProperties, useRetirement, useTaxes, type Payslip, type Retirement as RetirementData, type TaxReturn, type Taxes as TaxesData } from "../api-situation.ts";
 import { useMe, useWealth } from "../api.ts";
@@ -189,9 +189,27 @@ export function Taxes() {
 }
 
 type Simulation = RetirementData["simulations"][number];
-/** La feuille ouverte : une ligne (neuve, ou celle qu'on corrige ; `start` : ouverte sur un scénario), ou un scénario entier. */
-type RetirementSheets = null | { kind: "ligne"; sim?: Simulation; start?: { scenario: string; notes?: string | null } } | { kind: "scenario"; name: string };
+type CareerPeriod = RetirementData["career"][number];
+/**
+ * La feuille ouverte : le choix de « Ajouter », une ligne (neuve, ou celle qu'on corrige ; `start` : ouverte sur un
+ * scénario), un scénario entier, la situation officielle, une période de carrière. `picked` : la feuille a été atteinte
+ * par le choix, où la flèche de son titre ramène.
+ */
+type RetirementSheets =
+  | null
+  | { kind: "choix" }
+  | { kind: "ligne"; sim?: Simulation; start?: { scenario: string; notes?: string | null }; picked?: boolean }
+  | { kind: "scenario"; name: string }
+  | { kind: "situation"; picked?: boolean }
+  | { kind: "carriere"; period?: CareerPeriod; picked?: boolean };
 const NO_SIMS: Simulation[] = [];
+/** Ce que le choix « Ajouter à ta retraite » ouvre. */
+const PICKED: Record<RetirementKind, RetirementSheets> = {
+  estimation: { kind: "ligne", picked: true },
+  scenario: { kind: "ligne", start: { scenario: "" }, picked: true },
+  situation: { kind: "situation", picked: true },
+  carriere: { kind: "carriere", picked: true },
+};
 
 export function Retirement() {
   const r = useRetirement();
@@ -203,21 +221,35 @@ export function Retirement() {
   const desktop = useMedia("(min-width: 768px)");
   const [sheet, setSheet] = useState<RetirementSheets>(null);
   const rowsOf = (name: string) => sims.filter((s) => scenarioOf(s) === name);
+  const close = () => setSheet(null);
+  const toChoice = () => setSheet({ kind: "choix" });
+  const addEstimate = () => setSheet({ kind: "ligne" });
   const gestures = {
-    onAdd: () => setSheet({ kind: "ligne" }),
+    onAdd: toChoice,
+    onEstimate: addEstimate,
     onEdit: (sim: Simulation) => setSheet({ kind: "ligne", sim }),
     onNewScenario: () => setSheet({ kind: "ligne", start: { scenario: "" } }),
     // Un âge de plus pour un scénario : la feuille reprend son nom et son hypothèse.
     onAddAge: (scenario: string) => setSheet({ kind: "ligne", start: { scenario, notes: scenarioNote(rowsOf(scenario)) } }),
     onEditScenario: (name: string) => setSheet({ kind: "scenario", name }),
+    onSituation: () => setSheet({ kind: "situation" }),
+    onCareer: (period?: CareerPeriod) => setSheet({ kind: "carriere", period }),
   };
   const sheets =
-    sheet?.kind === "ligne" ? (
-      <RetirementSheet sim={sheet.sim ?? null} start={sheet.start ?? null} scenarios={scenarioNames(sims)} onClose={() => setSheet(null)} />
+    sheet?.kind === "choix" ? (
+      <RetirementChoice onPick={(k) => setSheet(PICKED[k])} onClose={close} />
+    ) : sheet?.kind === "ligne" ? (
+      <RetirementSheet sim={sheet.sim ?? null} start={sheet.start ?? null} scenarios={scenarioNames(sims)} onClose={close} onBack={sheet.picked ? toChoice : undefined} />
     ) : sheet?.kind === "scenario" ? (
-      <ScenarioSheet name={sheet.name} rows={rowsOf(sheet.name)} onClose={() => setSheet(null)} />
+      <ScenarioSheet name={sheet.name} rows={rowsOf(sheet.name)} onClose={close} />
+    ) : sheet?.kind === "situation" ? (
+      <SituationSheet facts={d?.facts ?? []} onClose={close} onBack={sheet.picked ? toChoice : undefined} />
+    ) : sheet?.kind === "carriere" ? (
+      <CareerSheet period={sheet.period ?? null} onClose={close} onBack={sheet.picked ? toChoice : undefined} />
     ) : null;
-  if (desktop && d && (d.simulations.length || d.career.length))
+  // Rien encore : ni estimation, ni carrière, ni situation officielle.
+  const blank = !!d && !d.simulations.length && !d.career.length && !d.facts.length;
+  if (desktop && d && !blank)
     return (
       <>
         <RetirementDesktop d={d} {...gestures} />
@@ -231,29 +263,27 @@ export function Retirement() {
       {r.error && <ErrorBox error={r.error} />}
       {!d ? (
         <Spinner />
-      ) : !d.simulations.length && !d.career.length ? (
+      ) : blank ? (
         <EmptyState
           icon={Sunset}
           title={t("Aucune estimation pour l'instant")}
           actions={
             <>
-              <EmptyAction icon={Plus} label={t("Ajouter une estimation")} onClick={gestures.onAdd} />
+              <EmptyAction icon={Plus} label={t("Ajouter une estimation")} onClick={addEstimate} />
               <EmptyAction icon={Plus} label={t("Ajouter un scénario")} onClick={gestures.onNewScenario} />
+              <EmptyAction label={t("Remplir ma situation")} onClick={gestures.onSituation} quiet />
+              <EmptyAction label={t("Saisir ma carrière")} onClick={() => gestures.onCareer()} quiet />
             </>
           }
           docs={t("Ton relevé de carrière ou ton estimation de retraite : Pécule le lit et te propose ses chiffres.")}
           help="retraite"
         >
-          {t("Ce que tu toucheras selon l'âge de ton départ. Recopie les estimations que te donne ta caisse de retraite — un âge, une pension — ou pose ton propre scénario.")}
+          {t("Ce que tu toucheras selon l'âge de ton départ. Recopie les estimations que te donne ta caisse de retraite — un âge, une pension — ou pose ton propre scénario. Tu peux aussi y noter où tu en es : tes trimestres, ta carrière année par année.")}
         </EmptyState>
       ) : (
         <>
-          {d.facts.length > 0 && (
-            <>
-              <SectionTitle>{t("Situation officielle")}</SectionTitle>
-              <FactsCard facts={d.facts} />
-            </>
-          )}
+          <SectionTitle right={d.facts.length > 0 ? <SectionEdit label={t("Modifier ma situation")} onClick={gestures.onSituation} /> : undefined}>{t("Situation officielle")}</SectionTitle>
+          <SituationFacts facts={d.facts} onEdit={gestures.onSituation} />
           {chart.rows.length > 1 && (
             <>
               <SectionTitle>{chartTitle(chart.measure)}</SectionTitle>
@@ -262,27 +292,28 @@ export function Retirement() {
               </Card>
             </>
           )}
-          {official.length > 0 && (
-            <>
-              <SectionTitle>{t("Simulations officielles par âge de départ")}</SectionTitle>
-              <Table
-                head={[t("Départ##retraite"), t("Âge"), t("Trimestres"), t("Brut / mois"), t("Net / mois"), t("Décote / surcote")]}
-                rows={official.map((s) => [s.label, ageText(s.age), s.quarters ?? "—", money(s.gross_monthly, true), <strong key="n">{money(s.net_monthly, true)}</strong>, s.adjustment ?? "—"])}
-                edit={(i) => () => gestures.onEdit(official[i])}
-              />
-            </>
+          <SectionTitle>{t("Simulations officielles par âge de départ")}</SectionTitle>
+          {official.length > 0 ? (
+            <Table
+              head={[t("Départ##retraite"), t("Âge"), t("Trimestres"), t("Brut / mois"), t("Net / mois"), t("Décote / surcote")]}
+              rows={official.map((s) => [s.label, ageText(s.age), s.quarters ?? "—", money(s.gross_monthly, true), <strong key="n">{money(s.net_monthly, true)}</strong>, s.adjustment ?? "—"])}
+              edit={(i) => () => gestures.onEdit(official[i])}
+            />
+          ) : (
+            <EstimatesInvite onAdd={addEstimate} />
           )}
           <SectionTitle>{t("Mes scénarios")}</SectionTitle>
           <ScenarioCards chart={chart} sims={sims} onNew={gestures.onNewScenario} onAddAge={gestures.onAddAge} onEdit={gestures.onEditScenario} onEditLine={gestures.onEdit} />
-          {d.career.length > 0 && (
-            <>
-              <SectionTitle>{t("Carrière enregistrée")}</SectionTitle>
-              <Table
-                head={[t("Période"), t("Employeur"), t("Revenus"), t("Trimestres"), t("Points")]}
-                align={["left", "left", "right", "right", "right"]}
-                rows={d.career.map((c) => [c.period, c.employer ?? "—", money(c.income, true), c.quarters ?? "—", c.points != null ? Number(c.points).toLocaleString(locale(), { maximumFractionDigits: 2 }) : "—"])}
-              />
-            </>
+          <SectionTitle right={d.career.length > 0 ? <SectionAdd label={t("Ajouter une période")} onClick={() => gestures.onCareer()} /> : undefined}>{t("Carrière enregistrée")}</SectionTitle>
+          {d.career.length > 0 ? (
+            <Table
+              head={[t("Période"), t("Employeur"), t("Revenus"), t("Trimestres"), t("Points")]}
+              align={["left", "left", "right", "right", "right"]}
+              rows={d.career.map((c) => [c.period, c.employer ?? "—", money(c.income, true), c.quarters ?? "—", c.points != null ? Number(c.points).toLocaleString(locale(), { maximumFractionDigits: 2 }) : "—"])}
+              edit={(i) => () => gestures.onCareer(d.career[i])}
+            />
+          ) : (
+            <CareerInvite onAdd={() => gestures.onCareer()} />
           )}
           <SectionTitle>{t("Documents et analyses")}</SectionTitle>
           <DocList docs={d.documents} empty={t("Aucun document.")} />

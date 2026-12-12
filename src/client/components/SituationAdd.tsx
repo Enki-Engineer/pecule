@@ -1,22 +1,24 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Building2, Landmark, Pencil, Trash2 } from "lucide-react";
+import { Briefcase, Building2, Flag, Landmark, Pencil, Plus, Route, ScrollText, Trash2 } from "lucide-react";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { api, useMe } from "../api.ts";
 import { useProperties, type Payslip, type Projections, type Retirement, type TaxReturn, type Taxes } from "../api-situation.ts";
 import { ask } from "./Ask.tsx";
 import { Field, Segmented, Sheet, SheetActions, sheetSubmit } from "./ui.tsx";
-import { Choice, DateField, Hint, amount, filled, remove, str } from "./WealthAdd.tsx";
+import { Choice, DateField, DocumentChoice, Hint, amount, filled, remove, str } from "./WealthAdd.tsx";
 import { money, moneySymbol } from "../format.ts";
 import { JOINT, returnTotals } from "../../lib/taxes.ts";
 import { withholdingRate } from "../../lib/payslips.ts";
-import { isScenario, renamedLabel, scenarioLabel, scenarioName, scenarioNote, scenarioOf } from "../../lib/retirement.ts";
+import { FACT_INFO, ageParts, careerYears, isScenario, maxQuarters, renamedLabel, scenarioLabel, scenarioName, scenarioNote, scenarioOf, situationOf, type SituationInput } from "../../lib/retirement.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 
 /*
- * Situation saisie à la main : une année d'impôt, une taxe foncière, une estimation de retraite, un bulletin de
- * paie, une poche des projections. Les mêmes feuilles ajoutent, corrigent et retirent. Rien ici ne dépend d'une
- * IA : ce sont les chiffres qu'elle lirait dans un avis, un relevé ou un bulletin, saisis en quelques champs.
+ * Situation saisie à la main : une année d'impôt, une taxe foncière, une estimation de retraite, la situation
+ * officielle et la carrière d'un membre, un bulletin de paie, une poche des projections. Les mêmes feuilles ajoutent,
+ * corrigent et retirent. Rien ici ne dépend d'une IA : ce sont les chiffres qu'elle lirait dans un avis, un relevé ou
+ * un bulletin, saisis en quelques champs.
  */
 
 const pctText = (v: number | null) => (v == null ? "—" : `${v.toLocaleString(locale(), { maximumFractionDigits: 2 })} %`);
@@ -245,7 +247,7 @@ const departure = (age: number | null) => (filled(age) ? t("Départ à {age} ans
  * a un nom, une hypothèse, et une ligne par âge de départ. Ajoutée, ou corrigée (`sim`). `start` : la feuille s'ouvre
  * sur un scénario — à nommer, ou celui auquel on ajoute un âge. `scenarios` : ceux du membre, proposés à la saisie.
  */
-export function RetirementSheet({ sim, start, scenarios = [], onClose }: { sim?: Simulation | null; start?: { scenario: string; notes?: string | null } | null; scenarios?: string[]; onClose: () => void }) {
+export function RetirementSheet({ sim, start, scenarios = [], onClose, onBack }: { sim?: Simulation | null; start?: { scenario: string; notes?: string | null } | null; scenarios?: string[]; onClose: () => void; /** La feuille vient du choix « Ajouter à ta retraite » : la flèche de son titre y ramène. */ onBack?: () => void }) {
   const { busy, run } = useSave(["retirement"], onClose);
   const was = sim ? scenarioOf(sim) : null;
   const [official, setOfficial] = useState(sim ? !isScenario(sim) : !start);
@@ -282,7 +284,7 @@ export function RetirementSheet({ sim, start, scenarios = [], onClose }: { sim?:
   };
 
   return (
-    <Sheet open onClose={onClose} title={sim ? t("Modifier l'estimation") : start ? (start.scenario ? t("Ajouter un âge de départ") : t("Ajouter un scénario")) : t("Ajouter une estimation")}>
+    <Sheet open onClose={onClose} back={onBack} title={sim ? t("Modifier l'estimation") : start ? (start.scenario ? t("Ajouter un âge de départ") : t("Ajouter un scénario")) : t("Ajouter une estimation")}>
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -394,6 +396,217 @@ export function ScenarioSheet({ name, rows, onClose }: { name: string; rows: Sim
           <Trash2 size={15} /> {t("Retirer ce scénario")}
         </button>
       </form>
+    </Sheet>
+  );
+}
+
+/* ---------- Retraite : la situation officielle et la carrière ---------- */
+
+type Fact = Retirement["facts"][number];
+type Career = Retirement["career"][number];
+
+const whole = (v: number | null, min: number, max: number) => v == null || (Number.isInteger(v) && v >= min && v <= max);
+
+/** Un âge en années et en mois : « 62 ans et 9 mois » se saisit 62, puis 9. */
+function AgeField({ label, years, months, onYears, onMonths }: { label: string; years: string; months: string; onYears: (v: string) => void; onMonths: (v: string) => void }) {
+  return (
+    <div className="card px-4 py-3">
+      <span className="block text-xs text-muted">{label}</span>
+      <div className="flex items-baseline gap-2">
+        <input value={years} onChange={(e) => onYears(e.target.value)} inputMode="numeric" aria-label={t("{libelle} : années", { libelle: label })} placeholder="—" className="tnum w-12 bg-transparent text-[17px] font-medium outline-none placeholder:text-muted/60" />
+        <span className="text-sm text-muted">{t("ans##âge")}</span>
+        <input value={months} onChange={(e) => onMonths(e.target.value)} inputMode="numeric" aria-label={t("{libelle} : mois", { libelle: label })} placeholder="0" className="tnum ml-2 w-9 bg-transparent text-[17px] font-medium outline-none placeholder:text-muted/60" />
+        <span className="text-sm text-muted">{t("mois##âge")}</span>
+      </div>
+    </div>
+  );
+}
+
+/** L'âge saisi, en années : vide (null), valable, ou NaN quand il ne se lit pas comme un âge de départ. */
+function ageOf(years: string, months: string): number | null {
+  const y = amount(years);
+  const m = amount(months) ?? 0;
+  if (y == null) return months.trim() ? Number.NaN : null;
+  if (!Number.isInteger(y) || y < 40 || y > 90 || !Number.isInteger(m) || m < 0 || m > 11) return Number.NaN;
+  return Math.round((y + m / 12) * 100) / 100;
+}
+const sameNumber = (a: number | null, b: number | null) => (a == null || b == null ? a === b : Math.abs(a - b) < 0.005);
+
+/**
+ * La situation officielle du membre : ce que dit son relevé de carrière — trimestres, âges, date de départ — et les
+ * autres informations de la fiche, qu'un document ou l'assistant y ont mises. Un champ vidé retire le fait ; seul ce
+ * qui a changé est envoyé.
+ */
+export function SituationSheet({ facts, onClose, onBack }: { facts: Fact[]; onClose: () => void; onBack?: () => void }) {
+  const { busy, run } = useSave(["retirement"], onClose);
+  const [{ known, on: day, others }] = useState(() => situationOf(facts));
+  const legal = known.legalAge != null ? ageParts(known.legalAge) : null;
+  const full = known.fullAge != null ? ageParts(known.fullAge) : null;
+  const [quarters, setQuarters] = useState(str(known.quarters));
+  const [required, setRequired] = useState(str(known.required));
+  const [legalYears, setLegalYears] = useState(str(legal?.years));
+  const [legalMonths, setLegalMonths] = useState(legal?.months ? String(legal.months) : "");
+  const [fullYears, setFullYears] = useState(str(full?.years));
+  const [fullMonths, setFullMonths] = useState(full?.months ? String(full.months) : "");
+  const [earliest, setEarliest] = useState(known.earliest ?? "");
+  const firstDay = day ?? today();
+  const [on, setOn] = useState(firstDay);
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(others.map((f) => [f.fact_key, f.value])));
+  const [added, setAdded] = useState<{ label: string; value: string }[]>([]);
+
+  const v = { quarters: amount(quarters), required: amount(required), legalAge: ageOf(legalYears, legalMonths), fullAge: ageOf(fullYears, fullMonths), earliest: earliest || null };
+  const valid = !!on && whole(v.quarters, 0, 400) && whole(v.required, 1, 400) && !Number.isNaN(v.legalAge) && !Number.isNaN(v.fullAge);
+  // Seul ce qui a changé part : un fait qu'on n'a pas touché garde ce qu'un document y a écrit.
+  const json: SituationInput = {};
+  if (!sameNumber(v.quarters, known.quarters)) json.quarters = v.quarters;
+  if (!sameNumber(v.required, known.required)) json.required = v.required;
+  if (!sameNumber(v.legalAge, known.legalAge)) json.legalAge = v.legalAge;
+  if (!sameNumber(v.fullAge, known.fullAge)) json.fullAge = v.fullAge;
+  if (v.earliest !== known.earliest) json.earliest = v.earliest;
+  const changed = others.filter((f) => (values[f.fact_key] ?? "").trim() !== f.value.trim()).map((f) => ({ key: f.fact_key, value: (values[f.fact_key] ?? "").trim() || null }));
+  const fresh = added.map((a) => ({ label: a.label.trim(), value: a.value.trim() })).filter((a) => a.label && a.value);
+  if (changed.length || fresh.length) json.others = [...changed, ...fresh];
+  // Le jour du relevé suit les trimestres qu'on saisit ; changé seul, il les redate.
+  if (on !== firstDay || json.quarters != null) json.on = on;
+  const half = added.some((a) => !!a.label.trim() !== !!a.value.trim());
+  const dirty = Object.keys(json).length > 0;
+
+  const save = () => {
+    if (valid && dirty && !half) void run(() => api("/retirement/facts", { method: "PUT", json }), t("Enregistré"));
+  };
+
+  return (
+    <Sheet open onClose={onClose} back={onBack} title={t("Ma situation officielle")}>
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+        data-situation-form
+      >
+        <div className="grid grid-cols-2 gap-2">
+          <Field label={t(FACT_INFO.quarters.label)} value={quarters} onChange={setQuarters} />
+          <Field label={t("Trimestres requis")} value={required} onChange={setRequired} />
+        </div>
+        <AgeField label={t(FACT_INFO.legalAge.label)} years={legalYears} months={legalMonths} onYears={setLegalYears} onMonths={setLegalMonths} />
+        <AgeField label={t(FACT_INFO.fullAge.label)} years={fullYears} months={fullMonths} onYears={setFullYears} onMonths={setFullMonths} />
+        <DateField label={t(FACT_INFO.earliest.label)} value={earliest} onChange={setEarliest} />
+        <DateField label={t("Date du relevé")} value={on} onChange={setOn} />
+        {(others.length > 0 || added.length > 0) && <div className="px-1 pt-2 text-[13px] font-medium text-muted">{t("Autres informations")}</div>}
+        {others.map((f) => (
+          <Field key={f.fact_key} label={f.unit ? `${f.label} (${f.unit})` : f.label} value={values[f.fact_key] ?? ""} onChange={(x) => setValues((all) => ({ ...all, [f.fact_key]: x }))} text />
+        ))}
+        {others.length > 0 && <p className="px-1 text-[12px] text-muted">{t("Vide une valeur pour retirer l'information.")}</p>}
+        {added.map((a, i) => (
+          <div key={i} className="grid grid-cols-2 gap-2" data-situation-added>
+            <Field label={t("Nom de l'information")} value={a.label} onChange={(x) => setAdded((all) => all.map((o, j) => (j === i ? { ...o, label: x } : o)))} text placeholder={t("Points de retraite complémentaire")} />
+            <Field label={t("Valeur")} value={a.value} onChange={(x) => setAdded((all) => all.map((o, j) => (j === i ? { ...o, value: x } : o)))} text />
+          </div>
+        ))}
+        <button type="button" onClick={() => setAdded((all) => [...all, { label: "", value: "" }])} className="press flex items-center gap-1.5 rounded-md px-1 py-1 text-[13px] font-medium text-accent" data-situation-add>
+          <Plus size={14} /> {t("Ajouter une information")}
+        </button>
+        <Hint>{t("Recopie ce que dit ton relevé de carrière ou ton compte retraite : ce sont les chiffres de ta caisse, Pécule ne les calcule pas. Laisse vide ce que tu ne connais pas.")}</Hint>
+        <SheetActions>
+          <button type="submit" disabled={!valid || !dirty || half || busy} className={sheetSubmit}>
+            {t("Enregistrer")}
+          </button>
+        </SheetActions>
+      </form>
+    </Sheet>
+  );
+}
+
+/** Une période de la carrière : une année, ou plusieurs d'affilée. Ajoutée, ou corrigée (`period`). */
+export function CareerSheet({ period, onClose, onBack }: { period?: Career | null; onClose: () => void; onBack?: () => void }) {
+  const { busy, run } = useSave(["retirement"], onClose);
+  const [years] = useState(() => (period ? careerYears(period) : null));
+  const [start, setStart] = useState(str(years?.start));
+  const [end, setEnd] = useState(years && years.end > years.start ? String(years.end) : "");
+  const [employer, setEmployer] = useState(period?.employer ?? "");
+  const [income, setIncome] = useState(str(period?.income != null ? Number(period.income) : null));
+  const [quarters, setQuarters] = useState(str(period?.quarters));
+  const [points, setPoints] = useState(str(period?.points != null ? Number(period.points) : null));
+  const [notes, setNotes] = useState(period?.notes ?? "");
+
+  const now = new Date().getFullYear();
+  const v = { start: amount(start), end: amount(end), income: amount(income), quarters: amount(quarters), points: amount(points) };
+  const from = filled(v.start) && Number.isInteger(v.start) && v.start >= 1930 && v.start <= now ? v.start : null;
+  const to = from == null ? null : v.end == null ? from : Number.isInteger(v.end) && v.end >= from && v.end <= now ? v.end : null;
+  const most = from != null && to != null ? maxQuarters(from, to) : 0;
+  const valid = from != null && to != null && optional(v.income) && whole(v.quarters, 0, most) && optional(v.points) && (!!period || !!employer.trim() || filled(v.income) || filled(v.quarters) || filled(v.points));
+
+  const save = () => {
+    if (!valid) return;
+    const json = { startYear: from, endYear: to, employer: employer.trim() || null, income: v.income, quarters: v.quarters, points: v.points, notes: notes.trim() || null };
+    void run(() => api(period ? `/retirement/career/${period.id}` : "/retirement/career", { method: period ? "PATCH" : "POST", json }), period ? t("Enregistré") : t("Période ajoutée"));
+  };
+  const drop = async () => {
+    if (!period) return;
+    if (!(await ask(t("Retirer la période {periode} de ta carrière ?", { periode: period.period }), { action: t("Retirer##patrimoine"), danger: true }))) return;
+    void run(() => api(`/retirement/career/${period.id}`, { method: "DELETE" }), t("Période retirée"));
+  };
+
+  return (
+    <Sheet open onClose={onClose} back={onBack} title={period ? t("Modifier la période {periode}", { periode: period.period }) : t("Ajouter une période de carrière")}>
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+        data-career-form
+      >
+        <div className="grid grid-cols-2 gap-2">
+          <Field label={t("Année")} value={start} onChange={setStart} />
+          <Field label={t("Jusqu'en (facultatif)")} value={end} onChange={setEnd} />
+        </div>
+        <Field label={t("Employeur ou régime")} value={employer} onChange={setEmployer} text />
+        <div className="grid grid-cols-2 gap-2">
+          <Field label={t("Revenu annuel ({devise})", { devise: moneySymbol() })} value={income} onChange={setIncome} />
+          <Field label={t("Trimestres")} value={quarters} onChange={setQuarters} />
+        </div>
+        <Field label={t("Points (facultatif)")} value={points} onChange={setPoints} />
+        <label className="card block px-4 py-3">
+          <span className="block text-xs text-muted">{t("Remarque (facultatif)")}</span>
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={2000} className="w-full resize-none bg-transparent text-[15px] outline-none placeholder:text-muted/60" />
+        </label>
+        <Hint>{t("Recopie une ligne de ton relevé de carrière : l'année, ce que tu as gagné, les trimestres validés — 4 au plus par année. Pour plusieurs années d'affilée au même endroit, indique la dernière dans « Jusqu'en ».")}</Hint>
+        <SheetActions>
+          <button type="submit" disabled={!valid || busy} className={sheetSubmit}>
+            {period ? t("Enregistrer") : t("Ajouter")}
+          </button>
+        </SheetActions>
+        {period && (
+          <button type="button" onClick={drop} className={remove}>
+            <Trash2 size={15} /> {t("Retirer cette période")}
+          </button>
+        )}
+      </form>
+    </Sheet>
+  );
+}
+
+export type RetirementKind = "estimation" | "scenario" | "situation" | "carriere";
+
+/** « Ajouter », sur Retraite : un document que Pécule lit, ou ce qu'il apporterait, saisi à la main. */
+export function RetirementChoice({ onPick, onClose }: { onPick: (k: RetirementKind) => void; onClose: () => void }) {
+  const navigate = useNavigate();
+  const go = (to: string) => {
+    onClose();
+    navigate(to, { viewTransition: true });
+  };
+  return (
+    <Sheet open onClose={onClose} title={t("Ajouter à ta retraite")}>
+      <DocumentChoice hint={t("Relevé de carrière, estimation de retraite : Pécule le lit et remplit tout à ta place. Tu n'as plus qu'à relire.")} onGo={go} />
+      <div className="mb-2 mt-5 px-1 text-[13px] font-medium text-muted">{t("Ou saisis-le toi-même")}</div>
+      <div className="space-y-2">
+        <Choice id="estimation" icon={ScrollText} title={t("Une estimation officielle")} hint={t("Un âge de départ et la pension qui va avec, recopiés du relevé ou du simulateur de ta caisse de retraite.")} onClick={() => onPick("estimation")} />
+        <Choice id="scenario" icon={Route} title={t("Un scénario")} hint={t("Une hypothèse que tu te donnes : partir plus tôt, travailler à temps partiel…")} onClick={() => onPick("scenario")} />
+        <Choice id="situation" icon={Flag} title={t("Ma situation officielle")} hint={t("Où tu en es : tes trimestres, l'âge légal de ton départ, celui du taux plein.")} onClick={() => onPick("situation")} />
+        <Choice id="carriere" icon={Briefcase} title={t("Une période de carrière")} hint={t("Une année ou plusieurs : l'employeur, le revenu, les trimestres, les points.")} onClick={() => onPick("carriere")} />
+      </div>
     </Sheet>
   );
 }

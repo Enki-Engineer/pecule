@@ -5,10 +5,11 @@ import type { Retirement } from "../api-situation.ts";
 import { useAiReady } from "../api.ts";
 import { askAssistant } from "../assistantBus.ts";
 import { RowChevron } from "./ui.tsx";
+import { FactsCard } from "./blocks.tsx";
 import { AxisTick } from "./StackedBars.tsx";
-import { money } from "../format.ts";
+import { dateFr, money } from "../format.ts";
 import { cn } from "../cn.ts";
-import { ageParts, gapToOfficial, isScenario, retirementChart, sameAge, scenarioNote, scenarioOf, seriesOf, type Measure, type Series } from "../../lib/retirement.ts";
+import { FACT_INFO, ageParts, factKind, gapToOfficial, isScenario, plainAge, retirementChart, sameAge, scenarioNote, scenarioOf, seriesOf, situationOf, standardFact, type Measure, type Series } from "../../lib/retirement.ts";
 import { t, tn } from "../../lib/i18n.ts";
 
 /*
@@ -27,6 +28,86 @@ export function ageText(age: number | null | undefined): string {
   if (age == null) return "—";
   const { years, months } = ageParts(Number(age));
   return months ? tn("{a} ans et {n} mois", "{a} ans et {n} mois", months, { a: years }) : t("{age} ans", { age: years });
+}
+
+type Fact = Retirement["facts"][number];
+
+/**
+ * Les faits de la situation, tels que l'écran les montre. Ceux qu'il lit — trimestres, âges, date de départ — se
+ * disent dans la langue du membre quand leur libellé est celui de la lecture d'un relevé, et un âge seul s'écrit en
+ * clair ; un libellé écrit autrement, et toute autre information, restent tels qu'ils ont été enregistrés.
+ */
+export function shownFacts(facts: readonly Fact[]): Fact[] {
+  const { lines } = situationOf(facts);
+  return facts.map((f) => {
+    const kind = factKind(f.label);
+    if (!kind || lines[kind] !== f) return f;
+    const standard = standardFact(f.label);
+    const label = !standard ? f.label : standard.on ? t("Trimestres enregistrés au {date}", { date: dateFr(standard.on) }) : t(FACT_INFO[kind].label);
+    const age = kind === "legalAge" || kind === "fullAge" ? plainAge(f.value, f.unit) : null;
+    return age != null ? { ...f, label, value: ageText(age), unit: null } : { ...f, label };
+  });
+}
+
+/** Le crayon d'un titre de section : il ouvre la feuille de ce que la section montre. */
+export function SectionEdit({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} title={label} className="press grid size-8 shrink-0 place-items-center rounded-full text-accent hover:bg-bg" data-section-edit>
+      <Pencil size={14} />
+    </button>
+  );
+}
+
+/** « Ajouter… », au bout d'un titre de section : discret, le bouton de l'écran reste celui de sa barre. */
+export function SectionAdd({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="press flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[13px] font-medium text-accent hover:bg-bg" data-section-add>
+      <Plus size={14} /> {label}
+    </button>
+  );
+}
+
+const quietButton = "press flex items-center gap-1.5 self-start rounded-lg px-3 py-2 text-[13.5px] font-medium text-accent ring-1 ring-line hover:bg-bg";
+
+/** Ce qu'une section de la retraite dit tant qu'elle est vide : ce qu'elle montrera, et le geste qui la remplit à la main. */
+export function FillInvite({ id, title, children, label, onClick, bare }: { id: string; title?: string; children: React.ReactNode; label: string; onClick: () => void; /** Déjà dans une carte : ni cadre ni titre. */ bare?: boolean }) {
+  return (
+    <section className={cn("flex min-w-0 flex-col", !bare && "rounded-[var(--radius-card)] border border-dashed border-line p-4")} data-retirement-empty={id}>
+      {title && <h3 className="font-semibold">{title}</h3>}
+      <p className={cn("text-[13px] leading-relaxed text-muted", title && "mt-1")}>{children}</p>
+      <button type="button" onClick={onClick} className={cn(quietButton, "mt-3")}>
+        <Plus size={15} /> {label}
+      </button>
+    </section>
+  );
+}
+
+/** La situation officielle du membre : ses faits, ou l'invitation à les saisir tant qu'il n'y en a aucun. */
+export function SituationFacts({ facts, onEdit, bare }: { facts: readonly Fact[]; onEdit: () => void; bare?: boolean }) {
+  if (facts.length) return <FactsCard facts={shownFacts(facts)} />;
+  return (
+    <FillInvite id="situation" bare={bare} title={bare ? undefined : t("Où en es-tu ?")} label={t("Remplir ma situation")} onClick={onEdit}>
+      {t("Tes trimestres enregistrés, ceux qu'il te faut, l'âge légal de ton départ et celui du taux plein : recopie-les de ton relevé de carrière, ils s'affichent ici.")}
+    </FillInvite>
+  );
+}
+
+/** L'invitation à recopier les estimations de sa caisse, tant qu'il n'y en a aucune. */
+export function EstimatesInvite({ onAdd }: { onAdd: () => void }) {
+  return (
+    <FillInvite id="estimations" title={t("Ce que ta caisse t'annonce")} label={t("Ajouter une estimation")} onClick={onAdd}>
+      {t("Un âge de départ et la pension qui va avec : recopie les estimations de ton relevé ou du simulateur de ta caisse de retraite, elles tracent ta courbe officielle.")}
+    </FillInvite>
+  );
+}
+
+/** L'invitation à saisir sa carrière, tant qu'elle n'a aucune période. */
+export function CareerInvite({ onAdd }: { onAdd: () => void }) {
+  return (
+    <FillInvite id="carriere" title={t("Ta carrière, année par année")} label={t("Ajouter une période")} onClick={onAdd}>
+      {t("L'employeur, le revenu et les trimestres de chaque année, comme sur ton relevé de carrière.")}
+    </FillInvite>
+  );
 }
 
 /** La couleur d'une courbe, parmi celles des graphiques. */

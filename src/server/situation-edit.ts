@@ -1,10 +1,11 @@
 import { exec, one, q } from "./db.ts";
 import { ActionError } from "./actions.ts";
 import { today } from "./region.ts";
-import { deleteProjectionPocket, projectionPocket, saveProjections } from "./situation.ts";
+import { applyFactPlan, deleteProjectionPocket, entityFacts, projectionPocket, saveProjections } from "./situation.ts";
+import { planFacts, type FactPlan } from "../lib/facts.ts";
 import { JOINT, returnTotals } from "../lib/taxes.ts";
 import { canonicalEmployer, isPeriod, withholdingRate } from "../lib/payslips.ts";
-import { isScenario, labelStem, renamedLabel, scenarioName, scenarioOf } from "../lib/retirement.ts";
+import { careerPeriod, careerYears, isScenario, labelStem, maxQuarters, renamedLabel, scenarioName, scenarioOf, situationFacts, type SituationInput } from "../lib/retirement.ts";
 import { t as tr } from "../lib/i18n.ts";
 
 /*
@@ -192,6 +193,93 @@ export async function deleteScenario(userId: number, name: string): Promise<numb
   const mine = await scenarioOfMember(userId, name);
   await exec(`DELETE FROM retirement_simulations WHERE owner_user_id = ? AND id IN (${mine.map(() => "?").join(", ")})`, [userId, ...mine.map((r) => r.id)]);
   return mine.length;
+}
+
+/* ---------- Retraite : la carrière et la situation officielle ---------- */
+
+export type CareerInput = {
+  /** Première année de la période ; la seule, pour une année. */
+  startYear?: number;
+  /** Dernière année ; null ou absente pour une seule année. */
+  endYear?: number | null;
+  employer?: string | null;
+  /** Revenu de la période, par an. */
+  income?: number | null;
+  quarters?: number | null;
+  points?: number | null;
+  notes?: string | null;
+};
+
+export type CareerRow = { id: number; period: string; start_year: number | null; end_year: number | null; employer: string | null; income: number | null; quarters: number | null; points: number | null; notes: string | null };
+
+const CAREER_SELECT = "SELECT id, period, start_year, end_year, employer, income, quarters, points, notes FROM career_periods";
+const CAREER_COLUMNS: Record<string, string> = { employer: "employer", income: "income", quarters: "quarters", points: "points", notes: "notes" };
+
+/**
+ * Une période de la carrière du membre (privée) : ajoutée (`id` null) ou corrigée champ par champ. Son nom est fait de
+ * ses années — celui qu'un relevé lu lui donne — et ne change que si elles changent. Rend son identifiant.
+ */
+export async function saveCareerPeriod(userId: number, id: number | null, b: CareerInput): Promise<number> {
+  const current = id != null ? await one<CareerRow>(`${CAREER_SELECT} WHERE id = ? AND owner_user_id = ?`, [id, userId]) : null;
+  if (id != null && !current) throw new ActionError(404, tr("Période introuvable"));
+  const before = current ? careerYears(current) : null;
+  const start = b.startYear ?? before?.start;
+  if (start == null) throw new ActionError(400, tr("Indique l'année de cette période."));
+  // Sans année de fin donnée : celle d'avant, sauf pour une période d'une seule année, qui suit son année de début.
+  const end = b.endYear != null ? b.endYear : b.endYear === null || !before || before.end === before.start ? start : before.end;
+  if (end < start) throw new ActionError(400, tr("L'année de fin ne peut pas précéder l'année de début."));
+  if (end > Number(today().slice(0, 4))) throw new ActionError(400, tr("Une période de carrière ne va pas au-delà de l'année en cours."));
+  const moved = !before || before.start !== start || before.end !== end;
+  const quarters = b.quarters !== undefined ? b.quarters : (current?.quarters ?? null);
+  // Vérifié seulement quand on touche aux trimestres ou aux années : ce qu'un relevé a écrit se corrige sans cela.
+  if ((b.quarters !== undefined || moved) && quarters != null && quarters > maxQuarters(start, end))
+    throw new ActionError(400, tr("Une année valide au plus 4 trimestres : {max} pour cette période.", { max: maxQuarters(start, end) }));
+  const period = moved ? careerPeriod(start, end) : current!.period;
+  if (await one("SELECT id FROM career_periods WHERE owner_user_id = ? AND period = ? AND id <> ?", [userId, period, id ?? 0]))
+    throw new ActionError(409, tr("Tu as déjà une période « {nom} » : corrige-la plutôt.", { nom: period }));
+  const clean = (k: string, v: unknown) => (typeof v !== "string" ? v : v.trim() ? v.trim().slice(0, k === "employer" ? 160 : 2000) : null);
+  const cols = Object.entries(CAREER_COLUMNS)
+    .filter(([k]) => (b as Record<string, unknown>)[k] !== undefined)
+    .map(([k, col]) => [col, clean(k, (b as Record<string, unknown>)[k])] as [string, unknown]);
+  if (moved) cols.push(["period", period], ["start_year", start], ["end_year", end]);
+  if (!current) {
+    if (!cols.some(([c, v]) => v != null && ["employer", "income", "quarters", "points"].includes(c)))
+      throw new ActionError(400, tr("Indique au moins l'employeur, le revenu, les trimestres ou les points de cette période."));
+    const all: [string, unknown][] = [["owner_user_id", userId], ...cols];
+    return (await exec(`INSERT INTO career_periods (${all.map(([c]) => c).join(", ")}) VALUES (${all.map(() => "?").join(", ")})`, all.map(([, v]) => v))).insertId;
+  }
+  if (cols.length) await exec(`UPDATE career_periods SET ${cols.map(([c]) => `${c} = ?`).join(", ")} WHERE id = ? AND owner_user_id = ?`, [...cols.map(([, v]) => v), current.id, userId]);
+  return current.id;
+}
+
+export async function deleteCareerPeriod(userId: number, id: number) {
+  const r = await exec("DELETE FROM career_periods WHERE id = ? AND owner_user_id = ?", [id, userId]);
+  if (!r.affectedRows) throw new ActionError(404, tr("Période introuvable"));
+}
+
+/** La période de la carrière du membre qui porte ce nom (« 2019 », « 2003-2007 »), ou une erreur s'il n'en a pas. */
+export async function careerPeriodOfMember(userId: number, period: string): Promise<CareerRow> {
+  const row = await one<CareerRow>(`${CAREER_SELECT} WHERE owner_user_id = ? AND period = ?`, [userId, period.trim()]);
+  if (!row) throw new ActionError(404, tr("Période introuvable"));
+  return row;
+}
+
+/** Ce qu'une demande changerait à la situation officielle du membre, sans rien écrire (voir `situationFacts`). */
+export async function situationPlan(userId: number, b: SituationInput): Promise<FactPlan> {
+  const existing = await entityFacts(userId, "retirement", String(userId));
+  return planFacts(existing, situationFacts(existing, b, today()), today());
+}
+
+/**
+ * La situation officielle du membre (privée), saisie à la main : les faits que l'écran lit — trimestres, âges, date de
+ * départ —, écrits sous les clés et les libellés de la lecture d'un relevé, et ses autres informations. Un champ
+ * absent ne touche à rien, une valeur nulle retire le fait. Rend ce qui a été écrit et retiré.
+ */
+export async function saveSituation(userId: number, b: SituationInput): Promise<FactPlan> {
+  const plan = await situationPlan(userId, b);
+  if (plan.unknown.length) throw new ActionError(404, tr("Information introuvable"));
+  await applyFactPlan(userId, "retirement", String(userId), plan);
+  return plan;
 }
 
 /* ---------- Bulletins de paie ---------- */

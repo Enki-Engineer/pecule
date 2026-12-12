@@ -441,9 +441,27 @@ function merged(item: ItemRow, x: Extractor): { data: Record<string, unknown>; d
   return { data: data.data, doubts: p.doubts };
 }
 
+/**
+ * Ce que Pécule contient déjà, relu pour un fichier à relire et gardé s'il a changé : un fichier validé depuis sa
+ * lecture a pu le changer. Deux estimations de retraite du même jour, lues ensemble : la première validée, la seconde
+ * ne montrait aucun écart avec elle et la remplaçait (relevé le 12/12/2026).
+ */
+async function freshExisting(userId: number, item: ItemRow, x: Extractor): Promise<Existing | null> {
+  const existing = await x.existing(merged(item, x).data, ctxOf(userId, item));
+  const fresh = existing ? JSON.stringify(existing) : null;
+  const kept = json<Existing>(item.existing, null);
+  if (fresh !== (kept ? JSON.stringify(kept) : null)) await exec("UPDATE import_items SET existing = ? WHERE id = ? AND status = 'a_relire'", [fresh, item.id]);
+  return existing;
+}
+
 export async function itemView(userId: number, itemId: number) {
-  const item = await ownItem(userId, itemId);
+  let item = await ownItem(userId, itemId);
   const x = extractorById(item.extractor);
+  // À l'ouverture d'un fichier à relire, l'écran montre ce que Pécule contient à cet instant, pas à celui de la lecture.
+  if (x && item.proposal && item.status === "a_relire") {
+    await freshExisting(userId, item, x);
+    item = await ownItem(userId, itemId);
+  }
   const base = { ...itemSummary(item), doubts: [] as string[], fields: [] as Field[], edited: [] as string[], table: null as Table | null, rows: null as RowsView | null, checks: json<Check[]>(item.checks, []), existing: json<Existing>(item.existing, null) };
   if (!x || !item.proposal) return base;
   const { data, doubts } = merged(item, x);
@@ -617,7 +635,8 @@ export async function validateSafe(userId: number, batchId: number) {
     const x = extractorById(item.extractor);
     if (!x || item.status !== "a_relire") continue;
     const { data } = merged(item, x);
-    const existing = await x.existing(data, ctxOf(userId, item));
+    // Gardé s'il a changé : le fichier qui n'est plus sûr cesse de l'être dans la liste aussi.
+    const existing = await freshExisting(userId, item, x);
     if (!isSafe({ status: item.status, checks: x.checks(data), confidence: item.confidence, changes: existing?.diffs.length ?? 0 })) continue;
     try {
       await validateItem(userId, item.id);

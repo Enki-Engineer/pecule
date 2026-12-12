@@ -91,12 +91,22 @@ export const situation: ManualTheme = {
       summary: tk("Trimestres, carrière, estimations de pension selon l'âge de départ, et tes propres scénarios."),
       module: "retraite",
       body: [
-        tk("L'écran [[Retraite]] réunit deux choses : les estimations officielles de ta caisse de retraite, et tes scénarios — ce que tu toucherais en partant plus tôt, ou autrement. Chaque membre du foyer tient les siens."),
-        tk("Les estimations officielles arrivent de deux façons."),
+        tk("L'écran [[Retraite]] réunit trois choses : ta situation officielle et ta carrière, les estimations officielles de ta caisse de retraite, et tes scénarios — ce que tu toucherais en partant plus tôt, ou autrement. Chaque membre du foyer tient les siens."),
+        tk("Tout s'y saisit à la main, sans IA : [[Ajouter]], en haut de l'écran, ouvre [[Ajouter à ta retraite]] et propose [[Une estimation officielle]], [[Un scénario]], [[Ma situation officielle]] ou [[Une période de carrière]]. Si ton foyer a une IA, [[Déposer un document]] va plus vite : dépose ton relevé de carrière ou ton estimation de retraite dans le coffre, Pécule le lit et te propose ses données à valider — estimations, carrière et situation d'un coup."),
+        tk("Ta situation officielle et ta carrière :"),
         {
           list: [
-            tk("À la main : [[Ajouter]], en haut de l'écran, ouvre [[Ajouter une estimation]]. Recopie une ligne de ton relevé — l'âge de départ, les trimestres, la pension brute et nette par mois — et ajoute une estimation par âge pour les comparer."),
-            tk("Par tes documents, si ton foyer a une IA : dépose ton relevé de carrière ou ton estimation de retraite dans le coffre, Pécule le lit et te propose ses données à valider. C'est ce qui apporte aussi ta carrière, année par année."),
+            tk("[[Ma situation officielle]] : tes trimestres enregistrés et ceux qu'il te faut, l'âge légal de ton départ, celui du taux plein, la date de départ au plus tôt, et la date du relevé d'où viennent ces chiffres. [[Ajouter une information]] en note une de plus, sous le nom que tu lui donnes."),
+            tk("Le crayon de [[Situation officielle]] rouvre la feuille pour corriger un chiffre — celui qu'un document a mal lu, par exemple. Vide une valeur pour la retirer."),
+            tk("[[Une période de carrière]] : une année — ou plusieurs d'affilée au même endroit, avec [[Jusqu'en (facultatif)]] —, l'employeur ou le régime, le revenu annuel, les trimestres validés (4 au plus par année) et les points. [[Ajouter une période]], au-dessus de ta carrière, en ajoute une autre."),
+            tk("Le crayon d'une période la corrige ; [[Retirer cette période]] la retire."),
+            tk("Si ton foyer a une IA, l'assistant corrige aussi ta situation et ta carrière quand tu le lui demandes — un trimestre, un revenu, une année à retirer —, toujours après ta confirmation."),
+          ],
+        },
+        tk("Les estimations officielles :"),
+        {
+          list: [
+            tk("[[Une estimation officielle]] ouvre [[Ajouter une estimation]]. Recopie une ligne de ton relevé — l'âge de départ, les trimestres, la pension brute et nette par mois — et ajoute une estimation par âge pour les comparer."),
             tk("Le crayon d'une estimation rouvre sa feuille pour la corriger ; [[Retirer cette estimation]] la retire."),
           ],
         },
@@ -107,10 +117,10 @@ export const situation: ManualTheme = {
             tk("Chaque ligne d'un scénario dit l'écart avec l'estimation officielle au même âge, quand il y en a une. Touche-la pour corriger sa pension, ou la retirer."),
             tk("Le crayon de sa carte ouvre [[Modifier le scénario]] : son nom et son hypothèse, pour toutes ses lignes. [[Retirer ce scénario]] le retire en entier, sans toucher aux estimations officielles."),
             tk("Si ton foyer a une IA : [[Le construire avec l'assistant]]. Il te questionne sur ton hypothèse, estime la pension aux âges qui comptent, et te propose d'enregistrer le scénario sous un nom — rien n'est écrit avant ta confirmation. Il sait aussi le renommer ou le retirer."),
-            tk("Une étude personnelle déposée au coffre — celle d'un conseiller — se range comme un scénario : à la relecture, donne-lui un nom dans [[Scénario (vide : estimation officielle)]]."),
+            tk("Une simulation bâtie sur une hypothèse et déposée au coffre — l'étude d'un conseiller, ou celle du simulateur de ta caisse quand tu lui fais jouer un départ anticipé — se range comme un scénario : à la relecture, donne-lui un nom dans [[Scénario (vide : estimation officielle)]]. L'IA le propose quand le document, ou le nom de son fichier, dit l'hypothèse. Sans nom, deux simulations du même jour portent les mêmes lignes : la relecture montre alors celles que le document remplacerait, avec le montant d'avant et celui d'après."),
           ],
         },
-        { note: tk("Pécule ne calcule pas ta pension. Le chiffre d'un scénario est celui que tu saisis — le simulateur de ta caisse de retraite sait jouer une hypothèse — ou une estimation de l'assistant, qui reste une approximation : seule ta caisse donne un chiffre qui fait foi.") },
+        { note: tk("Pécule ne calcule ni ta pension ni tes trimestres : la situation officielle et les estimations sont les chiffres de ta caisse, recopiés ou lus dans ses documents. Le chiffre d'un scénario est celui que tu saisis — le simulateur de ta caisse de retraite sait jouer une hypothèse — ou une estimation de l'assistant, qui reste une approximation : seule ta caisse donne un chiffre qui fait foi.") },
         tk("Ce que l'écran montre :"),
         {
           list: [
@@ -125,7 +135,7 @@ export const situation: ManualTheme = {
         { to: "/retraite", label: ["Retraite"] },
         { to: "/documents", label: ["Coffre"] },
       ],
-      words: tk("pension trimestres relevé de carrière âge de départ taux plein info-retraite estimation officielle scénario hypothèse partir plus tôt temps partiel arrêt anticipé courbe comparer renommer assistant ajouter saisir à la main corriger retirer"),
+      words: tk("pension trimestres relevé de carrière âge de départ taux plein info-retraite estimation officielle scénario hypothèse partir plus tôt temps partiel arrêt anticipé courbe comparer renommer assistant ajouter saisir à la main corriger retirer situation officielle trimestres requis âge légal période employeur revenu points sans IA"),
     },
   ],
 };

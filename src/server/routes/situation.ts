@@ -18,7 +18,23 @@ import {
   upsertFacts,
 } from "../situation.ts";
 import { deleteProperty, looseEstateAssets, saveProperty } from "../properties.ts";
-import { deletePayslip, deletePocket, deletePropertyTax, deleteScenario, deleteSimulation, deleteTaxReturn, savePayslip, savePocket, savePropertyTax, saveSimulation, saveTaxReturn, updateScenario } from "../situation-edit.ts";
+import {
+  deleteCareerPeriod,
+  deletePayslip,
+  deletePocket,
+  deletePropertyTax,
+  deleteScenario,
+  deleteSimulation,
+  deleteTaxReturn,
+  saveCareerPeriod,
+  savePayslip,
+  savePocket,
+  savePropertyTax,
+  saveSimulation,
+  saveSituation,
+  saveTaxReturn,
+  updateScenario,
+} from "../situation-edit.ts";
 import { PROPERTY_KIND_IDS } from "../../lib/properties.ts";
 import { addCryptoEvent, cryptoEvents, cryptoTotals, deleteCryptoEvent, updateCryptoEvent } from "../crypto-events.ts";
 import { EVENT_KINDS, EVENT_STATUSES, kindOf } from "../../lib/crypto-events.ts";
@@ -233,6 +249,56 @@ situationApi.patch("/retirement/scenarios", async (req, res) => {
 
 situationApi.delete("/retirement/scenarios", async (req, res) => {
   res.json({ lines: await deleteScenario(req.user!.id, scenarioKey.parse(req.query.name)) });
+});
+
+/* La carrière, période par période : ce qu'un relevé de carrière apporte, saisi ou corrigé à la main. */
+const careerYear = z.number().int().min(1930).max(2100);
+const careerBody = z.object({
+  startYear: careerYear.optional(),
+  endYear: careerYear.nullable().optional(),
+  employer: z.string().trim().max(160).nullable().optional(),
+  income: z.number().min(0).max(1e8).nullable().optional(),
+  quarters: z.number().int().min(0).max(400).nullable().optional(),
+  points: z.number().min(0).max(1e6).nullable().optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
+});
+
+situationApi.post("/retirement/career", async (req, res) => {
+  res.json({ id: await saveCareerPeriod(req.user!.id, null, careerBody.parse(req.body)) });
+});
+
+situationApi.patch("/retirement/career/:id", async (req, res) => {
+  await saveCareerPeriod(req.user!.id, z.coerce.number().int().parse(req.params.id), careerBody.parse(req.body));
+  res.json({ ok: true });
+});
+
+situationApi.delete("/retirement/career/:id", async (req, res) => {
+  await deleteCareerPeriod(req.user!.id, z.coerce.number().int().parse(req.params.id));
+  res.json({ ok: true });
+});
+
+/*
+ * La situation officielle : les faits que l'écran lit, et les autres informations de la fiche. Un champ absent ne
+ * touche à rien ; une valeur nulle est un champ vidé — le fait s'en va. Ce n'est pas la suppression d'un objet : la
+ * fiche reste, et la demande a son corps.
+ */
+const retirementAge = z.number().min(40).max(90);
+const situationBody = z.object({
+  on: day.optional(),
+  quarters: z.number().int().min(0).max(400).nullable().optional(),
+  required: z.number().int().min(1).max(400).nullable().optional(),
+  legalAge: retirementAge.nullable().optional(),
+  fullAge: retirementAge.nullable().optional(),
+  earliest: day.nullable().optional(),
+  others: z
+    .array(z.object({ key: z.string().trim().min(1).max(60).optional(), label: z.string().trim().min(1).max(160).optional(), value: z.string().max(500).nullable() }))
+    .max(40)
+    .optional(),
+});
+
+situationApi.put("/retirement/facts", async (req, res) => {
+  const plan = await saveSituation(req.user!.id, situationBody.parse(req.body));
+  res.json({ ok: true, set: plan.set.length, removed: plan.remove.length });
 });
 
 situationApi.get("/projections", async (req, res) => {

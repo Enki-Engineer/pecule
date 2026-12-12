@@ -4,10 +4,10 @@ import { ExternalLink, Pencil, X } from "lucide-react";
 import type { Projections, Retirement, Taxes, TaxReturn } from "../api-situation.ts";
 import { AddButton, Card, PageHeader } from "../components/ui.tsx";
 import { RowEdit } from "../components/SituationAdd.tsx";
-import { DocList, FactsCard, Stat, StatGrid } from "../components/blocks.tsx";
+import { DocList, Stat, StatGrid } from "../components/blocks.tsx";
 import { DataTable, type Column } from "../components/DataTable.tsx";
 import { StackedBars } from "../components/StackedBars.tsx";
-import { RetirementChart, ScenarioCards, ageText, chartTitle, pensionOf, seriesColor, seriesName, useRetirementCurves } from "../components/RetirementScenarios.tsx";
+import { CareerInvite, EstimatesInvite, RetirementChart, ScenarioCards, SectionAdd, SectionEdit, SituationFacts, ageText, chartTitle, pensionOf, seriesColor, seriesName, useRetirementCurves } from "../components/RetirementScenarios.tsx";
 import { HypothesisCard } from "../components/Hypotheses.tsx";
 import { dateFr, money } from "../format.ts";
 import { cn } from "../cn.ts";
@@ -330,16 +330,32 @@ function DocGrid({ docs, empty }: { docs: { id: number; title: string; kind: str
 type Sim = Retirement["simulations"][number];
 type Career = Retirement["career"][number];
 
-/** Ce que les cartes de scénario et les lignes ouvrent : la feuille d'une ligne, celle d'un scénario, un scénario neuf. */
-export type RetirementGestures = { onAdd: () => void; onEdit: (sim: Sim) => void; onNewScenario: () => void; onAddAge: (scenario: string) => void; onEditScenario: (scenario: string) => void };
+/**
+ * Ce que l'écran ouvre : le choix de « Ajouter », la feuille d'une ligne, celle d'un scénario, un scénario neuf, la
+ * situation officielle, une période de carrière (neuve, ou celle qu'on corrige).
+ */
+export type RetirementGestures = {
+  onAdd: () => void;
+  onEstimate: () => void;
+  onEdit: (sim: Sim) => void;
+  onNewScenario: () => void;
+  onAddAge: (scenario: string) => void;
+  onEditScenario: (scenario: string) => void;
+  onSituation: () => void;
+  onCareer: (period?: Career) => void;
+};
 
 const perMonth = (s: Pick<Sim, "net_monthly" | "gross_monthly">) => (pensionOf(s)?.measure === "net" ? t("net par mois") : t("brut par mois"));
 
-export function RetirementDesktop({ d, onAdd, onEdit, onNewScenario, onAddAge, onEditScenario }: { d: Retirement } & RetirementGestures) {
+export function RetirementDesktop({ d, onAdd, onEstimate, onEdit, onNewScenario, onAddAge, onEditScenario, onSituation, onCareer }: { d: Retirement } & RetirementGestures) {
   const head = retirementHeadline(d.facts, d.simulations);
   const chart = useRetirementCurves(d.simulations);
   const [picked, setPicked, pickedTouched] = usePick<Sim | null>(null);
-  const [period, setPeriod] = useState<Career | null>(null);
+  // La période choisie se relit dans les données : corrigée, son détail suit ; retirée, il se ferme.
+  const [periodId, setPeriodId] = useState<number | null>(null);
+  const period = d.career.find((c) => c.id === periodId) ?? null;
+  const pickPeriod = (c: Career) => setPeriodId(periodId === c.id ? null : c.id);
+  const situationEdit = d.facts.length > 0 ? <SectionEdit label={t("Modifier ma situation")} onClick={onSituation} /> : undefined;
   const pickedSeries = picked ? seriesOf(picked, chart.series) : undefined;
   const earliest = head.earliest && /^\d{4}-\d{2}-\d{2}/.test(head.earliest) ? head.earliest : null;
 
@@ -379,6 +395,7 @@ export function RetirementDesktop({ d, onAdd, onEdit, onNewScenario, onAddAge, o
     { key: "income", header: t("Revenus"), align: "right", sort: (c) => n(c.income), cell: (c) => money(c.income, true) },
     { key: "q", header: t("Trimestres"), align: "right", sort: (c) => c.quarters, cell: (c) => c.quarters ?? "—" },
     { key: "points", header: t("Points"), align: "right", sort: (c) => n(c.points), cell: (c) => (c.points != null ? Number(c.points).toLocaleString(locale(), { maximumFractionDigits: 2 }) : "—"), hideBelow: "lg" },
+    { key: "edit", header: "", align: "right", width: "44px", cell: (c) => <RowEdit onClick={() => onCareer(c)} /> },
   ];
 
   return (
@@ -425,8 +442,8 @@ export function RetirementDesktop({ d, onAdd, onEdit, onNewScenario, onAddAge, o
               {picked.notes && <p className="mt-2 text-[12px] leading-relaxed text-muted">{picked.notes}</p>}
             </Panel>
           ) : (
-            <Panel key="facts" title={t("Situation officielle")} className={cn(pickedTouched && "sel-swap")}>
-              <FactsCard facts={d.facts} />
+            <Panel key="facts" title={t("Situation officielle")} right={situationEdit} className={cn(pickedTouched && "sel-swap")}>
+              <SituationFacts facts={d.facts} onEdit={onSituation} bare />
             </Panel>
           )}
         </div>
@@ -445,7 +462,7 @@ export function RetirementDesktop({ d, onAdd, onEdit, onNewScenario, onAddAge, o
             series={[{ key: "income", label: t("Revenus"), color: "var(--series-1)" }]}
             extra={(r) => `${tn("{n} trimestre", "{n} trimestres", r.quarters ?? 0)}${r.row.employer ? ` · ${r.row.employer}` : ""}`}
             selected={period?.period ?? null}
-            onBarClick={(r) => setPeriod(period?.id === r.row.id ? null : r.row)}
+            onBarClick={(r) => pickPeriod(r.row)}
           />
           {period && (
             <div key={period.id} className="sel-in mt-3 flex items-start justify-between gap-3 rounded-md bg-accent-soft px-3 py-2 text-[13px]">
@@ -453,9 +470,12 @@ export function RetirementDesktop({ d, onAdd, onEdit, onNewScenario, onAddAge, o
                 <span className="font-semibold">{period.period}</span> · {period.employer ?? t("aucun employeur")} · {money(period.income, true)} · {tn("{n} trimestre", "{n} trimestres", period.quarters ?? 0)}
                 {period.notes && <div className="mt-0.5 text-[12px] text-muted">{period.notes}</div>}
               </div>
-              <button type="button" onClick={() => setPeriod(null)} aria-label={t("Fermer")} className="text-muted hover:text-ink">
-                <X size={14} />
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <RowEdit onClick={() => onCareer(period)} />
+                <button type="button" onClick={() => setPeriodId(null)} aria-label={t("Fermer")} className="grid size-7 place-items-center rounded-full text-muted hover:text-ink">
+                  <X size={14} />
+                </button>
+              </div>
             </div>
           )}
         </Panel>
@@ -463,19 +483,33 @@ export function RetirementDesktop({ d, onAdd, onEdit, onNewScenario, onAddAge, o
 
         <div className="col-span-12">
           <h2 className="mb-2 font-semibold">{t("Simulations")}</h2>
-          <DataTable rows={d.simulations} columns={simColumns} rowKey={(s) => String(s.id)} selectedKey={picked ? String(picked.id) : null} onRowClick={setPicked} initialSort={{ key: "age", dir: "asc" }} />
+          {d.simulations.length > 0 ? (
+            <DataTable rows={d.simulations} columns={simColumns} rowKey={(s) => String(s.id)} selectedKey={picked ? String(picked.id) : null} onRowClick={setPicked} initialSort={{ key: "age", dir: "asc" }} />
+          ) : (
+            <EstimatesInvite onAdd={onEstimate} />
+          )}
         </div>
         <div className="col-span-12 page-xl:col-span-8">
-          <h2 className="mb-2 font-semibold">{t("Carrière enregistrée")}</h2>
-          <DataTable rows={d.career} columns={careerColumns} rowKey={(c) => String(c.id)} selectedKey={period ? String(period.id) : null} onRowClick={(c) => setPeriod(period?.id === c.id ? null : c)} initialSort={{ key: "period", dir: "desc" }} />
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">{t("Carrière enregistrée")}</h2>
+            {d.career.length > 0 && <SectionAdd label={t("Ajouter une période")} onClick={() => onCareer()} />}
+          </div>
+          {d.career.length > 0 ? (
+            <DataTable rows={d.career} columns={careerColumns} rowKey={(c) => String(c.id)} selectedKey={period ? String(period.id) : null} onRowClick={pickPeriod} initialSort={{ key: "period", dir: "desc" }} />
+          ) : (
+            <CareerInvite onAdd={() => onCareer()} />
+          )}
         </div>
         <div className="col-span-12 page-xl:col-span-4">
           <h2 className="mb-2 font-semibold">{t("Documents et analyses")}</h2>
           <DocList docs={d.documents} empty={t("Aucun document.")} />
           {picked && (
             <div className="mt-4">
-              <h2 className="mb-2 font-semibold">{t("Situation officielle")}</h2>
-              <FactsCard facts={d.facts} />
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h2 className="font-semibold">{t("Situation officielle")}</h2>
+                {situationEdit}
+              </div>
+              <SituationFacts facts={d.facts} onEdit={onSituation} />
             </div>
           )}
         </div>

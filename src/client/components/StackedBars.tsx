@@ -20,7 +20,11 @@ export const DIM = 0.38;
 /** Bande derrière l'élément choisi d'un graphique (à poser sur un `ReferenceArea`, avec `x1` = `x2` = sa valeur). */
 export const SELECTED_BAND = { fill: "var(--color-accent-soft)", fillOpacity: 1, stroke: "none", ifOverflow: "visible", zIndex: 250 } as const;
 
-const keur = (v: number) => (Math.abs(v) >= 1000 ? kMoney(v) : unitMoney(v));
+/**
+ * Graduation de l'axe. Sous dix mille, les graduations tombent entre deux milliers (1 650, 2 200) : sans décimale,
+ * l'axe écrivait deux fois « 2 k€ ».
+ */
+const keur = (top: number) => (v: number) => (Math.abs(v) >= 1000 ? kMoney(v, top < 10_000 ? 1 : 0) : unitMoney(v));
 
 export function StackedBars<T extends Record<string, unknown>>({
   data,
@@ -52,6 +56,7 @@ export function StackedBars<T extends Record<string, unknown>>({
 }) {
   const has = selected != null && data.some((row) => String(row[xKey]) === selected);
   const hasSeries = selectedSeries != null && series.some((s) => s.key === selectedSeries);
+  const top = Math.max(0, ...data.map((row) => series.reduce((sum, s) => sum + (Number(row[s.key]) || 0), 0)));
   return (
     <>
       <div style={{ height }}>
@@ -67,7 +72,7 @@ export function StackedBars<T extends Record<string, unknown>>({
               interval="preserveStartEnd"
               minTickGap={8}
             />
-            <YAxis width={56} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "var(--color-muted)" }} tickFormatter={keur} />
+            <YAxis width={56} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "var(--color-muted)" }} tickFormatter={keur(top)} />
             <Tooltip
               cursor={{ fill: "var(--color-bg)" }}
               content={<Tip<T> series={series} rowLabel={labelFormatter} totalLabel={totalLabel} rowExtra={extra} xKey={xKey} />}
@@ -78,6 +83,8 @@ export function StackedBars<T extends Record<string, unknown>>({
                 key={s.key}
                 dataKey={s.key}
                 stackId="s"
+                // Une barre seule ne remplit pas le graphique : une carrière saisie à la main commence par une année.
+                maxBarSize={96}
                 fill={s.color}
                 fillOpacity={hasSeries && s.key !== selectedSeries ? DIM : 1}
                 style={{ transition: "fill-opacity 200ms ease-out" }}

@@ -3,6 +3,57 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.118.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Ta situation officielle de retraite se saisit et se corrige à la main.** Les trimestres enregistrés, ceux
+  qu'il te faut, l'âge légal de ton départ, celui du taux plein et la date de départ au plus tôt n'arrivaient
+  jusqu'ici que par un document déposé au coffre ou par l'assistant : sans IA, cette partie de l'écran Retraite
+  restait vide, et un chiffre mal lu ne se corrigeait pas. « Ma situation officielle » les demande en quelques
+  champs — un âge en années et en mois, comme sur un relevé —, avec la date du relevé d'où ils viennent ;
+  « Ajouter une information » en note une de plus, sous le nom que tu lui donnes (des points de retraite
+  complémentaire, par exemple). Le crayon de « Situation officielle » rouvre la feuille : on corrige un chiffre, on
+  vide un champ pour le retirer. Ce qu'un document a apporté s'y corrige de la même façon, et reste rangé comme il
+  l'était.
+- **Ta carrière aussi, année par année.** « Une période de carrière » demande l'année — ou plusieurs d'affilée au
+  même endroit —, l'employeur ou le régime, le revenu annuel, les trimestres (4 au plus par année) et les points.
+  « Ajouter une période », au-dessus de la carrière, en ajoute une autre ; le crayon d'une période la corrige, et
+  « Retirer cette période » la retire, après une question. Pécule refuse deux périodes du même nom, une année à
+  venir, et plus de trimestres qu'une période ne peut en compter.
+- **« Ajouter », sur l'écran Retraite, propose tout ce qui s'y saisit.** Une estimation officielle, un scénario, ta
+  situation officielle, une période de carrière — et, en tête, le document à déposer quand le foyer a une IA. Un
+  membre qui n'a encore rien y trouve les trois premiers gestes.
+- **Une section qui n'a rien à montrer dit par où commencer.** La situation, les estimations officielles et la
+  carrière restent à l'écran même vides, avec ce qu'elles montreront et le bouton pour les remplir — sur ordinateur,
+  le tableau des estimations affichait « Aucune ligne ».
+- **L'assistant corrige ta carrière et ta situation.** Il change un revenu, des trimestres ou l'employeur d'une
+  année sans toucher au reste, retire une période, corrige ou retire un fait de ta situation — toujours après
+  « Confirmer », et sa confirmation dit chaque chose écrite ou retirée. Un assistant relié à Pécule par son serveur
+  MCP dispose des mêmes outils.
+- **Deux simulations de retraite du même jour ne s'écrasent plus sans rien dire.** Deux estimations faites le même
+  jour dans le même simulateur — l'une officielle, l'autre sur une hypothèse — portent les mêmes lignes, « Départ à
+  64 ans », « Départ à 65 ans ». Déposées au coffre, la seconde validée remplaçait la première, et sa relecture
+  n'en disait rien. La relecture montre désormais chaque estimation que le document remplacerait, avec le montant
+  d'avant et celui d'après, et dit quoi faire : lui donner un nom de scénario, s'il repose sur une autre hypothèse
+  — ses lignes vont alors sous « Mes scénarios », à côté des estimations officielles. Un tel fichier n'est plus
+  validé par « Valider ce qui est sûr ».
+- **Le nom du fichier peut nommer le scénario.** Un simulateur officiel n'écrit pas toujours, dans le document,
+  l'hypothèse qu'on lui a fait jouer. Si le nom du fichier la donne — « scénario arrêt à 55 ans » —, l'IA propose ce
+  nom dans le champ « Scénario » de la relecture, et le signale parmi ses doutes : il se corrige ou se vide là.
+- **La relecture d'un document dit ce que Pécule contient à l'instant où on l'ouvre.** Ce qu'un document changerait
+  à l'existant était noté à sa lecture : un fichier du même lot validé entre-temps n'y paraissait pas. C'est relu à
+  l'ouverture du fichier, pour tous les types de documents.
+- **Un graphique à barres qui n'a qu'une barre ne la dessine plus sur toute sa largeur.** Avec une seule période de
+  carrière, la barre des revenus prenait tout le graphique ; elle garde désormais une largeur de barre. Cela vaut
+  pour tous les graphiques de ce genre : la carrière, l'impôt et les taxes foncières par année, le patrimoine
+  projeté par scénario.
+- **L'axe de ces graphiques n'écrit plus deux fois la même graduation.** Sous dix mille, il arrondissait au millier
+  — « 2 k€ » pour 1 650 comme pour 2 200, sur les taxes foncières par année ; il garde alors une décimale.
+
+Pécule ne calcule toujours ni tes trimestres ni ta pension : la situation officielle et les estimations sont les
+chiffres de ta caisse de retraite, recopiés ou lus dans ses documents.
+
 ## 1.117.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

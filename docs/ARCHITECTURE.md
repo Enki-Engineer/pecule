@@ -193,7 +193,8 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   le taux moyen d'une déclaration (`returnTotals`, `src/lib/taxes.ts`), le taux du prélèvement à la source d'un
   bulletin (`withholdingRate`, `src/lib/payslips.ts`). Une déclaration se corrige champ par champ — un chiffre
   absent garde celui de l'avis —, un bulletin et une poche qui changent de clé (mois, employeur, nom, portée) sont
-  déplacés, pas doublés, et gardent leur document ou leurs hypothèses.
+  déplacés, pas doublés, et gardent leur document ou leurs hypothèses. La situation officielle d'un membre et sa
+  carrière se saisissent de même (voir « Retraite », plus bas).
 - **Démarrer sans banque ni IA** — la présentation de bienvenue (« Tes comptes » : `WELCOME_SOURCES` porte « main »,
   qui finit sur « Créer mon premier compte ») et la carte « Bien démarrer » proposent de tenir ses comptes à la
   main et de saisir son patrimoine. Un écran qui vit des comptes et n'en trouve aucun le dit par
@@ -221,7 +222,23 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   (`src/server/situation-edit.ts`, `components/RetirementScenarios.tsx`) comme par l'assistant (`save_retirement`,
   `update_retirement_scenario`, `delete_retirement_scenario`), et un document relu peut en devenir un. Pécule ne
   calcule pas la pension d'un scénario. La lecture d'un relevé de carrière et la démo écrivent les libellés que
-  l'écran lit : un test compare la démo à ce que l'écran attend.
+  l'écran lit : un test compare la démo à ce que l'écran attend. **La situation officielle et la carrière se
+  saisissent aussi à la main**, sans IA (`SituationSheet`, `CareerSheet`, `components/SituationAdd.tsx` ; « Ajouter »
+  ouvre un choix, `RetirementChoice` : une estimation, un scénario, la situation, une période de carrière). La
+  feuille de la situation ne demande que ce que l'écran lit — trimestres enregistrés et requis, âge légal, âge du
+  taux plein, départ au plus tôt, jour du relevé — et les autres informations de la fiche, une par ligne ; elle
+  n'envoie que ce qui a changé (`PUT /retirement/facts`). Ce qu'elle écrit est une règle pure (`situationFacts`,
+  `src/lib/retirement.ts`) : un fait déjà là garde sa clé et le libellé qu'un document lui a donné, un fait nouveau
+  prend ceux de la lecture d'un relevé (`FACT_INFO`) pour que l'écran le reconnaisse, un âge s'écrit comme sur un
+  relevé (`ageValue`), un champ vidé retire le fait, et tout passe par le plan des faits (`planFacts`,
+  `src/lib/facts.ts`), comme un document relu. À l'affichage, un libellé de la lecture d'un relevé se redit dans la
+  langue du membre (`standardFact`) ; un libellé écrit autrement est gardé tel quel. Une période de carrière
+  (`career_periods`) s'ajoute, se corrige et se retire (`saveCareerPeriod`, `deleteCareerPeriod`,
+  `src/server/situation-edit.ts` ; `POST`, `PATCH` et `DELETE /retirement/career`) : nommée par son année ou ses deux
+  années (`careerPeriod`), une seule par nom et par membre, quatre trimestres au plus par année (`maxQuarters`), pas
+  d'année à venir. L'assistant fait de même, après « Confirmer » (`save_retirement` : une période champ par champ,
+  un fait par sa clé ; `delete_career_period`). Pécule ne calcule ni trimestres ni pension : il range ce qu'on lui
+  donne.
 - **Documents** — `documents` (coffre, texte indexé, identifiants masqués par `src/lib/redact.ts`) et `agenda_items` ;
   les échéances des crédits, garanties et contrats sont calculées à la volée. Les tâches sans date se rangent à la
   main : leur ordre est celui du foyer, une liste d'identifiants gardée d'une pièce (`app_kv`, « agenda:ordre »),
@@ -253,7 +270,9 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   fichier (`parts` : une ligne `import_items` par partie, colonne `part`), un choix partagé entre les fichiers d'un
   lot (`shared`) et une vue d'ensemble du lot (`overview`). Le schéma d'un extracteur ne porte pas plus de seize
   champs à plusieurs types (« nombre ou null ») : le fournisseur refuse la demande au-delà (`MAX_UNIONS`,
-  `unionCount`, `registry.ts` ; un test compte ceux de chaque extracteur).
+  `unionCount`, `registry.ts` ; un test compte ceux de chaque extracteur). Ce qu'un document changerait à
+  l'existant est relu à l'ouverture du fichier et avant « Valider ce qui est sûr » (`freshExisting`,
+  `batches.ts`) : un fichier du même lot validé depuis sa lecture a pu le changer.
 - **Une lecture qui se voit** — ce que l'écran montre d'un dépôt et de la lecture qui le suit. À l'instant où le
   dépôt est pris, le pourtour de l'écran s'éclaire une fois (`flashDrop`, `src/client/reading.ts` ; `DropFlash`,
   monté dans la coquille). Un lot est lu sur le serveur, où que l'on soit : la liste des imports dit pour chacun

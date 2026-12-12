@@ -49,9 +49,9 @@ https://github.com/user-attachments/assets/9fabf042-36c6-41d1-884a-bf557be140a5
   media, riduzioni e crediti, imposta fondiaria di ogni immobile; il calendario fiscale nel tuo scadenzario. Chiedi
   all'assistente che cosa cambierebbe una donazione o un versamento su un piano pensionistico, o quali spese possono
   dare diritto a un credito d'imposta.
-- **Pensione** — trimestri, carriera e pensione secondo l'età di uscita; le simulazioni ufficiali accanto a una
-  carriera completa o a uno stop a 55 anni (FIRE), età per età. *Imposte e pensione leggono oggi documenti francesi;
-  altri paesi seguiranno.*
+- **Pensione** — trimestri, carriera e pensione secondo l'età di uscita; le stime ufficiali accanto ai tuoi
+  scenari — uscire prima, passare al part-time —, ciascuno con il suo nome e la sua curva. *Imposte e pensione
+  leggono oggi documenti francesi; altri paesi seguiranno.*
 - **Cassaforte** — ogni documento conservato e ritrovabile, con i suoi dati chiave e lo scadenzario di ciò che arriva.
 - **Importazione in blocco di documenti** — deposita un'intera cartella; Pécule archivia ogni documento, legge quelli che
   conosce (buste paga, avvisi d'imposta, piani di ammortamento, estratti conto, atti, contratti d'affitto…), verifica i

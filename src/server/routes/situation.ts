@@ -18,7 +18,7 @@ import {
   upsertFacts,
 } from "../situation.ts";
 import { deleteProperty, looseEstateAssets, saveProperty } from "../properties.ts";
-import { deletePayslip, deletePocket, deletePropertyTax, deleteSimulation, deleteTaxReturn, savePayslip, savePocket, savePropertyTax, saveSimulation, saveTaxReturn } from "../situation-edit.ts";
+import { deletePayslip, deletePocket, deletePropertyTax, deleteScenario, deleteSimulation, deleteTaxReturn, savePayslip, savePocket, savePropertyTax, saveSimulation, saveTaxReturn, updateScenario } from "../situation-edit.ts";
 import { PROPERTY_KIND_IDS } from "../../lib/properties.ts";
 import { addCryptoEvent, cryptoEvents, cryptoTotals, deleteCryptoEvent, updateCryptoEvent } from "../crypto-events.ts";
 import { EVENT_KINDS, EVENT_STATUSES, kindOf } from "../../lib/crypto-events.ts";
@@ -205,6 +205,7 @@ const simulationBody = z.object({
   grossMonthly: z.number().min(0).max(1e7).nullable().optional(),
   netMonthly: z.number().min(0).max(1e7).nullable().optional(),
   official: z.boolean().optional(),
+  scenario: z.string().trim().max(120).nullable().optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
 });
 
@@ -220,6 +221,18 @@ situationApi.patch("/retirement/simulations/:id", async (req, res) => {
 situationApi.delete("/retirement/simulations/:id", async (req, res) => {
   await deleteSimulation(req.user!.id, z.coerce.number().int().parse(req.params.id));
   res.json({ ok: true });
+});
+
+/* Un scénario entier, désigné par son nom : le renommer ou récrire son hypothèse, le retirer avec toutes ses lignes. */
+const scenarioKey = z.string().trim().min(1).max(160);
+
+situationApi.patch("/retirement/scenarios", async (req, res) => {
+  const b = z.object({ name: scenarioKey, to: z.string().trim().min(1).max(120).optional(), notes: z.string().trim().max(2000).nullable().optional() }).parse(req.body);
+  res.json({ lines: await updateScenario(req.user!.id, b.name, { to: b.to, notes: b.notes }) });
+});
+
+situationApi.delete("/retirement/scenarios", async (req, res) => {
+  res.json({ lines: await deleteScenario(req.user!.id, scenarioKey.parse(req.query.name)) });
 });
 
 situationApi.get("/projections", async (req, res) => {
@@ -510,6 +523,7 @@ situationAdmin.post("/import/retirement", async (req, res) => {
             netMonthly: money,
             adjustment: z.string().max(120).nullable().optional(),
             source: z.string().max(16).default("info-retraite"),
+            scenario: z.string().max(120).nullable().optional(),
             notes: z.string().max(2000).nullable().optional(),
           }),
         )

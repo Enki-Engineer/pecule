@@ -181,6 +181,8 @@ export const retirementSimulations = mysqlTable(
     netMonthly: decimal("net_monthly", { precision: 10, scale: 2, mode: "number" }),
     adjustment: varchar("adjustment", { length: 120 }),
     source: varchar("source", { length: 16 }).notNull().default("info-retraite"),
+    /** Nom du scénario, pour une hypothèse que le membre se donne (`source` « scenario ») ; vide pour une estimation officielle. */
+    scenario: varchar("scenario", { length: 120 }),
     notes: text("notes"),
   },
   (t) => [

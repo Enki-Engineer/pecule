@@ -162,6 +162,13 @@
       "when": 1796504357765,
       "tag": "0047_autorisations_en_cours",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "5",
+      "when": 1797103850106,
+      "tag": "0048_scenarios_de_retraite",
+      "breakpoints": true
     }
   ]
 }

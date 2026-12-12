@@ -3,7 +3,8 @@ import { Link, useNavigate } from "react-router";
 import { BadgeEuro, Landmark, Plus, Sunset, TrendingUp } from "lucide-react";
 import { AddButton, Card, ErrorBox, PageHeader, Spinner } from "../components/ui.tsx";
 import { EmptyAction, EmptyState } from "../components/EmptyState.tsx";
-import { PayslipSheet, ProjectionSheet, PropertyTaxSheet, RetirementSheet, RowEdit, TaxChoice, TaxReturnSheet, ownReturn, pocketOf, type Pocket } from "../components/SituationAdd.tsx";
+import { PayslipSheet, ProjectionSheet, PropertyTaxSheet, RetirementSheet, RowEdit, ScenarioSheet, TaxChoice, TaxReturnSheet, ownReturn, pocketOf, type Pocket } from "../components/SituationAdd.tsx";
+import { RetirementChart, ScenarioCards, ageText, chartTitle, useRetirementCurves } from "../components/RetirementScenarios.tsx";
 import { StackedBars } from "../components/StackedBars.tsx";
 import { HypothesisCard } from "../components/Hypotheses.tsx";
 import { DocList, FactsCard, SectionTitle, Stat, StatGrid, Table } from "../components/blocks.tsx";
@@ -18,6 +19,7 @@ import { ScopeSwitch, SharingNote } from "../components/ScopeSwitch.tsx";
 import { TaxOwner, ownerLabel } from "../components/TaxOwner.tsx";
 import { payslipMonths } from "../../lib/payslips.ts";
 import { taxYears } from "../../lib/taxes.ts";
+import { isScenario, retirementHeadline, scenarioNames, scenarioNote, scenarioOf } from "../../lib/retirement.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 
 /* Situation : impôts, retraite, projections (chiffres recalculés). */
@@ -187,32 +189,44 @@ export function Taxes() {
 }
 
 type Simulation = RetirementData["simulations"][number];
+/** La feuille ouverte : une ligne (neuve, ou celle qu'on corrige ; `start` : ouverte sur un scénario), ou un scénario entier. */
+type RetirementSheets = null | { kind: "ligne"; sim?: Simulation; start?: { scenario: string; notes?: string | null } } | { kind: "scenario"; name: string };
+const NO_SIMS: Simulation[] = [];
 
 export function Retirement() {
   const r = useRetirement();
   const d = r.data;
-  const official = d?.simulations.filter((s) => s.source === "info-retraite") ?? [];
-  const scenarios = d?.simulations.filter((s) => s.source !== "info-retraite") ?? [];
+  const sims = d?.simulations ?? NO_SIMS;
+  const official = sims.filter((s) => !isScenario(s));
+  const chart = useRetirementCurves(sims);
+  const head = retirementHeadline(d?.facts ?? [], sims);
   const desktop = useMedia("(min-width: 768px)");
-  const simRows = (list: NonNullable<typeof d>["simulations"]) =>
-    list.map((s) => [s.label, s.age ?? "—", s.quarters ?? "—", money(s.gross_monthly, true), <strong key="n">{money(s.net_monthly, true)}</strong>, s.adjustment ?? "—"]);
-  // La feuille d'une estimation : une nouvelle (« ajout »), ou celle qu'on corrige.
-  const [sheet, setSheet] = useState<Simulation | "ajout" | null>(null);
-  const sheets = sheet && <RetirementSheet sim={sheet === "ajout" ? null : sheet} onClose={() => setSheet(null)} />;
+  const [sheet, setSheet] = useState<RetirementSheets>(null);
+  const rowsOf = (name: string) => sims.filter((s) => scenarioOf(s) === name);
+  const gestures = {
+    onAdd: () => setSheet({ kind: "ligne" }),
+    onEdit: (sim: Simulation) => setSheet({ kind: "ligne", sim }),
+    onNewScenario: () => setSheet({ kind: "ligne", start: { scenario: "" } }),
+    // Un âge de plus pour un scénario : la feuille reprend son nom et son hypothèse.
+    onAddAge: (scenario: string) => setSheet({ kind: "ligne", start: { scenario, notes: scenarioNote(rowsOf(scenario)) } }),
+    onEditScenario: (name: string) => setSheet({ kind: "scenario", name }),
+  };
+  const sheets =
+    sheet?.kind === "ligne" ? (
+      <RetirementSheet sim={sheet.sim ?? null} start={sheet.start ?? null} scenarios={scenarioNames(sims)} onClose={() => setSheet(null)} />
+    ) : sheet?.kind === "scenario" ? (
+      <ScenarioSheet name={sheet.name} rows={rowsOf(sheet.name)} onClose={() => setSheet(null)} />
+    ) : null;
   if (desktop && d && (d.simulations.length || d.career.length))
     return (
       <>
-        <RetirementDesktop d={d} onAdd={() => setSheet("ajout")} onEdit={setSheet} />
+        <RetirementDesktop d={d} {...gestures} />
         {sheets}
       </>
     );
   return (
     <>
-      <PageHeader
-        title={t("Retraite")}
-        subtitle={d?.simulations[0] ? t("Données officielles du {date} · privé", { date: dateFr(d.simulations[0].simulated_on) }) : t("Privé")}
-        right={<AddButton onClick={() => setSheet("ajout")} />}
-      />
+      <PageHeader title={t("Retraite")} subtitle={head.officialOn ? t("Données officielles du {date} · privé", { date: dateFr(head.officialOn) }) : t("Privé")} right={<AddButton onClick={gestures.onAdd} />} />
       {sheets}
       {r.error && <ErrorBox error={r.error} />}
       {!d ? (
@@ -221,7 +235,12 @@ export function Retirement() {
         <EmptyState
           icon={Sunset}
           title={t("Aucune estimation pour l'instant")}
-          actions={<EmptyAction icon={Plus} label={t("Ajouter une estimation")} onClick={() => setSheet("ajout")} />}
+          actions={
+            <>
+              <EmptyAction icon={Plus} label={t("Ajouter une estimation")} onClick={gestures.onAdd} />
+              <EmptyAction icon={Plus} label={t("Ajouter un scénario")} onClick={gestures.onNewScenario} />
+            </>
+          }
           docs={t("Ton relevé de carrière ou ton estimation de retraite : Pécule le lit et te propose ses chiffres.")}
           help="retraite"
         >
@@ -235,37 +254,33 @@ export function Retirement() {
               <FactsCard facts={d.facts} />
             </>
           )}
-          {official.length > 1 && (
-            <ChartCard title={t("Pension nette mensuelle selon l'âge de départ")} hint={t("Simulations officielles info-retraite")}>
-              <StackedBars
-                data={official.filter((x) => x.net_monthly != null).map((x) => ({ age: x.age != null ? t("{age} ans", { age: x.age }) : x.label, net: Number(x.net_monthly), label: x.label, quarters: x.quarters }))}
-                xKey="age"
-                height={200}
-                series={[{ key: "net", label: t("Net par mois"), color: "var(--series-1)" }]}
-                labelFormatter={(r) => r.label}
-                extra={(r) => (r.quarters != null ? tn("{n} trimestre", "{n} trimestres", r.quarters) : null)}
-              />
-            </ChartCard>
+          {chart.rows.length > 1 && (
+            <>
+              <SectionTitle>{chartTitle(chart.measure)}</SectionTitle>
+              <Card className="p-3">
+                <RetirementChart chart={chart} sims={sims} legalAge={head.legalAge} height="h-52" narrow />
+              </Card>
+            </>
           )}
           {official.length > 0 && (
             <>
               <SectionTitle>{t("Simulations officielles par âge de départ")}</SectionTitle>
-              <Table head={[t("Départ##retraite"), t("Âge"), t("Trimestres"), t("Brut / mois"), t("Net / mois"), t("Décote / surcote")]} rows={simRows(official)} edit={(i) => () => setSheet(official[i])} />
+              <Table
+                head={[t("Départ##retraite"), t("Âge"), t("Trimestres"), t("Brut / mois"), t("Net / mois"), t("Décote / surcote")]}
+                rows={official.map((s) => [s.label, ageText(s.age), s.quarters ?? "—", money(s.gross_monthly, true), <strong key="n">{money(s.net_monthly, true)}</strong>, s.adjustment ?? "—"])}
+                edit={(i) => () => gestures.onEdit(official[i])}
+              />
             </>
           )}
-          {scenarios.length > 0 && (
-            <>
-              <SectionTitle>{t("Scénarios")}</SectionTitle>
-              <Table head={[t("Scénario"), t("Âge"), t("Trimestres"), t("Brut / mois"), t("Net / mois"), t("Remarque")]} rows={simRows(scenarios)} edit={(i) => () => setSheet(scenarios[i])} />
-            </>
-          )}
+          <SectionTitle>{t("Mes scénarios")}</SectionTitle>
+          <ScenarioCards chart={chart} sims={sims} onNew={gestures.onNewScenario} onAddAge={gestures.onAddAge} onEdit={gestures.onEditScenario} onEditLine={gestures.onEdit} />
           {d.career.length > 0 && (
             <>
               <SectionTitle>{t("Carrière enregistrée")}</SectionTitle>
               <Table
                 head={[t("Période"), t("Employeur"), t("Revenus"), t("Trimestres"), t("Points")]}
                 align={["left", "left", "right", "right", "right"]}
-                rows={d.career.map((c) => [c.period, c.employer ?? "—", money(c.income, true), c.quarters ?? "—", c.points ?? "—"])}
+                rows={d.career.map((c) => [c.period, c.employer ?? "—", money(c.income, true), c.quarters ?? "—", c.points != null ? Number(c.points).toLocaleString(locale(), { maximumFractionDigits: 2 }) : "—"])}
               />
             </>
           )}

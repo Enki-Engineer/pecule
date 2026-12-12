@@ -50,9 +50,9 @@ https://github.com/user-attachments/assets/9fabf042-36c6-41d1-884a-bf557be140a5
   Durchschnittssteuersatz, Ermäßigungen und Gutschriften, Grundsteuer je Immobilie; der Steuerkalender steht in deinem
   Terminplan. Frag den Assistenten, was eine Spende oder eine Einzahlung in einen Altersvorsorgeplan ändern würde oder
   welche Ausgaben für eine Steuergutschrift infrage kommen.
-- **Rente** — Quartale, Erwerbsverlauf und Rente je nach Renteneintrittsalter; die offiziellen Simulationen neben
-  einer vollständigen Laufbahn oder einem Ausstieg mit 55 (FIRE), Alter für Alter. *Steuern und Rente lesen derzeit
-  französische Dokumente; weitere Länder folgen.*
+- **Rente** — Quartale, Erwerbsverlauf und Rente je nach Renteneintrittsalter; die offiziellen Schätzungen neben
+  deinen eigenen Szenarien — früher aufhören, in Teilzeit gehen —, jedes mit seinem Namen und seiner Kurve. *Steuern
+  und Rente lesen derzeit französische Dokumente; weitere Länder folgen.*
 - **Tresor** — jedes Dokument aufbewahrt und auffindbar, mit seinen wichtigsten Angaben und einem Terminplan dessen, was
   ansteht.
 - **Massenimport von Dokumenten** — leg einen ganzen Ordner ab; Pécule ordnet jedes Dokument ein, liest die, die es kennt

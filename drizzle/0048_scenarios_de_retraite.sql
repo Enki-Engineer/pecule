@@ -1,0 +1,1 @@
+ALTER TABLE `retirement_simulations` ADD `scenario` varchar(120);

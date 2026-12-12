@@ -3,6 +3,43 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.116.0
+
+Une migration, appliquée seule au démarrage : une colonne de plus pour le nom d'un scénario de retraite, rien n'est
+repris dans ce qui est déjà enregistré. Aucun réglage nouveau pour qui héberge.
+
+- **Chaque membre construit ses scénarios de retraite, et les voit.** Un scénario est une hypothèse qu'on se donne
+  — partir plus tôt, passer à temps partiel, cesser de travailler à tel âge — avec la pension qu'on en attend à
+  chaque âge de départ. L'écran Retraite ne connaissait jusqu'ici que trois noms, écrits d'avance : un scénario
+  nommé autrement n'avait pas de courbe, ou se retrouvait rangé sous le nom d'un autre, et rien ne permettait d'en
+  renommer un ni de le retirer d'un geste. Il y a désormais une section « Mes scénarios » : « Ajouter un scénario »
+  lui donne un nom, un âge de départ, la pension par mois et, si l'on veut, l'hypothèse en quelques mots ;
+  « Ajouter un âge de départ », sur sa carte, lui en donne un de plus ; le crayon ouvre « Modifier le scénario »
+  — son nom et son hypothèse, pour toutes ses lignes — et « Retirer ce scénario » le retire en entier, après une
+  question, sans toucher aux estimations officielles. Chaque ligne dit l'écart avec l'estimation officielle du même
+  âge, quand il y en a une. Un membre qui n'a encore aucun scénario voit ce que c'est et comment commencer. Les
+  scénarios d'un membre restent les siens : les autres membres du foyer ne les voient pas.
+- **Le graphique trace une courbe par scénario, sur téléphone aussi.** La pension selon l'âge de départ montre la
+  courbe des estimations officielles et celle de chaque scénario, chacune sous son nom ; sur téléphone, où l'écran
+  n'avait pas de graphique, il est là, avec ses âges en chiffres.
+- **L'assistant construit un scénario avec toi, le renomme et le retire.** « Le construire avec l'assistant », sous
+  « Mes scénarios » quand le foyer a une IA, lui demande de te questionner sur ton hypothèse, d'estimer la pension
+  aux âges qui comptent, puis de te proposer d'enregistrer le scénario sous un nom. Sa confirmation montre ce
+  qu'elle écrit : le nom, l'hypothèse, et la pension à chaque âge. Il sait aussi renommer un scénario, changer son
+  hypothèse ou le retirer — toujours après « Confirmer ». Un assistant relié à Pécule par son serveur MCP dispose
+  des mêmes outils.
+- **Une étude personnelle déposée au coffre se range comme un scénario.** À la relecture d'une estimation de
+  retraite, le champ « Scénario (vide : estimation officielle) » lui donne un nom : validées, ses lignes vont sous
+  « Mes scénarios ». Laissé vide, le document reste ce qu'il était, une estimation officielle.
+- **Une estimation officielle lue dans un document n'est plus montrée comme un scénario.** Les estimations d'un
+  relevé déposé au coffre s'affichaient sous l'étiquette « Scénario », leur âge s'écrivait « 64 ans ans », et un
+  chiffre clé sans âge connu disait « Pension à ? ans ». Elles sont rangées avec les estimations officielles, les
+  âges s'écrivent une fois, et un chiffre qui manque n'est plus montré.
+- **Pécule ne calcule pas ta pension.** Le chiffre d'un scénario est celui que tu saisis — le simulateur de ta
+  caisse de retraite sait jouer une hypothèse — ou une estimation de l'assistant, qui reste une approximation :
+  l'écran et le manuel le disent. Un scénario enregistré avant cette version garde ses lignes ; il prend pour nom
+  le début de leur libellé, et se renomme d'un geste.
+
 ## 1.115.4
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

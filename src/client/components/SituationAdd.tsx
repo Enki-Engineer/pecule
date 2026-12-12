@@ -10,7 +10,8 @@ import { Choice, DateField, Hint, amount, filled, remove, str } from "./WealthAd
 import { money, moneySymbol } from "../format.ts";
 import { JOINT, returnTotals } from "../../lib/taxes.ts";
 import { withholdingRate } from "../../lib/payslips.ts";
-import { locale, t } from "../../lib/i18n.ts";
+import { isScenario, renamedLabel, scenarioLabel, scenarioName, scenarioNote, scenarioOf } from "../../lib/retirement.ts";
+import { locale, t, tn } from "../../lib/i18n.ts";
 
 /*
  * Situation saisie à la main : une année d'impôt, une taxe foncière, une estimation de retraite, un bulletin de
@@ -236,11 +237,21 @@ export function TaxChoice({ onPick, onClose }: { onPick: (k: "declaration" | "fo
 
 type Simulation = Retirement["simulations"][number];
 
-/** Une estimation de retraite : relevée sur un document officiel, ou scénario qu'on se donne. Ajoutée, ou corrigée (`sim`). */
-export function RetirementSheet({ sim, onClose }: { sim?: Simulation | null; onClose: () => void }) {
+/** Le libellé qu'une ligne prend d'elle-même : son âge de départ. */
+const departure = (age: number | null) => (filled(age) ? t("Départ à {age} ans", { age: age.toLocaleString(locale(), { maximumFractionDigits: 2 }) }) : t("Estimation"));
+
+/**
+ * Une estimation de retraite : relevée sur un document officiel, ou ligne d'un scénario qu'on se donne — un scénario
+ * a un nom, une hypothèse, et une ligne par âge de départ. Ajoutée, ou corrigée (`sim`). `start` : la feuille s'ouvre
+ * sur un scénario — à nommer, ou celui auquel on ajoute un âge. `scenarios` : ceux du membre, proposés à la saisie.
+ */
+export function RetirementSheet({ sim, start, scenarios = [], onClose }: { sim?: Simulation | null; start?: { scenario: string; notes?: string | null } | null; scenarios?: string[]; onClose: () => void }) {
   const { busy, run } = useSave(["retirement"], onClose);
-  const [official, setOfficial] = useState(sim ? sim.source === "info-retraite" : true);
-  const [label, setLabel] = useState(sim?.label ?? "");
+  const was = sim ? scenarioOf(sim) : null;
+  const [official, setOfficial] = useState(sim ? !isScenario(sim) : !start);
+  const [label, setLabel] = useState(sim && !isScenario(sim) ? sim.label : "");
+  const [scenario, setScenario] = useState(was ?? start?.scenario ?? "");
+  const [note, setNote] = useState((sim && isScenario(sim) ? sim.notes : start?.notes) ?? "");
   const [age, setAge] = useState(str(sim?.age != null ? Number(sim.age) : null));
   const [quarters, setQuarters] = useState(str(sim?.quarters));
   const [gross, setGross] = useState(str(sim?.gross_monthly != null ? Number(sim.gross_monthly) : null));
@@ -248,12 +259,21 @@ export function RetirementSheet({ sim, onClose }: { sim?: Simulation | null; onC
   const [on, setOn] = useState(sim?.simulated_on?.slice(0, 10) ?? today());
 
   const v = { age: amount(age), quarters: amount(quarters), grossMonthly: amount(gross), netMonthly: amount(net) };
-  const valid = !!on && optional(v.age, 40) && (v.age == null || v.age <= 90) && optional(v.quarters) && (v.quarters == null || Number.isInteger(v.quarters)) && optional(v.grossMonthly) && optional(v.netMonthly) && (filled(v.grossMonthly) || filled(v.netMonthly));
-  // Sans nom saisi, l'estimation porte l'âge de départ.
-  const name = label.trim() || (filled(v.age) ? t("Départ à {age} ans", { age: v.age.toLocaleString(locale(), { maximumFractionDigits: 2 }) }) : t("Estimation"));
+  const named = scenarioName(scenario);
+  const valid =
+    !!on && optional(v.age, 40) && (v.age == null || v.age <= 90) && optional(v.quarters) && (v.quarters == null || Number.isInteger(v.quarters)) && optional(v.grossMonthly) && optional(v.netMonthly) && (filled(v.grossMonthly) || filled(v.netMonthly)) && (official || !!named);
+  // Sans nom saisi, une estimation officielle porte son âge de départ.
+  const officialName = label.trim() || departure(v.age);
+  // Une ligne de scénario porte le nom du scénario, puis son départ ; un libellé écrit autrement (par l'assistant, par
+  // un document) est gardé, et suit seulement le nom du scénario s'il change.
+  const custom = !!sim && !!was && sim.label !== scenarioLabel(was, departure(sim.age != null ? Number(sim.age) : null));
+  const scenarioLine = custom ? renamedLabel(sim.label, was, named) : scenarioLabel(named, departure(v.age));
+  const others = scenarios.filter((x) => x !== named);
 
   const save = () => {
-    if (valid) void run(() => api(sim ? `/retirement/simulations/${sim.id}` : "/retirement/simulations", { method: sim ? "PATCH" : "POST", json: { ...v, label: name, simulatedOn: on, official } }), sim ? t("Enregistré") : t("Estimation ajoutée"));
+    if (!valid) return;
+    const json = official ? { ...v, label: officialName, simulatedOn: on, official: true } : { ...v, label: scenarioLine, simulatedOn: on, official: false, scenario: named, notes: note.trim() || null };
+    void run(() => api(sim ? `/retirement/simulations/${sim.id}` : "/retirement/simulations", { method: sim ? "PATCH" : "POST", json }), sim ? t("Enregistré") : official ? t("Estimation ajoutée") : t("Scénario enregistré"));
   };
   const drop = async () => {
     if (!sim) return;
@@ -262,7 +282,7 @@ export function RetirementSheet({ sim, onClose }: { sim?: Simulation | null; onC
   };
 
   return (
-    <Sheet open onClose={onClose} title={sim ? t("Modifier l'estimation") : t("Ajouter une estimation")}>
+    <Sheet open onClose={onClose} title={sim ? t("Modifier l'estimation") : start ? (start.scenario ? t("Ajouter un âge de départ") : t("Ajouter un scénario")) : t("Ajouter une estimation")}>
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -278,6 +298,21 @@ export function RetirementSheet({ sim, onClose }: { sim?: Simulation | null; onC
             { value: "scenario", label: t("Mon scénario"), title: t("Une hypothèse que tu te donnes : partir plus tôt, travailler à temps partiel…") },
           ]}
         />
+        {!official && (
+          <>
+            <Field label={t("Nom du scénario")} value={scenario} onChange={setScenario} text placeholder={t("Temps partiel dès 58 ans")} />
+            {others.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 px-1" data-scenario-names>
+                <span className="text-xs text-muted">{t("Tes scénarios :")}</span>
+                {others.map((x) => (
+                  <button key={x} type="button" onClick={() => setScenario(x)} className="press max-w-full truncate rounded-full bg-card px-2.5 py-1 text-[12px] font-medium text-accent ring-1 ring-line">
+                    {x}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <Field label={t("Âge de départ")} value={age} onChange={setAge} />
           <Field label={t("Trimestres")} value={quarters} onChange={setQuarters} />
@@ -286,9 +321,20 @@ export function RetirementSheet({ sim, onClose }: { sim?: Simulation | null; onC
           <Field label={t("Pension brute par mois")} value={gross} onChange={setGross} />
           <Field label={t("Pension nette par mois")} value={net} onChange={setNet} />
         </div>
-        <Field label={t("Nom (facultatif)")} value={label} onChange={setLabel} text placeholder={name} />
+        {official ? (
+          <Field label={t("Nom (facultatif)")} value={label} onChange={setLabel} text placeholder={officialName} />
+        ) : (
+          <label className="card block px-4 py-3">
+            <span className="block text-xs text-muted">{t("Hypothèse (facultatif)")}</span>
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={2000} placeholder={t("Ce que tu supposes : l'âge où tu t'arrêtes, ton salaire d'ici là…")} className="w-full resize-none bg-transparent text-[15px] outline-none placeholder:text-muted/60" />
+          </label>
+        )}
         <DateField label={official ? t("Date du relevé") : t("Date de l'estimation")} value={on} onChange={setOn} />
-        <Hint>{official ? t("Recopie une ligne de ton relevé : un âge de départ et la pension qui va avec. Ajoute une estimation par âge pour les comparer.") : t("Ton propre scénario se range à part des chiffres officiels, pour ne pas les confondre.")}</Hint>
+        <Hint>
+          {official
+            ? t("Recopie une ligne de ton relevé : un âge de départ et la pension qui va avec. Ajoute une estimation par âge pour les comparer.")
+            : t("Un scénario se range à part des chiffres officiels et a sa courbe : ajoute une ligne par âge de départ, sous le même nom. Pécule ne calcule pas la pension : indique celle que te donne un simulateur — celui de ta caisse de retraite sait jouer une hypothèse —, ou ta propre estimation.")}
+        </Hint>
         <SheetActions>
           <button type="submit" disabled={!valid || busy} className={sheetSubmit}>
             {sim ? t("Enregistrer") : t("Ajouter")}
@@ -299,6 +345,54 @@ export function RetirementSheet({ sim, onClose }: { sim?: Simulation | null; onC
             <Trash2 size={15} /> {t("Retirer cette estimation")}
           </button>
         )}
+      </form>
+    </Sheet>
+  );
+}
+
+/** Un scénario entier : son nom, que toutes ses lignes suivent, et son hypothèse ; ou le retirer, avec toutes ses lignes. */
+export function ScenarioSheet({ name, rows, onClose }: { name: string; rows: Simulation[]; onClose: () => void }) {
+  const { busy, run } = useSave(["retirement"], onClose);
+  const before = scenarioNote(rows) ?? "";
+  const [to, setTo] = useState(name);
+  const [note, setNote] = useState(before);
+  const named = scenarioName(to);
+  const renamed = named !== name;
+  const rewritten = note.trim() !== before;
+  const valid = !!named && (renamed || rewritten);
+
+  const save = () => {
+    if (valid) void run(() => api("/retirement/scenarios", { method: "PATCH", json: { name, ...(renamed ? { to: named } : {}), ...(rewritten ? { notes: note.trim() || null } : {}) } }), t("Enregistré"));
+  };
+  const drop = async () => {
+    const question = `${t("Retirer le scénario « {nom} » ?", { nom: name })} ${tn("Son âge de départ est retiré avec lui ; tes estimations officielles restent.", "Ses {n} âges de départ sont retirés avec lui ; tes estimations officielles restent.", rows.length)}`;
+    if (!(await ask(question, { action: t("Retirer##patrimoine"), danger: true }))) return;
+    void run(() => api(`/retirement/scenarios?name=${encodeURIComponent(name)}`, { method: "DELETE" }), t("Scénario retiré"));
+  };
+
+  return (
+    <Sheet open onClose={onClose} title={t("Modifier le scénario")}>
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <Field label={t("Nom du scénario")} value={to} onChange={setTo} text />
+        <label className="card block px-4 py-3">
+          <span className="block text-xs text-muted">{t("Hypothèse (facultatif)")}</span>
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} maxLength={2000} placeholder={t("Ce que tu supposes : l'âge où tu t'arrêtes, ton salaire d'ici là…")} className="w-full resize-none bg-transparent text-[15px] outline-none placeholder:text-muted/60" />
+        </label>
+        <Hint>{tn("Le nom et l'hypothèse valent pour ce scénario entier, son âge de départ compris. Une pension se corrige en touchant sa ligne.", "Le nom et l'hypothèse valent pour ce scénario entier, ses {n} âges de départ compris. Une pension se corrige en touchant sa ligne.", rows.length)}</Hint>
+        <SheetActions>
+          <button type="submit" disabled={!valid || busy} className={sheetSubmit}>
+            {t("Enregistrer")}
+          </button>
+        </SheetActions>
+        <button type="button" onClick={drop} className={remove}>
+          <Trash2 size={15} /> {t("Retirer ce scénario")}
+        </button>
       </form>
     </Sheet>
   );

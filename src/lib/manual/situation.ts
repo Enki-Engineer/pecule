@@ -88,32 +88,44 @@ export const situation: ManualTheme = {
     {
       id: "retraite",
       title: tk("Retraite"),
-      summary: tk("Trimestres, carrière et estimations de pension selon l'âge de départ."),
+      summary: tk("Trimestres, carrière, estimations de pension selon l'âge de départ, et tes propres scénarios."),
       module: "retraite",
       body: [
-        tk("L'écran [[Retraite]] se remplit avec les estimations de ta caisse de retraite, de deux façons."),
+        tk("L'écran [[Retraite]] réunit deux choses : les estimations officielles de ta caisse de retraite, et tes scénarios — ce que tu toucherais en partant plus tôt, ou autrement. Chaque membre du foyer tient les siens."),
+        tk("Les estimations officielles arrivent de deux façons."),
         {
           list: [
-            tk("À la main : [[Ajouter]], en haut de l'écran, ouvre [[Ajouter une estimation]]. Recopie une ligne de ton relevé — l'âge de départ, les trimestres, la pension brute et nette par mois — et ajoute une estimation par âge pour les comparer. [[Mon scénario]] range à part une hypothèse que tu te donnes : partir plus tôt, travailler à temps partiel."),
+            tk("À la main : [[Ajouter]], en haut de l'écran, ouvre [[Ajouter une estimation]]. Recopie une ligne de ton relevé — l'âge de départ, les trimestres, la pension brute et nette par mois — et ajoute une estimation par âge pour les comparer."),
             tk("Par tes documents, si ton foyer a une IA : dépose ton relevé de carrière ou ton estimation de retraite dans le coffre, Pécule le lit et te propose ses données à valider. C'est ce qui apporte aussi ta carrière, année par année."),
             tk("Le crayon d'une estimation rouvre sa feuille pour la corriger ; [[Retirer cette estimation]] la retire."),
           ],
         },
+        tk("Sous [[Mes scénarios]], un scénario est une hypothèse que tu te donnes — partir plus tôt, passer à temps partiel, cesser de travailler à tel âge — avec la pension que tu en attends."),
+        {
+          list: [
+            tk("[[Ajouter un scénario]] : donne-lui un nom, un âge de départ et la pension par mois ; ton hypothèse se note dessous. [[Ajouter un âge de départ]], sur sa carte, lui en donne un de plus : à partir de deux âges, il trace sa courbe sur le graphique, à côté de celle des estimations officielles."),
+            tk("Chaque ligne d'un scénario dit l'écart avec l'estimation officielle au même âge, quand il y en a une. Touche-la pour corriger sa pension, ou la retirer."),
+            tk("Le crayon de sa carte ouvre [[Modifier le scénario]] : son nom et son hypothèse, pour toutes ses lignes. [[Retirer ce scénario]] le retire en entier, sans toucher aux estimations officielles."),
+            tk("Si ton foyer a une IA : [[Le construire avec l'assistant]]. Il te questionne sur ton hypothèse, estime la pension aux âges qui comptent, et te propose d'enregistrer le scénario sous un nom — rien n'est écrit avant ta confirmation. Il sait aussi le renommer ou le retirer."),
+            tk("Une étude personnelle déposée au coffre — celle d'un conseiller — se range comme un scénario : à la relecture, donne-lui un nom dans [[Scénario (vide : estimation officielle)]]."),
+          ],
+        },
+        { note: tk("Pécule ne calcule pas ta pension. Le chiffre d'un scénario est celui que tu saisis — le simulateur de ta caisse de retraite sait jouer une hypothèse — ou une estimation de l'assistant, qui reste une approximation : seule ta caisse donne un chiffre qui fait foi.") },
+        tk("Ce que l'écran montre :"),
         {
           list: [
             tk("Les trimestres validés face aux trimestres requis, la date de départ au plus tôt et l'âge du taux plein."),
-            tk("La pension estimée selon l'âge de départ, d'après les simulations officielles."),
+            tk("La pension selon l'âge de départ : la courbe des estimations officielles, et celle de chaque scénario."),
             tk("Ta carrière : périodes, employeurs, revenus et trimestres."),
           ],
         },
-        tk("L'assistant peut aussi y ajouter un scénario — un départ plus tôt, une carrière interrompue — à côté des simulations officielles."),
         { note: tk("Ces données sont privées : toi seul les vois. L'écran lit des documents français ; il est retiré d'office quand le foyer vit dans un autre pays.") },
       ],
       links: [
         { to: "/retraite", label: ["Retraite"] },
         { to: "/documents", label: ["Coffre"] },
       ],
-      words: tk("pension trimestres relevé de carrière âge de départ taux plein info-retraite estimation scénario ajouter saisir à la main corriger retirer"),
+      words: tk("pension trimestres relevé de carrière âge de départ taux plein info-retraite estimation officielle scénario hypothèse partir plus tôt temps partiel arrêt anticipé courbe comparer renommer assistant ajouter saisir à la main corriger retirer"),
     },
   ],
 };

@@ -49,9 +49,9 @@ https://github.com/user-attachments/assets/9fabf042-36c6-41d1-884a-bf557be140a5
   reducciones y créditos, impuesto inmobiliario de cada inmueble; el calendario fiscal en tus vencimientos. Pregunta
   al asistente qué cambiaría una donación o una aportación a un plan de pensiones, o qué gastos pueden dar derecho a
   un crédito fiscal.
-- **Jubilación** — trimestres, vida laboral y pensión según la edad de salida; las simulaciones oficiales junto a una
-  carrera completa o un retiro a los 55 años (FIRE), edad por edad. *Impuestos y jubilación leen hoy documentos
-  franceses; otros países llegarán.*
+- **Jubilación** — trimestres, vida laboral y pensión según la edad de salida; las estimaciones oficiales junto a
+  tus propios escenarios — salir antes, pasar a tiempo parcial —, cada uno con su nombre y su curva. *Impuestos y
+  jubilación leen hoy documentos franceses; otros países llegarán.*
 - **Caja fuerte** — cada documento guardado y localizable, con sus datos clave y el calendario de lo que viene.
 - **Importación masiva de documentos** — deposita una carpeta entera; Pécule archiva cada documento, lee los que conoce
   (nóminas, avisos de impuestos, cuadros de amortización, extractos, escrituras, contratos de alquiler…), comprueba las

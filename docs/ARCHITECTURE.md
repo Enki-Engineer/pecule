@@ -212,9 +212,16 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   comptent dans la vue du foyer des autres que s'il partage ses revenus (`src/server/sharing.ts`, app_kv
   « partage:revenus:<id> », éteint par défaut) : montants seuls, jamais le document.
 - **Retraite** — l'écran lit ses chiffres clés dans les faits du membre (`facts`, `entity_type` = « retirement »),
-  retrouvés par le début de leur libellé, et range chaque simulation dans une famille — officielle, carrière
-  complète, arrêt anticipé (`RETIREMENT_FACTS`, `simFamily`, `src/lib/retirement.ts`). La lecture d'un relevé de
-  carrière et la démo écrivent ces libellés-là : un test compare la démo à ce que l'écran attend.
+  retrouvés par le début de leur libellé (`RETIREMENT_FACTS`, `src/lib/retirement.ts`). Une simulation
+  (`retirement_simulations`) est une estimation officielle — un chiffre recopié ou lu d'un document — ou la ligne
+  d'un **scénario** du membre (`source` = « scenario ») : une hypothèse qu'il se donne, sous un nom
+  (`scenario` ; pour une ligne d'avant cette colonne, le début de son libellé — `scenarioOf`), une ligne par âge de
+  départ. L'écran trace une courbe pour les estimations officielles et une par scénario (`retirementChart`), sans
+  nom de scénario écrit dans le code ; un scénario se crée, se renomme et se retire à la main
+  (`src/server/situation-edit.ts`, `components/RetirementScenarios.tsx`) comme par l'assistant (`save_retirement`,
+  `update_retirement_scenario`, `delete_retirement_scenario`), et un document relu peut en devenir un. Pécule ne
+  calcule pas la pension d'un scénario. La lecture d'un relevé de carrière et la démo écrivent les libellés que
+  l'écran lit : un test compare la démo à ce que l'écran attend.
 - **Documents** — `documents` (coffre, texte indexé, identifiants masqués par `src/lib/redact.ts`) et `agenda_items` ;
   les échéances des crédits, garanties et contrats sont calculées à la volée. Les tâches sans date se rangent à la
   main : leur ordre est celui du foyer, une liste d'identifiants gardée d'une pièce (`app_kv`, « agenda:ordre »),

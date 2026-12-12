@@ -47,9 +47,9 @@ https://github.com/user-attachments/assets/9fabf042-36c6-41d1-884a-bf557be140a5
 - **Taxes** — your notices read year after year: taxable income, net tax, marginal band, average rate, reductions and
   credits, property tax on each property; the tax calendar in your schedule. Ask the assistant what a donation or a
   pension-plan contribution would change, or which expenses may qualify for a tax credit.
-- **Retirement** — quarters, career and pension by retirement age; the official simulations next to a full career or
-  stopping work at 55 (FIRE), age by age. *Taxes and retirement currently read French documents; other countries will
-  follow.*
+- **Retirement** — quarters, career and pension by retirement age; the official estimates next to your own
+  scenarios — leaving earlier, going part-time — each with its name and its curve. *Taxes and retirement currently
+  read French documents; other countries will follow.*
 - **Vault** — every document kept, searchable, with its key facts and a schedule of what is due.
 - **Bulk document import** — drop a whole folder; Pécule files each document, reads the ones it knows (payslips, tax
   notices, loan schedules, bank statements, deeds, leases…), checks the arithmetic, and proposes the data. Nothing is

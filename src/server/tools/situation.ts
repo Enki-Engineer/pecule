@@ -19,7 +19,8 @@ import { ToolError, change, day, money, field, longDate, r2, readTool, today, wr
 import { locale, t as tr, tk, tn } from "../../lib/i18n.ts";
 import { JOINT, returnTotals, taxYears } from "../../lib/taxes.ts";
 import { withholdingRate } from "../../lib/payslips.ts";
-import { savePayslip, saveTaxReturn } from "../situation-edit.ts";
+import { deleteScenario, savePayslip, saveTaxReturn, scenarioOfMember, updateScenario } from "../situation-edit.ts";
+import { ageParts, labelStem, scenarioName, scenarioNote } from "../../lib/retirement.ts";
 import { q } from "../db.ts";
 import { userAccountsSql } from "../actions.ts";
 import { recurringNow } from "../flows.ts";
@@ -204,7 +205,8 @@ const getRetirement = readTool({
   name: "get_retirement",
   progress: tk("Lecture de la retraite…"),
   description:
-    "Retraite de l'utilisateur connecté (privée) : faits officiels (trimestres validés et requis, points…), simulations par âge de départ (pension brute et nette mensuelle, décote/surcote), carrière enregistrée, documents.",
+    "Retraite de l'utilisateur connecté (privée) : faits officiels (trimestres validés et requis, points…), simulations par âge de départ (pension brute et nette mensuelle, décote/surcote), carrière enregistrée, documents. " +
+    "Chaque simulation est soit une estimation officielle, relevée sur un document de sa caisse de retraite (`scenario` : null), soit la ligne d'un scénario — une hypothèse que l'utilisateur se donne —, dont `scenario` donne le nom : les lignes d'un même nom forment un scénario, une par âge de départ, et `notes` dit son hypothèse.",
   input: z.object({}),
   run: ({ userId }) => retirement(userId),
 });
@@ -314,11 +316,28 @@ const deleteProjection = writeTool({
 
 const amount = z.number().nullable().optional();
 
+/** Un âge de départ dans un texte de confirmation : « 64 ans », « 63 ans et 5 mois ». */
+function ageText(age: number | null) {
+  if (age == null) return "—";
+  const { years, months } = ageParts(Number(age));
+  return months ? tn("{a} ans et {n} mois", "{a} ans et {n} mois", months, { a: years }) : tr("{age} ans", { age: years });
+}
+/** La pension d'une ligne dans un texte de confirmation : la nette si elle est donnée, la brute sinon. */
+const pensionText = (net: number | null | undefined, gross: number | null | undefined) =>
+  net != null ? tr("{montant} net par mois", { montant: money(Number(net)) }) : gross != null ? tr("{montant} brut par mois", { montant: money(Number(gross)) }) : "—";
+/** Les lignes d'un scénario dans un texte de confirmation : son âge de départ, sa pension par mois. */
+const scenarioDetails = (rows: { age: number | null; gross_monthly: number | null; net_monthly: number | null }[]) => rows.map((r) => field(ageText(r.age), pensionText(r.net_monthly, r.gross_monthly)));
+/** Au-delà, une confirmation compte les lignes au lieu de les écrire une à une (un relevé en porte une dizaine). */
+const LINES_SHOWN = 12;
+
 const saveRetirementTool = writeTool({
   name: "save_retirement",
   description:
-    "Enregistre la retraite de l'utilisateur (privée) telle que relevée sur info-retraite : simulations par âge de départ à une date donnée, carrière année par année, faits clés. " +
-    "Rejouable : même date et même libellé de simulation, ou même période de carrière = mise à jour. " +
+    "Enregistre la retraite de l'utilisateur (privée) : simulations par âge de départ à une date donnée, carrière année par année, faits clés. " +
+    "Deux genres de simulation, à ne jamais confondre. L'estimation officielle : un chiffre relevé tel quel sur un document ou sur le simulateur de sa caisse de retraite — sans `scenario`. " +
+    "Le scénario : une hypothèse que l'utilisateur se donne (partir plus tôt, passer à temps partiel, cesser de travailler à tel âge…) — donne `scenario`, un nom court, le même sur chacune de ses lignes (une ligne par âge de départ : elles forment sa courbe à l'écran, à côté de celle des estimations officielles), et l'hypothèse chiffrée dans `notes`. " +
+    "Un montant que tu estimes ou calcules toi-même est toujours un scénario, jamais une estimation officielle : dis à l'utilisateur que c'est une approximation, sur quelles hypothèses elle repose, et que seul le simulateur de sa caisse de retraite donne un chiffre qui fait foi. " +
+    "Rejouable : même date et même libellé de simulation, ou même période de carrière = mise à jour. Pour ajouter un âge à un scénario qui existe, reprends son nom tel que le rend get_retirement. " +
     "L'écran lit les faits dont le libellé commence par « Trimestres enregistrés », « Trimestres requis », « Âge légal », « Âge du taux plein », ou contient « départ au plus tôt ».",
   input: z.object({
     simulated_on: day.describe("Date du relevé ou de la simulation"),
@@ -326,7 +345,7 @@ const saveRetirementTool = writeTool({
     simulations: z
       .array(
         z.object({
-          label: z.string().min(1).max(160),
+          label: z.string().min(1).max(160).describe("Libellé de la ligne (« Départ à 64 ans »)"),
           age: amount.describe("Âge de départ en années (63,42 = 63 ans et 5 mois)"),
           quarters: z.number().int().nullable().optional(),
           base_pension: amount.describe("Pension de base brute mensuelle"),
@@ -334,8 +353,9 @@ const saveRetirementTool = writeTool({
           gross_monthly: amount,
           net_monthly: amount.describe("Net mensuel avant impôt"),
           adjustment: z.string().max(120).nullable().optional().describe("Décote, surcote, taux plein…"),
-          source: z.enum(["info-retraite", "scenario"]).optional().describe("info-retraite = estimation officielle (défaut) ; scenario = hypothèse personnelle"),
-          notes: z.string().max(2000).nullable().optional(),
+          scenario: z.string().min(1).max(120).nullable().optional().describe("Nom court du scénario (« Temps partiel dès 58 ans ») pour une hypothèse personnelle ; absent ou null = estimation officielle"),
+          source: z.enum(["info-retraite", "scenario"]).optional().describe("Inutile si `scenario` est donné. scenario sans nom de scénario : le début du libellé en tient lieu"),
+          notes: z.string().max(2000).nullable().optional().describe("Pour un scénario : son hypothèse, en clair (salaire retenu, âge d'arrêt, ce qui est supposé)"),
         }),
       )
       .max(50)
@@ -357,8 +377,25 @@ const saveRetirementTool = writeTool({
       .optional(),
   }),
   async describe(_ctx, i) {
+    const sims = i.simulations ?? [];
+    // Le nom que l'écriture retiendra (`saveRetirement`) : celui qui est donné, à défaut le début du libellé.
+    const nameOf = (s: (typeof sims)[number]) => scenarioName(s.scenario) || (s.source === "scenario" ? labelStem(s.label) : "");
+    const official = sims.filter((s) => !nameOf(s));
+    const scenarios = new Map<string, typeof sims>();
+    for (const s of sims) {
+      const name = nameOf(s);
+      if (name) scenarios.set(name, [...(scenarios.get(name) ?? []), s]);
+    }
+    // Ce qui est écrit se lit avant « Confirmer » : chaque ligne avec sa pension, chaque scénario sous son nom —
+    // celui que l'écran montrera — avec son hypothèse.
+    const lines = (rows: typeof sims) => (sims.length <= LINES_SHOWN ? rows.map((s) => field(s.label, pensionText(s.net_monthly, s.gross_monthly))) : []);
     const n = [
-      i.simulations?.length ? tn("{n} simulation", "{n} simulations", i.simulations.length) : null,
+      ...[...scenarios].flatMap(([name, rows]) => {
+        const note = scenarioNote(rows);
+        return [field(tr("Scénario « {nom} »", { nom: name }), tn("{n} âge de départ", "{n} âges de départ", rows.length)), ...(note ? [field(tr("Hypothèse"), note)] : []), ...lines(rows)];
+      }),
+      official.length ? tn("{n} estimation officielle", "{n} estimations officielles", official.length) : null,
+      ...lines(official),
       i.career?.length ? tn("{n} période de carrière", "{n} périodes de carrière", i.career.length) : null,
       i.facts?.length ? tn("{n} fait clé", "{n} faits clés", i.facts.length) : null,
     ].filter((x): x is string => !!x);
@@ -369,10 +406,51 @@ const saveRetirementTool = writeTool({
     const r = await saveRetirement(userId, {
       simulatedOn: i.simulated_on,
       facts: i.facts?.map((f) => ({ ...f, value: String(f.value) })),
-      simulations: (i.simulations ?? []).map((s) => ({ label: s.label, age: s.age, quarters: s.quarters, basePension: s.base_pension, complementary: s.complementary, grossMonthly: s.gross_monthly, netMonthly: s.net_monthly, adjustment: s.adjustment, source: s.source, notes: s.notes })),
+      simulations: (i.simulations ?? []).map((s) => ({ label: s.label, age: s.age, quarters: s.quarters, basePension: s.base_pension, complementary: s.complementary, grossMonthly: s.gross_monthly, netMonthly: s.net_monthly, adjustment: s.adjustment, source: s.source, scenario: s.scenario, notes: s.notes })),
       career: (i.career ?? []).map((c) => ({ period: c.period, startYear: c.start_year, endYear: c.end_year, employer: c.employer, income: c.income, quarters: c.quarters, points: c.points, notes: c.notes })),
     });
     return `Fait : ${r.simulations} simulation(s) et ${r.career} période(s) de carrière enregistrées.`;
+  },
+});
+
+const scenarioInput = z.string().min(1).max(160).describe("Nom du scénario, tel que le rend get_retirement (`scenario`)");
+
+const updateRetirementScenario = writeTool({
+  name: "update_retirement_scenario",
+  description:
+    "Renomme un scénario de retraite de l'utilisateur — toutes ses lignes suivent — ou récrit son hypothèse (`notes`, écrite sur chacune de ses lignes). " +
+    "Pour changer un montant ou ajouter un âge de départ, c'est save_retirement, avec le même nom de scénario. Ne touche jamais une estimation officielle.",
+  input: z.object({
+    scenario: scenarioInput,
+    new_name: z.string().min(1).max(120).optional().describe("Nouveau nom, court"),
+    notes: z.string().max(2000).nullable().optional().describe("Hypothèse du scénario, en clair ; null l'efface"),
+  }),
+  async describe({ userId }, i) {
+    const rows = await scenarioOfMember(userId, i.scenario);
+    const name = scenarioName(i.scenario);
+    const to = i.new_name !== undefined ? scenarioName(i.new_name) : name;
+    const before = scenarioNote(rows);
+    const details = [to !== name ? change(tr("Nom"), name, to) : null, i.notes !== undefined && (i.notes?.trim() || null) !== before ? field(tr("Hypothèse"), i.notes?.trim() || "—") : null].filter((x): x is string => !!x);
+    if (!details.length) throw new ToolError("Rien à changer : donne un autre nom (new_name) ou une autre hypothèse (notes)");
+    return { label: tr("Modifier le scénario de retraite « {nom} »", { nom: name }), details: [...details, tn("{n} âge de départ", "{n} âges de départ", rows.length)] };
+  },
+  async run({ userId }, i) {
+    const n = await updateScenario(userId, i.scenario, { to: i.new_name, notes: i.notes });
+    return `Fait : scénario « ${scenarioName(i.new_name ?? i.scenario)} » mis à jour (${n} ligne${n > 1 ? "s" : ""}).`;
+  },
+});
+
+const deleteRetirementScenario = writeTool({
+  name: "delete_retirement_scenario",
+  description: "Retire un scénario de retraite de l'utilisateur, avec toutes ses lignes. Les estimations officielles et les autres scénarios ne sont pas touchés.",
+  input: z.object({ scenario: scenarioInput }),
+  async describe({ userId }, i) {
+    const rows = await scenarioOfMember(userId, i.scenario);
+    return { label: tr("Retirer le scénario de retraite « {nom} »", { nom: scenarioName(i.scenario) }), details: scenarioDetails(rows) };
+  },
+  async run({ userId }, i) {
+    const n = await deleteScenario(userId, i.scenario);
+    return `Fait : scénario retiré (${n} ligne${n > 1 ? "s" : ""}).`;
   },
 });
 
@@ -463,4 +541,4 @@ const savePayslipTool = writeTool({
   },
 });
 
-export const situationTools = [getPayslips, getProperty, getBudget, getRecurring, getTaxes, updateTaxReturn, saveTaxReturnTool, savePayslipTool, getRetirement, getProjections, updateCommitment, setProjection, deleteProjection, saveRetirementTool];
+export const situationTools = [getPayslips, getProperty, getBudget, getRecurring, getTaxes, updateTaxReturn, saveTaxReturnTool, savePayslipTool, getRetirement, getProjections, updateCommitment, setProjection, deleteProjection, saveRetirementTool, updateRetirementScenario, deleteRetirementScenario];

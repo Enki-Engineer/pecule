@@ -4,6 +4,7 @@ import { today } from "./region.ts";
 import { deleteProjectionPocket, projectionPocket, saveProjections } from "./situation.ts";
 import { JOINT, returnTotals } from "../lib/taxes.ts";
 import { canonicalEmployer, isPeriod, withholdingRate } from "../lib/payslips.ts";
+import { isScenario, labelStem, renamedLabel, scenarioName, scenarioOf } from "../lib/retirement.ts";
 import { t as tr } from "../lib/i18n.ts";
 
 /*
@@ -102,6 +103,8 @@ export type SimulationInput = {
   netMonthly?: number | null;
   /** Chiffre relevé sur une estimation officielle, ou scénario que le membre se donne. */
   official?: boolean;
+  /** Nom du scénario auquel la ligne appartient : les lignes d'un même scénario forment sa courbe. */
+  scenario?: string | null;
   notes?: string | null;
 };
 
@@ -109,22 +112,30 @@ const SIM_COLUMNS: Record<string, string> = { simulatedOn: "simulated_on", label
 
 /** Une estimation de retraite du membre (privée) : ajoutée (`id` null) ou corrigée. Rend son identifiant. */
 export async function saveSimulation(userId: number, id: number | null, b: SimulationInput): Promise<number> {
-  const current = id != null ? await one<{ id: number; simulated_on: string; label: string }>("SELECT id, simulated_on, label FROM retirement_simulations WHERE id = ? AND owner_user_id = ?", [id, userId]) : null;
+  const current =
+    id != null
+      ? await one<{ id: number; simulated_on: string; label: string; source: string; scenario: string | null }>("SELECT id, simulated_on, label, source, scenario FROM retirement_simulations WHERE id = ? AND owner_user_id = ?", [id, userId])
+      : null;
   if (id != null && !current) throw new ActionError(404, tr("Estimation introuvable"));
   const cols = Object.entries(SIM_COLUMNS)
     .filter(([k]) => (b as Record<string, unknown>)[k] !== undefined)
     .map(([k, col]) => [col, (b as Record<string, unknown>)[k]] as [string, unknown]);
-  if (b.official !== undefined) cols.push(["source", b.official ? "info-retraite" : "scenario"]);
   const label = (b.label ?? current?.label ?? "").trim();
   const on = b.simulatedOn ?? (current ? String(current.simulated_on).slice(0, 10) : today());
   if (!label) throw new ActionError(400, tr("Donne un nom à cette estimation."));
+  // Officielle ou scénario : ce que dit la feuille ; sinon un nom de scénario donné en fait un scénario ; sinon une
+  // ligne qu'on corrige reste ce qu'elle est, et une ligne neuve est une hypothèse du membre.
+  const named = scenarioName(b.scenario);
+  const kind = b.official !== undefined ? (b.official ? "officielle" : "scenario") : named ? "scenario" : current ? null : "scenario";
+  if (kind === "officielle") cols.push(["source", "info-retraite"], ["scenario", null]);
+  // Un scénario a toujours un nom : celui qu'on donne, celui que la ligne avait, à défaut le début de son libellé.
+  if (kind === "scenario") cols.push(["source", "scenario"], ["scenario", named || (current && isScenario(current) ? scenarioOf(current) : null) || labelStem(label)]);
   // Une estimation se reconnaît à son jour et à son nom : deux du même nom le même jour se confondraient.
   if (await one("SELECT id FROM retirement_simulations WHERE owner_user_id = ? AND simulated_on = ? AND label = ? AND id <> ?", [userId, on, label, id ?? 0]))
     throw new ActionError(409, tr("Tu as déjà une estimation « {nom} » à cette date : corrige-la, ou donne un autre nom à celle-ci.", { nom: label }));
   if (!current) {
     if (b.netMonthly == null && b.grossMonthly == null) throw new ActionError(400, tr("Indique la pension par mois, brute ou nette."));
     const all: [string, unknown][] = [["owner_user_id", userId], ...cols.filter(([c]) => c !== "simulated_on" && c !== "label"), ["simulated_on", on], ["label", label.slice(0, 160)]];
-    if (b.official === undefined) all.push(["source", "scenario"]);
     return (await exec(`INSERT INTO retirement_simulations (${all.map(([c]) => c).join(", ")}) VALUES (${all.map(() => "?").join(", ")})`, all.map(([, v]) => v))).insertId;
   }
   if (cols.length) await exec(`UPDATE retirement_simulations SET ${cols.map(([c]) => `${c} = ?`).join(", ")} WHERE id = ?`, [...cols.map(([c, v]) => (c === "label" ? label.slice(0, 160) : v)), current.id]);
@@ -134,6 +145,53 @@ export async function saveSimulation(userId: number, id: number | null, b: Simul
 export async function deleteSimulation(userId: number, id: number) {
   const r = await exec("DELETE FROM retirement_simulations WHERE id = ? AND owner_user_id = ?", [id, userId]);
   if (!r.affectedRows) throw new ActionError(404, tr("Estimation introuvable"));
+}
+
+export type ScenarioLine = { id: number; simulated_on: string; label: string; source: string; scenario: string | null; age: number | null; gross_monthly: number | null; net_monthly: number | null; notes: string | null };
+
+/**
+ * Les scénarios du membre, lignes rangées par âge : `mine`, celles du scénario nommé — par le nom qu'elles portent, ou
+ * par le début de leur libellé pour une ligne d'avant les noms (`scenarioOf`, la règle de l'écran) —, et `others`.
+ */
+async function scenarioLines(userId: number, name: string) {
+  const rows = await q<ScenarioLine>("SELECT id, simulated_on, label, source, scenario, age, gross_monthly, net_monthly, notes FROM retirement_simulations WHERE owner_user_id = ? AND source = 'scenario' ORDER BY age, simulated_on DESC, id", [userId]);
+  const wanted = scenarioName(name);
+  return { wanted, mine: rows.filter((r) => scenarioOf(r) === wanted), others: rows.filter((r) => scenarioOf(r) !== wanted) };
+}
+
+/** Les lignes d'un scénario du membre (privé), ou une erreur s'il n'en a aucun de ce nom. */
+export async function scenarioOfMember(userId: number, name: string): Promise<ScenarioLine[]> {
+  const { mine } = await scenarioLines(userId, name);
+  if (!mine.length) throw new ActionError(404, tr("Scénario introuvable"));
+  return mine;
+}
+
+/**
+ * Un scénario entier du membre : renommé (`to`) — chacune de ses lignes le suit, et son libellé avec elle s'il
+ * portait le nom d'avant —, ou son hypothèse récrite sur toutes ses lignes (`notes`). Rend le nombre de lignes.
+ */
+export async function updateScenario(userId: number, name: string, b: { to?: string; notes?: string | null }): Promise<number> {
+  const { wanted: from, mine, others } = await scenarioLines(userId, name);
+  if (!mine.length) throw new ActionError(404, tr("Scénario introuvable"));
+  const to = b.to !== undefined ? scenarioName(b.to) : from;
+  if (!to) throw new ActionError(400, tr("Donne un nom à ce scénario."));
+  if (to !== from && others.some((r) => scenarioOf(r) === to)) throw new ActionError(409, tr("Tu as déjà un scénario « {nom} » : choisis un autre nom.", { nom: to }));
+  for (const r of mine) {
+    // Le libellé suit le nom, sauf s'il prenait celui d'une autre estimation du même jour : il reste alors tel quel.
+    const next = renamedLabel(r.label, from, to);
+    const taken = next !== r.label && (await one("SELECT id FROM retirement_simulations WHERE owner_user_id = ? AND simulated_on = ? AND label = ? AND id <> ?", [userId, String(r.simulated_on).slice(0, 10), next, r.id]));
+    const sets: [string, unknown][] = [["scenario", to], ["label", taken ? r.label : next]];
+    if (b.notes !== undefined) sets.push(["notes", b.notes?.trim() || null]);
+    await exec(`UPDATE retirement_simulations SET ${sets.map(([c]) => `${c} = ?`).join(", ")} WHERE id = ? AND owner_user_id = ?`, [...sets.map(([, v]) => v), r.id, userId]);
+  }
+  return mine.length;
+}
+
+/** Retire un scénario entier du membre, toutes ses lignes. Rend le nombre de lignes retirées. */
+export async function deleteScenario(userId: number, name: string): Promise<number> {
+  const mine = await scenarioOfMember(userId, name);
+  await exec(`DELETE FROM retirement_simulations WHERE owner_user_id = ? AND id IN (${mine.map(() => "?").join(", ")})`, [userId, ...mine.map((r) => r.id)]);
+  return mine.length;
 }
 
 /* ---------- Bulletins de paie ---------- */

@@ -49,9 +49,9 @@ https://github.com/user-attachments/assets/83c11ff0-e5ae-4ac5-bed9-8a97949afd01
   et crédits, taxe foncière de chaque bien ; le calendrier fiscal dans ton échéancier. Demande à l'assistant ce que
   changerait un don ou un versement sur un plan d'épargne retraite, ou quelles dépenses peuvent ouvrir droit à un
   crédit d'impôt.
-- **Retraite** — trimestres, carrière et pension selon l'âge de départ ; les simulations officielles à côté d'une
-  carrière complète ou d'un arrêt à 55 ans (FIRE), âge par âge. *Impôts et retraite lisent aujourd'hui des documents
-  français ; d'autres pays suivront.*
+- **Retraite** — trimestres, carrière et pension selon l'âge de départ ; les estimations officielles à côté de tes
+  propres scénarios — partir plus tôt, passer à temps partiel —, chacun avec son nom et sa courbe. *Impôts et
+  retraite lisent aujourd'hui des documents français ; d'autres pays suivront.*
 - **Coffre** — chaque document gardé, retrouvable, avec ses faits clés et l'échéancier de ce qui arrive.
 - **Import massif de documents** — dépose un dossier entier ; Pécule range chaque document, lit ceux qu'il connaît
   (bulletins, avis d'impôt, tableaux d'amortissement, relevés, actes, baux…), vérifie les comptes et propose les

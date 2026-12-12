@@ -1,20 +1,20 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from "recharts";
 import { ExternalLink, Pencil, X } from "lucide-react";
 import type { Projections, Retirement, Taxes, TaxReturn } from "../api-situation.ts";
 import { AddButton, Card, PageHeader } from "../components/ui.tsx";
 import { RowEdit } from "../components/SituationAdd.tsx";
 import { DocList, FactsCard, Stat, StatGrid } from "../components/blocks.tsx";
 import { DataTable, type Column } from "../components/DataTable.tsx";
-import { AxisTick, StackedBars } from "../components/StackedBars.tsx";
+import { StackedBars } from "../components/StackedBars.tsx";
+import { RetirementChart, ScenarioCards, ageText, chartTitle, pensionOf, seriesColor, seriesName, useRetirementCurves } from "../components/RetirementScenarios.tsx";
 import { HypothesisCard } from "../components/Hypotheses.tsx";
 import { dateFr, money } from "../format.ts";
 import { cn } from "../cn.ts";
 import { SharingNote } from "../components/ScopeSwitch.tsx";
 import { TaxOwner, ownerLabel } from "../components/TaxOwner.tsx";
 import { taxYears } from "../../lib/taxes.ts";
-import { retirementFact, simFamily } from "../../lib/retirement.ts";
+import { retirementHeadline, seriesOf } from "../../lib/retirement.ts";
 import { multipleOfToday } from "../../lib/projections.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 
@@ -330,33 +330,18 @@ function DocGrid({ docs, empty }: { docs: { id: number; title: string; kind: str
 type Sim = Retirement["simulations"][number];
 type Career = Retirement["career"][number];
 
-/** Trois familles de simulations : officielle, carrière complète, arrêt anticipé (FIRE). */
-const SIM_SERIES = [
-  { key: "officielle", label: t("Officielle (info-retraite)"), short: t("Officielle"), color: "var(--series-1)", match: (s: Sim) => simFamily(s) === "officielle" },
-  { key: "complete", label: t("Carrière complète"), short: t("Carrière complète"), color: "var(--series-3)", match: (s: Sim) => simFamily(s) === "complete" },
-  { key: "fire", label: t("Arrêt à 55 ans (FIRE)"), short: t("Arrêt à 55 ans (FIRE)"), color: "var(--series-2)", match: (s: Sim) => simFamily(s) === "fire" },
-] as const;
+/** Ce que les cartes de scénario et les lignes ouvrent : la feuille d'une ligne, celle d'un scénario, un scénario neuf. */
+export type RetirementGestures = { onAdd: () => void; onEdit: (sim: Sim) => void; onNewScenario: () => void; onAddAge: (scenario: string) => void; onEditScenario: (scenario: string) => void };
 
-export function RetirementDesktop({ d, onAdd, onEdit }: { d: Retirement; onAdd: () => void; onEdit: (sim: Retirement["simulations"][number]) => void }) {
-  const quarters = Number(retirementFact(d.facts, "quarters") ?? 0);
-  const required = Number(retirementFact(d.facts, "required") ?? 0);
-  const legalAge = retirementFact(d.facts, "legalAge");
-  const fullAge = retirementFact(d.facts, "fullAge");
-  const earliest = retirementFact(d.facts, "earliest");
-  const official = d.simulations.filter((s) => s.source === "info-retraite");
-  const atLegal = official.find((s) => String(s.age) === legalAge) ?? official[0];
-  const atFull = official.find((s) => String(s.age) === fullAge);
+const perMonth = (s: Pick<Sim, "net_monthly" | "gross_monthly">) => (pensionOf(s)?.measure === "net" ? t("net par mois") : t("brut par mois"));
+
+export function RetirementDesktop({ d, onAdd, onEdit, onNewScenario, onAddAge, onEditScenario }: { d: Retirement } & RetirementGestures) {
+  const head = retirementHeadline(d.facts, d.simulations);
+  const chart = useRetirementCurves(d.simulations);
   const [picked, setPicked, pickedTouched] = usePick<Sim | null>(null);
   const [period, setPeriod] = useState<Career | null>(null);
-  const pickedSeries = picked ? SIM_SERIES.find((f) => f.match(picked)) : undefined;
-
-  // Une ligne par âge, une colonne par famille (pension brute : renseignée pour toutes les simulations).
-  const ages = [...new Set(d.simulations.map((s) => s.age).filter((a): a is number => a != null))].sort((a, b) => a - b);
-  const chart = ages.map((age) => ({
-    age,
-    ...Object.fromEntries(SIM_SERIES.map((f) => [f.key, n(d.simulations.find((s) => s.age === age && f.match(s))?.gross_monthly)])),
-  }));
-  const present = SIM_SERIES.filter((f) => chart.some((r) => (r as Record<string, unknown>)[f.key] != null));
+  const pickedSeries = picked ? seriesOf(picked, chart.series) : undefined;
+  const earliest = head.earliest && /^\d{4}-\d{2}-\d{2}/.test(head.earliest) ? head.earliest : null;
 
   const careerData = useMemo(
     () => [...d.career].sort((a, b) => (a.start_year ?? 0) - (b.start_year ?? 0)).map((c) => ({ period: c.period, income: n(c.income) ?? 0, quarters: c.quarters, row: c })),
@@ -367,19 +352,19 @@ export function RetirementDesktop({ d, onAdd, onEdit }: { d: Retirement; onAdd: 
     {
       key: "kind",
       header: t("Type"),
-      width: "140px",
-      sort: (s) => SIM_SERIES.findIndex((f) => f.match(s)),
+      width: "170px",
+      sort: (s) => chart.series.findIndex((x) => x === seriesOf(s, chart.series)),
       cell: (s) => {
-        const f = SIM_SERIES.find((x) => x.match(s));
+        const f = seriesOf(s, chart.series);
         return (
-          <span className="flex items-center gap-1.5 text-[12px] text-muted">
-            <span className="size-2 rounded-sm" style={{ background: f?.color ?? "#9aa5b4" }} />
-            {f?.short ?? t("Scénario")}
+          <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted" title={f ? seriesName(f) : undefined}>
+            <span className="size-2 shrink-0 rounded-sm" style={{ background: seriesColor(f) }} />
+            <span className="truncate">{f ? seriesName(f) : "—"}</span>
           </span>
         );
       },
     },
-    { key: "age", header: t("Âge"), align: "right", width: "76px", sort: (s) => s.age, cell: (s) => <span className="whitespace-nowrap">{s.age != null ? t("{age} ans", { age: s.age }) : "—"}</span> },
+    { key: "age", header: t("Âge"), align: "right", width: "120px", sort: (s) => s.age, cell: (s) => <span className="whitespace-nowrap">{ageText(s.age)}</span> },
     { key: "label", header: t("Simulation"), sort: (s) => s.label, cell: (s) => <span className="block max-w-[520px] truncate" title={s.label}>{s.label}</span>, hideBelow: "lg" },
     { key: "q", header: t("Trimestres"), align: "right", sort: (s) => s.quarters, cell: (s) => s.quarters ?? "—", hideBelow: "xl" },
     { key: "gross", header: t("Brut / mois"), align: "right", sort: (s) => n(s.gross_monthly), cell: (s) => money(s.gross_monthly, true) },
@@ -398,64 +383,29 @@ export function RetirementDesktop({ d, onAdd, onEdit }: { d: Retirement; onAdd: 
 
   return (
     <>
-      <PageHeader
-        title={t("Retraite")}
-        subtitle={d.simulations[0] ? t("Données officielles du {date} · privé", { date: dateFr(d.simulations[0].simulated_on) }) : t("Privé")}
-        right={<AddButton onClick={onAdd} />}
-      />
-      <StatGrid>
-        <Stat label={t("Trimestres validés")} value={required ? `${quarters} / ${required}` : quarters || "—"} hint={required ? <ProgressHint value={quarters / required} /> : undefined} />
-        <Stat label={t("Départ au plus tôt")} value={legalAge ? t("{age} ans", { age: legalAge }) : "—"} hint={earliest ? t("le {date}", { date: dateFr(earliest) }) : undefined} />
-        <Stat label={t("Pension à {age} ans", { age: atLegal?.age ?? "?" })} value={money(atLegal?.net_monthly ?? atLegal?.gross_monthly, true)} hint={`${atLegal?.net_monthly ? t("net par mois") : t("brut par mois")} · ${atLegal?.adjustment ?? ""}`} />
-        <Stat label={t("Taux plein à {age} ans", { age: fullAge ?? "?" })} value={money(atFull?.net_monthly ?? atFull?.gross_monthly, true)} hint={atFull?.net_monthly ? t("net par mois") : t("brut par mois")} />
-      </StatGrid>
+      <PageHeader title={t("Retraite")} subtitle={head.officialOn ? t("Données officielles du {date} · privé", { date: dateFr(head.officialOn) }) : t("Privé")} right={<AddButton onClick={onAdd} />} />
+      {(head.quarters != null || head.legalAge != null || head.atLegal || head.atFull) && (
+        <StatGrid>
+          {head.quarters != null && <Stat label={t("Trimestres validés")} value={head.required ? `${head.quarters} / ${head.required}` : head.quarters} hint={head.required ? <ProgressHint value={head.quarters / head.required} /> : undefined} />}
+          {head.legalAge != null && <Stat label={t("Départ au plus tôt")} value={ageText(head.legalAge)} hint={earliest ? t("le {date}", { date: dateFr(earliest) }) : undefined} />}
+          {head.atLegal && <Stat label={t("Pension à {age}", { age: ageText(head.atLegal.age) })} value={money(pensionOf(head.atLegal)?.value, true)} hint={[perMonth(head.atLegal), head.atLegal.adjustment].filter(Boolean).join(" · ")} />}
+          {head.atFull && <Stat label={t("Taux plein à {age}", { age: ageText(head.atFull.age) })} value={money(pensionOf(head.atFull)?.value, true)} hint={perMonth(head.atFull)} />}
+        </StatGrid>
+      )}
 
       <div className="grid grid-cols-12 gap-4">
-        <Panel title={t("Pension brute mensuelle selon l'âge de départ")} right={t("Clic sur un point : détail")} className="col-span-12 page-xl:col-span-8">
-          <div className="h-64">
-            <ResponsiveContainer>
-              <LineChart
-                data={chart}
-                margin={{ left: 4, right: 22, top: 8, bottom: 0 }}
-                onClick={(s) => {
-                  const row = chart[Number(s?.activeIndex)];
-                  if (!row) return;
-                  setPicked(d.simulations.find((x) => x.age === row.age && x.source === "info-retraite") ?? d.simulations.find((x) => x.age === row.age) ?? null);
-                }}
-                style={{ cursor: "pointer" }}
-              >
-                <CartesianGrid vertical={false} stroke="var(--color-line)" />
-                <XAxis dataKey="age" tickLine={false} axisLine={false} tick={<AxisTick selected={picked?.age != null ? String(picked.age) : null} format={(a) => t("{age} ans", { age: a })} />} tickFormatter={(a) => t("{age} ans", { age: a })} />
-                <YAxis width={60} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "var(--color-muted)" }} tickFormatter={(v: number) => money(v, true)} domain={["auto", "auto"]} />
-                <Tooltip content={<SimTip />} cursor={{ stroke: "var(--color-muted)", strokeDasharray: "3 3" }} />
-                {legalAge && <ReferenceLine x={Number(legalAge)} stroke="var(--color-muted)" strokeDasharray="3 3" label={{ value: t("âge légal"), position: "insideTopLeft", fill: "var(--color-muted)", fontSize: 11 }} />}
-                {/* Simulation choisie : trait plein à son âge et point plein sur sa courbe. */}
-                {picked?.age != null && <ReferenceLine x={picked.age} stroke="var(--color-ink)" strokeWidth={1.5} />}
-                {present.map((f) => (
-                  <Line key={f.key} type="monotone" dataKey={f.key} name={f.label} stroke={f.color} strokeWidth={2} dot={{ r: 4, strokeWidth: 2, fill: "var(--color-card)" }} activeDot={{ r: 5 }} connectNulls isAnimationActive={false} />
-                ))}
-                {picked?.age != null && picked.gross_monthly != null && (
-                  <ReferenceDot x={picked.age} y={Number(picked.gross_monthly)} r={6.5} fill={pickedSeries?.color ?? "var(--color-ink)"} stroke="var(--color-card)" strokeWidth={2} zIndex={900} />
-                )}
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-x-4 text-[12px]">
-            {present.map((f) => (
-              <span key={f.key} className="flex items-center gap-1.5">
-                <span className="h-0.5 w-3 rounded" style={{ background: f.color }} />
-                {f.label}
-              </span>
-            ))}
-          </div>
-        </Panel>
+        {chart.rows.length > 0 && (
+          <Panel title={chartTitle(chart.measure)} right={t("Clic sur un point : détail")} className="col-span-12 page-xl:col-span-8">
+            <RetirementChart chart={chart} sims={d.simulations} legalAge={head.legalAge} picked={picked} onPick={setPicked} />
+          </Panel>
+        )}
 
-        <div className="col-span-12 space-y-4 page-xl:col-span-4">
+        <div className={cn("col-span-12 space-y-4", chart.rows.length > 0 && "page-xl:col-span-4")}>
           {picked ? (
             <Panel
               key={picked.id}
               className="sel-swap"
-              title={picked.age != null ? <>{t("Départ à")} <Chip>{t("{age} ans##depart", { age: picked.age })}</Chip></> : t("Simulation")}
+              title={picked.age != null ? <>{t("Départ à")} <Chip>{ageText(picked.age)}</Chip></> : t("Simulation")}
               right={
                 <button type="button" onClick={() => setPicked(null)} className="flex items-center gap-1 text-accent">
                   {t("fermer")} <X size={11} />
@@ -463,8 +413,8 @@ export function RetirementDesktop({ d, onAdd, onEdit }: { d: Retirement; onAdd: 
               }
             >
               <p className="mb-2 flex items-start gap-1.5 text-[12px] leading-relaxed text-muted">
-                {pickedSeries && <span className="mt-[7px] h-0.5 w-3 shrink-0 rounded" style={{ background: pickedSeries.color }} />}
-                {picked.label}
+                {pickedSeries && <span className="mt-[7px] h-0.5 w-3 shrink-0 rounded" style={{ background: seriesColor(pickedSeries) }} />}
+                <span className="min-w-0 [overflow-wrap:anywhere]">{picked.label}</span>
               </p>
               <Line2 label={t("Trimestres")} value={picked.quarters ?? "—"} />
               {picked.base_pension != null && <Line2 label={t("Retraite de base")} value={money(picked.base_pension, true)} />}
@@ -481,6 +431,12 @@ export function RetirementDesktop({ d, onAdd, onEdit }: { d: Retirement; onAdd: 
           )}
         </div>
 
+        <div className="col-span-12">
+          <h2 className="mb-2 font-semibold">{t("Mes scénarios")}</h2>
+          <ScenarioCards chart={chart} sims={d.simulations} onNew={onNewScenario} onAddAge={onAddAge} onEdit={onEditScenario} onEditLine={onEdit} />
+        </div>
+
+        {careerData.length > 0 && (
         <Panel title={t("Carrière : revenus soumis à cotisation")} right={t("Clic : détail de la période")} className="col-span-12">
           <StackedBars
             data={careerData}
@@ -503,6 +459,7 @@ export function RetirementDesktop({ d, onAdd, onEdit }: { d: Retirement; onAdd: 
             </div>
           )}
         </Panel>
+        )}
 
         <div className="col-span-12">
           <h2 className="mb-2 font-semibold">{t("Simulations")}</h2>
@@ -532,27 +489,6 @@ function ProgressHint({ value }: { value: number }) {
     <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-accent-soft">
       <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.min(100, value * 100)}%` }} />
     </span>
-  );
-}
-
-function SimTip({ active, payload, label }: Partial<TooltipContentProps<number, string>>) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="min-w-48 chart-tip">
-      <div className="mb-1 font-medium text-muted">{t("Départ à {age} ans", { age: label ?? "" })}</div>
-      {payload
-        .filter((p) => p.value != null)
-        .map((p) => (
-          <div key={String(p.dataKey)} className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-1.5">
-              <span className="h-0.5 w-3 rounded" style={{ background: p.color }} />
-              {p.name}
-            </span>
-            <span className="tnum">{money(Number(p.value), true)}</span>
-          </div>
-        ))}
-      <div className="mt-1 text-muted">{t("brut par mois")}</div>
-    </div>
   );
 }
 

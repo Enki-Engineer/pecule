@@ -11,6 +11,7 @@ import { tk, t as tr } from "../lib/i18n.ts";
 import { JOINT, salaryReturn, type ReturnFigures } from "../lib/taxes.ts";
 import { audience, type Scope } from "./sharing.ts";
 import { COUNTED_STATUS, commitmentSections, monthlyOf } from "../lib/commitments.ts";
+import { labelStem, scenarioLabel, scenarioName, scenarioOf, type SimKind } from "../lib/retirement.ts";
 
 /*
  * Situation du foyer : biens immobiliers, budget (engagements + revenus), impôts, retraite,
@@ -400,12 +401,15 @@ export async function setReturnOwner(userId: number, incomeYear: number, persona
 /* ---------- Retraite ---------- */
 
 export async function retirement(userId: number) {
-  const [simulations, career, facts, documents] = await Promise.all([
-    q("SELECT * FROM retirement_simulations WHERE owner_user_id = ? ORDER BY simulated_on DESC, age", [userId]),
+  const [lines, career, facts, documents] = await Promise.all([
+    q<SimKind & Record<string, unknown>>("SELECT * FROM retirement_simulations WHERE owner_user_id = ? ORDER BY simulated_on DESC, age", [userId]),
     q("SELECT * FROM career_periods WHERE owner_user_id = ? ORDER BY start_year, id", [userId]),
     entityFacts(userId, "retirement", String(userId)),
     q(`SELECT d.id, d.title, d.kind, d.doc_date FROM documents d WHERE d.domain = 'retraite' AND ${documentVisible(userId)} ORDER BY d.kind = 'fiche' DESC, d.doc_date DESC`),
   ]);
+  // `scenario` : le nom du scénario d'une hypothèse du membre — celui qu'elle porte, ou pour une ligne d'avant les noms
+  // le début de son libellé ; null pour une estimation officielle. L'écran et l'assistant lisent le même.
+  const simulations = lines.map((s) => ({ ...s, scenario: scenarioOf(s) }));
   return { simulations, career, facts, documents };
 }
 
@@ -462,6 +466,8 @@ export type RetirementInput = {
     netMonthly?: number | null;
     adjustment?: string | null;
     source?: string;
+    /** Nom du scénario, pour une hypothèse du membre ; sans lui, une estimation officielle. */
+    scenario?: string | null;
     notes?: string | null;
   }[];
   career: { period: string; startYear?: number | null; endYear?: number | null; employer?: string | null; income?: number | null; quarters?: number | null; points?: number | null; notes?: string | null }[];
@@ -469,14 +475,20 @@ export type RetirementInput = {
 
 /** Retraite d'un membre (privée) : simulations à une date, carrière année par année, faits clés. Rejouable (mêmes clés = mise à jour). */
 export async function saveRetirement(ownerUserId: number, b: RetirementInput) {
-  for (const s of b.simulations)
+  for (const s of b.simulations) {
+    // Un scénario porte un nom : celui qu'on lui donne, à défaut le début de son libellé. Son libellé commence par ce
+    // nom — une estimation se reconnaît à son jour et à son libellé, et deux scénarios comparés au même âge le même
+    // jour, ou un scénario et l'estimation officielle, s'écraseraient sous un libellé commun (« Départ à 64 ans »).
+    const scenario = scenarioName(s.scenario) || (s.source === "scenario" ? labelStem(s.label) : "");
+    const label = scenario && !s.label.startsWith(scenario) ? scenarioLabel(scenario, s.label) : s.label;
     await exec(
-      `INSERT INTO retirement_simulations (owner_user_id, simulated_on, label, age, quarters, base_pension, complementary, gross_monthly, net_monthly, adjustment, source, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO retirement_simulations (owner_user_id, simulated_on, label, age, quarters, base_pension, complementary, gross_monthly, net_monthly, adjustment, source, scenario, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE age = VALUES(age), quarters = VALUES(quarters), base_pension = VALUES(base_pension), complementary = VALUES(complementary),
-         gross_monthly = VALUES(gross_monthly), net_monthly = VALUES(net_monthly), adjustment = VALUES(adjustment), source = VALUES(source), notes = VALUES(notes)`,
-      [ownerUserId, b.simulatedOn, s.label, s.age ?? null, s.quarters ?? null, s.basePension ?? null, s.complementary ?? null, s.grossMonthly ?? null, s.netMonthly ?? null, s.adjustment ?? null, s.source ?? "info-retraite", s.notes ?? null],
+         gross_monthly = VALUES(gross_monthly), net_monthly = VALUES(net_monthly), adjustment = VALUES(adjustment), source = VALUES(source), scenario = VALUES(scenario), notes = VALUES(notes)`,
+      [ownerUserId, b.simulatedOn, label, s.age ?? null, s.quarters ?? null, s.basePension ?? null, s.complementary ?? null, s.grossMonthly ?? null, s.netMonthly ?? null, s.adjustment ?? null, scenario ? "scenario" : (s.source ?? "info-retraite"), scenario || null, s.notes ?? null],
     );
+  }
   for (const c of b.career)
     await exec(
       `INSERT INTO career_periods (owner_user_id, period, start_year, end_year, employer, income, quarters, points, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)

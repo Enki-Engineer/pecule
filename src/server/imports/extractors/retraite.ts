@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { one, q } from "../../db.ts";
 import { sum } from "../../../lib/imports.ts";
-import { t, tk } from "../../../lib/i18n.ts";
+import { t, tk, tn } from "../../../lib/i18n.ts";
+import { scenarioLabel, scenarioName } from "../../../lib/retirement.ts";
 import { day, num, str, type Extractor } from "../registry.ts";
 
 /* Relevé de carrière et estimation de retraite → `career_periods`, `retirement_simulations`, faits clés (écran Retraite). Privé. */
@@ -13,6 +14,8 @@ const parse = z.object({
   quarters_required: z.number().int().nullable(),
   legal_age: z.string().nullable(),
   full_rate_age: z.string().nullable(),
+  // Absent d'une proposition lue avant ce champ : une estimation officielle, comme toujours.
+  scenario: z.string().nullable().optional(),
   simulations: z.array(z.object({ label: z.string().min(1), age: z.number().nullable(), quarters: z.number().int().nullable(), base_pension: z.number().nullable(), complementary: z.number().nullable(), gross_monthly: z.number().nullable(), net_monthly: z.number().nullable(), adjustment: z.string().nullable() })),
   career: z.array(z.object({ year: z.number().int(), employer: z.string().nullable(), income: z.number().nullable(), quarters: z.number().int().nullable(), points: z.number().nullable() })),
 });
@@ -25,7 +28,7 @@ export const retraite: Extractor<Retirement> = {
   private: true,
   maxTokens: 16_000,
   instructions:
-    "Document attendu : un relevé de carrière (relevé de situation individuelle) ou une estimation de retraite français. « career » : une ligne par année civile — employeur ou régime principal, revenu d'activité retenu, trimestres validés cette année-là, points de retraite complémentaire acquis ; additionne les lignes d'une même année. « simulations » : une ligne par âge de départ estimé, avec les montants MENSUELS (divise un montant annuel par 12) : retraite de base, complémentaire, total brut, total net ; « adjustment » : décote, surcote ou taux plein. « quarters_recorded » : trimestres enregistrés à la date du document ; « quarters_required » : trimestres requis pour le taux plein. « is_retirement_document » est faux pour tout autre document.",
+    "Document attendu : un relevé de carrière (relevé de situation individuelle) ou une estimation de retraite français. « career » : une ligne par année civile — employeur ou régime principal, revenu d'activité retenu, trimestres validés cette année-là, points de retraite complémentaire acquis ; additionne les lignes d'une même année. « simulations » : une ligne par âge de départ estimé, avec les montants MENSUELS (divise un montant annuel par 12) : retraite de base, complémentaire, total brut, total net ; « adjustment » : décote, surcote ou taux plein. « quarters_recorded » : trimestres enregistrés à la date du document ; « quarters_required » : trimestres requis pour le taux plein. « scenario » : null pour un relevé ou une estimation d'une caisse de retraite ou d'un simulateur officiel — le cas ordinaire ; un nom court seulement si le document est une simulation personnelle bâtie sur une hypothèse qu'il énonce lui-même (une étude d'un conseiller, une note « si j'arrête à 58 ans »), repris de ses mots. « is_retirement_document » est faux pour tout autre document.",
   schema: {
     properties: {
       is_retirement_document: { type: "boolean" },
@@ -34,6 +37,7 @@ export const retraite: Extractor<Retirement> = {
       quarters_required: { type: ["integer", "null"] },
       legal_age: str("Âge légal de départ, tel qu'écrit (« 64 ans »)"),
       full_rate_age: str("Âge du taux plein automatique ou estimé, tel qu'écrit"),
+      scenario: str("Nom court du scénario si le document est une simulation personnelle sur une hypothèse ; null pour une estimation officielle"),
       simulations: {
         type: "array",
         items: {
@@ -53,17 +57,19 @@ export const retraite: Extractor<Retirement> = {
         },
       },
     },
-    required: ["is_retirement_document", "document_date", "quarters_recorded", "quarters_required", "legal_age", "full_rate_age", "simulations", "career"],
+    required: ["is_retirement_document", "document_date", "quarters_recorded", "quarters_required", "legal_age", "full_rate_age", "scenario", "simulations", "career"],
   },
   parse,
   rejected: (d) => !d.is_retirement_document || (!d.career.length && !d.simulations.length),
-  title: (d) => (d.simulations.length ? t("Estimation de retraite — {n} scénarios", { n: d.simulations.length }) : t("Relevé de carrière — {n} années", { n: d.career.length })),
+  title: (d) => (d.simulations.length ? tn("Estimation de retraite — {n} âge de départ", "Estimation de retraite — {n} âges de départ", d.simulations.length) : t("Relevé de carrière — {n} années", { n: d.career.length })),
   fields: (d) => [
     { key: "document_date", label: tk("Date du document"), type: "date", value: d.document_date, required: true },
     { key: "quarters_recorded", label: tk("Trimestres enregistrés"), type: "nombre", value: d.quarters_recorded },
     { key: "quarters_required", label: tk("Trimestres requis"), type: "nombre", value: d.quarters_required },
     { key: "legal_age", label: tk("Âge légal"), type: "texte", value: d.legal_age },
     { key: "full_rate_age", label: tk("Âge du taux plein"), type: "texte", value: d.full_rate_age },
+    // Vide, c'est une estimation officielle ; un nom en fait les lignes d'un scénario du membre.
+    ...(d.simulations.length ? [{ key: "scenario", label: tk("Scénario (vide : estimation officielle)"), type: "texte" as const, value: d.scenario ?? null }] : []),
   ],
   table: (d) =>
     d.simulations.length
@@ -98,8 +104,12 @@ export const retraite: Extractor<Retirement> = {
   async apply(d, ctx, track) {
     const on = d.document_date ?? new Date().toISOString().slice(0, 10);
     for (const c of d.career) await track.upsert("career_periods", { owner_user_id: ctx.userId, period: String(c.year) }, { start_year: c.year, end_year: c.year, employer: c.employer?.slice(0, 160) ?? null, income: c.income, quarters: c.quarters, points: c.points });
-    for (const s of d.simulations)
-      await track.upsert("retirement_simulations", { owner_user_id: ctx.userId, simulated_on: on, label: s.label.slice(0, 160) }, { age: s.age, quarters: s.quarters, base_pension: s.base_pension, complementary: s.complementary, gross_monthly: s.gross_monthly, net_monthly: s.net_monthly, adjustment: s.adjustment?.slice(0, 120) ?? null, source: "import" });
+    // Une estimation officielle par défaut ; nommé à la lecture ou à la relecture, le document devient un scénario du membre.
+    const scenario = scenarioName(d.scenario) || null;
+    for (const s of d.simulations) {
+      const label = scenario && !s.label.startsWith(scenario) ? scenarioLabel(scenario, s.label) : s.label.slice(0, 160);
+      await track.upsert("retirement_simulations", { owner_user_id: ctx.userId, simulated_on: on, label }, { age: s.age, quarters: s.quarters, base_pension: s.base_pension, complementary: s.complementary, gross_monthly: s.gross_monthly, net_monthly: s.net_monthly, adjustment: s.adjustment?.slice(0, 120) ?? null, source: scenario ? "scenario" : "import", scenario });
+    }
     // Faits clés lus par l'écran Retraite (mêmes libellés que la collecte Info Retraite).
     const facts: [string, string, string | number | null][] = [
       ["trimestres_enregistres", `Trimestres enregistrés au ${on.split("-").reverse().join("/")}`, d.quarters_recorded],

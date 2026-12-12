@@ -188,7 +188,15 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   de Windows et de Linux (`bureau-windows.yml`, `bureau-linux.yml`, `publication: true`) : leurs étapes y restent
   souples, pour que le bilan les dise toutes, et c'est la dernière étape de chaque tâche — rien de ce qui peut
   échouer ne la suit ; sous Windows, elle compte l'installateur remis — qui fait échouer la tâche si l'une n'est
-  pas passée. Le flux de Linux a trois tâches, chacune avec son bilan : le socle, la fabrication du fichier, puis
+  pas passée. Le flux de Windows a deux tâches, jouées en même temps sur deux machines, chacune avec son bilan
+  (`WINDOWS_JOBS`, `src/lib/release-queue.ts`) : « socle » — les essais de Pécule sous Windows, le superviseur, le
+  premier usage, le serveur MCP, les règles de la coque — et « appli », qui fabrique la coque et son installateur
+  puis les essaie sur la même machine, la recette de la fenêtre avant que l'essai des mises à jour recompile la
+  coque. C'est elle qui remet l'installateur (`appli-windows`), celui qu'elle a fabriqué et essayé : rien ne passe
+  d'une machine à l'autre, aucune tâche n'attend l'autre, et toute étape souple est comptée au bilan de sa tâche (un
+  test tient les trois). Une étape de plus se range d'après ce qu'elle demande : la coque livrée ou son
+  installateur, dans « appli » ; sinon dans « socle » — et son nom s'ajoute au bilan de sa tâche. Le flux de Linux
+  a trois tâches, chacune avec son bilan : le socle, la fabrication du fichier, puis
   l'essai de ce fichier sur chaque système — c'est ce fichier-là, essayé, que la version joint (`appli-linux`),
   et l'essai ne part que s'il est fabriqué : pour une version, la tâche qui fabrique échoue sinon. **Quand GitHub
   n'a pas de machine Mac à donner, le flux du Mac refait sa demande de lui-même** (`bureau.yml`) : aucune ne s'est
@@ -369,7 +377,8 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   s'ouvrir (relevé le 11/12/2026) ; c'est son numéro et l'instant de son lancement (`bornAt`) qui disent que c'est
   encore lui. Une branche `bureau/…` joue les trois flux, « Appli
   de bureau » (Mac), « Appli de bureau (Windows) » et « Appli de bureau (Linux) », et `etiquette.mjs --controle` lit
-  le bilan de chacun.
+  le bilan de chacun — tâche par tâche pour Windows et pour Linux (`jobsBilan`), et il y exige que le flux soit
+  passé : une tâche restée sans machine n'écrit pas de bilan.
 - **L'appli pour Linux est publiée avec chaque version, comme celles du Mac et de Windows : un seul fichier, une
   AppImage (plus bas), pour un ordinateur x64.** Elle se fabrique dans le conteneur du plus ancien système visé
   et s'essaie en entier sur les deux suivants (`bureau-linux.yml`) — ce flux retient la version (« Versions et publication »,

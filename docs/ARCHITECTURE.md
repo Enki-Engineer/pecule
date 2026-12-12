@@ -1056,9 +1056,15 @@ Sous Windows, les pièces sont celles de `win32-x64` dans `bureau/pieces.json`, 
 puis contrôlées — la fabrication lit dans les programmes de MySQL ce qu'ils chargent (`peImports`,
 `src/lib/pe-file.ts`, ce qu'`otool -L` dit sur Mac) : rien ne manque à côté d'eux, et ils n'attendent de Microsoft
 que `VC_RUNTIME`. Le flux « Appli de bureau (Windows) », lancé par une branche `bureau/…` à côté de celui du Mac,
-joue sur une machine Windows de GitHub `pnpm test`, cette préparation, `cycle.mjs`, `parcours.mjs` et `mcp.mjs`
-(dans Edge, le moteur de la fenêtre), les essais de la coque (`cargo test`, puis celui de la corbeille, pour de
-vrai), fabrique la coque et son installateur tels qu'ils seraient livrés, et joue sur eux : dans sa vraie fenêtre,
+a deux tâches, jouées en même temps, chacune sur sa machine Windows de GitHub et chacune avec son bilan. « socle »
+joue ce qui ne demande pas la coque livrée : `pnpm test`, cette préparation, `cycle.mjs`, `parcours.mjs` et
+`mcp.mjs` (dans Edge, le moteur de la fenêtre), puis les essais de la coque (`cargo test`, et celui de la
+corbeille, pour de vrai). « appli » refait la préparation sur sa machine, fabrique la coque et son installateur
+tels qu'ils seraient livrés, joue sur eux, puis remet l'installateur — celui qu'elle a fabriqué et essayé : rien ne
+passe d'une machine à l'autre, et aucune des deux tâches n'attend l'autre. Une seule tâche jouait tout à la suite
+jusqu'à la 1.116.1, de trente-quatre à quarante-quatre minutes durant selon la machine reçue : c'était la plus
+longue attente d'une version, et ce que le socle joue — sept à dix minutes d'essais — ne la retarde plus. Sur la coque et
+l'installateur, « appli » joue : dans sa vraie fenêtre,
 `fenetre.mjs` (sur les pièces préparées, `--ressources`) et `enligne.mjs` en entier — avec ce qui est propre à
 Windows : le second lancement, le retour du navigateur remis par lui, l'icône de la barre des tâches, la fenêtre
 fermée qui quitte, la demande de fermeture de l'installateur, le clic d'une notification rejoué par un second
@@ -1092,14 +1098,16 @@ système par `bureau/essais/lib/systeme.mjs` (processus, ports, droits d'un doss
 installateur laisse dans le compte), les mêmes contrôles sur Mac et sous Windows, et attendent la coque par
 `socketOpen` (`lib/coque.mjs`) : le premier lancement d'un programme tout juste compilé peut y prendre plus de vingt
 secondes. Le flux « Publication » l'appelle à côté de celui du Mac (`publication: true` : ses étapes y sont souples,
-comme sur une branche de contrôle, pour que son bilan les dise toutes — et c'est sa dernière étape qui fait échouer
-la tâche si l'une n'est pas passée). L'appli pour Windows retient une version, comme celle du Mac : la signature —
+comme sur une branche de contrôle, pour que le bilan de chaque tâche les dise toutes — et c'est la dernière étape
+de chacune qui la fait échouer si l'une n'est pas passée ; un test tient que toute étape souple est comptée au
+bilan de sa tâche). L'appli pour Windows retient une version, comme celle du Mac : la signature —
 la même tâche et la même clé pour l'archive du Mac, pour l'installateur de Windows et pour le fichier de Linux —
 attend les trois applis, la version attend la signature, et rien de la publication n'est écrit « si l'appli pour
 Windows est là », ni « si l'appli pour Linux est là ». Les guides renvoient au fichier de la dernière version et
 l'appli y lit ses mises à jour : ces adresses ont ainsi toujours quelque chose au bout. Sur une branche de
-contrôle, `etiquette.mjs --controle` attend les trois flux — Mac, Windows, Linux — et lit le bilan de chacun
-(`flowBilan`, `src/lib/release-queue.ts`).
+contrôle, `etiquette.mjs --controle` attend les trois flux — Mac, Windows, Linux — et lit le bilan de chacun,
+tâche par tâche pour Windows et pour Linux (`jobsBilan`, `src/lib/release-queue.ts`) : un bilan où tout passe n'y
+suffit pas, il faut aussi que le flux soit passé — une tâche restée sans machine n'écrit rien.
 
 Sous Linux, l'appli est un seul fichier — une AppImage, plus bas —, publié avec chaque version : son flux
 (`bureau-linux.yml`) le fabrique dans le conteneur du plus ancien système visé, l'essaie sur les deux suivants, et retient la

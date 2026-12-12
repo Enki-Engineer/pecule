@@ -107,13 +107,52 @@ describe("notes d'une version", () => {
     expect(read("bureau/src-tauri/tauri.windows.conf.json")).toContain(`/releases/latest/download/${WINDOWS_FILES.manifest}`);
     // Les guides renvoient à l'installateur de la dernière version, et l'appli installée y lit ses mises à jour : une
     // version sortie sans lui laisserait ces adresses sans rien au bout. L'appli pour Windows retient donc une
-    // version, comme celle du Mac — pour une version, le bilan du flux Windows fait échouer sa tâche…
-    expect(windows).toContain("PUBLICATION: ${{ inputs.publication == true }}");
-    expect(windows).toMatch(/\*failure\*\|\*cancelled\*\|\*skipped\*\)\n\s+if \[ "\$PUBLICATION" = "true" \]; then echo "::error::[^"]*"; exit 1; fi/);
-    // … au lieu de le dire par une sortie que la publication aurait à lire : il n'y a plus rien à oublier de lire.
-    expect(windows).not.toContain("GITHUB_OUTPUT");
-    // … ses étapes restant souples, pour que le bilan les dise toutes…
-    expect(windows).toContain("SOUPLE: ${{ startsWith(github.ref, 'refs/heads/bureau/') || inputs.publication == true }}");
+    // version, comme celle du Mac. Son flux a deux tâches — le socle, et l'appli fabriquée puis essayée — : pour une
+    // version, le bilan de chacune, sa dernière étape, la fait échouer…
+    const tasks = windows.slice(windows.indexOf("\njobs:\n") + 6).split(/\n {2}(?=\w+:\n)/).slice(1);
+    expect(tasks.map((task) => task.slice(0, task.indexOf(":")))).toEqual(["socle", "appli"]);
+    for (const task of tasks) {
+      const bilan = task.trimEnd().split("\n      - name: ").at(-1)!;
+      expect(bilan.startsWith("Bilan des essais\n        id: bilan\n        if: ${{ always() }}\n")).toBe(true);
+      expect(bilan).toContain("PUBLICATION: ${{ inputs.publication == true }}");
+      expect(bilan).toMatch(/\*failure\*\|\*cancelled\*\|\*skipped\*\)\n\s+if \[ "\$PUBLICATION" = "true" \]; then echo "::error::[^"]*"; exit 1; fi/);
+      // … ses étapes restant souples, pour que le bilan les dise toutes — et il les dit toutes : une étape souple
+      // que le bilan ne compterait pas échouerait sans retenir la version. Chacune porte donc son nom, lu au bilan
+      // de sa tâche, et rien d'autre n'y passe outre un échec que l'envoi des captures, qui ne dit rien de l'appli.
+      expect(task).toContain("      SOUPLE: ${{ startsWith(github.ref, 'refs/heads/bureau/') || inputs.publication == true }}\n");
+      const steps = task.slice(task.indexOf("\n    steps:\n")).split(/\n {6}- /).slice(1);
+      const soft = steps.filter((step) => step.includes("continue-on-error:"));
+      const counted = soft.filter((step) => step.includes("continue-on-error: ${{ env.SOUPLE == 'true' }}\n"));
+      expect(soft.filter((step) => !counted.includes(step)).map((step) => /name: ([^\n]+)/.exec(step)?.[1])).toEqual(task.startsWith("appli:") ? ["Captures de la recette"] : []);
+      const ids = counted.map((step) => /\n {8}id: (\w+)\n/.exec(step)?.[1]);
+      expect(ids.every(Boolean)).toBe(true);
+      expect([...bilan.matchAll(/steps\.(\w+)\.outcome/g)].map((found) => found[1]).sort()).toEqual([...ids].sort());
+      // Ce qui joue un essai ou fabrique est une de ces étapes : hors d'elles, la tâche ne fait que se préparer.
+      const plain = steps.filter((step) => !soft.includes(step) && !step.startsWith("name: Bilan des essais\n"));
+      expect(plain.map((step) => /^(?:uses: ([\w/-]+)@|run: (pnpm install --frozen-lockfile)$|name: (Machine et outils)\n)/.exec(step)?.slice(1).find(Boolean))).toEqual(["actions/checkout", "pnpm/action-setup", "actions/setup-node", "pnpm install --frozen-lockfile", "Machine et outils"]);
+      // … au lieu de le dire par une sortie que la publication aurait à lire : il n'y a plus rien à oublier de lire.
+      expect(task).not.toContain("GITHUB_OUTPUT");
+      // Les deux tâches partent ensemble, chacune sur sa machine : aucune n'attend l'autre ni ne lit rien d'elle.
+      expect(task).toMatch(/^\w+:\n {4}name: \w+\n {4}runs-on: windows-2025\n/);
+      expect(task).not.toMatch(/\n {4}(?:needs|if):/);
+      expect(task).not.toContain("download-artifact");
+    }
+    // L'installateur est remis par la tâche qui l'a fabriqué et essayé, une fois ses essais joués — c'est ce
+    // fichier-là que la version joint : rien n'est refabriqué ailleurs, rien ne passe d'une machine à l'autre.
+    const [socle, appli] = tasks as [string, string];
+    expect(socle).not.toContain("upload-artifact");
+    expect(socle).not.toContain("fabriquer.mjs --sans-preparer");
+    const order = ["run: node bureau/fabriquer.mjs --sans-preparer\n", "run: node bureau/essais/fenetre.mjs ", "run: node bureau/essais/enligne.mjs ", "run: node bureau/essais/installateur.mjs ", "run: node bureau/essais/maj.mjs --fabriquer\n", "run: node bureau/essais/pages.mjs ", "run: node bureau/essais/maj.mjs --machine-jetable\n", "run: node bureau/essais/demenagement.mjs ", "\n          name: appli-windows\n", "\n      - name: Bilan des essais\n"].map((mark) => appli.indexOf(mark));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // La recette de la fenêtre se joue sur la coque de la version : avant que l'essai des mises à jour la recompile
+    // en 0.9.0 (« maj.mjs --fabriquer »), sur la même machine.
+    expect(appli).toMatch(/\n          name: appli-windows\n          path: \|\n            dist\/bureau\/Pecule-windows-setup\.exe\n            dist\/bureau\/SHA256SUMS-windows\n/);
+    // Ce que le socle joue : ce qui ne demande pas la coque livrée.
+    for (const run of ["run: pnpm test\n", "run: node bureau/essais/cycle.mjs ", "run: node bureau/essais/parcours.mjs ", "run: node bureau/essais/mcp.mjs ", "run: cargo test --locked --manifest-path bureau/src-tauri/Cargo.toml\n"]) {
+      expect(socle, run).toContain(run);
+      expect(appli, run).not.toContain(run);
+    }
     expect(publication).toMatch(/uses: \.\/\.github\/workflows\/bureau-windows\.yml\n\s+with:\n\s+publication: true\n/);
     // … et rien de la publication ne part sans elle : la signature attend les trois applis et exige que celle de
     // Windows soit passée, la version attend la signature, et aucune étape n'est écrite « si l'appli pour Windows

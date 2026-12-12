@@ -81,8 +81,18 @@ export const OWED_MS = 30 * 60_000;
 export const recentFailures = <T extends QueueRun & { conclusion?: string | null; updatedAt?: string }>(runs: T[], now: number): T[] =>
   runs.filter((r) => r.name === "Publication" && r.status === "completed" && r.conclusion !== "success" && r.conclusion !== "skipped" && !!r.updatedAt && now - Date.parse(r.updatedAt) < OWED_MS);
 
-/** Le flux qui essaie l'appli pour Windows sur une branche « bureau/… », à côté de celui du Mac. Il ne prend pas de machine Mac. */
+/**
+ * Le flux qui essaie l'appli pour Windows sur une branche « bureau/… », et que la publication appelle pour une
+ * version : son socle sur une machine, la fabrication de la coque et de son installateur puis leurs essais sur une
+ * autre, en même temps (`WINDOWS_JOBS`). Il ne prend pas de machine Mac.
+ */
 export const WINDOWS_WORKFLOW = "Appli de bureau (Windows)";
+
+/**
+ * Les tâches du flux de Windows, sous les noms qu'il leur donne (`bureau-windows.yml` ; un test compare). La
+ * publication les nomme sous la tâche qui appelle ce flux : « windows / socle », « windows / appli ».
+ */
+export const WINDOWS_JOBS = ["socle", "appli"] as const;
 
 /**
  * Le flux qui essaie l'appli pour Linux sur une branche « bureau/… », et que la publication appelle pour une
@@ -94,11 +104,12 @@ export const LINUX_WORKFLOW = "Appli de bureau (Linux)";
 type Bilan = { steps: { name: string; outcome: string }[]; good: boolean };
 
 /**
- * Le bilan qu'un flux de l'appli écrit à sa dernière étape (« windows — essais de Pécule : success · préparation :
- * success · … »), lu dans son journal : chaque étape et ce qu'elle a donné. `system` : le mot par lequel la ligne
- * commence (« windows », « linux »). Sur une branche de contrôle, une étape en échec ne fait pas échouer le flux :
- * c'est cette ligne qui dit ce qui est passé ; pour une version, c'est l'étape du bilan qui échoue, et cette ligne
- * dit pourquoi. Rien si le journal ne la porte pas.
+ * Le bilan qu'une tâche d'un flux de l'appli écrit à sa dernière étape (« windows — essais de Pécule : success ·
+ * préparation : success · … »), lu dans son journal : chaque étape et ce qu'elle a donné. `system` : le mot par
+ * lequel la ligne commence (« windows », « linux »). Sur une branche de contrôle, une étape en échec ne fait pas
+ * échouer le flux : c'est cette ligne qui dit ce qui est passé ; pour une version, c'est l'étape du bilan qui
+ * échoue, et cette ligne dit pourquoi. Rien si le journal ne la porte pas. Dans le journal d'un flux entier, c'est
+ * la dernière ligne qui est lue, celle d'une seule tâche : le bilan de toutes se demande à `jobsBilan`.
  */
 export function flowBilan(log: string, system: "windows" | "linux"): Bilan | null {
   const line = [...log.matchAll(new RegExp(`${system} — ([^·\\n:]+ : [a-z]+(?: · [^·\\n:]+ : [a-z]+)*)`, "g"))].at(-1);
@@ -110,16 +121,14 @@ export function flowBilan(log: string, system: "windows" | "linux"): Bilan | nul
   return { steps, good: steps.every((step) => step.outcome === "success") };
 }
 
-/** Le bilan du flux Windows. */
-export const windowsBilan = (log: string): Bilan | null => flowBilan(log, "windows");
-
 /**
- * Le bilan d'un flux à plusieurs tâches — celui de Linux : le socle, la fabrication de l'AppImage, puis son essai
- * sur chaque système. Chaque tâche écrit sa ligne à sa dernière étape ; le journal d'un flux (« gh run view --log »)
- * commence chaque ligne par le nom de sa tâche, puis une tabulation : le bilan est celui de toutes, chaque étape dite
- * sous le nom de sa tâche. Une tâche qui n'a pas écrit sa ligne n'y figure pas — arrêtée avant, elle a fait échouer
- * le flux, et c'est sa conclusion qui le dit (`scripts/etiquette.mjs`) ; sautée faute de ce qu'elle attendait, c'est
- * la ligne de la tâche qui devait le lui fournir.
+ * Le bilan d'un flux à plusieurs tâches — celui de Windows : le socle, et l'appli fabriquée puis essayée ; celui de
+ * Linux : le socle, la fabrication de l'AppImage, puis son essai sur chaque système. Chaque tâche écrit sa ligne à
+ * sa dernière étape ; le journal d'un flux (« gh run view --log ») commence chaque ligne par le nom de sa tâche,
+ * puis une tabulation : le bilan est celui de toutes, chaque étape dite sous le nom de sa tâche. Une tâche qui n'a
+ * pas écrit sa ligne n'y figure pas — arrêtée avant, ou restée sans machine, elle a empêché le flux de passer, et
+ * c'est sa conclusion qui le dit (`scripts/etiquette.mjs`) ; sautée faute de ce qu'elle attendait, c'est la ligne
+ * de la tâche qui devait le lui fournir.
  */
 export function jobsBilan(log: string, system: "windows" | "linux"): Bilan | null {
   const byJob = new Map<string, string[]>();
@@ -141,15 +150,16 @@ export function jobsBilan(log: string, system: "windows" | "linux"): Bilan | nul
 /**
  * Ce qui a retenu une version sous Windows et sous Linux. Leurs étapes sont souples : la tâche n'échoue qu'à son
  * bilan, sa dernière étape, et c'est lui qui nomme celles qui ne sont pas passées. `jobs` : les tâches de la
- * publication (« windows / windows », « linux / socle », « linux / essai (ubuntu-24.04) »…) ; `log` : le journal
- * de ses étapes en échec (« gh run view --log-failed »). Une ligne par système dont une tâche a échoué et dont le
- * journal porte le bilan — un journal qui ne se lit pas ne retire rien à ce qui est dit par ailleurs.
+ * publication (« windows / socle », « windows / appli », « linux / socle », « linux / essai (ubuntu-24.04) »…) ;
+ * `log` : le journal de ses étapes en échec (« gh run view --log-failed »). Une ligne par système dont une tâche a
+ * échoué et dont le journal porte le bilan — celui de chaque tâche qui l'a écrit, ses étapes sous son nom quand
+ * elles sont plusieurs ; un journal qui ne se lit pas ne retire rien à ce qui est dit par ailleurs.
  */
 export function heldSteps(jobs: QueueJob[], log: string): { system: "Windows" | "Linux"; steps: string[] }[] {
   const failed = jobs.filter((j) => j.conclusion === "failure" || j.conclusion === "timed_out");
   const missed = (bilan: Bilan | null): string[] => (bilan?.steps ?? []).filter((step) => step.outcome !== "success").map((step) => `${step.name.replace(/^(?:windows|linux) \/ /, "")} : ${step.outcome}`);
   const told = [
-    { system: "Windows" as const, steps: failed.some((j) => /^windows\b/i.test(j.name)) ? missed(windowsBilan(log)) : [] },
+    { system: "Windows" as const, steps: failed.some((j) => /^windows\b/i.test(j.name)) ? missed(jobsBilan(log, "windows")) : [] },
     { system: "Linux" as const, steps: failed.some((j) => /^linux\b/i.test(j.name)) ? missed(jobsBilan(log, "linux")) : [] },
   ];
   return told.filter((line) => line.steps.length > 0);

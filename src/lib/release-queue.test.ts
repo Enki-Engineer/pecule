@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { besides, busyRuns, flowBilan, githubRead, GITHUB_TRIES, heldSteps, jobsBilan, LINUX_WORKFLOW, MAC_REQUESTS, OWED_MS, passingFailure, publicationOutcome, PUBLISHING_JOB, recentFailures, refusedMac, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "./release-queue.ts";
+import { besides, busyRuns, flowBilan, githubRead, GITHUB_TRIES, heldSteps, jobsBilan, LINUX_WORKFLOW, MAC_REQUESTS, OWED_MS, passingFailure, publicationOutcome, PUBLISHING_JOB, recentFailures, refusedMac, tagOf, unserved, WINDOWS_JOBS, WINDOWS_WORKFLOW } from "./release-queue.ts";
 
 describe("file des publications", () => {
   it("compte ce qui occupe la machine Mac : publications et essais de l'appli, pas les contrôles", () => {
@@ -42,7 +42,8 @@ describe("file des publications", () => {
 
   it("une demande de machine Mac refusée est refaite par le flux : la version sort par la reprise, et trois refus se redemandent", () => {
     const rest = (done: boolean) => [
-      { name: "windows / windows", conclusion: "success", steps: [{}, {}] },
+      { name: "windows / socle", conclusion: "success", steps: [{}, {}] },
+      { name: "windows / appli", conclusion: "success", steps: [{}, {}] },
       { name: "linux / socle", conclusion: "success", steps: [{}, {}] },
       { name: "signature", conclusion: done ? "success" : "skipped", steps: done ? [{}] : [] },
       { name: "publication", conclusion: done ? "success" : "skipped", steps: done ? [{}, {}] : [] },
@@ -70,7 +71,7 @@ describe("file des publications", () => {
     const failed = [refused("bureau / mac"), { name: "bureau / mac (reprise 1)", conclusion: "failure", steps: [{}, {}, {}] }, skipped("bureau / mac (reprise 2)"), ...rest(false)];
     expect(publicationOutcome("failure", failed)).toBe("echec");
     // La reprise passée, mais l'appli pour Windows retient la version : un échec aussi.
-    expect(publicationOutcome("failure", [refused("bureau / mac"), { name: "bureau / mac (reprise 1)", conclusion: "success", steps: [{}, {}] }, ...rest(false).map((j) => (j.name === "windows / windows" ? { ...j, conclusion: "failure" } : j))])).toBe("echec");
+    expect(publicationOutcome("failure", [refused("bureau / mac"), { name: "bureau / mac (reprise 1)", conclusion: "success", steps: [{}, {}] }, ...rest(false).map((j) => (j.name === "windows / appli" ? { ...j, conclusion: "failure" } : j))])).toBe("echec");
     // Une tâche arrêtée par son délai a joué (GitHub la dit « annulée », avec ses étapes) : ni refusée, ni reprise.
     expect(refusedMac([{ name: "bureau / mac", conclusion: "cancelled", steps: [{}, {}, {}] }])).toEqual([]);
     // Et derrière une demande refusée, une reprise arrêtée par son délai n'est pas une machine qui manquait : la
@@ -79,7 +80,7 @@ describe("file des publications", () => {
     expect(publicationOutcome("cancelled", stuck)).toBe("echec");
     // Sur une branche de contrôle, le flux « Appli de bureau » les nomme sans préfixe ; une autre tâche restée sans
     // machine n'est pas une demande de Mac.
-    expect(refusedMac([refused("mac"), refused("windows / windows"), refused("registre")]).map((j) => j.name)).toEqual(["mac"]);
+    expect(refusedMac([refused("mac"), refused("windows / socle"), refused("registre")]).map((j) => j.name)).toEqual(["mac"]);
   });
 
   it("le flux du Mac écrit ses trois demandes comme le suivi les lit, et une reprise ne part que derrière une demande qui n'a rien joué", () => {
@@ -128,7 +129,8 @@ describe("file des publications", () => {
     const passed = [
       { name: "etiquette", conclusion: "success", steps: [{}] },
       { name: "bureau / mac", conclusion: "success", steps: [{}, {}] },
-      { name: "windows / windows", conclusion: "success", steps: [{}, {}] },
+      { name: "windows / socle", conclusion: "success", steps: [{}, {}] },
+      { name: "windows / appli", conclusion: "success", steps: [{}, {}] },
       { name: "linux / socle", conclusion: "success", steps: [{}, {}] },
       { name: "linux / AppImage", conclusion: "success", steps: [{}, {}] },
       { name: "linux / essai (ubuntu-24.04)", conclusion: "success", steps: [{}, {}] },
@@ -138,12 +140,24 @@ describe("file des publications", () => {
       { name: "registre", conclusion: "success", steps: [{}] },
     ];
     // Un essai de l'appli pour Windows ne passe pas : sa tâche échoue, la signature et la version sont sautées.
-    const held = passed.map((j) => (j.name === "windows / windows" ? { ...j, conclusion: "failure" } : ["signature", "publication", "registre"].includes(j.name) ? { ...j, conclusion: "skipped", steps: [] } : j));
+    const held = passed.map((j) => (j.name === "windows / appli" ? { ...j, conclusion: "failure" } : ["signature", "publication", "registre"].includes(j.name) ? { ...j, conclusion: "skipped", steps: [] } : j));
     expect(publicationOutcome("failure", held)).toBe("echec");
-    // La machine Windows n'est pas venue : rien n'a échoué, rien n'est publié — la version se redemande.
-    const unservedMachine = held.map((j) => (j.name === "windows / windows" ? { ...j, conclusion: "cancelled", steps: [] } : j));
-    expect(publicationOutcome("cancelled", unservedMachine)).toBe("sans-machine");
-    expect(unserved(unservedMachine).map((j) => j.name)).toEqual(["windows / windows"]);
+    // Son socle de même, l'installateur fabriqué, essayé et remis à côté de lui : rien n'est publié.
+    expect(publicationOutcome("failure", held.map((j) => (j.name === "windows / socle" ? { ...j, conclusion: "failure" } : j.name === "windows / appli" ? { ...j, conclusion: "success" } : j)))).toBe("echec");
+    // Une de ses deux machines n'est pas venue : rien n'a échoué, rien n'est publié — la version se redemande, et
+    // seule cette tâche est rejouée.
+    for (const name of ["windows / socle", "windows / appli"]) {
+      const unservedMachine = held.map((j) => (j.name === name ? { ...j, conclusion: "cancelled", steps: [] } : j.name.startsWith("windows /") ? { ...j, conclusion: "success" } : j));
+      expect(publicationOutcome("cancelled", unservedMachine), name).toBe("sans-machine");
+      expect(unserved(unservedMachine).map((j) => j.name)).toEqual([name]);
+    }
+    // … mais pas si l'autre a joué et n'est pas passée : un échec, à lire.
+    expect(publicationOutcome("failure", held.map((j) => (j.name === "windows / socle" ? { ...j, conclusion: "cancelled", steps: [] } : j)))).toBe("echec");
+    // Les noms sont ceux que le flux de Windows donne à ses tâches, sous celui de la tâche qui l'appelle.
+    const windows = readFileSync(new URL("../../.github/workflows/bureau-windows.yml", import.meta.url), "utf8");
+    for (const name of WINDOWS_JOBS) expect(windows, name).toContain(`\n    name: ${name}\n`);
+    expect([...windows.matchAll(/\n {4}name: ([^\n]+)\n/g)].map((found) => found[1])).toEqual([...WINDOWS_JOBS]);
+    expect(readFileSync(new URL("../../.github/workflows/publication.yml", import.meta.url), "utf8")).toMatch(/\n {2}windows:\n {4}needs: etiquette\n/);
     // L'appli pour Linux de même. Son fichier ne passe pas son essai sur un des systèmes : cette tâche échoue à son
     // bilan, la signature et la version sont sautées.
     const after = (j: { name: string; conclusion: string; steps: object[] }) => (["signature", "publication", "registre"].includes(j.name) ? { ...j, conclusion: "skipped", steps: [] } : j);
@@ -182,20 +196,23 @@ describe("file des publications", () => {
   it("une version retenue sous Windows ou sous Linux : le bilan de la tâche dit les étapes qui ne sont pas passées", () => {
     const at = "2026-12-10T10:00:00.0000000Z ";
     const log = [
-      `windows / windows\tBilan des essais\t${at}windows — essais de Pécule : success · fenêtre : failure · en ligne : skipped`,
+      `windows / appli\tBilan des essais\t${at}windows — préparation : success · fenêtre : failure · en ligne : skipped`,
       `linux / socle\tBilan des essais\t${at}linux — préparation : success · superviseur : failure`,
       `linux / essai (ubuntu-24.04)\tBilan des essais\t${at}BILAN: linux — outillage : success · fichier : success`,
       `linux / essai (ubuntu-24.04)\tBilan des essais\t${at}linux — outillage : success · fichier : failure`,
       `linux / essai (ubuntu-24.04)\tBilan des essais\t${at}##[error]Une étape n'est pas passée sous Linux : la version n'est pas publiée — linux — outillage : success · fichier : failure`,
     ].join("\n");
     const job = (name: string, conclusion: string) => ({ name, conclusion, steps: [{}] });
-    const jobs = [job("bureau / mac", "success"), job("windows / windows", "failure"), job("linux / socle", "failure"), job("linux / AppImage", "success"), job("linux / essai (ubuntu-24.04)", "failure"), job("signature", "skipped")];
+    const jobs = [job("bureau / mac", "success"), job("windows / socle", "success"), job("windows / appli", "failure"), job("linux / socle", "failure"), job("linux / AppImage", "success"), job("linux / essai (ubuntu-24.04)", "failure"), job("signature", "skipped")];
     expect(heldSteps(jobs, log)).toEqual([
       { system: "Windows", steps: ["fenêtre : failure", "en ligne : skipped"] },
       { system: "Linux", steps: ["socle, superviseur : failure", "essai (ubuntu-24.04), fichier : failure"] },
     ]);
     // Un système dont aucune tâche n'a échoué n'est pas dit, quoi que porte le journal.
-    expect(heldSteps(jobs.map((j) => (j.name === "windows / windows" ? job(j.name, "success") : j)), log).map((line) => line.system)).toEqual(["Linux"]);
+    expect(heldSteps(jobs.map((j) => (j.name === "windows / appli" ? job(j.name, "success") : j)), log).map((line) => line.system)).toEqual(["Linux"]);
+    // Les deux tâches de Windows ont échoué à leur bilan : chacune dit les siennes, sous son nom.
+    const both = `windows / socle\tBilan des essais\t${at}windows — essais de Pécule : success · superviseur : failure\n${log}`;
+    expect(heldSteps(jobs.map((j) => (j.name === "windows / socle" ? job(j.name, "failure") : j)), both)[0]).toEqual({ system: "Windows", steps: ["socle, superviseur : failure", "appli, fenêtre : failure", "appli, en ligne : skipped"] });
     expect(heldSteps(jobs.map((j) => (j.name.startsWith("linux /") ? job(j.name, "success") : j)), log).map((line) => line.system)).toEqual(["Windows"]);
     // Une seule tâche de Linux a écrit son bilan : ses étapes gardent leur nom.
     expect(heldSteps([job("linux / AppImage", "failure")], `linux / AppImage\tBilan des essais\t${at}linux — outillage : success · fabrication : failure · versions de l'essai : skipped`)).toEqual([{ system: "Linux", steps: ["fabrication : failure", "versions de l'essai : skipped"] }]);
@@ -225,26 +242,70 @@ describe("file des publications", () => {
     expect(tagOf("v1.89.0")).toBeNull();
     expect(tagOf("1.89.0-essai")).toBeNull();
   });
-  it("le flux Windows ne prend pas la machine Mac, et son bilan se lit dans son journal", () => {
+  it("le flux Windows ne prend pas la machine Mac, et le bilan de ses deux tâches se lit dans son journal", () => {
     expect(busyRuns([{ databaseId: 9, name: WINDOWS_WORKFLOW, status: "in_progress", headBranch: "bureau/essai" }])).toEqual([]);
-    const head = "windows\tBilan des essais\t2026-12-05T02:20:00.0000000Z ";
-    const passed = `${head}windows — essais de Pécule : success · préparation : success · règles de la coque : success · mise à jour : success`;
-    expect(windowsBilan(`autre ligne\n${passed}\n`)).toEqual({
+    const head = "socle\tBilan des essais\t2026-12-05T02:20:00.0000000Z ";
+    const passed = `${head}windows — essais de Pécule : success · préparation : success · règles de la coque : success · corbeille : success`;
+    expect(flowBilan(`autre ligne\n${passed}\n`, "windows")).toEqual({
       steps: [
         { name: "essais de Pécule", outcome: "success" },
         { name: "préparation", outcome: "success" },
         { name: "règles de la coque", outcome: "success" },
-        { name: "mise à jour", outcome: "success" },
+        { name: "corbeille", outcome: "success" },
       ],
       good: true,
     });
     // Une étape en échec, ou sautée parce que celle dont elle dépend n'est pas passée : le bilan n'est pas bon.
-    const failed = windowsBilan(`${head}windows — essais de Pécule : success · fabrication : failure · fenêtre : skipped`);
+    const failed = flowBilan(`${head}windows — préparation : success · fabrication : failure · fenêtre : skipped`, "windows");
     expect(failed?.good).toBe(false);
     expect(failed?.steps.filter((step) => step.outcome !== "success").map((step) => step.name)).toEqual(["fabrication", "fenêtre"]);
     // La dernière ligne compte (le journal la porte deux fois : la variable de l'étape, puis ce qu'elle écrit).
-    expect(windowsBilan(`${head}windows — fenêtre : failure\n${head}windows — fenêtre : success`)?.good).toBe(true);
-    expect(windowsBilan("rien de tel")).toBeNull();
+    expect(flowBilan(`${head}windows — fenêtre : failure\n${head}windows — fenêtre : success`, "windows")?.good).toBe(true);
+    expect(flowBilan("rien de tel", "windows")).toBeNull();
+    // Le flux a deux tâches, jouées en même temps, qui écrivent chacune leur ligne : le bilan est celui des deux,
+    // chaque étape dite sous le nom de sa tâche. Lu d'une seule ligne, il n'aurait dit que la dernière tâche — un
+    // socle en échec passait alors sans un mot.
+    const at = "2026-12-12T09:00:00.0000000Z ";
+    const jobs = [
+      `socle\tBilan des essais\t${at}BILAN: windows — essais de Pécule : success · superviseur : failure`,
+      `socle\tBilan des essais\t${at}windows — essais de Pécule : success · superviseur : failure`,
+      `appli\tFabrication (coque, installateur)\t${at}une ligne sans bilan`,
+      `appli\tBilan des essais\t${at}windows — préparation : success · fabrication : success · installateur remis : success`,
+    ].join("\n");
+    expect(flowBilan(jobs, "windows")?.good).toBe(true);
+    expect(jobsBilan(jobs, "windows")).toEqual({
+      steps: [
+        { name: "socle, essais de Pécule", outcome: "success" },
+        { name: "socle, superviseur", outcome: "failure" },
+        { name: "appli, préparation", outcome: "success" },
+        { name: "appli, fabrication", outcome: "success" },
+        { name: "appli, installateur remis", outcome: "success" },
+      ],
+      good: false,
+    });
+    expect(jobsBilan(jobs.replaceAll("failure", "success"), "windows")?.good).toBe(true);
+    expect(jobsBilan(jobs, "linux")).toBeNull();
+    // Une tâche restée sans machine n'a rien écrit : le bilan de l'autre, seul, peut être bon — c'est pourquoi
+    // l'outil exige aussi que le flux soit passé.
+    const alone = jobsBilan(jobs.split("\n").slice(2).join("\n"), "windows");
+    expect(alone?.good).toBe(true);
+    expect(alone?.steps.map((step) => step.name)).toEqual(["préparation", "fabrication", "installateur remis"]);
+    const tool = readFileSync(new URL("../../scripts/etiquette.mjs", import.meta.url), "utf8");
+    expect(tool).toContain('const windows = await several(WINDOWS_WORKFLOW, "windows");');
+    expect(tool).toContain('const linux = await several(LINUX_WORKFLOW, "linux");');
+    expect(tool).toContain("const steps = jobsBilan(result.log, system);");
+    expect(tool).toContain('const ended = result.state.conclusion === "success";');
+    expect(tool).toContain("good: !!steps?.good && result.failures.length === 0 && ended");
+    expect(tool).toContain("const good = macGood && !!windows?.good && !!linux?.good;");
+    // Le flux écrit bien cette ligne, sous le nom que le suivi cherche : chacune de ses tâches, à sa dernière étape.
+    const flow = readFileSync(new URL("../../.github/workflows/bureau-windows.yml", import.meta.url), "utf8");
+    expect(flow.startsWith(`name: ${WINDOWS_WORKFLOW}\n`)).toBe(true);
+    const tasks = flow.slice(flow.indexOf("\njobs:\n") + 6).split(/\n {2}(?=\w+:\n)/).slice(1);
+    expect(tasks.map((task) => task.slice(0, task.indexOf(":")))).toEqual([...WINDOWS_JOBS]);
+    for (const task of tasks) {
+      expect(task.trimEnd().split("\n      - name: ").at(-1)!.startsWith("Bilan des essais\n")).toBe(true);
+      expect(flowBilan(task.replaceAll(/\$\{\{ steps\.\w+\.outcome \}\}/g, "success"), "windows")?.steps.length).toBeGreaterThanOrEqual(2);
+    }
   });
   it("le flux Linux ne prend pas la machine Mac non plus, et son bilan se lit de même, sous son nom", () => {
     expect(busyRuns([{ databaseId: 9, name: LINUX_WORKFLOW, status: "in_progress", headBranch: "bureau/essai" }])).toEqual([]);

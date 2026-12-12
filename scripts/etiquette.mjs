@@ -20,7 +20,7 @@
 // Il faut git et gh (connecté au dépôt). Une étiquette poussée ne se déplace pas : ce script n'en retire aucune, et
 // ne redemande une publication que lorsqu'elle n'a pas eu de machine — un essai en échec se lit et se corrige.
 import { execFileSync } from "node:child_process";
-import { besides, busyRuns, githubRead, GITHUB_TRIES, heldSteps, jobsBilan, LINUX_WORKFLOW, passingFailure, publicationOutcome, recentFailures, refusedMac, tagOf, unserved, WINDOWS_WORKFLOW, windowsBilan } from "../src/lib/release-queue.ts";
+import { besides, busyRuns, githubRead, GITHUB_TRIES, heldSteps, jobsBilan, LINUX_WORKFLOW, passingFailure, publicationOutcome, recentFailures, refusedMac, tagOf, unserved, WINDOWS_WORKFLOW } from "../src/lib/release-queue.ts";
 import { LINUX_FILES, WINDOWS_FILES } from "../src/lib/release-notes.ts";
 import { changelogSection } from "../src/lib/version.ts";
 
@@ -148,7 +148,8 @@ if (argv.includes("--controle")) {
     for (const flow of flows) found[flow] ??= list.find((r) => r.name === flow && r.headBranch === branch && r.headSha === head) ?? null;
   }
   if (!found["Appli de bureau"]) fail(`Aucun flux « Appli de bureau » n'est parti pour ${branch}.`);
-  // Le flux Windows dure plus longtemps : il compile la coque deux fois et installe pour de vrai.
+  // Le flux Windows est le plus long à jouer : il compile la coque trois fois — pour ses règles, pour la version,
+  // puis en 0.9.0 pour l'essai des mises à jour — et installe pour de vrai.
   const until = Date.now() + 100 * 60_000;
   const finished = async (run) => {
     for (;;) {
@@ -174,16 +175,19 @@ if (argv.includes("--controle")) {
   // La machine Mac n'est pas toujours venue à la première demande : le flux a refait la sienne (`bureau.yml`).
   const macRefused = refusedMac(mac.state.jobs).length;
   const macAsked = macRefused && bilan ? ` (machine obtenue à la ${macRefused + 1}ᵉ demande)` : "";
-  const windows = found[WINDOWS_WORKFLOW] ? await read(found[WINDOWS_WORKFLOW]) : null;
-  const steps = windows ? windowsBilan(windows.log) : null;
-  const windowsGood = !!steps?.good && windows.failures.length === 0;
-  const linux = found[LINUX_WORKFLOW] ? await read(found[LINUX_WORKFLOW]) : null;
-  // Le flux de Linux a plusieurs tâches — le socle, la fabrication de l'AppImage, son essai sur chaque système —,
-  // qui écrivent chacune leur bilan. Une tâche arrêtée avant de l'écrire n'y figure pas : elle a fait échouer le
-  // flux, et c'est sa conclusion qui le dit.
-  const linuxSteps = linux ? jobsBilan(linux.log, "linux") : null;
-  const linuxEnded = linux?.state.conclusion === "success";
-  const linuxGood = !!linuxSteps?.good && linux.failures.length === 0 && linuxEnded;
+  // Les flux de Windows et de Linux ont plusieurs tâches — le socle, et l'appli fabriquée puis essayée ; le socle,
+  // la fabrication de l'AppImage, son essai sur chaque système —, qui écrivent chacune leur bilan. Une tâche arrêtée
+  // avant de l'écrire, ou restée sans machine, n'y figure pas : elle a empêché le flux de passer, et c'est sa
+  // conclusion qui le dit — un bilan où tout passe ne suffit donc pas, il faut que le flux soit passé.
+  const several = async (flow, system) => {
+    if (!found[flow]) return null;
+    const result = await read(found[flow]);
+    const steps = jobsBilan(result.log, system);
+    const ended = result.state.conclusion === "success";
+    return { ...result, steps, ended, good: !!steps?.good && result.failures.length === 0 && ended };
+  };
+  const windows = await several(WINDOWS_WORKFLOW, "windows");
+  const linux = await several(LINUX_WORKFLOW, "linux");
   if (!argv.includes("--garder")) tryRun("git", ["push", "--quiet", "origin", "--delete", branch]);
   const report = (label, run, result, good, told) => {
     if (good) return say(`✓ ${branch}, ${label} : ${told} (${result.passed} contrôles) — flux ${run.databaseId}`);
@@ -194,14 +198,15 @@ if (argv.includes("--controle")) {
   report("Mac", found["Appli de bureau"], mac, macGood, macGood ? `superviseur, fenêtre et en ligne passent${macAsked}` : bilan ? `${bilan[0]}${macAsked}` : publicationOutcome(mac.state.conclusion, mac.state.jobs) === "sans-machine" ? `pas de machine Mac en ${macRefused} demande${macRefused > 1 ? "s" : ""}, un quart d'heure chacune — à relancer` : `flux ${mac.state.conclusion}`);
   // Windows et Linux : des étapes souples, dont le bilan dit chacune.
   const told = (good, bilan, result) => (good ? `ses ${bilan.steps.length} étapes passent` : bilan ? bilan.steps.filter((step) => step.outcome !== "success").map((step) => `${step.name} : ${step.outcome}`).join(" · ") || "des contrôles en échec" : `flux ${result.state.conclusion}, sans bilan`);
-  if (!windows) say(`✗ ${branch}, Windows : aucun flux « ${WINDOWS_WORKFLOW} » n'est parti.`);
-  else report("Windows", found[WINDOWS_WORKFLOW], windows, windowsGood, told(windowsGood, steps, windows));
-  if (!linux) say(`✗ ${branch}, Linux : aucun flux « ${LINUX_WORKFLOW} » n'est parti.`);
-  else {
-    const stopped = linux.state.jobs.filter((j) => j.conclusion !== "success" && j.conclusion !== "skipped").map((j) => `${j.name} : ${j.conclusion}`);
-    report("Linux", found[LINUX_WORKFLOW], linux, linuxGood, linuxSteps?.good && !linuxEnded ? `flux ${linux.state.conclusion} — une tâche s'est arrêtée avant d'écrire son bilan (${stopped.join(", ") || "aucune n'a échoué"})` : told(linuxGood, linuxSteps, linux));
+  for (const [label, flow, result] of [["Windows", WINDOWS_WORKFLOW, windows], ["Linux", LINUX_WORKFLOW, linux]]) {
+    if (!result) {
+      say(`✗ ${branch}, ${label} : aucun flux « ${flow} » n'est parti.`);
+      continue;
+    }
+    const stopped = result.state.jobs.filter((j) => j.conclusion !== "success" && j.conclusion !== "skipped").map((j) => `${j.name} : ${j.conclusion}`);
+    report(label, found[flow], result, result.good, result.steps?.good && !result.ended ? `flux ${result.state.conclusion} — une tâche s'est arrêtée avant d'écrire son bilan (${stopped.join(", ") || "aucune n'a échoué"})` : told(result.good, result.steps, result));
   }
-  const good = macGood && windowsGood && linuxGood;
+  const good = macGood && !!windows?.good && !!linux?.good;
   if (asJson)
     console.log(
       JSON.stringify({
@@ -212,8 +217,8 @@ if (argv.includes("--controle")) {
         passed: mac.passed,
         failures: mac.failures,
         macRefused,
-        windows: windows ? { run: found[WINDOWS_WORKFLOW].databaseId, state: windowsGood ? "passe" : "echec", passed: windows.passed, failures: windows.failures } : null,
-        linux: linux ? { run: found[LINUX_WORKFLOW].databaseId, state: linuxGood ? "passe" : "echec", passed: linux.passed, failures: linux.failures } : null,
+        windows: windows ? { run: found[WINDOWS_WORKFLOW].databaseId, state: windows.good ? "passe" : "echec", passed: windows.passed, failures: windows.failures } : null,
+        linux: linux ? { run: found[LINUX_WORKFLOW].databaseId, state: linux.good ? "passe" : "echec", passed: linux.passed, failures: linux.failures } : null,
       }),
     );
   process.exit(good ? 0 : 1);

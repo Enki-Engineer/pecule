@@ -3,6 +3,22 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.116.2
+
+Une version pour la publication de Pécule elle-même : rien ne change à l'écran, ni dans un navigateur, ni dans les
+applis de bureau. Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **L'appli pour Windows est fabriquée et essayée sur deux machines à la fois, au lieu d'une.** Une seule machine
+  Windows de GitHub jouait tout à la suite — les essais de Pécule sous Windows, ceux de ce qui tourne sans
+  fenêtre, puis la fabrication de l'appli et de son installateur, et leurs essais — : de trente-quatre à
+  quarante-quatre minutes selon la machine reçue, la plus longue attente d'une version. Ce qui ne demande pas
+  l'appli fabriquée se joue désormais sur une seconde machine, en même temps, en neuf à douze minutes ; la
+  première, délestée d'autant, fabrique l'appli et son installateur et les essaie. Une version attend ainsi de
+  cinq à dix minutes de moins, selon les machines reçues. Rien n'est essayé en moins : les mêmes essais, les mêmes
+  contrôles, et l'installateur joint à la version reste celui qui vient d'être fabriqué et essayé, sur la même
+  machine. Ce qui retient une version ne change pas non plus : sans l'une de ses trois applis, fabriquée et
+  essayée, elle ne sort pas.
+
 ## 1.116.1
 
 Aucune migration, aucun réglage nouveau.

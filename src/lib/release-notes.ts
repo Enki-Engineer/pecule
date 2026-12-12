@@ -20,7 +20,7 @@ export const MAC_FILES = { app: "Pecule-mac.zip", update: "Pecule-mac.app.tar.gz
 /**
  * Pièces jointes de l'appli de bureau pour Windows (`bureau/fabriquer.mjs`) : son installateur — le même fichier pour
  * installer et pour se mettre à jour —, ce qui l'annonce, son empreinte. Une version n'est publiée que si l'appli a
- * passé ses essais sur la machine Windows du flux de publication : elle les porte donc toujours.
+ * passé ses essais sur les machines Windows du flux de publication : elle les porte donc toujours.
  */
 export const WINDOWS_FILES = { setup: "Pecule-windows-setup.exe", manifest: "pecule-windows.json", sums: "SHA256SUMS-windows" } as const;
 

@@ -56,12 +56,13 @@ jobs:
       contents: read
     uses: ./.github/workflows/bureau.yml
 
-  # L'appli de bureau pour Windows, fabriquée et essayée de même sur une machine Windows, pendant que le Mac fait la
-  # sienne. Elle retient une version comme celle du Mac : si un de ses essais ne passe pas, sa tâche échoue (son
-  # bilan, `bureau-windows.yml`) et rien n'est publié — les guides renvoient à l'installateur de la dernière version
+  # L'appli de bureau pour Windows, fabriquée et essayée de même, sur deux machines Windows à la fois — le socle sur
+  # l'une, la coque et son installateur sur l'autre —, pendant que le Mac fait la sienne. Elle retient une version
+  # comme celle du Mac : si une étape de l'une de ses tâches ne passe pas, cette tâche échoue à son bilan
+  # (`bureau-windows.yml`) et rien n'est publié — les guides renvoient à l'installateur de la dernière version
   # (`releases/latest/download/Pecule-windows-setup.exe`), et l'appli installée y lit ses mises à jour : une version
-  # sortie sans elle laisserait ces deux adresses sans rien au bout. Son délai (75 minutes) borne ce qu'une version
-  # attend d'elle.
+  # sortie sans elle laisserait ces deux adresses sans rien au bout. Les délais de ses tâches bornent ce qu'une
+  # version attend d'elle.
   windows:
     needs: etiquette
     permissions:

@@ -3,6 +3,17 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.116.1
+
+Aucune migration, aucun réglage nouveau.
+
+- **Un document de retraite déposé au coffre est lu de nouveau par l'IA.** Depuis la 1.116.0, un relevé de carrière
+  ou une estimation de retraite n'était plus lu : le fichier restait en erreur, « Lecture impossible », avant même
+  que l'IA ait ouvert le document. Le champ « Scénario », ajouté à ce que Pécule demande à l'IA pour ces documents,
+  faisait dépasser d'un cran ce que le fournisseur accepte dans une demande. Les autres documents — bulletins, avis
+  d'impôt, relevés, contrats — n'étaient pas touchés, et rien de ce qui est enregistré n'a été abîmé. Un fichier
+  resté en erreur se relit par « Relire le fichier », dans sa fiche, sans le redéposer.
+
 ## 1.116.0
 
 Une migration, appliquée seule au démarrage : une colonne de plus pour le nom d'un scénario de retraite, rien n'est

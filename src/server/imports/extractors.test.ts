@@ -25,6 +25,12 @@ describe("registre des extracteurs", () => {
       expect(x.instructions.length, x.id).toBeGreaterThan(80);
     }
   });
+  it("ne donne à aucun schéma plus de champs à plusieurs types que le fournisseur n'en compile", async () => {
+    const { MAX_UNIONS, unionCount } = await import("./registry.ts");
+    // La règle compte comme le fournisseur : à toute profondeur, un champ « ou null » comme un `anyOf`.
+    expect(unionCount({ properties: { a: { type: ["string", "null"] }, b: { type: "string" }, c: { type: "array", items: { type: "object", properties: { d: { type: ["number", "null"] }, e: { anyOf: [{ type: "string" }, { type: "null" }] } } } } } })).toBe(3);
+    for (const x of EXTRACTORS) expect(unionCount({ properties: x.schema.properties }), x.id).toBeLessThanOrEqual(MAX_UNIONS);
+  });
   it("oriente chaque type de document vers son extracteur", async () => {
     const { pickExtractor } = await import("./extractors/index.ts");
     const pick = (kind: string, domain: string) => pickExtractor({ kind, domain, title: "" })?.id ?? null;

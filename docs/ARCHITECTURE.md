@@ -251,7 +251,9 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   arrive en flux (`read.ts`). Un extracteur peut déclarer une liste de lignes (`rows` : lue en plusieurs réponses
   quand elle est longue, montrée en entier et corrigeable ligne à ligne à la relecture), les autres parties d'un même
   fichier (`parts` : une ligne `import_items` par partie, colonne `part`), un choix partagé entre les fichiers d'un
-  lot (`shared`) et une vue d'ensemble du lot (`overview`).
+  lot (`shared`) et une vue d'ensemble du lot (`overview`). Le schéma d'un extracteur ne porte pas plus de seize
+  champs à plusieurs types (« nombre ou null ») : le fournisseur refuse la demande au-delà (`MAX_UNIONS`,
+  `unionCount`, `registry.ts` ; un test compte ceux de chaque extracteur).
 - **Reprise d'un historique par les relevés** — l'extracteur `releve` se sert des quatre : un relevé de plusieurs
   comptes donne une proposition par compte, ses opérations se corrigent une à une, le compte choisi pour un relevé
   vaut pour les autres relevés du même compte, et le lot dit si la série s'enchaîne (solde d'arrivée d'un relevé =

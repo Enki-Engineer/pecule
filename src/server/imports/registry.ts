@@ -94,6 +94,23 @@ export type Extractor<T extends Record<string, unknown> = Record<string, unknown
 export type Reading = { data: Record<string, unknown>; confidence: Confidence; doubts: string[] };
 
 /** Petits outils d'écriture des schémas. */
+/**
+ * Ce qu'un schéma de sortie structurée peut porter de champs à plusieurs types (« nombre ou null », `anyOf`), à toute
+ * profondeur : au-delà, le fournisseur refuse la demande avant d'avoir lu le document (« Schemas contains too many
+ * parameters with union types », relevé le 12/12/2026 — un dix-septième champ, ajouté à l'extracteur de la retraite,
+ * rendait tout document de retraite illisible, et aucun essai ne le voyait). `num`, `str` et `day` en font chacun un.
+ */
+export const MAX_UNIONS = 16;
+
+type SchemaNode = { type?: unknown; properties?: Record<string, unknown>; items?: unknown; anyOf?: unknown[] };
+/** Le nombre de champs à plusieurs types d'un schéma, comme le fournisseur les compte. */
+export function unionCount(schema: unknown): number {
+  if (!schema || typeof schema !== "object") return 0;
+  const n = schema as SchemaNode;
+  const below = [...Object.values(n.properties ?? {}), n.items, ...(n.anyOf ?? [])].reduce<number>((sum, child) => sum + unionCount(child), 0);
+  return (Array.isArray(n.type) || n.anyOf ? 1 : 0) + below;
+}
+
 export const num = (description: string) => ({ type: ["number", "null"], description });
 export const str = (description: string) => ({ type: ["string", "null"], description });
 export const day = (description: string) => ({ type: ["string", "null"], description: `${description} (AAAA-MM-JJ)` });

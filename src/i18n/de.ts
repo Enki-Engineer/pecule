@@ -5013,4 +5013,6 @@ export const de: Dict = {
   "Des estimations du {date} sont déjà enregistrées sous les mêmes libellés, avec d'autres montants : ce document les remplacerait. S'il repose sur une autre hypothèse, donne-lui un nom de scénario.": "Schätzungen vom {date} sind bereits unter denselben Bezeichnungen gespeichert, mit anderen Beträgen: Dieses Dokument würde sie ersetzen. Beruht es auf einer anderen Annahme, gib ihm einen Szenarionamen.",
   "Des estimations du {date} sont déjà enregistrées : ce document les complète.": "Schätzungen vom {date} sind bereits gespeichert: Dieses Dokument ergänzt sie.",
   "Une année de carrière est déjà enregistrée : ce document la complète.": ["Ein Jahr der Laufbahn ist bereits gespeichert: Dieses Dokument ergänzt sie.", "Eine Laufbahn von {n} Jahren ist bereits gespeichert: Dieses Dokument ergänzt sie."],
+  "Ou ouvre cette demande dans un autre navigateur de cet ordinateur, s'il sait lire la clé d'accès d'un téléphone.": "Oder öffne diese Anfrage in einem anderen Browser auf diesem Computer, wenn er den Passkey eines Telefons lesen kann.",
+  "Lien copié : colle-le dans un autre navigateur de cet ordinateur.": "Link kopiert: Füge ihn in einen anderen Browser auf diesem Computer ein.",
 };

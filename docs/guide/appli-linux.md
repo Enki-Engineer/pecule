@@ -120,7 +120,9 @@ Reliée à un serveur :
   sur votre Pécule ; vous vous y connectez comme d'habitude, la page montre le même code court que l'appli, et
   « Ouvrir l'appli » vous y ramène, connecté — le navigateur demande s'il peut ouvrir Pécule. C'est par son
   entrée au menu des applications que le navigateur sait rendre la main à l'appli : gardez-la allumée (Réglages →
-  Cet appareil). Un Pécule réglé pour n'accepter que les clés d'accès s'ouvre donc aussi dans l'appli. Le mot de
+  Cet appareil). Pour passer par un autre navigateur que celui qui s'est ouvert, « Copier le lien », sous le code,
+  donne l'adresse de votre demande : collez-la dans cet autre navigateur, sur le même ordinateur (serveur en
+  1.119.0 au moins). Un Pécule réglé pour n'accepter que les clés d'accès s'ouvre donc aussi dans l'appli. Le mot de
   passe, si vous en avez choisi un, reste proposé, dans le navigateur comme dans l'appli. Il faut un serveur en
   1.73.0 au moins. N'acceptez sur la page d'accord que la connexion que vous venez de lancer vous-même depuis
   l'appli, avec le même code : c'est ce qui écarte une demande venue d'ailleurs ;
@@ -129,10 +131,12 @@ Reliée à un serveur :
   montre pas le QR code par lequel sert la clé d'un téléphone (relevé dans Firefox 153.9 ESR et 162.0). Un serveur
   en 1.115.4 au moins pose la question au navigateur et le dit sur sa page de connexion, avant le geste : entrez
   alors avec votre mot de passe, dans le navigateur ou dans l'appli. Si vous n'en avez pas, il se choisit depuis
-  l'appareil qui garde votre clé d'accès, dans Réglages → Mon accès. Chrome et Edge lisent la clé d'un téléphone,
-  si le Bluetooth de l'ordinateur est allumé (d'après le tableau de [passkeys.dev](https://passkeys.dev/device-support/),
-  non essayé ici) — mais c'est le navigateur par défaut que l'appli ouvre : devant un Pécule réglé pour n'accepter
-  que les clés d'accès, c'est lui qu'il faut changer ;
+  l'appareil qui garde votre clé d'accès, dans Réglages → Mon accès. Chrome lit la clé d'un téléphone si le
+  Bluetooth de l'ordinateur est allumé : il montre le QR code, et un iPhone s'y connecte (relevé le 13/12/2026 dans
+  Chrome 159 ; Edge aussi d'après le tableau de [passkeys.dev](https://passkeys.dev/device-support/), non essayé
+  ici). C'est le navigateur par défaut que l'appli ouvre, et il n'y a pas à en changer pour autant : « Copier le
+  lien », sur la page de connexion de ce navigateur comme dans l'appli, donne l'adresse de votre demande, à coller
+  dans l'autre (serveur en 1.119.0 au moins) ;
 - la taille de l'affichage, l'icône de l'appli et les notifications de l'ordinateur marchent comme avec le Pécule
   de l'ordinateur ; la mise à jour de l'appli (annoncée sur l'accueil, ou par le menu Aide) ne touche pas au
   serveur, qui se met à jour de son côté.
@@ -407,8 +411,9 @@ assistant en ligne, lui, ne peut pas joindre un Pécule qui ne sort pas de l'ord
 - **Le navigateur demande d'appuyer sur une clé de sécurité**, au lieu de montrer un QR code pour le téléphone :
   c'est Firefox, qui ne lit ici qu'une clé de sécurité, celle qu'on branche à l'ordinateur. Fermez sa demande et
   entrez avec votre mot de passe — « Se connecter avec un mot de passe », sur la page du navigateur ou dans
-  l'appli. Si vous n'en avez pas, choisissez-en un depuis l'appareil qui garde votre clé d'accès : Réglages → Mon
-  accès. Voir [Sur cet ordinateur, ou en ligne](#sur-cet-ordinateur-ou-en-ligne).
+  l'appli —, ou ouvrez votre demande dans un navigateur qui lit la clé d'un téléphone : « Copier le lien », sur
+  cette page comme dans l'appli, en donne l'adresse. Si vous n'avez pas de mot de passe, choisissez-en un depuis
+  l'appareil qui garde votre clé d'accès : Réglages → Mon accès. Voir [Sur cet ordinateur, ou en ligne](#sur-cet-ordinateur-ou-en-ligne).
 - **Le navigateur ne rend pas la main à l'appli** après « Se connecter avec le navigateur » : c'est l'entrée de
   Pécule au menu des applications qui le lui permet (Réglages → Cet appareil). Si une autre appli a pris les
   adresses « pecule:// », Pécule ne les lui reprend pas.

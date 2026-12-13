@@ -870,7 +870,11 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   preuve qu'elle garde en mémoire, et n'en donne que l'empreinte — le défi — avec le numéro de sa demande ; la coque
   ouvre le navigateur sur la page d'accord du serveur reconnu (`/ouvrir-appli`), à une adresse qu'elle fabrique
   elle-même. Le membre s'y connecte comme d'habitude ; la page d'accord (`pages/OpenApp.tsx`) dit qui est connecté
-  et montre le code court de la demande, que la fenêtre montre aussi. « Ouvrir l'appli » fait créer au serveur un
+  et montre le code court de la demande, que la fenêtre montre aussi. La demande vit dans l'adresse de cette page et
+  n'en sort pas : sans session, la page montre l'écran de connexion à sa propre adresse (`Login`, `stay`), sans
+  renvoi à `/connexion` — copiée dans un autre navigateur de l'ordinateur, l'adresse y mène à la même page d'accord,
+  et « Copier le lien » la donne (`CopyRequest`, `components/AccessForms.tsx` : dans la fenêtre qui attend, et dans
+  la note du navigateur qui ne lit qu'une clé de sécurité). « Ouvrir l'appli » fait créer au serveur un
   code à usage unique (`POST /api/auth/window/code` : session de navigateur seulement, jamais en démo ; deux minutes,
   lié au membre, au défi et à la session qui le demande), que le navigateur rend à l'appli par son schéma d'adresse
   (`pecule://connexion?…`, déclaré dans `Info.plist`). La coque ne rend à la page que le retour de la demande partie

@@ -361,6 +361,15 @@ try {
   check(first.opened.origin === remote && first.opened.pathname === "/ouvrir-appli" && /^[A-Za-z0-9_-]{43}$/.test(first.challenge) && /^[A-Za-z0-9_-]{43}$/.test(first.state), "la fenêtre ouvre le navigateur sur la page d'accord du serveur reconnu, avec le défi et le numéro de sa demande — pas la preuve", first.opened.href);
   check(first.shown === shownCode(sha256(shownCodeInput(first.challenge))) && /^[A-Z2-9]{3}-[A-Z2-9]{3}$/.test(first.shown), "la fenêtre montre le code court de sa demande, que la page d'accord montrera aussi", first.shown);
   await capture("connexion-attente");
+  // Le navigateur que la fenêtre ouvre est celui du système, pas toujours celui qui sait présenter la clé d'accès
+  // de la personne : « Copier le lien » donne l'adresse de la demande, à ouvrir dans un autre. Le presse-papiers de la
+  // machine n'est pas touché : l'essai retient ce que la page lui aurait écrit.
+  const outings = (await r.journal("dehors")).length;
+  await r.js(`(navigator.clipboard.writeText = (texte) => ((window.__copie = texte), Promise.resolve()), 1)`);
+  await press("Copier le lien", async () => (await r.js(`window.__copie ?? ""`)) !== "", "« Copier le lien » ne copie rien pendant que la fenêtre attend le navigateur");
+  const copied = await r.js(`window.__copie ?? ""`);
+  check(copied === first.opened.href, "pendant qu'elle attend, « Copier le lien » donne l'adresse même que la fenêtre a fait ouvrir : la demande, à ouvrir dans un autre navigateur", String(copied).slice(0, 80));
+  check((await r.journal("dehors")).length === outings && (await r.text()).includes("Le navigateur doit afficher ce code") && (await r.js(`document.querySelector("[data-code-court]")?.textContent ?? ""`)) === first.shown, "… sans rouvrir le navigateur ni changer de demande");
   // Le serveur ne crée un code que pour un membre connecté dans son navigateur.
   const anonymous = await post("/auth/window/code", { challenge: first.challenge }, "");
   check(anonymous.status === 401, "sans session dans le navigateur, le serveur ne crée aucun code", JSON.stringify(anonymous));

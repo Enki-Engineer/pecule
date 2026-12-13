@@ -3,6 +3,25 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.119.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge. Les applis de bureau n'ont pas à être mises à jour pour
+en profiter : ces écrans sont ceux du serveur.
+
+- **L'appli de bureau reliée à un Pécule en ligne : la connexion peut passer par un autre navigateur que celui
+  qui s'ouvre.** L'appli ouvre le navigateur du système, qui n'est pas toujours celui qui sait présenter ta clé
+  d'accès — sous Linux, Firefox ne lit qu'une clé de sécurité, là où Chrome montre le QR code pour ton téléphone.
+  Pendant qu'elle attend, la fenêtre propose « Copier le lien », à côté de « Rouvrir le navigateur » : l'adresse
+  de ta demande, à coller dans un autre navigateur du même ordinateur. Tu t'y connectes comme d'habitude, et
+  « Ouvrir l'appli » te ramène dans l'appli, connecté. La page d'un navigateur qui ne lit qu'une clé de sécurité
+  le propose aussi, sous sa note. Si la copie est refusée, le lien se montre, à copier à la main.
+- **La demande de l'appli ne se perd plus en route.** Ouverte dans un navigateur où tu n'es pas connecté, elle
+  renvoyait à la page de connexion, dont l'adresse ne la portait plus : copiée dans un autre navigateur, cette
+  adresse faisait entrer dans le Pécule de ce navigateur, et l'appli attendait un retour qui ne venait pas.
+  L'écran de connexion se montre désormais à l'adresse même de la demande : copiée de la barre d'adresse ou par
+  « Copier le lien », rechargée, elle mène à la même page d'accord, avec le même code. « Ce n'est pas toi ? »
+  y ramène aussi, au lieu de l'accueil de la connexion.
+
 ## 1.118.1
 
 Aucune migration, aucun réglage nouveau.

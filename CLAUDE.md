@@ -326,6 +326,14 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   s'annonce (`isShellAgent`) : cela ne donne aucun droit. On y entre par sa clé d'accès en passant par le
   navigateur (`src/lib/window-login.ts`) : la preuve ne quitte pas la page de la fenêtre, la coque ne rend à la page
   que le retour de sa propre demande, et le serveur ne crée un code que depuis une session de navigateur, hors démo.
+  **La demande de la fenêtre vit dans l'adresse de la page d'accord** (`/ouvrir-appli?…`, `consentPath`) **et n'en
+  sort pas** : sans session, cette page montre l'écran de connexion à sa propre adresse (`Login`, `stay`), jamais
+  par un renvoi à `/connexion` qui ne garderait la demande que dans la mémoire de l'onglet — copiée de là dans un
+  autre navigateur, l'adresse faisait entrer dans le Pécule de ce navigateur, et l'appli attendait un retour qui ne
+  viendrait pas (relevé le 13/12/2026 : le navigateur par défaut ne lisait qu'une clé de sécurité, l'autre montrait
+  le QR code). « Copier le lien » donne cette adresse (`CopyRequest`, `components/AccessForms.tsx`), dans la fenêtre
+  qui attend et dans la note du navigateur qui ne lit qu'une clé de sécurité : le navigateur que l'appli ouvre est
+  celui du système, pas toujours celui qui sait présenter la clé du membre.
   Changer de Pécule n'efface rien ; le Pécule de
   l'ordinateur ne s'efface que par « Effacer ce Pécule… », sur l'écran de démarrage — une question de la coque qui
   dit ce qui part, jamais le geste d'une page —, et il part à la corbeille, pas au néant. « Changer de Pécule… »

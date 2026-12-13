@@ -72,7 +72,9 @@ Reliée à un serveur :
   présenter une clé d'accès — macOS ne le permet que pour un domaine que l'appli a déclaré, ce que votre serveur
   n'est pas —, le navigateur si. Sur l'écran de connexion, « Se connecter avec le navigateur » l'ouvre sur votre
   Pécule ; vous vous y connectez comme d'habitude, la page montre le même code court que l'appli, et « Ouvrir
-  l'appli » vous y ramène, connecté. Un Pécule réglé pour n'accepter que les clés d'accès s'ouvre donc aussi dans
+  l'appli » vous y ramène, connecté. Pour passer par un autre navigateur que celui qui s'est ouvert, « Copier le
+  lien », sous le code, donne l'adresse de votre demande : collez-la dans cet autre navigateur, sur le même Mac
+  (serveur en 1.119.0 au moins). Un Pécule réglé pour n'accepter que les clés d'accès s'ouvre donc aussi dans
   l'appli. Le mot de passe, si vous en avez choisi un, reste proposé. Il faut une appli et un serveur en 1.73.0 au
   moins. N'acceptez sur la page d'accord que la connexion que vous venez de lancer vous-même depuis l'appli, avec
   le même code : c'est ce qui écarte une demande venue d'ailleurs ;

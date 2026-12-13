@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppWindowMac, ShieldCheck, TriangleAlert } from "lucide-react";
 import { api, useMe } from "../api.ts";
 import { AppLogo } from "../components/AppLogo.tsx";
 import { Spinner } from "../components/ui.tsx";
+import { Login } from "./Auth.tsx";
 import { shownCodeOf } from "../window-login.ts";
 import { isLoginChallenge, isLoginToken, returnLink } from "../../lib/window-login.ts";
 import { t } from "../../lib/i18n.ts";
@@ -32,9 +33,13 @@ export function OpenApp() {
   // L'adresse qui rend le code à l'appli, une fois l'accord donné.
   const [link, setLink] = useState<string | null>(null);
 
+  // Cette page, avec sa demande : c'est là qu'on revient une fois connecté.
+  const here = location.pathname + location.search;
   if (me.isPending) return <Spinner />;
-  // Pas connecté : la clé d'accès d'abord, puis retour ici avec la demande.
-  if (!user) return <Navigate to="/connexion" replace state={{ from: location.pathname + location.search }} />;
+  // Pas connecté : l'écran de connexion, à cette adresse même — elle garde la demande. Renvoyée à « /connexion », la
+  // demande ne tenait plus qu'à la mémoire de l'onglet : l'adresse que montrait le navigateur, copiée dans un autre
+  // pour s'y connecter, n'y menait plus, et l'appli attendait un retour qui ne pouvait pas venir (relevé le 13/12/2026).
+  if (!user) return <Login stay={here} />;
 
   async function open() {
     setBusy(true);
@@ -57,7 +62,7 @@ export function OpenApp() {
   async function switchMember() {
     await api("/auth/logout", { method: "POST" }).catch(() => undefined);
     qc.clear();
-    navigate("/connexion", { replace: true, state: { from: location.pathname + location.search } });
+    navigate(here, { replace: true });
   }
 
   // La fenêtre de l'appli elle-même : c'est le navigateur qui doit ouvrir cette page.

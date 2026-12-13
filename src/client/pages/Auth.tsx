@@ -5,7 +5,7 @@ import { startAuthentication, startRegistration } from "@simplewebauthn/browser"
 import { Globe, ScanFace, KeyRound } from "lucide-react";
 import { api, freshMe, useMe } from "../api.ts";
 import { blockText, deviceName, pageBlock, useAccess, usePasskeyReach, withPasskey } from "../access.ts";
-import { AddressNotice, KeyOnlyNote, NewPassword, PasswordLogin } from "../components/AccessForms.tsx";
+import { AddressNotice, CopyRequest, KeyOnlyNote, NewPassword, PasswordLogin } from "../components/AccessForms.tsx";
 import { Onboarding } from "../screens.tsx";
 import { ChestLogo, chestOpeningMs } from "../components/ChestLogo.tsx";
 import { RestoreSetup } from "../components/RestoreSetup.tsx";
@@ -17,7 +17,7 @@ import { updateMenu } from "../desktop.ts";
 import { passage } from "../passage.ts";
 import { awaitReturn, canWindowLogin, openBrowser, startWindowLogin, type WindowLogin } from "../window-login.ts";
 import { LANGS, t } from "../../lib/i18n.ts";
-import { WINDOW_LOGIN_WAIT_MS } from "../../lib/window-login.ts";
+import { consentPath, WINDOW_LOGIN_WAIT_MS } from "../../lib/window-login.ts";
 
 /** Le coffre est fermé ; il s'ouvre (`open`) quand la clé d'accès vient d'être reconnue. */
 function Shell({ children, open }: { children: React.ReactNode; open: boolean }) {
@@ -129,11 +129,17 @@ function Setup({ command }: { command?: string }) {
   );
 }
 
-export function Login() {
+/**
+ * L'écran de connexion. `stay` : l'écran qui le montre à sa propre adresse, faute de session, et qu'on retrouve une
+ * fois entré — la page d'accord de l'appli de bureau (`OpenApp`), dont l'adresse porte la demande : elle ne la quitte
+ * pas, pour que cette adresse, copiée dans un autre navigateur, y mène encore.
+ */
+export function Login({ stay }: { stay?: string } = {}) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   // Écran demandé avant la connexion (ex. le consentement d'une application) : on y retourne, s'il est bien interne.
-  const asked = (useLocation().state as { from?: unknown } | null)?.from;
+  const from = (useLocation().state as { from?: unknown } | null)?.from;
+  const asked = stay ?? from;
   const next = typeof asked === "string" && asked.startsWith("/") && !asked.startsWith("//") ? asked : "/";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -231,7 +237,7 @@ export function Login() {
             <ScanFace size={22} />
             {busy ? t("Connexion…") : t("Se connecter")}
           </button>
-          {keyOnly ? <KeyOnlyNote access={access} /> : <p className="mt-4 max-w-xs text-sm text-muted">{t("Face ID, Touch ID ou le code de l'appareil, avec la clé d'accès créée à l'inscription.")}</p>}
+          {keyOnly ? <KeyOnlyNote access={access} request={stay} /> : <p className="mt-4 max-w-xs text-sm text-muted">{t("Face ID, Touch ID ou le code de l'appareil, avec la clé d'accès créée à l'inscription.")}</p>}
         </>
       )}
       {viaBrowser && !form && !pending && (
@@ -257,10 +263,13 @@ export function Login() {
           {busy ? (
             <p className="text-sm text-muted">{t("Connexion…")}</p>
           ) : (
-            <div className="flex justify-center gap-5">
+            <div className="flex flex-wrap justify-center gap-x-5 gap-y-2">
               <button type="button" onClick={() => openBrowser(pending)} className="press text-sm text-muted underline">
                 {t("Rouvrir le navigateur")}
               </button>
+              {/* Le navigateur du système ne sait pas toujours présenter la clé d'accès de la personne : la même */}
+              {/* demande s'ouvre dans un autre, par son adresse — celle que la fenêtre a fait ouvrir. */}
+              <CopyRequest request={consentPath(pending.challenge, pending.state)} />
               <button type="button" onClick={() => setPending(null)} className="press text-sm text-muted underline">
                 {t("Annuler")}
               </button>

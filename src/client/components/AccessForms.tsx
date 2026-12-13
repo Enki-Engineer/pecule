@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { api } from "../api.ts";
 import { blockText, keyOnlyText, type Access } from "../access.ts";
@@ -33,13 +34,45 @@ export function AddressNotice({ access }: { access: Access }) {
  * Dit avant le geste, là où le navigateur ne lit qu'une clé de sécurité (`usePasskeyReach`) : la clé d'accès gardée
  * dans un téléphone ne peut pas servir ici, et ce qui marche à la place. Le bouton de la clé d'accès reste.
  */
-export function KeyOnlyNote({ access, creating }: { access?: Access | null; creating?: boolean }) {
+export function KeyOnlyNote({ access, creating, request }: { access?: Access | null; creating?: boolean; request?: string }) {
   const { fact, way } = keyOnlyText(access, creating);
   return (
     <div className="mt-4 max-w-xs space-y-2 text-sm text-muted" data-cle="securite">
       <p>{fact}</p>
       <p className="text-ink">{way}</p>
+      {/* Venu pour la demande de l'appli de bureau : elle s'ouvre aussi dans un navigateur qui sait lire cette clé. */}
+      {request && (
+        <p className="flex flex-wrap justify-center gap-x-2 gap-y-1 text-ink">
+          <span>{t("Ou ouvre cette demande dans un autre navigateur de cet ordinateur, s'il sait lire la clé d'accès d'un téléphone.")}</span>
+          <CopyRequest request={request} className="press font-medium text-accent underline" />
+        </p>
+      )}
     </div>
+  );
+}
+
+/**
+ * « Copier le lien » d'une demande de l'appli de bureau (`consentPath`, `src/lib/window-login.ts`) : la même demande
+ * s'ouvre alors dans un autre navigateur de l'ordinateur — celui qui sait présenter la clé d'accès de la personne —,
+ * et c'est encore à l'appli de cet ordinateur que ce navigateur rend la main. Le lien ne porte que le défi et le
+ * numéro de la demande : sans la preuve, que la fenêtre garde, il ne fait entrer personne. Si la copie échoue, le
+ * lien se montre, à copier à la main : la fenêtre de l'appli n'a pas de barre d'adresse où le lire.
+ */
+export function CopyRequest({ request, className = "press text-sm text-muted underline" }: { request: string; className?: string }) {
+  const link = window.location.origin + request;
+  const [shown, setShown] = useState(false);
+  const copy = () =>
+    navigator.clipboard.writeText(link).then(
+      () => toast.success(t("Lien copié : colle-le dans un autre navigateur de cet ordinateur.")),
+      () => (setShown(true), toast.error(t("Copie impossible : sélectionne le lien et copie-le à la main."))),
+    );
+  return (
+    <>
+      <button type="button" onClick={() => void copy()} className={className} data-copier="demande">
+        {t("Copier le lien")}
+      </button>
+      {shown && <input readOnly value={link} aria-label={t("Copier le lien")} onFocus={(e) => e.currentTarget.select()} className="card order-last w-full basis-full px-3 py-2 text-xs text-ink" />}
+    </>
   );
 }
 

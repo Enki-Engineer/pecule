@@ -5013,4 +5013,6 @@ export const es: Dict = {
   "Des estimations du {date} sont déjà enregistrées sous les mêmes libellés, avec d'autres montants : ce document les remplacerait. S'il repose sur une autre hypothèse, donne-lui un nom de scénario.": "Ya hay estimaciones del {date} registradas con las mismas etiquetas, con otros importes: este documento las reemplazaría. Si se basa en otra hipótesis, dale un nombre de escenario.",
   "Des estimations du {date} sont déjà enregistrées : ce document les complète.": "Ya hay estimaciones del {date} registradas: este documento las completa.",
   "Une année de carrière est déjà enregistrée : ce document la complète.": ["Ya hay registrado un año de vida laboral: este documento la completa.", "Ya hay registrada una vida laboral de {n} años: este documento la completa."],
+  "Ou ouvre cette demande dans un autre navigateur de cet ordinateur, s'il sait lire la clé d'accès d'un téléphone.": "O abre esta solicitud en otro navegador de este ordenador, si sabe leer la llave de acceso de un teléfono.",
+  "Lien copié : colle-le dans un autre navigateur de cet ordinateur.": "Enlace copiado: pégalo en otro navegador de este ordenador.",
 };

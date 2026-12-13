@@ -86,7 +86,9 @@ Reliée à un serveur :
 - on se connecte **avec sa clé d'accès, en passant par le navigateur** : la fenêtre d'une appli ne sait pas
   présenter une clé d'accès, le navigateur si. Sur l'écran de connexion, « Se connecter avec le navigateur »
   l'ouvre sur votre Pécule ; vous vous y connectez comme d'habitude, la page montre le même code court que l'appli,
-  et « Ouvrir l'appli » vous y ramène, connecté — le navigateur demande s'il peut ouvrir Pécule. Un Pécule réglé
+  et « Ouvrir l'appli » vous y ramène, connecté — le navigateur demande s'il peut ouvrir Pécule. Pour passer par
+  un autre navigateur que celui qui s'est ouvert, « Copier le lien », sous le code, donne l'adresse de votre
+  demande : collez-la dans cet autre navigateur, sur le même PC (serveur en 1.119.0 au moins). Un Pécule réglé
   pour n'accepter que les clés d'accès s'ouvre donc aussi dans l'appli. Le mot de passe, si vous en avez choisi un,
   reste proposé. Il faut un serveur en 1.73.0 au moins. N'acceptez sur la page d'accord que la connexion que vous
   venez de lancer vous-même depuis l'appli, avec le même code : c'est ce qui écarte une demande venue d'ailleurs ;

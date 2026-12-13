@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, ExternalLink, Link2, Pencil, Scale, Sparkles, TableProperties, Trash2 } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
-import { api, invalidateDocuments, useAttachTargets, useDocument, useMe, type DocDetail, type DocSummary } from "../api.ts";
+import { api, invalidateDocuments, useAttachTargets, useDocument, useMe, type AttachTargets, type DocDetail, type DocSummary } from "../api.ts";
 import { Card, ErrorBox, Field, RowChevron, Sheet, SheetActions, Spinner, sheetCancel, sheetSubmit, type SheetSiblings } from "./ui.tsx";
 import { dateFr } from "../format.ts";
 import { DOMAIN_LABELS, KIND_LABELS, TOPIC_LABELS, attachOf, attachValue, attachedTo, entityPath, fileWeight } from "../../lib/documents.ts";
@@ -289,35 +289,49 @@ function AttachSelect({ d, value, onChange, className }: { d: DocDetail; value: 
       <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t("Rattaché à")} data-doc-attach className={className}>
         <option value="">{t("Rien##rattachement")}</option>
         {current && !options.includes(current) && <option value={current}>{attachedTo(d)?.full ?? t("Rattachement actuel")}</option>}
-        {properties.length > 0 && (
-          <optgroup label={t("Immobilier")}>
-            {properties.map((p) => (
-              <option key={p.id} value={`property:${p.id}`}>
-                {p.city ? `${p.name} · ${p.city}` : p.name}
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {loans.length > 0 && (
-          <optgroup label={t("Crédits")}>
-            {loans.map((l) => (
-              <option key={l.id} value={`loan:${l.id}`}>
-                {l.name}
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {assets.length > 0 && (
-          <optgroup label={t("Placements")}>
-            {assets.map((a) => (
-              <option key={a.id} value={`asset:${a.id}`}>
-                {a.institution ? `${a.name} · ${a.institution}` : a.name}
-              </option>
-            ))}
-          </optgroup>
-        )}
+        <AttachGroups targets={targets.data} />
       </select>
     </label>
+  );
+}
+
+/**
+ * Ce à quoi un document peut être rattaché, en groupes d'une liste de choix : les biens, les crédits et les
+ * placements que le membre voit. La fiche d'un document et la correction de plusieurs (`BulkEditSheet`) proposent
+ * les mêmes, sous les mêmes valeurs (`property:3`, lues par `attachOf`).
+ */
+export function AttachGroups({ targets }: { targets: AttachTargets | undefined }) {
+  const { properties = [], loans = [], assets = [] } = targets ?? {};
+  return (
+    <>
+      {properties.length > 0 && (
+        <optgroup label={t("Immobilier")}>
+          {properties.map((p) => (
+            <option key={p.id} value={`property:${p.id}`}>
+              {p.city ? `${p.name} · ${p.city}` : p.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {loans.length > 0 && (
+        <optgroup label={t("Crédits")}>
+          {loans.map((l) => (
+            <option key={l.id} value={`loan:${l.id}`}>
+              {l.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {assets.length > 0 && (
+        <optgroup label={t("Placements")}>
+          {assets.map((a) => (
+            <option key={a.id} value={`asset:${a.id}`}>
+              {a.institution ? `${a.name} · ${a.institution}` : a.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </>
   );
 }
 

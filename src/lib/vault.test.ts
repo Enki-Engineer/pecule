@@ -1,5 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { NO_YEAR, activeFilters, defaultOrder, facetChoices, facetCounts, isVaultYear, labelOrder, likeWord, neighbours, searchWords, textLength, vaultOrder, wordStarts, yearChoices, type FacetRow } from "./vault.ts";
+import {
+  BULK_UNTOUCHED,
+  KEEP,
+  NO_YEAR,
+  activeFilters,
+  bulkPatch,
+  chunks,
+  defaultOrder,
+  facetChoices,
+  facetCounts,
+  isVaultYear,
+  labelOrder,
+  likeWord,
+  neighbours,
+  pickAll,
+  pickRow,
+  pickedIn,
+  searchWords,
+  textLength,
+  vaultOrder,
+  wordStarts,
+  yearChoices,
+  type FacetRow,
+} from "./vault.ts";
 
 const row = (over: Partial<FacetRow>): FacetRow => ({ domain: "banque", kind: "releve", topic: null, year: "2026", due: false, mine: false, n: 1, ...over });
 
@@ -175,5 +198,81 @@ describe("voisins d'un document ouvert", () => {
 
   it("un document seul dans sa liste n'a pas de voisin", () => {
     expect(neighbours([7], 7, false)).toEqual({ at: 0, prev: null, next: null });
+  });
+});
+
+describe("sélection multiple", () => {
+  const ids = [10, 20, 30, 40, 50];
+  const set = (...list: number[]) => new Set(list);
+
+  it("un clic coche sa ligne, un second la décoche, sans toucher aux autres", () => {
+    expect([...pickRow(ids, set(10), 30)]).toEqual([10, 30]);
+    expect([...pickRow(ids, set(10, 30), 30)]).toEqual([10]);
+  });
+
+  it("avec « Maj », tout ce qui sépare la ligne du clic d'avant est coché, dans un sens comme dans l'autre", () => {
+    expect([...pickRow(ids, set(20), 40, 20, true)].sort()).toEqual([20, 30, 40]);
+    expect([...pickRow(ids, set(40), 10, 40, true)].sort()).toEqual([10, 20, 30, 40]);
+  });
+
+  it("« Maj » ne décoche rien : la ligne déjà cochée le reste, et ce qui était coché ailleurs aussi", () => {
+    expect([...pickRow(ids, set(50, 30), 30, 20, true)].sort()).toEqual([20, 30, 50]);
+  });
+
+  it("« Maj » sans clic d'avant, ou dont la ligne n'est plus là, ne coche que la ligne", () => {
+    expect([...pickRow(ids, set(), 30, null, true)]).toEqual([30]);
+    expect([...pickRow(ids, set(10), 30, 99, true)].sort()).toEqual([10, 30]);
+  });
+
+  it("ne compte que ce qui est dans la liste affichée, dans son ordre", () => {
+    expect(pickedIn(ids, set(50, 99, 20))).toEqual([20, 50]);
+    expect(pickedIn([], set(20))).toEqual([]);
+  });
+
+  it("« Tout sélectionner » coche les lignes affichées, et les décoche si elles le sont toutes", () => {
+    expect([...pickAll(ids, set(20))]).toEqual(ids);
+    expect([...pickAll(ids, set(...ids))]).toEqual([]);
+    // Une sélection qui porte aussi un document sorti de la liste : les lignes affichées sont toutes cochées.
+    expect([...pickAll(ids, set(...ids, 99))]).toEqual([]);
+    expect([...pickAll([], set())]).toEqual([]);
+  });
+
+  it("coupe une longue sélection en demandes, sans rien perdre ni rien doubler", () => {
+    expect(chunks([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
+    expect(chunks([1, 2], 200)).toEqual([[1, 2]]);
+    expect(chunks([], 200)).toEqual([]);
+  });
+});
+
+describe("correction groupée", () => {
+  it("rien n'est choisi : rien à enregistrer", () => {
+    expect(bulkPatch(BULK_UNTOUCHED)).toBeNull();
+  });
+
+  it("n'envoie que les champs choisis", () => {
+    expect(bulkPatch({ ...BULK_UNTOUCHED, domain: "immobilier" })).toEqual({ domain: "immobilier" });
+    expect(bulkPatch({ ...BULK_UNTOUCHED, kind: "facture", shared: "prive" })).toEqual({ kind: "facture", private: true });
+    expect(bulkPatch({ ...BULK_UNTOUCHED, shared: "commun" })).toEqual({ private: false });
+  });
+
+  it("« Aucune » retire la nature, « Rien » détache : ce n'est pas « Ne pas changer »", () => {
+    expect(bulkPatch({ ...BULK_UNTOUCHED, topic: "" })).toEqual({ topic: null });
+    expect(bulkPatch({ ...BULK_UNTOUCHED, attach: "" })).toEqual({ entityType: null, entityId: null });
+    expect(bulkPatch({ ...BULK_UNTOUCHED, topic: "energie" })).toEqual({ topic: "energie" });
+  });
+
+  it("un rattachement part avec son genre et son identifiant — un identifiant peut porter « : »", () => {
+    expect(bulkPatch({ ...BULK_UNTOUCHED, attach: "property:studio" })).toEqual({ entityType: "property", entityId: "studio" });
+    expect(bulkPatch({ ...BULK_UNTOUCHED, attach: "loan:pret:2" })).toEqual({ entityType: "loan", entityId: "pret:2" });
+  });
+
+  it("un choix qui n'est pas un rattachement connu n'est pas envoyé : il ne détache rien par erreur", () => {
+    expect(bulkPatch({ ...BULK_UNTOUCHED, attach: "retirement:3" })).toBeNull();
+    expect(bulkPatch({ ...BULK_UNTOUCHED, attach: "n'importe quoi", domain: "banque" })).toEqual({ domain: "banque" });
+  });
+
+  it("le choix qui garde n'est la valeur d'aucun champ", () => {
+    expect(KEEP).not.toBe("");
+    expect(KEEP.includes(":")).toBe(false);
   });
 });

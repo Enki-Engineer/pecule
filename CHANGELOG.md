@@ -3,6 +3,33 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.123.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Dans le Coffre, plusieurs documents se reclassent ou se suppriment d'un geste.** Après un import, il fallait
+  ouvrir la fiche de chaque document, un par un, pour corriger son type ou le retirer. « Sélectionner », au bout de
+  la ligne qui dit le nombre de documents, donne une case à chaque ligne : on coche celles qu'on veut, ou « Tout
+  sélectionner », et une barre dit combien le sont, avec « Modifier », « Supprimer » et « Terminer ». Sur
+  ordinateur comme sur téléphone.
+- **« Modifier » donne à tous les documents cochés le même type, le même domaine, la même nature de contrat, le
+  même rattachement ou la même visibilité.** Chaque champ part de « Ne pas changer » : seul ce qu'on y choisit est
+  écrit, le reste de chaque document reste ce qu'il est — son titre, ses dates et son résumé ne se corrigent que
+  dans sa fiche. « Rattaché à » propose les biens, les crédits et les placements que tu vois, ou « Rien » pour
+  détacher.
+- **« Supprimer » retire les documents cochés et leurs fichiers**, après une question qui dit combien.
+- **Un geste ne touche que ce qu'on a sous les yeux.** Un document coché qu'un filtre ou une recherche fait sortir
+  de la liste n'est plus compté, et le redevient s'il y revient. Quand la liste a une suite qui n'est pas affichée,
+  le bouton le dit — « Sélectionner les 60 affichés » — au lieu de laisser croire que tout le coffre est coché ;
+  « Afficher plus » montre la suite.
+- **Tout, ou rien.** Si un des documents n'existe plus — supprimé entre-temps par un autre membre — ou n'est pas à
+  toi, rien n'est écrit pour aucun, et l'écran le dit. Un rattachement est contrôlé comme dans la fiche : un bien,
+  un crédit ou un placement que tu vois.
+- Sur ordinateur : un clic en tenant Maj coche toutes les lignes depuis la dernière touchée ; un clic en tenant ⌘
+  (Ctrl sur Windows et Linux) sur une ligne entre dans la sélection par elle, comme « Sélectionner » dans le menu
+  du clic droit ; la touche Échap en sort. Entrer dans la sélection ne déplace aucune ligne du tableau : la barre
+  prend la place de la ligne du compte.
+
 ## 1.122.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

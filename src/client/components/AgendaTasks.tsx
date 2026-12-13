@@ -3,7 +3,7 @@ import { CalendarClock, CalendarPlus, CalendarX, Check, ChevronDown, FileText, F
 import clsx from "clsx";
 import { toast } from "sonner";
 import { api, type AgendaEntry } from "../api.ts";
-import { ActionRow, Amount, Card, Field, Segmented, Sheet, SheetActions, sheetCancel, sheetSubmit } from "./ui.tsx";
+import { ActionRow, Amount, Card, Field, PickBox, Segmented, Sheet, SheetActions, sheetCancel, sheetSubmit } from "./ui.tsx";
 import { ask } from "./Ask.tsx";
 import { dateFr, dateLong } from "../format.ts";
 import { DOMAIN_LABELS, RECURRENCE_LABELS } from "../../lib/documents.ts";
@@ -94,15 +94,6 @@ function MenuDot({ e, onMenu, small }: { e: AgendaEntry; onMenu: () => void; sma
     >
       <MoreHorizontal size={small ? 15 : 17} />
     </button>
-  );
-}
-
-/** La case d'une ligne en sélection multiple : carrée, pour ne pas se confondre avec la pastille qui coche. */
-function PickBox({ on }: { on: boolean }) {
-  return (
-    <span className={clsx("grid size-[22px] shrink-0 place-items-center rounded-md border-2 transition-colors", on ? "border-accent bg-accent text-white" : "border-muted/70 text-transparent")}>
-      <Check size={13} strokeWidth={3.2} />
-    </span>
   );
 }
 

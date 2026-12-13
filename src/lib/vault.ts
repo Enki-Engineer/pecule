@@ -5,6 +5,8 @@
  * rangeait que ces lignes-là.
  */
 
+import { attachOf } from "./documents.ts";
+
 /** Ce par quoi le coffre se trie : les colonnes de sa liste. */
 export const VAULT_SORTS = ["date", "title", "kind", "domain", "entity", "expires"] as const;
 export type VaultSortKey = (typeof VAULT_SORTS)[number];
@@ -161,4 +163,77 @@ export function neighbours(ids: readonly number[], open: number | null, hasMore:
   const at = open == null ? -1 : ids.indexOf(open);
   if (at < 0) return null;
   return { at, prev: at > 0 ? ids[at - 1] : null, next: at < ids.length - 1 ? ids[at + 1] : hasMore ? "suite" : null };
+}
+
+/* ---------- Sélection multiple ---------- */
+
+/** Le plus de documents qu'une demande groupée porte : au-delà, l'écran en envoie plusieurs à la suite. */
+export const BULK_MAX = 200;
+
+/**
+ * La sélection après un clic sur une ligne. Seul, le clic coche ou décoche sa ligne. Avec « Maj », il étend : tout ce
+ * qui sépare la ligne du clic d'avant (`from`) est coché, bornes comprises, dans l'ordre de la liste — et rien n'est
+ * décoché. Sans clic d'avant, ou s'il n'est plus dans la liste, « Maj » ne fait que cocher la ligne.
+ */
+export function pickRow(ids: readonly number[], picked: ReadonlySet<number>, id: number, from: number | null = null, range = false): Set<number> {
+  const next = new Set(picked);
+  if (!range) {
+    if (!next.delete(id)) next.add(id);
+    return next;
+  }
+  const a = from == null ? -1 : ids.indexOf(from);
+  const b = ids.indexOf(id);
+  if (a < 0 || b < 0) return next.add(id);
+  for (const between of ids.slice(Math.min(a, b), Math.max(a, b) + 1)) next.add(between);
+  return next;
+}
+
+/**
+ * Ceux de la sélection qui sont dans la liste affichée, dans son ordre : un geste ne touche que ce qu'on a sous les
+ * yeux. Un document sorti de la liste — un filtre changé, une suppression faite ailleurs — ne compte plus.
+ */
+export function pickedIn(ids: readonly number[], picked: ReadonlySet<number>): number[] {
+  return ids.filter((id) => picked.has(id));
+}
+
+/** « Tout sélectionner » : coche chaque ligne affichée, ou les décoche toutes si elles le sont déjà. */
+export function pickAll(ids: readonly number[], picked: ReadonlySet<number>): Set<number> {
+  return ids.length > 0 && ids.every((id) => picked.has(id)) ? new Set() : new Set(ids);
+}
+
+/** Une liste coupée en demandes de `size` au plus, dans son ordre. */
+export function chunks<T>(list: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += Math.max(1, size)) out.push(list.slice(i, i + Math.max(1, size)));
+  return out;
+}
+
+/** Dans la feuille d'une correction groupée, le choix qui laisse un champ tel qu'il est dans chaque document. */
+export const KEEP = "garder";
+
+/** Ce que la feuille tient : pour chaque champ, `KEEP` ou le choix fait — « » : aucune nature, rien de rattaché. */
+export type BulkForm = { kind: string; domain: string; topic: string; attach: string; shared: string };
+export const BULK_UNTOUCHED: BulkForm = { kind: KEEP, domain: KEEP, topic: KEEP, attach: KEEP, shared: KEEP };
+
+/** Ce qu'une correction groupée écrit dans chaque document choisi. */
+export type BulkPatch = { kind?: string; domain?: string; topic?: string | null; entityType?: string | null; entityId?: string | null; private?: boolean };
+
+/**
+ * Ce qu'une correction groupée envoie : les seuls champs choisis — un champ laissé sur « Ne pas changer » n'est pas
+ * envoyé, et reste ce qu'il est dans chaque document. Nul quand rien n'est choisi : il n'y a rien à enregistrer.
+ * `attach` est la valeur d'un choix de rattachement (« property:… », « » pour détacher).
+ */
+export function bulkPatch(form: BulkForm): BulkPatch | null {
+  const out: BulkPatch = {};
+  if (form.kind !== KEEP) out.kind = form.kind;
+  if (form.domain !== KEEP) out.domain = form.domain;
+  if (form.topic !== KEEP) out.topic = form.topic || null;
+  const to = attachOf(form.attach);
+  // « » détache ; un choix qui n'est ni cela ni un rattachement connu n'est pas envoyé : rien n'est détaché par erreur.
+  if (form.attach === "" || to) {
+    out.entityType = to?.entityType ?? null;
+    out.entityId = to?.entityId ?? null;
+  }
+  if (form.shared !== KEEP) out.private = form.shared === "prive";
+  return Object.keys(out).length ? out : null;
 }

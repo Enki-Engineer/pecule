@@ -5,12 +5,12 @@ import { CalendarClock, ChevronRight, Files, FolderOpen, FolderUp, ListChecks, L
 import clsx from "clsx";
 import { toast } from "sonner";
 import { api, invalidateDocuments, invalidateInvoices, uploadToInbox, useAiReady, useDemo, type DocSummary } from "../api.ts";
-import { Card, Empty, ErrorBox, PageHeader, Spinner, Tabs, type SheetSiblings } from "../components/ui.tsx";
+import { Card, Empty, ErrorBox, PageHeader, PickBox, Spinner, Tabs, type SheetSiblings } from "../components/ui.tsx";
 import { DocumentSheet } from "../components/DocumentSheet.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { dateFr } from "../format.ts";
 import { DOMAIN_LABELS, KIND_LABELS, TOPIC_LABELS, attachedTo } from "../../lib/documents.ts";
-import { activeFilters, defaultOrder, isVaultYear, neighbours, vaultOrder, type Facets, type VaultFilters, type VaultOrder } from "../../lib/vault.ts";
+import { BULK_MAX, activeFilters, chunks, defaultOrder, isVaultYear, neighbours, pickAll, pickRow, pickedIn, vaultOrder, type BulkPatch, type Facets, type VaultFilters, type VaultOrder } from "../../lib/vault.ts";
 import { Batch } from "./Import.tsx";
 import { pickedFiles, startImport, type BatchLine, type Picked, type Progress } from "../importer.ts";
 import { flashDrop, importsQuery, watchBatch } from "../reading.ts";
@@ -20,8 +20,10 @@ import { useDropHover, useDropZone, useHandedOver } from "../deposit.ts";
 import { askAssistant } from "../assistantBus.ts";
 import { DataTable, type Column } from "../components/DataTable.tsx";
 import { ContextMenu, useContextMenu } from "../components/ContextMenu.tsx";
-import { Copy, FileDown, MessageSquare, PanelRight } from "lucide-react";
+import { Copy, FileDown, ListTodo, MessageSquare, PanelRight } from "lucide-react";
 import { VaultFilterBar } from "../components/VaultFilters.tsx";
+import { BulkEditSheet, VaultBulkBar } from "../components/VaultBulk.tsx";
+import { ask } from "../components/Ask.tsx";
 import { DocIcon } from "../components/DocIcon.tsx";
 import { useMedia } from "../useMedia.ts";
 import { useRoomy } from "../useRoomy.ts";
@@ -43,15 +45,29 @@ import { t, tn } from "../../lib/i18n.ts";
 const PAGE = 60;
 const today = () => new Date().toLocaleDateString("sv-SE");
 
-/** Colonnes du coffre (ordinateur). Le tri est celui du serveur : `sort` dit seulement qu'une colonne se trie. */
-const DOC_COLUMNS: Column<DocSummary>[] = [
-  {
-    key: "title",
-    header: t("Document"),
-    sort: (d) => d.title,
-    className: "max-w-0 w-full",
-    cell: (d) => (
-      <span className="block min-w-0">
+/** Sélection multiple, vue d'une ligne : est-elle cochée, et le geste qui la coche (`range` : « Maj » tenue). */
+type RowPick = { has: (id: number) => boolean; toggle: (id: number, range: boolean) => void };
+
+/** La colonne du titre. En sélection multiple, elle porte la case de la ligne : cocher ne déplace aucune colonne. */
+const titleColumn = (pick: RowPick | null): Column<DocSummary> => ({
+  key: "title",
+  header: t("Document"),
+  sort: (d) => d.title,
+  className: "max-w-0 w-full",
+  cell: (d) => (
+    <span className="flex min-w-0 items-center gap-2.5">
+      {pick && (
+        <input
+          type="checkbox"
+          aria-label={t("Sélectionner « {titre} »", { titre: d.title })}
+          checked={pick.has(d.id)}
+          // Le clic sur la ligne coche déjà : celui de la case ne remonte pas, il cocherait puis décocherait.
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => pick.toggle(d.id, (e.nativeEvent as MouseEvent).shiftKey)}
+          className="size-4 shrink-0 accent-[var(--color-accent)]"
+        />
+      )}
+      <span className="block min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="truncate font-medium" title={d.title}>
             {d.title}
@@ -60,8 +76,13 @@ const DOC_COLUMNS: Column<DocSummary>[] = [
         </span>
         {d.snippet && <span className="block truncate text-[12px] text-muted">{d.snippet}</span>}
       </span>
-    ),
-  },
+    </span>
+  ),
+});
+
+/** Colonnes du coffre (ordinateur). Le tri est celui du serveur : `sort` dit seulement qu'une colonne se trie. */
+const DOC_COLUMNS: Column<DocSummary>[] = [
+  titleColumn(null),
   { key: "kind", header: t("Type"), width: "150px", sort: (d) => d.kind, cell: (d) => <span className="whitespace-nowrap text-muted">{KIND_LABELS[d.kind] ?? d.kind}</span> },
   { key: "domain", header: t("Domaine"), width: "110px", hideBelow: "lg", sort: (d) => d.domain, cell: (d) => <span className="text-muted">{DOMAIN_LABELS[d.domain] ?? d.domain}</span> },
   {
@@ -262,6 +283,70 @@ function Vault() {
   // Au bout de ce qui est chargé, « suivant » demande la suite de la liste, puis ouvre son premier document.
   const ids = useMemo(() => rows.map((d) => d.id), [rows]);
   const around = neighbours(ids, openId, !!list.hasNextPage);
+
+  // Sélection multiple. `picked` est nul hors du mode ; `anchor` est la dernière ligne touchée, d'où « Maj » étend.
+  // Ce qui est coché et n'est plus dans la liste affichée — un filtre posé entre-temps, une recherche — ne compte
+  // plus (`sel`) : on n'agit jamais sur ce qu'on ne voit pas.
+  const qc = useQueryClient();
+  const [picked, setPicked] = useState<ReadonlySet<number> | null>(null);
+  const [anchor, setAnchor] = useState<number | null>(null);
+  const [bulkEdit, setBulkEdit] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const picking = picked != null;
+  const sel = useMemo(() => (picked ? pickedIn(ids, picked) : []), [ids, picked]);
+  const pick = (id: number, range = false) => {
+    setPicked((p) => pickRow(ids, p ?? new Set(), id, anchor, range));
+    setAnchor(id);
+  };
+  const startPicking = (id?: number) => {
+    setPicked(new Set(id == null ? [] : [id]));
+    setAnchor(id ?? null);
+  };
+  const stopPicking = useCallback(() => {
+    setPicked(null);
+    setAnchor(null);
+    setBulkEdit(false);
+  }, []);
+  const rowPick: RowPick | null = picked ? { has: (id) => picked.has(id), toggle: pick } : null;
+  // « Échap » quitte la sélection — sauf devant une fiche, une question ou un menu ouverts, qui la prennent pour
+  // eux, et pendant qu'on écrit dans un champ.
+  useEffect(() => {
+    if (!picking) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) && !(el instanceof HTMLInputElement && el.type === "checkbox")) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+      stopPicking();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [picking, stopPicking]);
+
+  /** Le geste groupé, par paquets que le serveur accepte ; chacun vaut pour tous ses documents, ou pour aucun. */
+  async function bulk(body: { action: "supprimer" } | { action: "modifier"; patch: BulkPatch }, done: (n: number) => string) {
+    const chosen = sel;
+    if (!chosen.length || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      for (const part of chunks(chosen, BULK_MAX)) await api("/documents/bulk", { method: "POST", json: { ids: part, ...body } });
+      toast.success(done(chosen.length));
+      // La fiche d'un document qui vient de partir n'a plus rien à montrer.
+      if (body.action === "supprimer" && openId != null && chosen.includes(openId)) patch({ id: null });
+      stopPicking();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("Enregistrement impossible"));
+    } finally {
+      setBulkBusy(false);
+      await invalidateDocuments(qc);
+    }
+  }
+  const editPicked = (changes: BulkPatch) => bulk({ action: "modifier", patch: changes }, (n) => tn("{n} document modifié", "{n} documents modifiés", n));
+  async function removePicked() {
+    const n = sel.length;
+    if (!n || !(await ask(tn("Supprimer {n} document et son fichier ?", "Supprimer {n} documents et leurs fichiers ?", n), { action: t("Supprimer"), danger: true }))) return;
+    await bulk({ action: "supprimer" }, (done) => tn("{n} document supprimé", "{n} documents supprimés", done));
+  }
   const fetchMore = list.fetchNextPage;
   const moreComing = list.isFetchingNextPage;
   const toNext = around?.next ?? null;
@@ -292,6 +377,41 @@ function Vault() {
     : null;
 
   const field = <SearchField value={search} onChange={setSearch} compact={wide} />;
+  const bulkBar = (className?: string) => (
+    <VaultBulkBar
+      n={sel.length}
+      shown={ids.length}
+      more={!!list.hasNextPage}
+      busy={bulkBusy}
+      stacked={!roomy}
+      onAll={() => setPicked(pickAll(ids, new Set(sel)))}
+      onEdit={() => setBulkEdit(true)}
+      onRemove={() => void removePicked()}
+      onDone={stopPicking}
+      className={className}
+    />
+  );
+  // Le compte de la liste, « Tout effacer » et « Sélectionner ». La ligne défile avec la liste, sous la barre
+  // collée : collée elle aussi, elle prendrait une ligne de documents à tout le monde, tout le temps. En sélection,
+  // la barre des gestes la remplace — dans la barre collée, elle, pour rester en vue. Sur ordinateur les deux ont la
+  // même hauteur, écrite dans la même unité : entrer dans la sélection ne déplace aucune ligne, en densité compacte
+  // non plus.
+  const countLine = (className: string) => (
+    <p className={clsx("flex flex-wrap items-center gap-x-3 gap-y-0.5 px-1 text-[13px] text-muted", className)} data-vault="compte">
+      {total != null && <span role="status">{tn("{n} document", "{n} documents", total, { n: total })}</span>}
+      {titlesOnly && <span>{t("Moins de trois lettres : cherché dans les titres seulement.")}</span>}
+      {filtering && (
+        <button type="button" onClick={clearAll} className="press font-medium text-accent">
+          {t("Tout effacer")}
+        </button>
+      )}
+      {rows.length > 1 && !picking && (
+        <button type="button" onClick={() => startPicking()} className="press ml-auto font-medium text-accent" data-vault="selectionner">
+          {t("Sélectionner")}
+        </button>
+      )}
+    </p>
+  );
   const pills = (className: string) => (
     <VaultFilterBar filters={filters} facets={facets.data} onChange={patch} popover={wide} sort={roomy ? undefined : { chosen, shown: order, searching, onChange: setOrder }} className={className} />
   );
@@ -324,26 +444,21 @@ function Vault() {
             <StuckBar>
               <div className={roomy ? "min-w-44 max-w-80 flex-1" : "w-full"}>{field}</div>
               {pills("min-w-0 px-px")}
+              {/* La barre reste tant qu'on sélectionne, même devant une liste qu'un filtre a vidée : c'est par elle qu'on en sort. */}
+              {/* Ses marges rendent l'écart entre deux rangées de la barre collée : elle n'ajoute que sa hauteur, celle du compte. */}
+              {picking && bulkBar("-mb-1 -mt-0.5 w-full")}
             </StuckBar>
           ) : (
             <div className="sticky top-[calc(44px+env(safe-area-inset-top))] z-20 -mx-4 bg-bg/90 px-4 pb-2 pt-1 backdrop-blur-xl" data-vault="barre">
               {field}
               {pills("-mx-4 mt-2 px-4 py-0.5")}
+              {/* Téléphone : la barre de la sélection reste sous le pouce pendant qu'on défile, et le compte lui laisse la place. */}
+              {picking && bulkBar("mt-2 py-0.5")}
             </div>
           )}
 
           {list.error && <ErrorBox error={list.error} />}
-          {rows.length > 0 && (
-            <p className="mb-2 mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-1 text-[13px] text-muted" data-vault="compte">
-              {total != null && <span role="status">{tn("{n} document", "{n} documents", total, { n: total })}</span>}
-              {titlesOnly && <span>{t("Moins de trois lettres : cherché dans les titres seulement.")}</span>}
-              {filtering && (
-                <button type="button" onClick={clearAll} className="press font-medium text-accent">
-                  {t("Tout effacer")}
-                </button>
-              )}
-            </p>
-          )}
+          {rows.length > 0 && !picking && countLine(wide ? "min-h-8" : "mb-2 mt-1")}
           {list.isLoading ? (
             <Spinner />
           ) : rows.length === 0 ? (
@@ -364,14 +479,22 @@ function Vault() {
             <>
               <DataTable
                 rows={rows}
-                columns={DOC_COLUMNS}
+                columns={rowPick ? [titleColumn(rowPick), ...DOC_COLUMNS.slice(1)] : DOC_COLUMNS}
                 rowKey={(d) => String(d.id)}
-                selectedKey={openId != null ? String(openId) : null}
-                onRowClick={(d) => open(d.id)}
+                selectedKey={!picking && openId != null ? String(openId) : null}
+                // En sélection, un clic coche — « Maj » étend depuis la dernière ligne touchée ; hors d'elle, « ⌘ » ou
+                // « Ctrl » y entre par cette ligne, comme dans une liste de fichiers.
+                onRowClick={(d, held) => (picking ? pick(d.id, !!held?.shift) : held?.mod ? startPicking(d.id) : open(d.id))}
+                rowKeys={!picking}
+                // « Maj » et un clic étendraient aussi la sélection du texte de la page.
+                rowClassName={picking ? (d) => clsx("select-none", picked.has(d.id) && "bg-accent-soft/60 hover:bg-accent-soft/60") : undefined}
                 onContextMenu={(d, e) =>
                   ctx.open(e, [
                     { label: t("Ouvrir la fiche"), icon: <PanelRight size={14} />, onSelect: () => open(d.id) },
                     { label: t("Ouvrir le fichier"), icon: <FileDown size={14} />, disabled: !d.file_mime, onSelect: () => window.open(`/api/documents/${d.id}/file`, "_blank", "noopener") },
+                    picked?.has(d.id)
+                      ? { label: t("Désélectionner"), icon: <ListTodo size={14} />, onSelect: () => pick(d.id) }
+                      : { label: t("Sélectionner"), icon: <ListTodo size={14} />, onSelect: () => (picking ? pick(d.id) : startPicking(d.id)) },
                     "separator",
                     { label: t("Demander à l'assistant"), icon: <MessageSquare size={14} />, onSelect: () => askAssistant(t("Résume-moi le document « {titre} » et ce qu'il implique pour nous.", { titre: d.title })) },
                     { label: t("Copier le titre"), icon: <Copy size={14} />, onSelect: () => navigator.clipboard.writeText(d.title).then(() => toast.success(t("Titre copié"))) },
@@ -395,7 +518,7 @@ function Vault() {
                   {g.title && <h2 className="mb-1.5 px-1 text-sm font-semibold text-muted">{g.title}</h2>}
                   <Card className="divide-y divide-line">
                     {g.items.map((d) => (
-                      <DocRow key={d.id} d={d} onClick={() => open(d.id)} />
+                      <DocRow key={d.id} d={d} onClick={() => open(d.id)} onMod={() => startPicking(d.id)} pick={picked ? { on: picked.has(d.id), toggle: (range) => pick(d.id, range) } : undefined} />
                     ))}
                   </Card>
                 </section>
@@ -411,6 +534,7 @@ function Vault() {
       )}
 
       {openId != null && <DocumentSheet id={openId} onClose={() => patch({ id: null })} seed={around ? rows[around.at] : null} around={siblings} />}
+      {picking && <BulkEditSheet open={bulkEdit && sel.length > 0} n={sel.length} onClose={() => setBulkEdit(false)} onSave={editPicked} />}
     </>
   );
 }
@@ -713,11 +837,29 @@ function ImportsList({ lines, paused, onOpen }: { lines: BatchLine[]; paused: bo
  * Une ligne de la liste, là où elle n'est pas un tableau : l'icône de son type, son titre en entier sur deux lignes
  * — les titres du coffre sont longs —, et son échéance écrite, pas une icône seule.
  */
-function DocRow({ d, onClick }: { d: DocSummary; onClick: () => void }) {
+/**
+ * La ligne d'un document, là où le tableau n'a pas sa place. `pick` : sélection multiple — la ligne se coche au lieu
+ * de s'ouvrir, et sa case prend la place de l'icône : le texte ne bouge pas.
+ */
+function DocRow({ d, onClick, onMod, pick }: { d: DocSummary; onClick: () => void; onMod: () => void; pick?: { on: boolean; toggle: (range: boolean) => void } }) {
   const expired = d.expires_at != null && d.expires_at < today();
   return (
-    <button type="button" onClick={onClick} className="press flex w-full items-start gap-3 px-4 py-3 text-left">
-      <DocIcon kind={d.kind} mime={d.file_mime} />
+    <button
+      type="button"
+      role={pick ? "checkbox" : undefined}
+      aria-checked={pick ? pick.on : undefined}
+      // Hors de la sélection, « ⌘ » ou « Ctrl » y entre par cette ligne, comme dans le tableau.
+      onClick={(e) => (pick ? pick.toggle(e.shiftKey) : e.metaKey || e.ctrlKey ? onMod() : onClick())}
+      className={clsx("press flex w-full items-start gap-3 px-4 py-3 text-left", pick?.on && "bg-accent-soft/60")}
+    >
+      {pick ? (
+        // La case tient dans la place de l'icône (40 points) : la ligne garde sa hauteur et son retrait.
+        <span className="grid size-10 shrink-0 place-items-center">
+          <PickBox on={pick.on} />
+        </span>
+      ) : (
+        <DocIcon kind={d.kind} mime={d.file_mime} />
+      )}
       <div className="min-w-0 flex-1">
         <div className="line-clamp-2 text-[15px] font-medium leading-snug">{d.title}</div>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-muted">

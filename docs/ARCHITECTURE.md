@@ -288,6 +288,19 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   chargé ; la ligne de la liste lui sert de carte pendant que le détail arrive. Le rattachement se corrige dans
   « Modifier », parmi ce que le membre voit (`attachTargets`, `GET /api/documents/targets`), et le serveur le
   contrôle avant de l'écrire (`attachmentOf`), pour l'écran comme pour l'outil `update_document`.
+- **La sélection multiple du Coffre** — « Sélectionner », au bout de la ligne du compte, donne une case à chaque
+  ligne ; une barre (`VaultBulkBar`, `components/VaultBulk.tsx`) dit combien sont cochées et porte « Modifier »,
+  « Supprimer » et « Terminer ». L'écran (`pages/Documents.tsx`) tient l'état ; ce qu'un clic y change, ce qui
+  compte et ce que la correction envoie sont des règles pures (`pickRow`, `pickAll`, `pickedIn`, `bulkPatch`,
+  `src/lib/vault.ts`) : « Maj » étend depuis la dernière ligne touchée, et seuls comptent les documents cochés qui
+  sont dans la liste affichée. La ligne du compte défile avec la liste ; en sélection, la barre la remplace, dans la
+  barre collée des filtres, pour rester en vue. Sur ordinateur elle a la hauteur du compte : aucune ligne ne
+  bouge ; sur téléphone et dans une page étroite elle a deux rangées. La correction
+  groupée (`BulkEditSheet`) donne à tous le même type, le même domaine, la même nature, le même rattachement ou la
+  même visibilité — chaque champ part de « Ne pas changer ». Le serveur (`bulkDocuments`,
+  `POST /api/documents/bulk`) écrit pour tous les documents demandés ou pour aucun, par la vue du membre, contrôle
+  le rattachement comme la fiche, et prend deux cents documents au plus par demande (`BULK_MAX`) : l'écran en
+  envoie plusieurs à la suite.
 - **Comparaison de contrats** — rien n'est gardé : l'outil `compare_contracts` (`src/server/contracts.ts`) réunit le
   texte des offres et du contrat en cours (coffre), l'engagement du budget et ce qui a été prélevé sur douze mois
   (`tx_lines`, motif de libellé de l'engagement) ; échéance, préavis et partage du texte entre documents sont des règles

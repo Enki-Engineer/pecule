@@ -50,11 +50,15 @@ export type Column<T> = {
 
 const HIDE = { lg: "col-lg", xl: "col-xl", "2xl": "col-2xl" } as const;
 
+/** Les touches tenues pendant le clic sur une ligne. */
+export type RowClickKeys = { shift: boolean; mod: boolean };
+
 export function DataTable<T>({
   rows,
   columns,
   rowKey,
   onRowClick,
+  rowKeys = true,
   selectedKey,
   initialSort = null,
   sort: given,
@@ -69,7 +73,16 @@ export function DataTable<T>({
   rows: T[];
   columns: Column<T>[];
   rowKey: (row: T) => string;
-  onRowClick?: (row: T) => void;
+  /**
+   * La ligne cliquée, et les touches tenues pendant le clic (« Maj » ; « ⌘ » ou « Ctrl ») — un écran qui coche ses
+   * lignes s'en sert. `held` est absent quand la ligne est atteinte au clavier (↑ ↓).
+   */
+  onRowClick?: (row: T, held?: RowClickKeys) => void;
+  /**
+   * ↑ ↓ mènent à la ligne voisine, par `onRowClick`. À couper (`false`) quand un clic ne fait pas qu'ouvrir la
+   * ligne — un écran qui coche ses lignes : une flèche y cocherait, ou ramènerait en haut du tableau.
+   */
+  rowKeys?: boolean;
   selectedKey?: string | null;
   initialSort?: TableSort;
   /** Le tri que l'écran tient, quand la liste est triée ailleurs (par le serveur) ; avec `onSortChange`. */
@@ -121,7 +134,7 @@ export function DataTable<T>({
   const { fit, stacked, rule, table } = useTableFit(ranks, `${rows.length}|${columns.map((c) => `${c.key}:${c.hideBelow ?? ""}`).join(",")}`);
 
   const onKey = (e: KeyboardEvent<HTMLTableElement>) => {
-    if (!onRowClick || !sorted.length || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+    if (!onRowClick || !rowKeys || !sorted.length || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
     e.preventDefault();
     const i = sorted.findIndex((r) => rowKey(r) === selectedKey);
     const next = sorted[Math.min(sorted.length - 1, Math.max(0, i + (e.key === "ArrowDown" ? 1 : -1)))];
@@ -150,7 +163,7 @@ export function DataTable<T>({
           </button>
         </div>
       )}
-      <table ref={table} className="w-full border-collapse text-[13px]" tabIndex={onRowClick ? 0 : undefined} onKeyDown={onKey}>
+      <table ref={table} className="w-full border-collapse text-[13px]" tabIndex={onRowClick && rowKeys ? 0 : undefined} onKeyDown={onKey}>
         <thead className="sticky top-[var(--shell-top)] z-10 bg-card" style={headTop ? { top: headTop } : undefined}>
           <tr className="border-b border-line">
             {columns.map((c) => (
@@ -196,7 +209,7 @@ export function DataTable<T>({
               <tr
                 data-row={key}
                 data-selected={selected || undefined}
-                onClick={() => onRowClick?.(r)}
+                onClick={(e) => onRowClick?.(r, { shift: e.shiftKey, mod: e.metaKey || e.ctrlKey })}
                 onContextMenu={onContextMenu ? (e) => onContextMenu(r, e) : undefined}
                 className={cn(
                   "border-b border-line last:border-0",

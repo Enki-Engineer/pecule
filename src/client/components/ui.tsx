@@ -7,7 +7,7 @@ import { LogoImg, type LogoSize } from "./Logo.tsx";
 import { useBankLogoKey, useBrandsVersion } from "../api-brands.ts";
 import { brandOf } from "../../lib/brands.ts";
 import { Link } from "react-router";
-import { ArrowLeft, ChevronLeft, ChevronRight, Info, Plus, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Info, Plus, X } from "lucide-react";
 import { money, moneyIn } from "../format.ts";
 import { useMedia } from "../useMedia.ts";
 import { isDiscreet } from "../discret.ts";
@@ -69,6 +69,19 @@ export function BackLink({ to, label }: { to: string; label: string }) {
  */
 export function RowChevron({ size = 16, className }: { size?: number; className?: string }) {
   return <ChevronRight size={size} aria-hidden className={cn("shrink-0 text-muted transition-[color,translate] duration-150 group-hover:translate-x-0.5 group-hover:text-accent group-focus-visible:text-accent motion-reduce:transition-none", className)} />;
+}
+
+/**
+ * La case d'une ligne en sélection multiple (tâches, documents du coffre) : carrée, pour ne pas se confondre avec la
+ * pastille ronde qui coche une tâche. Elle ne fait que montrer — c'est la ligne qui porte le geste et son état
+ * (`role="checkbox"`, `aria-checked`).
+ */
+export function PickBox({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden className={cn("grid size-[22px] shrink-0 place-items-center rounded-md border-2 transition-colors", on ? "border-accent bg-accent text-white" : "border-muted/70 text-transparent")}>
+      <Check size={13} strokeWidth={3.2} />
+    </span>
+  );
 }
 
 /**

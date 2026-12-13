@@ -11,7 +11,7 @@ import { redact, redactOrNull } from "../lib/redact.ts";
 import { TOPICS, guessTopic, isTopic } from "../lib/contracts.ts";
 import { locale, t } from "../lib/i18n.ts";
 import { DOMAIN_LABELS, ENTITY_LABELS, KIND_LABELS, attachedTo, isAttachType, type AttachType } from "../lib/documents.ts";
-import { NO_YEAR, defaultOrder, facetCounts, labelOrder, likeWord, searchWords, wordStarts, type Facets, type VaultFilters, type VaultOrder } from "../lib/vault.ts";
+import { NO_YEAR, defaultOrder, facetCounts, labelOrder, likeWord, searchWords, wordStarts, type BulkPatch, type Facets, type VaultFilters, type VaultOrder } from "../lib/vault.ts";
 import { today } from "./region.ts";
 import { MAX_TEXT, PDF_TIMEOUT_MS, pdfTextIsolated, queued } from "./pdf-text.ts";
 
@@ -610,6 +610,38 @@ export async function updateDocument(userId: number, id: number, b: DocumentPatc
 export async function deleteDocument(userId: number, id: number) {
   await visibleDocument(userId, id);
   await exec("DELETE FROM documents WHERE id = ?", [id]);
+}
+
+/**
+ * Un geste sur plusieurs documents (sélection multiple) : leur donner le même type, le même domaine, la même nature,
+ * le même rattachement ou la même visibilité, ou les supprimer. Tout ou rien : refusé si l'un d'eux n'existe pas ou
+ * n'est pas visible de ce membre — le même refus pour l'un et pour l'autre —, et un rattachement passe le contrôle
+ * d'une correction ordinaire (`attachmentOf`) avant que rien ne soit écrit. Une seule écriture : elle vaut pour tous,
+ * ou pour aucun.
+ */
+export async function bulkDocuments(userId: number, ids: readonly number[], b: { action: "supprimer" } | { action: "modifier"; patch: BulkPatch }): Promise<{ n: number }> {
+  const list = [...new Set(ids)];
+  const marks = list.map(() => "?").join(", ");
+  const seen = list.length ? await q<{ id: number }>(`SELECT d.id FROM documents d WHERE d.id IN (${marks}) AND ${documentVisible(userId)}`, list) : [];
+  if (!list.length || seen.length !== list.length) throw new ActionError(404, t("Document introuvable"));
+  if (b.action === "supprimer") {
+    await exec(`DELETE FROM documents WHERE id IN (${marks})`, list);
+    return { n: list.length };
+  }
+  const attach = await attachmentOf(userId, b.patch.entityType, b.patch.entityId);
+  const cols: Record<string, unknown> = {
+    kind: b.patch.kind,
+    domain: b.patch.domain,
+    topic: b.patch.topic === undefined ? undefined : isTopic(b.patch.topic) ? b.patch.topic : null,
+    entity_type: attach?.entity_type,
+    entity_id: attach?.entity_id,
+    owner_user_id: b.patch.private === undefined ? undefined : b.patch.private ? userId : null,
+  };
+  const sets = Object.entries(cols).filter(([, v]) => v !== undefined);
+  // Rien de choisi : rien n'est écrit — la route refuse déjà une correction vide.
+  if (!sets.length) return { n: 0 };
+  await exec(`UPDATE documents SET ${sets.map(([k]) => `${k} = ?`).join(", ")} WHERE id IN (${marks})`, [...sets.map(([, v]) => v), ...list]);
+  return { n: list.length };
 }
 
 /* ---------- Nature des contrats (étiquettes du coffre) ---------- */

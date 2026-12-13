@@ -6,14 +6,14 @@ import { exec, one, q } from "../db.ts";
 import { memberByName } from "../members.ts";
 import { ActionError, userAccountsSql } from "../actions.ts";
 import { createDepotToken } from "../auth.ts";
-import { DOC_MIMES, DOMAINS, KINDS, MAX_DOC_SIZE, TOPICS, attachTargets, classifyDocument, deleteDocument, documentFacets, extractText, documentDetail, saveDocument, searchDocuments, updateDocument, visibleDocument } from "../documents.ts";
+import { DOC_MIMES, DOMAINS, KINDS, MAX_DOC_SIZE, TOPICS, attachTargets, bulkDocuments, classifyDocument, deleteDocument, documentFacets, extractText, documentDetail, saveDocument, searchDocuments, updateDocument, visibleDocument } from "../documents.ts";
 import { agenda, bulkTasks, checkTask, createTask, deleteTask, reorderTasks, setTaskDone, updateTask } from "../agenda.ts";
 import { ingestUpload } from "../inbox.ts";
 import { env } from "../env.ts";
 import { calendarLink, createCalendarToken, setCalendarExpected, settleCalendarChoice } from "../ical.ts";
 import { t as tr } from "../../lib/i18n.ts";
 import { hourly } from "../limits.ts";
-import { VAULT_SORTS, isVaultYear, vaultOrder } from "../../lib/vault.ts";
+import { BULK_MAX, VAULT_SORTS, isVaultYear, vaultOrder } from "../../lib/vault.ts";
 
 /** Coffre de documents, échéancier, dépôt et jetons personnels : montés sous /api après l'authentification. */
 export const documentsApi = Router();
@@ -127,6 +127,29 @@ const docPatch = z.object({
   entityType: z.string().max(16).nullable().optional(),
   entityId: z.string().max(64).nullable().optional(),
   private: z.boolean().optional(),
+});
+
+/**
+ * Un geste sur plusieurs documents (sélection multiple) : les supprimer, ou leur donner d'un coup ce qu'ils ont en
+ * commun — type, domaine, nature, rattachement, visibilité. Le titre, les dates et le résumé sont propres à chaque
+ * document : ils ne se corrigent que dans sa fiche.
+ */
+documentsApi.post("/documents/bulk", async (req, res) => {
+  const ids = z.array(z.number().int().positive()).min(1).max(BULK_MAX);
+  const b = z
+    .discriminatedUnion("action", [
+      z.object({ ids, action: z.literal("supprimer") }),
+      z.object({
+        ids,
+        action: z.literal("modifier"),
+        patch: docPatch
+          .pick({ kind: true, domain: true, topic: true, entityType: true, entityId: true, private: true })
+          .strict()
+          .refine((p) => Object.values(p).some((v) => v !== undefined), { message: "rien à modifier" }),
+      }),
+    ])
+    .parse(req.body);
+  res.json({ ok: true, ...(await bulkDocuments(req.user!.id, b.ids, b.action === "supprimer" ? { action: "supprimer" } : { action: "modifier", patch: b.patch })) });
 });
 
 documentsApi.patch("/documents/:id", async (req, res) => {

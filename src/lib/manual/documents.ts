@@ -65,10 +65,19 @@ export const documents: ManualTheme = {
           ],
         },
         tk("Les deux flèches à côté du titre mènent au document d'avant et à celui d'après, dans la liste telle qu'elle est filtrée et triée, sans fermer la fiche ; sur un clavier, les flèches gauche et droite font de même."),
+        tk("Pour reclasser ou retirer plusieurs documents d'un geste — après un import, par exemple —, touche [[Sélectionner]], à droite du nombre de documents : chaque ligne prend une case. Coche celles que tu veux, ou [[Tout sélectionner]] ; une barre dit combien le sont et propose [[Modifier]] et [[Supprimer]]."),
+        {
+          list: [
+            tk("[[Modifier]] donne à tous les documents cochés le même type, le même domaine, la même nature de contrat, le même rattachement ou la même visibilité. Chaque champ part de [[Ne pas changer]] : seul ce que tu y choisis est écrit. Le titre, les dates et le résumé de chacun ne changent pas."),
+            tk("[[Supprimer]] retire les documents cochés et leurs fichiers, après une question qui dit combien."),
+            tk("Ce qui est coché ne vaut que pour la liste affichée : un document qu'un filtre ou une recherche fait sortir de la liste n'est plus compté. Quand la liste a une suite qui n'est pas affichée, le bouton dit qu'il ne coche que les documents affichés ; [[Afficher plus]] montre la suite."),
+            tk("Sur ordinateur, un clic en tenant Maj coche toutes les lignes depuis la dernière touchée. Un clic en tenant ⌘ (Ctrl sur Windows et Linux) sur une ligne entre dans la sélection par elle, comme [[Sélectionner]] dans le menu du clic droit. La touche Échap, ou [[Terminer]], en sort."),
+          ],
+        },
         { tip: tk("Sur un devis, [[Comparer à mon contrat actuel]] lance la comparaison par l'assistant ; sur un contrat, [[Comparer à une offre]].") },
       ],
       links: [{ to: "/documents", label: ["Coffre"] }],
-      words: tk("chercher document retrouver modifier renommer supprimer privé télécharger ouvrir fichier étiquette pastille filtre filtrer trier tri année type échéance assurance auto habitation emprunteur mutuelle électricité gaz"),
+      words: tk("chercher document retrouver modifier renommer supprimer privé télécharger ouvrir fichier étiquette pastille filtre filtrer trier tri année type échéance assurance auto habitation emprunteur mutuelle électricité gaz sélectionner sélection plusieurs cocher reclasser"),
     },
     {
       id: "documents-vers-ecrans",

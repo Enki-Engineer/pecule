@@ -514,6 +514,30 @@ export function Tabs<T extends string>({ value, options, onChange }: { value: T;
   );
 }
 
+/**
+ * Étiquette de filtre sous une recherche (Coffre, Factures) : on la touche pour ne garder qu'un rangement, on la
+ * touche de nouveau pour le rendre. Choisie, elle est un aplat de la couleur de l'appli sur téléphone, une pastille
+ * pâle au filet de couleur sur ordinateur.
+ *
+ * Les deux allures ne partagent aucune classe de couleur, et c'est voulu : un thème de l'année peint son dégradé sur
+ * tout bouton qui porte `bg-accent`, et le sombre y écrit en foncé (`.bg-accent.text-white`). Un `bg-accent` gardé
+ * sous un `md:bg-accent-soft md:text-accent` laissait donc, sur ordinateur, un texte de la couleur de l'appli sur un
+ * dégradé de la même couleur (relevé le 13/12/2026 sous le thème de Noël ; un essai refuse ce mélange).
+ */
+export function FilterChip({ label, count, active, onClick }: { label: string; count?: number; active: boolean; onClick: () => void }) {
+  const wide = useMedia("(min-width: 768px)");
+  const shape = wide ? "rounded-md border px-2.5 py-1 text-[12.5px]" : "rounded-full px-3 py-1.5 text-sm shadow-sm";
+  const on = wide ? "border-accent bg-accent-soft font-medium text-accent" : "bg-accent font-medium text-white";
+  const off = wide ? "border-line bg-card text-muted hover:text-ink" : "bg-card text-muted ring-1 ring-line";
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active} className={clsx("press flex shrink-0 items-center gap-1", shape, active ? on : off)}>
+      {label}
+      {count != null && count > 0 && <span className="tnum text-[0.85em] opacity-70">{count}</span>}
+      {active && <X size={14} aria-hidden />}
+    </button>
+  );
+}
+
 /** Chargement : squelette de cartes (le contenu prend sa place sans saut). */
 export function Spinner({ label = t("Chargement…") }: { label?: string }) {
   return (

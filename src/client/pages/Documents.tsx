@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { toast } from "sonner";
 import { api, invalidateDocuments, invalidateInvoices, uploadToInbox, useAiReady, useDemo, useDocument, useMe, type DocDetail, type DocSummary } from "../api.ts";
 import { useProperties } from "../api-situation.ts";
-import { Card, Empty, ErrorBox, Field, PageHeader, Sheet, Spinner, Tabs, SheetActions, sheetCancel, sheetSubmit } from "../components/ui.tsx";
+import { Card, Empty, ErrorBox, Field, FilterChip, PageHeader, Sheet, Spinner, Tabs, SheetActions, sheetCancel, sheetSubmit } from "../components/ui.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { dateFr } from "../format.ts";
 import { DOMAIN_LABELS, KIND_LABELS, TOPIC_LABELS } from "../../lib/documents.ts";
@@ -468,25 +468,6 @@ function ImportsList({ lines, paused, onOpen }: { lines: BatchLine[]; paused: bo
         {t("Chaque fichier est rangé au coffre. Ceux que Pécule sait lire donnent une proposition, que tu relis avant qu'elle ne soit écrite dans tes écrans ; tout import peut être annulé. La lecture passe par ton fournisseur d'IA : le coût est estimé avant, mesuré ensuite, et plafonné par lot.")}
       </p>
     </>
-  );
-}
-
-/** Étiquette de filtre sous la recherche : un domaine, ou une nature de contrat avec son nombre de documents. */
-function FilterChip({ label, count, active, onClick }: { label: string; count?: number; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={clsx(
-        "press flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-sm shadow-sm md:rounded-md md:border md:px-2.5 md:py-1 md:text-[12.5px] md:shadow-none",
-        active ? "bg-accent font-medium text-white md:border-accent md:bg-accent-soft md:text-accent" : "bg-card text-muted ring-1 ring-line md:border-line md:ring-0 md:hover:text-ink",
-      )}
-    >
-      {label}
-      {count != null && count > 0 && <span className="tnum text-[0.85em] opacity-70">{count}</span>}
-      {active && <X size={14} />}
-    </button>
   );
 }
 

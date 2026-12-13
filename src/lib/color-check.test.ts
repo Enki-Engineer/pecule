@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { colorBlindGap, colorGap, contrast } from "./color-check.ts";
+import { SEASONS } from "./seasons.ts";
 
 /*
  * Le vert et le rouge de l'argent (src/styles/index.css) : ce qui entre, ce qui sort. Lus dans la feuille de style
@@ -102,6 +103,48 @@ describe.each(MODES.map((m, i) => ({ ...m, i })))("la couleur d'origine et les f
       const tint = both(`fam-${fam}`)[i];
       for (const money of ["pos-fill", "neg-fill"]) expect(colorGap(tint, t[money]), `${fam} et ${money}`).toBeGreaterThanOrEqual(15);
     }
+  });
+});
+
+/*
+ * Les thèmes de l'année (`:root[data-season="…"]`) changent le papier, la couleur de l'appli, son fond pâle et le
+ * dégradé de ses boutons : chacun passe, en clair et en sombre, les mesures de la couleur d'origine. En sombre, ce
+ * que le bloc sombre d'un thème ne redit pas lui vient de son bloc clair, qui passe devant le sombre d'origine.
+ */
+describe("les thèmes de l'année", () => {
+  /** Couleurs d'un bloc de la feuille de style, la seconde teinte du dégradé des boutons comprise (`--theme-btn2`). */
+  const vars = (opening: string): Record<string, string> => {
+    const start = css.indexOf(opening);
+    if (start < 0) throw new Error(`bloc introuvable : ${opening}`);
+    return Object.fromEntries([...css.slice(start, css.indexOf("}", start)).matchAll(/--(?:color-)?([a-z0-9-]+):\s*(#[0-9a-f]{6})\s*;/gi)].map((m) => [m[1], m[2]]));
+  };
+  const themes = Object.keys(SEASONS).flatMap((id) => {
+    const light = vars(`:root[data-season="${id}"] {`);
+    return [
+      { id, mode: "clair", i: 0, t: { ...MODES[0].t, ...light } },
+      { id, mode: "sombre", i: 1, t: { ...MODES[1].t, ...light, ...vars(`:root[data-theme="dark"][data-season="${id}"] {`) } },
+    ];
+  });
+  /** Ce qui s'écrit sur le dégradé d'un bouton : du blanc en clair, l'encre que le sombre d'un thème y pose. */
+  const onButton = ["#ffffff", css.match(/:root\[data-theme="dark"\]\[data-season\] :is\(button, a\)\.bg-accent\.text-white \{\s*color:\s*(#[0-9a-f]{6})/i)?.[1] ?? ""];
+
+  it("chacun a sa palette, en clair et en sombre", () => {
+    expect(themes.length).toBe(2 * Object.keys(SEASONS).length);
+    for (const { id, mode, t } of themes) for (const name of ["bg", "card", "accent", "accent-soft", "theme-btn2"]) expect(t[name], `${id}, ${mode} : ${name}`).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  it("le texte se lit sur son papier et sur sa carte", () => {
+    for (const { id, mode, t } of themes)
+      for (const tone of ["ink", "muted", "pos", "neg", "warn"]) for (const ground of ["bg", "card"]) expect(contrast(t[tone], t[ground]), `${id}, ${mode} : ${tone} sur ${ground}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("sa couleur se lit en lien et en pastille pâle : un filtre choisi, sur ordinateur", () => {
+    for (const { id, mode, t } of themes) for (const ground of ["card", "bg", "accent-soft"]) expect(contrast(t.accent, t[ground]), `${id}, ${mode} : accent sur ${ground}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("le texte d'un bouton se lit d'un bout à l'autre de son dégradé", () => {
+    expect(onButton[1]).toMatch(/^#[0-9a-f]{6}$/i);
+    for (const { id, mode, i, t } of themes) for (const end of ["accent", "theme-btn2"]) expect(contrast(onButton[i], t[end]), `${id}, ${mode} : texte d'un bouton sur ${end}`).toBeGreaterThanOrEqual(4.5);
   });
 });
 

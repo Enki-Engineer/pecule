@@ -1298,6 +1298,15 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   sort prend cette paire ; celui qui ne montre que des dépenses reste à l'encre (un écran tout rouge se lit comme
   une alerte). La couleur choisie dans Réglages peut elle-même être verte : une série posée à côté d'un vert prend
   `--color-ink`, pas l'accent.
+  **Un élément qui porte `bg-accent` ne change ni de fond ni de couleur de texte par une variante** (`md:`, `hover:`,
+  `dark:`) : un thème de l'année peint son dégradé sur tout bouton et tout lien qui porte cette classe, le sombre et
+  le style Néon y écrivent en foncé — par la classe, pas par le fond qu'on voit. Sous `md:bg-accent-soft
+  md:text-accent`, le dégradé restait et le texte prenait sa couleur : les filtres choisis du Coffre et des Factures
+  ne se lisaient plus sur ordinateur, sous tout thème de l'année, ni en sombre sans thème (relevé le 13/12/2026 sous
+  le thème de Noël). Deux allures selon la place sont deux jeux de classes, choisis par `useMedia` — c'est ce que
+  fait `FilterChip` (`components/ui.tsx`), par où passe une étiquette de filtre sous une recherche —, et un essai lit
+  chaque classe de l'écran (`accentClash`, `src/lib/accent-classes.ts`). La palette de chaque thème de l'année est
+  mesurée comme celle d'un style, en clair et en sombre (`src/lib/color-check.test.ts`).
 - Ce qu'un écran colle sous la barre du haut se place par `--shell-top` (`top-[var(--shell-top)]`,
   `top-[calc(var(--shell-top)+1rem)]`), jamais par 52 px écrits sur place : la hauteur de ce qui est collé en haut de
   la fenêtre dépend de la forme du menu (`src/styles/index.css` ; un essai refuse une hauteur écrite en dur).

@@ -19,7 +19,7 @@ import {
   type InvoiceSummary,
   type LinkedTransaction,
 } from "../api.ts";
-import { Amount, Card, Empty, ErrorBox, Field, PageHeader, Sheet, Spinner, SheetActions, sheetCancel, sheetSubmit } from "../components/ui.tsx";
+import { Amount, Card, Empty, ErrorBox, Field, FilterChip, PageHeader, Sheet, Spinner, SheetActions, sheetCancel, sheetSubmit } from "../components/ui.tsx";
 import { OpsTabs, useListSearch, useTabParams } from "../components/OpsSection.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { dateFr, moneyIn, moneySymbol } from "../format.ts";
@@ -174,15 +174,7 @@ export function Invoices() {
         </label>
         <div className="mt-2 flex flex-wrap gap-2">
           {FILTERS.map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              onClick={() => setParam("filtre", filtre === f.key ? null : f.key)}
-              className={clsx("press flex items-center gap-1 rounded-full px-3 py-1.5 text-sm shadow-sm md:rounded-md md:border md:px-2.5 md:py-1 md:text-[12.5px] md:shadow-none", filtre === f.key ? "bg-accent font-medium text-white md:border-accent md:bg-accent-soft md:text-accent" : "bg-card text-muted ring-1 ring-line md:border-line md:ring-0 md:hover:text-ink")}
-            >
-              {f.label}
-              {filtre === f.key && <X size={14} />}
-            </button>
+            <FilterChip key={f.key} label={f.label} active={filtre === f.key} onClick={() => setParam("filtre", filtre === f.key ? null : f.key)} />
           ))}
         </div>
       </div>

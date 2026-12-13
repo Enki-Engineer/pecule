@@ -3,6 +3,18 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.118.1
+
+Aucune migration, aucun réglage nouveau.
+
+- **Un filtre choisi dans le Coffre ou dans les Factures se lit de nouveau, sur ordinateur.** Sous un thème de
+  l'année — Noël, Halloween, la rentrée et les autres —, l'étiquette qu'on venait de choisir sous la recherche
+  (« Immobilier », « Habitation », « Sous garantie »…) devenait un pavé de couleur sans texte : son nom s'écrivait
+  dans la couleur du thème, sur un fond de cette même couleur. En sombre, sans aucun thème, le même filtre s'écrivait
+  en foncé sur un fond foncé. Il est maintenant ce qu'il devait être : une pastille pâle au filet de couleur, son nom
+  dans la couleur de l'appli, sous tous les thèmes, en clair comme en sombre. Sur téléphone, où le filtre choisi est
+  un aplat de couleur au texte blanc, rien ne change.
+
 ## 1.118.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

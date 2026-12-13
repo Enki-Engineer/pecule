@@ -341,7 +341,11 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   de rubriques (`components/Masthead.tsx`), avec les mêmes familles, les mêmes teintes et les mêmes repères de visite
   guidée. Ce qui est collé en haut de la fenêtre a une hauteur qui dépend de cette forme : `--shell-top`
   (`src/styles/index.css`), que lit tout écran qui colle quelque chose sous la barre du haut. Les palettes se contrôlent par le calcul
-  (`src/lib/color-check.ts`) : lisibilité, vert et rouge distincts pour un daltonien.
+  (`src/lib/color-check.ts`) : lisibilité, vert et rouge distincts pour un daltonien — celles des styles et celles
+  des seize thèmes de l'année, en clair et en sombre. Un thème habille tout bouton qui porte `bg-accent` : une
+  classe qui repeindrait cet élément par une variante est refusée par un essai (`src/lib/accent-classes.ts`), et
+  l'étiquette de filtre du Coffre et des Factures (`FilterChip`, `components/ui.tsx`) a deux allures sans classe de
+  couleur commune.
 - **Mode démo** : une seconde base, remplie d'une famille fictive, vers laquelle sont aiguillées toutes les requêtes
   d'une session de démo. Les services extérieurs et les accès y sont fermés.
 - **Présentation de bienvenue** (`/bienvenue`, `src/client/pages/Onboarding.tsx`) : un membre qui vient d'être créé au

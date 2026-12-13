@@ -42,7 +42,7 @@ describe("le plan des articles « L'appli pour … »", () => {
     expect(article.body.flatMap(blockTexts)).toEqual(DESKTOP_POINTS.map((point) => said(point.id)));
     // Des paragraphes, une seule liste, l'avertissement, un paragraphe, puis les notes.
     const forms = article.body.map((block) => (typeof block === "string" ? "text" : Object.keys(block)[0]));
-    expect(forms).toEqual(["text", "text", "text", "text", "text", "list", "warning", "text", "note", "note", "note", "note"]);
+    expect(forms).toEqual(["text", "text", "text", "text", "text", "list", "warning", "text", "note", "note", "note", "note", "note"]);
     expect(article.body.flatMap((block) => (typeof block === "object" && "list" in block ? [block.list.length] : []))).toEqual([DESKTOP_POINTS.filter((point) => point.as === "item").length]);
   });
 

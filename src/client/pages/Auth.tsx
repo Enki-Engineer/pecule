@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams, type NavigateFunction } from "react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
-import { Globe, ScanFace, KeyRound } from "lucide-react";
+import { Globe, ScanFace, KeyRound, Smartphone } from "lucide-react";
 import { api, freshMe, useMe } from "../api.ts";
 import { blockText, deviceName, pageBlock, useAccess, usePasskeyReach, withPasskey } from "../access.ts";
-import { AddressNotice, CopyRequest, KeyOnlyNote, NewPassword, PasswordLogin } from "../components/AccessForms.tsx";
+import { AddressNotice, CopyRequest, KeyOnlyNote, NewPassword, PasswordLogin, PhoneLogin, TypedCodeForm } from "../components/AccessForms.tsx";
 import { Onboarding } from "../screens.tsx";
 import { ChestLogo, chestOpeningMs } from "../components/ChestLogo.tsx";
 import { RestoreSetup } from "../components/RestoreSetup.tsx";
@@ -15,9 +15,9 @@ import { appLang, applyLang } from "../i18n.ts";
 import { clearOfflineCache } from "../offline.tsx";
 import { updateMenu } from "../desktop.ts";
 import { passage } from "../passage.ts";
-import { awaitReturn, canWindowLogin, openBrowser, startWindowLogin, type WindowLogin } from "../window-login.ts";
+import { awaitReturn, canWindowLogin, newLogin, openBrowser, startWindowLogin, type WindowLogin } from "../window-login.ts";
 import { LANGS, t } from "../../lib/i18n.ts";
-import { consentPath, WINDOW_LOGIN_WAIT_MS } from "../../lib/window-login.ts";
+import { consentPath, reachableElsewhere, WINDOW_LOGIN_WAIT_MS } from "../../lib/window-login.ts";
 
 /** Le coffre est fermé ; il s'ouvre (`open`) quand la clé d'accès vient d'être reconnue. */
 function Shell({ children, open }: { children: React.ReactNode; open: boolean }) {
@@ -55,6 +55,8 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : t("Erreur in
 
 const linkButton = "press mt-5 text-sm text-muted underline";
 const mainButton = "press flex w-full max-w-xs items-center justify-center gap-2 rounded-xl bg-accent py-4 text-lg font-semibold text-white shadow-lg disabled:opacity-60";
+/** L'autre façon d'entrer, proposée sous la première. */
+const secondButton = "press card flex w-full max-w-xs items-center justify-center gap-2 py-3.5 font-semibold text-ink disabled:opacity-60";
 
 /**
  * Premier démarrage d'une installation neuve : le premier membre du foyer se crée lui-même (il en sera
@@ -167,10 +169,24 @@ export function Login({ stay }: { stay?: string } = {}) {
   // navigateur sait le faire : la connexion y passe (`src/lib/window-login.ts`), et la session s'ouvre ici.
   const viaBrowser = block === "fenetre" && canWindowLogin();
   const [pending, setPending] = useState<WindowLogin | null>(null);
+  // L'accord peut aussi se donner sur un autre appareil — le téléphone qui garde la clé d'accès : il lit le QR code de
+  // cet écran et montre un code, qu'on tape ici (`src/lib/window-login.ts`). Proposé là où l'administrateur l'admet,
+  // à une adresse qu'un téléphone peut joindre, et à l'écran qui ne sait pas présenter cette clé lui-même : la
+  // fenêtre de l'appli, ou un navigateur qui ne lit qu'une clé de sécurité.
+  const byCode = access?.codeLogin === true;
+  const viaPhone = byCode && reachableElsewhere(window.location.origin) && (viaBrowser || (block === null && keyOnly));
+  const [byPhone, setByPhone] = useState(false);
 
   function loginInBrowser() {
     setError(null);
+    setByPhone(false);
     setPending(startWindowLogin());
+  }
+
+  function loginByPhone() {
+    setError(null);
+    setByPhone(true);
+    setPending(newLogin());
   }
 
   // Le navigateur a rendu la main à l'appli : le code reçu et la preuve gardée ici ouvrent la session de la fenêtre.
@@ -179,7 +195,7 @@ export function Login({ stay }: { stay?: string } = {}) {
     if (!pending) return;
     const expired = window.setTimeout(() => {
       setPending(null);
-      setError(t("La connexion par le navigateur a attendu trop longtemps : relance-la."));
+      setError(byPhone ? t("Ce QR code a attendu trop longtemps : relance la connexion.") : t("La connexion par le navigateur a attendu trop longtemps : relance-la."));
     }, WINDOW_LOGIN_WAIT_MS);
     const stop = awaitReturn(pending, async (code) => {
       window.clearTimeout(expired);
@@ -200,7 +216,7 @@ export function Login({ stay }: { stay?: string } = {}) {
       window.clearTimeout(expired);
       stop();
     };
-  }, [pending]);
+  }, [pending, byPhone]);
 
   async function login() {
     setBusy(true);
@@ -229,15 +245,32 @@ export function Login({ stay }: { stay?: string } = {}) {
   const password = access?.passwordLogin === true;
   // Dans la fenêtre de l'appli, le navigateur d'abord, comme ailleurs la clé d'accès ; le mot de passe au choix.
   const form = password && (viaBrowser ? byPassword : block !== null || byPassword);
+  // La demande dont l'accord se donne sur le téléphone, tant qu'elle attend.
+  const phone = byPhone ? pending : null;
   return (
     <Shell open={open}>
-      {block === null && !form && (
+      {block === null && !form && !phone && (
         <>
           <button type="button" onClick={login} disabled={busy} className={mainButton}>
             <ScanFace size={22} />
             {busy ? t("Connexion…") : t("Se connecter")}
           </button>
-          {keyOnly ? <KeyOnlyNote access={access} request={stay} /> : <p className="mt-4 max-w-xs text-sm text-muted">{t("Face ID, Touch ID ou le code de l'appareil, avec la clé d'accès créée à l'inscription.")}</p>}
+          {keyOnly ? (
+            <KeyOnlyNote access={access} request={stay}>
+              {/* Le QR code que ce navigateur ne propose pas, Pécule le montre lui-même. */}
+              {viaPhone && (
+                <>
+                  <button type="button" onClick={loginByPhone} disabled={busy} className={secondButton}>
+                    <Smartphone size={19} />
+                    {t("Se connecter avec mon téléphone")}
+                  </button>
+                  <p>{t("Pécule te montre son propre QR code : ton téléphone le scanne, tu y donnes ton accord, et il te montre un code à taper ici.")}</p>
+                </>
+              )}
+            </KeyOnlyNote>
+          ) : (
+            <p className="mt-4 max-w-xs text-sm text-muted">{t("Face ID, Touch ID ou le code de l'appareil, avec la clé d'accès créée à l'inscription.")}</p>
+          )}
         </>
       )}
       {viaBrowser && !form && !pending && (
@@ -248,9 +281,20 @@ export function Login({ stay }: { stay?: string } = {}) {
           </button>
           {/* Ce que sait présenter le navigateur de la personne, la fenêtre l'ignore : sa page de connexion le dira. */}
           <p className="mt-4 max-w-xs text-sm text-muted">{t("La fenêtre de l'appli ne sait pas présenter une clé d'accès : la connexion passe par ton navigateur. Il s'ouvre sur ce Pécule, tu t'y connectes comme d'habitude, et l'appli s'ouvre.")}</p>
+          {viaPhone && (
+            <>
+              <button type="button" onClick={loginByPhone} disabled={busy} className={`${secondButton} mt-5`}>
+                <Smartphone size={19} />
+                {t("Se connecter avec mon téléphone")}
+              </button>
+              <p className="mt-3 max-w-xs text-sm text-muted">{t("Sans passer par le navigateur de cet ordinateur : ton téléphone scanne un QR code, tu y donnes ton accord, et il te montre un code à taper ici.")}</p>
+            </>
+          )}
         </>
       )}
-      {viaBrowser && !form && pending && (
+      {/* Avec le téléphone : dans la fenêtre de l'appli comme dans le navigateur qui ne lit qu'une clé de sécurité. */}
+      {!form && phone && <PhoneLogin pending={phone} onDone={entered} onCancel={() => setPending(null)} />}
+      {viaBrowser && !form && pending && !byPhone && (
         <div className="max-w-xs space-y-4" data-connexion="navigateur">
           <p className="text-sm">{t("Ton navigateur s'est ouvert sur {serveur}. Connecte-toi, puis choisis « {bouton} ».", { serveur: window.location.host, bouton: t("Ouvrir l'appli") })}</p>
           <div>
@@ -275,6 +319,12 @@ export function Login({ stay }: { stay?: string } = {}) {
               </button>
             </div>
           )}
+          {/* Le navigateur n'a pas su rendre la main à l'appli : sa page d'accord donne alors un code, qui se tape ici. */}
+          {byCode && !busy && (
+            <div className="border-t border-line pt-4">
+              <TypedCodeForm pending={pending} label={t("Rien ne revient du navigateur ? Sa page te donne un code : tape-le ici.")} onDone={entered} />
+            </div>
+          )}
         </div>
       )}
       {form && <PasswordLogin onDone={entered} />}
@@ -292,7 +342,7 @@ export function Login({ stay }: { stay?: string } = {}) {
         </p>
       )}
       {block === null && password && (
-        <button type="button" onClick={() => (setByPassword((v) => !v), setError(null))} className={linkButton}>
+        <button type="button" onClick={() => (setPending(null), setByPassword((v) => !v), setError(null))} className={linkButton}>
           {byPassword ? t("Se connecter avec ma clé d'accès") : t("Se connecter avec un mot de passe")}
         </button>
       )}

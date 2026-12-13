@@ -3,6 +3,44 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.121.0
+
+Aucune migration. Un réglage nouveau, dans l'appli et non dans `.env` : Réglages → Membres, « Entrer avec son
+téléphone, par un code à taper », réservé à l'administrateur (son défaut est dit plus bas). Les applis de bureau
+n'ont pas à être mises à jour pour en profiter : ces écrans sont ceux du serveur.
+
+- **Entrer avec son téléphone : Pécule montre son propre QR code.** Là où l'écran ne sait pas présenter ta clé
+  d'accès — l'appli de bureau reliée à un Pécule en ligne, un navigateur qui ne lit qu'une clé de sécurité, comme
+  Firefox sous Linux —, l'écran de connexion propose « Se connecter avec mon téléphone ». Il montre un QR code et
+  un code court. Ton téléphone scanne le QR code, tu t'y connectes comme d'habitude — avec la clé d'accès qu'il
+  garde —, tu vérifies que le code court est le même des deux côtés, puis « Donner mon accord » : le téléphone te
+  montre un autre code, de huit signes, à taper sur l'écran qui attend. Tu y es connecté, sans être passé par le
+  navigateur de l'ordinateur.
+- **Ce code dépanne aussi le passage par le navigateur.** Après « Ouvrir l'appli », la page du navigateur montre
+  un code du même genre : si rien ne revient dans l'appli — une autre appli a pris le lien, le navigateur ne le
+  suit pas —, tu le tapes dans la fenêtre qui attend, sous « Rien ne revient du navigateur ? ».
+- **Ce code ne se donne à personne.** Il vaut cinq minutes, ne sert qu'une fois, et cinq codes faux le perdent ;
+  il n'ouvre que l'écran qui a montré le QR code, et tombe si tu te déconnectes du téléphone entre-temps. La page
+  où tu donnes ton accord le dit avant le geste : n'accepte que devant un QR code que tu viens de scanner
+  toi-même, sur un écran que tu as sous les yeux — quelqu'un qui te demande ce code, par message ou au téléphone,
+  veut entrer à ta place.
+- **L'administrateur décide si son Pécule l'admet** (Réglages → Membres, « Entrer avec son téléphone, par un code
+  à taper »). D'origine, c'est admis là où le mot de passe l'est. Dans un Pécule qui exige la clé d'accès de
+  tous, c'est coupé tant que l'administrateur ne l'a pas admis lui-même, après une question qui dit pourquoi : un
+  code, à la différence d'une clé d'accès, peut se dicter à quelqu'un. Rien ne change donc de lui-même pour une
+  installation qui n'accepte que les clés d'accès ; et exiger la clé d'accès plus tard coupe de nouveau cette
+  entrée. Coupée, l'écran ne la propose pas, et la page d'accord ouverte par un QR code le dit.
+- Le QR code est dessiné sur ton écran par Pécule lui-même : la demande de connexion qu'il porte n'est envoyée à
+  aucun service. Il n'est pas proposé à une adresse que seul l'ordinateur peut joindre (`localhost`) : un
+  téléphone ne l'ouvrirait pas. L'appli de bureau qui garde son Pécule sur l'ordinateur n'est pas concernée.
+- **Ouvrir Pécule plusieurs fois de suite ne ferme plus la connexion.** Le serveur compte les demandes
+  d'identification d'une même adresse — soixante par quart d'heure —, et un foyer n'en a souvent qu'une. Il
+  comptait aussi les deux lectures que fait chaque page en s'ouvrant : après une trentaine d'ouvertures, plus
+  personne n'entrait pendant un quart d'heure, les lectures d'un membre déjà connecté étaient refusées elles
+  aussi, et le refus s'écrivait en anglais. Ces lectures ne sont plus comptées ; tout ce qui essaie un mot de
+  passe, une clé d'accès ou un code l'est toujours, comme avant. Et un refus se dit dans la langue de l'écran :
+  « Trop d'essais : réessaie dans un quart d'heure. »
+
 ## 1.120.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

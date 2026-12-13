@@ -8,7 +8,21 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { ACCESS_PREFIX, verifyAccessToken } from "./oauth.ts";
 import { pkceMatches } from "./oauth-rules.ts";
-import { isLoginChallenge, isLoginToken, WINDOW_CODE_SECONDS } from "../lib/window-login.ts";
+import {
+  afterTry,
+  isLoginChallenge,
+  isLoginToken,
+  readTyped,
+  readTypedRecord,
+  triesLeft,
+  TYPED_CODE_SECONDS,
+  typedCodeFrom,
+  typedCodeInput,
+  typedRequestInput,
+  WINDOW_CODE_SECONDS,
+  writeTypedRecord,
+  writtenTyped,
+} from "../lib/window-login.ts";
 import { z } from "zod";
 import {
   generateAuthenticationOptions,
@@ -29,9 +43,10 @@ import { isRestoring } from "./maintenance.ts";
 import { dateBasis } from "./stat-dates.ts";
 import { installKind } from "./install.ts";
 import { linkCommand } from "../lib/install.ts";
-import { LANG_IDS, t as tr } from "../lib/i18n.ts";
+import { authCounted } from "../lib/auth-limit.ts";
+import { LANG_IDS, t as tr, tn } from "../lib/i18n.ts";
 import { passwordProblem, passwordProblemText } from "../lib/password-rules.ts";
-import { anyPassword, currentPassword, hasPassword, passkeysOnly, passwordLogin, removePassword, setPasskeysOnly, setPassword } from "./passwords.ts";
+import { anyPassword, codeLogin, currentPassword, hasPassword, passkeysOnly, passwordLogin, removePassword, setCodeLogin, setPasskeysOnly, setPassword, TYPED_PURPOSE } from "./passwords.ts";
 
 const SESSION_COOKIE = "pecule_session";
 const CHALLENGE_COOKIE = "pecule_challenge";
@@ -233,12 +248,26 @@ async function memberView(userId: number) {
   return { dateBasis: basis, scopeChoice: mine > 0 && mine < Number(counts?.total ?? 0), several: Number(members?.n ?? 0) > 1 };
 }
 
+/** Ce qu'un compteur fermé répond, dans la langue de l'écran qui demande (fonction : elle n'est connue qu'à la requête). */
+const tooMany = () => ({ error: tr("Trop d'essais : réessaie dans un quart d'heure.") });
+
 /**
- * Dans l'appli de bureau, tout arrive de la machine elle-même : la fenêtre, le superviseur, et n'importe quel autre
- * programme — un seul compteur pour tous. Les lectures n'y sont donc pas comptées (elles ne font rien deviner) : sans
- * cela, quelques dizaines de requêtes venues d'ailleurs fermeraient l'appli à celui qui s'en sert.
+ * Soixante demandes d'identification par quart d'heure et par adresse — tout ce qui écrit ou essaie un secret. Les
+ * deux lectures que fait chaque page en s'ouvrant (`/me`, `/access`) n'y comptent pas : elles ne font rien deviner,
+ * et un foyer n'a souvent qu'une adresse — comptées, une trentaine d'ouvertures de page fermaient l'identification à
+ * tous, membre déjà connecté compris. Dans l'appli de bureau, tout arrive de la machine elle-même : la fenêtre, le
+ * superviseur, et n'importe quel autre programme — un seul compteur pour tous ; aucune lecture n'y est comptée, sans
+ * quoi quelques dizaines de requêtes venues d'ailleurs fermeraient l'appli à celui qui s'en sert. La règle est pure
+ * (`authCounted`, src/lib/auth-limit.ts).
  */
-const limiter = rateLimit({ windowMs: 15 * 60_000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false, skip: (req) => installKind() === "bureau" && req.method === "GET" });
+const limiter = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 60,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  skip: (req) => !authCounted(req.method, req.path, installKind() === "bureau"),
+  message: tooMany,
+});
 
 /** Connexion par mot de passe fermée après trop d'essais : ce qui reste pour entrer dépend de l'installation. */
 const lockedText = (vars: { n: number }): string =>
@@ -281,7 +310,8 @@ async function accessFacts(req: Request) {
   const only = await passkeysOnly();
   const desktop = installKind() === "bureau";
   // shell : la fenêtre de l'appli de bureau, ouverte sur ce serveur — elle ne sait pas présenter une clé d'accès.
-  return { address: origin, password: !only, passwordLogin: !only && (await anyPassword()), ...(desktop ? { desktop: true } : {}), ...(!desktop && isShellAgent(req.get("user-agent")) ? { shell: true } : {}) };
+  // codeLogin : un membre connecté ailleurs — son téléphone — peut faire entrer cet écran par un code à taper.
+  return { address: origin, password: !only, passwordLogin: !only && (await anyPassword()), codeLogin: await codeLogin(), ...(desktop ? { desktop: true } : {}), ...(!desktop && isShellAgent(req.get("user-agent")) ? { shell: true } : {}) };
 }
 
 /**
@@ -455,7 +485,7 @@ authRouter.post("/login/verify", async (req, res) => {
 });
 
 /** Les essais de mot de passe sont comptés à part, et plus court : vingt par quart d'heure et par adresse. */
-const passwordLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false });
+const passwordLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false, message: tooMany });
 
 /** Connexion par prénom et mot de passe, pour le membre qui en a choisi un. */
 authRouter.post("/password/login", passwordLimiter, async (req, res) => {
@@ -486,6 +516,11 @@ const WINDOW_PURPOSE = "fenetre";
  * l'appli par son schéma d'adresse ; seul, il ne vaut rien — l'échange demande la preuve du défi, que seule la
  * fenêtre détient. Jamais depuis une session de démo, ni dans l'appli « sur cet ordinateur », qui n'a pas de clé
  * d'accès à faire valoir.
+ *
+ * Avec lui, si l'administrateur ne l'a pas coupé, un code à taper (`typed`) : huit signes que la page d'accord
+ * montre, pour l'écran d'où la demande est partie quand rien ne lui revient par le schéma de l'appli — le
+ * navigateur n'a pas su l'ouvrir, ou l'accord est donné sur un autre appareil. Une demande n'en a qu'un : un nouvel
+ * accord remplace le précédent. Le serveur n'en garde que l'empreinte.
  */
 authRouter.post("/window/code", requireAuth, async (req, res) => {
   const { challenge } = z.object({ challenge: z.string().max(200) }).parse(req.body);
@@ -502,8 +537,27 @@ authRouter.post("/window/code", requireAuth, async (req, res) => {
     req.user!.id,
     WINDOW_CODE_SECONDS,
   ]);
-  res.json({ code });
+  if (!(await codeLogin())) return res.json({ code });
+  const typed = newTypedCode();
+  const kept = writeTypedRecord({ challenge, issuer: sha256(session), digest: sha256(typedCodeInput(challenge, typed)), tries: 0 });
+  await exec("DELETE FROM auth_challenges WHERE id = ? AND purpose = ?", [sha256(typedRequestInput(challenge)), TYPED_PURPOSE]);
+  await exec("INSERT INTO auth_challenges (id, challenge, purpose, user_id, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? SECOND))", [
+    sha256(typedRequestInput(challenge)),
+    kept,
+    TYPED_PURPOSE,
+    req.user!.id,
+    TYPED_CODE_SECONDS,
+  ]);
+  res.json({ code, typed: writtenTyped(typed) });
 });
+
+/** Un code à taper, tiré au hasard (`typedCodeFrom` écarte les octets qui feraient pencher le tirage). */
+function newTypedCode(): string {
+  for (;;) {
+    const code = typedCodeFrom(new Uint8Array(randomBytes(32)));
+    if (code) return code;
+  }
+}
 
 /**
  * L'échange, demandé par la page de la fenêtre : le code reçu du navigateur et la preuve du défi, contre une session
@@ -524,7 +578,50 @@ authRouter.post("/window/session", passwordLimiter, async (req, res) => {
   // La session du navigateur qui a donné l'accord vit-elle encore, pour ce membre ? Fermée (déconnexion, mot de
   // passe changé, accès coupés), elle ne laisse pas derrière elle un code encore bon.
   if (!(await one("SELECT 1 AS x FROM sessions WHERE token_hash = ? AND user_id = ? AND demo = 0 AND expires_at > UTC_TIMESTAMP()", [issuer, row.user_id]))) return refused();
+  // Le code à taper de la même demande ne servira plus.
+  await exec("DELETE FROM auth_challenges WHERE id = ? AND purpose = ?", [sha256(typedRequestInput(challenge)), TYPED_PURPOSE]);
   // L'ancienne session de la fenêtre (ex. une session de démo dont on sort) est fermée.
+  const previous = req.cookies?.[SESSION_COOKIE];
+  if (typeof previous === "string") await exec("DELETE FROM sessions WHERE token_hash = ?", [sha256(previous)]);
+  await createSession(res, row.user_id, req.get("user-agent"));
+  res.json({ ok: true });
+});
+
+/**
+ * L'échange par le code à taper, demandé par l'écran d'où la demande est partie : le code que la page d'accord a
+ * montré — sur le téléphone du membre, ou dans le navigateur qui n'a pas su rouvrir l'appli — et la preuve du défi,
+ * contre une session ordinaire du membre. Le code se retrouve par la preuve : sans elle, on ne peut pas même
+ * l'essayer. Chaque essai est compté avant d'être jugé (deux essais arrivés ensemble ne valent pas pour un), cinq au
+ * plus ; le bon code ne sert qu'une fois, et emporte le code de retour de la même demande. Les essais sont aussi
+ * comptés comme ceux d'un mot de passe.
+ */
+authRouter.post("/window/typed", passwordLimiter, async (req, res) => {
+  const body = z.object({ typed: z.string().max(40), verifier: z.string().max(200) }).parse(req.body);
+  if (!fromApp(req)) return res.status(403).json({ error: tr("Ouvre Pécule à son adresse : {adresse}", { adresse: origin }) });
+  const gone = () => res.status(401).json({ error: tr("Ce code n'est plus valable : redemande l'accord, puis tape le nouveau code.") });
+  const typed = readTyped(body.typed);
+  if (installKind() === "bureau" || !isLoginToken(body.verifier) || !typed || !(await codeLogin())) return gone();
+  const challenge = createHash("sha256").update(body.verifier).digest("base64url");
+  const id = sha256(typedRequestInput(challenge));
+  const row = await one<{ challenge: string; user_id: number | null }>("SELECT challenge, user_id FROM auth_challenges WHERE id = ? AND purpose = ? AND expires_at > UTC_TIMESTAMP()", [id, TYPED_PURPOSE]);
+  const record = readTypedRecord(row?.challenge);
+  if (!row?.user_id || !record || record.challenge !== challenge || !pkceMatches(body.verifier, record.challenge)) return gone();
+  // L'essai se compte d'abord : celui qui n'a pas pu être compté — un autre est passé entre-temps — n'est pas jugé.
+  const counted = afterTry(record);
+  const noted = await exec("UPDATE auth_challenges SET challenge = ? WHERE id = ? AND purpose = ? AND challenge = ?", [writeTypedRecord(counted), id, TYPED_PURPOSE, row.challenge]);
+  if (noted.affectedRows !== 1) return gone();
+  if (!safeEqual(record.digest, sha256(typedCodeInput(challenge, typed)))) {
+    const left = triesLeft(counted);
+    if (left === 0) await exec("DELETE FROM auth_challenges WHERE id = ? AND purpose = ?", [id, TYPED_PURPOSE]);
+    return left === 0 ? gone() : res.status(401).json({ error: tn("Ce n'est pas ce code : relis-le sur l'écran qui te l'a donné. Il te reste {n} essai.", "Ce n'est pas ce code : relis-le sur l'écran qui te l'a donné. Il te reste {n} essais.", left), left });
+  }
+  // Usage unique : de deux échanges du bon code, un seul le retire.
+  const taken = await exec("DELETE FROM auth_challenges WHERE id = ? AND purpose = ? AND challenge = ?", [id, TYPED_PURPOSE, writeTypedRecord(counted)]);
+  if (taken.affectedRows !== 1) return gone();
+  // La session qui a donné l'accord vit-elle encore, pour ce membre ?
+  if (!(await one("SELECT 1 AS x FROM sessions WHERE token_hash = ? AND user_id = ? AND demo = 0 AND expires_at > UTC_TIMESTAMP()", [record.issuer, row.user_id]))) return gone();
+  // Le code de retour de la même demande ne servira plus.
+  await exec("DELETE FROM auth_challenges WHERE purpose = ? AND user_id = ? AND challenge = ?", [WINDOW_PURPOSE, row.user_id, `${challenge}.${record.issuer}`]);
   const previous = req.cookies?.[SESSION_COOKIE];
   if (typeof previous === "string") await exec("DELETE FROM sessions WHERE token_hash = ?", [sha256(previous)]);
   await createSession(res, row.user_id, req.get("user-agent"));
@@ -612,19 +709,23 @@ authRouter.get("/access", async (req, res) => {
  * gardés sont effacés. Refusé à l'administrateur qui n'a pas lui-même de clé d'accès : il s'enfermerait dehors.
  */
 authRouter.put("/policy", requireAdmin, async (req, res) => {
-  const { passkeysOnly: only } = z.object({ passkeysOnly: z.boolean() }).parse(req.body);
-  // L'appli de bureau n'a que le mot de passe : exiger la clé d'accès effacerait le seul moyen d'y entrer.
-  if (only && installKind() === "bureau") return res.status(400).json({ error: tr("Dans l'appli de bureau, ton accès se protège par un mot de passe.") });
+  const { passkeysOnly: only, codeLogin: byCode } = z.object({ passkeysOnly: z.boolean().optional(), codeLogin: z.boolean().optional() }).parse(req.body);
+  // L'appli de bureau n'a que le mot de passe : exiger la clé d'accès effacerait le seul moyen d'y entrer, et il n'y
+  // a pas d'autre appareil à y faire entrer par un code.
+  if ((only || byCode !== undefined) && installKind() === "bureau") return res.status(400).json({ error: tr("Dans l'appli de bureau, ton accès se protège par un mot de passe.") });
   if (only && !(await one("SELECT 1 AS x FROM passkeys WHERE user_id = ? LIMIT 1", [req.user!.id])))
     return res.status(400).json({ error: tr("Crée d'abord ta clé d'accès : sans elle, tu ne pourrais plus entrer.") });
-  await setPasskeysOnly(only);
+  if (only !== undefined) await setPasskeysOnly(only);
   // Toutes les sessions sont fermées, sauf celle qui fait la demande : aucune de celles qu'un mot de passe avait
   // ouvertes ne reste. Chacun revient par sa clé d'accès ; qui n'en a pas, par un lien d'inscription.
   if (only) {
     const current = typeof req.cookies?.[SESSION_COOKIE] === "string" ? sha256(req.cookies[SESSION_COOKIE]) : "";
     await exec("DELETE FROM sessions WHERE token_hash <> ?", [current]);
   }
-  res.json({ ok: true, passkeysOnly: only });
+  // L'entrée par un code à taper se règle à part, et après : exiger la clé d'accès oublie le choix d'avant, et une
+  // demande qui porte les deux dit ce qu'elle veut des deux.
+  if (byCode !== undefined) await setCodeLogin(byCode);
+  res.json({ ok: true, ...(only !== undefined ? { passkeysOnly: only } : {}), ...(byCode !== undefined ? { codeLogin: byCode } : {}) });
 });
 
 /** Ouvre une session navigateur à partir du jeton d'administration (tests, Claude). */

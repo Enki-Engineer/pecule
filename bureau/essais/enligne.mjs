@@ -340,6 +340,9 @@ try {
   await go("/connexion", "Se connecter avec le navigateur");
   const offered = await r.text();
   check(offered.includes("la connexion passe par ton navigateur") && !offered.includes("ton navigateur si") && offered.includes("Se connecter avec un mot de passe"), "l'écran de connexion de la fenêtre propose le navigateur d'abord, le mot de passe au choix — sans rien affirmer de ce que ce navigateur sait présenter", offered.replace(/\n+/g, " | ").slice(0, 300));
+  // « Se connecter avec mon téléphone » montre un QR code qui porte l'adresse du serveur. Celui de l'essai est joint
+  // par la boucle locale, qu'aucun téléphone ne joint : l'écran ne le propose pas.
+  check(!offered.includes("Se connecter avec mon téléphone"), "devant un serveur que seul cet ordinateur joint, l'écran de connexion ne propose pas le QR code du téléphone");
   await capture("connexion");
   /** Touche « Se connecter avec le navigateur » et rend la demande que la fenêtre fait ouvrir dans le navigateur. */
   const askBrowser = async () => {
@@ -388,6 +391,23 @@ try {
   await r.ask({ ouvrir: returnLink(random(), first.state) });
   await r.waitText("Cette connexion n'est plus valable");
   check((await r.jsAsync(`return (await fetch("/api/auth/me")).json()`)).user === null, "un code inconnu du serveur n'ouvre rien, et l'écran le dit");
+  // Le navigateur ne rend pas toujours la main à l'appli — une autre appli a pris le schéma, un navigateur ne le suit
+  // pas. Sa page montre alors un code à taper, et la fenêtre qui attend a un champ pour lui. Rien n'y passe par la
+  // coque : c'est la page qui l'échange, avec la preuve qu'elle garde.
+  const byHand = await askBrowser();
+  const handed = await post("/auth/window/code", { challenge: byHand.challenge });
+  check(handed.status === 200 && /^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(handed.body.typed ?? ""), "avec le code de retour, le serveur donne à la page du navigateur un code à taper, de huit signes", JSON.stringify(Object.keys(handed.body)));
+  check((await r.text()).includes("Rien ne revient du navigateur ?"), "pendant qu'elle attend, la fenêtre a un champ pour le code que montre la page du navigateur");
+  const returned = (await r.journal("retour-rendu")).length;
+  check(await r.fill("ABCD-2345", String(handed.body.typed).replace(/.$/, (sign) => (sign === "A" ? "B" : "A"))), "le code se saisit dans la fenêtre qui attend");
+  await press("Entrer", async () => (await r.text()).includes("Ce n'est pas ce code"), "un code faux n'est pas dit faux");
+  check((await r.jsAsync(`return (await fetch("/api/auth/me")).json()`)).user === null && (await r.text()).includes("Il te reste 4 essais"), "un code faux n'ouvre rien, et l'écran dit combien d'essais il reste");
+  await r.fill("ABCD-2345", handed.body.typed);
+  await press("Entrer", async () => (await r.jsAsync(`return (await fetch("/api/auth/me")).json()`, "main", 8_000)).user?.name === "Alex", "le code tapé n'ouvre pas la session de la fenêtre");
+  check((await r.journal("retour-rendu")).length === returned, "le code tapé fait entrer le membre qui a donné son accord, sans rien demander à la coque");
+  await until(async () => !((await r.mainPath()) ?? "").startsWith("/connexion"), 30_000, "la fenêtre reste sur l'écran de connexion");
+  await r.jsAsync(`return (await fetch("/api/auth/logout", { method: "POST" })).status`);
+  await go("/connexion", "Se connecter avec le navigateur");
   // Le parcours entier : la fenêtre demande, le membre accepte dans son navigateur, l'appli reçoit le code.
   const second = await askBrowser();
   check(second.challenge !== first.challenge && second.state !== first.state && second.shown !== first.shown, "chaque demande tire sa preuve, son numéro et son code court");
@@ -425,6 +445,14 @@ try {
   check((await post("/auth/window/session", { code: orphan.body.code, verifier: closed.verifier }, "")).status === 401, "la session du navigateur fermée, le code qu'elle avait fait créer ne vaut plus rien");
   const elsewhere = await fetch(`${remote}/api/auth/window/session`, { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://exemple.invalid" }, body: JSON.stringify({ code: random(), verifier: random() }) });
   check(elsewhere.status === 403, "une page d'un autre site ne peut pas demander l'échange");
+  // Le serveur compte les demandes d'identification d'une même adresse — soixante par quart d'heure, vingt pour ce
+  // qui essaie un secret —, et la fenêtre comme le navigateur de l'essai n'en ont qu'une. Les lectures que fait
+  // chaque page en s'ouvrant n'y comptent pas : comptées, cet essai finissait à trois ou quatre demandes du plafond,
+  // et une étape de plus fermait l'identification avant sa fin. Une dernière demande, refusée, rend ce qui reste aux
+  // deux compteurs, dans l'ordre où elle les passe.
+  const spent = await fetch(`${remote}/api/auth/window/session`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: random(), verifier: random() }) });
+  const [leftAll, leftSecrets] = [...(spent.headers.get("ratelimit") ?? "").matchAll(/r=(\d+)/g)].map((found) => Number(found[1]));
+  check(spent.status === 401 && leftAll >= 15 && leftSecrets >= 3, `tout ce parcours tient, avec de la marge, dans ce que le serveur accepte d'une même adresse en un quart d'heure (il lui reste ${leftAll} demandes sur soixante, ${leftSecrets} essais d'un secret sur vingt)`, `état ${spent.status}`);
 
   // ---------- 5. À la réouverture : le même Pécule, sans rien redemander ----------
   console.log("\n— réouverture");

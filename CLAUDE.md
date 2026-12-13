@@ -343,6 +343,37 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   le QR code). « Copier le lien » donne cette adresse (`CopyRequest`, `components/AccessForms.tsx`), dans la fenêtre
   qui attend et dans la note du navigateur qui ne lit qu'une clé de sécurité : le navigateur que l'appli ouvre est
   celui du système, pas toujours celui qui sait présenter la clé du membre.
+  **Là où l'écran ne sait pas présenter une clé d'accès, il propose le téléphone** (« Se connecter avec mon
+  téléphone », `PhoneLogin`, `components/AccessForms.tsx` : la fenêtre de l'appli, et le navigateur qui ne lit qu'une
+  clé de sécurité) : il montre un QR code qui porte l'adresse de la page d'accord (`elsewherePath`), le téléphone
+  s'y connecte comme d'habitude et y donne l'accord, et sa page montre un code de huit signes à taper sur l'écran
+  qui attend (`typedCodeFrom`, `POST /api/auth/window/typed`). **Le QR code est dessiné par la page**
+  (`src/lib/qr.ts`, `components/QrCode.tsx` : noir sur blanc sous tout thème), jamais demandé à un service : il
+  porte la demande de connexion. Il ne se propose que là où un téléphone peut joindre l'adresse
+  (`reachableElsewhere` : pas à une adresse de la boucle locale) et où le serveur l'admet (`access.codeLogin`).
+  Le code tapé n'ouvre que la session de l'écran qui garde la preuve de la demande (`verifier`) : il est lié au
+  défi, vaut `TYPED_CODE_SECONDS`, ne sert qu'une fois, se perd au bout de `TYPED_CODE_TRIES` codes faux — l'essai
+  se compte d'une écriture avant d'être jugé, et un essai qui n'a pas pu être compté n'est pas jugé —, et tombe si
+  la session qui a donné l'accord n'est plus là. Rien n'est interrogé à intervalles : l'écran qui attend ne demande
+  rien au serveur avant le code. La page d'accord montre aussi ce code après « Ouvrir l'appli », et la fenêtre qui
+  attend a son champ (`TypedCodeForm`) : c'est le secours d'un navigateur qui ne rend pas la main à l'appli.
+  **Un chemin d'entrée qui peut se dicter est un réglage de l'administrateur** (`codeLogin`,
+  `src/server/passwords.ts` ; Réglages → Membres, `AccessPolicy`) : une clé d'accès ne se donne pas par téléphone, un
+  code si, et la page d'accord le dit avant le geste (« Ne le donne à personne »). Son défaut n'ouvre rien à une
+  installation qui exige la clé d'accès — admis là où le mot de passe l'est, coupé là où il ne l'est pas tant que
+  l'administrateur ne l'a pas admis lui-même, après une question —, et exiger la clé d'accès oublie le choix
+  d'avant (`setPasskeysOnly`) ; coupé, le serveur ne rend plus de code, refuse l'échange et retire ceux qui
+  attendent. L'appli de bureau qui porte son propre Pécule n'en a pas (`installKind() === "bureau"`).
+  **Le compteur des routes d'identification ne compte que ce qui écrit ou essaie un secret** (`limiter`,
+  `src/server/auth.ts` : soixante demandes par quart d'heure et par adresse ; règle pure `authCounted`,
+  `src/lib/auth-limit.ts`). Les deux lectures que fait chaque page en s'ouvrant — `/me`, `/access` — ne font rien
+  deviner, et un foyer n'a souvent qu'une adresse : comptées, une trentaine d'ouvertures de page fermaient
+  l'identification à tous, les lectures d'un membre déjà connecté comprises, et l'essai de l'appli de bureau
+  ouverte sur un Pécule en ligne finissait à trois ou quatre demandes du plafond (relevé le 13/12/2026). Une
+  lecture de plus sous `/api/auth` reste comptée, sauf si chaque page la demande et qu'elle ne porte rien qu'on
+  puisse deviner. Un compteur fermé répond dans les mots de l'appli (`tooMany`), jamais par le texte du paquet.
+  L'essai en ligne dit ce que son parcours laisse aux deux compteurs (`enligne.mjs`) : une étape de plus s'y
+  ajoute en regardant ce reste.
   Changer de Pécule n'efface rien ; le Pécule de
   l'ordinateur ne s'efface que par « Effacer ce Pécule… », sur l'écran de démarrage — une question de la coque qui
   dit ce qui part, jamais le geste d'une page —, et il part à la corbeille, pas au néant. « Changer de Pécule… »

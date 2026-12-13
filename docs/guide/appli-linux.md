@@ -126,6 +126,18 @@ Reliée à un serveur :
   passe, si vous en avez choisi un, reste proposé, dans le navigateur comme dans l'appli. Il faut un serveur en
   1.73.0 au moins. N'acceptez sur la page d'accord que la connexion que vous venez de lancer vous-même depuis
   l'appli, avec le même code : c'est ce qui écarte une demande venue d'ailleurs ;
+- ou **avec son téléphone, sans passer par le navigateur de l'ordinateur** : sur l'écran de connexion, « Se connecter
+  avec mon téléphone » montre un QR code que Pécule dessine lui-même. L'appareil photo du téléphone l'ouvre sur
+  votre Pécule ; vous vous y connectez comme d'habitude — par la clé d'accès qu'il garde —, la page montre le même
+  code court que l'appli, et « Donner mon accord » fait afficher au téléphone un autre code, de huit signes, à
+  taper dans l'appli. Il vaut cinq minutes, ne sert qu'une fois, et ne se donne à personne : quelqu'un qui vous le
+  demande, par message ou au téléphone, veut entrer à votre place. Ne donnez votre accord que devant un QR code
+  que vous venez de scanner vous-même, sur un écran que vous avez sous les yeux. Le même genre de code dépanne le
+  passage par le navigateur : si « Ouvrir l'appli » ne ramène rien, la page du navigateur en montre un, et l'appli
+  qui attend a un champ pour lui. Il faut un serveur en 1.121.0 au moins, à une adresse que le téléphone sait
+  joindre. L'administrateur du Pécule peut couper cette entrée (Réglages → Membres, « Entrer avec son téléphone,
+  par un code à taper ») ; sur un Pécule réglé pour n'accepter que les clés d'accès, elle est coupée tant qu'il ne
+  l'a pas admise lui-même ;
 - **tous les navigateurs ne savent pas lire la clé d'accès gardée dans un téléphone.** Firefox ne lit ici qu'une
   clé de sécurité, celle qu'on branche à l'ordinateur : il demande d'« appuyer sur votre clé de sécurité » et ne
   montre pas le QR code par lequel sert la clé d'un téléphone (relevé dans Firefox 153.9 ESR et 162.0). Un serveur
@@ -134,9 +146,10 @@ Reliée à un serveur :
   l'appareil qui garde votre clé d'accès, dans Réglages → Mon accès. Chrome lit la clé d'un téléphone si le
   Bluetooth de l'ordinateur est allumé : il montre le QR code, et un iPhone s'y connecte (relevé le 13/12/2026 dans
   Chrome 159 ; Edge aussi d'après le tableau de [passkeys.dev](https://passkeys.dev/device-support/), non essayé
-  ici). C'est le navigateur par défaut que l'appli ouvre, et il n'y a pas à en changer pour autant : « Copier le
-  lien », sur la page de connexion de ce navigateur comme dans l'appli, donne l'adresse de votre demande, à coller
-  dans l'autre (serveur en 1.119.0 au moins) ;
+  ici). C'est le navigateur par défaut que l'appli ouvre, et il n'y a pas à en changer pour autant : « Se
+  connecter avec mon téléphone », dans l'appli comme sur la page de connexion de ce navigateur, montre le QR code
+  de Pécule, que tout navigateur sait afficher (serveur en 1.121.0 au moins) ; et « Copier le lien », aux mêmes
+  endroits, donne l'adresse de votre demande, à coller dans un autre navigateur (serveur en 1.119.0 au moins) ;
 - la taille de l'affichage, l'icône de l'appli et les notifications de l'ordinateur marchent comme avec le Pécule
   de l'ordinateur ; la mise à jour de l'appli (annoncée sur l'accueil, ou par le menu Aide) ne touche pas au
   serveur, qui se met à jour de son côté.
@@ -410,13 +423,16 @@ assistant en ligne, lui, ne peut pas joindre un Pécule qui ne sort pas de l'ord
   alors en place. Certains bureaux ne relisent leur menu qu'après un instant, ou à la session suivante.
 - **Le navigateur demande d'appuyer sur une clé de sécurité**, au lieu de montrer un QR code pour le téléphone :
   c'est Firefox, qui ne lit ici qu'une clé de sécurité, celle qu'on branche à l'ordinateur. Fermez sa demande et
-  entrez avec votre mot de passe — « Se connecter avec un mot de passe », sur la page du navigateur ou dans
-  l'appli —, ou ouvrez votre demande dans un navigateur qui lit la clé d'un téléphone : « Copier le lien », sur
-  cette page comme dans l'appli, en donne l'adresse. Si vous n'avez pas de mot de passe, choisissez-en un depuis
-  l'appareil qui garde votre clé d'accès : Réglages → Mon accès. Voir [Sur cet ordinateur, ou en ligne](#sur-cet-ordinateur-ou-en-ligne).
+  choisissez « Se connecter avec mon téléphone », sur la page du navigateur ou dans l'appli : le QR code est alors
+  celui de Pécule, et le téléphone vous montre un code à taper (serveur en 1.121.0 au moins). Ou entrez avec
+  votre mot de passe — « Se connecter avec un mot de passe », aux mêmes endroits —, ou ouvrez votre demande dans un
+  navigateur qui lit la clé d'un téléphone : « Copier le lien » en donne l'adresse. Si vous n'avez pas de mot de
+  passe, choisissez-en un depuis l'appareil qui garde votre clé d'accès : Réglages → Mon accès. Voir
+  [Sur cet ordinateur, ou en ligne](#sur-cet-ordinateur-ou-en-ligne).
 - **Le navigateur ne rend pas la main à l'appli** après « Se connecter avec le navigateur » : c'est l'entrée de
   Pécule au menu des applications qui le lui permet (Réglages → Cet appareil). Si une autre appli a pris les
-  adresses « pecule:// », Pécule ne les lui reprend pas.
+  adresses « pecule:// », Pécule ne les lui reprend pas. En attendant, la page du navigateur montre, sous
+  « Revenir à l'appli », un code à taper dans l'appli qui attend (serveur en 1.121.0 au moins).
 - **Après une sauvegarde restaurée, la banque, l'IA ou les cryptos ne se lisent plus** : c'est attendu. Les clés
   enregistrées dans Pécule sont chiffrées par un secret propre à chaque installation ; une sauvegarde les emporte
   fermées, et seule l'installation d'origine les ouvre. Pécule dit lesquelles redonner sous « À reconnecter », à

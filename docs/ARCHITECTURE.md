@@ -909,6 +909,42 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   une fenêtre qui le connaît (`shellAtLeast`, `WINDOW_LOGIN_SINCE`). Les empreintes se calculent sans le navigateur
   (`src/lib/sha256.ts`) : `crypto.subtle` manque hors d'un contexte sûr. Le Pécule « sur cet ordinateur » n'a pas ces
   routes.
+- **Entrer avec son téléphone** (`src/lib/window-login.ts`, `src/lib/qr.ts`). Là où l'écran ne sait pas présenter
+  une clé d'accès — la fenêtre de l'appli (`viaBrowser`), un navigateur qui ne lit qu'une clé de sécurité
+  (`keyOnly`) —, « Se connecter avec mon téléphone » (`PhoneLogin`, `components/AccessForms.tsx`) tire la même
+  preuve que le passage par le navigateur et montre un QR code que la page dessine elle-même (`qrCode`, `qrPath`,
+  `components/QrCode.tsx` : mode « octets », correction M, la plus petite version qui porte le texte — rien n'est
+  demandé à un service, l'adresse ne quitte pas l'écran) : la page d'accord pour ce défi, marquée « ailleurs »
+  (`elsewherePath`). Le téléphone s'y connecte comme d'habitude — la page d'accord montre l'écran de connexion à sa
+  propre adresse —, la page dit qu'un autre écran demande à entrer, montre le code court, et « Donner mon accord »
+  appelle la route de « Ouvrir l'appli » (`POST /api/auth/window/code`), qui rend en plus un **code à taper**
+  (`typed` : huit signes de l'alphabet du code court, `typedCodeFrom`). Le serveur n'en garde qu'une empreinte liée
+  au défi (`typedCodeInput`), rangée sous une clé tirée du défi seul (`typedRequestInput` : un code par demande, le
+  nouveau chasse l'ancien), avec la session qui a donné l'accord et le compte des essais (`TypedRecord`), cinq
+  minutes (`TYPED_CODE_SECONDS`). L'écran qui a montré le QR code l'échange avec sa preuve
+  (`POST /api/auth/window/typed`, compté comme les essais de mot de passe) : le code seul ne vaut rien, et qui n'a
+  pas la preuve ne peut pas même l'essayer. Un essai se compte avant d'être jugé, par une écriture conditionnelle —
+  de plusieurs essais arrivés ensemble, seuls ceux qui ont pu être comptés sont jugés, chacun sous son compte — ;
+  au cinquième faux (`TYPED_CODE_TRIES`) le code est perdu ; le bon code le retire d'une écriture, une seule session
+  s'ouvre, et la session qui a donné l'accord doit vivre encore. Rien n'est interrogé en attendant : l'écran
+  n'apprend rien tant qu'on n'y tape pas le code. Le même code dépanne le passage par le navigateur : « Ouvrir
+  l'appli » le montre sous « Revenir à l'appli », et la fenêtre qui attend a un champ pour lui (`TypedCodeForm`).
+  Le QR code n'est proposé que pour une adresse qu'un autre appareil sait joindre (`reachableElsewhere`). **C'est un
+  réglage de l'administrateur** (`codeLogin`, `src/server/passwords.ts` ; `AccessPolicy`, Réglages → Membres) : un
+  code se dicte à quelqu'un, pas une clé d'accès. Il est admis d'origine là où le mot de passe l'est, coupé là où la
+  clé d'accès est exigée tant que l'administrateur ne l'a pas admis lui-même — par une question qui le dit —, et
+  exiger la clé d'accès oublie le choix fait avant (`setPasskeysOnly`). Coupé, la route de l'accord ne rend pas de
+  code à taper, celle de l'échange refuse, les codes en attente s'en vont, la page d'accord « ailleurs » le dit et
+  l'écran de connexion ne propose rien. Ni dans l'appli « sur cet ordinateur », ni en démo. Ce que ce chemin ne
+  tient pas : quelqu'un qui fait ouvrir à un membre le lien de sa propre demande et se fait dire le code entre à sa
+  place — la page d'accord dit de n'accepter que devant un QR code qu'on vient de scanner soi-même, et de ne donner
+  le code à personne.
+  **Les demandes d'identification sont comptées par adresse** (`limiter`, `src/server/auth.ts` : soixante par
+  quart d'heure ; `passwordLimiter` : vingt pour ce qui essaie un secret — un mot de passe, un code de retour, un
+  code à taper). Ce qui compte est une règle pure (`authCounted`, `src/lib/auth-limit.ts`) : tout ce qui écrit ou
+  essaie un secret, et toute lecture sauf les deux que fait chaque page en s'ouvrant (`/me`, `/access`), qui ne
+  font rien deviner — un foyer n'a souvent qu'une adresse, et, comptées, une trentaine d'ouvertures de page
+  fermaient l'identification à tous. Un compteur fermé répond dans la langue de l'écran qui demande (`tooMany`).
 - **Le serveur** sait qu'il tourne là (`PECULE_BUREAU`, `installKind() === "bureau"`) : aucune commande à montrer,
   des mots à lui (`desktop`, dans `/auth/me` et `/auth/access`), la règle « clé d'accès exigée » ignorée, les
   lectures de `/api/auth` hors du compteur d'essais (tout arrive de la même adresse).

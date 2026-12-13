@@ -15,7 +15,7 @@ import { t } from "../lib/i18n.ts";
  * membre au moins en a un (l'écran de connexion le propose). Pour le membre connecté : ses clés d'accès (`passkeys`),
  * son mot de passe (`hasPassword`), et si l'administrateur exige la clé d'accès (`passkeysOnly`).
  */
-export type Access = { address: string; password: boolean; passwordLogin: boolean; passkeysOnly?: boolean; passkeys?: number; hasPassword?: boolean; /** L'appli de bureau. */ desktop?: boolean; /** La fenêtre de l'appli de bureau, ouverte sur un Pécule en ligne. */ shell?: boolean };
+export type Access = { address: string; password: boolean; passwordLogin: boolean; /** Un membre connecté ailleurs peut faire entrer cet écran par un code à taper (absent d'une réponse gardée d'avant : non). */ codeLogin?: boolean; passkeysOnly?: boolean; passkeys?: number; hasPassword?: boolean; /** L'appli de bureau. */ desktop?: boolean; /** La fenêtre de l'appli de bureau, ouverte sur un Pécule en ligne. */ shell?: boolean };
 
 export const useAccess = () => useQuery({ queryKey: ["access"], queryFn: () => api<Access>("/auth/access"), staleTime: 300_000 });
 

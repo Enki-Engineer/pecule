@@ -32,9 +32,24 @@ spare time: an answer usually comes within a week. Only the latest published rel
   cannot be created (http on the home network, an IP address): twelve characters at least, kept as a scrypt hash,
   attempts throttled per member (five wrong in a row close their password sign-in for one minute, then up to
   fifteen) and per address. On an https installation where everyone has a passkey, the administrator can **require
-  passkeys**: no password is accepted any more (Settings → Account and security). Knowing a first name lets someone
-  close that member's password sign-in for a while, not their passkey; `node scripts/lien.mjs --membre <first name>`,
-  on the server, gives access back to whoever lost theirs.
+  passkeys**: no password is accepted any more (Settings → Members). Knowing a first name lets someone close that
+  member's password sign-in for a while, not their passkey; `node scripts/lien.mjs --membre <first name>`, on the
+  server, gives access back to whoever lost theirs.
+- **Signing in with your phone, by typing a code.** A screen that cannot present a passkey — the desktop app
+  connected to an online Pécule, a browser that only reads a security key — shows a QR code that Pécule draws
+  itself; the member opens it on their phone, signs in there, approves, and types on the screen the eight-character
+  code the phone shows. That code is bound to that screen's request — it is worth nothing without the proof the
+  request keeps —, needs the approval of an open session, lasts five minutes, works only once and is voided at the
+  fifth wrong try; the server only keeps a hash of it. **A code can be read out to someone, a passkey cannot**:
+  someone who gets you to open the link to their own request and to tell them the code signs in as you. The approval
+  page says so: only accept in front of a QR code you have just scanned yourself, on a screen in front of you, and
+  give the code to no one. This way in is allowed by default wherever a password already is; where the administrator
+  requires passkeys, it stays off until they have allowed it themselves, and they can turn it off anywhere
+  (Settings → Members).
+- **Attempts are counted per address.** Sixty sign-in requests per quarter of an hour and per address, twenty for
+  anything that tries a secret — a password, a code; beyond that, the server refuses, and says so. The two reads
+  every page makes when it opens (who is signed in, how one signs in here) are not counted: they give nothing
+  away.
 - **`API_TOKEN`** grants every right on the API: keep it out of the repository and do not share it. **`SECRET_KEY`**
   encrypts the secrets kept in the database (bank key, AI key, notification key): losing or changing it makes them
   unreadable. An installation without `SECRET_KEY` encrypts with `API_TOKEN`.

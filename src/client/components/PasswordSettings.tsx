@@ -90,7 +90,11 @@ export function PasswordSettings({ name }: { name: string }) {
   );
 }
 
-/** Administrateur : exiger la clé d'accès de tous les membres (plus aucun mot de passe). */
+/**
+ * Administrateur : exiger la clé d'accès de tous les membres (plus aucun mot de passe), et admettre ou couper
+ * l'entrée par un code à taper — l'accord donné sur un autre appareil, pour l'écran qui ne sait pas présenter une
+ * clé d'accès (`src/lib/window-login.ts`).
+ */
 export function AccessPolicy() {
   const qc = useQueryClient();
   const access = useAccess().data;
@@ -111,14 +115,40 @@ export function AccessPolicy() {
     }
   }
 
+  async function setByCode(on: boolean) {
+    // Là où seules les clés d'accès font entrer, admettre un code — qui peut se dicter — se décide en le sachant.
+    if (
+      on &&
+      access?.passkeysOnly === true &&
+      !(await ask(t("Admettre l'entrée par un code à taper ? Ce Pécule n'accepte que les clés d'accès, et un code, lui, peut se dicter à quelqu'un. Chaque code demande l'accord d'un membre connecté, vaut cinq minutes et ne sert qu'une fois."), { action: t("Admettre") }))
+    )
+      return;
+    setBusy(true);
+    try {
+      await api("/auth/policy", { method: "PUT", json: { codeLogin: on } });
+      await refresh(qc);
+    } catch (e) {
+      say(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <Card className="mt-3">
+    <Card className="mt-3 divide-y divide-line">
       <SettingRow
         toggle
         label={t("Exiger une clé d'accès de tous les membres")}
         hint={t("Plus aucun mot de passe n'est accepté. Pour une installation servie en https ; sur le réseau de la maison en http, le mot de passe est le seul moyen d'entrer.")}
       >
         <Switch checked={access.passkeysOnly === true} disabled={busy} label={t("Exiger une clé d'accès de tous les membres")} onChange={(on) => void set(on)} />
+      </SettingRow>
+      <SettingRow
+        toggle
+        label={t("Entrer avec son téléphone, par un code à taper")}
+        hint={t("Pour l'écran qui ne sait pas présenter une clé d'accès — l'appli de bureau, un navigateur qui ne lit qu'une clé de sécurité : il montre un QR code, le membre donne son accord sur son téléphone, qui lui montre un code à taper. Coupé, on y entre par le navigateur de l'ordinateur ou par un mot de passe.")}
+      >
+        <Switch checked={access.codeLogin === true} disabled={busy} label={t("Entrer avec son téléphone, par un code à taper")} onChange={(on) => void setByCode(on)} />
       </SettingRow>
     </Card>
   );

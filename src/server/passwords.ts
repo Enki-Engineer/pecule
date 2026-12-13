@@ -23,24 +23,70 @@ export const FREE_TRIES = 5;
 let decoy: Promise<string> | null = null;
 const decoyHash = () => (decoy ??= hashPassword(randomBytes(18).toString("base64url")));
 
+/** Les codes à taper, parmi les défis en cours (`auth_challenges`). */
+export const TYPED_PURPOSE = "fenetre-saisie";
+
+/** Ce que l'administrateur a réglé de l'accès (app_kv « acces ») : un réglage absent garde sa valeur d'origine. */
+type AccessPolicy = { passkeysOnly?: unknown; codeLogin?: unknown };
+
+async function accessPolicy(): Promise<AccessPolicy> {
+  const row = await runReal(() => one<{ value: string }>("SELECT value FROM app_kv WHERE `key` = 'acces'"));
+  try {
+    const read: unknown = JSON.parse(row?.value ?? "{}");
+    return read && typeof read === "object" ? (read as AccessPolicy) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Change un réglage de l'accès sans toucher aux autres. */
+async function setAccessPolicy(change: AccessPolicy): Promise<void> {
+  const next = { ...(await accessPolicy()), ...change };
+  await exec("INSERT INTO app_kv (`key`, value) VALUES ('acces', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [JSON.stringify(next)]);
+}
+
 /** L'administrateur exige-t-il la clé d'accès ? (Alors aucun mot de passe n'est accepté.) */
 export async function passkeysOnly(): Promise<boolean> {
   // L'appli de bureau n'a que le mot de passe (pas de clé d'accès sur 127.0.0.1) : la règle n'y vaut pas, même reprise
   // d'une sauvegarde faite sur un serveur — sans quoi plus personne n'entrerait.
   if (installKind() === "bureau") return false;
-  const row = await runReal(() => one<{ value: string }>("SELECT value FROM app_kv WHERE `key` = 'acces'"));
-  try {
-    return (JSON.parse(row?.value ?? "{}") as { passkeysOnly?: unknown }).passkeysOnly === true;
-  } catch {
-    return false;
-  }
+  return (await accessPolicy()).passkeysOnly === true;
 }
 
 /** Exiger la clé d'accès, ou admettre de nouveau le mot de passe. L'exiger efface tous les mots de passe gardés. */
 export async function setPasskeysOnly(on: boolean): Promise<void> {
   await runReal(async () => {
-    await exec("INSERT INTO app_kv (`key`, value) VALUES ('acces', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [JSON.stringify({ passkeysOnly: on })]);
-    if (on) await exec("DELETE FROM passwords");
+    if (!on) return setAccessPolicy({ passkeysOnly: false });
+    // Exiger la clé d'accès remet l'entrée par un code à taper à sa valeur d'origine — coupée, là — quoi qu'on ait
+    // choisi du temps des mots de passe : elle ne s'y admet que par sa propre question, posée en le sachant. Les
+    // codes qui attendaient s'en vont.
+    const { codeLogin: _forgotten, ...kept } = await accessPolicy();
+    await exec("INSERT INTO app_kv (`key`, value) VALUES ('acces', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [JSON.stringify({ ...kept, passkeysOnly: true })]);
+    await exec("DELETE FROM passwords");
+    await exec("DELETE FROM auth_challenges WHERE purpose = ?", [TYPED_PURPOSE]);
+  });
+}
+
+/**
+ * Un membre connecté sur un appareil peut-il en faire entrer un autre par un code à taper (`src/lib/window-login.ts`) ?
+ * C'est le choix de l'administrateur (`codeLogin`, app_kv « acces ») ; tant qu'il n'a rien choisi, c'est admis là où
+ * le mot de passe l'est — un code de cinq minutes, lié à une demande, n'ajoute rien à ce qu'un mot de passe laisse
+ * déjà dicter —, et coupé là où il exige la clé d'accès : une installation qui s'en tient aux clés d'accès ne reçoit
+ * pas d'elle-même, par une mise à jour, un chemin qu'on peut se faire dicter, et exiger la clé d'accès oublie le
+ * choix fait avant (`setPasskeysOnly`). Jamais dans l'appli « sur cet ordinateur » : on n'y entre que sur la machine
+ * elle-même, il n'y a pas d'autre appareil à y faire entrer.
+ */
+export async function codeLogin(): Promise<boolean> {
+  if (installKind() === "bureau") return false;
+  const policy = await accessPolicy();
+  return typeof policy.codeLogin === "boolean" ? policy.codeLogin : policy.passkeysOnly !== true;
+}
+
+/** Admettre ou couper l'entrée par un code à taper. La couper retire les codes en attente. */
+export async function setCodeLogin(on: boolean): Promise<void> {
+  await runReal(async () => {
+    await setAccessPolicy({ codeLogin: on });
+    if (!on) await exec("DELETE FROM auth_challenges WHERE purpose = ?", [TYPED_PURPOSE]);
   });
 }
 

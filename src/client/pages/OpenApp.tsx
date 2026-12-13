@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { AppWindowMac, ShieldCheck, TriangleAlert } from "lucide-react";
+import { AppWindowMac, QrCode as QrIcon, ShieldCheck, TriangleAlert } from "lucide-react";
 import { api, useMe } from "../api.ts";
+import { useAccess } from "../access.ts";
 import { AppLogo } from "../components/AppLogo.tsx";
 import { Spinner } from "../components/ui.tsx";
 import { Login } from "./Auth.tsx";
@@ -16,6 +17,12 @@ import { t } from "../../lib/i18n.ts";
  * d'habitude, voit qui il est et le code court que son appli affiche aussi, puis choisit « Ouvrir l'appli » : le
  * serveur crée un code à usage unique, et le navigateur le rend à l'appli par son schéma d'adresse. Rien ne part
  * sans ce geste — un lien reçu d'ailleurs mène ici, pas dans l'appli.
+ *
+ * L'accord se donne aussi d'un autre appareil (`ailleurs`) : le téléphone qui garde la clé d'accès a lu le QR code
+ * de l'écran qui demande à entrer — la fenêtre de l'appli, ou un navigateur qui ne lit qu'une clé de sécurité. Rien
+ * ne peut alors revenir à cet écran par une adresse : la page montre le code à taper que le serveur a créé avec
+ * l'accord, et dit de ne le donner à personne. Ce même code sert de repli dans le navigateur de l'ordinateur, quand
+ * il n'a pas su rendre la main à l'appli.
  */
 export function OpenApp() {
   const me = useMe();
@@ -25,13 +32,18 @@ export function OpenApp() {
   const [params] = useSearchParams();
   const challenge = params.get("defi") ?? "";
   const state = params.get("etat") ?? "";
-  const valid = isLoginChallenge(challenge) && isLoginToken(state);
+  // La demande vient d'un autre appareil, par son QR code : elle n'a pas de numéro, rien ne lui reviendra par une adresse.
+  const elsewhere = params.get("ailleurs") === "1";
+  const valid = isLoginChallenge(challenge) && (elsewhere || isLoginToken(state));
   const user = me.data?.user;
+  const access = useAccess().data;
   const shown = valid ? shownCodeOf(challenge) : "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // L'adresse qui rend le code à l'appli, une fois l'accord donné.
   const [link, setLink] = useState<string | null>(null);
+  // Le code à taper sur l'écran qui a fait la demande, si ce Pécule l'admet.
+  const [typed, setTyped] = useState<string | null>(null);
 
   // Cette page, avec sa demande : c'est là qu'on revient une fois connecté.
   const here = location.pathname + location.search;
@@ -45,7 +57,13 @@ export function OpenApp() {
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ code: string }>("/auth/window/code", { method: "POST", json: { challenge } });
+      const r = await api<{ code: string; typed?: string }>("/auth/window/code", { method: "POST", json: { challenge } });
+      setTyped(r.typed ?? null);
+      // D'un autre appareil, il n'y a pas d'appli à rouvrir ici : le code se tape là-bas.
+      if (elsewhere) {
+        if (!r.typed) setError(t("Ce Pécule n'admet pas l'entrée par un code à taper : son administrateur l'a coupée."));
+        return;
+      }
       const back = returnLink(r.code, state);
       setLink(back);
       // Le navigateur demande s'il peut ouvrir l'appli, puis lui rend le code. S'il ne le fait pas de lui-même — le
@@ -72,12 +90,14 @@ export function OpenApp() {
       ? t("Quitte le mode démo pour ouvrir l'appli.")
       : !valid
         ? t("Demande incomplète : relance la connexion depuis l'appli.")
-        : null;
+        : elsewhere && access && access.codeLogin !== true
+          ? t("Ce Pécule n'admet pas l'entrée par un code à taper : son administrateur l'a coupée.")
+          : null;
   return (
     <div className="safe-top mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-8">
       <div className="mb-6 flex flex-col items-center text-center">
         <AppLogo className="mb-4 size-16 rounded-[18px] shadow-lg" />
-        <h1 className="text-2xl font-bold tracking-tight">{t("Ouvrir l'appli Pécule")}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{elsewhere ? t("Faire entrer un autre écran") : t("Ouvrir l'appli Pécule")}</h1>
       </div>
       {problem ? (
         <>
@@ -89,6 +109,18 @@ export function OpenApp() {
             </button>
           )}
         </>
+      ) : elsewhere && typed ? (
+        <div className="card space-y-3 px-4 py-4 text-center text-sm" data-accord="ailleurs">
+          <p className="font-semibold">{t("Tape ce code sur l'autre écran")}</p>
+          <div className="figure text-3xl tracking-widest" data-code-a-taper>
+            {typed}
+          </div>
+          <p className="text-muted">{t("Il vaut cinq minutes et ne sert qu'une fois. Tu peux ensuite fermer cette page.")}</p>
+          <p className="flex items-start gap-3 text-left text-warn">
+            <TriangleAlert size={18} className="mt-0.5 shrink-0" />
+            <span>{t("Ne le donne à personne : quelqu'un qui te le demande, par message ou au téléphone, veut entrer à ta place.")}</span>
+          </p>
+        </div>
       ) : link ? (
         <div className="card space-y-3 px-4 py-4 text-center text-sm">
           <p className="font-semibold">{t("Reviens à l'appli : elle s'ouvre, connectée.")}</p>
@@ -97,28 +129,47 @@ export function OpenApp() {
           <a href={link} className="press mx-auto block w-fit rounded-xl bg-accent px-5 py-3 font-semibold text-white shadow-lg">
             {t("Revenir à l'appli")}
           </a>
-          <p className="text-muted">{t("Rien ne se passe ? Vérifie que l'appli est à jour, puis relance la connexion depuis elle.")}</p>
+          {typed ? (
+            <>
+              {/* Le navigateur n'a pas su rouvrir l'appli : le même accord se porte à la main, par un code. */}
+              <p className="text-muted">{t("Rien ne se passe ? Tape ce code dans l'appli, sur l'écran où elle attend ton navigateur :")}</p>
+              <div className="figure text-2xl tracking-widest" data-code-a-taper>
+                {typed}
+              </div>
+              <p className="text-muted">{t("Il vaut cinq minutes. Ne le donne à personne.")}</p>
+            </>
+          ) : (
+            <p className="text-muted">{t("Rien ne se passe ? Vérifie que l'appli est à jour, puis relance la connexion depuis elle.")}</p>
+          )}
         </div>
       ) : (
         <>
           <div className="card divide-y divide-line">
             <p className="flex items-start gap-3 px-4 py-3.5 text-sm">
-              <AppWindowMac size={18} className="mt-0.5 shrink-0 text-accent" />
-              <span>{t("L'appli Pécule de cet ordinateur demande à entrer : c'est ici que tu donnes ton accord.")}</span>
+              {elsewhere ? <QrIcon size={18} className="mt-0.5 shrink-0 text-accent" /> : <AppWindowMac size={18} className="mt-0.5 shrink-0 text-accent" />}
+              <span>
+                {elsewhere
+                  ? t("L'écran dont tu viens de scanner le QR code demande à entrer dans ce Pécule : c'est ici que tu donnes ton accord.")
+                  : t("L'appli Pécule de cet ordinateur demande à entrer : c'est ici que tu donnes ton accord.")}
+              </span>
             </p>
             <p className="flex items-start gap-3 px-4 py-3.5 text-sm">
               <ShieldCheck size={18} className="mt-0.5 shrink-0 text-accent" />
-              <span>{t("Elle sera connectée à ton compte, {membre}, comme ce navigateur.", { membre: user.name })}</span>
+              <span>{elsewhere ? t("Il sera connecté à ton compte, {membre}, comme cet appareil.", { membre: user.name }) : t("Elle sera connectée à ton compte, {membre}, comme ce navigateur.", { membre: user.name })}</span>
             </p>
             <div className="px-4 py-3.5 text-center">
-              <div className="text-sm text-muted">{t("L'appli doit afficher ce code")}</div>
+              <div className="text-sm text-muted">{elsewhere ? t("L'autre écran doit afficher ce code") : t("L'appli doit afficher ce code")}</div>
               <div className="figure mt-1 text-3xl tracking-widest" data-code-court>
                 {shown}
               </div>
             </div>
             <p className="flex items-start gap-3 px-4 py-3 text-sm text-warn">
               <TriangleAlert size={18} className="mt-0.5 shrink-0" />
-              <span>{t("N'accepte que si tu viens de lancer cette connexion toi-même depuis l'appli, et que le code est le même. Sinon, refuse.")}</span>
+              <span>
+                {elsewhere
+                  ? t("N'accepte que si tu viens de scanner ce QR code toi-même, sur un écran que tu as sous les yeux, et que le code est le même. Sinon, refuse.")
+                  : t("N'accepte que si tu viens de lancer cette connexion toi-même depuis l'appli, et que le code est le même. Sinon, refuse.")}
+              </span>
             </p>
           </div>
           <div className="mt-5 grid grid-cols-2 gap-3">
@@ -126,7 +177,7 @@ export function OpenApp() {
               {t("Refuser")}
             </button>
             <button type="button" onClick={open} disabled={busy} className="press rounded-xl bg-accent py-3.5 font-semibold text-white shadow-lg disabled:opacity-60">
-              {busy ? t("Un instant…") : t("Ouvrir l'appli")}
+              {busy ? t("Un instant…") : elsewhere ? t("Donner mon accord") : t("Ouvrir l'appli")}
             </button>
           </div>
           {error && (

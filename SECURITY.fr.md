@@ -32,9 +32,24 @@ libre : une réponse arrive en général sous une semaine. Seule la dernière ve
   d'entrer là où une clé d'accès ne se crée pas (http du réseau de la maison, adresse IP) : douze caractères au
   moins, gardé en empreinte scrypt, essais freinés par membre (cinq faux de suite ferment sa connexion par mot de
   passe une minute, puis jusqu'à quinze) et par adresse. Sur une installation en https où chacun a sa clé,
-  l'administrateur peut **exiger la clé d'accès** : plus aucun mot de passe n'est accepté (Réglages → Compte et
-  sécurité). Connaître un prénom permet de fermer un temps la connexion par mot de passe de ce membre, pas sa clé ;
+  l'administrateur peut **exiger la clé d'accès** : plus aucun mot de passe n'est accepté (Réglages → Membres).
+  Connaître un prénom permet de fermer un temps la connexion par mot de passe de ce membre, pas sa clé ;
   `node scripts/lien.mjs --membre <prénom>`, sur le serveur, redonne un accès à qui a perdu le sien.
+- **Entrer avec son téléphone, par un code à taper.** Un écran qui ne sait pas présenter une clé d'accès — l'appli
+  de bureau reliée à un Pécule en ligne, un navigateur qui ne lit qu'une clé de sécurité — montre un QR code que
+  Pécule dessine lui-même ; le membre l'ouvre sur son téléphone, s'y connecte, donne son accord, et tape sur
+  l'écran le code de huit signes que le téléphone lui montre. Ce code est lié à la demande de cet écran — il ne
+  vaut rien sans la preuve qu'elle garde —, demande l'accord d'une session ouverte, vaut cinq minutes, ne sert
+  qu'une fois et se perd au cinquième essai faux ; le serveur n'en garde qu'une empreinte. **Un code peut se
+  dicter, pas une clé d'accès** : quelqu'un qui te fait ouvrir le lien de sa propre demande et se fait dire le code
+  entre à ta place. La page d'accord le dit : n'accepte que devant un QR code que tu viens de scanner toi-même, sur
+  un écran que tu as sous les yeux, et ne donne le code à personne. Cette entrée est admise d'origine là où le mot
+  de passe l'est déjà ; là où l'administrateur exige la clé d'accès, elle est coupée tant qu'il ne l'a pas admise
+  lui-même, et il peut la couper partout (Réglages → Membres).
+- **Les essais sont comptés par adresse.** Soixante demandes d'identification par quart d'heure et par adresse,
+  vingt pour ce qui essaie un secret — un mot de passe, un code ; au-delà, le serveur refuse, et le dit. Les deux
+  lectures que fait chaque page en s'ouvrant (qui est connecté, comment on entre ici) n'y comptent pas : elles ne
+  font rien deviner.
 - **`API_TOKEN`** donne tous les droits sur l'API : garde-le hors du dépôt et ne le partage pas. **`SECRET_KEY`**
   chiffre les secrets gardés en base (clé de la banque, clé d'IA, clé des notifications) : le perdre ou le changer
   les rend illisibles. Une installation sans `SECRET_KEY` chiffre avec `API_TOKEN`.

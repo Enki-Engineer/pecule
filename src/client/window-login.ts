@@ -1,6 +1,7 @@
 import { shellAtLeast } from "../lib/desktop.ts";
 import { base64Url, readReturn, shownCode, shownCodeInput, WINDOW_LOGIN_EVENT, WINDOW_LOGIN_SINCE } from "../lib/window-login.ts";
 import { sha256Text } from "../lib/sha256.ts";
+import { api } from "./api.ts";
 import { shellAction } from "./desktop.ts";
 
 /*
@@ -18,12 +19,20 @@ export const canWindowLogin = (): boolean => shellAtLeast(navigator.userAgent, W
 /** Une demande partie de cette page. La preuve ne quitte pas la mémoire de la page : ni adresse, ni stockage. */
 export type WindowLogin = { verifier: string; state: string; challenge: string; shown: string };
 
-/** Tire une demande et fait ouvrir le navigateur par la fenêtre, sur la page d'accord de ce Pécule. */
-export function startWindowLogin(): WindowLogin {
+/**
+ * Tire une demande, sans rien ouvrir : celle dont l'accord se donnera sur un autre appareil, qui lit le QR code de
+ * cet écran (`elsewherePath`) et montre un code à taper ici.
+ */
+export function newLogin(): WindowLogin {
   const random = () => base64Url(crypto.getRandomValues(new Uint8Array(32)));
   const [verifier, state] = [random(), random()];
   const challenge = base64Url(sha256Text(verifier));
-  const pending = { verifier, state, challenge, shown: shownCodeOf(challenge) };
+  return { verifier, state, challenge, shown: shownCodeOf(challenge) };
+}
+
+/** Tire une demande et fait ouvrir le navigateur par la fenêtre, sur la page d'accord de ce Pécule. */
+export function startWindowLogin(): WindowLogin {
+  const pending = newLogin();
   openBrowser(pending);
   return pending;
 }
@@ -43,3 +52,9 @@ export function awaitReturn(pending: WindowLogin, onCode: (code: string) => void
   window.addEventListener(WINDOW_LOGIN_EVENT, listen);
   return () => window.removeEventListener(WINDOW_LOGIN_EVENT, listen);
 }
+
+/**
+ * Échange le code qu'un autre écran a montré — la page d'accord, sur le téléphone ou dans le navigateur — et la
+ * preuve gardée ici contre la session de cet écran. Un refus dit pourquoi, dans les mots du serveur.
+ */
+export const enterByTypedCode = (pending: Pick<WindowLogin, "verifier">, typed: string): Promise<unknown> => api("/auth/window/typed", { method: "POST", json: { typed, verifier: pending.verifier } });

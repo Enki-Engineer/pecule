@@ -78,6 +78,18 @@ Reliée à un serveur :
   l'appli. Le mot de passe, si vous en avez choisi un, reste proposé. Il faut une appli et un serveur en 1.73.0 au
   moins. N'acceptez sur la page d'accord que la connexion que vous venez de lancer vous-même depuis l'appli, avec
   le même code : c'est ce qui écarte une demande venue d'ailleurs ;
+- ou **avec son téléphone, sans passer par le navigateur du Mac** : sur l'écran de connexion, « Se connecter
+  avec mon téléphone » montre un QR code que Pécule dessine lui-même. L'appareil photo du téléphone l'ouvre sur
+  votre Pécule ; vous vous y connectez comme d'habitude — par la clé d'accès qu'il garde —, la page montre le même
+  code court que l'appli, et « Donner mon accord » fait afficher au téléphone un autre code, de huit signes, à
+  taper dans l'appli. Il vaut cinq minutes, ne sert qu'une fois, et ne se donne à personne : quelqu'un qui vous le
+  demande, par message ou au téléphone, veut entrer à votre place. Ne donnez votre accord que devant un QR code
+  que vous venez de scanner vous-même, sur un écran que vous avez sous les yeux. Le même genre de code dépanne le
+  passage par le navigateur : si « Ouvrir l'appli » ne ramène rien, la page du navigateur en montre un, et l'appli
+  qui attend a un champ pour lui. Il faut un serveur en 1.121.0 au moins, à une adresse que le téléphone sait
+  joindre. L'administrateur du Pécule peut couper cette entrée (Réglages → Membres, « Entrer avec son téléphone,
+  par un code à taper ») ; sur un Pécule réglé pour n'accepter que les clés d'accès, elle est coupée tant qu'il ne
+  l'a pas admise lui-même ;
 - la taille de l'affichage, l'icône de l'appli et les notifications de l'ordinateur marchent comme avec le Pécule
   de l'ordinateur ; la mise à jour de l'appli (annoncée sur l'accueil, ou par le menu Pécule) ne touche pas au
   serveur, qui se met à jour de son côté.

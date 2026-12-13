@@ -266,6 +266,10 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   l'adresse : `VAULT_SORTS`, `vaultOrder`, `src/lib/vault.ts`), les filtres (`filterSql` : domaine, type, année,
   nature du contrat, échéance à venir, privés) et la recherche (`searchSql` : le plein texte rangé par pertinence,
   les titres et les résumés à défaut, et sous trois lettres les titres seuls, au début d'un mot — `wordStarts`).
+  Sans tri choisi, une recherche range d'abord les documents dont le titre porte les mots cherchés (`titleHits`),
+  puis par le score de l'index, ou du plus récent au plus ancien quand elle n'a cherché que dans les titres et les
+  résumés : le score compte les fois où un mot revient, et un long acte passait devant le document qui porte les
+  mots dans son titre.
   Le compte de chaque choix vient d'une seconde lecture (`documentFacets`, `GET /api/documents/facets`), une
   ligne par combinaison de ce que les filtres distinguent, et d'une règle pure (`facetCounts`) qui compte chaque
   filtre dans les autres filtres en cours. L'écran (`pages/Documents.tsx`) garde recherche, filtres et tri dans
@@ -274,6 +278,16 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   (`StuckBar`, `--vault-bar`). Chaque document dit à quoi il est rattaché par son nom (`entityNames`, lu par les
   biens, les crédits et les placements que le membre voit ; `attachedTo`, `src/lib/documents.ts`). Le dépôt est un
   bouton de l'en-tête dès que le coffre n'est pas vide, et les imports à relire tiennent en une ligne.
+- **La fiche d'un document** — `components/DocumentSheet.tsx`, ouverte par l'adresse de la liste (`?id=`). Son
+  titre est celui du document ; sa carte dit le type, l'échéance, ce à quoi il est rattaché — un lien vers son
+  écran, `entityPath` — et le résumé ; viennent ensuite ses gestes (ouvrir, corriger, retirer, faire lire, demander
+  à l'assistant), les faits clés, la ligne du fichier — nom, poids (`fileWeight`), jour d'entrée au coffre, import
+  d'origine (`originBatch` : lu dans la clé du document, et rendu seulement si l'import est celui du membre) —,
+  l'aperçu et le texte. Elle mène au document d'avant et à celui d'après dans la liste chargée (`neighbours`,
+  `src/lib/vault.ts` ; les flèches du clavier par `siblingKey`), et demande la page suivante au bout de ce qui est
+  chargé ; la ligne de la liste lui sert de carte pendant que le détail arrive. Le rattachement se corrige dans
+  « Modifier », parmi ce que le membre voit (`attachTargets`, `GET /api/documents/targets`), et le serveur le
+  contrôle avant de l'écrire (`attachmentOf`), pour l'écran comme pour l'outil `update_document`.
 - **Comparaison de contrats** — rien n'est gardé : l'outil `compare_contracts` (`src/server/contracts.ts`) réunit le
   texte des offres et du contrat en cours (coffre), l'engagement du budget et ce qui a été prélevé sur douze mois
   (`tx_lines`, motif de libellé de l'engagement) ; échéance, préavis et partage du texte entre documents sont des règles

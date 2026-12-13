@@ -662,7 +662,16 @@ export type DocSummary = {
   created_at: string;
   snippet?: string | null;
 };
-export type DocDetail = DocSummary & { facts: { label: string; value: string }[]; text: string | null; text_length: number; has_file: number | null };
+export type DocDetail = DocSummary & {
+  facts: { label: string; value: string }[];
+  text: string | null;
+  text_length: number;
+  has_file: number | null;
+  /** L'import par lequel le document est arrivé, s'il est celui du membre (absent d'une réponse gardée d'avant). */
+  batch?: { id: number; name: string } | null;
+};
+/** Ce à quoi le membre peut rattacher un document : les biens, les crédits et les placements qu'il voit. */
+export type AttachTargets = { properties: { id: string; name: string; city: string | null }[]; loans: { id: string; name: string }[]; assets: { id: string; name: string; institution: string | null }[] };
 
 export type AgendaEntry = {
   key: string;
@@ -685,6 +694,8 @@ export type AgendaEntry = {
 };
 
 export const useDocument = (id: number | null) => useQuery({ queryKey: ["document", id], queryFn: () => api<DocDetail>(`/documents/${id}`), enabled: id != null });
+/** Relue à chaque ouverture de la correction : un bien ou un placement ajouté entre-temps s'y propose. */
+export const useAttachTargets = () => useQuery({ queryKey: ["documents", "cibles"], queryFn: () => api<AttachTargets>("/documents/targets"), staleTime: 0 });
 /** `recentDone` (jours) : joint les tâches cochées depuis peu, marquées `recent` (écran Échéancier, « Fait récemment »). */
 export const useAgenda = (days = 365, done = false, recentDone = 0) =>
   useQuery({

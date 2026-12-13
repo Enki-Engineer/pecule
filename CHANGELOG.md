@@ -3,6 +3,38 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.122.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **La fiche d'un document porte son titre, et ses boutons sont en haut.** Elle s'appelait « Document », et ses
+  boutons venaient après tout le reste : sur ordinateur, « Ouvrir » et « Modifier » étaient sous l'aperçu du
+  fichier — il fallait défiler pour les atteindre, et la molette, au-dessus de l'aperçu, fait défiler le fichier
+  et non la fiche. Le titre de la fiche est maintenant celui du document — sur deux lignes s'il est long, trois
+  sur téléphone —, et « Ouvrir », « Modifier » et la corbeille viennent juste sous sa carte, suivis de « Extraire
+  les données vers mes écrans », « Demander à l'assistant » et de la comparaison. Les faits clés et l'aperçu
+  viennent ensuite.
+- **La fiche dit d'où vient le fichier.** Une ligne donne son nom, son poids, le jour où il est entré au coffre
+  et l'import qui l'a apporté — un lien qui y ramène. Rien de cela n'était montré.
+- **Elle dit à quoi le document est rattaché, et y mène.** « Rattaché à », sur sa carte, nomme le bien, le crédit
+  ou le placement et ouvre son écran. Et ce rattachement se corrige : dans « Modifier », « Rattaché à » propose
+  les biens, les crédits et les placements que tu vois, ou « Rien » pour détacher le document. Il ne se corrigeait
+  nulle part à l'écran.
+- **D'un document à l'autre sans fermer la fiche.** Deux flèches à côté du titre mènent au document d'avant et à
+  celui d'après, dans la liste telle que tu l'as filtrée et triée ; sur un clavier, les flèches gauche et droite
+  font de même, et sur ordinateur la fiche dit son rang dans la liste. Au bout de ce qui est chargé, « suivant »
+  va chercher la suite. Pendant que le détail d'un document arrive, sa carte est déjà là.
+- **Une recherche range d'abord les documents dont le titre porte les mots cherchés.** L'ordre par pertinence
+  compte les fois où un mot revient : un long acte qui cite deux mots vingt fois passait devant le document qui
+  les a dans son titre. Le titre range d'abord, la pertinence ensuite.
+- **L'assistant dit un rattachement par son nom.** Quand il propose de rattacher un document, sa confirmation
+  écrit à quoi — le bien, le crédit, le placement, avant et après —, là où elle écrivait un genre et un
+  identifiant ; et ce qui n'existe pas, ou que tu ne vois pas, est refusé avant « Confirmer ». Le serveur fait le
+  même contrôle pour l'écran : un document ne se rattache qu'à un bien, un crédit ou un placement que le membre
+  voit, là où un identifiant était écrit tel qu'il arrivait.
+- La suppression d'un document est la corbeille à côté de « Modifier », après la même question ; ce n'est plus une
+  ligne tout en bas de la fiche.
+
 ## 1.121.0
 
 Aucune migration. Un réglage nouveau, dans l'appli et non dans `.env` : Réglages → Membres, « Entrer avec son

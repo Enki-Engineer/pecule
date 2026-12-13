@@ -6,7 +6,7 @@ import { exec, one, q } from "../db.ts";
 import { memberByName } from "../members.ts";
 import { ActionError, userAccountsSql } from "../actions.ts";
 import { createDepotToken } from "../auth.ts";
-import { DOC_MIMES, DOMAINS, KINDS, MAX_DOC_SIZE, TOPICS, classifyDocument, deleteDocument, documentFacets, extractText, documentDetail, saveDocument, searchDocuments, updateDocument, visibleDocument } from "../documents.ts";
+import { DOC_MIMES, DOMAINS, KINDS, MAX_DOC_SIZE, TOPICS, attachTargets, classifyDocument, deleteDocument, documentFacets, extractText, documentDetail, saveDocument, searchDocuments, updateDocument, visibleDocument } from "../documents.ts";
 import { agenda, bulkTasks, checkTask, createTask, deleteTask, reorderTasks, setTaskDone, updateTask } from "../agenda.ts";
 import { ingestUpload } from "../inbox.ts";
 import { env } from "../env.ts";
@@ -80,6 +80,11 @@ documentsApi.get("/documents", async (req, res) => {
 documentsApi.get("/documents/facets", async (req, res) => {
   const { due, mine, ...f } = vaultFilters.parse(req.query);
   res.json(await documentFacets(req.user!.id, { ...f, due: due === "1", mine: mine === "1" }));
+});
+
+/** Ce à quoi le membre peut rattacher un document : les biens, les crédits et les placements qu'il voit. Avant « /documents/:id ». */
+documentsApi.get("/documents/targets", async (req, res) => {
+  res.json(await attachTargets(req.user!.id));
 });
 
 documentsApi.get("/documents/:id", async (req, res) => {

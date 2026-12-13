@@ -17,3 +17,13 @@ export const isSwap = (closedAt: number | null | undefined, now: number): boolea
  * s'enfonce vers elle, on en revient vers l'arrière. Entre deux fiches de même profondeur, on avance.
  */
 export const stepWay = (from: { back: boolean }, to: { back: boolean }): StepWay => (from.back && !to.back ? "arriere" : "avant");
+
+/**
+ * La touche qui mène à la fiche voisine — celle d'avant, celle d'après dans la liste d'où la fiche vient : une flèche
+ * seule. Jamais pendant qu'on écrit ou qu'on choisit dans une liste (`busy`), où la flèche déplace le curseur, ni
+ * avec une touche tenue : « ⌥ ← » change de mois, « ⌘ ← » revient d'une page.
+ */
+export function siblingKey(e: { key: string; modified: boolean; busy: boolean }): "prev" | "next" | null {
+  if (e.modified || e.busy) return null;
+  return e.key === "ArrowLeft" ? "prev" : e.key === "ArrowRight" ? "next" : null;
+}

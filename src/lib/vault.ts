@@ -151,3 +151,14 @@ export function facetChoices(order: readonly string[], counts: Readonly<Record<s
 export function textLength(chars: number): { n: number; kilo: boolean } {
   return chars < 1000 ? { n: chars, kilo: false } : { n: Math.round(chars / 1000), kilo: true };
 }
+
+/**
+ * La place d'un document ouvert dans la liste que l'écran a chargée, et ses voisins : la fiche passe de l'un à
+ * l'autre sans se fermer. « suite » : le suivant est sur la page que l'écran n'a pas encore demandée. Nul quand le
+ * document n'est pas dans la liste — ouvert par un lien venu d'un autre écran, ou sorti des filtres.
+ */
+export function neighbours(ids: readonly number[], open: number | null, hasMore: boolean): { at: number; prev: number | null; next: number | "suite" | null } | null {
+  const at = open == null ? -1 : ids.indexOf(open);
+  if (at < 0) return null;
+  return { at, prev: at > 0 ? ids[at - 1] : null, next: at < ids.length - 1 ? ids[at + 1] : hasMore ? "suite" : null };
+}

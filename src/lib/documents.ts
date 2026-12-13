@@ -72,4 +72,47 @@ export function attachedTo(d: { entity_type: string | null; entity_name?: string
   return null;
 }
 
+/**
+ * L'écran de ce à quoi un document est rattaché : la fiche d'un bien ou d'un crédit, l'écran du patrimoine pour un
+ * placement, qui n'a pas de page à lui. Nul sans rattachement, ou pour un genre que Pécule ne connaît pas.
+ */
+export function entityPath(type: string | null, id: string | null): string | null {
+  if (type === "property" && id) return `/immobilier/${encodeURIComponent(id)}`;
+  if (type === "loan" && id) return `/credits/${encodeURIComponent(id)}`;
+  if (type === "asset") return "/patrimoine";
+  if (type === "retirement") return "/retraite";
+  if (type === "projections") return "/projections";
+  return null;
+}
+
+/**
+ * Ce à quoi un document se rattache par un choix : un bien, un crédit, un placement, pris dans la liste de ce que le
+ * membre voit. La retraite et les projections, que d'anciens documents portent, se lisent mais ne se choisissent pas.
+ */
+export const ATTACH_TYPES = ["property", "loan", "asset"] as const;
+export type AttachType = (typeof ATTACH_TYPES)[number];
+export const isAttachType = (type: string): type is AttachType => (ATTACH_TYPES as readonly string[]).includes(type);
+
+/** La valeur d'un choix de rattachement (« property:studio ») ; vide pour « rien ». */
+export const attachValue = (type: string | null, id: string | null): string => (type ? `${type}:${id ?? ""}` : "");
+
+/** Ce qu'un choix de rattachement désigne ; nul pour « rien », ou pour une valeur qui n'en est pas un. */
+export function attachOf(value: string): { entityType: AttachType; entityId: string } | null {
+  const at = value.indexOf(":");
+  const type = value.slice(0, Math.max(at, 0));
+  const id = value.slice(at + 1);
+  return at > 0 && id && isAttachType(type) ? { entityType: type, entityId: id } : null;
+}
+
+/**
+ * Le poids d'un fichier, dans l'unité qui se lit : des octets, des kilo-octets sans décimale, des méga-octets à une
+ * décimale. Compté par 1 024, comme la limite d'un dépôt (« 20 Mo ») ; jamais « 1 024 ko ».
+ */
+export function fileWeight(bytes: number): { n: number; unit: "o" | "ko" | "Mo" } {
+  if (bytes < 1024) return { n: Math.max(0, Math.round(bytes)), unit: "o" };
+  const ko = Math.round(bytes / 1024);
+  if (ko < 1000) return { n: ko, unit: "ko" };
+  return { n: Math.round((bytes / (1024 * 1024)) * 10) / 10, unit: "Mo" };
+}
+
 export const RECURRENCE_LABELS: Record<string, string> = labels({ mensuel: tk("chaque mois"), trimestriel: tk("chaque trimestre"), annuel: tk("chaque année") });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_YEAR, activeFilters, defaultOrder, facetChoices, facetCounts, isVaultYear, labelOrder, likeWord, searchWords, textLength, vaultOrder, wordStarts, yearChoices, type FacetRow } from "./vault.ts";
+import { NO_YEAR, activeFilters, defaultOrder, facetChoices, facetCounts, isVaultYear, labelOrder, likeWord, neighbours, searchWords, textLength, vaultOrder, wordStarts, yearChoices, type FacetRow } from "./vault.ts";
 
 const row = (over: Partial<FacetRow>): FacetRow => ({ domain: "banque", kind: "releve", topic: null, year: "2026", due: false, mine: false, n: 1, ...over });
 
@@ -146,5 +146,34 @@ describe("longueur d'un texte", () => {
     expect(textLength(999)).toEqual({ n: 999, kilo: false });
     expect(textLength(1000)).toEqual({ n: 1, kilo: true });
     expect(textLength(12_600)).toEqual({ n: 13, kilo: true });
+  });
+});
+
+describe("voisins d'un document ouvert", () => {
+  const ids = [40, 31, 27, 12];
+
+  it("au milieu de la liste : celui d'avant, celui d'après, et sa place", () => {
+    expect(neighbours(ids, 31, false)).toEqual({ at: 1, prev: 40, next: 27 });
+  });
+
+  it("le premier n'a pas de précédent, le dernier pas de suivant", () => {
+    expect(neighbours(ids, 40, false)).toEqual({ at: 0, prev: null, next: 31 });
+    expect(neighbours(ids, 12, false)).toEqual({ at: 3, prev: 27, next: null });
+  });
+
+  it("au bout de ce qui est chargé, le suivant est sur la page d'après — s'il y en a une", () => {
+    expect(neighbours(ids, 12, true)).toEqual({ at: 3, prev: 27, next: "suite" });
+    // Ailleurs qu'au bout, la page d'après ne change rien.
+    expect(neighbours(ids, 31, true)).toEqual({ at: 1, prev: 40, next: 27 });
+  });
+
+  it("rien pour un document qui n'est pas dans la liste, ni sans document ouvert", () => {
+    expect(neighbours(ids, 99, true)).toBeNull();
+    expect(neighbours(ids, null, false)).toBeNull();
+    expect(neighbours([], 40, false)).toBeNull();
+  });
+
+  it("un document seul dans sa liste n'a pas de voisin", () => {
+    expect(neighbours([7], 7, false)).toEqual({ at: 0, prev: null, next: null });
   });
 });

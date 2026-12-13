@@ -12,7 +12,7 @@ import { money, moneyIn } from "../format.ts";
 import { useMedia } from "../useMedia.ts";
 import { isDiscreet } from "../discret.ts";
 import { t } from "../../lib/i18n.ts";
-import { isSwap, stepWay, type StepWay } from "../../lib/sheet-steps.ts";
+import { isSwap, siblingKey, stepWay, type StepWay } from "../../lib/sheet-steps.ts";
 import { FITS, nextFit, type Fit } from "../../lib/segmented.ts";
 import { PAGE_BAR_MEDIA } from "../../lib/page-room.ts";
 
@@ -301,6 +301,42 @@ function useSheetSteps(open: boolean, back: boolean, root: React.RefObject<HTMLD
   }, [back, root]);
 }
 
+/**
+ * Les voisines d'une fiche dans la liste d'où elle vient : deux flèches à côté de son titre mènent à celle d'avant et
+ * à celle d'après sans la fermer — et, sur un clavier, « ← » et « → ». Nul : il n'y en a pas de ce côté. `place` : son
+ * rang dans la liste.
+ */
+export type SheetSiblings = { prev: (() => void) | null; next: (() => void) | null; prevLabel: string; nextLabel: string; place?: { n: number; total: number } | null };
+
+/** Écrit-on, ou choisit-on dans une liste ? Une flèche y déplace le curseur — et une question posée par-dessus attend sa réponse. */
+const busyWithKeys = (target: EventTarget | null): boolean =>
+  (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) || document.querySelector('[role="alertdialog"]') != null;
+
+function SiblingButtons({ siblings, desktop }: { siblings: SheetSiblings; desktop: boolean }) {
+  const button = desktop
+    ? "grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-line/50 hover:text-ink disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-muted"
+    : "press grid size-8 shrink-0 place-items-center rounded-full bg-card text-muted ring-1 ring-line disabled:opacity-40";
+  // Sur ordinateur, l'infobulle dit la touche ; un téléphone n'en a pas.
+  const named = (label: string, key: string) => (desktop ? `${label} (${key})` : label);
+  // Le rang ne se dit que là où le titre garde sa place : sur téléphone, il lui prendrait une ligne.
+  const place = desktop ? siblings.place : null;
+  return (
+    <div className="flex shrink-0 items-center gap-0.5" data-sheet-siblings>
+      <button type="button" onClick={siblings.prev ?? undefined} disabled={!siblings.prev} data-sheet-sibling="prev" className={button} aria-label={named(siblings.prevLabel, "←")} title={desktop ? named(siblings.prevLabel, "←") : undefined}>
+        <ChevronLeft size={17} />
+      </button>
+      {place && (
+        <span className="tnum min-w-8 px-0.5 text-center text-[12px] text-muted" data-sheet-place title={t("{fait} sur {total}", { fait: place.n, total: place.total })}>
+          {place.n}/{place.total}
+        </span>
+      )}
+      <button type="button" onClick={siblings.next ?? undefined} disabled={!siblings.next} data-sheet-sibling="next" className={button} aria-label={named(siblings.nextLabel, "→")} title={desktop ? named(siblings.nextLabel, "→") : undefined}>
+        <ChevronRight size={17} />
+      </button>
+    </div>
+  );
+}
+
 /** Le filet sous le titre, dès que le contenu a défilé dessous : on sait qu'il en reste au-dessus. */
 const markScrolled = (head: HTMLElement | null, top: number) => head?.toggleAttribute("data-scrolled", top > 2);
 
@@ -311,11 +347,32 @@ const markScrolled = (head: HTMLElement | null, top: number) => head?.toggleAttr
  * `back` : la fiche a été atteinte depuis une autre — un choix, une fiche dont elle corrige le contenu — ; la flèche
  * de son titre y ramène, sans rien fermer. Le bouton qui valide un formulaire se pose dans `SheetActions` : il reste
  * à portée au bas de la fiche, aussi long que soit le formulaire.
+ *
+ * `wrapTitle` : le titre est le nom de ce que la fiche montre — un document — ; il passe à la ligne au lieu d'être
+ * coupé. `siblings` : la fiche vient d'une liste, et mène à ses voisines (`SheetSiblings`).
  */
-export function Sheet({ open, onClose, title, back, children }: { open: boolean; onClose: () => void; title?: string; back?: (() => void) | null; children: ReactNode }) {
+export function Sheet({
+  open,
+  onClose,
+  title,
+  back,
+  wrapTitle,
+  siblings,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title?: string;
+  back?: (() => void) | null;
+  wrapTitle?: boolean;
+  siblings?: SheetSiblings | null;
+  children: ReactNode;
+}) {
   const desktop = useMedia("(min-width: 768px)");
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const around = useRef(siblings);
+  around.current = siblings;
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const head = useRef<HTMLDivElement>(null);
@@ -327,7 +384,13 @@ export function Sheet({ open, onClose, title, back, children }: { open: boolean;
     const me = {};
     openSheets.push(me);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && openSheets.at(-1) === me) closeRef.current();
+      if (openSheets.at(-1) !== me) return;
+      if (e.key === "Escape") return closeRef.current();
+      const way = siblingKey({ key: e.key, modified: e.altKey || e.ctrlKey || e.metaKey || e.shiftKey, busy: busyWithKeys(e.target) });
+      const go = way && around.current?.[way];
+      if (!go) return;
+      e.preventDefault();
+      go();
     };
     document.addEventListener("keydown", onKey);
     // Là où la barre de défilement de la page est réservée — un ordinateur, quelle que soit la largeur de sa
@@ -352,13 +415,16 @@ export function Sheet({ open, onClose, title, back, children }: { open: boolean;
           className="drawer absolute inset-y-0 right-0 flex w-[min(560px,48vw)] flex-col bg-bg shadow-[-16px_0_40px_-8px_rgb(20_20_19/0.18)]"
           onClick={(e) => e.stopPropagation()}
         >
-          <div ref={head} className="sheet-head flex h-[56px] shrink-0 items-center gap-1.5 px-5">
+          <div ref={head} className={cn("sheet-head flex shrink-0 items-center gap-1.5 px-5", wrapTitle ? "min-h-[56px] py-2" : "h-[56px]")}>
             {back && (
               <button type="button" onClick={back} data-sheet-back className="-ml-2 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-line/50 hover:text-ink" aria-label={t("Retour")} title={t("Retour")}>
                 <ArrowLeft size={17} />
               </button>
             )}
-            <h2 className="sheet-title min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.01em]">{title}</h2>
+            <h2 className={cn("sheet-title min-w-0 flex-1 font-semibold tracking-[-0.01em]", wrapTitle ? "line-clamp-2 text-[16px] leading-snug [overflow-wrap:anywhere]" : "truncate text-[17px]")} title={wrapTitle ? title : undefined}>
+              {title}
+            </h2>
+            {siblings && <SiblingButtons siblings={siblings} desktop />}
             <button type="button" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-line/50 hover:text-ink" aria-label={t("Fermer (Échap)")} title={t("Fermer (Échap)")}>
               <X size={16} />
             </button>
@@ -371,7 +437,7 @@ export function Sheet({ open, onClose, title, back, children }: { open: boolean;
       document.body,
     );
   return createPortal(
-    <MobileSheet title={title} onClose={onClose} back={back} root={root} panel={panel as React.RefObject<HTMLDivElement | null>}>
+    <MobileSheet title={title} onClose={onClose} back={back} wrapTitle={wrapTitle} siblings={siblings} root={root} panel={panel as React.RefObject<HTMLDivElement | null>}>
       {children}
     </MobileSheet>,
     document.body,
@@ -379,7 +445,25 @@ export function Sheet({ open, onClose, title, back, children }: { open: boolean;
 }
 
 /** Feuille du bas (iPhone) : monte à l'ouverture ; on la ferme en la faisant glisser vers le bas. */
-function MobileSheet({ title, onClose, back, root, panel, children }: { title?: string; onClose: () => void; back?: (() => void) | null; root: React.RefObject<HTMLDivElement | null>; panel: React.RefObject<HTMLDivElement | null>; children: ReactNode }) {
+function MobileSheet({
+  title,
+  onClose,
+  back,
+  wrapTitle,
+  siblings,
+  root,
+  panel,
+  children,
+}: {
+  title?: string;
+  onClose: () => void;
+  back?: (() => void) | null;
+  wrapTitle?: boolean;
+  siblings?: SheetSiblings | null;
+  root: React.RefObject<HTMLDivElement | null>;
+  panel: React.RefObject<HTMLDivElement | null>;
+  children: ReactNode;
+}) {
   const head = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; t: number; dy: number } | null>(null);
   const [dy, setDy] = useState(0);
@@ -433,7 +517,8 @@ function MobileSheet({ title, onClose, back, root, panel, children }: { title?: 
                 <ArrowLeft size={17} />
               </button>
             )}
-            <h2 className="sheet-title min-w-0 flex-1 truncate text-[18px] font-bold">{title}</h2>
+            <h2 className={cn("sheet-title min-w-0 flex-1", wrapTitle ? "line-clamp-3 text-[16px] font-semibold leading-snug [overflow-wrap:anywhere]" : "truncate text-[18px] font-bold")}>{title}</h2>
+            {siblings && <SiblingButtons siblings={siblings} desktop={false} />}
             <button type="button" onClick={close} className={round} aria-label={t("Fermer")}>
               <X size={16} />
             </button>

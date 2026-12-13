@@ -55,14 +55,13 @@ describe("ordre de la liste du coffre", () => {
   const all = async () => {
     const { orderSql } = await import("./documents.ts");
     const { VAULT_SORTS } = await import("../lib/vault.ts");
-    return VAULT_SORTS.flatMap((key) => (["asc", "desc"] as const).map((dir) => ({ key, dir, ...orderSql({ key, dir }, false) })));
+    return VAULT_SORTS.flatMap((key) => (["asc", "desc"] as const).map((dir) => ({ key, dir, ...orderSql({ key, dir }, null) })));
   };
 
   it("tout tri finit par l'identifiant : deux pages qui se suivent ne rendent pas deux fois la même ligne", async () => {
     const { orderSql } = await import("./documents.ts");
     for (const o of await all()) expect(o.sql, `${o.key} ${o.dir}`).toMatch(/d\.id DESC$/);
-    expect(orderSql(null, true).sql).toMatch(/d\.id DESC$/);
-    expect(orderSql(null, false).sql).toMatch(/d\.id DESC$/);
+    for (const mode of ["texte", "titres", "courts", null] as const) expect(orderSql(null, mode).sql, String(mode)).toMatch(/d\.id DESC$/);
   });
 
   it("ce qui n'a ni date, ni échéance, ni rattachement vient à la fin, dans un sens comme dans l'autre", async () => {
@@ -83,18 +82,23 @@ describe("ordre de la liste du coffre", () => {
   it("un type et un domaine se rangent par leur libellé, pas par leur code", async () => {
     const { orderSql } = await import("./documents.ts");
     const { KIND_LABELS, DOMAIN_LABELS } = await import("../lib/documents.ts");
-    const kinds = orderSql({ key: "kind", dir: "asc" }, false).params[0] as string[];
+    const kinds = orderSql({ key: "kind", dir: "asc" }, null).params[0] as string[];
     expect([...kinds].sort()).toEqual(Object.keys(KIND_LABELS).sort());
     expect(kinds.map((k) => KIND_LABELS[k])).toEqual([...kinds.map((k) => KIND_LABELS[k])].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" })));
-    const domains = orderSql({ key: "domain", dir: "desc" }, false).params[0] as string[];
+    const domains = orderSql({ key: "domain", dir: "desc" }, null).params[0] as string[];
     expect([...domains].sort()).toEqual(Object.keys(DOMAIN_LABELS).sort());
   });
 
-  it("sans tri choisi : la pertinence quand la recherche a un score, sinon le plus récent d'abord", async () => {
+  it("sans tri choisi : une recherche range d'abord par les mots que le titre porte, puis par le score ou la date", async () => {
     const { orderSql } = await import("./documents.ts");
-    expect(orderSql(null, true).sql).toMatch(/^score DESC/);
-    expect(orderSql(null, false).sql).toMatch(/^d\.doc_date IS NULL, d\.doc_date DESC/);
+    // Dans le texte : le titre, puis le score de l'index — qui, seul, faisait passer un long acte devant le document cherché.
+    expect(orderSql(null, "texte").sql).toMatch(/^in_title DESC, score DESC,/);
+    // Dans les titres et les résumés, l'index n'a pas de score : le titre, puis le plus récent.
+    expect(orderSql(null, "titres").sql).toMatch(/^in_title DESC, d\.doc_date IS NULL, d\.doc_date DESC/);
+    // Des mots de moins de trois lettres ne se cherchent que dans les titres : rien à ranger de plus.
+    expect(orderSql(null, "courts").sql).toMatch(/^d\.doc_date IS NULL, d\.doc_date DESC/);
+    expect(orderSql(null, null).sql).toMatch(/^d\.doc_date IS NULL, d\.doc_date DESC/);
     // Un tri choisi pendant une recherche l'emporte sur la pertinence.
-    expect(orderSql({ key: "title", dir: "asc" }, true).sql).toMatch(/^d\.title ASC/);
+    expect(orderSql({ key: "title", dir: "asc" }, "texte").sql).toMatch(/^d\.title ASC/);
   });
 });

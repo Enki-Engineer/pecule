@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SWAP_MS, isSwap, stepWay } from "./sheet-steps.ts";
+import { SWAP_MS, isSwap, siblingKey, stepWay } from "./sheet-steps.ts";
 
 describe("étapes d'une fiche", () => {
   it("avance vers une fiche qui offre un retour, recule vers celle qui n'en offre pas", () => {
@@ -21,5 +21,30 @@ describe("étapes d'une fiche", () => {
     expect(isSwap(1000, 4000)).toBe(false);
     expect(isSwap(null, 4000)).toBe(false);
     expect(isSwap(undefined, 4000)).toBe(false);
+  });
+});
+
+describe("touches qui mènent à la fiche voisine", () => {
+  const key = (k: string, over: Partial<{ modified: boolean; busy: boolean }> = {}) => siblingKey({ key: k, modified: false, busy: false, ...over });
+
+  it("la flèche de gauche mène à celle d'avant, celle de droite à celle d'après", () => {
+    expect(key("ArrowLeft")).toBe("prev");
+    expect(key("ArrowRight")).toBe("next");
+  });
+
+  it("les flèches du haut et du bas restent au défilement de la fiche", () => {
+    expect(key("ArrowUp")).toBeNull();
+    expect(key("ArrowDown")).toBeNull();
+    expect(key("Enter")).toBeNull();
+  });
+
+  it("jamais pendant qu'on écrit ou qu'on choisit : la flèche y déplace le curseur", () => {
+    expect(key("ArrowLeft", { busy: true })).toBeNull();
+    expect(key("ArrowRight", { busy: true })).toBeNull();
+  });
+
+  it("jamais avec une touche tenue : ce sont d'autres raccourcis", () => {
+    expect(key("ArrowLeft", { modified: true })).toBeNull();
+    expect(key("ArrowRight", { modified: true })).toBeNull();
   });
 });

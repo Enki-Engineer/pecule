@@ -41,7 +41,7 @@ export const documents: ManualTheme = {
       title: tk("Retrouver, corriger ou supprimer un document"),
       summary: tk("Chercher dans le texte des documents, reprendre leur classement, choisir qui les voit."),
       body: [
-        tk("La recherche du [[Coffre]] porte sur le titre, le résumé et le texte même des documents, et range en tête ce qui répond le mieux. Avec moins de trois lettres, elle ne cherche que dans les titres, au début d'un mot : l'écran le dit."),
+        tk("La recherche du [[Coffre]] porte sur le titre, le résumé et le texte même des documents. Elle range en tête les documents dont le titre porte les mots cherchés, puis ce qui répond le mieux. Avec moins de trois lettres, elle ne cherche que dans les titres, au début d'un mot : l'écran le dit."),
         tk("Sous la recherche, des pastilles filtrent la liste, et se combinent :"),
         {
           list: [
@@ -52,17 +52,19 @@ export const documents: ManualTheme = {
           ],
         },
         tk("Chaque choix dit combien de documents il garderait, compte tenu des autres filtres ; une pastille qui n'a rien à proposer ne se montre pas, et [[Tout effacer]] retire tous les filtres. Sur ordinateur, un clic sur l'en-tête d'une colonne trie la liste ; sur téléphone, c'est la pastille [[Tri]]. La recherche, les filtres et le tri sont gardés dans l'adresse de l'écran : le retour du navigateur les retrouve."),
-        tk("Touche un document pour ouvrir sa fiche : résumé, faits clés, échéance."),
+        tk("Touche un document pour ouvrir sa fiche. Elle porte son titre, et montre son type, son échéance, ce à quoi il est rattaché, son résumé et ses faits clés ; plus bas, le nom de son fichier, son poids, le jour où il est entré au coffre et l'import qui l'a apporté."),
         {
           list: [
-            tk("[[Ouvrir]] affiche le fichier ; sur ordinateur, un aperçu est dans la fiche."),
+            tk("[[Ouvrir]] affiche le fichier ; sur ordinateur, un aperçu est dans la fiche, sous les boutons."),
             tk("[[Modifier]] corrige le titre, le type, le domaine, la date, l'échéance et le résumé."),
             tk("[[Nature du contrat]], dans [[Modifier]], range le document sous une nature ou l'en retire. Pécule la reconnaît à la lecture ; corrige-la s'il s'est trompé."),
+            tk("[[Rattaché à]], dans [[Modifier]], relie le document à un bien, à un crédit ou à un placement, ou l'en détache ([[Rien##rattachement]]). La fiche du document mène ensuite à cet écran, et la fiche d'un bien montre les documents qui lui sont rattachés."),
             tk("[[Visible par moi seul]], dans [[Modifier]], rend le document privé : un cadenas le signale."),
             tk("[[Demander à l'assistant]] lui fait résumer le document et dire ce qu'il faut en retenir."),
-            tk("[[Supprimer le document]] retire le document et son fichier, après confirmation."),
+            tk("La corbeille, à côté de [[Modifier]], retire le document et son fichier, après confirmation ([[Supprimer le document]])."),
           ],
         },
+        tk("Les deux flèches à côté du titre mènent au document d'avant et à celui d'après, dans la liste telle qu'elle est filtrée et triée, sans fermer la fiche ; sur un clavier, les flèches gauche et droite font de même."),
         { tip: tk("Sur un devis, [[Comparer à mon contrat actuel]] lance la comparaison par l'assistant ; sur un contrat, [[Comparer à une offre]].") },
       ],
       links: [{ to: "/documents", label: ["Coffre"] }],

@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { one, q } from "../db.ts";
-import { DOMAINS, KINDS, TOPICS, documentDetail, searchDocuments, updateDocument } from "../documents.ts";
+import { DOMAINS, KINDS, TOPICS, attachmentOf, documentDetail, searchDocuments, updateDocument } from "../documents.ts";
 import { agenda, bulkTasks, checkTask, createTask, setTaskDone, updateTask } from "../agenda.ts";
 import { ToolError, change, day, field, longDate, money, readTool, today, writeTool } from "./registry.ts";
 import { t as tr, tk, tn } from "../../lib/i18n.ts";
-import { DOMAIN_LABELS, TOPIC_LABELS } from "../../lib/documents.ts";
+import { DOMAIN_LABELS, TOPIC_LABELS, attachedTo } from "../../lib/documents.ts";
 
 /* Documents (coffre) et échéancier. */
 
@@ -51,7 +51,8 @@ const getDoc = readTool({
 
 const updateDoc = writeTool({
   name: "update_document",
-  description: "Corrige le classement d'un document : titre, type, domaine, nature du contrat (topic, null pour l'enlever), date, échéance (expires_at), résumé, rattachement (entity_type/entity_id), private.",
+  description:
+    "Corrige le classement d'un document : titre, type, domaine, nature du contrat (topic, null pour l'enlever), date, échéance (expires_at), résumé, private, et rattachement à un bien, un crédit ou un placement du membre (entity_type et entity_id ensemble ; les deux à null pour le détacher).",
   input: z.object({
     document_id: z.number().int(),
     title: z.string().min(1).max(255).optional(),
@@ -61,8 +62,8 @@ const updateDoc = writeTool({
     doc_date: day.nullable().optional(),
     expires_at: day.nullable().optional(),
     summary: z.string().max(4000).nullable().optional(),
-    entity_type: z.string().max(16).nullable().optional(),
-    entity_id: z.string().max(64).nullable().optional(),
+    entity_type: z.string().max(16).nullable().optional().describe("property (bien), loan (crédit) ou asset (placement) ; null pour détacher"),
+    entity_id: z.string().max(64).nullable().optional().describe("Identifiant du bien, du crédit ou du placement, tel que get_wealth, get_property ou get_loan le donnent"),
     private: z.boolean().optional(),
   }),
   async describe({ userId }, i) {
@@ -77,7 +78,9 @@ const updateDoc = writeTool({
     if (i.doc_date !== undefined) details.push(change(tr("Date"), frDate(d.doc_date), frDate(i.doc_date)));
     if (i.expires_at !== undefined) details.push(change(tr("Échéance"), frDate(d.expires_at), frDate(i.expires_at)));
     if (i.summary !== undefined) details.push(tr("Résumé réécrit"));
-    if (i.entity_type !== undefined || i.entity_id !== undefined) details.push(field(tr("Rattaché à"), `${i.entity_type ?? "—"} ${i.entity_id ?? ""}`));
+    // Le rattachement se dit par le nom de ce qu'il désigne, contrôlé ici : un identifiant inconnu est refusé avant « Confirmer ».
+    const attach = await attachmentOf(userId, i.entity_type, i.entity_id);
+    if (attach) details.push(change(tr("Rattaché à"), attachedTo(d)?.full ?? "—", attach.full ?? "—"));
     if (i.private !== undefined) details.push(i.private ? tr("Visible par moi seul") : tr("Commun à la famille"));
     if (!details.length) throw new ToolError("Aucune modification demandée");
     return { label: tr("Modifier le document « {titre} »", { titre: d.title }), details };

@@ -10,7 +10,7 @@ import { ActionError } from "./actions.ts";
 import { redact, redactOrNull } from "../lib/redact.ts";
 import { TOPICS, guessTopic, isTopic } from "../lib/contracts.ts";
 import { locale, t } from "../lib/i18n.ts";
-import { DOMAIN_LABELS, KIND_LABELS } from "../lib/documents.ts";
+import { DOMAIN_LABELS, ENTITY_LABELS, KIND_LABELS, attachedTo, isAttachType, type AttachType } from "../lib/documents.ts";
 import { NO_YEAR, defaultOrder, facetCounts, labelOrder, likeWord, searchWords, wordStarts, type Facets, type VaultFilters, type VaultOrder } from "../lib/vault.ts";
 import { today } from "./region.ts";
 import { MAX_TEXT, PDF_TIMEOUT_MS, pdfTextIsolated, queued } from "./pdf-text.ts";
@@ -370,7 +370,15 @@ const MATCH = "MATCH(d.title, d.summary, d.content_text) AGAINST (? IN BOOLEAN M
 
 /** Où une recherche a cherché : dans le texte des documents, dans les titres et les résumés, ou dans les titres seuls. */
 export type SearchMode = "texte" | "titres" | "courts";
-type Search = { mode: SearchMode; sql: string; params: unknown[] };
+/** `rank` : les colonnes de plus par lesquelles la liste se range quand aucun tri n'est choisi, avec leurs valeurs. */
+type Search = { mode: SearchMode; sql: string; params: unknown[]; rank?: { cols: string; params: unknown[] } };
+
+/**
+ * Combien des mots cherchés le titre porte. Le score de l'index compte les fois où un mot revient : un long acte qui
+ * cite deux mots vingt fois passait devant le document qui les a dans son titre (relevé le 13/12/2026 sur un vrai
+ * coffre). Le titre range donc d'abord, le score ensuite.
+ */
+const titleHits = (words: string[]) => ({ cols: `(${words.map(() => "(d.title LIKE ?)").join(" + ")}) AS in_title`, params: words.map(likeWord) });
 
 /**
  * Ce qu'une recherche cherche, et où. Les mots longs, dans le texte des documents ; si l'index n'en connaît aucun —
@@ -384,8 +392,10 @@ async function searchSql(userId: number, text: string | undefined): Promise<Sear
   const { long, short } = searchWords(text);
   if (long.length) {
     const ft = long.map((w) => `+${w}*`).join(" ");
-    if (await one(`SELECT 1 AS x FROM documents d WHERE ${documentVisible(userId)} AND ${MATCH} LIMIT 1`, [ft])) return { mode: "texte", sql: MATCH, params: [ft] };
-    return { mode: "titres", sql: long.map(() => "(d.title LIKE ? OR d.summary LIKE ?)").join(" AND "), params: long.flatMap((w) => [likeWord(w), likeWord(w)]) };
+    const hits = titleHits(long);
+    if (await one(`SELECT 1 AS x FROM documents d WHERE ${documentVisible(userId)} AND ${MATCH} LIMIT 1`, [ft]))
+      return { mode: "texte", sql: MATCH, params: [ft], rank: { cols: `${MATCH} AS score, ${hits.cols}`, params: [ft, ...hits.params] } };
+    return { mode: "titres", sql: long.map(() => "(d.title LIKE ? OR d.summary LIKE ?)").join(" AND "), params: long.flatMap((w) => [likeWord(w), likeWord(w)]), rank: hits };
   }
   // Que des signes : tels quels, dans les titres.
   if (!short.length) return { mode: "courts", sql: "d.title LIKE ?", params: [likeWord(text.trim())] };
@@ -395,12 +405,18 @@ async function searchSql(userId: number, text: string | undefined): Promise<Sear
 /**
  * L'ordre de la liste, écrit par le serveur : il range tout le coffre, pas la page que l'écran a chargée. Un type
  * ou un domaine se range par son libellé dans la langue du membre ; ce qui n'a pas de date, d'échéance ou de
- * rattachement vient à la fin, dans un sens comme dans l'autre. `relevance` : la recherche a un score à ranger.
+ * rattachement vient à la fin, dans un sens comme dans l'autre. `relevance` : où la recherche a cherché — sans tri
+ * choisi, elle range d'abord les documents dont le titre porte les mots, puis par le score de l'index (dans le
+ * texte) ou du plus récent au plus ancien (dans les titres et les résumés).
  */
-export function orderSql(order: VaultOrder | null, relevance: boolean): { sql: string; params: unknown[] } {
+export function orderSql(order: VaultOrder | null, relevance: SearchMode | null): { sql: string; params: unknown[] } {
   const last = "d.id DESC";
   const recent = `d.doc_date IS NULL, d.doc_date DESC, ${last}`;
-  if (!order) return { sql: relevance ? `score DESC, ${last}` : recent, params: [] };
+  if (!order) {
+    if (relevance === "texte") return { sql: `in_title DESC, score DESC, ${last}`, params: [] };
+    if (relevance === "titres") return { sql: `in_title DESC, ${recent}`, params: [] };
+    return { sql: recent, params: [] };
+  }
   const dir = order.dir === "asc" ? "ASC" : "DESC";
   switch (order.key) {
     case "date":
@@ -440,22 +456,54 @@ async function entityNames(userId: number, docs: Attached[]): Promise<(d: Attach
   return (d) => known.get(`${d.entity_type}:${d.entity_id}`) ?? { entity_name: null, entity_place: null };
 }
 
+/** Les tables de ce à quoi un document se rattache par un choix (`ATTACH_TYPES`). */
+const ATTACH_TABLES: Record<AttachType, string> = { property: "properties", loan: "loans", asset: "assets" };
+
+/** Ce à quoi un membre peut rattacher un document : les biens, les crédits et les placements qu'il voit. */
+export async function attachTargets(userId: number) {
+  const [properties, loans, assets] = await Promise.all([
+    q<{ id: string; name: string; city: string | null }>(`SELECT id, name, city FROM properties WHERE ${OWN} ORDER BY name, id`, [userId]),
+    q<{ id: string; name: string }>(`SELECT id, name FROM loans WHERE ${OWN} ORDER BY name, id`, [userId]),
+    q<{ id: number; name: string; institution: string | null }>(`SELECT id, name, institution FROM assets WHERE ${OWN} ORDER BY name, id`, [userId]),
+  ]);
+  return { properties, loans, assets: assets.map((a) => ({ ...a, id: String(a.id) })) };
+}
+
+/**
+ * Le rattachement qu'une correction demande, contrôlé avant d'être écrit : un bien, un crédit ou un placement que le
+ * membre voit — jamais un identifiant pris tel quel, qui rattacherait le document à l'objet privé d'un autre membre,
+ * ou à rien. `undefined` : la correction n'y touche pas. Sans genre : le document est détaché. `full` : ce que
+ * l'écran et la confirmation de l'assistant en disent (« Bien · Appartement de Nantes »).
+ */
+export async function attachmentOf(userId: number, type: string | null | undefined, id: string | null | undefined): Promise<(Attached & { full: string | null }) | undefined> {
+  if (type === undefined && id === undefined) return undefined;
+  if (type == null && id == null) return { entity_type: null, entity_id: null, full: null };
+  if (type == null) throw new ActionError(400, t("Dis à quoi rattacher ce document : un bien, un crédit ou un placement."));
+  // La retraite et les projections sont celles du membre : d'anciens documents les portent, elles se redisent telles quelles.
+  if (type === "retirement" || type === "projections") return { entity_type: type, entity_id: String(userId), full: ENTITY_LABELS[type] };
+  if (!isAttachType(type)) throw new ActionError(400, t("Dis à quoi rattacher ce document : un bien, un crédit ou un placement."));
+  const key = type === "asset" ? (/^\d{1,9}$/.test(id ?? "") ? Number(id) : null) : id || null;
+  const found = key == null ? undefined : await one<{ id: string | number; name: string; city?: string | null }>(`SELECT id, name${type === "property" ? ", city" : ""} FROM ${ATTACH_TABLES[type]} WHERE id = ? AND ${OWN}`, [key, userId]);
+  if (!found) throw new ActionError(400, t("Ce bien, ce crédit ou ce placement est introuvable."));
+  return { entity_type: type, entity_id: String(found.id), full: attachedTo({ entity_type: type, entity_name: found.name, entity_place: found.city ?? null })?.full ?? found.name };
+}
+
 export async function searchDocuments(userId: number, f: DocumentFilters & { sort?: VaultOrder | null; limit?: number; offset?: number }) {
   const { where, params } = filterSql(userId, f);
   const search = await searchSql(userId, f.q);
-  const scored = search?.mode === "texte";
-  const order = orderSql(f.sort ?? defaultOrder({ searching: !!search, due: !!f.due }), scored);
+  const rank = search?.rank;
+  const order = orderSql(f.sort ?? defaultOrder({ searching: !!search, due: !!f.due }), search?.mode ?? null);
   const limit = f.limit ?? 50;
   const offset = f.offset ?? 0;
   const rows = await q<Record<string, unknown> & Attached & { content_text?: string | null }>(
-    `SELECT ${LIST_COLS}${search ? ", d.content_text" : ""}${scored ? `, ${MATCH} AS score` : ""}
+    `SELECT ${LIST_COLS}${search ? ", d.content_text" : ""}${rank ? `, ${rank.cols}` : ""}
      FROM documents d WHERE ${[...where, ...(search ? [search.sql] : [])].join(" AND ")}
      ORDER BY ${order.sql} LIMIT ? OFFSET ?`,
-    [...(scored ? search.params : []), ...params, ...(search?.params ?? []), ...order.params, limit + 1, offset],
+    [...(rank?.params ?? []), ...params, ...(search?.params ?? []), ...order.params, limit + 1, offset],
   );
   const page = rows.slice(0, limit);
   const named = await entityNames(userId, page);
-  const out = page.map(({ content_text, score: _score, ...r }) => ({ ...r, ...named(r), snippet: f.q ? snippet(content_text ?? null, f.q) : null }));
+  const out = page.map(({ content_text, score: _score, in_title: _hits, ...r }) => ({ ...r, ...named(r), snippet: f.q ? snippet(content_text ?? null, f.q) : null }));
   return { documents: out, hasMore: rows.length > limit, searched: search?.mode ?? null };
 }
 
@@ -500,6 +548,16 @@ export type DocumentRow = {
   has_file: number | null;
 };
 
+/**
+ * L'import par lequel un document est arrivé — sa clé le dit (« lot:<import>:<ligne> ») —, s'il est celui du membre
+ * et qu'il existe encore : sa fiche y mène. Un document relu plus tard par « Extraire les données » n'en change pas.
+ */
+async function originBatch(userId: number, d: { source: string; source_ref: string | null }): Promise<{ id: number; name: string } | null> {
+  const id = d.source === "lot" ? /^lot:(\d{1,9}):/.exec(d.source_ref ?? "")?.[1] : undefined;
+  if (!id) return null;
+  return (await one<{ id: number; name: string }>("SELECT id, name FROM import_batches WHERE id = ? AND user_id = ?", [Number(id), userId])) ?? null;
+}
+
 export async function documentDetail(userId: number, id: number) {
   const d = await one<DocumentRow & { facts: string | null; content_text: string | null }>(
     `SELECT d.*, (SELECT 1 FROM document_files f WHERE f.document_id = d.id) AS has_file FROM documents d WHERE d.id = ? AND ${documentVisible(userId)}`,
@@ -507,8 +565,8 @@ export async function documentDetail(userId: number, id: number) {
   );
   if (!d) return null;
   const { content_text, facts, ...rest } = d;
-  const named = await entityNames(userId, [rest]);
-  return { ...rest, ...named(rest), facts: facts ? (JSON.parse(facts) as { label: string; value: string }[]) : [], text_length: content_text?.length ?? 0, text: content_text };
+  const [named, batch] = await Promise.all([entityNames(userId, [rest]), originBatch(userId, rest)]);
+  return { ...rest, ...named(rest), batch, facts: facts ? (JSON.parse(facts) as { label: string; value: string }[]) : [], text_length: content_text?.length ?? 0, text: content_text };
 }
 
 export async function visibleDocument(userId: number, id: number) {
@@ -532,6 +590,7 @@ export type DocumentPatch = {
 
 export async function updateDocument(userId: number, id: number, b: DocumentPatch) {
   await visibleDocument(userId, id);
+  const attach = await attachmentOf(userId, b.entityType, b.entityId);
   const cols: Record<string, unknown> = {
     title: b.title,
     kind: b.kind,
@@ -540,8 +599,8 @@ export async function updateDocument(userId: number, id: number, b: DocumentPatc
     doc_date: b.docDate,
     expires_at: b.expiresAt,
     summary: b.summary === undefined ? undefined : redactOrNull(b.summary),
-    entity_type: b.entityType,
-    entity_id: b.entityId,
+    entity_type: attach?.entity_type,
+    entity_id: attach?.entity_id,
     owner_user_id: b.private === undefined ? undefined : b.private ? userId : null,
   };
   const sets = Object.entries(cols).filter(([, v]) => v !== undefined);

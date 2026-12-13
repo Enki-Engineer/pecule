@@ -14,7 +14,7 @@ export const HORS_SONDE = {
 const SIMPLES = `/accounts /agenda /ai/config /ai/voice /alerts /assistant/memories /assistant/status /assistant/threads /assistant/usage /attention /attention/prefs /audit /auth/access /auth/me /auth/users
 /backup/info /backup/remote /balance-alert /balance-series /bank-logos /bank/cards /bank/enable-banking /bank/enable-banking/banks
 /bank/enable-banking/compare /birthdays /brands /budget /calendar-link /cards /categories /categories/update /connections /connections/admin-tokens /crypto /crypto/events
-/dashboard /dashboard/layout /documents /documents/topics /envelopes /fun /goals /holds /household /household/date-basis /imports /invoices /loans
+/dashboard /dashboard/layout /documents /documents/facets /envelopes /fun /goals /holds /household /household/date-basis /imports /invoices /loans
 /nav-counts /oauth/grants /payslips /payslips/reread /projections /properties /push/key /push/recent /reconnect /retirement /rules /sharing /status /summary
 /sync/connections /sync/runs /taxes /tokens /transactions /transactions/months /trend /updates /updates/notice /voice/status /wealth /weekly-summary`
   .split(/\s+/)
@@ -44,7 +44,9 @@ export function lectures(jour) {
   out.push("/transactions?q=ab", "/transactions?uncategorized=1", `/transactions?debits=1&month=${mois}`, `/transactions?credits=1&month=${an}`, "/transactions?merchant=ab", "/transactions?poste=ab", "/transactions?category=ab", "/transactions?account=ab", "/transactions?limit=5&offset=5", "/transactions?statement=ab", "/transactions?upcoming=ab");
   out.push("/push/desktop?appareil=0123456789abcdef0123456789abcdef", "/push/desktop?appareil=0123456789abcdef0123456789abcdef&apres=3");
   out.push("/transactions/months?q=ab", "/transactions/months?uncategorized=1", "/transactions/months?statement=ab", "/search?q=ab", "/brands/match?pattern=ab", "/balance-series?days=30", `/assistant/usage?mois=${mois}`, "/assistant/threads?q=ab&limit=5", "/audit?limit=20");
-  out.push("/documents?q=ab", "/documents?kind=contrat&domain=banque", "/documents?topic=energie&limit=5&offset=5", "/invoices?q=ab", "/invoices?filtre=a_rapprocher", `/agenda?from=${an}-01-01&to=${an}-12-31&done=1`, "/agenda?faits=30", "/check/monthly", `/check/monthly?month=${avant}`);
+  out.push("/documents?q=ab", "/documents?kind=contrat&domain=banque", "/documents?topic=energie&limit=5&offset=5",
+    "/documents?q=contrat%20bail&sort=title&dir=asc", "/documents?sort=kind&dir=asc&year=" + an + "&due=1&mine=1", "/documents?sort=domain&year=sans", "/documents?sort=entity&dir=asc", "/documents?sort=expires&due=1",
+    "/documents/facets?q=ab&domain=banque", "/documents/facets?q=contrat%20bail&kind=contrat&topic=energie&year=" + an + "&due=1&mine=1", "/documents/facets?year=sans", "/invoices?q=ab", "/invoices?filtre=a_rapprocher", `/agenda?from=${an}-01-01&to=${an}-12-31&done=1`, "/agenda?faits=30", "/check/monthly", `/check/monthly?month=${avant}`);
   return out;
 }
 

@@ -23,13 +23,20 @@ import { useTableFit } from "../useTableFit.ts";
  * triables dont l'en-tête est un texte, et « Sans tri », l'ordre que l'écran donne à ses lignes (le troisième clic
  * sur un en-tête) —, avec le bouton qui inverse l'ordre. C'est le même tri : il est gardé quand le tableau reprend
  * ses colonnes, et un tableau qui s'ouvre trié (`initialSort`) le dit dans la liste.
+ *
+ * Un tableau qui ne tient qu'une page de sa liste ne la trie pas lui-même : il rangerait les lignes chargées, pas la
+ * liste. L'écran lui donne alors le tri (`sort`) et reçoit celui qu'on demande (`onSortChange`) : c'est le serveur
+ * qui range, et les lignes sont montrées dans l'ordre où elles arrivent.
  */
 
 export type Column<T> = {
   key: string;
   header: ReactNode;
   cell: (row: T) => ReactNode;
-  /** Valeur de tri (absente : colonne non triable). */
+  /**
+   * Valeur de tri (absente : colonne non triable). Quand l'écran tient le tri (`onSortChange`), elle dit seulement
+   * que la colonne se trie.
+   */
   sort?: (row: T) => string | number | null | undefined;
   align?: "left" | "right" | "center";
   width?: string;
@@ -50,6 +57,9 @@ export function DataTable<T>({
   onRowClick,
   selectedKey,
   initialSort = null,
+  sort: given,
+  onSortChange,
+  headTop,
   empty = t("Aucune ligne."),
   footer,
   rowClassName,
@@ -62,6 +72,12 @@ export function DataTable<T>({
   onRowClick?: (row: T) => void;
   selectedKey?: string | null;
   initialSort?: TableSort;
+  /** Le tri que l'écran tient, quand la liste est triée ailleurs (par le serveur) ; avec `onSortChange`. */
+  sort?: TableSort;
+  /** Le tri demandé — un en-tête cliqué, la liste « Trier par » : les lignes ne sont alors plus triées ici. */
+  onSortChange?: (sort: TableSort) => void;
+  /** Où l'en-tête se colle, quand l'écran colle déjà quelque chose sous la barre du haut (une longueur CSS). */
+  headTop?: string;
   empty?: ReactNode;
   footer?: ReactNode;
   rowClassName?: (row: T) => string | undefined;
@@ -72,9 +88,12 @@ export function DataTable<T>({
    */
   group?: { when: string; by: (row: T) => string; band: (key: string) => ReactNode };
 }) {
-  const [sort, setSort] = useState<TableSort>(initialSort);
+  const [own, setOwn] = useState<TableSort>(initialSort);
+  const held = onSortChange !== undefined;
+  const sort = held ? (given ?? null) : own;
+  const setSort = (next: (sort: TableSort) => TableSort) => (held ? onSortChange(next(sort)) : setOwn(next));
   const sorted = useMemo(() => {
-    if (!sort) return rows;
+    if (held || !sort) return rows;
     const col = columns.find((c) => c.key === sort.key);
     if (!col?.sort) return rows;
     const val = col.sort;
@@ -87,7 +106,7 @@ export function DataTable<T>({
       const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), locale(), { numeric: true });
       return sort.dir === "asc" ? c : -c;
     });
-  }, [rows, sort, columns]);
+  }, [rows, sort, columns, held]);
 
   const toggle = (c: Column<T>) => {
     if (!c.sort) return;
@@ -132,7 +151,7 @@ export function DataTable<T>({
         </div>
       )}
       <table ref={table} className="w-full border-collapse text-[13px]" tabIndex={onRowClick ? 0 : undefined} onKeyDown={onKey}>
-        <thead className="sticky top-[var(--shell-top)] z-10 bg-card">
+        <thead className="sticky top-[var(--shell-top)] z-10 bg-card" style={headTop ? { top: headTop } : undefined}>
           <tr className="border-b border-line">
             {columns.map((c) => (
               <th

@@ -3,6 +3,39 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.120.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Dans le Coffre, tes documents sont en haut de l'écran.** Une grande zone de dépôt et une carte par import à
+  relire les repoussaient sous le bas de la fenêtre. Dès que le coffre n'est plus vide, le dépôt est un bouton de
+  l'en-tête — « Déposer » sur ordinateur, qui propose des fichiers ou un dossier, « Ajouter » sur téléphone —, et
+  glisser des fichiers sur la fenêtre marche toujours. Les imports qui attendent ta relecture tiennent en une
+  ligne : elle ouvre l'import, ou la liste des imports s'il y en a plusieurs. La grande zone de dépôt reste pour
+  le coffre vide.
+- **Le tri range tout le coffre, pas seulement ce qui est affiché.** Un clic sur l'en-tête d'une colonne ne
+  triait que les soixante documents déjà chargés. Le tri est maintenant fait sur l'ensemble, pour chaque colonne :
+  titre, type, domaine, rattachement, date, échéance. Sur téléphone, où il n'y avait pas de tri, une pastille
+  « Tri » propose les mêmes.
+- **Une recherche montre d'abord ce qui répond le mieux.** L'ordre par pertinence se perdait dès l'affichage. Et
+  une recherche de moins de trois lettres, qui rendait tout le coffre comme si rien n'était cherché, cherche
+  maintenant dans les titres, au début d'un mot — l'écran le dit.
+- **Des filtres qui se combinent, et qui disent ce qu'ils gardent.** Sous la recherche, une seule rangée de
+  pastilles : Domaine, Type, Année, Nature du contrat, Échéance à venir, Privés. Chaque choix affiche le nombre de
+  documents qu'il garderait, compte tenu des autres filtres ; une pastille qui n'a rien à proposer ne se montre
+  pas, « Tout effacer » les retire tous, et l'écran dit combien de documents restent. Avant, deux rangées
+  d'étiquettes ne filtraient que par domaine et par nature, et le compte d'une nature ne tenait pas compte du
+  domaine choisi.
+- **La recherche et les filtres te suivent.** Ils restent en haut quand la liste défile, avec l'en-tête du
+  tableau juste dessous sur ordinateur. Et ils sont gardés dans l'adresse de l'écran, avec le tri : le retour du
+  navigateur, un lien ou un rechargement retrouvent la liste telle que tu l'avais rangée.
+- **Chaque document dit à quoi il est rattaché, par son nom** — le bien, le crédit, le placement —, là où la
+  colonne n'écrivait qu'un numéro pour un crédit ou un placement. Sur téléphone, le titre d'un document s'écrit
+  sur deux lignes au lieu d'être coupé, son échéance est écrite en toutes lettres (« Échéance le… », « Échu
+  depuis le… »), et chaque type de document a son icône.
+- Deux petits défauts en moins : la fiche d'un document court n'écrit plus « Texte extrait (0 k caractères) »,
+  et sur ordinateur les filtres ne sont plus coupés à droite dans une fenêtre étroite — ils passent à la ligne.
+
 ## 1.119.1
 
 Aucune migration, aucun réglage nouveau pour qui héberge. Les applis de bureau n'ont pas à être mises à jour pour

@@ -260,8 +260,20 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
 - **Nature d'un contrat** — `documents.topic` (`TOPICS`, `src/lib/contracts.ts`) : assurance auto, habitation,
   emprunteur, santé, énergie, box, mobile, véhicule. Lue par l'IA au rangement, devinée au titre et au résumé sinon
   (`guessTopic`, qui a aussi étiqueté une fois les documents déjà là : `fillDocumentTopics`), corrigible dans la fiche.
-  Le coffre en fait ses étiquettes (`GET /api/documents/topics`), la comparaison s'en sert pour proposer le contrat en
-  cours.
+  Le coffre en fait un de ses filtres, la comparaison s'en sert pour proposer le contrat en cours.
+- **La liste du Coffre** — elle arrive par pages de soixante : tout ce qui la range vient donc du serveur
+  (`src/server/documents.ts`), jamais de l'écran. Le tri (`orderSql` ; les tris permis et leur lecture dans
+  l'adresse : `VAULT_SORTS`, `vaultOrder`, `src/lib/vault.ts`), les filtres (`filterSql` : domaine, type, année,
+  nature du contrat, échéance à venir, privés) et la recherche (`searchSql` : le plein texte rangé par pertinence,
+  les titres et les résumés à défaut, et sous trois lettres les titres seuls, au début d'un mot — `wordStarts`).
+  Le compte de chaque choix vient d'une seconde lecture (`documentFacets`, `GET /api/documents/facets`), une
+  ligne par combinaison de ce que les filtres distinguent, et d'une règle pure (`facetCounts`) qui compte chaque
+  filtre dans les autres filtres en cours. L'écran (`pages/Documents.tsx`) garde recherche, filtres et tri dans
+  son adresse ; sa barre de pastilles (`components/VaultFilters.tsx`) reste collée sous la barre du haut — elle
+  passe à la ligne sur ordinateur, défile sur téléphone —, et l'en-tête du tableau se colle sous elle
+  (`StuckBar`, `--vault-bar`). Chaque document dit à quoi il est rattaché par son nom (`entityNames`, lu par les
+  biens, les crédits et les placements que le membre voit ; `attachedTo`, `src/lib/documents.ts`). Le dépôt est un
+  bouton de l'en-tête dès que le coffre n'est pas vide, et les imports à relire tiennent en une ligne.
 - **Comparaison de contrats** — rien n'est gardé : l'outil `compare_contracts` (`src/server/contracts.ts`) réunit le
   texte des offres et du contrat en cours (coffre), l'engagement du budget et ce qui a été prélevé sur douze mois
   (`tx_lines`, motif de libellé de l'engagement) ; échéance, préavis et partage du texte entre documents sont des règles
@@ -353,7 +365,7 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   (`src/lib/color-check.ts`) : lisibilité, vert et rouge distincts pour un daltonien — celles des styles et celles
   des seize thèmes de l'année, en clair et en sombre. Un thème habille tout bouton qui porte `bg-accent` : une
   classe qui repeindrait cet élément par une variante est refusée par un essai (`src/lib/accent-classes.ts`), et
-  l'étiquette de filtre du Coffre et des Factures (`FilterChip`, `components/ui.tsx`) a deux allures sans classe de
+  l'étiquette de filtre des Factures (`FilterChip`, `components/ui.tsx`) a deux allures sans classe de
   couleur commune.
 - **Mode démo** : une seconde base, remplie d'une famille fictive, vers laquelle sont aiguillées toutes les requêtes
   d'une session de démo. Les services extérieurs et les accès y sont fermés.

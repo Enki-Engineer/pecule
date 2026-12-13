@@ -49,4 +49,27 @@ export const DOMAIN_LABELS: Record<string, string> = labels({
   autre: tk("Autre"),
 });
 
+/** Ce à quoi un document se rattache (`entity_type`). */
+export const ENTITY_LABELS: Record<string, string> = labels({
+  property: tk("Bien"),
+  loan: tk("Crédit"),
+  asset: tk("Placement"),
+  retirement: tk("Retraite"),
+  projections: tk("Projections"),
+});
+
+/**
+ * Ce à quoi un document est rattaché, tel que la liste l'écrit : en court (la commune d'un bien, sinon son nom) et
+ * en entier (« Bien · Appartement de Nantes »). Nul sans rattachement, ou rattaché à ce que le membre ne voit pas :
+ * jamais un identifiant écrit tel quel.
+ */
+export function attachedTo(d: { entity_type: string | null; entity_name?: string | null; entity_place?: string | null }): { short: string; full: string } | null {
+  if (!d.entity_type) return null;
+  const type = ENTITY_LABELS[d.entity_type] as string | undefined;
+  if (d.entity_name) return { short: d.entity_place || d.entity_name, full: type ? `${type} · ${d.entity_name}` : d.entity_name };
+  // La retraite et les projections sont celles du membre : elles n'ont pas d'autre nom.
+  if (type && (d.entity_type === "retirement" || d.entity_type === "projections")) return { short: type, full: type };
+  return null;
+}
+
 export const RECURRENCE_LABELS: Record<string, string> = labels({ mensuel: tk("chaque mois"), trimestriel: tk("chaque trimestre"), annuel: tk("chaque année") });

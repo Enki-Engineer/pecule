@@ -6,13 +6,14 @@ import { exec, one, q } from "../db.ts";
 import { memberByName } from "../members.ts";
 import { ActionError, userAccountsSql } from "../actions.ts";
 import { createDepotToken } from "../auth.ts";
-import { DOC_MIMES, DOMAINS, KINDS, MAX_DOC_SIZE, TOPICS, classifyDocument, deleteDocument, documentTopics, extractText, documentDetail, saveDocument, searchDocuments, updateDocument, visibleDocument } from "../documents.ts";
+import { DOC_MIMES, DOMAINS, KINDS, MAX_DOC_SIZE, TOPICS, classifyDocument, deleteDocument, documentFacets, extractText, documentDetail, saveDocument, searchDocuments, updateDocument, visibleDocument } from "../documents.ts";
 import { agenda, bulkTasks, checkTask, createTask, deleteTask, reorderTasks, setTaskDone, updateTask } from "../agenda.ts";
 import { ingestUpload } from "../inbox.ts";
 import { env } from "../env.ts";
 import { calendarLink, createCalendarToken, setCalendarExpected, settleCalendarChoice } from "../ical.ts";
 import { t as tr } from "../../lib/i18n.ts";
 import { hourly } from "../limits.ts";
+import { VAULT_SORTS, isVaultYear, vaultOrder } from "../../lib/vault.ts";
 
 /** Coffre de documents, échéancier, dépôt et jetons personnels : montés sous /api après l'authentification. */
 export const documentsApi = Router();
@@ -47,25 +48,38 @@ documentsApi.post("/inbox", hourly(240), raw({ type: () => true, limit: MAX_DOC_
 
 /* ---------- Documents ---------- */
 
+/** Les filtres de la liste du coffre, tels que l'adresse les porte. */
+const vaultFilters = z.object({
+  q: z.string().max(100).optional(),
+  domain: z.enum(DOMAINS).optional(),
+  kind: z.enum(KINDS).optional(),
+  topic: z.enum(TOPICS).optional(),
+  year: z.string().refine(isVaultYear).optional(),
+  due: z.literal("1").optional(),
+  mine: z.literal("1").optional(),
+});
+
 documentsApi.get("/documents", async (req, res) => {
-  const f = z
-    .object({
-      q: z.string().max(100).optional(),
-      domain: z.enum(DOMAINS).optional(),
-      kind: z.enum(KINDS).optional(),
-      topic: z.enum(TOPICS).optional(),
+  const { due, mine, sort, dir, ...f } = vaultFilters
+    .extend({
       entityType: z.string().max(16).optional(),
       entityId: z.string().max(64).optional(),
+      sort: z.enum(VAULT_SORTS).optional(),
+      dir: z.enum(["asc", "desc"]).optional(),
       limit: z.coerce.number().int().min(1).max(200).default(60),
       offset: z.coerce.number().int().min(0).default(0),
     })
     .parse(req.query);
-  res.json(await searchDocuments(req.user!.id, f));
+  res.json(await searchDocuments(req.user!.id, { ...f, due: due === "1", mine: mine === "1", sort: vaultOrder(sort, dir) }));
 });
 
-/** Étiquettes du coffre : les natures de contrat qui y ont au moins un document. Avant « /documents/:id ». */
-documentsApi.get("/documents/topics", async (req, res) => {
-  res.json({ topics: await documentTopics(req.user!.id) });
+/**
+ * Le compte de chaque filtre du coffre — rangement, type, nature, année, échéance à venir, privés —, dans la
+ * recherche et les filtres en cours. Avant « /documents/:id ».
+ */
+documentsApi.get("/documents/facets", async (req, res) => {
+  const { due, mine, ...f } = vaultFilters.parse(req.query);
+  res.json(await documentFacets(req.user!.id, { ...f, due: due === "1", mine: mine === "1" }));
 });
 
 documentsApi.get("/documents/:id", async (req, res) => {

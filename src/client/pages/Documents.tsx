@@ -1,17 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, ChevronRight, ExternalLink, FolderOpen, FolderUp, ListChecks, Lock, Plus, Scale, Search, Sparkles, TableProperties, Trash2, X } from "lucide-react";
+import { CalendarClock, ChevronRight, ExternalLink, Files, FolderOpen, FolderUp, ListChecks, Lock, Plus, Scale, Search, Sparkles, TableProperties, Trash2, X } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
 import { api, invalidateDocuments, invalidateInvoices, uploadToInbox, useAiReady, useDemo, useDocument, useMe, type DocDetail, type DocSummary } from "../api.ts";
-import { useProperties } from "../api-situation.ts";
-import { Card, Empty, ErrorBox, Field, FilterChip, PageHeader, Sheet, Spinner, Tabs, SheetActions, sheetCancel, sheetSubmit } from "../components/ui.tsx";
+import { Card, Empty, ErrorBox, Field, PageHeader, Sheet, Spinner, Tabs, SheetActions, sheetCancel, sheetSubmit } from "../components/ui.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { dateFr } from "../format.ts";
-import { DOMAIN_LABELS, KIND_LABELS, TOPIC_LABELS } from "../../lib/documents.ts";
+import { DOMAIN_LABELS, KIND_LABELS, TOPIC_LABELS, attachedTo } from "../../lib/documents.ts";
+import { activeFilters, defaultOrder, isVaultYear, textLength, vaultOrder, type Facets, type VaultFilters, type VaultOrder } from "../../lib/vault.ts";
 import { CONTRACT_KINDS, OFFER_KINDS } from "../../lib/contracts.ts";
-import { FileIcon } from "./Invoices.tsx";
 import { Batch } from "./Import.tsx";
 import { pickedFiles, startImport, type BatchLine, type Picked, type Progress } from "../importer.ts";
 import { flashDrop, importsQuery, watchBatch } from "../reading.ts";
@@ -24,35 +23,31 @@ import { DataTable, type Column } from "../components/DataTable.tsx";
 import { ContextMenu, useContextMenu } from "../components/ContextMenu.tsx";
 import { Copy, FileDown, MessageSquare, PanelRight } from "lucide-react";
 import { FilePreview } from "../components/FilePreview.tsx";
+import { VaultFilterBar } from "../components/VaultFilters.tsx";
+import { DocIcon } from "../components/DocIcon.tsx";
 import { useMedia } from "../useMedia.ts";
 import { useRoomy } from "../useRoomy.ts";
 import { t, tn } from "../../lib/i18n.ts";
 import { ask } from "../components/Ask.tsx";
 
 /*
- * Coffre : tous les papiers du foyer au même endroit. En haut, on dépose (un fichier, plusieurs, un dossier entier) ;
+ * Coffre : tous les papiers du foyer au même endroit. On y dépose (un fichier, plusieurs, un dossier entier) ;
  * chaque fichier est rangé, reconnu, lu par l'IA quand Pécule sait le lire, et ses données sont proposées à la
- * relecture (rien n'est écrit dans les écrans avant la validation). En dessous, la liste de ce que le coffre contient,
- * et les imports déjà faits. Un lot se relit à la même adresse (« ?lot=… »). Les factures d'achat déposées ici partent
- * dans Factures.
+ * relecture (rien n'est écrit dans les écrans avant la validation). La liste de ce que le coffre contient vient
+ * d'abord : la grande zone de dépôt n'est là que tant qu'il est vide, ensuite un bouton suffit — et la fenêtre
+ * entière prend ce qu'on y glisse. Un lot se relit à la même adresse (« ?lot=… »). Les factures d'achat déposées
+ * ici partent dans Factures.
+ *
+ * La recherche, les filtres et le tri vivent dans l'adresse : la liste se retrouve telle qu'on l'a laissée, et se
+ * partage par son lien. C'est le serveur qui cherche, filtre, trie et compte (src/lib/vault.ts) : l'écran n'a
+ * jamais qu'une page de la liste.
  */
 
 const PAGE = 60;
 const today = () => new Date().toLocaleDateString("sv-SE");
 const DOMAINS = Object.entries(DOMAIN_LABELS);
 
-
-/** Bien auquel un document est rattaché : sa ville (plus courte), sinon son nom, lus dans la liste des biens gardée en cache. */
-function PropertyName({ id }: { id: string | null }) {
-  const p = useProperties().data?.properties.find((x) => x.id === id);
-  return (
-    <span className="block truncate" title={p?.name}>
-      {p?.city ?? p?.name ?? id ?? "—"}
-    </span>
-  );
-}
-
-/** Colonnes du coffre (ordinateur). */
+/** Colonnes du coffre (ordinateur). Le tri est celui du serveur : `sort` dit seulement qu'une colonne se trie. */
 const DOC_COLUMNS: Column<DocSummary>[] = [
   {
     key: "title",
@@ -62,32 +57,44 @@ const DOC_COLUMNS: Column<DocSummary>[] = [
     cell: (d) => (
       <span className="block min-w-0">
         <span className="flex items-center gap-1.5">
-          <span className="truncate font-medium">{d.title}</span>
+          <span className="truncate font-medium" title={d.title}>
+            {d.title}
+          </span>
           {d.owner_user_id != null && <Lock size={11} className="shrink-0 text-muted" aria-label={t("Privé")} />}
         </span>
         {d.snippet && <span className="block truncate text-[12px] text-muted">{d.snippet}</span>}
       </span>
     ),
   },
-  { key: "kind", header: t("Type"), width: "150px", sort: (d) => KIND_LABELS[d.kind] ?? d.kind, cell: (d) => <span className="whitespace-nowrap text-muted">{KIND_LABELS[d.kind] ?? d.kind}</span> },
-  { key: "domain", header: t("Domaine"), width: "110px", hideBelow: "lg", sort: (d) => DOMAIN_LABELS[d.domain] ?? d.domain, cell: (d) => <span className="text-muted">{DOMAIN_LABELS[d.domain] ?? d.domain}</span> },
+  { key: "kind", header: t("Type"), width: "150px", sort: (d) => d.kind, cell: (d) => <span className="whitespace-nowrap text-muted">{KIND_LABELS[d.kind] ?? d.kind}</span> },
+  { key: "domain", header: t("Domaine"), width: "110px", hideBelow: "lg", sort: (d) => d.domain, cell: (d) => <span className="text-muted">{DOMAIN_LABELS[d.domain] ?? d.domain}</span> },
   {
     key: "entity",
     header: t("Rattaché à"),
-    width: "120px",
+    width: "130px",
     hideBelow: "xl",
-    sort: (d) => d.entity_id,
-    cell: (d) => <span className="text-muted">{d.entity_type === "property" ? <PropertyName id={d.entity_id} /> : d.entity_id ? t("n° {id}", { id: d.entity_id }) : "—"}</span>,
+    sort: (d) => d.entity_name,
+    cell: (d) => {
+      const to = attachedTo(d);
+      return to ? (
+        <span className="block truncate text-muted" title={to.full}>
+          {to.short}
+        </span>
+      ) : (
+        <span className="text-muted">—</span>
+      );
+    },
   },
-  { key: "date", header: t("Date"), width: "100px", sort: (d) => d.doc_date, cell: (d) => <span className="tnum text-muted">{d.doc_date ? dateFr(d.doc_date) : "—"}</span> },
+  { key: "date", header: t("Date"), width: "100px", sort: (d) => d.doc_date, cell: (d) => <span className="tnum whitespace-nowrap text-muted">{d.doc_date ? dateFr(d.doc_date) : "—"}</span> },
   {
     key: "expires",
     header: t("Échéance"),
     width: "110px",
     hideBelow: "lg",
     sort: (d) => d.expires_at,
+    // Une échéance passée se signale, sans le rouge : il est réservé à l'argent.
     cell: (d) =>
-      d.expires_at ? <span className={clsx("tnum", d.expires_at < today() ? "text-neg" : "text-accent")}>{dateFr(d.expires_at)}</span> : <span className="text-muted">—</span>,
+      d.expires_at ? <span className={clsx("tnum whitespace-nowrap", d.expires_at < today() ? "text-warn" : "text-accent")}>{dateFr(d.expires_at)}</span> : <span className="text-muted">—</span>,
   },
 ];
 
@@ -101,22 +108,104 @@ export function Documents() {
   return <Vault />;
 }
 
+/** Ce que l'adresse dit des filtres. Une valeur inconnue est écartée : le serveur la refuserait. */
+function filtersOf(params: URLSearchParams): VaultFilters {
+  const known = (key: string, labels: Record<string, string>) => {
+    const value = params.get(key);
+    return value && Object.keys(labels).includes(value) ? value : undefined;
+  };
+  const year = params.get("annee");
+  return {
+    domain: known("domaine", DOMAIN_LABELS),
+    kind: known("type", KIND_LABELS),
+    topic: known("nature", TOPIC_LABELS),
+    year: year && isVaultYear(year) ? year : undefined,
+    due: params.get("echeance") === "1",
+    mine: params.get("prive") === "1",
+  };
+}
+
+/** La recherche et les filtres, tels que le serveur les lit. */
+function filterQuery(f: VaultFilters, q: string): string {
+  const sp = new URLSearchParams();
+  if (q) sp.set("q", q);
+  if (f.domain) sp.set("domain", f.domain);
+  if (f.kind) sp.set("kind", f.kind);
+  if (f.topic) sp.set("topic", f.topic);
+  if (f.year) sp.set("year", f.year);
+  if (f.due) sp.set("due", "1");
+  if (f.mine) sp.set("mine", "1");
+  return sp.toString();
+}
+
+/** Ce que « Tout effacer » retire de l'adresse : la recherche et chaque filtre — le tri reste. */
+const CLEARED = { q: null, domaine: null, type: null, nature: null, annee: null, echeance: null, prive: null };
+/** Le serveur ne lit pas une recherche plus longue. */
+const SEARCH_MAX = 100;
+
+type DocPage = { documents: DocSummary[]; hasMore: boolean; searched?: "texte" | "titres" | "courts" | null };
+
 function Vault() {
-  const desktop = useRoomy();
+  const roomy = useRoomy();
   const wide = useMedia("(min-width: 768px)");
   const demo = useDemo();
   const [params, setParams] = useSearchParams();
-  const domain = params.get("domaine") ?? undefined;
-  const topic = params.get("nature") ?? undefined;
+  const patch = useCallback(
+    (changes: Record<string, string | null>) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [key, value] of Object.entries(changes)) {
+            if (value == null) next.delete(key);
+            else next.set(key, value);
+          }
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+  const filters = filtersOf(params);
   const openId = params.get("id") ? Number(params.get("id")) : null;
   const view = params.get("vue") === "imports" && !demo ? "imports" : "documents";
-  const [search, setSearch] = useState(params.get("q") ?? "");
   const ctx = useContextMenu();
-  const [debounced, setDebounced] = useState(search);
+
+  // La recherche est dans l'adresse. Le champ l'écrit une fois la frappe finie, et la suit quand elle change de
+  // dehors — un lien, « Tout effacer », la page d'avant : `seen` est celle que le champ a déjà suivie, `sent` celle
+  // qu'il vient d'écrire, pour ne pas reprendre à la personne ce qu'elle a frappé pendant que l'adresse changeait.
+  const q = (params.get("q") ?? "").trim().slice(0, SEARCH_MAX);
+  const [search, setSearch] = useState(q);
+  const [seen, setSeen] = useState(q);
+  const [sent, setSent] = useState(q);
+  if (q !== seen) {
+    setSeen(q);
+    if (q !== sent) {
+      setSent(q);
+      setSearch(q);
+    }
+  }
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced(search.trim()), 300);
+    const typed = search.trim();
+    if (typed === q) return;
+    const timer = setTimeout(() => {
+      setSent(typed);
+      patch({ q: typed || null });
+    }, 300);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, q, patch]);
+
+  const searching = q.length > 0;
+  const filtering = searching || activeFilters(filters).length > 0;
+  // Le tri choisi est dans l'adresse ; sans choix, la liste prend le sien — nul : la pertinence, pendant une recherche.
+  const natural = defaultOrder({ searching, due: !!filters.due });
+  const chosen = vaultOrder(params.get("tri"), params.get("sens"));
+  const order = chosen ?? natural;
+  const setOrder = (next: VaultOrder | null) => patch(next && !(next.key === natural?.key && next.dir === natural.dir) ? { tri: next.key, sens: next.dir } : { tri: null, sens: null });
+  const clearAll = () => {
+    setSearch("");
+    patch(CLEARED);
+  };
+
   // Imports déjà faits (hors démo, où l'import d'un lot n'existe pas) : onglet « Imports » et rappel de ce qui reste à relire.
   const batches = useQuery({ ...importsQuery, enabled: !demo });
   const lines = batches.data?.batches ?? [];
@@ -133,30 +222,34 @@ function Vault() {
   }, [readingIds]);
   const toReview = lines.filter((b) => b.status !== "annule" && Number(b.to_review) > 0 && !readingNow.some((r) => r.id === b.id));
 
+  const query = filterQuery(filters, q);
   const list = useInfiniteQuery({
-    // Filtres, recherche : la liste reste affichée pendant le chargement de la suivante (pas de squelette).
+    // Filtres, recherche, tri : la liste reste affichée pendant le chargement de la suivante (pas de squelette).
     placeholderData: keepPreviousData,
-    queryKey: ["documents", { domain, topic, q: debounced }],
+    queryKey: ["documents", "liste", query, chosen?.key ?? null, chosen?.dir ?? null],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => {
-      const sp = new URLSearchParams({ limit: String(PAGE), offset: String(pageParam) });
-      if (domain) sp.set("domain", domain);
-      if (topic) sp.set("topic", topic);
-      if (debounced) sp.set("q", debounced);
-      return api<{ documents: DocSummary[]; hasMore: boolean }>(`/documents?${sp}`);
+      const sp = new URLSearchParams(query);
+      sp.set("limit", String(PAGE));
+      sp.set("offset", String(pageParam));
+      if (chosen) {
+        sp.set("sort", chosen.key);
+        sp.set("dir", chosen.dir);
+      }
+      return api<DocPage>(`/documents?${sp}`);
     },
     getNextPageParam: (last, all) => (last.hasMore ? all.length * PAGE : undefined),
   });
-  // Étiquettes par nature de contrat : seulement celles que le coffre contient (et celle de l'adresse, même vide).
-  const topics = useQuery({ queryKey: ["documents", "natures"], queryFn: () => api<{ topics: { topic: string; count: number }[] }>("/documents/topics") });
-  const topicChips = useMemo(() => {
-    const known = topics.data?.topics ?? [];
-    return topic && !known.some((x) => x.topic === topic) ? [...known, { topic, count: 0 }] : known;
-  }, [topics.data, topic]);
+  // Le compte de chaque filtre, dans la recherche et les filtres en cours : ce que la liste montrerait.
+  const facets = useQuery({ placeholderData: keepPreviousData, queryKey: ["documents", "comptes", query], queryFn: () => api<Facets>(`/documents/facets${query ? `?${query}` : ""}`) });
   const rows = useMemo(() => list.data?.pages.flatMap((p) => p.documents) ?? [], [list.data]);
+  // Une recherche de moins de trois lettres ne se fait que dans les titres : l'écran le dit.
+  const titlesOnly = searching && list.data?.pages[0]?.searched === "courts";
+  // Les années en intertitres n'ont de sens que dans une liste rangée par date.
+  const byDate = order?.key === "date";
   const groups = useMemo(() => {
-    if (debounced) return [{ title: t("Résultats"), items: rows }];
-    const out: { title: string; items: DocSummary[] }[] = [];
+    if (!byDate) return [{ title: searching ? t("Résultats") : null, items: rows }];
+    const out: { title: string | null; items: DocSummary[] }[] = [];
     for (const d of rows) {
       const title = d.doc_date?.slice(0, 4) ?? t("Sans date");
       const last = out.at(-1);
@@ -164,38 +257,29 @@ function Vault() {
       else out.push({ title, items: [d] });
     }
     return out;
-  }, [rows, debounced]);
-
-  const setParam = (key: string, value: string | null) => {
-    const next = new URLSearchParams(params);
-    if (value == null) next.delete(key);
-    else next.set(key, value);
-    setParams(next, { replace: true });
-  };
+  }, [rows, byDate, searching]);
 
   const openBatch = (id: number) => setParams({ lot: String(id) });
-  const deposit = { onBatch: openBatch, onDocument: (id: number) => setParam("id", String(id)) };
+  const open = (id: number) => patch({ id: String(id) });
+  // Sur téléphone il n'y a qu'un bouton : ce qui se fait est dit par une note, en haut de l'écran.
+  const dep = useDeposit({ onBatch: openBatch, onDocument: open }, !wide);
+  // Le coffre est vide — pour de bon, pas le temps qu'une liste filtrée laisse la place à l'autre.
+  const bare = !filtering && list.isSuccess && !list.isPlaceholderData && rows.length === 0;
+  const total = facets.data?.total;
+
+  const field = <SearchField value={search} onChange={setSearch} compact={wide} />;
+  const pills = (className: string) => (
+    <VaultFilterBar filters={filters} facets={facets.data} onChange={patch} popover={wide} sort={roomy ? undefined : { chosen, shown: order, searching, onChange: setOrder }} className={className} />
+  );
 
   return (
     <>
-      <PageHeader title={t("Coffre")} subtitle={t("Tous tes papiers au même endroit : dépose, Pécule range et lit")} right={wide ? undefined : <AddDocumentButton {...deposit} />} />
-      {wide && <DropZone {...deposit} />}
+      <PageHeader title={t("Coffre")} subtitle={t("Tous tes papiers au même endroit : dépose, Pécule range et lit")} right={wide && bare ? undefined : <DepositButton dep={dep} wide={wide} />} />
+      {wide && dep.progress ? <DepositBanner progress={dep.progress} /> : wide && bare ? <DropZone dep={dep} /> : null}
       {readingNow.slice(0, 3).map((b) => (
         <ReadingCard key={b.id} name={b.name} reading={b.reading} onOpen={() => openBatch(b.id)} />
       ))}
-      {toReview.slice(0, 3).map((b) => (
-        <button key={b.id} type="button" onClick={() => openBatch(b.id)} className="press card mb-3 flex w-full items-center gap-3 px-4 py-3 text-left md:py-2.5">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-warn/15 text-warn">
-            <ListChecks size={16} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[14px] font-medium">{t("Import « {nom} »", { nom: b.name })}</span>
-            <span className="block text-xs text-muted">{tn("{n} fichier attend ta relecture", "{n} fichiers attendent ta relecture", Number(b.to_review), { n: Number(b.to_review) })}</span>
-          </span>
-          <span className="shrink-0 text-[13px] font-medium text-accent">{t("Relire")}</span>
-          <ChevronRight size={16} className="shrink-0 text-muted" />
-        </button>
-      ))}
+      {view === "documents" && <ReviewCard batches={toReview} onOpen={openBatch} onAll={() => patch({ vue: "imports" })} />}
       {lines.length > 0 && (
         <Tabs
           value={view}
@@ -203,103 +287,182 @@ function Vault() {
             { value: "documents", label: t("Documents") },
             { value: "imports", label: t("Imports"), count: lines.length },
           ]}
-          onChange={(v) => setParam("vue", v === "imports" ? "imports" : null)}
+          onChange={(v) => patch({ vue: v === "imports" ? "imports" : null })}
         />
       )}
-      {view === "imports" ? <ImportsList lines={lines} paused={paused} onOpen={openBatch} /> : (
-      <>
-      <div className="sticky top-[calc(44px+env(safe-area-inset-top))] z-20 -mx-4 bg-bg/90 px-4 pb-3 pt-1 backdrop-blur-xl md:static md:mx-0 md:bg-transparent md:px-0 md:backdrop-blur-none">
-        <label className="card flex items-center gap-2 px-4 py-3 md:px-3 md:py-1.5">
-          <Search size={18} className="text-muted md:size-[15px]" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t("Chercher dans le texte des documents…")}
-            className="w-full bg-transparent text-[16px] outline-none placeholder:text-muted md:text-[13px]"
-            enterKeyHint="search"
-          />
-          {search && (
-            <button type="button" onClick={() => setSearch("")} aria-label={t("Effacer")}>
-              <X size={18} className="text-muted" />
-            </button>
-          )}
-        </label>
-        <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-          {DOMAINS.filter(([k]) => k !== "autre").map(([k, label]) => (
-            <FilterChip key={k} label={label} active={domain === k} onClick={() => setParam("domaine", domain === k ? null : k)} />
-          ))}
-        </div>
-        {topicChips.length > 0 && (
-          <div className="mt-1 flex gap-2 overflow-x-auto pb-1" role="group" aria-label={t("Nature du contrat")}>
-            {topicChips.map((x) => (
-              <FilterChip key={x.topic} label={TOPIC_LABELS[x.topic] ?? x.topic} count={x.count} active={topic === x.topic} onClick={() => setParam("nature", topic === x.topic ? null : x.topic)} />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {list.error && <ErrorBox error={list.error} />}
-      {list.isLoading ? (
-        <Spinner />
-      ) : desktop && rows.length ? (
-        <>
-          <DataTable
-            rows={rows}
-            columns={DOC_COLUMNS}
-            rowKey={(d) => String(d.id)}
-            selectedKey={openId != null ? String(openId) : null}
-            onRowClick={(d) => setParam("id", String(d.id))}
-            onContextMenu={(d, e) =>
-              ctx.open(e, [
-                { label: t("Ouvrir la fiche"), icon: <PanelRight size={14} />, onSelect: () => setParam("id", String(d.id)) },
-                { label: t("Ouvrir le fichier"), icon: <FileDown size={14} />, disabled: !d.file_mime, onSelect: () => window.open(`/api/documents/${d.id}/file`, "_blank", "noopener") },
-                "separator",
-                { label: t("Demander à l'assistant"), icon: <MessageSquare size={14} />, onSelect: () => askAssistant(t("Résume-moi le document « {titre} » et ce qu'il implique pour nous.", { titre: d.title })) },
-                { label: t("Copier le titre"), icon: <Copy size={14} />, onSelect: () => navigator.clipboard.writeText(d.title).then(() => toast.success(t("Titre copié"))) },
-              ])
-            }
-            initialSort={debounced ? null : { key: "date", dir: "desc" }}
-          />
-          <ContextMenu menu={ctx.menu} onClose={ctx.close} />
-          {list.hasNextPage && (
-            <button type="button" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage} className="mt-3 w-full rounded-md py-2 text-[13px] font-medium text-accent hover:bg-accent-soft">
-              {list.isFetchingNextPage ? t("Chargement…") : t("Afficher plus")}
-            </button>
-          )}
-        </>
-      ) : rows.length === 0 ? (
-        debounced || domain || topic ? (
-          <Empty>{debounced ? t("Aucun document ne contient ces mots.") : t("Aucun document dans ce rangement.")}</Empty>
-        ) : (
-          <EmptyState icon={FolderOpen} title={t("Le coffre est vide")} docs={t("Pécule lit ce que tu déposes : il le nomme, le range, et te propose ce qu'il y trouve pour tes écrans.")} here help="coffre">
-            {wide ? t("Glisse un fichier ou un dossier dans la zone ci-dessus : contrats, avis, bulletins, actes, garanties. Chacun est gardé, rangé par domaine, et se retrouve par ses mots.") : t("Ajoute un PDF ou une photo : contrats, avis, bulletins, actes, garanties. Chacun est gardé, rangé par domaine, et se retrouve par ses mots.")}
-          </EmptyState>
-        )
+      {view === "imports" ? (
+        <ImportsList lines={lines} paused={paused} onOpen={openBatch} />
       ) : (
-        <div className="space-y-4">
-          {groups.map((g) => (
-            <section key={g.title}>
-              <h2 className="mb-1.5 px-1 text-sm font-semibold text-muted">{g.title}</h2>
-              <Card className="divide-y divide-line">
-                {g.items.map((d) => (
-                  <DocRow key={d.id} d={d} onClick={() => setParam("id", String(d.id))} />
-                ))}
-              </Card>
-            </section>
-          ))}
-          {list.hasNextPage && (
-            <button type="button" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage} className="press card w-full py-3 font-medium text-accent">
-              {list.isFetchingNextPage ? t("Chargement…") : t("Afficher plus")}
-            </button>
+        <div>
+          {bare ? null : wide ? (
+            // Ordinateur : les pastilles passent à la ligne, toutes en vue — une rangée qui défile de côté ne se devine
+            // pas à la souris. À côté d'un tableau, le champ partage leur rangée tant qu'elles y tiennent.
+            <StuckBar>
+              <div className={roomy ? "min-w-44 max-w-80 flex-1" : "w-full"}>{field}</div>
+              {pills("min-w-0 px-px")}
+            </StuckBar>
+          ) : (
+            <div className="sticky top-[calc(44px+env(safe-area-inset-top))] z-20 -mx-4 bg-bg/90 px-4 pb-2 pt-1 backdrop-blur-xl" data-vault="barre">
+              {field}
+              {pills("-mx-4 mt-2 px-4 py-0.5")}
+            </div>
+          )}
+
+          {list.error && <ErrorBox error={list.error} />}
+          {rows.length > 0 && (
+            <p className="mb-2 mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-1 text-[13px] text-muted" data-vault="compte">
+              {total != null && <span role="status">{tn("{n} document", "{n} documents", total, { n: total })}</span>}
+              {titlesOnly && <span>{t("Moins de trois lettres : cherché dans les titres seulement.")}</span>}
+              {filtering && (
+                <button type="button" onClick={clearAll} className="press font-medium text-accent">
+                  {t("Tout effacer")}
+                </button>
+              )}
+            </p>
+          )}
+          {list.isLoading ? (
+            <Spinner />
+          ) : rows.length === 0 ? (
+            filtering ? (
+              <Empty>
+                <p>{searching && !activeFilters(filters).length ? t("Aucun document ne contient ces mots.") : t("Aucun document ne passe ces filtres.")}</p>
+                {titlesOnly && <p className="mt-1">{t("Moins de trois lettres : cherché dans les titres seulement.")}</p>}
+                <button type="button" onClick={clearAll} className="press mt-3 font-medium text-accent">
+                  {t("Tout effacer")}
+                </button>
+              </Empty>
+            ) : bare ? (
+              <EmptyState icon={FolderOpen} title={t("Le coffre est vide")} docs={t("Pécule lit ce que tu déposes : il le nomme, le range, et te propose ce qu'il y trouve pour tes écrans.")} here help="coffre">
+                {wide ? t("Glisse un fichier ou un dossier dans la zone ci-dessus : contrats, avis, bulletins, actes, garanties. Chacun est gardé, rangé par domaine, et se retrouve par ses mots.") : t("Ajoute un PDF ou une photo : contrats, avis, bulletins, actes, garanties. Chacun est gardé, rangé par domaine, et se retrouve par ses mots.")}
+              </EmptyState>
+            ) : null
+          ) : roomy ? (
+            <>
+              <DataTable
+                rows={rows}
+                columns={DOC_COLUMNS}
+                rowKey={(d) => String(d.id)}
+                selectedKey={openId != null ? String(openId) : null}
+                onRowClick={(d) => open(d.id)}
+                onContextMenu={(d, e) =>
+                  ctx.open(e, [
+                    { label: t("Ouvrir la fiche"), icon: <PanelRight size={14} />, onSelect: () => open(d.id) },
+                    { label: t("Ouvrir le fichier"), icon: <FileDown size={14} />, disabled: !d.file_mime, onSelect: () => window.open(`/api/documents/${d.id}/file`, "_blank", "noopener") },
+                    "separator",
+                    { label: t("Demander à l'assistant"), icon: <MessageSquare size={14} />, onSelect: () => askAssistant(t("Résume-moi le document « {titre} » et ce qu'il implique pour nous.", { titre: d.title })) },
+                    { label: t("Copier le titre"), icon: <Copy size={14} />, onSelect: () => navigator.clipboard.writeText(d.title).then(() => toast.success(t("Titre copié"))) },
+                  ])
+                }
+                sort={order}
+                onSortChange={(next) => setOrder(next ? vaultOrder(next.key, next.dir) : null)}
+                headTop="calc(var(--shell-top) + var(--vault-bar, 3.25rem))"
+              />
+              <ContextMenu menu={ctx.menu} onClose={ctx.close} />
+              {list.hasNextPage && (
+                <button type="button" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage} className="mt-3 w-full rounded-md py-2 text-[13px] font-medium text-accent hover:bg-accent-soft">
+                  {list.isFetchingNextPage ? t("Chargement…") : t("Afficher plus")}
+                </button>
+              )}
+            </>
+          ) : (
+            <div className="space-y-4">
+              {groups.map((g) => (
+                <section key={g.title ?? ""}>
+                  {g.title && <h2 className="mb-1.5 px-1 text-sm font-semibold text-muted">{g.title}</h2>}
+                  <Card className="divide-y divide-line">
+                    {g.items.map((d) => (
+                      <DocRow key={d.id} d={d} onClick={() => open(d.id)} />
+                    ))}
+                  </Card>
+                </section>
+              ))}
+              {list.hasNextPage && (
+                <button type="button" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage} className="press card w-full py-3 font-medium text-accent">
+                  {list.isFetchingNextPage ? t("Chargement…") : t("Afficher plus")}
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
 
-      </>
-      )}
-
-      {openId != null && <DocumentSheet id={openId} onClose={() => setParam("id", null)} />}
+      {openId != null && <DocumentSheet id={openId} onClose={() => patch({ id: null })} />}
     </>
+  );
+}
+
+/**
+ * La recherche et les filtres, collés sous la barre du haut (ordinateur). Leur hauteur change — les pastilles passent
+ * à la ligne dans une fenêtre étroite, dans une autre langue — : elle est écrite en variable sur le bloc qui porte la
+ * liste (`--vault-bar`), et l'en-tête du tableau se colle juste dessous. L'observateur suit bien un bloc dont la
+ * hauteur change, mais ce qu'il écrit ne déplace qu'un en-tête collé : la taille de rien n'en dépend, il ne peut pas
+ * se relancer lui-même.
+ */
+function StuckBar({ children }: { children: ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = bar.current;
+    const host = el?.parentElement;
+    if (!el || !host) return;
+    const write = () => host.style.setProperty("--vault-bar", `${el.offsetHeight}px`);
+    write();
+    const ro = new ResizeObserver(write);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      host.style.removeProperty("--vault-bar");
+    };
+  }, []);
+  return (
+    <div ref={bar} className="sticky top-[var(--shell-top)] z-20 flex flex-wrap items-center gap-x-2 gap-y-1.5 bg-bg py-2" data-vault="barre">
+      {children}
+    </div>
+  );
+}
+
+/** Le champ de recherche du coffre ; `compact` : dans la rangée des filtres, sur ordinateur. */
+function SearchField({ value, onChange, compact }: { value: string; onChange: (value: string) => void; compact: boolean }) {
+  return (
+    <label className={clsx("card flex items-center gap-2", compact ? "h-9 px-3" : "px-4 py-3")}>
+      <Search size={compact ? 15 : 18} className="shrink-0 text-muted" />
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={t("Chercher dans le texte des documents…")}
+        maxLength={SEARCH_MAX}
+        className={clsx("w-full min-w-0 bg-transparent outline-none placeholder:text-muted", compact ? "text-[13px]" : "text-[16px]")}
+        enterKeyHint="search"
+      />
+      {value && (
+        <button type="button" onClick={() => onChange("")} aria-label={t("Effacer")}>
+          <X size={compact ? 15 : 18} className="text-muted" />
+        </button>
+      )}
+    </label>
+  );
+}
+
+/**
+ * Ce qui attend la relecture, en une ligne : un seul import, on l'ouvre ; plusieurs, on va à leur liste. Une carte
+ * par import repoussait les documents sous le bas de l'écran.
+ */
+function ReviewCard({ batches, onOpen, onAll }: { batches: BatchLine[]; onOpen: (id: number) => void; onAll: () => void }) {
+  if (!batches.length) return null;
+  const one = batches.length === 1 ? batches[0] : null;
+  const files = batches.reduce((n, b) => n + Number(b.to_review), 0);
+  return (
+    <button type="button" onClick={() => (one ? onOpen(one.id) : onAll())} className="press card @container mb-3 flex w-full items-center gap-3 px-4 py-3 text-left md:py-2.5" data-vault="a-relire">
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-warn/15 text-warn">
+        <ListChecks size={16} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[14px] font-medium">{one ? t("Import « {nom} »", { nom: one.name }) : tn("{n} import attend ta relecture", "{n} imports attendent ta relecture", batches.length, { n: batches.length })}</span>
+        <span className="block text-xs text-muted">{one ? tn("{n} fichier attend ta relecture", "{n} fichiers attendent ta relecture", files, { n: files }) : tn("{n} fichier à relire", "{n} fichiers à relire", files, { n: files })}</span>
+      </span>
+      {/* Sur une carte étroite, le chevron suffit : le libellé long coupait le titre. */}
+      <span className={clsx("shrink-0 text-[13px] font-medium text-accent", !one && "hidden @[27rem]:inline")}>{one ? t("Relire") : t("Voir les imports")}</span>
+      <ChevronRight size={16} className="shrink-0 text-muted" />
+    </button>
   );
 }
 
@@ -310,10 +473,11 @@ type DepositTargets = { onBatch: (id: number) => void; onDocument?: (id: number)
 /**
  * Dépôt au coffre, même logique partout. Un lot (plusieurs fichiers, un dossier) ouvre un import : chaque fichier est
  * rangé, lu et proposé à la relecture. Un fichier seul choisi au téléphone (`quick`), ou tout dépôt en démo (où
- * l'import d'un lot n'existe pas), est rangé tout de suite.
+ * l'import d'un lot n'existe pas), est rangé tout de suite. Monté une fois, par le Coffre : ce qui est déposé
+ * ailleurs lui est remis.
  *
- * Un dépôt se voit : le pourtour s'éclaire à l'instant où il est pris, puis ce qui se fait est dit en grand — par la
- * zone de dépôt sur ordinateur, par une note posée en haut de l'écran là où il n'y a qu'un bouton (`note`).
+ * Un dépôt se voit : le pourtour s'éclaire à l'instant où il est pris, puis ce qui se fait est dit en grand — par
+ * l'encart du dépôt sur ordinateur, par une note posée en haut de l'écran sur téléphone (`note`).
  */
 function useDeposit({ onBatch, onDocument }: DepositTargets, note = false) {
   const qc = useQueryClient();
@@ -359,50 +523,100 @@ function useDeposit({ onBatch, onDocument }: DepositTargets, note = false) {
   useHandedOver((picked) => void deposit(picked));
   return { progress, deposit, demo };
 }
+type Deposit = ReturnType<typeof useDeposit>;
 
 const progressLabel = (p: Progress | "rangement") =>
   p === "rangement" ? t("Rangement…") : p.step === "empreintes" ? t("Préparation des fichiers… {a} sur {b}", { a: p.done, b: p.total }) : t("Envoi… {a} sur {b}", { a: p.done, b: p.total });
 
-/** Zone de dépôt (ordinateur) : on y glisse des fichiers ou un dossier, depuis n'importe où dans la page. */
-function DropZone(targets: DepositTargets) {
-  const { progress, deposit, demo } = useDeposit(targets);
+/** Ce qu'un téléphone propose de choisir : un document ou sa photo, un export de la banque. */
+const PHONE_FILES = "application/pdf,image/*,.txt,.md,.csv,.ofx,.qfx,.qif";
+
+/**
+ * Le bouton du dépôt, dans l'en-tête. Sur téléphone, « Ajouter » : une photo ou un PDF est rangé tout de suite,
+ * plusieurs fichiers ouvrent un import. Sur ordinateur, « Déposer » propose des fichiers ou un dossier entier — et
+ * la fenêtre prend ce qu'on y glisse, d'où qu'on soit.
+ */
+function DepositButton({ dep, wide }: { dep: Deposit; wide: boolean }) {
+  const { progress, deposit, demo } = dep;
+  const files = useRef<HTMLInputElement>(null);
+  const folder = useRef<HTMLInputElement>(null);
+  const menu = useContextMenu();
+  const choice = wide && !demo;
+  const take = (e: ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files?.length) void deposit(pickedFiles(e.target.files), !wide);
+    e.target.value = "";
+  };
+  return (
+    <>
+      <input ref={files} type="file" multiple={!demo} accept={wide ? undefined : PHONE_FILES} className="hidden" onChange={take} />
+      {choice && <input ref={folder} type="file" webkitdirectory="" multiple className="hidden" onChange={take} />}
+      <button
+        type="button"
+        disabled={!!progress}
+        aria-haspopup={choice ? "menu" : undefined}
+        title={choice ? t("Tu peux aussi glisser des fichiers ou un dossier sur la fenêtre") : undefined}
+        onClick={(e) =>
+          choice
+            ? menu.openAt(e.currentTarget, [
+                { label: t("Choisir des fichiers"), icon: <Files size={14} />, onSelect: () => files.current?.click() },
+                { label: t("Choisir un dossier"), icon: <FolderUp size={14} />, onSelect: () => folder.current?.click() },
+              ])
+            : files.current?.click()
+        }
+        className="press flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3 text-[14px] font-semibold text-white shadow-[0_1px_2px_color-mix(in_srgb,var(--color-accent)_30%,transparent)] disabled:opacity-50"
+        data-vault="deposer"
+      >
+        {progress ? <span className="size-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <Plus size={16} />}
+        {progress ? (progress === "rangement" ? t("Rangement…") : t("Envoi…")) : wide ? t("Déposer") : t("Ajouter")}
+      </button>
+      <ContextMenu menu={menu.menu} onClose={menu.close} />
+    </>
+  );
+}
+
+/** Pendant qu'il prend des fichiers, le Coffre le dit en grand (ordinateur) — et se ramène en vue : on a pu déposer en bas d'une longue liste. */
+function DepositBanner({ progress }: { progress: Progress | "rangement" }) {
+  const zone = useRef<HTMLElement>(null);
+  useEffect(() => {
+    zone.current?.scrollIntoView({ block: "nearest" });
+  }, []);
+  const ratio = progress !== "rangement" && progress.total > 1 ? progress.done / progress.total : null;
+  return (
+    <section ref={zone} aria-label={t("Déposer des documents")} className="doc-feature read-banner mb-5 flex scroll-mt-[calc(var(--shell-top)+1rem)] items-center gap-4 rounded-xl px-5 py-4" data-phase="lecture" data-reading="depot">
+      <span className="relative grid size-12 shrink-0 place-items-center text-accent">
+        <ReadRing className="read-ring-lg absolute inset-0" />
+        <FolderUp size={20} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[15px] font-semibold">{t("Pécule prend tes fichiers…")}</p>
+        <p role="status" className="mt-0.5 text-[13px] text-muted">
+          {progressLabel(progress)}
+        </p>
+        <ReadGauge className="mt-2.5 max-w-md" ratio={ratio} live label={t("Avancement de l'envoi")} />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * La grande zone de dépôt (ordinateur), tant que le coffre est vide : on y glisse des fichiers ou un dossier, depuis
+ * n'importe où dans la page. Dès qu'il a un document, elle laisse sa place à la liste — le bouton de l'en-tête et la
+ * fenêtre entière prennent les dépôts.
+ */
+function DropZone({ dep }: { dep: Deposit }) {
+  const { deposit, demo } = dep;
   const folder = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
-  const zone = useRef<HTMLElement>(null);
   // La fenêtre entière reçoit le dépôt, d'où qu'on soit (components/DropAnywhere.tsx) : ici, c'est cette zone qui
-  // s'allume, et les fichiers lui sont remis (`useDeposit`).
+  // s'allume, et les fichiers sont remis au Coffre (`useDeposit`).
   const over = useDropHover();
   useDropZone();
   const pick = (list: FileList | null, input: HTMLInputElement | null) => {
     if (list?.length) void deposit(pickedFiles(list));
     if (input) input.value = "";
   };
-  // Pendant qu'elle travaille, la zone le dit en grand — et se ramène en vue : on a pu déposer en bas d'une longue liste.
-  const busy = progress !== null;
-  useEffect(() => {
-    if (busy) zone.current?.scrollIntoView({ block: "nearest" });
-  }, [busy]);
-  const ratio = progress && progress !== "rangement" && progress.total > 1 ? progress.done / progress.total : null;
-  if (progress) {
-    return (
-      <section ref={zone} aria-label={t("Déposer des documents")} className="doc-feature read-banner mb-5 flex scroll-mt-[calc(var(--shell-top)+1rem)] items-center gap-4 rounded-xl px-5 py-4" data-phase="lecture" data-reading="depot">
-        <span className="relative grid size-12 shrink-0 place-items-center text-accent">
-          <ReadRing className="read-ring-lg absolute inset-0" />
-          <FolderUp size={20} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold">{t("Pécule prend tes fichiers…")}</p>
-          <p role="status" className="mt-0.5 text-[13px] text-muted">
-            {progressLabel(progress)}
-          </p>
-          <ReadGauge className="mt-2.5 max-w-md" ratio={ratio} live label={t("Avancement de l'envoi")} />
-        </div>
-      </section>
-    );
-  }
   return (
     <section
-      ref={zone}
       aria-label={t("Déposer des documents")}
       className={clsx(
         "relative mb-5 flex items-center gap-4 overflow-hidden rounded-xl border-2 border-dashed px-5 py-4 transition-[border-color,background-color,transform] duration-150",
@@ -471,54 +685,36 @@ function ImportsList({ lines, paused, onOpen }: { lines: BatchLine[]; paused: bo
   );
 }
 
+/**
+ * Une ligne de la liste, là où elle n'est pas un tableau : l'icône de son type, son titre en entier sur deux lignes
+ * — les titres du coffre sont longs —, et son échéance écrite, pas une icône seule.
+ */
 function DocRow({ d, onClick }: { d: DocSummary; onClick: () => void }) {
-  const expired = d.expires_at && d.expires_at < today();
+  const expired = d.expires_at != null && d.expires_at < today();
   return (
-    <button type="button" onClick={onClick} className="press flex w-full items-center gap-3 px-4 py-3 text-left">
-      <FileIcon mime={d.file_mime ?? "application/pdf"} />
+    <button type="button" onClick={onClick} className="press flex w-full items-start gap-3 px-4 py-3 text-left">
+      <DocIcon kind={d.kind} mime={d.file_mime} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-medium">{d.title}</div>
-        <div className="flex items-center gap-1 truncate text-xs text-muted">
-          <span>{KIND_LABELS[d.kind] ?? d.kind}</span>
-          <span>· {(d.topic && TOPIC_LABELS[d.topic]) || (DOMAIN_LABELS[d.domain] ?? d.domain)}</span>
-          {d.doc_date && <span>· {dateFr(d.doc_date)}</span>}
+        <div className="line-clamp-2 text-[15px] font-medium leading-snug">{d.title}</div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-muted">
+          {/* Le point suit ce qu'il sépare : une précision passée à la ligne ne commence pas par lui. */}
+          <span>{KIND_LABELS[d.kind] ?? d.kind} ·</span>
+          <span>
+            {(d.topic && TOPIC_LABELS[d.topic]) || (DOMAIN_LABELS[d.domain] ?? d.domain)}
+            {d.doc_date && " ·"}
+          </span>
+          {d.doc_date && <span>{dateFr(d.doc_date)}</span>}
           {d.owner_user_id != null && <Lock size={11} className="shrink-0" aria-label={t("Privé")} />}
-          {d.expires_at && <CalendarClock size={12} className={clsx("shrink-0", expired ? "text-neg" : "text-accent")} aria-label={t("Échéance")} />}
         </div>
+        {d.expires_at && (
+          <div className={clsx("mt-0.5 flex items-center gap-1 text-xs", expired ? "text-warn" : "text-accent")}>
+            <CalendarClock size={12} className="shrink-0" aria-hidden />
+            {expired ? t("Échu depuis le {date}", { date: dateFr(d.expires_at) }) : t("Échéance le {date}", { date: dateFr(d.expires_at) })}
+          </div>
+        )}
         {d.snippet && <div className="mt-0.5 line-clamp-2 text-xs text-muted">{d.snippet}</div>}
       </div>
     </button>
-  );
-}
-
-/** Bouton « Ajouter » (téléphone) : une photo ou un PDF est rangé tout de suite, plusieurs fichiers ouvrent un import. */
-function AddDocumentButton(targets: DepositTargets) {
-  // Sur téléphone il n'y a que ce bouton : ce qui se fait est dit par une note, en haut de l'écran.
-  const { progress, deposit, demo } = useDeposit(targets, true);
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <input
-        ref={input}
-        type="file"
-        multiple={!demo}
-        accept="application/pdf,image/*,.txt,.md,.csv,.ofx,.qfx,.qif"
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files?.length) void deposit(pickedFiles(e.target.files), true);
-          e.target.value = "";
-        }}
-      />
-      <button
-        type="button"
-        disabled={!!progress}
-        onClick={() => input.current?.click()}
-        className="press flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-[14px] font-semibold text-white shadow-[0_1px_2px_color-mix(in_srgb,var(--color-accent)_30%,transparent)] disabled:opacity-50"
-      >
-        {progress ? <span className="size-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <Plus size={16} />}
-        {progress ? (progress === "rangement" ? t("Rangement…") : t("Envoi…")) : t("Ajouter")}
-      </button>
-    </>
   );
 }
 
@@ -527,6 +723,12 @@ const EXTRACTABLE = new Set(["bulletin", "avis_impot", "taxe_fonciere", "pret", 
 /** Une offre se compare au contrat en cours ; un contrat en cours, à l'offre qu'on joint à la demande. */
 const OFFERS = new Set<string>(OFFER_KINDS);
 const CONTRACTS = new Set<string>(CONTRACT_KINDS);
+
+/** « Texte extrait (412 caractères) », « (3 k caractères) » : jamais « 0 k » pour un texte court. */
+function extracted(chars: number): string {
+  const { n, kilo } = textLength(chars);
+  return kilo ? t("Texte extrait ({n} k caractères)", { n }) : tn("Texte extrait ({n} caractère)", "Texte extrait ({n} caractères)", n, { n });
+}
 
 function DocumentSheet({ id, onClose }: { id: number; onClose: () => void }) {
   const qc = useQueryClient();
@@ -590,7 +792,7 @@ function DocumentSheet({ id, onClose }: { id: number; onClose: () => void }) {
               {d.owner_user_id != null && t(" · privé")}
             </div>
             {d.expires_at && (
-              <div className={clsx("mt-3 flex items-center gap-1.5 text-sm", d.expires_at >= today() ? "text-accent" : "text-neg")}>
+              <div className={clsx("mt-3 flex items-center gap-1.5 text-sm", d.expires_at >= today() ? "text-accent" : "text-warn")}>
                 <CalendarClock size={15} />
                 {d.expires_at >= today() ? t("Échéance le {date}", { date: dateFr(d.expires_at) }) : t("Échu depuis le {date}", { date: dateFr(d.expires_at) })}
               </div>
@@ -653,7 +855,7 @@ function DocumentSheet({ id, onClose }: { id: number; onClose: () => void }) {
           {d.text && (
             <section className="mb-2">
               <button type="button" onClick={() => setShowText((s) => !s)} className="px-1 text-[12.5px] font-medium text-muted">
-                {showText ? t("Masquer le texte") : t("Texte extrait ({n} k caractères)", { n: Math.round(d.text_length / 1000) })}
+                {showText ? t("Masquer le texte") : extracted(d.text_length)}
               </button>
               {showText && <pre className="card mt-1.5 max-h-96 overflow-y-auto whitespace-pre-wrap p-4 font-sans text-xs leading-relaxed">{d.text}</pre>}
             </section>

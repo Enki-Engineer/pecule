@@ -14,7 +14,7 @@ export const documents: ManualTheme = {
         tk("Le [[Coffre]] garde tous tes papiers : contrats, baux, actes, avis d'impôt, relevés, diagnostics, devis."),
         {
           list: [
-            tk("Sur ordinateur : glisse des fichiers ou un dossier entier sur la fenêtre de Pécule, où que tu sois : ils partent au [[Coffre]]. Au [[Coffre]] même, tu peux aussi utiliser [[Choisir des fichiers]] et [[Choisir un dossier]]."),
+            tk("Sur ordinateur : glisse des fichiers ou un dossier entier sur la fenêtre de Pécule, où que tu sois : ils partent au [[Coffre]]. Au [[Coffre]] même, le bouton [[Déposer]] propose [[Choisir des fichiers]] et [[Choisir un dossier]] ; tant que le coffre est vide, une grande zone de dépôt les porte."),
             tk("Dans l'appli pour Mac : glisse-les aussi sur l'icône de Pécule, dans le Dock, ou choisis « [[Déposer un document…]] » (⌘O) dans le menu [[Fichier]]."),
             tk("Dans l'appli pour Windows : choisis aussi « [[Déposer un document…]] » (Ctrl+O) dans le menu [[Fichier]]."),
             tk("Dans l'appli pour Linux : choisis aussi « [[Déposer un document…]] » (Ctrl+O) dans le menu [[Fichier]]."),
@@ -41,14 +41,23 @@ export const documents: ManualTheme = {
       title: tk("Retrouver, corriger ou supprimer un document"),
       summary: tk("Chercher dans le texte des documents, reprendre leur classement, choisir qui les voit."),
       body: [
-        tk("La recherche du [[Coffre]] porte sur le titre, le résumé et le texte même des documents. Les pastilles filtrent par domaine : banque, immobilier, patrimoine, crypto, impôts, retraite, revenus, budget."),
-        tk("Une seconde rangée de pastilles filtre par nature de contrat : assurance auto, assurance habitation, assurance emprunteur, mutuelle santé, électricité et gaz, box internet, forfait mobile. Elle réunit tous les papiers d'un même contrat (contrat, avenant, attestation, devis concurrent), quel que soit leur domaine. Seules les natures présentes dans ton coffre sont proposées."),
+        tk("La recherche du [[Coffre]] porte sur le titre, le résumé et le texte même des documents, et range en tête ce qui répond le mieux. Avec moins de trois lettres, elle ne cherche que dans les titres, au début d'un mot : l'écran le dit."),
+        tk("Sous la recherche, des pastilles filtrent la liste, et se combinent :"),
+        {
+          list: [
+            tk("[[Domaine]] : banque, immobilier, patrimoine, crypto, impôts, retraite, revenus, budget."),
+            tk("[[Type]] (contrat, facture, bulletin, relevé…) et [[Année]]."),
+            tk("[[Nature du contrat]] : assurance auto, assurance habitation, assurance emprunteur, mutuelle santé, électricité et gaz, box internet, forfait mobile. Elle réunit tous les papiers d'un même contrat (contrat, avenant, attestation, devis concurrent), quel que soit leur domaine."),
+            tk("[[Échéance à venir]] ne garde que les documents dont l'échéance n'est pas passée ; [[Privés]], ceux que tu es seul à voir."),
+          ],
+        },
+        tk("Chaque choix dit combien de documents il garderait, compte tenu des autres filtres ; une pastille qui n'a rien à proposer ne se montre pas, et [[Tout effacer]] retire tous les filtres. Sur ordinateur, un clic sur l'en-tête d'une colonne trie la liste ; sur téléphone, c'est la pastille [[Tri]]. La recherche, les filtres et le tri sont gardés dans l'adresse de l'écran : le retour du navigateur les retrouve."),
         tk("Touche un document pour ouvrir sa fiche : résumé, faits clés, échéance."),
         {
           list: [
             tk("[[Ouvrir]] affiche le fichier ; sur ordinateur, un aperçu est dans la fiche."),
             tk("[[Modifier]] corrige le titre, le type, le domaine, la date, l'échéance et le résumé."),
-            tk("[[Nature du contrat]], dans [[Modifier]], range le document sous une pastille ou l'en retire. Pécule la reconnaît à la lecture ; corrige-la s'il s'est trompé."),
+            tk("[[Nature du contrat]], dans [[Modifier]], range le document sous une nature ou l'en retire. Pécule la reconnaît à la lecture ; corrige-la s'il s'est trompé."),
             tk("[[Visible par moi seul]], dans [[Modifier]], rend le document privé : un cadenas le signale."),
             tk("[[Demander à l'assistant]] lui fait résumer le document et dire ce qu'il faut en retenir."),
             tk("[[Supprimer le document]] retire le document et son fichier, après confirmation."),
@@ -57,7 +66,7 @@ export const documents: ManualTheme = {
         { tip: tk("Sur un devis, [[Comparer à mon contrat actuel]] lance la comparaison par l'assistant ; sur un contrat, [[Comparer à une offre]].") },
       ],
       links: [{ to: "/documents", label: ["Coffre"] }],
-      words: tk("chercher document retrouver modifier renommer supprimer privé télécharger ouvrir fichier étiquette pastille filtre assurance auto habitation emprunteur mutuelle électricité gaz"),
+      words: tk("chercher document retrouver modifier renommer supprimer privé télécharger ouvrir fichier étiquette pastille filtre filtrer trier tri année type échéance assurance auto habitation emprunteur mutuelle électricité gaz"),
     },
     {
       id: "documents-vers-ecrans",
@@ -90,7 +99,7 @@ export const documents: ManualTheme = {
       body: [
         {
           steps: [
-            tk("Sur ordinateur, ouvre le [[Coffre]] et glisse ton dossier sur l'écran, ou touche [[Choisir un dossier]]."),
+            tk("Sur ordinateur, ouvre le [[Coffre]] et glisse ton dossier sur l'écran, ou touche [[Déposer]], puis [[Choisir un dossier]]."),
             tk("Les fichiers sont envoyés puis lus un à un. En tête de l'import, un encart suit la lecture : le fichier en cours, une jauge, et le nombre de fichiers faits ; la ligne du fichier lu s'anime, celles qui attendent restent calmes."),
             tk("Tu peux quitter l'écran : la lecture continue. Le [[Coffre]] montre l'import qui lit, avec [[Suivre]] pour y revenir, et un message te prévient quand elle est finie — [[Relire]] t'y ramène. L'import se retrouve aussi dans l'onglet [[Imports]]."),
             tk("Chaque fichier est rangé au coffre. Ceux que Pécule sait lire donnent une proposition, marquée [[À relire]]."),
@@ -148,7 +157,7 @@ export const documents: ManualTheme = {
       title: tk("Relire, valider ou annuler un import"),
       summary: tk("Ce que Pécule a lu dans chaque fichier, à corriger avant de l'écrire dans tes écrans."),
       body: [
-        tk("Ouvre un import depuis l'onglet [[Imports]] du coffre, ou par [[Relire]] sur le rappel affiché en haut du coffre. Touche une ligne [[À relire]] pour voir sa proposition."),
+        tk("Ouvre un import depuis l'onglet [[Imports]] du coffre, ou par le rappel affiché en haut du coffre : [[Relire]] quand un seul import attend, [[Voir les imports]] quand il y en a plusieurs. Touche une ligne [[À relire]] pour voir sa proposition."),
         {
           list: [
             tk("Les champs lus se corrigent sur place."),

@@ -648,6 +648,10 @@ export type DocSummary = {
   topic: string | null;
   entity_type: string | null;
   entity_id: string | null;
+  /** Nom de ce à quoi le document est rattaché (un bien, un crédit, un placement), si le membre le voit. */
+  entity_name?: string | null;
+  /** Commune du bien auquel il est rattaché. */
+  entity_place?: string | null;
   doc_date: string | null;
   expires_at: string | null;
   summary: string | null;

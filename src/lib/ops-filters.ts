@@ -6,9 +6,14 @@
 export const FILTER_KEYS = ["a_classer", "categorie", "compte", "nature", "mois"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
-/** Pastilles dans l'ordre de la rangée : celles qui filtrent d'abord (on les voit sans faire défiler), les autres ensuite. */
+/** Des pastilles dans l'ordre de leur rangée : celles qui filtrent d'abord (on les voit sans faire défiler), les autres ensuite. */
+export function activeFirst<K extends string>(keys: readonly K[], active: (key: K) => boolean): K[] {
+  return [...keys.filter((k) => active(k)), ...keys.filter((k) => !active(k))];
+}
+
+/** Les pastilles de l'écran Opérations, dans cet ordre. */
 export function pillOrder(active: Record<FilterKey, boolean>): FilterKey[] {
-  return [...FILTER_KEYS.filter((k) => active[k]), ...FILTER_KEYS.filter((k) => !active[k])];
+  return activeFirst(FILTER_KEYS, (k) => active[k]);
 }
 
 /**

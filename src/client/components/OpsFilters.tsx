@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { transactionMonthsQuery, type Account, type Category, type TxFilters } from "../api.ts";
@@ -87,7 +87,7 @@ export function OpsFilterBar({
 }
 
 /** Une pastille de la barre. Au repos : son nom (et un chevron si elle ouvre un choix). Qui filtre : sa valeur, et la croix qui la retire. */
-function Pill({ name, value, choice = false, onTap, onClear }: { name: string; value: string | null; choice?: boolean; onTap: () => void; onClear: () => void }) {
+export function Pill({ name, value, choice = false, onTap, onClear }: { name: string; value: string | null; choice?: boolean; onTap: (e: MouseEvent<HTMLButtonElement>) => void; onClear: () => void }) {
   if (value == null)
     return (
       <button type="button" onClick={onTap} aria-haspopup={choice ? "dialog" : undefined} aria-pressed={choice ? undefined : false} className="press flex shrink-0 items-center gap-1 rounded-full bg-card py-1.5 pl-3 pr-2.5 text-sm text-muted ring-1 ring-line">
@@ -108,7 +108,7 @@ function Pill({ name, value, choice = false, onTap, onClear }: { name: string; v
 }
 
 /** Une ligne d'une liste de choix : ce qui est retenu porte une coche. */
-function ChoiceRow({ icon, label, hint, selected, onClick }: { icon?: ReactNode; label: string; hint?: string; selected: boolean; onClick: () => void }) {
+export function ChoiceRow({ icon, label, hint, selected, onClick }: { icon?: ReactNode; label: string; hint?: string; selected: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={selected} className="press flex w-full items-center gap-3 px-4 py-3 text-left">
       {icon && <span className={cn("flex shrink-0", selected ? "text-accent" : "text-muted")}>{icon}</span>}

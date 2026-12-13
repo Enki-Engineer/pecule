@@ -4,11 +4,13 @@ import { cn } from "../cn.ts";
 
 /*
  * Menu contextuel (clic droit, ordinateur) : s'ouvre à la position de la souris, reste dans la
- * fenêtre, se ferme au clic ailleurs, à Échap ou au défilement. ↑ ↓ et Entrée pour choisir.
+ * fenêtre, se ferme au clic ailleurs, à Échap ou au défilement. ↑ ↓ et Entrée pour choisir. Le même menu s'ouvre
+ * sous un bouton (`openAt`) : les choix d'un filtre, ceux d'un bouton qui en propose plusieurs.
  */
 
 export type MenuItem = { label: string; icon?: ReactNode; hint?: string; onSelect: () => void; danger?: boolean; disabled?: boolean } | "separator";
-export type MenuState = { x: number; y: number; items: MenuItem[] } | null;
+/** `anchor` : le bouton sous lequel le menu est ouvert — un appui sur lui ne le ferme pas, c'est son clic qui le fait. */
+export type MenuState = { x: number; y: number; items: MenuItem[]; anchor?: Element } | null;
 
 export function useContextMenu() {
   const [menu, setMenu] = useState<MenuState>(null);
@@ -16,7 +18,14 @@ export function useContextMenu() {
     e.preventDefault();
     setMenu({ x: e.clientX, y: e.clientY, items });
   };
-  return { menu, open, close: () => setMenu(null) };
+  /** Sous un bouton, aligné sur son bord gauche ; touché de nouveau, ce bouton referme son menu. */
+  const openAt = (el: Element, items: MenuItem[]) => {
+    if (menu?.anchor === el) return setMenu(null);
+    const r = el.getBoundingClientRect();
+    setMenu({ x: r.left, y: r.bottom + 4, items, anchor: el });
+  };
+  const close = () => setMenu(null);
+  return { menu, open, openAt, close };
 }
 
 export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }) {
@@ -58,7 +67,8 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
       }
     };
     const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
+      const target = e.target as Node;
+      if (!ref.current?.contains(target) && !menu.anchor?.contains(target)) onClose();
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onDown);

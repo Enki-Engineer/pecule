@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+import { NO_YEAR, activeFilters, defaultOrder, facetChoices, facetCounts, isVaultYear, labelOrder, likeWord, searchWords, textLength, vaultOrder, wordStarts, yearChoices, type FacetRow } from "./vault.ts";
+
+const row = (over: Partial<FacetRow>): FacetRow => ({ domain: "banque", kind: "releve", topic: null, year: "2026", due: false, mine: false, n: 1, ...over });
+
+describe("tri du coffre", () => {
+  it("ne lit qu'un tri du coffre, et descend quand le sens n'est pas dit", () => {
+    expect(vaultOrder("title", "asc")).toEqual({ key: "title", dir: "asc" });
+    expect(vaultOrder("date")).toEqual({ key: "date", dir: "desc" });
+    expect(vaultOrder("expires", "n'importe")).toEqual({ key: "expires", dir: "desc" });
+    expect(vaultOrder("content_text", "asc")).toBeNull();
+    expect(vaultOrder(null)).toBeNull();
+  });
+
+  it("sans tri choisi : la pertinence en recherche, l'échéance la plus proche sous « Échéance à venir », sinon le plus récent", () => {
+    expect(defaultOrder({ searching: true, due: true })).toBeNull();
+    expect(defaultOrder({ searching: false, due: true })).toEqual({ key: "expires", dir: "asc" });
+    expect(defaultOrder({ searching: false, due: false })).toEqual({ key: "date", dir: "desc" });
+  });
+
+  it("range des clés par leur libellé, sans que l'accent ou la majuscule comptent", () => {
+    expect(labelOrder({ pret: "Prêt", acte: "Acte", export: "export", bail: "Bail", autre: "Élément" }, "fr-FR")).toEqual(["acte", "bail", "autre", "export", "pret"]);
+  });
+});
+
+describe("recherche du coffre", () => {
+  it("cherche les mots longs dans le texte et laisse les courts de côté", () => {
+    expect(searchWords("contrat de bail")).toEqual({ long: ["contrat", "bail"], short: [] });
+    expect(searchWords("l'avis d'impôt 2025")).toEqual({ long: ["avis", "impôt", "2025"], short: [] });
+  });
+
+  it("cherche dans les titres une recherche qui n'a que des mots courts", () => {
+    expect(searchWords("tf")).toEqual({ long: [], short: ["tf"] });
+    expect(searchWords(" ir  24 ")).toEqual({ long: [], short: ["ir", "24"] });
+  });
+
+  it("ne garde que huit mots, et rien d'une recherche sans lettre ni chiffre", () => {
+    expect(searchWords("un deux trois quatre cinq six sept huit neuf dix onze").long).toHaveLength(8);
+    expect(searchWords("?? — !")).toEqual({ long: [], short: [] });
+  });
+
+  it("écrit pour ce qu'ils sont les signes réservés d'un mot cherché par LIKE", () => {
+    expect(likeWord("tf")).toBe("%tf%");
+    expect(likeWord("100%_a\\b")).toBe("%100\\%\\_a\\\\b%");
+  });
+
+  it("un mot court se cherche au début d'un mot du titre, pas au milieu", () => {
+    const patterns = wordStarts("tf");
+    // Ce que « LIKE » ferait de chaque motif, sans la casse.
+    const like = (title: string) => patterns.some((p) => new RegExp(`^${p.replace(/[.*+?^${}()|[\]]/g, "\\$&").replace(/\\\\(.)/g, "$1").replace(/(?<!\\)%/g, ".*")}$`, "i").test(title));
+    expect(patterns[0]).toBe("tf%");
+    for (const title of ["TF 2026 — récapitulatif", "Avis de TF", "L'avis (tf)", "avis_tf_2024.pdf", "Taxe-TF", "« TF »", "d’tf"]) expect(like(title), title).toBe(true);
+    for (const title of ["Plateforme de dépôt", "Outfit", "Avis d'impôt"]) expect(like(title), title).toBe(false);
+    // Un signe réservé de « LIKE » dans ce qui précède est écrit pour ce qu'il est.
+    expect(patterns).toContain("%\\_tf%");
+  });
+
+  it("ne tient pour une année que quatre chiffres, ou « sans »", () => {
+    expect(isVaultYear("2026")).toBe(true);
+    expect(isVaultYear(NO_YEAR)).toBe(true);
+    expect(isVaultYear("26")).toBe(false);
+    expect(isVaultYear("2026-01")).toBe(false);
+    expect(isVaultYear("3026")).toBe(false);
+  });
+});
+
+describe("comptes des filtres du coffre", () => {
+  const rows = [
+    row({ domain: "immobilier", kind: "bail", topic: null, year: "2025", n: 4 }),
+    row({ domain: "immobilier", kind: "assurance", topic: "assurance_habitation", year: "2026", due: true, n: 2 }),
+    row({ domain: "banque", kind: "releve", topic: null, year: "2026", n: 10 }),
+    row({ domain: "budget", kind: "contrat", topic: "energie", year: null, mine: true, n: 19 }),
+  ];
+
+  it("sans filtre, compte tout le coffre", () => {
+    const f = facetCounts(rows, {});
+    expect(f.total).toBe(35);
+    expect(f.domains).toEqual({ immobilier: 6, banque: 10, budget: 19 });
+    expect(f.topics).toEqual({ assurance_habitation: 2, energie: 19 });
+    expect(f.years).toEqual({ "2025": 4, "2026": 12, [NO_YEAR]: 19 });
+    expect(f.due).toBe(2);
+    expect(f.mine).toBe(19);
+  });
+
+  it("sous un domaine, les natures ne comptent que ses documents — et les autres domaines disent encore ce qu'ils ont", () => {
+    const f = facetCounts(rows, { domain: "immobilier" });
+    expect(f.total).toBe(6);
+    // « Électricité et gaz » n'a rien dans l'immobilier : il n'annonce plus ses dix-neuf documents.
+    expect(f.topics).toEqual({ assurance_habitation: 2 });
+    expect(f.kinds).toEqual({ bail: 4, assurance: 2 });
+    expect(f.domains).toEqual({ immobilier: 6, banque: 10, budget: 19 });
+  });
+
+  it("chaque filtre est compté sans lui-même, avec tous les autres", () => {
+    const f = facetCounts(rows, { domain: "immobilier", year: "2026" });
+    expect(f.total).toBe(2);
+    // Les années, dans l'immobilier ; les domaines, en 2026.
+    expect(f.years).toEqual({ "2025": 4, "2026": 2 });
+    expect(f.domains).toEqual({ immobilier: 2, banque: 10 });
+    expect(f.kinds).toEqual({ assurance: 2 });
+  });
+
+  it("compte les documents sans date sous « sans », et les deux interrupteurs dans les filtres en cours", () => {
+    expect(facetCounts(rows, { year: NO_YEAR }).total).toBe(19);
+    const due = facetCounts(rows, { due: true });
+    expect(due.total).toBe(2);
+    expect(due.due).toBe(2);
+    expect(due.mine).toBe(0);
+    expect(facetCounts(rows, { mine: true, domain: "banque" })).toMatchObject({ total: 0, mine: 0, due: 0 });
+  });
+
+  it("dit quels filtres filtrent", () => {
+    expect(activeFilters({})).toEqual([]);
+    expect(activeFilters({ domain: "banque", due: true, mine: false, year: "" })).toEqual(["domain", "due"]);
+  });
+});
+
+describe("choix proposés", () => {
+  it("propose les années qui ont des documents, la plus récente d'abord, « sans date » à la fin", () => {
+    expect(yearChoices({ "2024": 3, "2026": 1, [NO_YEAR]: 2, "2019": 0 })).toEqual([
+      { value: "2026", count: 1 },
+      { value: "2024", count: 3 },
+      { value: NO_YEAR, count: 2 },
+    ]);
+  });
+
+  it("garde le choix en cours, même vide", () => {
+    expect(yearChoices({ "2026": 1 }, "2020")).toEqual([
+      { value: "2026", count: 1 },
+      { value: "2020", count: 0 },
+    ]);
+    expect(facetChoices(["banque", "immobilier", "autre"], { banque: 2 }, "autre")).toEqual([
+      { value: "banque", count: 2 },
+      { value: "autre", count: 0 },
+    ]);
+  });
+
+  it("propose « Autre » comme les autres domaines quand il a des documents", () => {
+    expect(facetChoices(["banque", "autre"], { autre: 5 })).toEqual([{ value: "autre", count: 5 }]);
+  });
+});
+
+describe("longueur d'un texte", () => {
+  it("n'écrit pas « 0 k » pour un texte court", () => {
+    expect(textLength(412)).toEqual({ n: 412, kilo: false });
+    expect(textLength(999)).toEqual({ n: 999, kilo: false });
+    expect(textLength(1000)).toEqual({ n: 1, kilo: true });
+    expect(textLength(12_600)).toEqual({ n: 13, kilo: true });
+  });
+});

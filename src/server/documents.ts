@@ -9,7 +9,10 @@ import { aiPaused } from "./ai-cost.ts";
 import { ActionError } from "./actions.ts";
 import { redact, redactOrNull } from "../lib/redact.ts";
 import { TOPICS, guessTopic, isTopic } from "../lib/contracts.ts";
-import { t } from "../lib/i18n.ts";
+import { locale, t } from "../lib/i18n.ts";
+import { DOMAIN_LABELS, KIND_LABELS } from "../lib/documents.ts";
+import { NO_YEAR, defaultOrder, facetCounts, labelOrder, likeWord, searchWords, wordStarts, type Facets, type VaultFilters, type VaultOrder } from "../lib/vault.ts";
+import { today } from "./region.ts";
 import { MAX_TEXT, PDF_TIMEOUT_MS, pdfTextIsolated, queued } from "./pdf-text.ts";
 
 /*
@@ -334,16 +337,6 @@ export async function createDocumentFromFile(
 const LIST_COLS = `d.id, d.owner_user_id, d.title, d.kind, d.domain, d.topic, d.entity_type, d.entity_id, d.doc_date, d.expires_at, d.summary,
   d.file_name, d.file_mime, d.file_size, d.source, d.created_at`;
 
-/** Requête plein texte (mode booléen, préfixes) : « avis impot 2025 » → « +avis* +impot* +2025* ». */
-export function fulltextQuery(q: string): string {
-  const words = q
-    .normalize("NFC")
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length >= 3)
-    .slice(0, 8);
-  return words.map((w) => `+${w}*`).join(" ");
-}
-
 /** Extrait autour du premier mot cherché trouvé dans le texte. */
 export function snippet(text: string | null, q: string, width = 160): string | null {
   if (!text) return null;
@@ -355,10 +348,10 @@ export function snippet(text: string | null, q: string, width = 160): string | n
   return `${start > 0 ? "…" : ""}${text.slice(start, start + width).replace(/\s+/g, " ").trim()}…`;
 }
 
-export async function searchDocuments(
-  userId: number,
-  f: { q?: string; domain?: string; kind?: string; topic?: string; entityType?: string; entityId?: string; limit?: number; offset?: number },
-) {
+export type DocumentFilters = VaultFilters & { q?: string; entityType?: string; entityId?: string };
+
+/** Ce que les filtres de la liste demandent : toujours par ce que le membre voit. */
+function filterSql(userId: number, f: DocumentFilters): { where: string[]; params: unknown[] } {
   const where = [documentVisible(userId)];
   const params: unknown[] = [];
   if (f.domain) where.push("d.domain = ?"), params.push(f.domain);
@@ -366,35 +359,122 @@ export async function searchDocuments(
   if (f.topic) where.push("d.topic = ?"), params.push(f.topic);
   if (f.entityType) where.push("d.entity_type = ?"), params.push(f.entityType);
   if (f.entityId) where.push("d.entity_id = ?"), params.push(f.entityId);
+  if (f.year === NO_YEAR) where.push("d.doc_date IS NULL");
+  else if (f.year) where.push("d.doc_date BETWEEN ? AND ?"), params.push(`${f.year}-01-01`, `${f.year}-12-31`);
+  if (f.due) where.push("d.expires_at >= ?"), params.push(today());
+  if (f.mine) where.push("d.owner_user_id = ?"), params.push(userId);
+  return { where, params };
+}
+
+const MATCH = "MATCH(d.title, d.summary, d.content_text) AGAINST (? IN BOOLEAN MODE)";
+
+/** Où une recherche a cherché : dans le texte des documents, dans les titres et les résumés, ou dans les titres seuls. */
+export type SearchMode = "texte" | "titres" | "courts";
+type Search = { mode: SearchMode; sql: string; params: unknown[] };
+
+/**
+ * Ce qu'une recherche cherche, et où. Les mots longs, dans le texte des documents ; si l'index n'en connaît aucun —
+ * un morceau de mot, un mot qu'il tient pour vide —, dans les titres et les résumés. Une recherche qui n'a que des
+ * mots de moins de trois lettres, que l'index ne garde pas, se cherche dans les titres, au début de leurs mots :
+ * elle rendait tout le coffre.
+ * Le lieu se décide sur tout ce que le membre voit, pas sous ses filtres : il ne change pas quand on en pose un.
+ */
+async function searchSql(userId: number, text: string | undefined): Promise<Search | null> {
+  if (!text?.trim()) return null;
+  const { long, short } = searchWords(text);
+  if (long.length) {
+    const ft = long.map((w) => `+${w}*`).join(" ");
+    if (await one(`SELECT 1 AS x FROM documents d WHERE ${documentVisible(userId)} AND ${MATCH} LIMIT 1`, [ft])) return { mode: "texte", sql: MATCH, params: [ft] };
+    return { mode: "titres", sql: long.map(() => "(d.title LIKE ? OR d.summary LIKE ?)").join(" AND "), params: long.flatMap((w) => [likeWord(w), likeWord(w)]) };
+  }
+  // Que des signes : tels quels, dans les titres.
+  if (!short.length) return { mode: "courts", sql: "d.title LIKE ?", params: [likeWord(text.trim())] };
+  return { mode: "courts", sql: short.map((w) => `(${wordStarts(w).map(() => "d.title LIKE ?").join(" OR ")})`).join(" AND "), params: short.flatMap(wordStarts) };
+}
+
+/**
+ * L'ordre de la liste, écrit par le serveur : il range tout le coffre, pas la page que l'écran a chargée. Un type
+ * ou un domaine se range par son libellé dans la langue du membre ; ce qui n'a pas de date, d'échéance ou de
+ * rattachement vient à la fin, dans un sens comme dans l'autre. `relevance` : la recherche a un score à ranger.
+ */
+export function orderSql(order: VaultOrder | null, relevance: boolean): { sql: string; params: unknown[] } {
+  const last = "d.id DESC";
+  const recent = `d.doc_date IS NULL, d.doc_date DESC, ${last}`;
+  if (!order) return { sql: relevance ? `score DESC, ${last}` : recent, params: [] };
+  const dir = order.dir === "asc" ? "ASC" : "DESC";
+  switch (order.key) {
+    case "date":
+      return { sql: `d.doc_date IS NULL, d.doc_date ${dir}, ${last}`, params: [] };
+    case "title":
+      return { sql: `d.title ${dir}, ${last}`, params: [] };
+    case "kind":
+      return { sql: `FIELD(d.kind, ?) ${dir}, ${recent}`, params: [labelOrder(KIND_LABELS, locale())] };
+    case "domain":
+      return { sql: `FIELD(d.domain, ?) ${dir}, ${recent}`, params: [labelOrder(DOMAIN_LABELS, locale())] };
+    case "entity":
+      return { sql: `d.entity_id IS NULL, d.entity_type ${dir}, d.entity_id ${dir}, ${recent}`, params: [] };
+    case "expires":
+      return { sql: `d.expires_at IS NULL, d.expires_at ${dir}, ${last}`, params: [] };
+  }
+}
+
+type Attached = { entity_type: string | null; entity_id: string | null };
+const OWN = "(owner_user_id IS NULL OR owner_user_id = ?)";
+
+/**
+ * Le nom de ce à quoi des documents sont rattachés — un bien, un crédit, un placement —, pour les seuls objets que
+ * le membre voit : un document commun rattaché au placement privé d'un autre membre n'en dit pas le nom.
+ */
+async function entityNames(userId: number, docs: Attached[]): Promise<(d: Attached) => { entity_name: string | null; entity_place: string | null }> {
+  const ids = (type: string) => [...new Set(docs.filter((d) => d.entity_type === type && d.entity_id).map((d) => d.entity_id as string))];
+  const [properties, loans, assets] = [ids("property"), ids("loan"), ids("asset").filter((id) => /^\d+$/.test(id))];
+  const [p, l, a] = await Promise.all([
+    properties.length ? q<{ id: string; name: string; city: string | null }>(`SELECT id, name, city FROM properties WHERE id IN (?) AND ${OWN}`, [properties, userId]) : [],
+    loans.length ? q<{ id: string; name: string }>(`SELECT id, name FROM loans WHERE id IN (?) AND ${OWN}`, [loans, userId]) : [],
+    assets.length ? q<{ id: number; name: string }>(`SELECT id, name FROM assets WHERE id IN (?) AND ${OWN}`, [assets.map(Number), userId]) : [],
+  ]);
+  const known = new Map<string, { entity_name: string; entity_place: string | null }>();
+  for (const x of p) known.set(`property:${x.id}`, { entity_name: x.name, entity_place: x.city });
+  for (const x of l) known.set(`loan:${x.id}`, { entity_name: x.name, entity_place: null });
+  for (const x of a) known.set(`asset:${x.id}`, { entity_name: x.name, entity_place: null });
+  return (d) => known.get(`${d.entity_type}:${d.entity_id}`) ?? { entity_name: null, entity_place: null };
+}
+
+export async function searchDocuments(userId: number, f: DocumentFilters & { sort?: VaultOrder | null; limit?: number; offset?: number }) {
+  const { where, params } = filterSql(userId, f);
+  const search = await searchSql(userId, f.q);
+  const scored = search?.mode === "texte";
+  const order = orderSql(f.sort ?? defaultOrder({ searching: !!search, due: !!f.due }), scored);
   const limit = f.limit ?? 50;
   const offset = f.offset ?? 0;
-  const ft = f.q ? fulltextQuery(f.q) : "";
-  let rows: (Record<string, unknown> & { content_text?: string | null })[];
-  if (f.q && ft) {
-    rows = await q(
-      `SELECT ${LIST_COLS}, d.content_text, MATCH(d.title, d.summary, d.content_text) AGAINST (? IN BOOLEAN MODE) AS score
-       FROM documents d WHERE ${where.join(" AND ")} AND MATCH(d.title, d.summary, d.content_text) AGAINST (? IN BOOLEAN MODE)
-       ORDER BY score DESC, d.id DESC LIMIT ? OFFSET ?`,
-      [ft, ...params, ft, limit + 1, offset],
-    );
-    // Mots trop courts ou absents de l'index : on se rabat sur le titre.
-    if (!rows.length)
-      rows = await q(`SELECT ${LIST_COLS}, d.content_text FROM documents d WHERE ${where.join(" AND ")} AND (d.title LIKE ? OR d.summary LIKE ?) ORDER BY d.doc_date IS NULL, d.doc_date DESC, d.id DESC LIMIT ? OFFSET ?`, [
-        ...params,
-        `%${f.q}%`,
-        `%${f.q}%`,
-        limit + 1,
-        offset,
-      ]);
-  } else {
-    rows = await q(`SELECT ${LIST_COLS} FROM documents d WHERE ${where.join(" AND ")} ORDER BY d.doc_date IS NULL, d.doc_date DESC, d.id DESC LIMIT ? OFFSET ?`, [
-      ...params,
-      limit + 1,
-      offset,
-    ]);
-  }
-  const out = rows.slice(0, limit).map(({ content_text, score: _score, ...r }) => ({ ...r, snippet: f.q ? snippet(content_text ?? null, f.q) : null }));
-  return { documents: out, hasMore: rows.length > limit };
+  const rows = await q<Record<string, unknown> & Attached & { content_text?: string | null }>(
+    `SELECT ${LIST_COLS}${search ? ", d.content_text" : ""}${scored ? `, ${MATCH} AS score` : ""}
+     FROM documents d WHERE ${[...where, ...(search ? [search.sql] : [])].join(" AND ")}
+     ORDER BY ${order.sql} LIMIT ? OFFSET ?`,
+    [...(scored ? search.params : []), ...params, ...(search?.params ?? []), ...order.params, limit + 1, offset],
+  );
+  const page = rows.slice(0, limit);
+  const named = await entityNames(userId, page);
+  const out = page.map(({ content_text, score: _score, ...r }) => ({ ...r, ...named(r), snippet: f.q ? snippet(content_text ?? null, f.q) : null }));
+  return { documents: out, hasMore: rows.length > limit, searched: search?.mode ?? null };
+}
+
+/**
+ * Le compte de chaque filtre de la liste, dans la recherche et les filtres en cours (`facetCounts`,
+ * src/lib/vault.ts) : une seule lecture, regroupée par ce que les filtres distinguent.
+ */
+export async function documentFacets(userId: number, f: VaultFilters & { q?: string }): Promise<Facets & { searched: SearchMode | null }> {
+  const search = await searchSql(userId, f.q);
+  const rows = await q<{ domain: string; kind: string; topic: string | null; y: number | null; due: number; mine: number; n: number }>(
+    `SELECT d.domain, d.kind, d.topic, YEAR(d.doc_date) AS y, (d.expires_at IS NOT NULL AND d.expires_at >= ?) AS due, (d.owner_user_id IS NOT NULL) AS mine, COUNT(*) AS n
+     FROM documents d WHERE ${documentVisible(userId)}${search ? ` AND ${search.sql}` : ""} GROUP BY 1, 2, 3, 4, 5, 6`,
+    [today(), ...(search?.params ?? [])],
+  );
+  const counts = facetCounts(
+    rows.map((r) => ({ domain: r.domain, kind: r.kind, topic: r.topic, year: r.y == null ? null : String(r.y), due: Number(r.due) === 1, mine: Number(r.mine) === 1, n: Number(r.n) })),
+    f,
+  );
+  return { ...counts, searched: search?.mode ?? null };
 }
 
 export type DocumentRow = {
@@ -427,7 +507,8 @@ export async function documentDetail(userId: number, id: number) {
   );
   if (!d) return null;
   const { content_text, facts, ...rest } = d;
-  return { ...rest, facts: facts ? (JSON.parse(facts) as { label: string; value: string }[]) : [], text_length: content_text?.length ?? 0, text: content_text };
+  const named = await entityNames(userId, [rest]);
+  return { ...rest, ...named(rest), facts: facts ? (JSON.parse(facts) as { label: string; value: string }[]) : [], text_length: content_text?.length ?? 0, text: content_text };
 }
 
 export async function visibleDocument(userId: number, id: number) {
@@ -473,16 +554,6 @@ export async function deleteDocument(userId: number, id: number) {
 }
 
 /* ---------- Nature des contrats (étiquettes du coffre) ---------- */
-
-/** Natures présentes dans le coffre du membre, avec le nombre de documents : ce sont les étiquettes proposées. */
-export async function documentTopics(userId: number): Promise<{ topic: string; count: number }[]> {
-  const rows = await q<{ topic: string; n: number }>(`SELECT d.topic, COUNT(*) AS n FROM documents d WHERE d.topic IS NOT NULL AND ${documentVisible(userId)} GROUP BY d.topic`);
-  const order = TOPICS as readonly string[];
-  return rows
-    .filter((r) => isTopic(r.topic))
-    .map((r) => ({ topic: r.topic, count: Number(r.n) }))
-    .sort((a, b) => order.indexOf(a.topic) - order.indexOf(b.topic));
-}
 
 const TOPICS_DONE = "documents:topics";
 

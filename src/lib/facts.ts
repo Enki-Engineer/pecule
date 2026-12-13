@@ -19,6 +19,24 @@ export type FactPlan = {
 /** Valeur telle que la fiche la montre : « 94,20 € par an » se lit « 94.20 €/an » en base, valeur puis unité. */
 export const factText = (value: string, unit: string | null): string => (unit ? `${value} ${unit}` : value);
 
+/** Les « unités » qui ne disent que le genre de la valeur : elles ne se montrent pas à côté d'elle. */
+const KIND_UNITS = ["date", "année", "texte"];
+
+/** L'unité d'un fait telle qu'elle se montre — à côté de sa valeur, ou dans le nom de son champ ; `null` s'il n'y a rien à montrer. */
+export const shownUnit = (unit: string | null | undefined): string | null => {
+  const text = unit?.trim();
+  return text && !KIND_UNITS.includes(text.toLowerCase()) ? text : null;
+};
+
+/** La valeur d'un fait est-elle un jour, écrit AAAA-MM-JJ ? Il se montre alors comme une date, et se corrige dans un champ de date. */
+export const isDay = (value: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(value.trim());
+
+/**
+ * Un nombre et son unité ne se quittent pas : « 96 trimestres » ne passe pas à la ligne entre les deux, dans une carte
+ * étroite. Seule une valeur faite d'un nombre et d'un mot est touchée — une phrase garde ses espaces.
+ */
+export const tied = (text: string): string => (/^-?[\d\s.,]*\d \S+$/.test(text) ? text.replace(/ (?=\S+$)/, "\u00a0") : text);
+
 export function planFacts(existing: Fact[], wanted: FactInput[], today: string): FactPlan {
   const known = new Map(existing.map((f) => [f.fact_key, f]));
   const plan: FactPlan = { set: [], remove: [], unknown: [] };

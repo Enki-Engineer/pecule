@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { factText, planFacts, type Fact } from "./facts.ts";
+import { factText, isDay, planFacts, shownUnit, tied, type Fact } from "./facts.ts";
 
 const existing: Fact[] = [
   { fact_key: "dpe", label: "DPE", value: "E", unit: null, as_of: "2024-03-01" },
@@ -32,5 +32,31 @@ describe("factText", () => {
   it("accole l'unité quand il y en a une", () => {
     expect(factText("40.68", "m²")).toBe("40.68 m²");
     expect(factText("C", null)).toBe("C");
+  });
+});
+
+describe("shownUnit et isDay", () => {
+  it("ne montre pas une unité qui ne dit que le genre de la valeur", () => {
+    expect(shownUnit("m²")).toBe("m²");
+    expect(shownUnit(" €/an ")).toBe("€/an");
+    for (const unit of ["date", "Date", "année", "texte", "", "  ", null, undefined]) expect(shownUnit(unit)).toBeNull();
+  });
+
+  it("reconnaît un jour à sa forme, et rien d'autre", () => {
+    expect(isDay("2051-04-01")).toBe(true);
+    expect(isDay(" 2051-04-01 ")).toBe(true);
+    expect(isDay("01/04/2051")).toBe(false);
+    expect(isDay("2051-04")).toBe(false);
+    expect(isDay("2051-04-01 au plus tôt")).toBe(false);
+    expect(isDay("")).toBe(false);
+  });
+});
+
+describe("tied", () => {
+  it("lie un nombre à son unité, et laisse une phrase comme elle est", () => {
+    expect(tied("96 trimestres")).toBe("96\u00a0trimestres");
+    expect(tied("1\u202f250,4 points")).toBe("1\u202f250,4\u00a0points");
+    expect(tied("-3.5 %")).toBe("-3.5\u00a0%");
+    for (const text of ["62 ans et 9 mois", "170, dont 8 rachetés", "2051", "Taux plein", "E", "", "01/04/2051"]) expect(tied(text)).toBe(text);
   });
 });

@@ -6,6 +6,8 @@ import {
   MCP_REGISTRY_DOMAIN,
   MCP_REGISTRY_KEY_ENV,
   MCP_REGISTRY_NAME,
+  failureCause,
+  proofCheck,
   proofKey,
   registryEntry,
   registryLogin,
@@ -78,6 +80,45 @@ describe("fiche au registre des serveurs MCP", () => {
     expect(proofKey("")).toBeNull();
   });
 
+  it("ne retient l'inscription que devant un site qui répond et sert une autre clé, ou plus de clé", () => {
+    const served = { status: 200, text: "v=MCPv1; k=ed25519; p=AAAA\n" };
+    expect(proofCheck(served, "AAAA")).toBe("bonne");
+    expect(proofCheck(served, "BBBB")).toBe("autre");
+    // Le site répond, et ce qu'il rend n'est pas une clé : une page, une adresse qui n'existe plus.
+    expect(proofCheck({ status: 200, text: "<html>Pécule</html>" }, "AAAA")).toBe("absente");
+    expect(proofCheck({ status: 404, text: "Not Found" }, "AAAA")).toBe("absente");
+    expect(proofCheck({ status: 410, text: "" }, "AAAA")).toBe("absente");
+    // Rien de ce que cette machine a reçu ne dit ce que le registre lira : pas de réponse, une panne, un refus.
+    expect(proofCheck(null, "AAAA")).toBe("muette");
+    for (const status of [403, 429, 500, 502, 503, 504]) expect(proofCheck({ status, text: "v=MCPv1; k=ed25519; p=AAAA" }, "AAAA")).toBe("muette");
+  });
+
+  it("dit la cause d'une demande restée sans réponse, pas seulement « fetch failed »", () => {
+    // Les formes que Node lève (relevées le 12/12/2026, Node 24) ; les adresses sont celles des exemples.
+    const refused = Object.assign(new Error("connect ECONNREFUSED 203.0.113.7:443"), { code: "ECONNREFUSED", address: "203.0.113.7", port: 443 });
+    expect(failureCause(new TypeError("fetch failed", { cause: refused }))).toBe("fetch failed — ECONNREFUSED 203.0.113.7:443");
+    // Un nom à plusieurs adresses : une erreur par adresse essayée.
+    const other = Object.assign(new Error("connect ENETUNREACH 2001:db8::7:443"), { code: "ENETUNREACH", address: "2001:db8::7", port: 443 });
+    const many = Object.assign(new AggregateError([refused, other], ""), { code: "ECONNREFUSED" });
+    expect(failureCause(new TypeError("fetch failed", { cause: many }))).toBe("fetch failed — ECONNREFUSED 203.0.113.7:443, ENETUNREACH 2001:db8::7:443");
+    // Le délai de connexion de la bibliothèque de Node : son message dit les adresses essayées.
+    const slow = Object.assign(new Error("Connect Timeout Error (attempted addresses: 192.0.2.1:443, timeout: 10000ms)"), { code: "UND_ERR_CONNECT_TIMEOUT" });
+    expect(failureCause(new TypeError("fetch failed", { cause: slow }))).toBe(
+      "fetch failed — UND_ERR_CONNECT_TIMEOUT : Connect Timeout Error (attempted addresses: 192.0.2.1:443, timeout: 10000ms)",
+    );
+    const lost = Object.assign(new Error("getaddrinfo ENOTFOUND exemple.invalid"), { code: "ENOTFOUND" });
+    expect(failureCause(new TypeError("fetch failed", { cause: lost }))).toBe("fetch failed — ENOTFOUND");
+    // La même raison ne se dit qu'une fois, et une cause sans code dit son message.
+    expect(failureCause(new TypeError("fetch failed", { cause: Object.assign(new AggregateError([refused, refused], ""), {}) }))).toBe("fetch failed — ECONNREFUSED 203.0.113.7:443");
+    expect(failureCause(new TypeError("fetch failed", { cause: new Error("other side closed") }))).toBe("fetch failed — other side closed");
+    // Le délai de la demande n'a pas de cause : son message suffit.
+    expect(failureCause(new DOMException("The operation was aborted due to timeout", "TimeoutError"))).toBe("The operation was aborted due to timeout");
+    expect(failureCause("coupé")).toBe("coupé");
+    expect(failureCause(null)).toBe("erreur inconnue");
+    // Jamais un pavé : une cause bavarde est coupée.
+    expect(failureCause(new TypeError("fetch failed", { cause: new Error("x".repeat(2000)) })).length).toBeLessThanOrEqual(400);
+  });
+
   it("ne prend pour clé privée que 64 caractères hexadécimaux", () => {
     expect(registrySeed(RFC_SEED)?.length).toBe(32);
     expect(registrySeed(` ${RFC_SEED.toUpperCase()}\n`)?.[0]).toBe(0x9d);
@@ -124,6 +165,9 @@ describe("fiche au registre des serveurs MCP", () => {
     expect(job).toContain("node scripts/registre-mcp.mjs --publier");
     expect(job).toContain("persist-credentials: false");
     expect(job).not.toMatch(/pnpm|npm (ci|install)/);
-    expect(read("scripts/registre-mcp.mjs")).toContain("process.env[MCP_REGISTRY_KEY_ENV]");
+    // Le script ne charge que des fichiers dont Node sait retirer les types, et lit la clé là où la tâche la pose.
+    const script = read("scripts/registre-mcp.mjs");
+    expect(script).toContain("process.env[MCP_REGISTRY_KEY_ENV]");
+    expect([...script.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual(["node:fs", "../src/lib/mcp-registry-run.ts", "../src/lib/mcp-registry.ts", "../src/lib/version.ts"]);
   });
 });

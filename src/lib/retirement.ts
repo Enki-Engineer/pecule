@@ -280,6 +280,17 @@ export function plainAge(value: string, unit?: string | null): number | null {
   return text === ageValue(age) || (/^\d+(?:[.,]\d+)?$/.test(text) && (!unit || unit === "ans")) ? age : null;
 }
 
+/**
+ * Le nombre de trimestres d'un fait dont la valeur ne dit rien d'autre : « 172 », « 172 trimestres ». Null si elle
+ * porte autre chose (« 172, dont 8 rachetés ») : elle se montre alors telle qu'elle est écrite. Un relevé lu écrit le
+ * nombre seul, l'assistant l'a parfois rangé avec son unité, la feuille l'écrit sans : à l'écran, les trois se disent
+ * de la même façon — un fait corrigé à la main s'affichait « 62 » à côté d'un « 172 trimestres » (relevé le 12/12/2026).
+ */
+export function plainQuarters(value: string, unit?: string | null): number | null {
+  const m = /^(\d{1,3})(?: trimestres?)?$/i.exec(value.replace(/\s+/g, " ").trim());
+  return m && (!unit?.trim() || /^trimestres?$/i.test(unit.trim())) ? Number(m[1]) : null;
+}
+
 export type Situation = { quarters: number | null; required: number | null; legalAge: number | null; fullAge: number | null; /** Jour, AAAA-MM-JJ. */ earliest: string | null };
 
 /**

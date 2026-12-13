@@ -75,6 +75,61 @@ export function proofKey(text: string): string | null {
   return m ? m[1] : null;
 }
 
+/**
+ * Ce que vaut la clé que le site sert, devant celle qui va signer : « bonne », « autre » (le site en sert une
+ * différente), « absente » (le site répond, et ne sert pas de clé), « muette » (le site n'a rien rendu à cette
+ * machine : pas de réponse, une panne, un refus). Seules « autre » et « absente » retiennent l'inscription — le
+ * registre les refuserait, autant le dire avant lui. Un site muet ne la retient pas : le registre lit la clé de ses
+ * propres serveurs, et c'est sa réponse qui compte. Le 12 et le 13/12/2026, la machine du flux n'a pas joint le site
+ * à deux versions — trois passages de suite en vingt minutes pour l'une —, alors qu'il répondait ailleurs : la tâche
+ * s'y est arrêtée chaque fois, et n'est passée que rejouée plus tard.
+ */
+export type ProofCheck = "bonne" | "autre" | "absente" | "muette";
+
+export function proofCheck(answer: { status: number; text: string } | null, publicKey: string): ProofCheck {
+  if (!answer) return "muette";
+  if (answer.status === 404 || answer.status === 410) return "absente";
+  if (answer.status !== 200) return "muette";
+  const served = proofKey(answer.text);
+  if (!served) return "absente";
+  return served === publicKey ? "bonne" : "autre";
+}
+
+type Thrown = { name?: unknown; message?: unknown; code?: unknown; address?: unknown; port?: unknown; cause?: unknown; errors?: unknown };
+const asThrown = (e: unknown): Thrown | null => (e && typeof e === "object" ? (e as Thrown) : null);
+const word = (v: unknown): string => (typeof v === "string" || typeof v === "number" ? String(v) : "");
+
+/**
+ * Ce qu'une demande restée sans réponse dit de sa cause. `fetch` ne dit que « fetch failed » : la raison est dans
+ * `cause` — un code du système (« ECONNREFUSED », « ENOTFOUND »), celui de la bibliothèque de Node
+ * (« UND_ERR_CONNECT_TIMEOUT »), ou une erreur par adresse quand le nom en a plusieurs. Sans elle, une connexion
+ * refusée, un nom introuvable et un délai dépassé s'écrivent pareil, et rien ne se conclut du journal (relevé les 12
+ * et 13/12/2026 : quatre échecs, la même phrase). Une adresse et un port sont ceux d'un service public, jamais un secret.
+ */
+export function failureCause(error: unknown): string {
+  const said = word(asThrown(error)?.message) || word(error) || "erreur inconnue";
+  const reasons: string[] = [];
+  const add = (text: string) => {
+    if (text && !reasons.includes(text)) reasons.push(text);
+  };
+  const tell = (e: Thrown) => {
+    const code = word(e.code);
+    const at = word(e.address) ? ` ${word(e.address)}${word(e.port) ? `:${word(e.port)}` : ""}` : "";
+    const message = word(e.message);
+    // Le message d'une erreur du système répète son code : le code et l'adresse suffisent.
+    if (code) add(at || !message || message.includes(code) ? `${code}${at}` : `${code} : ${message}`);
+    else if (message && message !== said) add(message);
+  };
+  let cause = asThrown(asThrown(error)?.cause);
+  for (let depth = 0; cause && depth < 3; depth++) {
+    const many = Array.isArray(cause.errors) ? cause.errors.map(asThrown).filter((e): e is Thrown => !!e) : [];
+    if (many.length) many.forEach(tell);
+    else tell(cause);
+    cause = asThrown(cause.cause);
+  }
+  return (reasons.length ? `${said} — ${reasons.join(", ")}` : said).replace(/\s+/g, " ").slice(0, 400);
+}
+
 const HEX = "0123456789abcdef";
 const toHex = (bytes: Uint8Array): string => Array.from(bytes, (b) => HEX[b >> 4] + HEX[b & 15]).join("");
 

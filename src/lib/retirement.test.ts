@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planFacts } from "./facts.ts";
-import { FACT_INFO, OFFICIAL_SERIES, ageParts, ageValue, careerPeriod, careerYears, chartMeasure, factAge, factDay, factKey, factKind, maxQuarters, quartersLabel, sameFactKey, situationFacts, situationOf, gapToOfficial, isScenario, labelStem, renamedLabel, retirementChart, retirementFact, retirementHeadline, sameAge, scenarioLabel, scenarioName, scenarioNames, scenarioNote, scenarioOf, seriesOf, standardFact, plainAge } from "./retirement.ts";
+import { FACT_INFO, OFFICIAL_SERIES, ageParts, ageValue, careerPeriod, careerYears, chartMeasure, factAge, factDay, factKey, factKind, maxQuarters, quartersLabel, sameFactKey, situationFacts, situationOf, gapToOfficial, isScenario, labelStem, renamedLabel, retirementChart, retirementFact, retirementHeadline, sameAge, scenarioLabel, scenarioName, scenarioNames, scenarioNote, scenarioOf, seriesOf, standardFact, plainAge, plainQuarters } from "./retirement.ts";
 
 const facts = [
   { label: "Âge légal de départ", value: "64" },
@@ -259,6 +259,22 @@ describe("retraite : la situation saisie à la main", () => {
     expect(plainAge("64 ans, sous réserve")).toBeNull();
     expect(plainAge("64", "trimestres")).toBeNull();
     expect(plainAge("inconnu")).toBeNull();
+  });
+
+  it("lit un nombre de trimestres seul, d'où qu'il vienne, et rien quand la valeur dit autre chose", () => {
+    // Un relevé lu et la feuille écrivent le nombre seul ; l'assistant l'a parfois rangé avec son unité.
+    expect(plainQuarters("172")).toBe(172);
+    expect(plainQuarters("62", null)).toBe(62);
+    expect(plainQuarters("172", "trimestres")).toBe(172);
+    expect(plainQuarters("1", "Trimestre")).toBe(1);
+    expect(plainQuarters(" 172  trimestres ")).toBe(172);
+    expect(plainQuarters("0")).toBe(0);
+    // Autre chose qu'un nombre de trimestres : la valeur reste telle qu'elle est écrite.
+    expect(plainQuarters("172, dont 8 rachetés")).toBeNull();
+    expect(plainQuarters("172", "points")).toBeNull();
+    expect(plainQuarters("43 ans")).toBeNull();
+    expect(plainQuarters("42,5")).toBeNull();
+    expect(plainQuarters("")).toBeNull();
   });
 
   it("remplit une fiche vide sous les clés et les libellés de la lecture d'un relevé", () => {

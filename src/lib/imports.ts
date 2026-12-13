@@ -104,6 +104,16 @@ export function near(a: number | null | undefined, b: number | null | undefined,
 export const sum = (values: (number | null | undefined)[]) => Math.round(values.reduce<number>((s, v) => s + (v ?? 0), 0) * 100) / 100;
 
 /**
+ * L'ordre dans lequel relire, après une validation, ce que Pécule contient déjà pour les autres fichiers d'un lot :
+ * ceux du même type d'abord — ce sont eux que la validation a le plus de chances d'avoir changés —, puis les autres,
+ * chacun à sa place dans la liste. Le temps de cette relecture est compté : ce qui vient en tête est sûr d'être relu.
+ */
+export function refreshOrder<T extends { extractor: string | null }>(items: readonly T[], extractor: string | null): T[] {
+  const same = (i: T) => extractor != null && i.extractor === extractor;
+  return [...items.filter(same), ...items.filter((i) => !same(i))];
+}
+
+/**
  * Une proposition est « sûre » quand elle peut être validée sans relecture : tous les contrôles passent, la
  * lecture est sans doute, et elle ne change rien à ce que Pécule contient déjà.
  */

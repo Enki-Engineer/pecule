@@ -11,6 +11,7 @@ import { GRID_COLS, WidthRule } from "./WidthRule.tsx";
 import { statCols } from "../../lib/page-room.ts";
 import { dateFr } from "../format.ts";
 import { KIND_LABELS } from "../../lib/documents.ts";
+import { isDay, shownUnit, tied } from "../../lib/facts.ts";
 import { HoverPreview } from "./HoverPreview.tsx";
 import { locale, t } from "../../lib/i18n.ts";
 
@@ -66,12 +67,13 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
   );
 }
 
-/** Valeur d'un fait mise en forme : date au format français, unités « date » / « année » non affichées. */
+/** Valeur d'un fait mise en forme : date au format français, unités « date » / « année » non affichées, un nombre lié à son unité. */
 export function factValue(value: string, unit?: string | null) {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return dateFr(value);
-  if (!unit || unit === "date" || unit === "année" || unit === "texte") return value;
-  if (/^-?\d+(\.\d+)?$/.test(value)) return `${Number(value).toLocaleString(locale(), { maximumFractionDigits: 4 })} ${unit}`;
-  return `${value} ${unit}`;
+  if (isDay(value)) return dateFr(value.trim());
+  const shown = shownUnit(unit);
+  if (!shown) return tied(value);
+  if (/^-?\d+(\.\d+)?$/.test(value)) return tied(`${Number(value).toLocaleString(locale(), { maximumFractionDigits: 4 })} ${shown}`);
+  return tied(`${value} ${shown}`);
 }
 
 /** Faits clés (libellé → valeur), repris d'un autre outil ou saisis. */

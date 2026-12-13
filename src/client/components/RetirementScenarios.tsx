@@ -9,7 +9,7 @@ import { FactsCard } from "./blocks.tsx";
 import { AxisTick } from "./StackedBars.tsx";
 import { dateFr, money } from "../format.ts";
 import { cn } from "../cn.ts";
-import { FACT_INFO, ageParts, factKind, gapToOfficial, isScenario, plainAge, retirementChart, sameAge, scenarioNote, scenarioOf, seriesOf, situationOf, standardFact, type Measure, type Series } from "../../lib/retirement.ts";
+import { FACT_INFO, ageParts, factKind, gapToOfficial, isScenario, plainAge, plainQuarters, retirementChart, sameAge, scenarioNote, scenarioOf, seriesOf, situationOf, standardFact, type Measure, type Series } from "../../lib/retirement.ts";
 import { t, tn } from "../../lib/i18n.ts";
 
 /*
@@ -34,8 +34,9 @@ type Fact = Retirement["facts"][number];
 
 /**
  * Les faits de la situation, tels que l'écran les montre. Ceux qu'il lit — trimestres, âges, date de départ — se
- * disent dans la langue du membre quand leur libellé est celui de la lecture d'un relevé, et un âge seul s'écrit en
- * clair ; un libellé écrit autrement, et toute autre information, restent tels qu'ils ont été enregistrés.
+ * disent dans la langue du membre quand leur libellé est celui de la lecture d'un relevé, et un âge ou un nombre de
+ * trimestres seul s'écrit en clair, d'où qu'il vienne — un document, l'assistant, la feuille ; un libellé écrit
+ * autrement, et toute autre information, restent tels qu'ils ont été enregistrés.
  */
 export function shownFacts(facts: readonly Fact[]): Fact[] {
   const { lines } = situationOf(facts);
@@ -45,7 +46,9 @@ export function shownFacts(facts: readonly Fact[]): Fact[] {
     const standard = standardFact(f.label);
     const label = !standard ? f.label : standard.on ? t("Trimestres enregistrés au {date}", { date: dateFr(standard.on) }) : t(FACT_INFO[kind].label);
     const age = kind === "legalAge" || kind === "fullAge" ? plainAge(f.value, f.unit) : null;
-    return age != null ? { ...f, label, value: ageText(age), unit: null } : { ...f, label };
+    if (age != null) return { ...f, label, value: ageText(age), unit: null };
+    const quarters = kind === "quarters" || kind === "required" ? plainQuarters(f.value, f.unit) : null;
+    return quarters != null ? { ...f, label, value: tn("{n} trimestre", "{n} trimestres", quarters), unit: null } : { ...f, label };
   });
 }
 

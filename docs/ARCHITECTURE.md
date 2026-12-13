@@ -232,7 +232,12 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   prend ceux de la lecture d'un relevé (`FACT_INFO`) pour que l'écran le reconnaisse, un âge s'écrit comme sur un
   relevé (`ageValue`), un champ vidé retire le fait, et tout passe par le plan des faits (`planFacts`,
   `src/lib/facts.ts`), comme un document relu. À l'affichage, un libellé de la lecture d'un relevé se redit dans la
-  langue du membre (`standardFact`) ; un libellé écrit autrement est gardé tel quel. Une période de carrière
+  langue du membre (`standardFact`) ; un libellé écrit autrement est gardé tel quel. Un nombre de trimestres se
+  dit de même d'où qu'il vienne — écrit seul par un relevé lu ou par la feuille, avec son unité par l'assistant —
+  (`plainQuarters` ; `shownFacts`, `components/RetirementScenarios.tsx`), et un nombre ne quitte pas son unité au
+  bout d'une ligne (`tied`, `src/lib/facts.ts`). Une autre information dont la valeur est un jour se corrige dans
+  un champ de date (`isDay`) ; l'unité d'une autre se lit dans le nom de son champ, sauf celle qui ne dit que le
+  genre de la valeur (`shownUnit` : « date », « année », « texte »). Une période de carrière
   (`career_periods`) s'ajoute, se corrige et se retire (`saveCareerPeriod`, `deleteCareerPeriod`,
   `src/server/situation-edit.ts` ; `POST`, `PATCH` et `DELETE /retirement/career`) : nommée par son année ou ses deux
   années (`careerPeriod`), une seule par nom et par membre, quatre trimestres au plus par année (`maxQuarters`), pas
@@ -272,7 +277,11 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   champs à plusieurs types (« nombre ou null ») : le fournisseur refuse la demande au-delà (`MAX_UNIONS`,
   `unionCount`, `registry.ts` ; un test compte ceux de chaque extracteur). Ce qu'un document changerait à
   l'existant est relu à l'ouverture du fichier et avant « Valider ce qui est sûr » (`freshExisting`,
-  `batches.ts`) : un fichier du même lot validé depuis sa lecture a pu le changer.
+  `batches.ts`) : un fichier du même lot validé depuis sa lecture a pu le changer. La liste d'un lot le dit sans
+  qu'on ouvre rien : un fichier validé, ou une validation annulée, fait relire l'existant des autres fichiers à
+  relire du lot (`refreshOthers` — ceux du même type d'abord, `refreshOrder`, `src/lib/imports.ts` ; deux secondes
+  au plus, `REFRESH_BUDGET_MS`, le reste se relit à son ouverture), et « Valider ce qui est sûr » le fait une
+  fois, à la fin. Une relecture qui échoue ne retient pas la validation qui l'a demandée.
 - **Une lecture qui se voit** — ce que l'écran montre d'un dépôt et de la lecture qui le suit. À l'instant où le
   dépôt est pris, le pourtour de l'écran s'éclaire une fois (`flashDrop`, `src/client/reading.ts` ; `DropFlash`,
   monté dans la coquille). Un lot est lu sur le serveur, où que l'on soit : la liste des imports dit pour chacun
@@ -1420,9 +1429,17 @@ membre n'a ni clé d'accès ni mot de passe et a perdu sa session, `lien` redonn
   et sa version : `scripts/registre-mcp.mjs --publier`, avec Node seul, sur une machine qui n'installe rien ; ce que
   dit la fiche et les règles de l'échange sont dans `src/lib/mcp-registry.ts` (le nom se prouve par le domaine : le
   site sert la clé publique, le script signe l'heure avec la clé privée, secret de l'environnement « publication »,
-  et compare d'abord les deux). Une version ne s'y inscrit qu'une fois, une préversion jamais ; un registre qui ne
-  répond pas laisse la publication réussie (`continue-on-error`) et la version suivante s'inscrit de même. Sans
-  `--publier`, le script n'écrit rien : il dit ce que porte le registre et lui fait contrôler la fiche.
+  et compare d'abord les deux). Le script n'est qu'un lanceur : le déroulé est `registryRun`
+  (`src/lib/mcp-registry-run.ts`), à qui l'on remet ce par quoi il parle au réseau — il s'essaie donc contre un
+  faux registre et un faux site, avec une clé tirée au sort. La comparaison des deux clés a quatre issues
+  (`proofCheck`) : la bonne clé ; une autre clé, ou plus de clé au site — le script s'arrête avant de rien demander
+  au registre, qui refuserait — ; et un site qui n'a pas répondu à cette machine (connexion refusée, délai, panne) :
+  l'inscription continue alors, puisque c'est le registre qui lit la clé, de ses propres serveurs, et le script dit
+  ce qui s'est passé (`failureCause` : la cause que Node range sous « fetch failed », avec l'adresse jointe). Une
+  lecture est reprise deux fois, une écriture jamais. Une version ne s'y inscrit qu'une fois, une préversion
+  jamais ; un registre qui ne répond pas laisse la publication réussie (`continue-on-error`) et la version suivante
+  s'inscrit de même. Sans `--publier`, le script n'écrit rien : il dit ce que porte le registre et lui fait
+  contrôler la fiche.
   `scripts/etiquette.mjs` pose l'étiquette
   quand aucune publication ni aucun essai de l'appli n'occupe la machine Mac de GitHub, suit la publication et la
   redemande si elle n'a pas eu de machine (`src/lib/release-queue.ts`) ; `--controle <nom>` essaie d'abord l'appli

@@ -12,6 +12,7 @@ import { money, moneySymbol } from "../format.ts";
 import { JOINT, returnTotals } from "../../lib/taxes.ts";
 import { withholdingRate } from "../../lib/payslips.ts";
 import { FACT_INFO, ageParts, careerYears, isScenario, maxQuarters, renamedLabel, scenarioLabel, scenarioName, scenarioNote, scenarioOf, situationOf, type SituationInput } from "../../lib/retirement.ts";
+import { isDay, shownUnit } from "../../lib/facts.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 
 /*
@@ -494,9 +495,16 @@ export function SituationSheet({ facts, onClose, onBack }: { facts: Fact[]; onCl
         <DateField label={t(FACT_INFO.earliest.label)} value={earliest} onChange={setEarliest} />
         <DateField label={t("Date du relevé")} value={on} onChange={setOn} />
         {(others.length > 0 || added.length > 0) && <div className="px-1 pt-2 text-[13px] font-medium text-muted">{t("Autres informations")}</div>}
-        {others.map((f) => (
-          <Field key={f.fact_key} label={f.unit ? `${f.label} (${f.unit})` : f.label} value={values[f.fact_key] ?? ""} onChange={(x) => setValues((all) => ({ ...all, [f.fact_key]: x }))} text />
-        ))}
+        {others.map((f) => {
+          const set = (x: string) => setValues((all) => ({ ...all, [f.fact_key]: x }));
+          const unit = shownUnit(f.unit);
+          // Une information qui est un jour se corrige dans un champ de date, pas en recopiant « AAAA-MM-JJ ».
+          return isDay(f.value) ? (
+            <DateField key={f.fact_key} label={f.label} value={values[f.fact_key] ?? ""} onChange={set} />
+          ) : (
+            <Field key={f.fact_key} label={unit ? `${f.label} (${unit})` : f.label} value={values[f.fact_key] ?? ""} onChange={set} text />
+          );
+        })}
         {others.length > 0 && <p className="px-1 text-[12px] text-muted">{t("Vide une valeur pour retirer l'information.")}</p>}
         {added.map((a, i) => (
           <div key={i} className="grid grid-cols-2 gap-2" data-situation-added>

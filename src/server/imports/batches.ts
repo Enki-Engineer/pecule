@@ -9,7 +9,7 @@ import { classifyDocument, documentVisible, extractText, saveDocument } from "..
 import { createInvoiceFromFile } from "../invoices.ts";
 import { logAudit, recordAlert, runAs } from "../journal.ts";
 import { memberLang, runInLang } from "../lang.ts";
-import { acceptFile, cleanPath, estimateUsd, isBankFile, isSafe, MAX_BATCH_FILES, MAX_FILE_SIZE, type Check, type ItemStatus } from "../../lib/imports.ts";
+import { acceptFile, cleanPath, estimateUsd, isBankFile, isSafe, MAX_BATCH_FILES, MAX_FILE_SIZE, refreshOrder, type Check, type ItemStatus } from "../../lib/imports.ts";
 import { t } from "../../lib/i18n.ts";
 import { EXTRACTORS, extractorById, pickExtractor } from "./extractors/index.ts";
 import type { BankFileData } from "./extractors/fichier-banque.ts";
@@ -600,7 +600,7 @@ function coerce(f: Field, raw: unknown): string | number | null {
 /* ---------- Validation, annulation ---------- */
 
 /** Écrit la proposition (corrections comprises) dans les écrans. En cas d'échec, tout ce qui a été écrit est défait. */
-export async function validateItem(userId: number, itemId: number) {
+async function writeItem(userId: number, itemId: number): Promise<ItemRow> {
   const item = await ownItem(userId, itemId);
   const x = extractorById(item.extractor);
   if (item.status !== "a_relire" || !x) throw new ActionError(400, t("Ce fichier n'est pas en relecture."));
@@ -620,6 +620,37 @@ export async function validateItem(userId: number, itemId: number) {
     await exec("UPDATE import_items SET status = 'a_relire' WHERE id = ?", [item.id]);
     throw e;
   }
+  return item;
+}
+
+/** Le temps laissé à la relecture de l'existant des autres fichiers d'un lot, après une validation ou son annulation. */
+const REFRESH_BUDGET_MS = 2000;
+
+/**
+ * Une validation — ou son annulation — change ce que Pécule contient : l'existant des autres fichiers à relire du lot
+ * est relu aussitôt, pour que la liste dise « sûr » ou « à relire » d'après ce qui est là maintenant, sans attendre
+ * qu'on ouvre chaque fichier. Deux estimations de retraite du même jour, lues ensemble : la première validée, la
+ * seconde gardait dans la liste sa pastille « sûr » jusqu'à son ouverture (relevé le 12/12/2026). Ceux du même type
+ * d'abord (`refreshOrder`), et pas plus de deux secondes : au-delà — un lot de centaines de relevés —, les fichiers
+ * restants gardent leur pastille jusqu'à leur ouverture ou « Valider ce qui est sûr », qui relisent toujours. La
+ * liste n'est qu'un affichage : rien ne s'écrit sur la foi de cette pastille.
+ */
+async function refreshOthers(userId: number, batchId: number, from: { id: number | null; extractor: string | null }) {
+  const rows = await q<ItemRow>("SELECT * FROM import_items WHERE batch_id = ? AND status = 'a_relire' AND proposal IS NOT NULL ORDER BY rel_path, id", [batchId]);
+  const until = Date.now() + REFRESH_BUDGET_MS;
+  for (const other of refreshOrder(rows.filter((r) => r.id !== from.id), from.extractor)) {
+    if (Date.now() > until) break;
+    const x = extractorById(other.extractor);
+    // Une proposition qui ne se relit plus n'empêche pas de relire les autres : son ouverture dira ce qui ne va pas.
+    if (x) await freshExisting(userId, other, x).catch(() => undefined);
+  }
+}
+const refreshFailed = (e: unknown) => console.error("[import] relecture de l'existant des autres fichiers du lot", e);
+
+/** Valide un fichier relu : sa proposition est écrite, et la liste du lot suit ce que cela change pour les autres. */
+export async function validateItem(userId: number, itemId: number) {
+  const item = await writeItem(userId, itemId);
+  await refreshOthers(userId, item.batch_id, item).catch(refreshFailed);
   return itemSummary(await ownItem(userId, itemId));
 }
 
@@ -639,12 +670,14 @@ export async function validateSafe(userId: number, batchId: number) {
     const existing = await freshExisting(userId, item, x);
     if (!isSafe({ status: item.status, checks: x.checks(data), confidence: item.confidence, changes: existing?.diffs.length ?? 0 })) continue;
     try {
-      await validateItem(userId, item.id);
+      await writeItem(userId, item.id);
       done++;
     } catch (e) {
       failed.push({ id: item.id, error: e instanceof Error ? e.message : String(e) });
     }
   }
+  // Un fichier regardé tôt dans la boucle l'a été avant les validations qui l'ont suivi : la liste est relue une fois.
+  if (done) await refreshOthers(userId, batchId, { id: null, extractor: null }).catch(refreshFailed);
   return { validated: done, failed };
 }
 
@@ -655,6 +688,8 @@ export async function revertItem(userId: number, itemId: number) {
   await undo(json<Result>(item.result, { log: [], summary: "" }).log);
   await exec("UPDATE import_items SET status = 'a_relire', result = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [item.id]);
   await logAudit("import massif : validation annulée", item.id, { fichier: item.rel_path });
+  // Ce qui est défait change l'existant de ce fichier comme celui des autres : tous sont relus.
+  await refreshOthers(userId, item.batch_id, { id: null, extractor: item.extractor }).catch(refreshFailed);
   return itemSummary(await ownItem(userId, itemId));
 }
 

@@ -3,6 +3,34 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.119.1
+
+Aucune migration, aucun réglage nouveau pour qui héberge. Les applis de bureau n'ont pas à être mises à jour pour
+en profiter : ces écrans sont ceux du serveur.
+
+- **Retraite, « Situation officielle » : un nombre de trimestres se lit de la même façon d'où qu'il vienne.**
+  Corrigé à la main ou lu sur un relevé, il s'affichait seul — « 96 » —, à côté d'un autre que l'assistant avait
+  rangé avec son unité — « 172 trimestres ». Les deux se disent désormais « 96 trimestres » et « 172 trimestres »,
+  et un nombre ne quitte plus son unité au bout d'une ligne étroite : c'est le libellé qui passe à la ligne.
+- **Une information qui est une date se corrige dans un champ de date.** Dans « Ma situation officielle », une
+  autre information dont la valeur est un jour — l'ouverture de tes droits, par exemple — se corrigeait dans un
+  champ de texte, à écrire « 2049-07-01 », sous un nom suivi de « (date) ». Elle a le champ de date des autres,
+  sous son seul nom.
+- **Import massif : la liste d'un lot dit vrai sans qu'on ouvre chaque fichier.** Ce qu'un fichier changerait à ce
+  qui est déjà enregistré — et la pastille « sûr », qui en dépend — datait de sa lecture : un autre fichier du lot
+  validé entre-temps n'y paraissait qu'une fois le fichier ouvert, ou par « Valider ce qui est sûr ». La liste est
+  maintenant relue quand un fichier est validé, quand une validation est annulée, et à la fin de « Valider ce qui
+  est sûr » : deux simulations de retraite du même jour, la première validée, la seconde n'est plus dite « sûre »
+  dans la liste. Dans un très gros lot, la relecture s'arrête après deux secondes ; ce qui reste se relit à
+  l'ouverture du fichier, comme avant.
+- **Pour qui publie Pécule : l'inscription d'une version au registre des serveurs MCP ne s'arrête plus devant un
+  site qui ne répond pas.** Avant d'écrire, la dernière tâche d'une publication relit sur le site du projet la clé
+  publique qui prouve son nom, et s'arrêtait si cette lecture échouait — en ne disant que « fetch failed ». Or
+  c'est le registre qui lit cette clé, de ses propres serveurs : un site qui ne répond pas à la machine de la
+  publication ne retient plus l'inscription, et la tâche dit ce qui s'est passé (connexion refusée, délai dépassé,
+  nom introuvable, avec l'adresse jointe). Elle s'arrête toujours, avant de rien demander au registre, si le site
+  sert une autre clé que celle de la publication, ou n'en sert plus.
+
 ## 1.119.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge. Les applis de bureau n'ont pas à être mises à jour pour

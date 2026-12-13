@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptFile, cleanPath, estimateUsd, isSafe, near, sum } from "./imports.ts";
+import { acceptFile, cleanPath, estimateUsd, isSafe, near, refreshOrder, sum } from "./imports.ts";
 
 describe("import massif : tri des fichiers", () => {
   it("accepte les documents et les exports bancaires", () => {
@@ -42,5 +42,27 @@ describe("import massif : coût et contrôles", () => {
     expect(isSafe({ ...ok, checks: [{ ok: false, label: "x" }] })).toBe(false);
     expect(isSafe({ ...ok, checks: [] })).toBe(false);
     expect(isSafe({ ...ok, status: "valide" })).toBe(false);
+  });
+});
+
+describe("import massif : l'existant des autres fichiers, relu après une validation", () => {
+  const items = [
+    { id: 1, extractor: "releve" },
+    { id: 2, extractor: "retraite" },
+    { id: 3, extractor: null },
+    { id: 4, extractor: "releve" },
+    { id: 5, extractor: "retraite" },
+  ];
+  const ids = (extractor: string | null) => refreshOrder(items, extractor).map((i) => i.id);
+
+  it("relit d'abord les fichiers du même type, chacun gardant sa place dans la liste", () => {
+    expect(ids("retraite")).toEqual([2, 5, 1, 3, 4]);
+    expect(ids("releve")).toEqual([1, 4, 2, 3, 5]);
+  });
+
+  it("garde l'ordre de la liste quand aucun type n'est donné, ou qu'aucun fichier ne le porte, et n'en perd aucun", () => {
+    expect(ids(null)).toEqual([1, 2, 3, 4, 5]);
+    expect(ids("bulletin")).toEqual([1, 2, 3, 4, 5]);
+    expect(refreshOrder([], "retraite")).toEqual([]);
   });
 });

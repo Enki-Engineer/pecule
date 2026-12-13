@@ -8,7 +8,7 @@ import { ASSET_IDS } from "./data-patrimoine.ts";
 import { PROPERTY_IDS } from "./data-situation.ts";
 import type { Balances } from "./data-simulation.ts";
 import type { Scenario } from "./model.ts";
-import { type Estimate, PENSION_SCALES, type PensionLine, adjustmentText, careerByYear, estimateLines } from "../../lib/pension.ts";
+import { type Estimate, PENSION_SCALES, PLAIN_ESTIMATE, type PensionLine, adjustmentText, careerByYear, estimateLines } from "../../lib/pension.ts";
 import { careerPeriod, scenarioLabel } from "../../lib/retirement.ts";
 import { type DemoUser, type Insert, addDays, addMonths, dateFr, ymd } from "./rng.ts";
 
@@ -35,7 +35,13 @@ export function demoCareer(s: Scenario) {
       .filter((y) => y.year <= counted)
       .reduce((sum, y) => sum + y.quarters, 0),
   );
-  return { born, statementOn, periods, rows, quarters, points: periods.reduce((sum, p) => sum + p.points, 0), salary: periods.at(-1)!.income };
+  // Les points sont ceux du même jour : la règle leur ajoute, comme aux trimestres, ceux des années qui suivent le relevé.
+  const points = Math.round(
+    careerByYear(rows)
+      .filter((y) => y.year <= counted)
+      .reduce((sum, y) => sum + y.points, 0),
+  );
+  return { born, statementOn, periods, rows, quarters, points, salary: periods.at(-1)!.income };
 }
 
 export function buildPilotage(s: Scenario, [ua, uc]: readonly [DemoUser, DemoUser], final: Balances) {
@@ -58,7 +64,7 @@ export function buildPilotage(s: Scenario, [ua, uc]: readonly [DemoUser, DemoUse
    * hypothèses comme le serveur l'écrit ; « Arrêt à 55 ans » est posé comme un scénario saisi à la main.
    */
   const known = { career: career.rows, facts: situation.map(([fact_key, label, value, unit]) => ({ fact_key, label, value, unit: unit ?? null, as_of: null })) };
-  const hypotheses = (o: Partial<Estimate> = {}): Estimate => ({ birth: `${born}-03`, salary: career.salary, growth: 0, ceilingGrowth: 0, stopAge: null, points: null, scales: PENSION_SCALES.year, ...o });
+  const hypotheses = (o: Partial<Estimate> = {}): Estimate => ({ birth: `${born}-03`, salary: career.salary, growth: 0, ceilingGrowth: 0, stopAge: null, points: null, ...PLAIN_ESTIMATE, scales: PENSION_SCALES.year, ...o });
   const at = (e: Estimate, ages: readonly number[]) => estimateLines(known, e).filter((l) => ages.includes(l.age));
   // Une ligne recopiée d'un relevé ou d'un simulateur : des euros ronds, et un net.
   const copied = (label: string, l: PensionLine, notes: string) => {
@@ -73,7 +79,7 @@ export function buildPilotage(s: Scenario, [ua, uc]: readonly [DemoUser, DemoUse
       basePension: base,
       complementary,
       grossMonthly: base + complementary,
-      netMonthly: Math.round((base + complementary) * 0.9),
+      netMonthly: Math.round(l.net),
       adjustment: adjustmentText(l.adjustment),
       source: "info-retraite",
       notes,
@@ -94,7 +100,7 @@ export function buildPilotage(s: Scenario, [ua, uc]: readonly [DemoUser, DemoUse
       basePension: l.base,
       complementary: l.complementary,
       grossMonthly: l.gross,
-      netMonthly: null,
+      netMonthly: l.net,
       adjustment: adjustmentText(l.adjustment),
       source: "scenario",
       scenario: "Carrière complète",

@@ -291,7 +291,7 @@ describe("données de démo", () => {
       // Ce que le serveur rend à l'écran, et à la règle.
       const career = demo.careerPeriods.map((c) => ({ period: c.period, start_year: c.startYear ?? null, end_year: c.endYear ?? null, income: c.income ?? null, quarters: c.quarters ?? null, points: c.points ?? null }));
       const facts = demo.facts.filter((f) => f.entityType === "retirement").map((f) => ({ fact_key: f.factKey, label: f.label, value: String(f.value), unit: f.unit ?? null, as_of: null }));
-      const rows = demo.retirementSimulations.map((r) => ({ scenario: r.scenario ?? null, estimate: r.estimate ?? null, simulated_on: r.simulatedOn, age: r.age ?? null, gross_monthly: r.grossMonthly ?? null, base: r.basePension ?? null, complementary: r.complementary ?? null, adjustment: r.adjustment ?? null }));
+      const rows = demo.retirementSimulations.map((r) => ({ scenario: r.scenario ?? null, estimate: r.estimate ?? null, simulated_on: r.simulatedOn, age: r.age ?? null, gross_monthly: r.grossMonthly ?? null, net_monthly: r.netMonthly ?? null, base: r.basePension ?? null, complementary: r.complementary ?? null, adjustment: r.adjustment ?? null }));
 
       // Chaque année, de la première à l'an dernier, une fois ; jamais plus de quatre trimestres par an.
       const years = careerByYear(career);
@@ -311,6 +311,8 @@ describe("données de démo", () => {
       expect(complete.map((r) => Number(r.age)), day).toEqual(pensionAges(birth));
       for (const r of complete) expect(estimateOf(r.estimate), `${day} ${r.age}`).not.toBeNull();
       expect(estimateStale(complete, { career, facts }), day).toBe(false);
+      // Chaque ligne porte son net : sans lui, l'écran inviterait le visiteur à recalculer.
+      for (const r of complete) expect(Number(r.net_monthly), `${day} ${r.age}`).toBeGreaterThan(Number(r.gross_monthly) * 0.89);
       // Sa décote et sa surcote se relisent : l'écran les redit dans la langue du visiteur.
       for (const r of rows) expect(adjustmentOf(r.adjustment), `${day} ${r.adjustment}`).not.toBeNull();
       expect(adjustmentOf(complete[0].adjustment), day).toEqual({ kind: "decote", quarters: 4 });

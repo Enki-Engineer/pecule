@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  LEVIES,
   PENSION_SCALES,
+  PLAIN_ESTIMATE,
   adjustmentOf,
   adjustmentText,
   anticipation,
@@ -12,6 +14,7 @@ import {
   estimateOf,
   generationOf,
   lastSalary,
+  maxChildQuarters,
   pensionAges,
   pensionAt,
   pensionCase,
@@ -19,6 +22,7 @@ import {
   pointsFromFacts,
   scenarioEstimate,
   type CareerYear,
+  type Estimate,
   type PensionCase,
   type PensionPlan,
   type PensionScales,
@@ -48,6 +52,35 @@ describe("barèmes", () => {
     }
     // L'année des barèmes et celles qui suivent sont déjà dans les euros du résultat.
     expect(s.revaluations[s.year]).toBeUndefined();
+  });
+
+  it("portent un taux de prélèvements pour chaque taux de CSG, du plus fort au plus faible, et leurs seuils dans l'ordre", () => {
+    const s = PENSION_SCALES;
+    const rates = LEVIES.map((l) => s.levies[l]);
+    for (const r of rates) {
+      expect(r.all).toBeGreaterThanOrEqual(0);
+      expect(r.all + r.complementary).toBeLessThan(0.15);
+    }
+    for (let i = 1; i < rates.length; i++) expect(rates[i].all + rates[i].complementary, LEVIES[i]).toBeLessThan(rates[i - 1].all + rates[i - 1].complementary);
+    expect(s.levies.exonere).toEqual({ all: 0, complementary: 0 });
+    // CSG, CRDS et Casa au taux normal ; l'assurance maladie en plus sur la complémentaire.
+    expect(s.levies.normal.all).toBeCloseTo(0.083 + 0.005 + 0.003, 10);
+    expect(s.levies.median.all).toBeCloseTo(0.066 + 0.005 + 0.003, 10);
+    expect(s.levies.reduit.all).toBeCloseTo(0.038 + 0.005, 10);
+    for (const k of ["one", "half"] as const) {
+      expect(s.levyFrom.reduit[k]).toBeGreaterThan(0);
+      expect(s.levyFrom.median[k]).toBeGreaterThan(s.levyFrom.reduit[k]);
+      expect(s.levyFrom.normal[k]).toBeGreaterThan(s.levyFrom.median[k]);
+    }
+  });
+
+  it("retirent une année, puis deux, au salaire moyen d'un parent, et bornent ce que des enfants ajoutent", () => {
+    const s = PENSION_SCALES;
+    expect(s.bestYearsParent).toEqual([s.bestYears - 1, s.bestYears - 2]);
+    expect(s.children.quartersEach).toBe(8);
+    expect(s.children.bonusFrom).toBe(3);
+    expect(s.children.complementaryCap).toBeGreaterThan(2000);
+    expect([maxChildQuarters(0), maxChildQuarters(1), maxChildQuarters(3), maxChildQuarters(-2), maxChildQuarters(2.9)]).toEqual([0, 8, 24, 0, 16]);
   });
 
   it("rangent les générations dans l'ordre, l'âge légal et la durée requise ne reculant jamais", () => {
@@ -256,6 +289,155 @@ describe("complémentaire", () => {
   });
 });
 
+describe("enfants", () => {
+  const born1964 = (quarters: number, points = 0): PensionCase => ({ birth: { year: 1964, month: 3 }, years: flatCareer(1990, 2020, 38_400), quarters, points, through: 2025 });
+
+  it("comptent leurs trimestres dans la durée d'assurance : moins de décote, une durée mieux remplie", () => {
+    // 158 trimestres pour 170, à 65 ans : huit manquent jusqu'à 67 ans. Huit trimestres pour un enfant : quatre manquent à la durée.
+    const without = pensionAt(born1964(158), stopped(), 65, FLAT)!;
+    const withChild = pensionAt(born1964(158), { ...stopped(), children: 1, childQuarters: 8 }, 65, FLAT)!;
+    expect(without.adjustment).toEqual({ kind: "decote", quarters: 8 });
+    expect(withChild.adjustment).toEqual({ kind: "decote", quarters: 4 });
+    expect(withChild.quarters).toBe(166);
+    expect(withChild.base).toBe(Math.round(((38_400 * (0.5 - 4 * 0.00625) * 166) / 170 / 12) * 100) / 100);
+    // Pas plus de trimestres que les enfants n'en valent ; aucun sans enfant ; rien de négatif.
+    expect(pensionAt(born1964(158), { ...stopped(), children: 1, childQuarters: 30 }, 65, FLAT)).toEqual(withChild);
+    expect(pensionAt(born1964(158), { ...stopped(), children: 0, childQuarters: 8 }, 65, FLAT)).toEqual(without);
+    expect(pensionAt(born1964(158), { ...stopped(), children: -3, childQuarters: -8 }, 65, FLAT)).toEqual(without);
+  });
+
+  it("retirent une année au salaire annuel moyen pour un enfant, deux pour plusieurs — s'ils valent des trimestres", () => {
+    const many: PensionCase = { birth: { year: 1970, month: 1 }, years: Array.from({ length: 30 }, (_, i) => ({ year: 1975 + i, income: (i + 1) * 1000, quarters: 4, points: 0 })), quarters: 172, points: 0, through: 2025 };
+    const mean = (n: number) => {
+      const kept = Array.from({ length: 30 }, (_, i) => (i + 1) * 1000)
+        .sort((a, b) => b - a)
+        .slice(0, n);
+      return Math.round((kept.reduce((s, v) => s + v, 0) / n) * 100) / 100;
+    };
+    const average = (o: Partial<PensionPlan>) => pensionAt(many, { ...stopped(), ...o }, 67, FLAT)!.average;
+    expect(average({})).toBe(mean(25));
+    expect(average({ children: 1, childQuarters: 8 })).toBe(mean(24));
+    expect(average({ children: 2, childQuarters: 1 })).toBe(mean(23));
+    expect(average({ children: 4, childQuarters: 32 })).toBe(mean(23));
+    // Des enfants sans trimestre compté : le relevé les porte peut-être déjà, rien ne change.
+    expect(average({ children: 2, childQuarters: 0 })).toBe(mean(25));
+  });
+
+  it("ajoutent 10 % à la retraite de base à partir de trois, surcote comprise et au-delà de son maximum", () => {
+    expect(pensionAt(born1964(170), { ...stopped(), children: 2 }, 67, FLAT)!.base).toBe(1600);
+    expect(pensionAt(born1964(170), { ...stopped(), children: 3 }, 67, FLAT)!.base).toBe(1760);
+    expect(pensionAt(born1964(170), { ...stopped(), children: 5 }, 67, FLAT)!.base).toBe(1760);
+    // Trois trimestres de surcote : 1 250 € × 1,0375 × 1,1.
+    const c: PensionCase = { birth: { year: 1970, month: 1 }, years: flatCareer(1995, 2025, 30_000), quarters: 160, points: 0, through: 2025 };
+    expect(pensionAt(c, working(30_000, { children: 3 }), 65, FLAT)!.base).toBe(1426.56);
+    // La moitié du plafond de 2026, 2 002,50 € par mois, puis la majoration.
+    const top: PensionCase = { birth: { year: 1959, month: 3 }, years: [{ year: 1990, income: 60_000, quarters: 4, points: 0 }], quarters: 167, points: 0, through: 2025 };
+    expect(pensionAt(top, { ...stopped(), children: 3 }, 67)!.base).toBe(2202.75);
+  });
+
+  it("ajoutent 10 % à la complémentaire à partir de trois, dans la limite d'un plafond annuel", () => {
+    const { value } = PENSION_SCALES.points;
+    const cap = PENSION_SCALES.children.complementaryCap;
+    const of = (points: number, children: number) => pensionAt(born1964(170, points), { ...stopped(), children }, 67, FLAT)!.complementary;
+    expect(of(1000, 2)).toBe(Math.round(((1000 * value) / 12) * 100) / 100);
+    expect(of(1000, 3)).toBe(Math.round(((1000 * value * 1.1) / 12) * 100) / 100);
+    // 20 000 points : 10 % feraient plus que le plafond.
+    expect(20_000 * value * 0.1).toBeGreaterThan(cap);
+    expect(of(20_000, 3)).toBe(Math.round(((20_000 * value + cap) / 12) * 100) / 100);
+    // Le coefficient d'anticipation s'applique avant la majoration.
+    const early: PensionCase = { birth: { year: 1970, month: 6 }, years: [], quarters: 100, points: 1200, through: 2025 };
+    expect(pensionAt(early, { ...stopped(), children: 3 }, 64)!.complementary).toBe(Math.round(((1200 * value * 0.88 * 1.1) / 12) * 100) / 100);
+  });
+});
+
+describe("autres régimes", () => {
+  const born1964 = (quarters: number): PensionCase => ({ birth: { year: 1964, month: 3 }, years: flatCareer(1990, 2020, 38_400), quarters, points: 0, through: 2025 });
+
+  it("gardent leurs trimestres pour le taux, et les sortent de la durée du régime général", () => {
+    // 158 trimestres au relevé, dont 12 d'un autre régime : la décote est celle de 158 trimestres, la retraite de base
+    // se rapporte aux 146 du régime général.
+    const without = pensionAt(born1964(158), stopped(), 65, FLAT)!;
+    const l = pensionAt(born1964(158), { ...stopped(), otherQuarters: 12 }, 65, FLAT)!;
+    expect(l.adjustment).toEqual(without.adjustment);
+    expect(l.rate).toBe(without.rate);
+    expect(l.quarters).toBe(158);
+    expect(l.base).toBe(Math.round(((38_400 * 0.45 * 146) / 170 / 12) * 100) / 100);
+    expect(l.base).toBeLessThan(without.base);
+    // Pas plus que les trimestres acquis : ceux à venir sont du régime général.
+    const all = pensionAt(born1964(158), { ...stopped(), otherQuarters: 500 }, 65, FLAT)!;
+    expect([all.base, all.quarters]).toEqual([0, 158]);
+  });
+
+  it("laissent la surcote à qui dépasse la durée requise tous régimes confondus", () => {
+    // Né en janvier 1970, 160 trimestres dont 60 d'un autre régime : à 65 ans, 196 avec le travail à venir. La surcote
+    // d'un an de plus est la même, sur une retraite de base rapportée aux 136 trimestres du régime général.
+    const c: PensionCase = { birth: { year: 1970, month: 1 }, years: flatCareer(1995, 2025, 30_000), quarters: 160, points: 0, through: 2025 };
+    const l = pensionAt(c, working(30_000, { otherQuarters: 60 }), 65, FLAT)!;
+    expect(l.adjustment).toEqual({ kind: "surcote", quarters: 3 });
+    expect(l.quarters).toBe(196);
+    expect(l.base).toBe(Math.round(((30_000 * 0.5 * (136 / 172) * 1.0375) / 12) * 100) / 100);
+  });
+
+  it("ne majorent, passé l'âge du taux plein, que la durée du régime général", () => {
+    const c: PensionCase = { birth: { year: 1970, month: 1 }, years: flatCareer(1995, 2020, 30_000), quarters: 115, points: 0, through: 2025 };
+    expect(pensionAt(c, stopped(), 69, FLAT)!.quarters).toBe(138);
+    // 55 trimestres au régime général, majorés de huit fois 2,5 % : 66 ; les 60 autres restent 60.
+    const l = pensionAt(c, { ...stopped(), otherQuarters: 60 }, 69, FLAT)!;
+    expect(l.quarters).toBe(126);
+    expect(l.base).toBe(Math.round(((30_000 * 0.5 * 66) / 172 / 12) * 100) / 100);
+  });
+
+  it("ne majorent rien à qui a la durée requise tous régimes confondus", () => {
+    // 172 trimestres dont 40 d'un autre régime, départ à 69 ans : la durée requise est là, la durée du régime général
+    // reste 132 — la majoration ne vaut que pour qui n'a pas sa durée tous régimes.
+    const c: PensionCase = { birth: { year: 1970, month: 1 }, years: flatCareer(1995, 2020, 30_000), quarters: 172, points: 0, through: 2025 };
+    const l = pensionAt(c, { ...stopped(), otherQuarters: 40 }, 69, FLAT)!;
+    expect(l.quarters).toBe(172);
+    expect(l.adjustment.kind).toBe("plein");
+    expect(l.base).toBe(Math.round(((30_000 * 0.5 * 132) / 172 / 12) * 100) / 100);
+  });
+
+  it("ajoutent leur pension, telle qu'on la donne, au total — la même à tout âge", () => {
+    const plain = pensionAt(born1964(170), stopped(), 67, FLAT)!;
+    const l = pensionAt(born1964(170), { ...stopped(), otherPensions: 812.4 }, 67, FLAT)!;
+    expect(plain.other).toBe(0);
+    expect(l.other).toBe(812.4);
+    expect(l.base).toBe(plain.base);
+    expect(l.gross).toBe(Math.round((plain.gross + 812.4) * 100) / 100);
+    expect(pensionAt(born1964(170), { ...stopped(), otherPensions: 812.4, children: 3 }, 68, FLAT)!.other).toBe(812.4);
+    expect(pensionAt(born1964(170), { ...stopped(), otherPensions: -50 }, 67, FLAT)).toEqual(plain);
+  });
+});
+
+describe("net", () => {
+  // Une retraite de base de 1 600 €, une complémentaire de 1 000 €, 400 € d'un autre régime.
+  const ROUND: PensionScales = { ...FLAT, points: { ...FLAT.points, value: 1.2 } };
+  const c: PensionCase = { birth: { year: 1964, month: 3 }, years: flatCareer(1990, 2020, 38_400), quarters: 170, points: 10_000, through: 2025 };
+  const at = (o: Partial<PensionPlan> = {}) => pensionAt(c, { ...stopped(), otherPensions: 400, ...o }, 67, ROUND)!;
+
+  it("retire les prélèvements au taux normal quand on ne dit rien", () => {
+    const l = at();
+    expect([l.base, l.complementary, l.other, l.gross]).toEqual([1600, 1000, 400, 3000]);
+    // 9,1 % sur la base et l'autre régime ; 10,1 % sur la complémentaire, qui porte l'assurance maladie.
+    expect(l.net).toBe(2717);
+    expect(at({ levy: "normal" }).net).toBe(2717);
+  });
+
+  it("suit le taux de CSG du foyer : médian, réduit, exonéré", () => {
+    expect(at({ levy: "median" }).net).toBe(2768);
+    expect(at({ levy: "reduit" }).net).toBe(2871);
+    expect(at({ levy: "exonere" }).net).toBe(3000);
+    // Le brut ne dépend pas du taux.
+    for (const levy of LEVIES) expect(at({ levy }).gross).toBe(3000);
+  });
+
+  it("se calcule sur les montants déjà majorés pour enfants", () => {
+    const l = at({ children: 3 });
+    expect([l.base, l.complementary]).toEqual([1760, 1100]);
+    expect(l.net).toBe(Math.round((2160 * 0.909 + 1100 * 0.899) * 100) / 100);
+  });
+});
+
 describe("ce dont part une estimation", () => {
   const facts = [
     { fact_key: "trimestres_enregistres", label: "Trimestres enregistrés au 14/09/2026", value: "88", as_of: "2026-09-14" },
@@ -296,9 +478,11 @@ describe("ce dont part une estimation", () => {
       { period: "2025", start_year: 2025, end_year: 2025, income: 32_000, quarters: 4, points: 95 },
       { period: "2026", start_year: 2026, end_year: 2026, income: 33_000, quarters: 4, points: 97 },
     ];
-    // Un relevé de septembre 2026 compte jusqu'à la fin de 2025 : l'année 2026 de la carrière s'y ajoute.
+    // Un relevé de septembre 2026 compte jusqu'à la fin de 2025 : l'année 2026 de la carrière s'y ajoute — ses
+    // trimestres, et ses points : le total des points, qui ne dit pas son jour, est tenu pour celui du relevé.
     const c = pensionCase({ career, facts }, { year: 1982, month: 3 });
-    expect([c.quarters, c.through, c.points]).toEqual([92, 2026, 2345.67]);
+    expect([c.quarters, c.through, c.points]).toEqual([92, 2026, 2442.67]);
+    expect(c.pointsThrough).toBeUndefined();
     expect(lastSalary(c)).toBe(33_000);
     // Un relevé arrêté au 31 décembre compte cette année-là.
     const closed = pensionCase({ career, facts: [{ fact_key: "t", label: "Trimestres enregistrés au 31/12/2026", value: "92" }] }, { year: 1982, month: 3 });
@@ -310,14 +494,61 @@ describe("ce dont part une estimation", () => {
     // Les points qu'on donne l'emportent.
     expect(pensionCase({ career, facts }, { year: 1982, month: 3 }, { points: 3000 }).points).toBe(3000);
   });
+
+  it("complète les points d'un relevé ancien par les années de carrière qui le suivent", () => {
+    const { rate1, cost } = PENSION_SCALES.points;
+    const career = [
+      { period: "2022", start_year: 2022, end_year: 2022, income: 30_000, quarters: 4, points: 70 },
+      { period: "2023", start_year: 2023, end_year: 2023, income: 30_500, quarters: 4, points: 80 },
+      // Une année dont le relevé ne dit pas les points : ceux que son salaire donne, aux barèmes d'aujourd'hui.
+      { period: "2024", start_year: 2024, end_year: 2024, income: 31_000, quarters: 4, points: null },
+      { period: "2025", start_year: 2025, end_year: 2025, income: 32_000, quarters: 4, points: 95 },
+    ];
+    const birth = { year: 1982, month: 3 };
+    // Les points au 30 juin 2023 comptent jusqu'à la fin de 2022 : 2023, 2024 et 2025 s'y ajoutent, 2022 non.
+    const dated = [{ fact_key: "points", label: "Points Agirc-Arrco", value: "1000", as_of: "2023-06-30" }];
+    const c = pensionCase({ career, facts: dated }, birth);
+    expect(c.points).toBe(Math.round((1000 + 80 + (rate1 * 31_000) / cost + 95) * 100) / 100);
+    expect([c.through, c.pointsThrough]).toEqual([2025, undefined]);
+    // Le jour peut n'être que dans le libellé ; un relevé du 31 décembre compte son année.
+    const labelled = [{ fact_key: "points", label: "Points Agirc-Arrco au 31/12/2024", value: "1000" }];
+    expect(pensionCase({ career, facts: labelled }, birth).points).toBe(1095);
+    // Sans jour, celui du relevé des trimestres ; sans relevé non plus, les points valent jusqu'à la dernière année connue.
+    const beside = [...labelled.map((f) => ({ ...f, label: "Points Agirc-Arrco" })), { fact_key: "t", label: "Trimestres enregistrés au 14/03/2025", value: "80" }];
+    expect(pensionCase({ career, facts: beside }, birth).points).toBe(1095);
+    expect(pensionCase({ career, facts: [{ fact_key: "points", label: "Points Agirc-Arrco", value: "1000" }] }, birth).points).toBe(1000);
+    // Au-dessus du plafond, l'année sans points compte ses deux tranches.
+    const high = pensionCase({ career: [{ period: "2025", start_year: 2025, end_year: 2025, income: 60_000, quarters: 4, points: 0 }], facts: [{ fact_key: "points", label: "Points Agirc-Arrco au 31/12/2024", value: "1000" }] }, birth);
+    const ceiling = PENSION_SCALES.ceilings[2025];
+    expect(high.points).toBe(Math.round((1000 + (rate1 * ceiling + PENSION_SCALES.points.rate2 * (60_000 - ceiling)) / cost) * 100) / 100);
+  });
+
+  it("ne compte pas deux fois une année que le relevé des points porte déjà", () => {
+    // La carrière s'arrête à 2025, les points sont ceux du 31 décembre 2026.
+    const career = [{ period: "2025", start_year: 2025, end_year: 2025, income: 30_000, quarters: 4, points: 90 }];
+    const c = pensionCase({ career, facts: [{ fact_key: "points", label: "Points Agirc-Arrco au 31/12/2026", value: "1000" }] }, { year: 1959, month: 12 });
+    expect([c.points, c.through, c.pointsThrough]).toEqual([1000, 2025, 2026]);
+    // Départ le 1er janvier 2027 : l'année 2026 donne ses trimestres, pas de points en plus.
+    const counted: PensionCase = { birth: { year: 1959, month: 12 }, years: [], quarters: 163, points: 1000, through: 2025, pointsThrough: 2026 };
+    const l = pensionAt(counted, working(30_000), 67)!;
+    expect([l.quarters, l.points]).toEqual([167, 1000]);
+    expect(pensionAt({ ...counted, pointsThrough: undefined }, working(30_000), 67)!.points).toBeGreaterThan(1000);
+  });
 });
 
 describe("ce qu'une estimation garde", () => {
-  const estimate = { birth: "1982-03", salary: 42_000, growth: 1, ceilingGrowth: 1, stopAge: null, points: null, scales: 2026 };
+  const estimate: Estimate = { birth: "1982-03", salary: 42_000, growth: 1, ceilingGrowth: 1, stopAge: null, points: null, ...PLAIN_ESTIMATE, scales: 2026 };
 
   it("relit ses hypothèses, et rien d'une ligne qui n'en porte pas", () => {
     expect(estimateOf(JSON.stringify(estimate))).toEqual(estimate);
     expect(estimateOf(JSON.stringify({ ...estimate, stopAge: 58, points: 1500 }))).toMatchObject({ stopAge: 58, points: 1500 });
+    const refined: Estimate = { ...estimate, children: 3, childQuarters: 16, otherQuarters: 12, otherPensions: 640.5, levy: "median" };
+    expect(estimateOf(JSON.stringify(refined))).toEqual(refined);
+    // Une estimation gardée avant ces hypothèses : ni enfant, ni autre régime, le taux normal.
+    const { children: _c, childQuarters: _q, otherQuarters: _o, otherPensions: _p, levy: _l, ...before } = estimate;
+    expect(estimateOf(JSON.stringify(before))).toEqual(estimate);
+    // Ce qui n'est pas un nombre qui se compte, ou pas un taux connu, est ramené à rien.
+    expect(estimateOf(JSON.stringify({ ...estimate, children: -2, childQuarters: "8", otherPensions: null, levy: "fort" }))).toEqual(estimate);
     for (const bad of [null, "", "{", "[]", JSON.stringify({ ...estimate, birth: "1982" }), JSON.stringify({ ...estimate, salary: "42000" })]) expect(estimateOf(bad)).toBeNull();
   });
 
@@ -336,6 +567,14 @@ describe("ce qu'une estimation garde", () => {
     const lines = estimateLines({ career, facts: [] }, estimate);
     expect(lines.map((l) => l.age)).toEqual([64, 65, 66, 67, 68, 69, 70]);
     expect(lines.every((l) => l.gross === Math.round((l.base + l.complementary) * 100) / 100)).toBe(true);
+    expect(lines.every((l) => l.net < l.gross && l.net > l.gross * 0.89)).toBe(true);
+    // Ce que le membre affine arrive jusqu'aux lignes.
+    const refined = estimateLines({ career, facts: [] }, { ...estimate, children: 3, otherPensions: 500, levy: "exonere" });
+    for (let i = 0; i < lines.length; i++) {
+      expect(refined[i].base).toBeGreaterThan(lines[i].base);
+      expect(refined[i].other).toBe(500);
+      expect(refined[i].net).toBe(refined[i].gross);
+    }
     // Chaque année de plus rapporte davantage.
     for (let i = 1; i < lines.length; i++) expect(lines[i].gross).toBeGreaterThan(lines[i - 1].gross);
     // Cesser de travailler plus tôt rapporte moins, à tout âge.
@@ -346,8 +585,12 @@ describe("ce qu'une estimation garde", () => {
 
   it("dit qu'un scénario est à recalculer quand sa carrière ou ses barèmes ont changé, pas avant", () => {
     const career = [{ period: "2000-2025", start_year: 2000, end_year: 2025, income: 36_000, quarters: 104, points: 2600 }];
-    const kept = estimateLines({ career, facts: [] }, estimate).map((l) => ({ estimate: JSON.stringify(estimate), simulated_on: "2026-12-01", age: l.age, gross_monthly: String(l.gross) }));
+    const kept = estimateLines({ career, facts: [] }, estimate).map((l) => ({ estimate: JSON.stringify(estimate), simulated_on: "2026-12-01", age: l.age, gross_monthly: String(l.gross), net_monthly: String(l.net) }));
     expect(estimateStale(kept, { career, facts: [] })).toBe(false);
+    // Une estimation gardée avant que Pécule ne donne le net n'en porte pas ; un net qui n'est plus celui du calcul non plus.
+    expect(estimateStale(kept.map((r) => ({ ...r, net_monthly: null })), { career, facts: [] })).toBe(true);
+    expect(estimateStale([{ ...kept[0], net_monthly: String(Number(kept[0].net_monthly) + 1) }], { career, facts: [] })).toBe(true);
+    expect(estimateStale(kept, { career, facts: [] }, { ...PENSION_SCALES, levies: { ...PENSION_SCALES.levies, normal: { all: 0.1, complementary: 0.01 } } })).toBe(true);
     // Une année de carrière corrigée, un barème revu : les lignes gardées ne sont plus celles du calcul.
     expect(estimateStale(kept, { career: [{ ...career[0], income: 39_000 }], facts: [] })).toBe(true);
     expect(estimateStale(kept, { career, facts: [] }, { ...PENSION_SCALES, points: { ...PENSION_SCALES.points, value: 1.5 } })).toBe(true);

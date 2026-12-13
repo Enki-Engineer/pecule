@@ -22,7 +22,7 @@ import { locale, t as tr, tk, tn } from "../../lib/i18n.ts";
 import { JOINT, returnTotals, taxYears } from "../../lib/taxes.ts";
 import { withholdingRate } from "../../lib/payslips.ts";
 import { careerPeriodOfMember, deleteCareerPeriod, deleteScenario, estimatedPension, estimatedScenarioPlan, saveEstimatedScenario, savePayslip, saveTaxReturn, scenarioOfMember, updateScenario, type CareerRow, type EstimateInput } from "../situation-edit.ts";
-import { adjustmentText, birthOf } from "../../lib/pension.ts";
+import { LEVIES, LEVY_LABELS, PENSION_SCALES, adjustmentText, birthOf } from "../../lib/pension.ts";
 import { ageParts, labelStem, sameFactKey, scenarioName, scenarioNote } from "../../lib/retirement.ts";
 import { factText, planFacts } from "../../lib/facts.ts";
 import { q } from "../db.ts";
@@ -211,7 +211,7 @@ const getRetirement = readTool({
   description:
     "Retraite de l'utilisateur connecté (privée) : faits officiels (trimestres validés et requis, points…), simulations par âge de départ (pension brute et nette mensuelle, décote/surcote), carrière enregistrée, documents. " +
     "Chaque simulation est soit une estimation officielle, relevée sur un document de sa caisse de retraite (`scenario` : null), soit la ligne d'un scénario — une hypothèse que l'utilisateur se donne —, dont `scenario` donne le nom : les lignes d'un même nom forment un scénario, une par âge de départ, et `notes` dit son hypothèse. " +
-    "Une ligne qui porte `estimate` a été estimée par Pécule (estimate_retirement) : ce champ garde les hypothèses du calcul (naissance, salaire brut annuel, évolutions en pour cent par an, âge d'arrêt d'activité, année des barèmes), et la ligne sa retraite de base (`base_pension`), sa complémentaire (`complementary`) et sa décote ou sa surcote (`adjustment`) — ce n'est jamais un chiffre de sa caisse.",
+    "Une ligne qui porte `estimate` a été estimée par Pécule (estimate_retirement) : ce champ garde les hypothèses du calcul (naissance, salaire brut annuel, évolutions en pour cent par an, âge d'arrêt d'activité, enfants et trimestres pour enfants, trimestres et pension brute par mois d'autres régimes, taux de prélèvements du net, année des barèmes), et la ligne sa retraite de base (`base_pension`), sa complémentaire (`complementary`), son brut — la pension d'autres régimes comprise —, son net et sa décote ou sa surcote (`adjustment`) — ce n'est jamais un chiffre de sa caisse.",
   input: z.object({}),
   run: ({ userId }) => retirement(userId),
 });
@@ -574,15 +574,39 @@ const estimateInput = {
   growth: z.number().min(-5).max(10).optional().describe("Évolution du salaire par an, au-delà des prix, en pour cent. Défaut 1 ; 0 pour une estimation prudente"),
   ceiling_growth: z.number().min(-5).max(10).optional().describe("Évolution du plafond de la Sécurité sociale par an, au-delà des prix, en pour cent. Défaut 1"),
   stop_age: z.number().min(40).max(75).optional().describe("Âge où il cesse de travailler, avant de prendre sa retraite (plus de salaire, plus de trimestres ni de points ensuite). Sans lui : il travaille jusqu'au départ"),
-  points: z.number().min(0).max(1e6).optional().describe("Points Agirc-Arrco acquis à ce jour, s'ils ne sont ni dans les faits de sa situation ni dans sa carrière"),
+  points: z.number().min(0).max(1e6).optional().describe("Points Agirc-Arrco acquis à ce jour, s'ils ne sont ni dans les faits de sa situation ni dans sa carrière. Sans eux : ceux de sa situation, complétés des années de carrière qui suivent leur relevé"),
+  children: z.number().int().min(0).max(20).optional().describe("Nombre d'enfants nés ou élevés. À partir de trois : 10 % de plus sur la retraite de base, et sur la complémentaire dans la limite d'un plafond. Défaut 0 : demande-le plutôt que de le supposer"),
+  child_quarters: z
+    .number()
+    .int()
+    .min(0)
+    .max(160)
+    .optional()
+    .describe("Trimestres que ses enfants lui valent (jusqu'à 8 par enfant, répartis entre les parents), seulement s'ils ne sont pas déjà dans ses trimestres enregistrés — un relevé de carrière ne les compte d'ordinaire pas avant la retraite. Ils retirent aussi une année (un enfant) ou deux (plusieurs) aux meilleures années du salaire annuel moyen. Défaut 0"),
+  levy: z.enum(LEVIES).optional().describe("Taux de CSG de son foyer une fois à la retraite, pour le net : « normal » (défaut), « median », « reduit » ou « exonere ». Il dépend du revenu fiscal de référence du foyer et de son nombre de parts : `levy_thresholds`, dans le résultat, donne les seuils"),
+  other_pensions: z.number().min(0).max(100_000).optional().describe("Pension brute par mois d'autres régimes, que Pécule ne calcule pas (fonction publique, indépendants, régimes spéciaux), telle que leur relevé ou leur simulateur l'annonce : ajoutée au total, la même à tout âge. Défaut 0"),
+  other_quarters: z.number().int().min(0).max(250).optional().describe("Parmi ses trimestres enregistrés, ceux qui viennent de ces autres régimes : ils comptent toujours pour le taux, mais sont retirés de la durée de sa retraite de base. Défaut 0"),
 };
-type EstimateAsked = { birth?: string; salary?: number; growth?: number; ceiling_growth?: number; stop_age?: number; points?: number };
-const hypothesesOf = (i: EstimateAsked): EstimateInput => ({ birth: i.birth, salary: i.salary, growth: i.growth, ceilingGrowth: i.ceiling_growth, stopAge: i.stop_age, points: i.points });
+type EstimateAsked = { birth?: string; salary?: number; growth?: number; ceiling_growth?: number; stop_age?: number; points?: number; children?: number; child_quarters?: number; levy?: (typeof LEVIES)[number]; other_pensions?: number; other_quarters?: number };
+const hypothesesOf = (i: EstimateAsked): EstimateInput => ({
+  birth: i.birth,
+  salary: i.salary,
+  growth: i.growth,
+  ceilingGrowth: i.ceiling_growth,
+  stopAge: i.stop_age,
+  points: i.points,
+  children: i.children,
+  childQuarters: i.child_quarters,
+  otherQuarters: i.other_quarters,
+  otherPensions: i.other_pensions,
+  levy: i.levy,
+});
 
 const ESTIMATE_SCOPE =
-  "Estimation de Pécule, jamais un chiffre de la caisse : régime général et Agirc-Arrco d'un salarié du privé, pension brute par mois, dans la monnaie d'aujourd'hui. " +
-  "Non comptés : un départ avant l'âge légal (carrière longue, handicap), les autres régimes (fonction publique, indépendants, régimes spéciaux), le minimum contributif, les majorations pour enfants, " +
-  "les trimestres à venir sans salaire (chômage, maladie), les taux de cotisation propres à une entreprise, et le passage du brut au net. Seul le simulateur de sa caisse de retraite donne un chiffre qui fait foi.";
+  "Estimation de Pécule, jamais un chiffre de la caisse : régime général et Agirc-Arrco d'un salarié du privé, pension par mois dans la monnaie d'aujourd'hui — brute, et nette des prélèvements sociaux (CSG, CRDS, contribution d'autonomie, assurance maladie de la complémentaire) au taux de `levy`, avant l'impôt sur le revenu. " +
+  "Les enfants ne comptent que s'ils sont donnés (`children`, `child_quarters`). La pension d'un autre régime (fonction publique, indépendants, régimes spéciaux) n'est pas calculée : elle s'ajoute telle qu'on la donne (`other_pensions`). " +
+  "Non comptés : un départ avant l'âge légal (carrière longue, handicap), le minimum contributif, la surcote des parents, les trimestres à venir sans salaire (chômage, maladie), les taux de cotisation propres à une entreprise. " +
+  "Seul le simulateur de sa caisse de retraite donne un chiffre qui fait foi.";
 
 const estimateRetirement = readTool({
   name: "estimate_retirement",
@@ -591,7 +615,10 @@ const estimateRetirement = readTool({
     "Estime la pension de retraite de l'utilisateur connecté, par âge de départ — de son âge légal à 70 ans —, d'après sa carrière et les faits de sa situation enregistrés dans Pécule et les barèmes en vigueur : " +
     "retraite de base du régime général (salaire annuel moyen des 25 meilleures années, taux, décote ou surcote, durée d'assurance) et complémentaire Agirc-Arrco (points acquis et à venir, valeur du point). " +
     "France, salarié du privé seulement. Rien n'est enregistré : save_retirement_estimate enregistre le résultat comme un scénario. " +
+    "Chaque ligne donne le brut et le net. Trois réglages affinent le calcul, tous facultatifs, à demander à l'utilisateur plutôt qu'à supposer : ses enfants (`children`, `child_quarters`), la pension d'un autre régime, que Pécule ne calcule pas (`other_pensions`, `other_quarters`), et le taux de prélèvements de son foyer (`levy`). " +
     "Sers-t'en pour tout scénario — travailler jusqu'au bout, cesser de travailler à tel âge (`stop_age`), un autre salaire — plutôt que de calculer toi-même, et présente toujours le résultat comme une estimation de Pécule avec ses hypothèses (`hypotheses`) et ses limites (`scope`), jamais comme un chiffre officiel. " +
+    "Une hypothèse que tu ne donnes pas prend sa valeur par défaut, elle n'est pas reprise d'un calcul d'avant : pour refaire le calcul d'un scénario déjà estimé, redonne toutes ses hypothèses (get_retirement les rend dans `estimate`). " +
+    "Passé l'âge du taux plein automatique, la retraite de base d'une carrière incomplète monte encore sans que l'utilisateur travaille : c'est la règle, pas une erreur — sa durée d'assurance est majorée de 2,5 % par trimestre écoulé depuis cet âge, dans la limite de la durée requise. " +
     "Si la carrière enregistrée est vide ou incomplète, le résultat est sous-estimé : dis-le, et propose de déposer un relevé de carrière au coffre ou de saisir la carrière sur l'écran Retraite.",
   input: z.object(estimateInput),
   async run({ userId }, i) {
@@ -604,11 +631,19 @@ const estimateRetirement = readTool({
         growth_pct: r.estimate.growth,
         ceiling_growth_pct: r.estimate.ceilingGrowth,
         stop_age: r.estimate.stopAge,
+        children: r.estimate.children,
+        child_quarters: r.estimate.childQuarters,
+        other_pensions_monthly: r.estimate.otherPensions,
+        other_quarters: r.estimate.otherQuarters,
+        levy: r.estimate.levy,
         quarters_today: r.quarters,
         points_today: r2(r.points),
         career_counted_through: r.through,
         scales_year: r.estimate.scales,
       },
+      // Le revenu fiscal de référence du foyer, deux ans plus tôt, au-delà duquel chaque taux s'applique : pour une
+      // part, et ce qu'y ajoute chaque demi-part. En dessous du premier, rien n'est prélevé (« exonere »).
+      levy_thresholds: Object.fromEntries(Object.entries(PENSION_SCALES.levyFrom).map(([levy, v]) => [levy, { one_part: v.one, each_half_part: v.half }])),
       lines: r.lines.map((l) => ({
         age: l.age,
         quarters: l.quarters,
@@ -617,7 +652,9 @@ const estimateRetirement = readTool({
         rate_pct: r2(l.rate * 100),
         base_monthly: l.base,
         complementary_monthly: l.complementary,
+        other_monthly: l.other,
         gross_monthly: l.gross,
+        net_monthly: l.net,
         points: l.points,
         adjustment: adjustmentText(l.adjustment),
       })),
@@ -634,8 +671,8 @@ const birthMonth = (text: string) => {
 const saveRetirementEstimate = writeTool({
   name: "save_retirement_estimate",
   description:
-    "Enregistre un scénario de retraite que Pécule estime (voir estimate_retirement, mêmes hypothèses) sous un nom court : une ligne par âge de départ, avec sa retraite de base, sa complémentaire, sa décote ou sa surcote, et les hypothèses du calcul — l'écran le montre comme une « estimation de Pécule » et sait le recalculer. " +
-    "Reprendre le nom d'un scénario que Pécule a déjà estimé le recalcule : ses lignes sont remplacées. Le nom d'un scénario saisi à la main est refusé : donne-en un autre. Ne touche jamais une estimation officielle.",
+    "Enregistre un scénario de retraite que Pécule estime (voir estimate_retirement, mêmes hypothèses) sous un nom court : une ligne par âge de départ, avec sa retraite de base, sa complémentaire, son brut, son net, sa décote ou sa surcote, et les hypothèses du calcul — l'écran le montre comme une « estimation de Pécule » et sait le recalculer. " +
+    "Reprendre le nom d'un scénario que Pécule a déjà estimé le recalcule : ses lignes sont remplacées, avec les hypothèses que tu donnes ici — celles que tu ne redonnes pas reprennent leur valeur par défaut. Le nom d'un scénario saisi à la main est refusé : donne-en un autre. Ne touche jamais une estimation officielle.",
   input: z.object({ scenario: z.string().min(1).max(120).describe("Nom court du scénario (« Carrière complète », « Arrêt à 58 ans »)"), ...estimateInput }),
   async describe({ userId }, i) {
     const p = await estimatedScenarioPlan(userId, i.scenario, hypothesesOf(i));
@@ -649,7 +686,12 @@ const saveRetirementEstimate = writeTool({
         field(tr("Évolution du plafond de la Sécurité sociale par an, au-delà des prix"), pctText(e.ceilingGrowth)),
         e.stopAge != null ? field(tr("Arrêt d'activité"), ageText(e.stopAge)) : null,
         e.points != null ? field(tr("Points de retraite complémentaire à ce jour"), e.points.toLocaleString(locale(), { maximumFractionDigits: 2 })) : null,
-        ...p.lines.map((l) => field(ageText(l.age), pensionText(null, l.gross))),
+        e.children ? field(tr("Enfants nés ou élevés"), String(e.children)) : null,
+        e.childQuarters ? field(tr("Trimestres pour enfants"), String(e.childQuarters)) : null,
+        e.otherPensions ? field(tr("Pension d'autres régimes"), pensionText(null, e.otherPensions)) : null,
+        e.otherQuarters ? field(tr("Trimestres d'autres régimes"), String(e.otherQuarters)) : null,
+        field(tr("Prélèvements sociaux"), tr(LEVY_LABELS[e.levy])),
+        ...p.lines.map((l) => field(ageText(l.age), `${pensionText(l.net, null)} · ${pensionText(null, l.gross)}`)),
         p.replaced.length ? tn("Remplace {n} ligne de ce scénario", "Remplace {n} lignes de ce scénario", p.replaced.length) : null,
         tr("Estimation de Pécule d'après ta carrière et les barèmes de {annee} : ce n'est pas un chiffre de ta caisse de retraite.", { annee: e.scales }),
       ].filter((x): x is string => !!x),

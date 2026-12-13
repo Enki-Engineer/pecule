@@ -1,4 +1,5 @@
-import { careerYears, situationOf, type FactLine } from "./retirement.ts";
+import { careerYears, factDay, situationOf, type FactLine } from "./retirement.ts";
+import { tk } from "./i18n.ts";
 
 /*
  * L'estimation d'une pension de retraite, en France, pour un salarié du secteur privé : la retraite de base du régime
@@ -9,11 +10,16 @@ import { careerYears, situationOf, type FactLine } from "./retirement.ts";
  *
  * Ce qui est calculé : l'âge légal et la durée requise d'après la naissance ; le salaire annuel moyen (les vingt-cinq
  * meilleures années, plafonnées, revalorisées) ; le taux, sa décote et sa surcote ; la durée d'assurance rapportée à la
- * durée requise ; les points de la complémentaire et son coefficient d'anticipation.
- * Ce qui ne l'est pas : un départ avant l'âge légal (carrière longue, handicap, inaptitude), les régimes des
- * fonctionnaires, des indépendants et les régimes spéciaux, le minimum contributif, les majorations pour enfants, les
- * trimestres rachetés ou assimilés à venir (chômage, maladie), les taux de cotisation propres à une entreprise, et le
- * passage du brut au net.
+ * durée requise ; les points de la complémentaire et son coefficient d'anticipation ; puis le net, par les prélèvements
+ * sociaux au taux que le membre choisit.
+ * Ce que le membre peut y ajouter, et qui ne compte pas sans lui : ses enfants — les trimestres qu'ils lui valent, le
+ * salaire annuel moyen sur moins d'années, la majoration de 10 % à partir de trois enfants — ; et d'autres régimes, que
+ * Pécule ne calcule pas : leur pension est un montant qu'il donne, et ceux de ses trimestres qui en viennent comptent
+ * toujours pour le taux, mais plus dans la durée de sa retraite de base.
+ * Ce qui n'est pas calculé : un départ avant l'âge légal (carrière longue, handicap, inaptitude), la pension des
+ * fonctionnaires, des indépendants et des régimes spéciaux, le minimum contributif, la surcote des parents et la
+ * majoration pour enfant à charge, les trimestres rachetés ou assimilés à venir (chômage, maladie), les taux de
+ * cotisation propres à une entreprise, les prélèvements d'Alsace-Moselle et d'un non-résident, et l'impôt sur le revenu.
  *
  * Les barèmes se relèvent à la source, jamais de mémoire, et se mettent à jour chaque année (`PENSION_SCALES`) :
  * - âge légal et durée requise par naissance : service-public.gouv.fr, fiches F14043 et F35063 (vérifiées le
@@ -25,7 +31,24 @@ import { careerYears, situationOf, type FactLine } from "./retirement.ts";
  *   prennent effet à compter du 01/01/2026 ;
  * - plafond annuel de la Sécurité sociale : les arrêtés de chaque année, d'après les barèmes d'OpenFisca ;
  * - Agirc-Arrco, valeurs du point, taux de calcul des points et coefficients d'anticipation :
- *   reglementation.agirc-arrco.fr (valeur de service au 01/11/2026 : circulaire 2026-3-DT du 21/10/2026).
+ *   reglementation.agirc-arrco.fr (valeur de service au 01/11/2026 : circulaire 2026-3-DT du 21/10/2026) ;
+ * - trimestres pour enfants (huit au plus par enfant) et majoration de 10 % de la retraite de base à partir de trois
+ *   enfants, surcote comprise : service-public.gouv.fr, fiche F16336 (vérifiée le 14/08/2026) ;
+ * - salaire annuel moyen d'un parent qui a des trimestres pour enfants — vingt-quatre années pour un enfant,
+ *   vingt-trois pour deux ou plus, pour une retraite qui prend effet à compter du 01/09/2026 : lassuranceretraite.fr,
+ *   « Des changements dans le calcul de la retraite des parents » (mise à jour le 15/09/2026). Le décret qu'elle
+ *   applique (n° 2026-699 du 29/07/2026) n'a pas été lu : Légifrance n'a pas rendu la page ;
+ * - Agirc-Arrco, majoration pour trois enfants ou plus : la fiche « Décrypter : la majoration pour enfants » de
+ *   l'Agirc-Arrco (03/2025) ; son plafond au 01/11/2026 : circulaire 2026-4-SG-DRJ du 19/11/2026. La fiche donne
+ *   10 % pour les points obtenus depuis 2012, et d'autres taux avant — 5 % de 1999 à 2011, selon la caisse avant
+ *   1999 — : Pécule compte 10 % de toute la complémentaire, dans la limite du plafond ; c'est un peu trop pour qui
+ *   a des points d'avant 2012 ;
+ * - prélèvements sociaux sur une pension de 2026 — CSG, CRDS, Casa, et les revenus au-delà desquels chaque taux
+ *   s'applique : service-public.gouv.fr, fiche F2971, et juris-cnracl.retraites.fr, « CSG/CRDS/CASA – Taux et seuils
+ *   sur les pensions dues en 2026 », d'après la circulaire Cnav 2025-35 du 23/12/2025 ;
+ * - cotisation d'assurance maladie de 1 % sur la complémentaire : info-retraite.fr et ircantec.retraites.fr. Qu'elle
+ *   ne soit pas due par qui est au taux réduit ou exonéré de CSG n'a pas été lu mot pour mot dans un texte de 2026 —
+ *   la page de l'Urssaf n'a pas répondu — : c'est ce que dit un ancien barème de l'Agirc-Arrco, et ce qui est retenu.
  */
 
 /** Une naissance, au mois près : c'est ce qui fixe l'âge légal, la durée requise et le jour d'un départ. */
@@ -33,6 +56,13 @@ export type Birth = { year: number; month: number };
 
 /** Ce que la loi fixe pour qui est né à partir de `from` (AAAA-MM) : l'âge légal, en mois, et la durée requise, en trimestres. */
 export type Generation = { from: string; legal: number; required: number };
+
+/** Le taux de CSG d'un foyer, qui fixe ses prélèvements sur une pension : normal, médian, réduit, ou exonéré. */
+export const LEVIES = ["normal", "median", "reduit", "exonere"] as const;
+export type Levy = (typeof LEVIES)[number];
+
+/** Le nom d'un taux, à dire dans la langue du membre. */
+export const LEVY_LABELS: Record<Levy, string> = { normal: tk("Taux normal"), median: tk("Taux médian"), reduit: tk("Taux réduit"), exonere: tk("Exonéré de CSG") };
 
 export type PensionScales = {
   /** L'année des barèmes : les montants s'entendent en euros de cette année. */
@@ -49,8 +79,9 @@ export type PensionScales = {
   bonusPerQuarter: number;
   /** Ce que chaque trimestre passé après l'âge du taux plein ajoute à une durée d'assurance incomplète. */
   lateGainPerQuarter: number;
-  /** Le nombre de meilleures années du salaire annuel moyen. */
+  /** Le nombre de meilleures années du salaire annuel moyen ; pour un parent qui a des trimestres pour enfants : un enfant, puis deux ou plus. */
   bestYears: number;
+  bestYearsParent: readonly [number, number];
   /** Plafond annuel de la Sécurité sociale, par année ; un revenu n'est plafonné qu'à partir de `cappedSince`. */
   ceilings: Readonly<Record<number, number>>;
   cappedSince: number;
@@ -60,6 +91,18 @@ export type PensionScales = {
   quarterIncome: number;
   /** La complémentaire : valeur de service et d'achat du point, taux de calcul des points sous le plafond puis au-delà, jusqu'à `span` plafonds. */
   points: { value: number; cost: number; rate1: number; rate2: number; span: number };
+  /**
+   * Les enfants : les trimestres qu'un enfant vaut au plus ; et, à partir de `bonusFrom` enfants, ce qui s'ajoute à la
+   * retraite de base et à la complémentaire — celle-ci dans la limite de `complementaryCap` par an.
+   */
+  children: { quartersEach: number; bonusFrom: number; bonus: number; complementaryBonus: number; complementaryCap: number };
+  /**
+   * Les prélèvements sociaux, selon le taux de CSG du foyer : `all` sur toute pension (CSG, CRDS, Casa), `complementary`
+   * en plus sur la complémentaire (assurance maladie).
+   */
+  levies: Readonly<Record<Levy, { all: number; complementary: number }>>;
+  /** Le revenu fiscal de référence au-delà duquel un taux s'applique : pour une part, et ce qu'y ajoute chaque demi-part. */
+  levyFrom: Readonly<Record<Exclude<Levy, "exonere">, { one: number; half: number }>>;
 };
 
 export const PENSION_SCALES: PensionScales = {
@@ -83,6 +126,7 @@ export const PENSION_SCALES: PensionScales = {
   bonusPerQuarter: 0.0125,
   lateGainPerQuarter: 0.025,
   bestYears: 25,
+  bestYearsParent: [24, 23],
   cappedSince: 2005,
   // prettier-ignore
   ceilings: {
@@ -104,6 +148,15 @@ export const PENSION_SCALES: PensionScales = {
   },
   quarterIncome: 1803,
   points: { value: 1.4587, cost: 20.1877, rate1: 0.062, rate2: 0.17, span: 8 },
+  children: { quartersEach: 8, bonusFrom: 3, bonus: 0.1, complementaryBonus: 0.1, complementaryCap: 2400.55 },
+  // CSG 8,3 %, 6,6 % ou 3,8 % ; CRDS 0,5 % ; Casa 0,3 % aux taux normal et médian.
+  levies: {
+    normal: { all: 0.091, complementary: 0.01 },
+    median: { all: 0.074, complementary: 0.01 },
+    reduit: { all: 0.043, complementary: 0 },
+    exonere: { all: 0, complementary: 0 },
+  },
+  levyFrom: { reduit: { one: 13048, half: 3484 }, median: { one: 17057, half: 4555 }, normal: { one: 26472, half: 7066 } },
 };
 
 /** Le dernier âge de départ que Pécule estime. */
@@ -189,10 +242,20 @@ function writtenNumber(text: string): number | null {
  * Le total des points Agirc-Arrco, si un fait de la situation le dit (« Points Agirc-Arrco acquis ») — ni la valeur
  * du point, ni les points d'un autre régime.
  */
+const pointsFact = (facts: readonly FactLine[]) => facts.find((x) => /points?/i.test(x.label) && /agirc|arrco/i.test(x.label) && !/valeur/i.test(x.label));
 export function pointsFromFacts(facts: readonly FactLine[]): number | null {
-  const f = facts.find((x) => /points?/i.test(x.label) && /agirc|arrco/i.test(x.label) && !/valeur/i.test(x.label));
+  const f = pointsFact(facts);
   return f ? writtenNumber(f.value) : null;
 }
+
+/** Les points qu'un salaire d'une année donne : sous le plafond, puis au-delà, jusqu'à `span` plafonds. */
+function pointsOf(income: number, ceiling: number, scales: PensionScales): number {
+  const { rate1, rate2, span, cost } = scales.points;
+  return (rate1 * Math.min(income, ceiling) + rate2 * Math.max(0, Math.min(income, span * ceiling) - ceiling)) / cost;
+}
+
+/** L'année à la fin de laquelle compte un relevé de ce jour : la sienne s'il est du 31 décembre, celle d'avant sinon. */
+const countedOn = (day: string | null): number | null => (day ? (day.slice(5, 10) === "12-31" ? Number(day.slice(0, 4)) : Number(day.slice(0, 4)) - 1) : null);
 
 export type PensionCase = {
   birth: Birth;
@@ -201,12 +264,18 @@ export type PensionCase = {
   quarters: number;
   points: number;
   through: number;
+  /** L'année à la fin de laquelle les points sont comptés, quand un relevé les donne plus loin que `through`. */
+  pointsThrough?: number;
 };
 
 /**
  * Ce d'où part une estimation. Les trimestres sont ceux que dit le relevé, complétés par les années de carrière
  * qui le suivent — un relevé daté en cours d'année compte jusqu'à la fin de l'année d'avant — ; sans relevé, ceux de
- * la carrière. Les points sont ceux qu'on donne, à défaut ceux d'un fait de la situation, à défaut ceux de la carrière.
+ * la carrière. Les points sont ceux qu'on donne ; à défaut ceux d'un fait de la situation, complétés de même : le
+ * fait vaut pour son jour — à défaut celui du relevé —, et les années de carrière qui le suivent y ajoutent leurs
+ * points, ou ceux que leur salaire donne aux barèmes d'aujourd'hui si elles n'en portent pas (un peu moins qu'en vrai :
+ * le point s'achetait moins cher) ; à défaut ceux de la carrière. Un relevé de points vieux de trois ans ne fait plus
+ * perdre trois années de points.
  */
 export function pensionCase(d: { career: readonly CareerRow[]; facts: readonly FactLine[] }, birth: Birth, o: { points?: number | null; scales?: PensionScales } = {}): PensionCase {
   const scales = o.scales ?? PENSION_SCALES;
@@ -216,12 +285,21 @@ export function pensionCase(d: { career: readonly CareerRow[]; facts: readonly F
   let quarters = years.reduce((sum, y) => sum + y.quarters, 0);
   let through = lastYear ?? scales.year - 1;
   if (known.quarters != null) {
-    const counted = on ? (on.slice(5, 10) === "12-31" ? Number(on.slice(0, 4)) : Number(on.slice(0, 4)) - 1) : (lastYear ?? scales.year - 1);
+    const counted = countedOn(on) ?? lastYear ?? scales.year - 1;
     quarters = known.quarters + years.filter((y) => y.year > counted).reduce((sum, y) => sum + y.quarters, 0);
     through = Math.max(counted, lastYear ?? counted);
   }
-  const points = o.points ?? pointsFromFacts(d.facts) ?? years.reduce((sum, y) => sum + y.points, 0);
-  return { birth, years, quarters: Math.round(quarters), points: round2(points), through };
+  const fact = o.points == null ? pointsFact(d.facts) : undefined;
+  const said = fact ? writtenNumber(fact.value) : null;
+  let points = o.points ?? years.reduce((sum, y) => sum + y.points, 0);
+  let pointsThrough = through;
+  if (fact && said != null) {
+    const counted = countedOn(factDay(fact) ?? on) ?? through;
+    const since = years.filter((y) => y.year > counted && y.year <= through);
+    points = said + since.reduce((sum, y) => sum + (y.points > 0 ? y.points : pointsOf(y.income, scales.ceilings[y.year] ?? scales.ceilings[scales.year], scales)), 0);
+    pointsThrough = Math.max(counted, through);
+  }
+  return { birth, years, quarters: Math.round(quarters), points: round2(points), through, ...(pointsThrough > through ? { pointsThrough } : {}) };
 }
 
 /* ---------- Les hypothèses, et le calcul ---------- */
@@ -235,22 +313,37 @@ export type PensionPlan = {
   ceilingGrowth: number;
   /** L'âge où l'on cesse de travailler, s'il précède le départ ; null : jusqu'au départ. */
   stopAge: number | null;
+  /** Les enfants nés ou élevés, et les trimestres qu'ils valent au membre — ceux que son relevé ne compte pas déjà. */
+  children?: number;
+  childQuarters?: number;
+  /**
+   * D'autres régimes, que Pécule ne calcule pas. `otherQuarters` : parmi les trimestres acquis, ceux qui en viennent —
+   * un relevé compte les trimestres tous régimes confondus ; ils comptent pour le taux, pas dans la durée du régime
+   * général. `otherPensions` : leur pension brute par mois, telle qu'on la donne.
+   */
+  otherQuarters?: number;
+  otherPensions?: number;
+  /** Le taux de CSG du foyer ; sans lui, le taux normal. */
+  levy?: Levy;
 };
 
 export type Adjustment = { kind: "decote" | "surcote" | "plein"; quarters: number };
 
 export type PensionLine = {
   age: number;
-  /** Durée d'assurance retenue au départ — majorée passé l'âge du taux plein —, et durée requise, en trimestres. */
+  /** Durée d'assurance retenue au départ, tous régimes — majorée passé l'âge du taux plein —, et durée requise, en trimestres. */
   quarters: number;
   required: number;
   /** Salaire annuel moyen, taux de la retraite de base. */
   average: number;
   rate: number;
-  /** Par mois, bruts : la retraite de base, la complémentaire, leur somme. */
+  /** Par mois, bruts : la retraite de base, la complémentaire, la pension d'autres régimes, leur somme. */
   base: number;
   complementary: number;
+  other: number;
   gross: number;
+  /** Par mois, après les prélèvements sociaux, avant l'impôt sur le revenu. */
+  net: number;
   points: number;
   adjustment: Adjustment;
 };
@@ -259,6 +352,23 @@ export type PensionLine = {
 function ceilingOf(year: number, plan: PensionPlan, scales: PensionScales): number {
   const last = scales.ceilings[scales.year];
   return year > scales.year ? last * (1 + plan.ceilingGrowth) ** (year - scales.year) : (scales.ceilings[year] ?? last);
+}
+
+/** Les trimestres pour enfants qu'on peut compter au plus. */
+export const maxChildQuarters = (children: number, scales: PensionScales = PENSION_SCALES): number => Math.max(0, Math.floor(children)) * scales.children.quartersEach;
+
+const whole = (v: number | undefined) => (v != null && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+/** Ce que le membre ajoute au calcul, ramené à ce qui se compte : rien de négatif, pas plus de trimestres que ses enfants n'en valent. */
+function refinements(plan: PensionPlan, scales: PensionScales) {
+  const children = whole(plan.children);
+  return {
+    children,
+    childQuarters: Math.min(whole(plan.childQuarters), maxChildQuarters(children, scales)),
+    otherQuarters: whole(plan.otherQuarters),
+    otherPensions: plan.otherPensions != null && Number.isFinite(plan.otherPensions) && plan.otherPensions > 0 ? plan.otherPensions : 0,
+    levy: scales.levies[plan.levy ?? "normal"] ?? scales.levies.normal,
+  };
 }
 
 /** Le coefficient de la complémentaire pour qui part avec des trimestres manquants. */
@@ -290,8 +400,8 @@ function ahead(c: PensionCase, plan: PensionPlan, start: number, legalStart: num
     const got = Math.min(most, down(income / scales.quarterIncome));
     quarters += got;
     afterLegal += Math.max(0, Math.min(got, down((Math.min(open + 12, stop) - Math.max(open, from, legalStart)) / 3)));
-    const { rate1, rate2, span, cost } = scales.points;
-    points += (rate1 * Math.min(income, ceiling) + rate2 * Math.max(0, Math.min(income, span * ceiling) - ceiling)) / cost;
+    // Une année que le relevé des points compte déjà n'en donne pas une seconde fois.
+    if (year > (c.pointsThrough ?? c.through)) points += pointsOf(income, ceiling, scales);
     if (year < lastYear) wages.push(Math.min(income, ceiling));
   }
   return { quarters, points, afterLegal, wages };
@@ -310,41 +420,55 @@ export function pensionAt(c: PensionCase, plan: PensionPlan, age: number, scales
   if (departure <= c.through) return null;
   const legalStart = startOf(c.birth, generation.legal);
   const future = ahead(c, plan, start, legalStart, scales);
+  const more = refinements(plan, scales);
 
   // Le salaire annuel moyen : les meilleures années, plafonnées puis revalorisées ; les années à venir sont déjà en
-  // euros d'aujourd'hui.
+  // euros d'aujourd'hui. Un parent qui a des trimestres pour enfants en compte une ou deux de moins.
   const past = c.years
     .filter((y) => y.year <= c.through && y.year < departure && y.income > 0)
     .map((y) => (y.year >= scales.cappedSince ? Math.min(y.income, ceilingOf(y.year, plan, scales)) : y.income) * (scales.revaluations[y.year] ?? 1));
-  const best = [...past, ...future.wages].sort((a, b) => b - a).slice(0, scales.bestYears);
+  const kept = more.childQuarters > 0 ? scales.bestYearsParent[more.children > 1 ? 1 : 0] : scales.bestYears;
+  const best = [...past, ...future.wages].sort((a, b) => b - a).slice(0, kept);
   const average = best.length ? best.reduce((sum, v) => sum + v, 0) / best.length : 0;
 
   const { required } = generation;
-  const quarters = c.quarters + future.quarters;
+  // La durée tous régimes — celle du relevé, les trimestres pour enfants et ceux à venir — fixe le taux ; la retraite
+  // de base ne se rapporte qu'à la durée au régime général : la même, sans les trimestres acquis dans d'autres régimes.
+  const all = c.quarters + more.childQuarters + future.quarters;
+  const quarters = all - Math.min(more.otherQuarters, c.quarters);
   const fullMonths = scales.fullAge * 12;
   // Les trimestres qui manquent : à la durée requise, ou à l'âge du taux plein — le plus petit des deux compte.
-  const missing = Math.max(0, Math.min(required - quarters, up((fullMonths - months) / 3), scales.maxCutQuarters));
+  const missing = Math.max(0, Math.min(required - all, up((fullMonths - months) / 3), scales.maxCutQuarters));
   // Passé l'âge du taux plein, une durée incomplète est majorée pour chaque trimestre écoulé depuis.
-  const late = months > fullMonths && quarters < required ? down((months - fullMonths) / 3) : 0;
+  const late = months > fullMonths && all < required ? down((months - fullMonths) / 3) : 0;
   const counted = late ? Math.min(required, up(quarters * (1 + scales.lateGainPerQuarter * late))) : quarters;
   // La surcote : les trimestres travaillés après l'âge légal, au-delà de la durée requise.
   const pastAfterLegal = c.years.filter((y) => y.year <= c.through).reduce((sum, y) => sum + Math.max(0, Math.min(y.quarters, down((y.year * 12 + 12 - Math.max(y.year * 12, legalStart)) / 3))), 0);
-  const bonus = Math.max(0, Math.min(quarters - required, down(pastAfterLegal) + future.afterLegal));
+  const bonus = Math.max(0, Math.min(all - required, down(pastAfterLegal) + future.afterLegal));
 
   const rate = scales.rate - scales.cutPerQuarter * missing;
   const most = scales.rate * ceilingOf(departure, plan, scales);
-  const base = (Math.min(average * rate * Math.min(1, counted / required), most) * (1 + scales.bonusPerQuarter * bonus)) / 12;
+  // À partir de trois enfants, la retraite de base gagne 10 %, surcote comprise et au-delà de son maximum ; la
+  // complémentaire aussi, dans la limite d'un plafond annuel.
+  const parent = more.children >= scales.children.bonusFrom;
+  const base = round2((Math.min(average * rate * Math.min(1, counted / required), most) * (1 + scales.bonusPerQuarter * bonus) * (parent ? 1 + scales.children.bonus : 1)) / 12);
   const points = c.points + future.points;
-  const complementary = (points * scales.points.value * anticipation(missing)) / 12;
+  const own = points * scales.points.value * anticipation(missing);
+  const complementary = round2((own + (parent ? Math.min(own * scales.children.complementaryBonus, scales.children.complementaryCap) : 0)) / 12);
+  // La pension d'autres régimes est celle que le membre donne : la même à chaque âge, sans majoration.
+  const other = round2(more.otherPensions);
+  const { levy } = more;
   return {
     age,
-    quarters: counted,
+    quarters: all + counted - quarters,
     required,
     average: round2(average),
     rate,
-    base: round2(base),
-    complementary: round2(complementary),
-    gross: round2(round2(base) + round2(complementary)),
+    base,
+    complementary,
+    other,
+    gross: round2(base + complementary + other),
+    net: round2((base + other) * (1 - levy.all) + complementary * (1 - levy.all - levy.complementary)),
     points: round2(points),
     adjustment: missing > 0 ? { kind: "decote", quarters: missing } : bonus > 0 ? { kind: "surcote", quarters: bonus } : { kind: "plein", quarters: 0 },
   };
@@ -385,9 +509,20 @@ export type Estimate = {
   stopAge: number | null;
   /** Points de la complémentaire retenus au départ du calcul ; null : ceux de la situation ou de la carrière. */
   points: number | null;
+  /** Les enfants, et les trimestres qu'ils valent au membre ; 0 : ils ne comptent pas. */
+  children: number;
+  childQuarters: number;
+  /** D'autres régimes : ceux des trimestres acquis qui en viennent, et leur pension brute par mois ; 0 : il n'y en a pas. */
+  otherQuarters: number;
+  otherPensions: number;
+  /** Le taux de CSG du foyer, pour le net. */
+  levy: Levy;
   /** L'année des barèmes du calcul. */
   scales: number;
 };
+
+/** Ce qu'une estimation porte quand le membre n'a rien affiné : ni enfant, ni autre régime, le taux normal de prélèvements. */
+export const PLAIN_ESTIMATE = { children: 0, childQuarters: 0, otherQuarters: 0, otherPensions: 0, levy: "normal" } as const satisfies Partial<Estimate>;
 
 /** Les hypothèses par défaut : le salaire et le plafond montent de 1 % par an de plus que les prix. */
 export const DEFAULT_GROWTH = 1;
@@ -406,7 +541,22 @@ export function estimateOf(text: string | null | undefined): Estimate | null {
   if (!v || typeof v !== "object") return null;
   const e = v as Partial<Estimate>;
   if (!birthOf(e.birth) || !finite(e.salary) || !finite(e.growth) || !finite(e.ceilingGrowth) || !finite(e.scales)) return null;
-  return { birth: e.birth!, salary: e.salary, growth: e.growth, ceilingGrowth: e.ceilingGrowth, stopAge: finite(e.stopAge) ? e.stopAge : null, points: finite(e.points) ? e.points : null, scales: e.scales };
+  // Une estimation d'avant ces hypothèses ne les porte pas : elle se relit sans enfant ni autre régime, au taux normal.
+  const some = (x: unknown) => (finite(x) && x > 0 ? x : 0);
+  return {
+    birth: e.birth!,
+    salary: e.salary,
+    growth: e.growth,
+    ceilingGrowth: e.ceilingGrowth,
+    stopAge: finite(e.stopAge) ? e.stopAge : null,
+    points: finite(e.points) ? e.points : null,
+    children: Math.floor(some(e.children)),
+    childQuarters: Math.floor(some(e.childQuarters)),
+    otherQuarters: Math.floor(some(e.otherQuarters)),
+    otherPensions: some(e.otherPensions),
+    levy: LEVIES.includes(e.levy as Levy) ? (e.levy as Levy) : "normal",
+    scales: e.scales,
+  };
 }
 
 /** Les hypothèses d'un scénario : celles de sa ligne estimée la plus récente. */
@@ -419,7 +569,17 @@ export function scenarioEstimate(rows: readonly { estimate?: string | null; simu
   return null;
 }
 
-export const planOf = (e: Estimate): PensionPlan => ({ salary: e.salary, growth: e.growth / 100, ceilingGrowth: e.ceilingGrowth / 100, stopAge: e.stopAge });
+export const planOf = (e: Estimate): PensionPlan => ({
+  salary: e.salary,
+  growth: e.growth / 100,
+  ceilingGrowth: e.ceilingGrowth / 100,
+  stopAge: e.stopAge,
+  children: e.children,
+  childQuarters: e.childQuarters,
+  otherQuarters: e.otherQuarters,
+  otherPensions: e.otherPensions,
+  levy: e.levy,
+});
 
 /** Les lignes d'une estimation, d'après ce que le membre a enregistré et ses hypothèses. */
 export function estimateLines(d: { career: readonly CareerRow[]; facts: readonly FactLine[] }, e: Estimate, scales: PensionScales = PENSION_SCALES): PensionLine[] {
@@ -429,11 +589,12 @@ export function estimateLines(d: { career: readonly CareerRow[]; facts: readonly
 
 /**
  * Vrai quand les lignes qu'un scénario garde de son estimation ne sont plus celles que le calcul donnerait : la
- * carrière ou la situation du membre ont changé depuis, ou les barèmes ont été mis à jour. C'est ce qui invite à
- * « Recalculer ». Une ligne que le membre a corrigée à la main n'est plus une estimation, et n'y compte pas.
+ * carrière ou la situation du membre ont changé depuis, ou les barèmes ont été mis à jour — ou le calcul lui-même : une
+ * ligne estimée avant que Pécule ne donne le net n'en porte pas. C'est ce qui invite à « Recalculer ». Une ligne que
+ * le membre a corrigée à la main n'est plus une estimation, et n'y compte pas.
  */
 export function estimateStale(
-  rows: readonly { estimate?: string | null; simulated_on?: string | null; age?: number | string | null; gross_monthly?: number | string | null }[],
+  rows: readonly { estimate?: string | null; simulated_on?: string | null; age?: number | string | null; gross_monthly?: number | string | null; net_monthly?: number | string | null }[],
   d: { career: readonly CareerRow[]; facts: readonly FactLine[] },
   scales: PensionScales = PENSION_SCALES,
 ): boolean {
@@ -443,7 +604,7 @@ export function estimateStale(
   const kept = rows.filter((r) => !!r.estimate && r.age != null);
   return kept.some((r) => {
     const now = lines.find((l) => Math.abs(l.age - Number(r.age)) < 0.05);
-    return !now || Math.abs(now.gross - Number(r.gross_monthly ?? 0)) >= 0.01;
+    return !now || Math.abs(now.gross - Number(r.gross_monthly ?? 0)) >= 0.01 || r.net_monthly == null || Math.abs(now.net - Number(r.net_monthly)) >= 0.01;
   });
 }
 

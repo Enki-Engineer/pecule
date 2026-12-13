@@ -259,10 +259,17 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   `components/RetirementEstimate.tsx`) en montre l'aperçu par la même règle, dans la page. Un scénario saisi à la
   main n'est jamais remplacé par une estimation, une ligne estimée corrigée à la main devient le chiffre du membre,
   et la carte dit quand un scénario est à recalculer (`estimateStale` : la carrière, la situation ou les barèmes
-  ont changé). L'assistant fait de même (`estimate_retirement`, `save_retirement_estimate`). Le résultat est une
-  pension brute, dans les euros de l'année des barèmes ; ce qui n'est pas compté — un départ avant l'âge légal,
-  les autres régimes, le minimum contributif, les majorations pour enfants, le net — est dit à l'écran et dans le
-  manuel. La retraite de la démo sort de cette règle (`demoCareer`, `src/server/demo/data-pilotage.ts`).
+  ont changé, ou la ligne n'a pas le net que le calcul donne). L'assistant fait de même (`estimate_retirement`,
+  `save_retirement_estimate`). Le résultat est une pension brute et nette, dans les euros de l'année des barèmes :
+  le net retire les prélèvements sociaux au taux de CSG que le membre choisit (`LEVIES` ; le taux normal sans lui),
+  pas l'impôt sur le revenu. Trois choses affinent le calcul, sous un repli de la feuille, vides d'origine : les
+  enfants (leurs trimestres, le salaire annuel moyen sur moins d'années, 10 % de plus à partir de trois) ; d'autres
+  régimes, que Pécule ne calcule pas — leur pension est un montant que le membre donne, et ceux de ses trimestres
+  qui en viennent comptent pour le taux mais sortent de la durée du régime général — ; et ce taux de prélèvements.
+  Les points d'un relevé ancien sont complétés par les années de carrière qui le suivent (`pointsThrough`). Ce qui
+  n'est pas compté — un départ avant l'âge légal, le calcul de la pension d'un autre régime, le minimum
+  contributif, l'impôt — est dit à l'écran et dans le manuel. La retraite de la démo sort de cette règle
+  (`demoCareer`, `src/server/demo/data-pilotage.ts`).
 - **Documents** — `documents` (coffre, texte indexé, identifiants masqués par `src/lib/redact.ts`) et `agenda_items` ;
   les échéances des crédits, garanties et contrats sont calculées à la volée. Les tâches sans date se rangent à la
   main : leur ordre est celui du foyer, une liste d'identifiants gardée d'une pièce (`app_kv`, « agenda:ordre »),

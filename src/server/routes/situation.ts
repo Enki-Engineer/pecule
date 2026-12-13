@@ -3,6 +3,7 @@ import { z } from "zod";
 import { exec, one } from "../db.ts";
 import { memberIdByName } from "../members.ts";
 import { ActionError } from "../actions.ts";
+import { LEVIES } from "../../lib/pension.ts";
 import {
   budget,
   deleteCommitment,
@@ -264,6 +265,11 @@ const estimateBody = z.object({
   ceilingGrowth: z.number().min(-5).max(10).nullable().optional(),
   stopAge: z.number().min(40).max(75).nullable().optional(),
   points: z.number().min(0).max(1e6).nullable().optional(),
+  children: z.number().int().min(0).max(20).nullable().optional(),
+  childQuarters: z.number().int().min(0).max(160).nullable().optional(),
+  otherQuarters: z.number().int().min(0).max(250).nullable().optional(),
+  otherPensions: z.number().min(0).max(100_000).nullable().optional(),
+  levy: z.enum(LEVIES).nullable().optional(),
 });
 
 situationApi.put("/retirement/scenarios/estimate", async (req, res) => {

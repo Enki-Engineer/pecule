@@ -3,7 +3,7 @@ import { ActionError } from "./actions.ts";
 import { region, today } from "./region.ts";
 import { applyFactPlan, deleteProjectionPocket, entityFacts, projectionPocket, saveProjections } from "./situation.ts";
 import { isFrance } from "../lib/countries.ts";
-import { LAST_AGE, PENSION_SCALES, adjustmentText, birthFromFacts, birthOf, birthText, estimateLines, generationOf, lastSalary, pensionCase, scenarioEstimate, DEFAULT_GROWTH, type Estimate, type PensionLine } from "../lib/pension.ts";
+import { LAST_AGE, PENSION_SCALES, adjustmentText, birthFromFacts, birthOf, birthText, estimateLines, generationOf, lastSalary, maxChildQuarters, pensionCase, scenarioEstimate, DEFAULT_GROWTH, type Estimate, type Levy, type PensionLine } from "../lib/pension.ts";
 import { planFacts, type FactPlan } from "../lib/facts.ts";
 import { JOINT, returnTotals } from "../lib/taxes.ts";
 import { canonicalEmployer, isPeriod, withholdingRate } from "../lib/payslips.ts";
@@ -117,8 +117,8 @@ const SIM_COLUMNS: Record<string, string> = { simulatedOn: "simulated_on", label
 export async function saveSimulation(userId: number, id: number | null, b: SimulationInput): Promise<number> {
   const current =
     id != null
-      ? await one<{ id: number; simulated_on: string; label: string; source: string; scenario: string | null; age: number | null; gross_monthly: number | null; estimate: string | null }>(
-          "SELECT id, simulated_on, label, source, scenario, age, gross_monthly, estimate FROM retirement_simulations WHERE id = ? AND owner_user_id = ?",
+      ? await one<{ id: number; simulated_on: string; label: string; source: string; scenario: string | null; age: number | null; gross_monthly: number | null; net_monthly: number | null; estimate: string | null }>(
+          "SELECT id, simulated_on, label, source, scenario, age, gross_monthly, net_monthly, estimate FROM retirement_simulations WHERE id = ? AND owner_user_id = ?",
           [id, userId],
         )
       : null;
@@ -136,11 +136,12 @@ export async function saveSimulation(userId: number, id: number | null, b: Simul
   if (kind === "officielle") cols.push(["source", "info-retraite"], ["scenario", null]);
   // Un scénario a toujours un nom : celui qu'on donne, celui que la ligne avait, à défaut le début de son libellé.
   if (kind === "scenario") cols.push(["source", "scenario"], ["scenario", named || (current && isScenario(current) ? scenarioOf(current) : null) || labelStem(label)]);
-  // Une ligne que Pécule a estimée et dont on change l'âge ou la pension brute devient le chiffre du membre : elle ne
-  // garde ni les hypothèses du calcul ni son détail. Lui ajouter son net, sa date ou une remarque ne lui retire rien.
+  // Une ligne que Pécule a estimée et dont on change l'âge ou la pension, brute ou nette — le calcul donne les deux —,
+  // devient le chiffre du membre : elle ne garde ni les hypothèses du calcul ni son détail. Changer sa date ou lui
+  // ajouter une remarque ne lui retire rien.
   const differs = (given: number | null | undefined, was: number | null) =>
     given !== undefined && (given == null || was == null ? (given == null) !== (was == null) : Math.abs(Number(given) - Number(was)) >= 0.005);
-  if (current?.estimate && (kind === "officielle" || differs(b.age, current.age) || differs(b.grossMonthly, current.gross_monthly)))
+  if (current?.estimate && (kind === "officielle" || differs(b.age, current.age) || differs(b.grossMonthly, current.gross_monthly) || differs(b.netMonthly, current.net_monthly)))
     cols.push(["estimate", null], ["base_pension", null], ["complementary", null], ["adjustment", null]);
   // Une estimation se reconnaît à son jour et à son nom : deux du même nom le même jour se confondraient.
   if (await one("SELECT id FROM retirement_simulations WHERE owner_user_id = ? AND simulated_on = ? AND label = ? AND id <> ?", [userId, on, label, id ?? 0]))
@@ -224,6 +225,14 @@ export type EstimateInput = {
   stopAge?: number | null;
   /** Points de la complémentaire acquis, s'ils ne sont ni dans la situation ni dans la carrière. */
   points?: number | null;
+  /** Enfants nés ou élevés, et trimestres qu'ils valent au membre, hors de ceux que son relevé compte déjà. */
+  children?: number | null;
+  childQuarters?: number | null;
+  /** D'autres régimes, que Pécule ne calcule pas : ceux de ses trimestres qui en viennent, et leur pension brute par mois. */
+  otherQuarters?: number | null;
+  otherPensions?: number | null;
+  /** Le taux de CSG du foyer, pour le net ; sans lui, le taux normal. */
+  levy?: Levy | null;
 };
 
 type RetirementData = { career: CareerRow[]; facts: FactLine[]; estimates: { estimate: string | null; simulated_on: string }[] };
@@ -250,7 +259,24 @@ export async function estimatedPension(userId: number, b: EstimateInput): Promis
   const start = pensionCase(d, birth, { points: b.points });
   const salary = b.salary ?? lastSalary(start);
   if (salary == null) throw new ActionError(400, tr("Indique ton salaire brut annuel : ta carrière n'en porte aucun."));
-  const estimate: Estimate = { birth: birthText(birth), salary, growth: b.growth ?? DEFAULT_GROWTH, ceilingGrowth: b.ceilingGrowth ?? DEFAULT_GROWTH, stopAge: b.stopAge ?? null, points: b.points ?? null, scales: PENSION_SCALES.year };
+  // Ce que le membre n'affine pas ne compte pas : ni enfant, ni autre régime, le taux normal de prélèvements.
+  const children = b.children ?? 0;
+  const childQuarters = b.childQuarters ?? 0;
+  if (childQuarters > maxChildQuarters(children)) throw new ActionError(400, tr("Trop de trimestres pour enfants : {n} au plus par enfant.", { n: PENSION_SCALES.children.quartersEach }));
+  const estimate: Estimate = {
+    birth: birthText(birth),
+    salary,
+    growth: b.growth ?? DEFAULT_GROWTH,
+    ceilingGrowth: b.ceilingGrowth ?? DEFAULT_GROWTH,
+    stopAge: b.stopAge ?? null,
+    points: b.points ?? null,
+    children,
+    childQuarters,
+    otherQuarters: b.otherQuarters ?? 0,
+    otherPensions: b.otherPensions ?? 0,
+    levy: b.levy ?? "normal",
+    scales: PENSION_SCALES.year,
+  };
   const lines = estimateLines(d, estimate);
   if (!lines.length) throw new ActionError(400, tr("Rien à estimer : le dernier âge de départ que Pécule calcule, {age} ans, est déjà passé.", { age: LAST_AGE }));
   return { estimate, lines, quarters: start.quarters, points: start.points, through: start.through };
@@ -270,8 +296,9 @@ export async function estimatedScenarioPlan(userId: number, name: string, b: Est
 }
 
 /**
- * Enregistre un scénario que Pécule estime (voir `estimatedScenarioPlan`) : chaque ligne porte le détail du calcul et
- * ses hypothèses, et la remarque du scénario est gardée.
+ * Enregistre un scénario que Pécule estime (voir `estimatedScenarioPlan`) : chaque ligne porte le détail du calcul —
+ * sa retraite de base, sa complémentaire, son brut, la pension d'un autre régime comprise, et son net — et ses
+ * hypothèses, et la remarque du scénario est gardée.
  */
 export async function saveEstimatedScenario(userId: number, name: string, b: EstimateInput): Promise<{ scenario: string; lines: PensionLine[]; estimate: Estimate }> {
   const { scenario, estimate, lines, replaced, notes } = await estimatedScenarioPlan(userId, name, b);
@@ -281,10 +308,10 @@ export async function saveEstimatedScenario(userId: number, name: string, b: Est
     const label = scenarioLabel(scenario, tr("Départ à {age} ans", { age: l.age.toLocaleString(locale(), { maximumFractionDigits: 2 }) }));
     await exec(
       `INSERT INTO retirement_simulations (owner_user_id, simulated_on, label, age, quarters, base_pension, complementary, gross_monthly, net_monthly, adjustment, source, scenario, notes, estimate)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'scenario', ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scenario', ?, ?, ?)
        ON DUPLICATE KEY UPDATE age = VALUES(age), quarters = VALUES(quarters), base_pension = VALUES(base_pension), complementary = VALUES(complementary), gross_monthly = VALUES(gross_monthly),
-         net_monthly = NULL, adjustment = VALUES(adjustment), source = 'scenario', scenario = VALUES(scenario), notes = VALUES(notes), estimate = VALUES(estimate)`,
-      [userId, on, label, l.age, l.quarters, l.base, l.complementary, l.gross, adjustmentText(l.adjustment), scenario, notes, JSON.stringify(estimate)],
+         net_monthly = VALUES(net_monthly), adjustment = VALUES(adjustment), source = 'scenario', scenario = VALUES(scenario), notes = VALUES(notes), estimate = VALUES(estimate)`,
+      [userId, on, label, l.age, l.quarters, l.base, l.complementary, l.gross, l.net, adjustmentText(l.adjustment), scenario, notes, JSON.stringify(estimate)],
     );
   }
   return { scenario, lines, estimate };

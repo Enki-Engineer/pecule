@@ -12,7 +12,7 @@ import { region } from "../region.ts";
 import { cn } from "../cn.ts";
 import { isFrance } from "../../lib/countries.ts";
 import { FACT_INFO, ageParts, factKind, gapToOfficial, isScenario, plainAge, plainQuarters, retirementChart, sameAge, scenarioNote, scenarioOf, seriesOf, situationOf, standardFact, type Measure, type Series } from "../../lib/retirement.ts";
-import { adjustmentOf, estimateStale, scenarioEstimate, type Adjustment, type Estimate } from "../../lib/pension.ts";
+import { LEVY_LABELS, adjustmentOf, estimateStale, scenarioEstimate, type Adjustment, type Estimate } from "../../lib/pension.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 
 /*
@@ -259,6 +259,12 @@ function EstimateFacts({ estimate }: { estimate: Estimate }) {
     [t("Salaire brut annuel"), money(estimate.salary, true)],
     [t("Évolution par an"), pctText(estimate.growth)],
     ...(estimate.stopAge != null ? ([[t("Arrêt d'activité"), ageText(estimate.stopAge)]] as [string, string][]) : []),
+    // Ce que le membre a affiné, et rien de ce qu'il a laissé tel quel.
+    ...(estimate.children > 0 ? ([[t("Enfants"), String(estimate.children)]] as [string, string][]) : []),
+    ...(estimate.childQuarters > 0 ? ([[t("Trimestres pour enfants"), String(estimate.childQuarters)]] as [string, string][]) : []),
+    ...(estimate.otherPensions > 0 ? ([[t("Pension d'autres régimes"), money(estimate.otherPensions, true)]] as [string, string][]) : []),
+    ...(estimate.otherQuarters > 0 ? ([[t("Trimestres d'autres régimes"), String(estimate.otherQuarters)]] as [string, string][]) : []),
+    ...(estimate.levy !== "normal" ? ([[t("Prélèvements sociaux"), t(LEVY_LABELS[estimate.levy])]] as [string, string][]) : []),
     [t("Barèmes"), String(estimate.scales)],
   ];
   return (
@@ -281,7 +287,8 @@ function EstimateFacts({ estimate }: { estimate: Estimate }) {
 function ScenarioCard({ series, rows, sims, data, onAddAge, onEdit, onEditLine, onRecalc }: { series: Series; rows: Sim[]; sims: readonly Sim[]; data?: EstimateData; onAddAge: () => void; onEdit: () => void; onEditLine: (s: Sim) => void; /** Rouvre la feuille de l'estimation sur ses hypothèses ; absent là où Pécule n'estime pas. */ onRecalc?: () => void }) {
   const note = scenarioNote(rows);
   const estimate = scenarioEstimate(rows);
-  // La carrière corrigée, un barème revu : les lignes gardées ne sont plus celles que le calcul donnerait.
+  // La carrière corrigée, un barème revu, un calcul qui donne désormais le net : les lignes gardées ne sont plus
+  // celles que le calcul donnerait.
   const stale = !!estimate && !!data && !!onRecalc && estimateStale(rows, data);
   return (
     <section className="card flex min-w-0 flex-col p-4" data-scenario={series.scenario}>
@@ -310,6 +317,12 @@ function ScenarioCard({ series, rows, sims, data, onAddAge, onEdit, onEditLine, 
                 <span className="shrink-0 text-right">
                   <span className="tnum block text-[14px] font-semibold">{p ? money(p.value, true) : "—"}</span>
                   {p && <span className="block text-[11.5px] text-muted">{perMonth(p.measure)}</span>}
+                  {/* Une ligne qui donne les deux : le net d'abord, le brut à côté — c'est lui que dit un relevé. */}
+                  {p?.measure === "net" && r.gross_monthly != null && (
+                    <span className="tnum block text-[11.5px] text-muted" data-scenario-gross>
+                      {t("{montant} brut", { montant: money(Number(r.gross_monthly), true) })}
+                    </span>
+                  )}
                 </span>
                 <RowChevron />
               </button>
@@ -319,7 +332,7 @@ function ScenarioCard({ series, rows, sims, data, onAddAge, onEdit, onEditLine, 
       </ul>
       {stale && (
         <p className="mt-2 text-[12.5px] leading-relaxed text-muted" data-scenario-stale>
-          {t("Ta carrière, ta situation ou les barèmes ont changé depuis ce calcul : recalcule-le pour le mettre à jour.")}
+          {t("Ta carrière, ta situation, les barèmes ou le calcul de Pécule ont changé depuis cette estimation : recalcule-la pour la mettre à jour.")}
         </p>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">

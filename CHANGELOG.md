@@ -3,6 +3,46 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.125.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **L'estimation d'une pension donne le net.** « Estimer un scénario », sur l'écran Retraite, montre à chaque âge de
+  départ ta pension nette par mois, et dessous son brut ; la carte d'un scénario estimé fait de même. Le net retire
+  les prélèvements sociaux — la CSG, la CRDS, la contribution d'autonomie, et 1 % d'assurance maladie sur la
+  complémentaire —, pas l'impôt sur le revenu. Tu n'as rien à régler : c'est le taux normal. Si le revenu de ton
+  foyer lui donne un taux plus bas — médian, réduit, ou l'exonération —, tu le choisis sous « Affiner : enfants,
+  autres régimes, prélèvements », où la feuille rappelle les revenus qui fixent chaque taux, pour une part et pour
+  deux. L'écart d'un scénario avec l'estimation officielle du même âge se dit en net quand elle le donne.
+- **Tes enfants comptent, si tu le dis.** Sous le même repli, vide d'origine : le nombre d'enfants nés ou élevés — à
+  partir de trois, ta retraite de base et ta complémentaire gagnent 10 %, la complémentaire dans la limite de son
+  plafond annuel — et les trimestres qu'ils te valent, huit au plus par enfant, si ton relevé ne les porte pas
+  déjà : ils comptent pour ton taux et pour ta durée d'assurance, et ton salaire annuel moyen se calcule alors sur
+  vingt-quatre années pour un enfant, vingt-trois pour deux ou plus, au lieu de vingt-cinq.
+- **La pension d'un autre régime s'ajoute, sans que Pécule la calcule.** Fonction publique, indépendants, régimes
+  spéciaux : tu indiques la pension brute par mois que leur relevé ou leur simulateur annonce, et elle s'ajoute au
+  total à chaque âge. Tu peux dire aussi, parmi tes trimestres, ceux qui viennent de ces régimes : ils comptent
+  toujours pour ton taux, mais plus dans la durée de ta retraite de base, qui ne se rapporte qu'à tes années au
+  régime général.
+- **Les points d'un relevé ancien sont complétés.** Quand ta situation officielle donne tes points Agirc-Arrco à
+  une date passée, Pécule y ajoute ceux des années de carrière enregistrées depuis — ceux que ta carrière porte, à
+  défaut ceux que ton salaire donne aux barèmes d'aujourd'hui. Un relevé de points vieux de trois ans faisait
+  perdre trois années de points à l'estimation.
+- **Un scénario estimé avant cette version est à recalculer.** Sa carte le signale : « Recalculer » lui donne son
+  net, et rien n'est refait sans toi. Une ligne estimée dont tu corriges l'âge, le brut ou le net devient ton
+  chiffre et sort du calcul.
+- **L'assistant a les mêmes réglages.** Il peut donner au calcul tes enfants, la pension d'un autre régime et le
+  taux de prélèvements de ton foyer, te rend le net et le brut de chaque âge, et sa confirmation dit ce qui a été
+  retenu. Une hypothèse qu'il ne donne pas prend sa valeur d'origine, elle n'est pas reprise d'un calcul d'avant.
+  Il sait aussi dire pourquoi une carrière incomplète gagne encore à attendre après l'âge du taux plein, même sans
+  travailler — sa durée d'assurance est majorée à chaque trimestre —, et le manuel le dit.
+- **Ce que le calcul ne compte toujours pas.** Un départ avant l'âge légal (carrière longue, handicap), le calcul
+  de la pension d'un fonctionnaire, d'un indépendant ou d'un régime spécial, le minimum contributif, la surcote
+  des parents, les trimestres à venir sans salaire (chômage, maladie), et l'impôt sur le revenu. Les taux et les
+  plafonds sont ceux de 2026, relevés à la source ; la majoration de la complémentaire pour trois enfants est
+  comptée à 10 % sur tous tes points, ce qui est un peu trop pour des points d'avant 2012. C'est une estimation,
+  pas un chiffre de ta caisse.
+
 ## 1.124.0
 
 Une migration, appliquée seule au démarrage : une colonne de plus, pour les hypothèses d'un scénario de retraite que

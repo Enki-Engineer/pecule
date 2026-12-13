@@ -1,5 +1,5 @@
 -- Pécule — schéma de départ d'une installation neuve. Écrit par `pnpm db:initial`, ne pas modifier à la main.
--- inclut-jusqu-a: drizzle/0048_scenarios_de_retraite.sql
+-- inclut-jusqu-a: drizzle/0049_estimations_de_pecule.sql
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 SET UNIQUE_CHECKS = 0;
@@ -937,6 +937,7 @@ CREATE TABLE `retirement_simulations` (
   `source` varchar(16) NOT NULL DEFAULT 'info-retraite',
   `notes` text DEFAULT NULL,
   `scenario` varchar(120) DEFAULT NULL,
+  `estimate` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_retirement_sim` (`owner_user_id`,`simulated_on`,`label`),
   CONSTRAINT `fk_retirement_sim_owner` FOREIGN KEY (`owner_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION

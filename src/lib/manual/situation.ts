@@ -92,7 +92,7 @@ export const situation: ManualTheme = {
       module: "retraite",
       body: [
         tk("L'écran [[Retraite]] réunit trois choses : ta situation officielle et ta carrière, les estimations officielles de ta caisse de retraite, et tes scénarios — ce que tu toucherais en partant plus tôt, ou autrement. Chaque membre du foyer tient les siens."),
-        tk("Tout s'y saisit à la main, sans IA : [[Ajouter]], en haut de l'écran, ouvre [[Ajouter à ta retraite]] et propose [[Une estimation officielle]], [[Un scénario]], [[Ma situation officielle]] ou [[Une période de carrière]]. Si ton foyer a une IA, [[Déposer un document]] va plus vite : dépose ton relevé de carrière ou ton estimation de retraite dans le coffre, Pécule le lit et te propose ses données à valider — estimations, carrière et situation d'un coup."),
+        tk("Tout s'y saisit à la main, sans IA : [[Ajouter]], en haut de l'écran, ouvre [[Ajouter à ta retraite]] et propose [[Une estimation officielle]], [[Un scénario que Pécule estime]], [[Un scénario]], [[Ma situation officielle]] ou [[Une période de carrière]]. Si ton foyer a une IA, [[Déposer un document]] va plus vite : dépose ton relevé de carrière ou ton estimation de retraite dans le coffre, Pécule le lit et te propose ses données à valider — estimations, carrière et situation d'un coup."),
         tk("Ta situation officielle et ta carrière :"),
         {
           list: [
@@ -113,14 +113,17 @@ export const situation: ManualTheme = {
         tk("Sous [[Mes scénarios]], un scénario est une hypothèse que tu te donnes — partir plus tôt, passer à temps partiel, cesser de travailler à tel âge — avec la pension que tu en attends."),
         {
           list: [
+            tk("[[Estimer un scénario]] : Pécule calcule ta pension à chaque âge de départ, de ton âge légal à 70 ans, d'après ta carrière et ta situation enregistrées. Tu donnes ta naissance, ton salaire brut annuel à venir, ce qu'il gagne chaque année de plus que les prix et, si tu comptes t'arrêter avant ta retraite, l'âge où tu cesses de travailler ; l'estimation se refait sous tes yeux, avec la retraite de base, la complémentaire, et la décote ou la surcote de chaque âge. [[Enregistrer le scénario]] le range sous son nom, avec sa courbe."),
+            tk("La carte d'un scénario estimé porte [[Estimation de Pécule]] et rappelle ses hypothèses. [[Recalculer]] rouvre la feuille sur elles : change-en une, ou refais le calcul quand ta carrière ou les barèmes ont changé — la carte te le signale. Une ligne dont tu corriges l'âge ou la pension devient ton chiffre et sort du calcul."),
+            tk("Ce que l'estimation compte : le régime général et l'Agirc-Arrco d'un salarié du privé — le salaire annuel moyen de tes 25 meilleures années, le taux, la décote, la surcote, la durée d'assurance, les points —, en pension brute et dans la monnaie d'aujourd'hui, avec les barèmes de l'année. Ce qu'elle ne compte pas : un départ avant l'âge légal (carrière longue, handicap), la fonction publique, les indépendants et les régimes spéciaux, le minimum contributif, les majorations pour enfants, les trimestres à venir sans salaire (chômage, maladie), et le passage du brut au net. Plus ta carrière enregistrée est complète, plus l'estimation est juste."),
             tk("[[Ajouter un scénario]] : donne-lui un nom, un âge de départ et la pension par mois ; ton hypothèse se note dessous. [[Ajouter un âge de départ]], sur sa carte, lui en donne un de plus : à partir de deux âges, il trace sa courbe sur le graphique, à côté de celle des estimations officielles."),
             tk("Chaque ligne d'un scénario dit l'écart avec l'estimation officielle au même âge, quand il y en a une. Touche-la pour corriger sa pension, ou la retirer."),
             tk("Le crayon de sa carte ouvre [[Modifier le scénario]] : son nom et son hypothèse, pour toutes ses lignes. [[Retirer ce scénario]] le retire en entier, sans toucher aux estimations officielles."),
-            tk("Si ton foyer a une IA : [[Le construire avec l'assistant]]. Il te questionne sur ton hypothèse, estime la pension aux âges qui comptent, et te propose d'enregistrer le scénario sous un nom — rien n'est écrit avant ta confirmation. Il sait aussi le renommer ou le retirer."),
+            tk("Si ton foyer a une IA : [[Le construire avec l'assistant]]. Il te questionne sur ton hypothèse, fait faire à Pécule le même calcul, et te propose d'enregistrer le scénario sous un nom — rien n'est écrit avant ta confirmation. Il sait aussi le renommer ou le retirer."),
             tk("Une simulation bâtie sur une hypothèse et déposée au coffre — l'étude d'un conseiller, ou celle du simulateur de ta caisse quand tu lui fais jouer un départ anticipé — se range comme un scénario : à la relecture, donne-lui un nom dans [[Scénario (vide : estimation officielle)]]. L'IA le propose quand le document, ou le nom de son fichier, dit l'hypothèse. Sans nom, deux simulations du même jour portent les mêmes lignes : la relecture montre alors celles que le document remplacerait, avec le montant d'avant et celui d'après."),
           ],
         },
-        { note: tk("Pécule ne calcule ni ta pension ni tes trimestres : la situation officielle et les estimations sont les chiffres de ta caisse, recopiés ou lus dans ses documents. Le chiffre d'un scénario est celui que tu saisis — le simulateur de ta caisse de retraite sait jouer une hypothèse — ou une estimation de l'assistant, qui reste une approximation : seule ta caisse donne un chiffre qui fait foi.") },
+        { note: tk("La situation officielle et les estimations officielles sont les chiffres de ta caisse, recopiés ou lus dans ses documents : Pécule ne les calcule pas, et ne compte pas tes trimestres passés. Le chiffre d'un scénario est celui que tu saisis — le simulateur de ta caisse de retraite sait jouer une hypothèse — ou une estimation de Pécule, qui reste une approximation : seule ta caisse donne un chiffre qui fait foi.") },
         tk("Ce que l'écran montre :"),
         {
           list: [
@@ -135,7 +138,7 @@ export const situation: ManualTheme = {
         { to: "/retraite", label: ["Retraite"] },
         { to: "/documents", label: ["Coffre"] },
       ],
-      words: tk("pension trimestres relevé de carrière âge de départ taux plein info-retraite estimation officielle scénario hypothèse partir plus tôt temps partiel arrêt anticipé courbe comparer renommer assistant ajouter saisir à la main corriger retirer situation officielle trimestres requis âge légal période employeur revenu points sans IA"),
+      words: tk("pension trimestres relevé de carrière âge de départ taux plein info-retraite estimation officielle scénario hypothèse partir plus tôt temps partiel arrêt anticipé courbe comparer renommer assistant ajouter saisir à la main corriger retirer situation officielle trimestres requis âge légal période employeur revenu points sans IA estimer calculer calcul simulateur décote surcote salaire annuel moyen retraite de base complémentaire agirc arrco recalculer barèmes"),
     },
   ],
 };

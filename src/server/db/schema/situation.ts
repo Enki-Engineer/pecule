@@ -184,6 +184,11 @@ export const retirementSimulations = mysqlTable(
     /** Nom du scénario, pour une hypothèse que le membre se donne (`source` « scenario ») ; vide pour une estimation officielle. */
     scenario: varchar("scenario", { length: 120 }),
     notes: text("notes"),
+    /**
+     * Les hypothèses d'une ligne que Pécule a estimée (JSON, `Estimate`, `src/lib/pension.ts`) : c'est à elles qu'on
+     * reconnaît son estimation, et d'elles que repart « Recalculer ». Vide pour une ligne saisie, lue ou relevée.
+     */
+    estimate: text("estimate"),
   },
   (t) => [
     uniqueIndex("uq_retirement_sim").on(t.ownerUserId, t.simulatedOn, t.label),

@@ -4,7 +4,8 @@ import { BadgeEuro, Landmark, Plus, Sunset, TrendingUp } from "lucide-react";
 import { AddButton, Card, ErrorBox, PageHeader, Spinner } from "../components/ui.tsx";
 import { EmptyAction, EmptyState } from "../components/EmptyState.tsx";
 import { CareerSheet, PayslipSheet, ProjectionSheet, PropertyTaxSheet, RetirementChoice, RetirementSheet, RowEdit, ScenarioSheet, SituationSheet, TaxChoice, TaxReturnSheet, ownReturn, pocketOf, type Pocket, type RetirementKind } from "../components/SituationAdd.tsx";
-import { CareerInvite, EstimatesInvite, RetirementChart, ScenarioCards, SectionAdd, SectionEdit, SituationFacts, ageText, chartTitle, useRetirementCurves } from "../components/RetirementScenarios.tsx";
+import { CareerInvite, EstimatesInvite, RetirementChart, ScenarioCards, SectionAdd, SectionEdit, SituationFacts, adjustmentShown, ageText, chartTitle, useRetirementCurves } from "../components/RetirementScenarios.tsx";
+import { EstimateSheet } from "../components/RetirementEstimate.tsx";
 import { StackedBars } from "../components/StackedBars.tsx";
 import { HypothesisCard } from "../components/Hypotheses.tsx";
 import { DocList, SectionTitle, Stat, StatGrid, Table } from "../components/blocks.tsx";
@@ -25,6 +26,8 @@ import { locale, t, tn } from "../../lib/i18n.ts";
 /* Situation : impôts, retraite, projections (chiffres recalculés). */
 
 const pct = (v: number | null | undefined) => (v == null ? "—" : `${Number(v).toLocaleString(locale(), { maximumFractionDigits: 2 })} %`);
+/** Un nombre de parts fiscales, écrit dans la langue du membre : « 2,5 ». */
+const partsText = (v: number | string | null | undefined) => (v == null ? "—" : Number(v).toLocaleString(locale(), { maximumFractionDigits: 2 }));
 const docLink = (id: number | null, label: string) => (id ? <Link to={`/documents?id=${id}`} className="text-accent">{label}</Link> : "—");
 
 /** `picked` : la feuille a été atteinte par le choix « Ajouter aux impôts », où la flèche de son titre ramène. */
@@ -96,14 +99,15 @@ export function Taxes() {
           {last && (
             <StatGrid>
               <Stat
-                label={t("IR + PS sur les revenus {annee}", { annee: last.income_year })}
+                label={t("IR + PS {annee}", { annee: last.income_year })}
+                info={t("Impôt sur le revenu et prélèvements sociaux dus sur les revenus de {annee}.", { annee: last.income_year })}
                 value={money(last.total, true)}
                 hint={prev?.total != null && last.total != null ? t("{ecart} vs {annee}", { ecart: `${last.total - prev.total >= 0 ? "+" : ""}${money(last.total - prev.total, true)}`, annee: prev.income_year }) : undefined}
               />
               <Stat label={t("Revenu imposable")} value={money(last.taxable_income, true)} hint={last.rfr != null ? t("RFR {montant}", { montant: money(last.rfr, true) }) : undefined} />
               <Stat label={t("Tranche marginale")} value={pct(last.tmi)} hint={t("taux moyen {taux}", { taux: pct(last.avg_rate) })} />
               {last.returns.length === 1 ? (
-                <Stat label={t("Parts##fiscales")} value={last.returns[0].parts ?? "—"} hint={last.returns[0].situation ?? undefined} />
+                <Stat label={t("Parts##fiscales")} value={partsText(last.returns[0].parts)} hint={last.returns[0].situation ?? undefined} />
               ) : (
                 <Stat label={t("Déclarations##impot")} value={last.returns.length} hint={last.returns.map(ownerLabel).join(" + ")} />
               )}
@@ -192,7 +196,8 @@ type Simulation = RetirementData["simulations"][number];
 type CareerPeriod = RetirementData["career"][number];
 /**
  * La feuille ouverte : le choix de « Ajouter », une ligne (neuve, ou celle qu'on corrige ; `start` : ouverte sur un
- * scénario), un scénario entier, la situation officielle, une période de carrière. `picked` : la feuille a été atteinte
+ * scénario), un scénario entier, un scénario que Pécule estime (neuf, ou celui qu'on recalcule), la situation
+ * officielle, une période de carrière. `picked` : la feuille a été atteinte
  * par le choix, où la flèche de son titre ramène.
  */
 type RetirementSheets =
@@ -200,6 +205,7 @@ type RetirementSheets =
   | { kind: "choix" }
   | { kind: "ligne"; sim?: Simulation; start?: { scenario: string; notes?: string | null }; picked?: boolean }
   | { kind: "scenario"; name: string }
+  | { kind: "estimation"; name?: string; picked?: boolean }
   | { kind: "situation"; picked?: boolean }
   | { kind: "carriere"; period?: CareerPeriod; picked?: boolean };
 const NO_SIMS: Simulation[] = [];
@@ -207,6 +213,7 @@ const NO_SIMS: Simulation[] = [];
 const PICKED: Record<RetirementKind, RetirementSheets> = {
   estimation: { kind: "ligne", picked: true },
   scenario: { kind: "ligne", start: { scenario: "" }, picked: true },
+  estime: { kind: "estimation", picked: true },
   situation: { kind: "situation", picked: true },
   carriere: { kind: "carriere", picked: true },
 };
@@ -232,6 +239,8 @@ export function Retirement() {
     // Un âge de plus pour un scénario : la feuille reprend son nom et son hypothèse.
     onAddAge: (scenario: string) => setSheet({ kind: "ligne", start: { scenario, notes: scenarioNote(rowsOf(scenario)) } }),
     onEditScenario: (name: string) => setSheet({ kind: "scenario", name }),
+    // Un scénario que Pécule estime : neuf, ou celui qu'on recalcule, dont la feuille reprend les hypothèses.
+    onEstimateScenario: (name?: string) => setSheet({ kind: "estimation", name }),
     onSituation: () => setSheet({ kind: "situation" }),
     onCareer: (period?: CareerPeriod) => setSheet({ kind: "carriere", period }),
   };
@@ -242,6 +251,8 @@ export function Retirement() {
       <RetirementSheet sim={sheet.sim ?? null} start={sheet.start ?? null} scenarios={scenarioNames(sims)} onClose={close} onBack={sheet.picked ? toChoice : undefined} />
     ) : sheet?.kind === "scenario" ? (
       <ScenarioSheet name={sheet.name} rows={rowsOf(sheet.name)} onClose={close} />
+    ) : sheet?.kind === "estimation" && d ? (
+      <EstimateSheet d={d} name={sheet.name ?? null} onClose={close} onBack={sheet.picked ? toChoice : undefined} />
     ) : sheet?.kind === "situation" ? (
       <SituationSheet facts={d?.facts ?? []} onClose={close} onBack={sheet.picked ? toChoice : undefined} />
     ) : sheet?.kind === "carriere" ? (
@@ -296,14 +307,14 @@ export function Retirement() {
           {official.length > 0 ? (
             <Table
               head={[t("Départ##retraite"), t("Âge"), t("Trimestres"), t("Brut / mois"), t("Net / mois"), t("Décote / surcote")]}
-              rows={official.map((s) => [s.label, ageText(s.age), s.quarters ?? "—", money(s.gross_monthly, true), <strong key="n">{money(s.net_monthly, true)}</strong>, s.adjustment ?? "—"])}
+              rows={official.map((s) => [s.label, ageText(s.age), s.quarters ?? "—", money(s.gross_monthly, true), <strong key="n">{money(s.net_monthly, true)}</strong>, adjustmentShown(s.adjustment) ?? "—"])}
               edit={(i) => () => gestures.onEdit(official[i])}
             />
           ) : (
             <EstimatesInvite onAdd={addEstimate} />
           )}
           <SectionTitle>{t("Mes scénarios")}</SectionTitle>
-          <ScenarioCards chart={chart} sims={sims} onNew={gestures.onNewScenario} onAddAge={gestures.onAddAge} onEdit={gestures.onEditScenario} onEditLine={gestures.onEdit} />
+          <ScenarioCards chart={chart} sims={sims} data={d} onNew={gestures.onNewScenario} onEstimate={gestures.onEstimateScenario} onAddAge={gestures.onAddAge} onEdit={gestures.onEditScenario} onEditLine={gestures.onEdit} />
           <SectionTitle right={d.career.length > 0 ? <SectionAdd label={t("Ajouter une période")} onClick={() => gestures.onCareer()} /> : undefined}>{t("Carrière enregistrée")}</SectionTitle>
           {d.career.length > 0 ? (
             <Table

@@ -9,6 +9,7 @@ import { autoMatch, heldPayments } from "../../lib/invoices.ts";
 import { isStatementLabel, linkStatements } from "../../lib/card-statements.ts";
 import { labelKey } from "../../lib/labels.ts";
 import { natureOf } from "../../lib/nature.ts";
+import { adjustmentOf, birthFromFacts, careerByYear, estimateOf, estimateStale, pensionAges, pensionCase } from "../../lib/pension.ts";
 import { RETIREMENT_FACTS, type RetirementFact, retirementChart, retirementFact, retirementHeadline, scenarioNames, scenarioOf } from "../../lib/retirement.ts";
 import { DEMO_TABLES, buildDemoData, tablesToClear } from "./data.ts";
 
@@ -280,6 +281,48 @@ describe("données de démo", () => {
     const head = retirementHeadline(facts, sims);
     expect(head.atLegal?.gross_monthly).toBeGreaterThan(0);
     expect(head.atFull?.gross_monthly).toBeGreaterThan(head.atLegal?.gross_monthly ?? 0);
+  });
+
+  it("tiennent la retraite d'Alex de la règle de Pécule : une carrière sans trou, un scénario estimé qui n'est pas à recalculer", () => {
+    // À deux saisons : en novembre le relevé est de l'année, en mars il est de l'an dernier et la carrière le complète.
+    for (const day of [T, "2027-03-18"]) {
+      const demo = day === T ? d : buildDemoData(new Date(`${day}T12:00:00Z`), USERS);
+      const year = Number(day.slice(0, 4));
+      // Ce que le serveur rend à l'écran, et à la règle.
+      const career = demo.careerPeriods.map((c) => ({ period: c.period, start_year: c.startYear ?? null, end_year: c.endYear ?? null, income: c.income ?? null, quarters: c.quarters ?? null, points: c.points ?? null }));
+      const facts = demo.facts.filter((f) => f.entityType === "retirement").map((f) => ({ fact_key: f.factKey, label: f.label, value: String(f.value), unit: f.unit ?? null, as_of: null }));
+      const rows = demo.retirementSimulations.map((r) => ({ scenario: r.scenario ?? null, estimate: r.estimate ?? null, simulated_on: r.simulatedOn, age: r.age ?? null, gross_monthly: r.grossMonthly ?? null, base: r.basePension ?? null, complementary: r.complementary ?? null, adjustment: r.adjustment ?? null }));
+
+      // Chaque année, de la première à l'an dernier, une fois ; jamais plus de quatre trimestres par an.
+      const years = careerByYear(career);
+      expect(years.map((y) => y.year), day).toEqual(Array.from({ length: years.length }, (_, i) => years[0].year + i));
+      expect(years.at(-1)?.year, day).toBe(year - 1);
+      for (const y of years) expect(y.quarters, `${day} ${y.year}`).toBeLessThanOrEqual(4);
+      // Le relevé du coffre et la situation disent les mêmes trimestres, et la carrière complète les années d'après.
+      const said = Number(retirementFact(facts, "quarters"));
+      expect(said, day).toBe(day === T ? 63 : 59);
+      expect(demo.documents.find((x) => x.domain === "retraite")?.summary, day).toContain(`${said} trimestres validés`);
+      const birth = birthFromFacts(facts)!;
+      expect(birth, day).toEqual({ year: year - 38, month: 3 });
+      expect(pensionCase({ career, facts }, birth).quarters, day).toBe(63);
+
+      // « Carrière complète » est une estimation de Pécule, chaque ligne avec ses hypothèses, telle que le calcul la redonne.
+      const complete = rows.filter((r) => r.scenario === "Carrière complète");
+      expect(complete.map((r) => Number(r.age)), day).toEqual(pensionAges(birth));
+      for (const r of complete) expect(estimateOf(r.estimate), `${day} ${r.age}`).not.toBeNull();
+      expect(estimateStale(complete, { career, facts }), day).toBe(false);
+      // Sa décote et sa surcote se relisent : l'écran les redit dans la langue du visiteur.
+      for (const r of rows) expect(adjustmentOf(r.adjustment), `${day} ${r.adjustment}`).not.toBeNull();
+      expect(adjustmentOf(complete[0].adjustment), day).toEqual({ kind: "decote", quarters: 4 });
+      // « Arrêt à 55 ans » est saisi à la main, les estimations officielles aussi : aucune ne passe pour une estimation de Pécule.
+      for (const r of rows.filter((x) => x.scenario !== "Carrière complète")) expect(r.estimate, day).toBeNull();
+      // Un salaire qui progresse donne plus qu'un salaire constant, un arrêt à 55 ans donne moins — au même âge.
+      const at = (scenario: string | null, age: number) => Number(rows.find((r) => r.scenario === scenario && Number(r.age) === age)?.gross_monthly);
+      for (const age of [64, 65, 67]) {
+        expect(at("Carrière complète", age), `${day} ${age}`).toBeGreaterThan(at(null, age));
+        expect(at("Arrêt à 55 ans", age), `${day} ${age}`).toBeLessThan(at(null, age));
+      }
+    }
   });
 
   it("relient les factures à des opérations que le rapprochement aurait choisies", () => {

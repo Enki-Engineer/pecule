@@ -220,9 +220,10 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   départ. L'écran trace une courbe pour les estimations officielles et une par scénario (`retirementChart`), sans
   nom de scénario écrit dans le code ; un scénario se crée, se renomme et se retire à la main
   (`src/server/situation-edit.ts`, `components/RetirementScenarios.tsx`) comme par l'assistant (`save_retirement`,
-  `update_retirement_scenario`, `delete_retirement_scenario`), et un document relu peut en devenir un. Pécule ne
-  calcule pas la pension d'un scénario. La lecture d'un relevé de carrière et la démo écrivent les libellés que
-  l'écran lit : un test compare la démo à ce que l'écran attend. **La situation officielle et la carrière se
+  `update_retirement_scenario`, `delete_retirement_scenario`), et un document relu peut en devenir un. La pension
+  d'un scénario est le chiffre que le membre saisit, ou une **estimation de Pécule** (plus bas). La lecture d'un
+  relevé de carrière et la démo écrivent les libellés que l'écran lit : un test compare la démo à ce que l'écran
+  attend. **La situation officielle et la carrière se
   saisissent aussi à la main**, sans IA (`SituationSheet`, `CareerSheet`, `components/SituationAdd.tsx` ; « Ajouter »
   ouvre un choix, `RetirementChoice` : une estimation, un scénario, la situation, une période de carrière). La
   feuille de la situation ne demande que ce que l'écran lit — trimestres enregistrés et requis, âge légal, âge du
@@ -242,8 +243,26 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   `src/server/situation-edit.ts` ; `POST`, `PATCH` et `DELETE /retirement/career`) : nommée par son année ou ses deux
   années (`careerPeriod`), une seule par nom et par membre, quatre trimestres au plus par année (`maxQuarters`), pas
   d'année à venir. L'assistant fait de même, après « Confirmer » (`save_retirement` : une période champ par champ,
-  un fait par sa clé ; `delete_career_period`). Pécule ne calcule ni trimestres ni pension : il range ce qu'on lui
-  donne.
+  un fait par sa clé ; `delete_career_period`). Pécule ne compte pas les trimestres passés et ne calcule aucune
+  estimation officielle : ce sont les chiffres de la caisse, qu'il range.
+  **La pension d'un scénario s'estime**, pour un foyer qui vit en France (`isFrance`) et un salarié du secteur
+  privé : `src/lib/pension.ts` refait le calcul de la retraite de base du régime général et de la complémentaire
+  Agirc-Arrco à chaque âge de départ, de l'âge légal à 70 ans, avec les barèmes de l'année (`PENSION_SCALES`,
+  relevés à la source et mis à jour chaque année). Il part de ce que le membre a enregistré (`pensionCase` : la
+  carrière année par année, `careerByYear` ; les trimestres de son relevé, complétés par les années de carrière qui
+  le suivent ; ses points) et de ses hypothèses — sa naissance, son salaire à venir, ce qu'il gagne par an de plus
+  que les prix, l'âge où il cesse de travailler. Les hypothèses sont gardées avec chaque ligne du scénario
+  (`retirement_simulations.estimate`, en JSON ; `estimateOf`), qui reste une ligne de scénario : c'est à elles
+  qu'on reconnaît une estimation de Pécule, et d'elles que repart « Recalculer ». Le serveur refait le calcul
+  (`estimatedPension`, `saveEstimatedScenario`, `src/server/situation-edit.ts` ; `PUT
+  /retirement/scenarios/estimate`) — l'écran n'envoie que des hypothèses —, et la feuille (`EstimateSheet`,
+  `components/RetirementEstimate.tsx`) en montre l'aperçu par la même règle, dans la page. Un scénario saisi à la
+  main n'est jamais remplacé par une estimation, une ligne estimée corrigée à la main devient le chiffre du membre,
+  et la carte dit quand un scénario est à recalculer (`estimateStale` : la carrière, la situation ou les barèmes
+  ont changé). L'assistant fait de même (`estimate_retirement`, `save_retirement_estimate`). Le résultat est une
+  pension brute, dans les euros de l'année des barèmes ; ce qui n'est pas compté — un départ avant l'âge légal,
+  les autres régimes, le minimum contributif, les majorations pour enfants, le net — est dit à l'écran et dans le
+  manuel. La retraite de la démo sort de cette règle (`demoCareer`, `src/server/demo/data-pilotage.ts`).
 - **Documents** — `documents` (coffre, texte indexé, identifiants masqués par `src/lib/redact.ts`) et `agenda_items` ;
   les échéances des crédits, garanties et contrats sont calculées à la volée. Les tâches sans date se rangent à la
   main : leur ordre est celui du foyer, une liste d'identifiants gardée d'une pièce (`app_kv`, « agenda:ordre »),

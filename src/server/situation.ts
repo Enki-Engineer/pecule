@@ -479,13 +479,14 @@ export async function saveRetirement(ownerUserId: number, b: RetirementInput) {
     // Un scénario porte un nom : celui qu'on lui donne, à défaut le début de son libellé. Son libellé commence par ce
     // nom — une estimation se reconnaît à son jour et à son libellé, et deux scénarios comparés au même âge le même
     // jour, ou un scénario et l'estimation officielle, s'écraseraient sous un libellé commun (« Départ à 64 ans »).
+    // Une ligne récrite ici n'est plus celle que Pécule avait estimée : elle perd les hypothèses de son calcul.
     const scenario = scenarioName(s.scenario) || (s.source === "scenario" ? labelStem(s.label) : "");
     const label = scenario && !s.label.startsWith(scenario) ? scenarioLabel(scenario, s.label) : s.label;
     await exec(
       `INSERT INTO retirement_simulations (owner_user_id, simulated_on, label, age, quarters, base_pension, complementary, gross_monthly, net_monthly, adjustment, source, scenario, notes)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE age = VALUES(age), quarters = VALUES(quarters), base_pension = VALUES(base_pension), complementary = VALUES(complementary),
-         gross_monthly = VALUES(gross_monthly), net_monthly = VALUES(net_monthly), adjustment = VALUES(adjustment), source = VALUES(source), scenario = VALUES(scenario), notes = VALUES(notes)`,
+         gross_monthly = VALUES(gross_monthly), net_monthly = VALUES(net_monthly), adjustment = VALUES(adjustment), source = VALUES(source), scenario = VALUES(scenario), notes = VALUES(notes), estimate = NULL`,
       [ownerUserId, b.simulatedOn, label, s.age ?? null, s.quarters ?? null, s.basePension ?? null, s.complementary ?? null, s.grossMonthly ?? null, s.netMonthly ?? null, s.adjustment ?? null, scenario ? "scenario" : (s.source ?? "info-retraite"), scenario || null, s.notes ?? null],
     );
   }

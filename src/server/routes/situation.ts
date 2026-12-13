@@ -27,6 +27,7 @@ import {
   deleteSimulation,
   deleteTaxReturn,
   saveCareerPeriod,
+  saveEstimatedScenario,
   savePayslip,
   savePocket,
   savePropertyTax,
@@ -249,6 +250,26 @@ situationApi.patch("/retirement/scenarios", async (req, res) => {
 
 situationApi.delete("/retirement/scenarios", async (req, res) => {
   res.json({ lines: await deleteScenario(req.user!.id, scenarioKey.parse(req.query.name)) });
+});
+
+/*
+ * Un scénario que Pécule estime : ses hypothèses, et le nom sous lequel ses lignes — une par âge de départ — sont
+ * enregistrées. Le calcul se refait ici, d'après la carrière et la situation du membre : l'écran n'envoie aucun montant.
+ */
+const estimateBody = z.object({
+  scenario: z.string().trim().min(1).max(120),
+  birth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).nullable().optional(),
+  salary: z.number().min(0).max(1e7).nullable().optional(),
+  growth: z.number().min(-5).max(10).nullable().optional(),
+  ceilingGrowth: z.number().min(-5).max(10).nullable().optional(),
+  stopAge: z.number().min(40).max(75).nullable().optional(),
+  points: z.number().min(0).max(1e6).nullable().optional(),
+});
+
+situationApi.put("/retirement/scenarios/estimate", async (req, res) => {
+  const { scenario, ...hypotheses } = estimateBody.parse(req.body);
+  const r = await saveEstimatedScenario(req.user!.id, scenario, hypotheses);
+  res.json({ scenario: r.scenario, lines: r.lines.length });
 });
 
 /* La carrière, période par période : ce qu'un relevé de carrière apporte, saisi ou corrigé à la main. */

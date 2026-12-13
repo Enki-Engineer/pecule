@@ -1,12 +1,14 @@
 import { exec, one, q } from "./db.ts";
 import { ActionError } from "./actions.ts";
-import { today } from "./region.ts";
+import { region, today } from "./region.ts";
 import { applyFactPlan, deleteProjectionPocket, entityFacts, projectionPocket, saveProjections } from "./situation.ts";
+import { isFrance } from "../lib/countries.ts";
+import { LAST_AGE, PENSION_SCALES, adjustmentText, birthFromFacts, birthOf, birthText, estimateLines, generationOf, lastSalary, pensionCase, scenarioEstimate, DEFAULT_GROWTH, type Estimate, type PensionLine } from "../lib/pension.ts";
 import { planFacts, type FactPlan } from "../lib/facts.ts";
 import { JOINT, returnTotals } from "../lib/taxes.ts";
 import { canonicalEmployer, isPeriod, withholdingRate } from "../lib/payslips.ts";
-import { careerPeriod, careerYears, isScenario, labelStem, maxQuarters, renamedLabel, scenarioName, scenarioOf, situationFacts, type SituationInput } from "../lib/retirement.ts";
-import { t as tr } from "../lib/i18n.ts";
+import { careerPeriod, careerYears, isScenario, labelStem, maxQuarters, renamedLabel, sameAge, scenarioLabel, scenarioName, scenarioNote, scenarioOf, situationFacts, type FactLine, type SituationInput } from "../lib/retirement.ts";
+import { locale, t as tr } from "../lib/i18n.ts";
 
 /*
  * Situation saisie à la main : une déclaration d'impôt, une taxe foncière, une estimation de retraite, un bulletin
@@ -115,7 +117,10 @@ const SIM_COLUMNS: Record<string, string> = { simulatedOn: "simulated_on", label
 export async function saveSimulation(userId: number, id: number | null, b: SimulationInput): Promise<number> {
   const current =
     id != null
-      ? await one<{ id: number; simulated_on: string; label: string; source: string; scenario: string | null }>("SELECT id, simulated_on, label, source, scenario FROM retirement_simulations WHERE id = ? AND owner_user_id = ?", [id, userId])
+      ? await one<{ id: number; simulated_on: string; label: string; source: string; scenario: string | null; age: number | null; gross_monthly: number | null; estimate: string | null }>(
+          "SELECT id, simulated_on, label, source, scenario, age, gross_monthly, estimate FROM retirement_simulations WHERE id = ? AND owner_user_id = ?",
+          [id, userId],
+        )
       : null;
   if (id != null && !current) throw new ActionError(404, tr("Estimation introuvable"));
   const cols = Object.entries(SIM_COLUMNS)
@@ -131,6 +136,12 @@ export async function saveSimulation(userId: number, id: number | null, b: Simul
   if (kind === "officielle") cols.push(["source", "info-retraite"], ["scenario", null]);
   // Un scénario a toujours un nom : celui qu'on donne, celui que la ligne avait, à défaut le début de son libellé.
   if (kind === "scenario") cols.push(["source", "scenario"], ["scenario", named || (current && isScenario(current) ? scenarioOf(current) : null) || labelStem(label)]);
+  // Une ligne que Pécule a estimée et dont on change l'âge ou la pension brute devient le chiffre du membre : elle ne
+  // garde ni les hypothèses du calcul ni son détail. Lui ajouter son net, sa date ou une remarque ne lui retire rien.
+  const differs = (given: number | null | undefined, was: number | null) =>
+    given !== undefined && (given == null || was == null ? (given == null) !== (was == null) : Math.abs(Number(given) - Number(was)) >= 0.005);
+  if (current?.estimate && (kind === "officielle" || differs(b.age, current.age) || differs(b.grossMonthly, current.gross_monthly)))
+    cols.push(["estimate", null], ["base_pension", null], ["complementary", null], ["adjustment", null]);
   // Une estimation se reconnaît à son jour et à son nom : deux du même nom le même jour se confondraient.
   if (await one("SELECT id FROM retirement_simulations WHERE owner_user_id = ? AND simulated_on = ? AND label = ? AND id <> ?", [userId, on, label, id ?? 0]))
     throw new ActionError(409, tr("Tu as déjà une estimation « {nom} » à cette date : corrige-la, ou donne un autre nom à celle-ci.", { nom: label }));
@@ -148,14 +159,14 @@ export async function deleteSimulation(userId: number, id: number) {
   if (!r.affectedRows) throw new ActionError(404, tr("Estimation introuvable"));
 }
 
-export type ScenarioLine = { id: number; simulated_on: string; label: string; source: string; scenario: string | null; age: number | null; gross_monthly: number | null; net_monthly: number | null; notes: string | null };
+export type ScenarioLine = { id: number; simulated_on: string; label: string; source: string; scenario: string | null; age: number | null; gross_monthly: number | null; net_monthly: number | null; notes: string | null; estimate: string | null };
 
 /**
  * Les scénarios du membre, lignes rangées par âge : `mine`, celles du scénario nommé — par le nom qu'elles portent, ou
  * par le début de leur libellé pour une ligne d'avant les noms (`scenarioOf`, la règle de l'écran) —, et `others`.
  */
 async function scenarioLines(userId: number, name: string) {
-  const rows = await q<ScenarioLine>("SELECT id, simulated_on, label, source, scenario, age, gross_monthly, net_monthly, notes FROM retirement_simulations WHERE owner_user_id = ? AND source = 'scenario' ORDER BY age, simulated_on DESC, id", [userId]);
+  const rows = await q<ScenarioLine>("SELECT id, simulated_on, label, source, scenario, age, gross_monthly, net_monthly, notes, estimate FROM retirement_simulations WHERE owner_user_id = ? AND source = 'scenario' ORDER BY age, simulated_on DESC, id", [userId]);
   const wanted = scenarioName(name);
   return { wanted, mine: rows.filter((r) => scenarioOf(r) === wanted), others: rows.filter((r) => scenarioOf(r) !== wanted) };
 }
@@ -193,6 +204,90 @@ export async function deleteScenario(userId: number, name: string): Promise<numb
   const mine = await scenarioOfMember(userId, name);
   await exec(`DELETE FROM retirement_simulations WHERE owner_user_id = ? AND id IN (${mine.map(() => "?").join(", ")})`, [userId, ...mine.map((r) => r.id)]);
   return mine.length;
+}
+
+/* ---------- Retraite : un scénario que Pécule estime ---------- */
+
+/**
+ * Les hypothèses d'une estimation, telles qu'on les demande : ce qui manque se prend dans ce que le membre a déjà —
+ * sa naissance dans ses dernières hypothèses ou dans les faits de sa situation, son salaire dans sa carrière.
+ */
+export type EstimateInput = {
+  /** Naissance, AAAA-MM. */
+  birth?: string | null;
+  /** Salaire brut annuel à venir. */
+  salary?: number | null;
+  /** Son évolution par an au-delà des prix, et celle du plafond de la Sécurité sociale, en pour cent. */
+  growth?: number | null;
+  ceilingGrowth?: number | null;
+  /** Âge où l'on cesse de travailler, avant le départ. */
+  stopAge?: number | null;
+  /** Points de la complémentaire acquis, s'ils ne sont ni dans la situation ni dans la carrière. */
+  points?: number | null;
+};
+
+type RetirementData = { career: CareerRow[]; facts: FactLine[]; estimates: { estimate: string | null; simulated_on: string }[] };
+
+const retirementData = async (userId: number): Promise<RetirementData> => {
+  const [career, facts, estimates] = await Promise.all([
+    q<CareerRow>(`${CAREER_SELECT} WHERE owner_user_id = ? ORDER BY start_year, id`, [userId]),
+    entityFacts(userId, "retirement", String(userId)),
+    q<{ estimate: string | null; simulated_on: string }>("SELECT estimate, simulated_on FROM retirement_simulations WHERE owner_user_id = ? AND estimate IS NOT NULL", [userId]),
+  ]);
+  return { career, facts: facts as FactLine[], estimates };
+};
+
+/**
+ * Ce que Pécule estime pour ce membre avec ces hypothèses : une ligne par âge de départ, et les hypothèses retenues.
+ * Rien n'est écrit. Le calcul est celui de l'écran (`estimateLines`, `src/lib/pension.ts`) : France, salarié du privé.
+ */
+export async function estimatedPension(userId: number, b: EstimateInput): Promise<{ estimate: Estimate; lines: PensionLine[]; quarters: number; points: number; through: number }> {
+  if (!isFrance(region().country)) throw new ActionError(400, tr("Pécule n'estime une pension que pour un foyer qui vit en France."));
+  const d = await retirementData(userId);
+  const birth = birthOf(b.birth) ?? birthOf(scenarioEstimate(d.estimates)?.birth) ?? birthFromFacts(d.facts);
+  if (!birth) throw new ActionError(400, tr("Indique ton mois et ton année de naissance : ils fixent ton âge légal de départ."));
+  if (!generationOf(birth)) throw new ActionError(400, tr("Pécule n'estime pas la pension d'une personne née avant {annee}.", { annee: Number(PENSION_SCALES.generations[0].from.slice(0, 4)) }));
+  const start = pensionCase(d, birth, { points: b.points });
+  const salary = b.salary ?? lastSalary(start);
+  if (salary == null) throw new ActionError(400, tr("Indique ton salaire brut annuel : ta carrière n'en porte aucun."));
+  const estimate: Estimate = { birth: birthText(birth), salary, growth: b.growth ?? DEFAULT_GROWTH, ceilingGrowth: b.ceilingGrowth ?? DEFAULT_GROWTH, stopAge: b.stopAge ?? null, points: b.points ?? null, scales: PENSION_SCALES.year };
+  const lines = estimateLines(d, estimate);
+  if (!lines.length) throw new ActionError(400, tr("Rien à estimer : le dernier âge de départ que Pécule calcule, {age} ans, est déjà passé.", { age: LAST_AGE }));
+  return { estimate, lines, quarters: start.quarters, points: start.points, through: start.through };
+}
+
+/**
+ * Ce qu'écrirait l'enregistrement d'un scénario que Pécule estime, sans rien écrire : son nom, ses lignes — une par âge
+ * de départ —, ses hypothèses, et les lignes qu'il remplace. Le recalculer remplace les lignes que Pécule avait
+ * estimées et celles des mêmes âges ; un scénario saisi à la main n'est jamais remplacé — il faut un autre nom.
+ */
+export async function estimatedScenarioPlan(userId: number, name: string, b: EstimateInput) {
+  const { wanted: scenario, mine } = await scenarioLines(userId, name);
+  if (!scenario) throw new ActionError(400, tr("Donne un nom à ce scénario."));
+  if (mine.length && !mine.some((r) => r.estimate)) throw new ActionError(409, tr("Tu as déjà un scénario « {nom} », saisi à la main : donne un autre nom à celui que Pécule estime.", { nom: scenario }));
+  const { estimate, lines } = await estimatedPension(userId, b);
+  return { scenario, estimate, lines, replaced: mine.filter((r) => r.estimate || lines.some((l) => sameAge(l.age, r.age))), notes: scenarioNote(mine) };
+}
+
+/**
+ * Enregistre un scénario que Pécule estime (voir `estimatedScenarioPlan`) : chaque ligne porte le détail du calcul et
+ * ses hypothèses, et la remarque du scénario est gardée.
+ */
+export async function saveEstimatedScenario(userId: number, name: string, b: EstimateInput): Promise<{ scenario: string; lines: PensionLine[]; estimate: Estimate }> {
+  const { scenario, estimate, lines, replaced, notes } = await estimatedScenarioPlan(userId, name, b);
+  if (replaced.length) await exec(`DELETE FROM retirement_simulations WHERE owner_user_id = ? AND id IN (${replaced.map(() => "?").join(", ")})`, [userId, ...replaced.map((r) => r.id)]);
+  const on = today();
+  for (const l of lines) {
+    const label = scenarioLabel(scenario, tr("Départ à {age} ans", { age: l.age.toLocaleString(locale(), { maximumFractionDigits: 2 }) }));
+    await exec(
+      `INSERT INTO retirement_simulations (owner_user_id, simulated_on, label, age, quarters, base_pension, complementary, gross_monthly, net_monthly, adjustment, source, scenario, notes, estimate)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'scenario', ?, ?, ?)
+       ON DUPLICATE KEY UPDATE age = VALUES(age), quarters = VALUES(quarters), base_pension = VALUES(base_pension), complementary = VALUES(complementary), gross_monthly = VALUES(gross_monthly),
+         net_monthly = NULL, adjustment = VALUES(adjustment), source = 'scenario', scenario = VALUES(scenario), notes = VALUES(notes), estimate = VALUES(estimate)`,
+      [userId, on, label, l.age, l.quarters, l.base, l.complementary, l.gross, adjustmentText(l.adjustment), scenario, notes, JSON.stringify(estimate)],
+    );
+  }
+  return { scenario, lines, estimate };
 }
 
 /* ---------- Retraite : la carrière et la situation officielle ---------- */

@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { ExternalLink, Pencil, X } from "lucide-react";
+import { Calculator, ExternalLink, Pencil, X } from "lucide-react";
 import type { Projections, Retirement, Taxes, TaxReturn } from "../api-situation.ts";
 import { AddButton, Card, PageHeader } from "../components/ui.tsx";
 import { RowEdit } from "../components/SituationAdd.tsx";
 import { DocList, Stat, StatGrid } from "../components/blocks.tsx";
 import { DataTable, type Column } from "../components/DataTable.tsx";
 import { StackedBars } from "../components/StackedBars.tsx";
-import { CareerInvite, EstimatesInvite, RetirementChart, ScenarioCards, SectionAdd, SectionEdit, SituationFacts, ageText, chartTitle, pensionOf, seriesColor, seriesName, useRetirementCurves } from "../components/RetirementScenarios.tsx";
+import { CareerInvite, EstimatesInvite, RetirementChart, ScenarioCards, SectionAdd, SectionEdit, SituationFacts, adjustmentShown, ageText, chartTitle, pensionOf, seriesColor, seriesName, useRetirementCurves } from "../components/RetirementScenarios.tsx";
 import { HypothesisCard } from "../components/Hypotheses.tsx";
 import { dateFr, money } from "../format.ts";
 import { cn } from "../cn.ts";
@@ -26,6 +26,8 @@ import { locale, t, tn } from "../../lib/i18n.ts";
 
 const pct = (v: number | null | undefined, d = 2) => (v == null ? "—" : `${Number(v).toLocaleString(locale(), { maximumFractionDigits: d })} %`);
 const n = (v: number | null | undefined) => (v == null ? null : Number(v));
+/** Un nombre de parts fiscales, écrit dans la langue du membre : « 2,5 ». */
+const partsText = (v: number | string | null | undefined) => (v == null ? "—" : Number(v).toLocaleString(locale(), { maximumFractionDigits: 2 }));
 const cleanName = (s: string) => s.replace(/^\p{Extended_Pictographic}\s*/u, "");
 
 function Panel({ title, right, children, className }: { title: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; className?: string }) {
@@ -96,7 +98,7 @@ export function TaxesDesktop({ d, onAdd, editReturn, editTax }: { d: Taxes; onAd
     // Foyer de plusieurs membres : de qui est la déclaration (elle se change dans le détail de l'année).
     ...(d.several ? [{ key: "decl", header: t("Déclaration"), sort: (r: TaxReturn) => r.owner?.name ?? "", cell: (r: TaxReturn) => <span className={r.owner ? "" : "text-muted"}>{ownerLabel(r)}</span> }] : []),
     { key: "sit", header: t("Situation##foyer"), sort: (r) => r.situation ?? "", cell: (r) => <span className="text-muted">{r.situation ?? "—"}</span>, hideBelow: "2xl" },
-    { key: "parts", header: t("Parts##fiscales"), align: "right", sort: (r) => n(r.parts), cell: (r) => r.parts ?? "—", hideBelow: "xl" },
+    { key: "parts", header: t("Parts##fiscales"), align: "right", sort: (r) => n(r.parts), cell: (r) => partsText(r.parts), hideBelow: "xl" },
     { key: "taxable", header: t("Imposable"), align: "right", sort: (r) => n(r.taxable_income), cell: (r) => money(r.taxable_income, true) },
     { key: "rfr", header: t("RFR"), align: "right", sort: (r) => n(r.rfr), cell: (r) => money(r.rfr, true), hideBelow: "lg" },
     { key: "net", header: t("Impôt net"), align: "right", sort: (r) => n(r.net_tax), cell: (r) => money(r.net_tax, true) },
@@ -157,7 +159,8 @@ export function TaxesDesktop({ d, onAdd, editReturn, editTax }: { d: Taxes; onAd
       {last && (
         <StatGrid>
           <Stat
-            label={t("IR + PS sur les revenus {annee}", { annee: last.income_year })}
+            label={t("IR + PS {annee}", { annee: last.income_year })}
+            info={t("Impôt sur le revenu et prélèvements sociaux dus sur les revenus de {annee}.", { annee: last.income_year })}
             value={money(last.total, true)}
             hint={prev?.total != null && last.total != null ? t("{ecart} vs {annee}", { ecart: `${last.total - prev.total >= 0 ? "+" : ""}${money(last.total - prev.total, true)}`, annee: prev.income_year }) : undefined}
           />
@@ -209,7 +212,7 @@ export function TaxesDesktop({ d, onAdd, editReturn, editTax }: { d: Taxes; onAd
                 </div>
               )}
               {d.several && <Line2 label={t("Déclaration")} value={<TaxOwner r={sel} />} />}
-              <Line2 label={t("Situation##foyer")} value={`${sel.situation ?? "—"}${sel.parts ? ` · ${tn("{n} part", "{n} parts", Number(sel.parts), { n: sel.parts })}` : ""}`} />
+              <Line2 label={t("Situation##foyer")} value={`${sel.situation ?? "—"}${sel.parts ? ` · ${tn("{n} part", "{n} parts", Number(sel.parts), { n: partsText(sel.parts) })}` : ""}`} />
               {sel.salaries.map((s) => (
                 <Line2 key={s.user_id} label={t("Salaires {nom}", { nom: s.name })} value={money(s.amount, true)} />
               ))}
@@ -341,13 +344,14 @@ export type RetirementGestures = {
   onNewScenario: () => void;
   onAddAge: (scenario: string) => void;
   onEditScenario: (scenario: string) => void;
+  onEstimateScenario: (scenario?: string) => void;
   onSituation: () => void;
   onCareer: (period?: Career) => void;
 };
 
 const perMonth = (s: Pick<Sim, "net_monthly" | "gross_monthly">) => (pensionOf(s)?.measure === "net" ? t("net par mois") : t("brut par mois"));
 
-export function RetirementDesktop({ d, onAdd, onEstimate, onEdit, onNewScenario, onAddAge, onEditScenario, onSituation, onCareer }: { d: Retirement } & RetirementGestures) {
+export function RetirementDesktop({ d, onAdd, onEstimate, onEdit, onNewScenario, onAddAge, onEditScenario, onEstimateScenario, onSituation, onCareer }: { d: Retirement } & RetirementGestures) {
   const head = retirementHeadline(d.facts, d.simulations);
   const chart = useRetirementCurves(d.simulations);
   const [picked, setPicked, pickedTouched] = usePick<Sim | null>(null);
@@ -385,7 +389,7 @@ export function RetirementDesktop({ d, onAdd, onEstimate, onEdit, onNewScenario,
     { key: "q", header: t("Trimestres"), align: "right", sort: (s) => s.quarters, cell: (s) => s.quarters ?? "—", hideBelow: "xl" },
     { key: "gross", header: t("Brut / mois"), align: "right", sort: (s) => n(s.gross_monthly), cell: (s) => money(s.gross_monthly, true) },
     { key: "net", header: t("Net / mois"), align: "right", sort: (s) => n(s.net_monthly), cell: (s) => (s.net_monthly ? <span className="font-semibold">{money(s.net_monthly, true)}</span> : <span className="text-muted">—</span>) },
-    { key: "adj", header: t("Décote / surcote"), sort: (s) => s.adjustment ?? "", cell: (s) => <span className="text-[12px] text-muted">{s.adjustment ?? "—"}</span>, hideBelow: "xl" },
+    { key: "adj", header: t("Décote / surcote"), sort: (s) => s.adjustment ?? "", cell: (s) => <span className="text-[12px] text-muted">{adjustmentShown(s.adjustment) ?? "—"}</span>, hideBelow: "xl" },
     { key: "edit", header: "", align: "right", width: "44px", cell: (s) => <RowEdit onClick={() => onEdit(s)} /> },
   ];
   const careerColumns: Column<Career>[] = [
@@ -405,7 +409,7 @@ export function RetirementDesktop({ d, onAdd, onEstimate, onEdit, onNewScenario,
         <StatGrid>
           {head.quarters != null && <Stat label={t("Trimestres validés")} value={head.required ? `${head.quarters} / ${head.required}` : head.quarters} hint={head.required ? <ProgressHint value={head.quarters / head.required} /> : undefined} />}
           {head.legalAge != null && <Stat label={t("Départ au plus tôt")} value={ageText(head.legalAge)} hint={earliest ? t("le {date}", { date: dateFr(earliest) }) : undefined} />}
-          {head.atLegal && <Stat label={t("Pension à {age}", { age: ageText(head.atLegal.age) })} value={money(pensionOf(head.atLegal)?.value, true)} hint={[perMonth(head.atLegal), head.atLegal.adjustment].filter(Boolean).join(" · ")} />}
+          {head.atLegal && <Stat label={t("Pension à {age}", { age: ageText(head.atLegal.age) })} value={money(pensionOf(head.atLegal)?.value, true)} hint={[perMonth(head.atLegal), adjustmentShown(head.atLegal.adjustment)].filter(Boolean).join(" · ")} />}
           {head.atFull && <Stat label={t("Taux plein à {age}", { age: ageText(head.atFull.age) })} value={money(pensionOf(head.atFull)?.value, true)} hint={perMonth(head.atFull)} />}
         </StatGrid>
       )}
@@ -438,7 +442,12 @@ export function RetirementDesktop({ d, onAdd, onEstimate, onEdit, onNewScenario,
               {picked.complementary != null && <Line2 label={t("Complémentaire")} value={money(picked.complementary, true)} />}
               <Line2 label={t("Brut par mois")} value={money(picked.gross_monthly, true)} />
               <Line2 label={t("Net par mois")} value={picked.net_monthly ? money(picked.net_monthly, true) : "—"} strong />
-              <Line2 label={t("Décote / surcote")} value={picked.adjustment ?? "—"} />
+              <Line2 label={t("Décote / surcote")} value={adjustmentShown(picked.adjustment) ?? "—"} />
+              {picked.estimate && (
+                <p className="mt-2 flex items-center gap-1 text-[12px] font-medium text-accent" data-picked-estimate>
+                  <Calculator size={12} /> {t("Estimation de Pécule")}
+                </p>
+              )}
               {picked.notes && <p className="mt-2 text-[12px] leading-relaxed text-muted">{picked.notes}</p>}
             </Panel>
           ) : (
@@ -450,7 +459,7 @@ export function RetirementDesktop({ d, onAdd, onEstimate, onEdit, onNewScenario,
 
         <div className="col-span-12">
           <h2 className="mb-2 font-semibold">{t("Mes scénarios")}</h2>
-          <ScenarioCards chart={chart} sims={d.simulations} onNew={onNewScenario} onAddAge={onAddAge} onEdit={onEditScenario} onEditLine={onEdit} />
+          <ScenarioCards chart={chart} sims={d.simulations} data={d} onNew={onNewScenario} onEstimate={onEstimateScenario} onAddAge={onAddAge} onEdit={onEditScenario} onEditLine={onEdit} />
         </div>
 
         {careerData.length > 0 && (

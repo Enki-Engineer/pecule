@@ -3,6 +3,50 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.124.0
+
+Une migration, appliquée seule au démarrage : une colonne de plus, pour les hypothèses d'un scénario de retraite que
+Pécule estime ; rien n'est repris dans ce qui est déjà enregistré. Aucun réglage nouveau pour qui héberge.
+
+- **Pécule estime la pension d'un scénario de retraite.** Un scénario — partir plus tôt, cesser de travailler à tel
+  âge — demandait jusqu'ici de recopier, âge par âge, la pension qu'un simulateur te donnait. Sur l'écran Retraite,
+  « Estimer un scénario » la calcule. Tu donnes ton mois et ton année de naissance, ton salaire brut annuel à venir,
+  ce qu'il gagne chaque année de plus que les prix et, si tu comptes t'arrêter avant ta retraite, l'âge où tu cesses
+  de travailler ; la feuille part de ta carrière et de ta situation enregistrées — elle reprend d'elle-même ta
+  naissance et ton dernier salaire quand elle les y trouve — et montre, à mesure que tu changes une hypothèse, ta
+  pension brute par mois à chaque âge de départ, de ton âge légal à 70 ans : la retraite de base, la
+  complémentaire, la décote ou la surcote. « Enregistrer le scénario » le range sous son nom, avec sa courbe et son
+  écart avec l'estimation officielle du même âge. « Ajouter », en haut de l'écran, le propose aussi : « Un
+  scénario que Pécule estime ». Pour un foyer qui vit en France ; ailleurs, rien ne change.
+- **Ce que le calcul compte, et ce qu'il ne compte pas.** Il refait le calcul des caisses pour un salarié du
+  secteur privé — le régime général et l'Agirc-Arrco : le salaire annuel moyen de tes vingt-cinq meilleures années,
+  plafonnées et revalorisées, le taux, la décote, la surcote, la durée d'assurance, les points et leur coefficient —,
+  avec les barèmes de 2026, relevés à la source. Le résultat est une pension brute, dans la monnaie d'aujourd'hui.
+  Il ne compte pas un départ avant l'âge légal (carrière longue, handicap), la fonction publique, les indépendants
+  ni les régimes spéciaux, le minimum contributif, les majorations pour enfants, les trimestres à venir sans
+  salaire (chômage, maladie), ni le passage du brut au net : la feuille et le manuel le disent. C'est une
+  estimation, pas un chiffre de ta caisse, et elle vaut ce que vaut ta carrière enregistrée : sans carrière, la
+  feuille prévient que son chiffre est trop bas.
+- **Un scénario estimé se recalcule.** Sa carte porte « Estimation de Pécule » et rappelle ses hypothèses ;
+  « Recalculer » rouvre la feuille sur elles, pour en changer une. La carte signale d'elle-même quand le calcul ne
+  donnerait plus les mêmes chiffres — ta carrière ou ta situation ont changé, ou les barèmes ont été mis à jour.
+  Une ligne dont tu corriges l'âge ou la pension devient ton chiffre et sort du calcul. Et un scénario que tu as
+  saisi à la main n'est jamais remplacé par une estimation : la feuille demande un autre nom.
+- **L'assistant fait faire le calcul à Pécule.** Pour un scénario de retraite, il n'estime plus la pension de
+  lui-même : il demande à Pécule le même calcul que l'écran, te le montre, et te propose de l'enregistrer — sa
+  confirmation dit les hypothèses retenues, chaque ligne qu'elle pose et combien elle en remplace, et rien n'est
+  écrit avant « Confirmer ». Un assistant relié par le serveur MCP a les mêmes outils.
+- **Une décote ou une surcote se lit dans ta langue.** « Décote : 4 trimestres manquants », « Surcote : 8
+  trimestres » et « Taux plein » restaient en français sur un écran en anglais, en allemand, en italien ou en
+  espagnol ; écrites sous cette forme — celle d'une estimation de Pécule —, elles sont redites dans la langue de
+  l'écran. Une remarque écrite autrement reste telle quelle.
+- **La démo.** La retraite d'Alex y est maintenant calculée par cette règle : une carrière sans période qui se
+  chevauche, des estimations officielles, un scénario estimé par Pécule (« Carrière complète ») et un scénario
+  saisi à la main (« Arrêt à 55 ans »). Ses chiffres d'avant, écrits à la main, ne tenaient pas ensemble.
+- **Impôts : deux retouches.** Un nombre de parts s'écrit comme un nombre de ta langue (« 2,5 », et non « 2.5 »).
+  Sur téléphone, la première tuile coupait son année (« IR + PS sur les revenus 2… ») : elle s'intitule « IR + PS
+  2025 », son infobulle dit le reste, et son libellé est raccourci de même dans les quatre autres langues.
+
 ## 1.123.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

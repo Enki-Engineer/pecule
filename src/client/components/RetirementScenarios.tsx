@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from "recharts";
-import { Pencil, Plus, Sparkles } from "lucide-react";
+import { Calculator, Pencil, Plus, RefreshCw, Sparkles } from "lucide-react";
 import type { Retirement } from "../api-situation.ts";
 import { useAiReady } from "../api.ts";
 import { askAssistant } from "../assistantBus.ts";
@@ -8,9 +8,12 @@ import { RowChevron } from "./ui.tsx";
 import { FactsCard } from "./blocks.tsx";
 import { AxisTick } from "./StackedBars.tsx";
 import { dateFr, money } from "../format.ts";
+import { region } from "../region.ts";
 import { cn } from "../cn.ts";
+import { isFrance } from "../../lib/countries.ts";
 import { FACT_INFO, ageParts, factKind, gapToOfficial, isScenario, plainAge, plainQuarters, retirementChart, sameAge, scenarioNote, scenarioOf, seriesOf, situationOf, standardFact, type Measure, type Series } from "../../lib/retirement.ts";
-import { t, tn } from "../../lib/i18n.ts";
+import { adjustmentOf, estimateStale, scenarioEstimate, type Adjustment, type Estimate } from "../../lib/pension.ts";
+import { locale, t, tn } from "../../lib/i18n.ts";
 
 /*
  * Retraite : ce que l'ordinateur et le téléphone montrent de la même façon — le graphique, une courbe pour les
@@ -28,6 +31,20 @@ export function ageText(age: number | null | undefined): string {
   if (age == null) return "—";
   const { years, months } = ageParts(Number(age));
   return months ? tn("{a} ans et {n} mois", "{a} ans et {n} mois", months, { a: years }) : t("{age} ans", { age: years });
+}
+
+/** La décote ou la surcote d'une ligne que Pécule a estimée, dans la langue du membre. */
+export function adjustmentLabel(a: Adjustment): string {
+  if (a.kind === "decote") return tn("Décote : {n} trimestre manquant", "Décote : {n} trimestres manquants", a.quarters);
+  return a.kind === "surcote" ? tn("Surcote : {n} trimestre", "Surcote : {n} trimestres", a.quarters) : t("Taux plein");
+}
+/**
+ * La décote ou la surcote qu'une ligne garde : celle que Pécule a écrite se redit dans la langue du membre ; celle d'un
+ * document ou de l'assistant, une donnée, reste telle qu'elle a été enregistrée.
+ */
+export function adjustmentShown(text: string | null | undefined): string | null {
+  const a = adjustmentOf(text);
+  return a ? adjustmentLabel(a) : text?.trim() || null;
 }
 
 type Fact = Retirement["facts"][number];
@@ -231,8 +248,41 @@ function gapText(row: Sim, sims: readonly Sim[]): string | null {
   return g.gap > 0 ? t("{montant} de plus que l'estimation officielle", { montant }) : t("{montant} de moins que l'estimation officielle", { montant });
 }
 
-function ScenarioCard({ series, rows, sims, onAddAge, onEdit, onEditLine }: { series: Series; rows: Sim[]; sims: readonly Sim[]; onAddAge: () => void; onEdit: () => void; onEditLine: (s: Sim) => void }) {
+/** Ce que la carrière et la situation du membre disent au calcul d'une estimation. */
+type EstimateData = Pick<Retirement, "career" | "facts">;
+
+const pctText = (v: number) => `${v.toLocaleString(locale(), { maximumFractionDigits: 2 })} %`;
+
+/** Les hypothèses d'un scénario que Pécule a estimé, relues dans ses lignes et dites dans la langue du membre. */
+function EstimateFacts({ estimate }: { estimate: Estimate }) {
+  const facts: [string, string][] = [
+    [t("Salaire brut annuel"), money(estimate.salary, true)],
+    [t("Évolution par an"), pctText(estimate.growth)],
+    ...(estimate.stopAge != null ? ([[t("Arrêt d'activité"), ageText(estimate.stopAge)]] as [string, string][]) : []),
+    [t("Barèmes"), String(estimate.scales)],
+  ];
+  return (
+    <div className="mt-1.5" data-scenario-estimate>
+      <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11.5px] font-medium text-accent">
+        <Calculator size={12} /> {t("Estimation de Pécule")}
+      </span>
+      <dl className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] leading-relaxed text-muted">
+        {facts.map(([label, value]) => (
+          <div key={label} className="flex min-w-0 gap-1">
+            <dt>{label}</dt>
+            <dd className="tnum font-medium text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function ScenarioCard({ series, rows, sims, data, onAddAge, onEdit, onEditLine, onRecalc }: { series: Series; rows: Sim[]; sims: readonly Sim[]; data?: EstimateData; onAddAge: () => void; onEdit: () => void; onEditLine: (s: Sim) => void; /** Rouvre la feuille de l'estimation sur ses hypothèses ; absent là où Pécule n'estime pas. */ onRecalc?: () => void }) {
   const note = scenarioNote(rows);
+  const estimate = scenarioEstimate(rows);
+  // La carrière corrigée, un barème revu : les lignes gardées ne sont plus celles que le calcul donnerait.
+  const stale = !!estimate && !!data && !!onRecalc && estimateStale(rows, data);
   return (
     <section className="card flex min-w-0 flex-col p-4" data-scenario={series.scenario}>
       <div className="flex items-start gap-2">
@@ -242,16 +292,19 @@ function ScenarioCard({ series, rows, sims, onAddAge, onEdit, onEditLine }: { se
           <Pencil size={14} />
         </button>
       </div>
+      {estimate && <EstimateFacts estimate={estimate} />}
       {note && <p className="mt-1 text-[12.5px] leading-relaxed text-muted [overflow-wrap:anywhere]">{note}</p>}
       <ul className="mt-2 divide-y divide-line border-t border-line">
         {rows.map((r) => {
           const p = pensionOf(r);
           const gap = gapText(r, sims);
+          const adjustment = adjustmentShown(r.adjustment);
           return (
             <li key={r.id}>
               <button type="button" onClick={() => onEditLine(r)} className="group flex w-full items-center gap-2 py-2 text-left hover:bg-bg" data-scenario-line>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[13.5px] font-medium">{t("Départ à {age}", { age: ageText(r.age) })}</span>
+                  {adjustment && <span className="block text-[12px] text-muted [overflow-wrap:anywhere]">{adjustment}</span>}
                   {gap && <span className="block text-[12px] text-muted">{gap}</span>}
                 </span>
                 <span className="shrink-0 text-right">
@@ -264,9 +317,21 @@ function ScenarioCard({ series, rows, sims, onAddAge, onEdit, onEditLine }: { se
           );
         })}
       </ul>
-      <button type="button" onClick={onAddAge} className="press mt-2 flex items-center gap-1.5 self-start rounded-md py-1 text-[13px] font-medium text-accent" data-scenario-add-age>
-        <Plus size={14} /> {t("Ajouter un âge de départ")}
-      </button>
+      {stale && (
+        <p className="mt-2 text-[12.5px] leading-relaxed text-muted" data-scenario-stale>
+          {t("Ta carrière, ta situation ou les barèmes ont changé depuis ce calcul : recalcule-le pour le mettre à jour.")}
+        </p>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <button type="button" onClick={onAddAge} className="press flex items-center gap-1.5 rounded-md py-1 text-[13px] font-medium text-accent" data-scenario-add-age>
+          <Plus size={14} /> {t("Ajouter un âge de départ")}
+        </button>
+        {estimate && onRecalc && (
+          <button type="button" onClick={onRecalc} className="press flex items-center gap-1.5 rounded-md py-1 text-[13px] font-medium text-accent" data-scenario-recalc>
+            <RefreshCw size={13} /> {t("Recalculer")}
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -276,24 +341,38 @@ function ScenarioCard({ series, rows, sims, onAddAge, onEdit, onEditLine }: { se
  * l'estimation officielle —, puis l'invitation à en poser un autre : à la main, toujours ; avec l'assistant quand le
  * foyer a une IA.
  */
-export function ScenarioCards({ chart, sims, onNew, onAddAge, onEdit, onEditLine }: { chart: RetirementCurves; sims: readonly Sim[]; onNew: () => void; onAddAge: (scenario: string) => void; onEdit: (scenario: string) => void; onEditLine: (s: Sim) => void }) {
+export function ScenarioCards({ chart, sims, data, onNew, onEstimate, onAddAge, onEdit, onEditLine }: { chart: RetirementCurves; sims: readonly Sim[]; /** La carrière et la situation du membre : ce d'où part une estimation de Pécule. */ data?: EstimateData; onNew: () => void; /** Ouvre la feuille de l'estimation : pour un scénario neuf, ou pour recalculer celui qu'on nomme. */ onEstimate: (scenario?: string) => void; onAddAge: (scenario: string) => void; onEdit: (scenario: string) => void; onEditLine: (s: Sim) => void }) {
   const ai = useAiReady();
+  // Le calcul est celui des régimes français : il ne se propose qu'à un foyer qui vit en France.
+  const estimates = isFrance(region().country);
   const scenarios = chart.series.filter((s) => s.scenario != null);
   const byAge = (name: string) => sims.filter((s) => scenarioOf(s) === name).sort((a, b) => Number(a.age ?? 0) - Number(b.age ?? 0) || String(b.simulated_on).localeCompare(String(a.simulated_on)));
   return (
     <div className="grid gap-3 page-lg:grid-cols-2 page-2xl:grid-cols-3" data-scenarios>
       {scenarios.map((s) => (
-        <ScenarioCard key={s.key} series={s} rows={byAge(s.scenario!)} sims={sims} onAddAge={() => onAddAge(s.scenario!)} onEdit={() => onEdit(s.scenario!)} onEditLine={onEditLine} />
+        <ScenarioCard key={s.key} series={s} rows={byAge(s.scenario!)} sims={sims} data={data} onAddAge={() => onAddAge(s.scenario!)} onEdit={() => onEdit(s.scenario!)} onEditLine={onEditLine} onRecalc={estimates ? () => onEstimate(s.scenario!) : undefined} />
       ))}
       <section className={cn("flex min-w-0 flex-col rounded-[var(--radius-card)] border border-dashed border-line p-4", !scenarios.length && "page-lg:col-span-2")} data-scenario-new>
         <h3 className="font-semibold">{scenarios.length ? t("Un autre scénario ?") : t("Et si tu partais plus tôt, ou autrement ?")}</h3>
         <p className="mt-1 text-[13px] leading-relaxed text-muted">
           {t("Un scénario est une hypothèse que tu te donnes — partir plus tôt, passer à temps partiel, cesser de travailler à tel âge — avec la pension que tu en attends à chaque âge de départ. Il a son nom et sa courbe, à côté de celle des estimations officielles.")}
+          {estimates && <> {t("Pécule sait l'estimer d'après ta carrière, pour un salarié du privé ; tu peux aussi saisir les chiffres d'un simulateur.")}</>}
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={onNew} className="press flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[13.5px] font-semibold text-white">
-            <Plus size={15} /> {t("Ajouter un scénario")}
-          </button>
+          {estimates ? (
+            <>
+              <button type="button" onClick={() => onEstimate()} className="press flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[13.5px] font-semibold text-white" data-scenario-estimate-new>
+                <Calculator size={15} /> {t("Estimer un scénario")}
+              </button>
+              <button type="button" onClick={onNew} className="press flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13.5px] font-medium text-accent ring-1 ring-line hover:bg-bg" data-scenario-add>
+                <Plus size={15} /> {t("Ajouter un scénario")}
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={onNew} className="press flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[13.5px] font-semibold text-white" data-scenario-add>
+              <Plus size={15} /> {t("Ajouter un scénario")}
+            </button>
+          )}
           {ai && (
             <button
               type="button"

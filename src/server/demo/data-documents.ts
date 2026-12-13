@@ -6,6 +6,7 @@
  */
 import type * as schema from "../db/schema/index.ts";
 import { LOANS } from "./data-patrimoine.ts";
+import { demoCareer } from "./data-pilotage.ts";
 import { PROPERTY_IDS } from "./data-situation.ts";
 import { type IncomeModel, PARTS, type Scenario, taxYears, tfYears } from "./model.ts";
 import { demoPdf } from "./pdf.ts";
@@ -38,6 +39,9 @@ const slug = (s: string) =>
     .slice(0, 80);
 
 export function buildDocuments(s: Scenario, model: IncomeModel, [ua, uc]: readonly [DemoUser, DemoUser]) {
+  // Le relevé de carrière du coffre cite la carrière que l'écran Retraite montre.
+  const career = demoCareer(s);
+  const points = career.points.toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g, " ");
   const ids: DocIds = { avis: new Map(), tfRp: null };
   const year = s.T >= ymd(s.TY, 1, 6) ? s.TY : s.TY - 1;
   const rentNow = 548;
@@ -150,9 +154,9 @@ export function buildDocuments(s: Scenario, model: IncomeModel, [ua, uc]: readon
       owner: ua.id,
       entity: ["retirement", String(ua.id)],
       docDate: addMonths(s.T, -4, 14),
-      summary: "Relevé de carrière tous régimes : 68 trimestres validés sur 172 requis, droits Agirc-Arrco détaillés par employeur.",
-      facts: [["Trimestres validés", "68"], ["Trimestres requis", "172"], ["Points Agirc-Arrco", "13 170"]],
-      lines: ["Régime général : 68 trimestres validés au 31 décembre dernier", "Agirc-Arrco : 13 170 points", "Âge légal de départ : 64 ans ; taux plein automatique : 67 ans"],
+      summary: `Relevé de carrière tous régimes : ${career.quarters} trimestres validés sur 172 requis, droits Agirc-Arrco détaillés par employeur.`,
+      facts: [["Trimestres validés", String(career.quarters)], ["Trimestres requis", "172"], ["Points Agirc-Arrco", points]],
+      lines: [`Régime général : ${career.quarters} trimestres validés au 31 décembre dernier`, `Agirc-Arrco : ${points} points`, "Âge légal de départ : 64 ans ; taux plein automatique : 67 ans"],
     },
     {
       title: "Diagnostic de performance énergétique — studio d'Angers",

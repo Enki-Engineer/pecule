@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Briefcase, Building2, Flag, Landmark, Pencil, Plus, Route, ScrollText, Trash2 } from "lucide-react";
+import { Briefcase, Building2, Calculator, Flag, Landmark, Pencil, Plus, Route, ScrollText, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { api, useMe } from "../api.ts";
@@ -14,6 +14,8 @@ import { withholdingRate } from "../../lib/payslips.ts";
 import { FACT_INFO, ageParts, careerYears, isScenario, maxQuarters, renamedLabel, scenarioLabel, scenarioName, scenarioNote, scenarioOf, situationOf, type SituationInput } from "../../lib/retirement.ts";
 import { isDay, shownUnit } from "../../lib/facts.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
+import { region } from "../region.ts";
+import { isFrance } from "../../lib/countries.ts";
 
 /*
  * Situation saisie à la main : une année d'impôt, une taxe foncière, une estimation de retraite, la situation
@@ -27,7 +29,7 @@ const pctText = (v: number | null) => (v == null ? "—" : `${v.toLocaleString(l
 const optional = (v: number | null, min = 0) => v == null || (!Number.isNaN(v) && v >= min);
 const today = () => new Date().toLocaleDateString("sv-SE");
 
-function useSave(keys: string[], onClose: () => void) {
+export function useSave(keys: string[], onClose: () => void) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const refresh = () => Promise.all(keys.map((k) => qc.invalidateQueries({ queryKey: [k] })));
@@ -336,7 +338,11 @@ export function RetirementSheet({ sim, start, scenarios = [], onClose, onBack }:
         <Hint>
           {official
             ? t("Recopie une ligne de ton relevé : un âge de départ et la pension qui va avec. Ajoute une estimation par âge pour les comparer.")
-            : t("Un scénario se range à part des chiffres officiels et a sa courbe : ajoute une ligne par âge de départ, sous le même nom. Pécule ne calcule pas la pension : indique celle que te donne un simulateur — celui de ta caisse de retraite sait jouer une hypothèse —, ou ta propre estimation.")}
+            : sim?.estimate
+              ? t("Cette ligne est une estimation de Pécule. Si tu changes son âge ou sa pension brute, elle devient ton chiffre : elle perd le détail du calcul et « Recalculer » ne la remplace plus, sauf au même âge.")
+              : isFrance(region().country)
+                ? t("Un scénario se range à part des chiffres officiels et a sa courbe : ajoute une ligne par âge de départ, sous le même nom. Indique la pension que te donne un simulateur — celui de ta caisse de retraite sait jouer une hypothèse —, ou ta propre estimation. Pour un salarié du privé, Pécule sait aussi la calculer : « Estimer un scénario », sur l'écran Retraite.")
+                : t("Un scénario se range à part des chiffres officiels et a sa courbe : ajoute une ligne par âge de départ, sous le même nom. Pécule ne calcule pas la pension : indique celle que te donne un simulateur — celui de ta caisse de retraite sait jouer une hypothèse —, ou ta propre estimation.")}
         </Hint>
         <SheetActions>
           <button type="submit" disabled={!valid || busy} className={sheetSubmit}>
@@ -596,7 +602,7 @@ export function CareerSheet({ period, onClose, onBack }: { period?: Career | nul
   );
 }
 
-export type RetirementKind = "estimation" | "scenario" | "situation" | "carriere";
+export type RetirementKind = "estimation" | "scenario" | "estime" | "situation" | "carriere";
 
 /** « Ajouter », sur Retraite : un document que Pécule lit, ou ce qu'il apporterait, saisi à la main. */
 export function RetirementChoice({ onPick, onClose }: { onPick: (k: RetirementKind) => void; onClose: () => void }) {
@@ -611,6 +617,10 @@ export function RetirementChoice({ onPick, onClose }: { onPick: (k: RetirementKi
       <div className="mb-2 mt-5 px-1 text-[13px] font-medium text-muted">{t("Ou saisis-le toi-même")}</div>
       <div className="space-y-2">
         <Choice id="estimation" icon={ScrollText} title={t("Une estimation officielle")} hint={t("Un âge de départ et la pension qui va avec, recopiés du relevé ou du simulateur de ta caisse de retraite.")} onClick={() => onPick("estimation")} />
+        {/* Le calcul est celui des régimes français : il ne se propose qu'à un foyer qui vit en France. */}
+        {isFrance(region().country) && (
+          <Choice id="estime" icon={Calculator} title={t("Un scénario que Pécule estime")} hint={t("Ta pension à chaque âge de départ, calculée d'après ta carrière et tes hypothèses : ton salaire à venir, l'âge où tu t'arrêtes.")} onClick={() => onPick("estime")} />
+        )}
         <Choice id="scenario" icon={Route} title={t("Un scénario")} hint={t("Une hypothèse que tu te donnes : partir plus tôt, travailler à temps partiel…")} onClick={() => onPick("scenario")} />
         <Choice id="situation" icon={Flag} title={t("Ma situation officielle")} hint={t("Où tu en es : tes trimestres, l'âge légal de ton départ, celui du taux plein.")} onClick={() => onPick("situation")} />
         <Choice id="carriere" icon={Briefcase} title={t("Une période de carrière")} hint={t("Une année ou plusieurs : l'employeur, le revenu, les trimestres, les points.")} onClick={() => onPick("carriere")} />

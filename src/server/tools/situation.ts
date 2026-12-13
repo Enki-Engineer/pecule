@@ -17,11 +17,12 @@ import {
   taxes,
   visibleCommitment,
 } from "../situation.ts";
-import { ToolError, change, day, money, field, longDate, r2, readTool, today, writeTool } from "./registry.ts";
+import { ToolError, change, day, money, month, field, longDate, r2, readTool, today, writeTool } from "./registry.ts";
 import { locale, t as tr, tk, tn } from "../../lib/i18n.ts";
 import { JOINT, returnTotals, taxYears } from "../../lib/taxes.ts";
 import { withholdingRate } from "../../lib/payslips.ts";
-import { careerPeriodOfMember, deleteCareerPeriod, deleteScenario, savePayslip, saveTaxReturn, scenarioOfMember, updateScenario, type CareerRow } from "../situation-edit.ts";
+import { careerPeriodOfMember, deleteCareerPeriod, deleteScenario, estimatedPension, estimatedScenarioPlan, saveEstimatedScenario, savePayslip, saveTaxReturn, scenarioOfMember, updateScenario, type CareerRow, type EstimateInput } from "../situation-edit.ts";
+import { adjustmentText, birthOf } from "../../lib/pension.ts";
 import { ageParts, labelStem, sameFactKey, scenarioName, scenarioNote } from "../../lib/retirement.ts";
 import { factText, planFacts } from "../../lib/facts.ts";
 import { q } from "../db.ts";
@@ -209,7 +210,8 @@ const getRetirement = readTool({
   progress: tk("Lecture de la retraite…"),
   description:
     "Retraite de l'utilisateur connecté (privée) : faits officiels (trimestres validés et requis, points…), simulations par âge de départ (pension brute et nette mensuelle, décote/surcote), carrière enregistrée, documents. " +
-    "Chaque simulation est soit une estimation officielle, relevée sur un document de sa caisse de retraite (`scenario` : null), soit la ligne d'un scénario — une hypothèse que l'utilisateur se donne —, dont `scenario` donne le nom : les lignes d'un même nom forment un scénario, une par âge de départ, et `notes` dit son hypothèse.",
+    "Chaque simulation est soit une estimation officielle, relevée sur un document de sa caisse de retraite (`scenario` : null), soit la ligne d'un scénario — une hypothèse que l'utilisateur se donne —, dont `scenario` donne le nom : les lignes d'un même nom forment un scénario, une par âge de départ, et `notes` dit son hypothèse. " +
+    "Une ligne qui porte `estimate` a été estimée par Pécule (estimate_retirement) : ce champ garde les hypothèses du calcul (naissance, salaire brut annuel, évolutions en pour cent par an, âge d'arrêt d'activité, année des barèmes), et la ligne sa retraite de base (`base_pension`), sa complémentaire (`complementary`) et sa décote ou sa surcote (`adjustment`) — ce n'est jamais un chiffre de sa caisse.",
   input: z.object({}),
   run: ({ userId }) => retirement(userId),
 });
@@ -397,6 +399,7 @@ const saveRetirementTool = writeTool({
     "Deux genres de simulation, à ne jamais confondre. L'estimation officielle : un chiffre relevé tel quel sur un document ou sur le simulateur de sa caisse de retraite — sans `scenario`. " +
     "Le scénario : une hypothèse que l'utilisateur se donne (partir plus tôt, passer à temps partiel, cesser de travailler à tel âge…) — donne `scenario`, un nom court, le même sur chacune de ses lignes (une ligne par âge de départ : elles forment sa courbe à l'écran, à côté de celle des estimations officielles), et l'hypothèse chiffrée dans `notes`. " +
     "Un montant que tu estimes ou calcules toi-même est toujours un scénario, jamais une estimation officielle : dis à l'utilisateur que c'est une approximation, sur quelles hypothèses elle repose, et que seul le simulateur de sa caisse de retraite donne un chiffre qui fait foi. " +
+    "Pour un salarié du privé en France, ne calcule pas toi-même la pension d'un scénario : estimate_retirement la calcule d'après sa carrière et les barèmes, et save_retirement_estimate l'enregistre. " +
     "Rejouable : même date et même libellé de simulation, ou même période de carrière = mise à jour. Pour ajouter un âge à un scénario qui existe, reprends son nom tel que le rend get_retirement. " +
     "Carrière : une période déjà là (même `period`) est corrigée champ par champ — un champ absent garde sa valeur, null l'efface ; pour en retirer une, delete_career_period. " +
     "Faits clés : la clé d'un fait déjà là (`fact_key`, dans get_retirement) le corrige — sans `label`, il garde le sien —, `value` null le retire, un fait nouveau exige son libellé. " +
@@ -563,6 +566,101 @@ const deleteRetirementScenario = writeTool({
   },
 });
 
+/* ---------- Un scénario que Pécule estime ---------- */
+
+const estimateInput = {
+  birth: month.optional().describe("Mois de naissance, AAAA-MM : il fixe l'âge légal et la durée requise. Sans lui : celui de sa dernière estimation, à défaut celui que disent les faits de sa situation (âge légal et date de départ au plus tôt)"),
+  salary: z.number().min(0).max(1e7).optional().describe("Salaire brut annuel à venir, dans la monnaie d'aujourd'hui. Sans lui : celui de la dernière année de sa carrière"),
+  growth: z.number().min(-5).max(10).optional().describe("Évolution du salaire par an, au-delà des prix, en pour cent. Défaut 1 ; 0 pour une estimation prudente"),
+  ceiling_growth: z.number().min(-5).max(10).optional().describe("Évolution du plafond de la Sécurité sociale par an, au-delà des prix, en pour cent. Défaut 1"),
+  stop_age: z.number().min(40).max(75).optional().describe("Âge où il cesse de travailler, avant de prendre sa retraite (plus de salaire, plus de trimestres ni de points ensuite). Sans lui : il travaille jusqu'au départ"),
+  points: z.number().min(0).max(1e6).optional().describe("Points Agirc-Arrco acquis à ce jour, s'ils ne sont ni dans les faits de sa situation ni dans sa carrière"),
+};
+type EstimateAsked = { birth?: string; salary?: number; growth?: number; ceiling_growth?: number; stop_age?: number; points?: number };
+const hypothesesOf = (i: EstimateAsked): EstimateInput => ({ birth: i.birth, salary: i.salary, growth: i.growth, ceilingGrowth: i.ceiling_growth, stopAge: i.stop_age, points: i.points });
+
+const ESTIMATE_SCOPE =
+  "Estimation de Pécule, jamais un chiffre de la caisse : régime général et Agirc-Arrco d'un salarié du privé, pension brute par mois, dans la monnaie d'aujourd'hui. " +
+  "Non comptés : un départ avant l'âge légal (carrière longue, handicap), les autres régimes (fonction publique, indépendants, régimes spéciaux), le minimum contributif, les majorations pour enfants, " +
+  "les trimestres à venir sans salaire (chômage, maladie), les taux de cotisation propres à une entreprise, et le passage du brut au net. Seul le simulateur de sa caisse de retraite donne un chiffre qui fait foi.";
+
+const estimateRetirement = readTool({
+  name: "estimate_retirement",
+  progress: tk("Estimation de la retraite…"),
+  description:
+    "Estime la pension de retraite de l'utilisateur connecté, par âge de départ — de son âge légal à 70 ans —, d'après sa carrière et les faits de sa situation enregistrés dans Pécule et les barèmes en vigueur : " +
+    "retraite de base du régime général (salaire annuel moyen des 25 meilleures années, taux, décote ou surcote, durée d'assurance) et complémentaire Agirc-Arrco (points acquis et à venir, valeur du point). " +
+    "France, salarié du privé seulement. Rien n'est enregistré : save_retirement_estimate enregistre le résultat comme un scénario. " +
+    "Sers-t'en pour tout scénario — travailler jusqu'au bout, cesser de travailler à tel âge (`stop_age`), un autre salaire — plutôt que de calculer toi-même, et présente toujours le résultat comme une estimation de Pécule avec ses hypothèses (`hypotheses`) et ses limites (`scope`), jamais comme un chiffre officiel. " +
+    "Si la carrière enregistrée est vide ou incomplète, le résultat est sous-estimé : dis-le, et propose de déposer un relevé de carrière au coffre ou de saisir la carrière sur l'écran Retraite.",
+  input: z.object(estimateInput),
+  async run({ userId }, i) {
+    const r = await estimatedPension(userId, hypothesesOf(i));
+    return {
+      scope: ESTIMATE_SCOPE,
+      hypotheses: {
+        birth: r.estimate.birth,
+        salary: r.estimate.salary,
+        growth_pct: r.estimate.growth,
+        ceiling_growth_pct: r.estimate.ceilingGrowth,
+        stop_age: r.estimate.stopAge,
+        quarters_today: r.quarters,
+        points_today: r2(r.points),
+        career_counted_through: r.through,
+        scales_year: r.estimate.scales,
+      },
+      lines: r.lines.map((l) => ({
+        age: l.age,
+        quarters: l.quarters,
+        required_quarters: l.required,
+        average_salary: l.average,
+        rate_pct: r2(l.rate * 100),
+        base_monthly: l.base,
+        complementary_monthly: l.complementary,
+        gross_monthly: l.gross,
+        points: l.points,
+        adjustment: adjustmentText(l.adjustment),
+      })),
+    };
+  },
+});
+
+/** Un mois de naissance dans un texte de confirmation : « mars 1985 ». */
+const birthMonth = (text: string) => {
+  const b = birthOf(text);
+  return b ? new Date(Date.UTC(b.year, b.month - 1, 15)).toLocaleDateString(locale(), { month: "long", year: "numeric", timeZone: "UTC" }) : text;
+};
+
+const saveRetirementEstimate = writeTool({
+  name: "save_retirement_estimate",
+  description:
+    "Enregistre un scénario de retraite que Pécule estime (voir estimate_retirement, mêmes hypothèses) sous un nom court : une ligne par âge de départ, avec sa retraite de base, sa complémentaire, sa décote ou sa surcote, et les hypothèses du calcul — l'écran le montre comme une « estimation de Pécule » et sait le recalculer. " +
+    "Reprendre le nom d'un scénario que Pécule a déjà estimé le recalcule : ses lignes sont remplacées. Le nom d'un scénario saisi à la main est refusé : donne-en un autre. Ne touche jamais une estimation officielle.",
+  input: z.object({ scenario: z.string().min(1).max(120).describe("Nom court du scénario (« Carrière complète », « Arrêt à 58 ans »)"), ...estimateInput }),
+  async describe({ userId }, i) {
+    const p = await estimatedScenarioPlan(userId, i.scenario, hypothesesOf(i));
+    const e = p.estimate;
+    return {
+      label: tr("Enregistrer le scénario de retraite « {nom} », estimé par Pécule", { nom: p.scenario }),
+      details: [
+        field(tr("Naissance"), birthMonth(e.birth)),
+        field(tr("Salaire brut annuel"), money(e.salary)),
+        field(tr("Évolution du salaire par an, au-delà des prix"), pctText(e.growth)),
+        field(tr("Évolution du plafond de la Sécurité sociale par an, au-delà des prix"), pctText(e.ceilingGrowth)),
+        e.stopAge != null ? field(tr("Arrêt d'activité"), ageText(e.stopAge)) : null,
+        e.points != null ? field(tr("Points de retraite complémentaire à ce jour"), e.points.toLocaleString(locale(), { maximumFractionDigits: 2 })) : null,
+        ...p.lines.map((l) => field(ageText(l.age), pensionText(null, l.gross))),
+        p.replaced.length ? tn("Remplace {n} ligne de ce scénario", "Remplace {n} lignes de ce scénario", p.replaced.length) : null,
+        tr("Estimation de Pécule d'après ta carrière et les barèmes de {annee} : ce n'est pas un chiffre de ta caisse de retraite.", { annee: e.scales }),
+      ].filter((x): x is string => !!x),
+    };
+  },
+  async run({ userId }, i) {
+    const r = await saveEstimatedScenario(userId, i.scenario, hypothesesOf(i));
+    return `Fait : scénario « ${r.scenario} » estimé par Pécule et enregistré (${r.lines.length} âge${r.lines.length > 1 ? "s" : ""} de départ, de ${r.lines[0].age} à ${r.lines.at(-1)!.age} ans). À présenter comme une estimation, pas comme un chiffre officiel.`;
+  },
+});
+
 /* ---------- Saisie à la main : une année d'impôt, un bulletin de paie ---------- */
 
 const euros = z.number().min(0).max(1e10).nullable().optional();
@@ -650,4 +748,4 @@ const savePayslipTool = writeTool({
   },
 });
 
-export const situationTools = [getPayslips, getProperty, getBudget, getRecurring, getTaxes, updateTaxReturn, saveTaxReturnTool, savePayslipTool, getRetirement, getProjections, updateCommitment, setProjection, deleteProjection, saveRetirementTool, updateRetirementScenario, deleteRetirementScenario, deleteCareerPeriodTool];
+export const situationTools = [getPayslips, getProperty, getBudget, getRecurring, getTaxes, updateTaxReturn, saveTaxReturnTool, savePayslipTool, getRetirement, getProjections, updateCommitment, setProjection, deleteProjection, saveRetirementTool, updateRetirementScenario, deleteRetirementScenario, deleteCareerPeriodTool, estimateRetirement, saveRetirementEstimate];

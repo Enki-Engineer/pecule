@@ -126,7 +126,7 @@ export type Taxes = {
 };
 
 export type Retirement = {
-  simulations: { id: number; simulated_on: string; label: string; age: number | null; quarters: number | null; base_pension: number | null; complementary: number | null; gross_monthly: number | null; net_monthly: number | null; adjustment: string | null; source: string; /** Nom du scénario de la ligne ; null pour une estimation officielle. */ scenario?: string | null; notes: string | null }[];
+  simulations: { id: number; simulated_on: string; label: string; age: number | null; quarters: number | null; base_pension: number | null; complementary: number | null; gross_monthly: number | null; net_monthly: number | null; adjustment: string | null; source: string; /** Nom du scénario de la ligne ; null pour une estimation officielle. */ scenario?: string | null; notes: string | null; /** Les hypothèses d'une ligne que Pécule a estimée (JSON, `Estimate`) ; absent d'une réponse gardée par l'appareil avant que le serveur ne le rende. */ estimate?: string | null }[];
   career: { id: number; period: string; start_year: number | null; end_year: number | null; employer: string | null; income: number | null; quarters: number | null; points: number | null; notes: string | null }[];
   facts: Fact[];
   documents: DocLine[];

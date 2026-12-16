@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAdmin } from "../auth.ts";
 import { householdSettings, saveHouseholdSettings } from "../household.ts";
 import { listMembers } from "../members.ts";
+import { removalPreview, removeMember } from "../member-removal.ts";
 import { MODULES } from "../../lib/modules.ts";
 import { COUNTRIES, isTimeZone } from "../../lib/countries.ts";
 import { CURRENCIES } from "../../lib/currencies.ts";
@@ -30,6 +31,24 @@ householdApi.put("/household", requireAdmin, async (req, res) => {
     })
     .parse(req.body);
   res.json({ members: await listMembers(), ...(await saveHouseholdSettings(body)) });
+});
+
+const memberId = (value: unknown) => z.coerce.number().int().positive().parse(value);
+
+/**
+ * Ce que retirer un membre du foyer supprime et laisse (administrateur). De ce que le membre garde en privé, la
+ * réponse ne dit qu'une chose : s'il y en a.
+ */
+householdApi.get("/household/members/:id/removal", requireAdmin, async (req, res) => {
+  res.json(await removalPreview(req.user!, memberId(req.params.id)));
+});
+
+/**
+ * Retire un membre du foyer (administrateur ; jamais lui-même) : ses accès, ses réglages, ses conversations et ce
+ * qu'il garde en privé sont supprimés, ce qui est commun reste (src/server/member-removal.ts).
+ */
+householdApi.delete("/household/members/:id", requireAdmin, async (req, res) => {
+  res.json({ ok: true, ...(await removeMember(req.user!, memberId(req.params.id))) });
 });
 
 /** Ce que changerait une nouvelle devise du foyer : opérations et soldes recalculés, montants saisis gardés tels quels. */

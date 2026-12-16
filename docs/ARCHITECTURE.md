@@ -427,6 +427,22 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   L'administrateur peut exiger la clé d'accès de tous (`PUT /api/auth/policy`, gardé dans `app_kv` « acces »).
 - Chaque donnée est **commune** (`owner_user_id` nul) ou **privée** à un membre. Un compte est commun, personnel,
   professionnel ou à une personne sans connexion ; chaque membre règle ce qu'il masque.
+- **Un membre se retire du foyer** (`removeMember`, `src/server/member-removal.ts` ; `DELETE
+  /api/household/members/:id`, et son aperçu `GET …/removal` ; règles pures `src/lib/member-removal.ts`) :
+  l'administrateur seul, jamais lui-même ni un autre administrateur, à l'écran seulement. Ce qui n'est qu'au membre
+  part, ce qui est commun reste — ses comptes bancaires compris, qui portent son prénom, pas son identifiant.
+  `MEMBER_COLUMNS` dit, pour chaque colonne de la base qui désigne un membre, ce qu'elle devient (accès, suivi,
+  assistant, privé : supprimée ; trace : gardée sans son identifiant), et `MEMBER_KEYS` les réglages gardés sous
+  son identifiant dans `app_kv` ; un test les compare au schéma et au code. Trois tables délient d'elles-mêmes ce
+  qui était privé quand la ligne du membre disparaît (`documents`, `invoices`, `agenda_items` : `ON DELETE SET
+  NULL`) : le retrait supprime donc lui-même tout ce qui porte l'identifiant, avant de retirer le membre — sans
+  cela, un document privé deviendrait commun. Dans l'ordre : ses accès (`revokeMemberAccess`), ses accords avec une
+  banque (`ebForgetMember`, chacun signalé à Enable Banking par la clé qui le porte), ce qui tient à un objet commun
+  (`releaseShared` : par les suppressions de l'écran, `deleteProperty`, `deleteLoan`, `ventilate`), ses données
+  table par table, puis sa ligne, tenue (`FOR UPDATE`) pendant un dernier passage. Chaque temps se rejoue : un
+  retrait coupé laisse un membre sans accès, encore dans la liste, que le même geste finit. L'aperçu ne dit de ce
+  qui est privé qu'une chose — s'il y en a —, et la question de l'écran est écrite d'après lui
+  (`removalQuestion`).
 - **Apparence** : quatre réglages gardés par l'appareil et posés sur la racine de la page avant le premier rendu
   (`public/theme-init.js`, puis `src/client/theme.ts`) — le style (`data-style`, `src/lib/styles.ts` : « Papier »,
   celui d'origine, « Néon » ou « Carnet »), clair ou sombre (`data-theme`), la couleur (`data-accent`), la densité

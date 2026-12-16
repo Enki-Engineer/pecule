@@ -52,9 +52,10 @@ import { sideMenuRoom } from "../../lib/page-room.ts";
 import { LANGS, locale, t, tk, tn } from "../../lib/i18n.ts";
 import { MCP_CLIENTS } from "../../lib/mcp-clients.ts";
 import { ask, ICON_BUTTON } from "../components/Ask.tsx";
+import { RemoveMember } from "../components/RemoveMember.tsx";
 import { CalendarSubscribePanel } from "../components/CalendarSubscribe.tsx";
 
-type Users = { users: { id: number; name: string; hasPassword?: boolean; passkeys: { id_hash: string; device_name: string | null; created_at: string; last_used_at: string | null }[] }[] };
+type Users = { users: { id: number; name: string; role?: string; hasPassword?: boolean; passkeys: { id_hash: string; device_name: string | null; created_at: string; last_used_at: string | null }[] }[] };
 type Run = { id: number; started_at: string; finished_at: string | null; status: string; source: string; tx_seen: number; tx_new: number; tx_auto: number; error: string | null };
 
 export function Settings() {
@@ -338,6 +339,8 @@ export function Settings() {
                     </button>
                   </div>
                 )}
+                {/* Retirer un autre membre : l'administrateur seul, jamais lui-même ni un autre administrateur. */}
+                {!demo && admin && u.id !== me.data?.user?.id && u.role !== "admin" && <RemoveMember member={u} />}
               </div>
             ))}
           </Card>

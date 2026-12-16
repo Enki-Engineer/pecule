@@ -166,6 +166,13 @@ export async function unsubscribe(userId: number, endpoint: string) {
   if (row) await exec("DELETE FROM app_kv WHERE `key` = ?", [queueKey(row.id)]);
 }
 
+/** Tous les appareils d'un membre, d'un coup (ses accès coupés, ou le membre retiré du foyer) : leurs abonnements, et la file que l'appli de bureau gardait pour chacun. */
+export async function forgetDevices(userId: number) {
+  const rows = await q<{ id: number }>("SELECT id FROM push_subscriptions WHERE user_id = ?", [userId]);
+  await exec("DELETE FROM push_subscriptions WHERE user_id = ?", [userId]);
+  if (rows.length) await exec("DELETE FROM app_kv WHERE `key` IN (?)", [rows.map((r) => queueKey(r.id))]);
+}
+
 /* ---------- Appli de bureau ---------- */
 
 /*

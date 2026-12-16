@@ -77,18 +77,22 @@ export function AskHost() {
         aria-modal="true"
         aria-labelledby={`${id}-titre`}
         aria-describedby={body ? `${id}-suite` : undefined}
-        className="safe-bottom w-full rounded-t-[20px] bg-bg p-5 shadow-[0_-8px_30px_rgb(0_0_0/0.16)] md:max-w-[460px] md:rounded-2xl md:shadow-[0_24px_60px_-20px_rgb(0_0_0/0.4)]"
+        // Une question longue, dans une petite fenêtre : son texte défile dans la feuille, ses boutons restent en vue,
+        // et son titre ne sort jamais par le haut de l'écran.
+        className="safe-bottom flex max-h-full w-full flex-col rounded-t-[20px] bg-bg p-5 shadow-[0_-8px_30px_rgb(0_0_0/0.16)] md:max-w-[460px] md:rounded-2xl md:shadow-[0_24px_60px_-20px_rgb(0_0_0/0.4)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id={`${id}-titre`} className="text-[17px] font-semibold leading-snug">
-          {title}
-        </h2>
-        {body && (
-          <p id={`${id}-suite`} className="mt-2 whitespace-pre-line text-[14px] leading-relaxed text-muted">
-            {body}
-          </p>
-        )}
-        <div className="mt-5 flex flex-col-reverse gap-2 md:flex-row md:justify-end">
+        <div className="min-h-0 overflow-y-auto overscroll-contain">
+          <h2 id={`${id}-titre`} className="text-[17px] font-semibold leading-snug">
+            {title}
+          </h2>
+          {body && (
+            <p id={`${id}-suite`} className="mt-2 whitespace-pre-line text-[14px] leading-relaxed text-muted">
+              {body}
+            </p>
+          )}
+        </div>
+        <div className="mt-5 flex shrink-0 flex-col-reverse gap-2 md:flex-row md:justify-end">
           <button ref={cancel} type="button" onClick={() => answer(false)} className={BUTTON.second}>
             {q.cancel ?? t("Annuler")}
           </button>

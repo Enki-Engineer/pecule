@@ -37,6 +37,7 @@ import { demoEnabled, exec, one, q } from "./db.ts";
 import { adminMember, listMembers } from "./members.ts";
 import { ensureDemoReady } from "./demo.ts";
 import { setMemberLang, storedLang } from "./lang.ts";
+import { forgetDevices } from "./notify.ts";
 import { awaitsReview, awaitsWelcome, closeReview, closeWelcome, expectWelcome } from "./welcome.ts";
 import { runDemo, runReal } from "./demo-context.ts";
 import { isRestoring } from "./maintenance.ts";
@@ -790,7 +791,7 @@ export async function revokeMemberAccess(userId: number): Promise<void> {
   await exec("UPDATE api_tokens SET revoked_at = UTC_TIMESTAMP() WHERE user_id = ? AND revoked_at IS NULL", [userId]);
   await exec("UPDATE oauth_grants SET revoked_at = UTC_TIMESTAMP() WHERE user_id = ? AND revoked_at IS NULL", [userId]);
   await exec("DELETE FROM oauth_codes WHERE user_id = ?", [userId]);
-  await exec("DELETE FROM push_subscriptions WHERE user_id = ?", [userId]);
+  await forgetDevices(userId);
 }
 
 /**

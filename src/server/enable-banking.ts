@@ -321,6 +321,48 @@ export async function ebForget(userId?: number): Promise<void> {
   await dropUnreadHolds();
 }
 
+/** Les accords en cours qu'un membre a donnés lui-même, ou que porte sa clé personnelle. */
+const givenBy = (s: Stored, userId: number) => (s.sessions ?? []).filter((x) => x.userId === userId || x.app === userId);
+
+/** Ce qu'un membre a relié lui-même : le nombre de ses accords en cours, et s'il a une clé personnelle. */
+export async function ebMemberLinks(userId: number): Promise<{ consents: number; ownKey: boolean }> {
+  const s = await load();
+  return { consents: givenBy(s, userId).length, ownKey: !!s.members?.[String(userId)] };
+}
+
+/**
+ * Un membre quitte le foyer : les accords qu'il a donnés à une banque sont retirés — et signalés à Enable Banking,
+ * chacun par la clé qui le porte —, sa clé personnelle et ses demandes d'accord en cours sont oubliées. Les comptes et
+ * les opérations déjà lus restent dans Pécule ; un autre membre relie de nouveau la banque s'il veut continuer à la
+ * lire. Rend le nombre d'accords retirés.
+ */
+export async function ebForgetMember(userId: number): Promise<number> {
+  const s = await load();
+  const gone = givenBy(s, userId);
+  const asked = Object.values(s.pending ?? {}).some((p) => p.userId === userId || p.app === userId);
+  // Rien de ce membre ici : l'état de la banque n'est pas récrit.
+  if (!gone.length && !asked && !s.members?.[String(userId)]) return 0;
+  for (const x of gone) {
+    // Une clé illisible ou un service qui ne répond pas ne retient pas le retrait : l'accord est oublié ici de toute façon.
+    try {
+      await clientOf(s, x.app)?.del(`/sessions/${x.id}`);
+    } catch {
+      /* l'accord s'éteindra de lui-même à son échéance */
+    }
+  }
+  await mutate((f) => {
+    const { [String(userId)]: _m, ...members } = f.members ?? {};
+    return {
+      ...f,
+      members,
+      sessions: (f.sessions ?? []).filter((x) => x.userId !== userId && x.app !== userId),
+      pending: Object.fromEntries(Object.entries(f.pending ?? {}).filter(([, p]) => p.userId !== userId && p.app !== userId)),
+    };
+  });
+  await dropUnreadHolds();
+  return gone.length;
+}
+
 const banks = new Map<string, { at: number; list: { name: string; country: string; personal: boolean; consentDays: number; logo: string | null }[] }>();
 
 /** Banques d'un pays (gardées une heure en mémoire), avec l'adresse de leur logo chez Enable Banking. */

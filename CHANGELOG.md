@@ -3,6 +3,35 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.127.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Un membre se retire du foyer.** Jusqu'ici, l'administrateur pouvait ajouter un membre et couper ses accès, mais
+  rien ne le retirait : un proche ajouté par erreur, ou parti, restait dans la liste. Dans Réglages → Membres, sous
+  le prénom d'un autre membre, « Retirer du foyer… » le retire, après une question qui dit ce qui part et ce qui
+  reste. Réservé à l'administrateur, à l'écran seulement ; il ne se retire pas lui-même.
+- **Ce qui n'est qu'au membre est supprimé** : ses accès — clés d'accès, mot de passe, appareils, applications
+  connectées, lien de calendrier —, ses réglages, ses conversations avec l'assistant, et tout ce qu'il gardait en
+  privé — documents, factures, bulletins, retraite, patrimoine, budget. Rien de privé ne devient commun, et rien
+  n'en est montré à l'administrateur : la question dit seulement s'il y en a.
+- **Ce qui est commun reste**, ses comptes bancaires compris, avec leurs opérations, toujours à son prénom. Ce qui
+  tenait à un objet à lui est défait comme si l'on avait supprimé cet objet à l'écran : un crédit commun adossé à
+  son bien en est détaché, un document commun rangé sous son bien ou sa retraite reste au coffre sans ce rangement,
+  l'opération qu'une de ses factures payait n'est plus ventilée par elle.
+- **Ses accords avec une banque sont retirés**, et signalés à Enable Banking : Pécule cesse de lire ces comptes par
+  ces accords, un autre membre relie de nouveau la banque pour continuer. Ce qui a déjà été lu reste.
+- **Ce geste ne se défait pas** : la question le dit, et seule une sauvegarde faite avant permet de revenir en
+  arrière. Un retrait coupé en route — une panne — laisse un membre sans accès, encore dans la liste : le même
+  geste le finit.
+- « Couper ses accès » retire aussi la file des notifications gardée pour les appareils du membre, qui restait en
+  base.
+- **Une question longue ne sort plus de l'écran.** La feuille par laquelle Pécule pose une question avant un geste
+  qui retire ou efface gardait tout son texte d'un bloc : sur un petit téléphone, une question longue dépassait le
+  haut de l'écran et son titre était coupé. Son texte défile maintenant dans la feuille, et ses deux boutons
+  restent en vue.
+- Le manuel a son article, « Retirer un membre du foyer ».
+
 ## 1.126.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

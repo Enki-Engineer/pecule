@@ -58,6 +58,9 @@ export async function setMemberLang(userId: number, lang: Lang) {
   chosen.set(userId, lang);
 }
 
+/** Un membre retiré du foyer : sa langue n'est plus gardée en mémoire (son identifiant peut être redonné un jour). */
+export const forgetMemberLang = (userId: number) => void chosen.delete(userId);
+
 /** Middleware (après loadUser) : pose la langue de la requête. Ne fait jamais échouer la requête. */
 export function langContext(req: Request, _res: Response, next: NextFunction) {
   const header = req.get("x-langue");

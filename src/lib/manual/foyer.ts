@@ -27,6 +27,32 @@ export const foyer: ManualTheme = {
       words: tk("inviter conjoint partenaire famille utilisateur compte partagé nouveau membre invitation"),
     },
     {
+      id: "retirer-membre",
+      title: tk("Retirer un membre du foyer"),
+      summary: tk("Un membre quitte le foyer : ce qui n'est qu'à lui est supprimé, ce qui est commun reste."),
+      body: [
+        tk("L'administrateur retire un membre qui n'a plus à entrer dans Pécule — une séparation, un proche ajouté par erreur. Pour seulement l'empêcher d'entrer, sans rien supprimer, [[Couper ses accès]] suffit."),
+        {
+          steps: [
+            tk("Ouvre [[Réglages]] → [[Membres]]."),
+            tk("Sous le prénom du membre, touche [[Retirer du foyer…]]."),
+            tk("Pécule dit ce qui sera supprimé et ce qui restera. Lis, puis touche [[Retirer du foyer]]."),
+          ],
+        },
+        {
+          list: [
+            tk("Supprimé : ses accès — clés d'accès, mot de passe, appareils, applications connectées, lien de calendrier —, ses réglages, ses conversations avec l'assistant, et tout ce qu'il gardait en privé : documents, factures, bulletins, retraite, patrimoine, budget."),
+            tk("Supprimé aussi : les accords qu'il avait donnés à une banque. Pécule cesse de lire ces comptes par ces accords ; un autre membre relie de nouveau la banque pour continuer."),
+            tk("Gardé : tout ce qui est commun au foyer, et ses comptes bancaires avec leurs opérations, toujours à son prénom."),
+          ],
+        },
+        tk("Ce que le membre gardait en privé n'est montré à personne, ni avant ni après : Pécule dit seulement s'il y en a."),
+        { note: tk("Ce geste ne se défait pas : fais d'abord une sauvegarde complète ([[Réglages]] → [[Sauvegardes]]), le seul moyen de revenir en arrière. Réservé à l'administrateur, à l'écran seulement ; il ne se retire pas lui-même.") },
+      ],
+      links: [{ to: "/reglages/membres", label: ["Réglages", "Membres"] }],
+      words: tk("supprimer un membre retirer utilisateur quitter le foyer séparation divorce départ effacer le compte d'un membre enlever"),
+    },
+    {
       id: "vues-et-vie-privee",
       title: tk("Ce que chaque membre voit"),
       summary: tk("Le commun, le personnel et le privé dans un foyer."),
@@ -43,6 +69,7 @@ export const foyer: ManualTheme = {
           ],
         },
         tk("Les réglages de l'appareil (apparence, mode discret, notifications) ne concernent que l'appareil où ils sont faits."),
+        tk("Un membre retiré du foyer emporte ce qu'il gardait en privé : c'est supprimé, jamais rendu visible aux autres. Voir [Retirer un membre du foyer](/manuel/retirer-membre)."),
         { note: tk("La sauvegarde complète contient les données de tous les membres : seul l'administrateur peut la télécharger.") },
       ],
       links: [{ to: "/reglages/membres#partage", label: ["Réglages", "Membres"] }],

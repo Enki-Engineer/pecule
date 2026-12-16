@@ -53,6 +53,8 @@ const BLOCKED: [method: string, path: RegExp][] = [
   ["*", /^\/connections\//],
   // La démo est un foyer français en euros : changer sa devise appellerait un service de cours.
   ["*", /^\/household\/currency/],
+  // Les membres vivent dans la vraie base : une session de démo n'en retire aucun, et n'apprend rien d'eux.
+  ["*", /^\/household\/members\//],
 ];
 
 /** Routes d'identification : toujours sur la vraie base (sessions, défis, clés d'accès, mots de passe). */

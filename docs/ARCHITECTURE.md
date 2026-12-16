@@ -387,8 +387,29 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   L'ajout se reprend après un démarrage coupé (la catégorie, puis les opérations, puis les règles ; ce qui est reçu
   n'est noté qu'à la fin). Ce que la mise à jour a changé est gardé (« depart:maj », rendu par
   `GET /api/categories/update` et dit dans Réglages → Classement ; « depart:journal » : le détail des opérations
-  déplacées, par libellé). Renommer un poste déplace aussi les enveloppes posées sur lui, qui le désignent par son
-  nom (`renamePoste`, `src/server/postes.ts`, dont se sert aussi l'outil `rename_poste` de l'assistant).
+  déplacées, par libellé). Une catégorie ajoutée que le foyer a retirée ne lui est pas rendue (« depart:retirees »,
+  `keepRemoved`, `offered`).
+- **Le référentiel tenu par le foyer** — `src/server/categories.ts` : créer une catégorie, la corriger (nom, poste,
+  type, description), renommer un poste ou le réunir à un autre, retirer une catégorie qui ne porte plus rien. Une
+  seule écriture, sous le verrou de la mise à jour du référentiel, par où passent l'écran (routes
+  `POST /api/categories`, `PATCH` et `DELETE /api/categories/:id`, `POST /api/categories/postes/rename`), les outils
+  de l'assistant et le serveur MCP (`create_category`, `update_category`, `rename_poste`, `delete_category`,
+  `src/server/tools/edition.ts`) : mêmes contrôles, même rang, même code. Les règles sont pures
+  (`src/lib/categories.ts`) : un nom donné une seule fois (`nameTaken`), le poste reconnu à la casse et aux accents
+  près ou sous le nom qu'il porte dans la langue du membre, celui qui est écrit tel quel d'abord (`knownPoste`), le
+  rang d'une catégorie qui rejoint un poste (`joinRank`), le code qui suit ceux du poste
+  (`nextCategoryCode`, `src/lib/category-codes.ts`). Le code d'une catégorie ne change jamais, et celui d'une
+  catégorie retirée n'est jamais redonné : il est noté (« categories:codes-retires », `goneCodes`,
+  `src/server/starter.ts`), pour une catégorie que le foyer crée comme pour une du jeu de départ. Ce qui porte chaque
+  catégorie se lit par la vue du membre (`categoryUses`, `GET /api/categories/usage` : opérations de ses comptes,
+  celles d'un compte hors de ses statistiques à part, factures et enveloppes à lui ou communes, règles, lignes du
+  budget) ; ce qu'un autre membre garde pour lui ne fait que retenir la catégorie (`elsewhere`), sans être compté.
+  Une catégorie ne se retire que si rien ne la porte (`removable`) : ses règles partent avec elle, les lignes du
+  budget qui classaient ici sont détachées. Renommer un poste déplace aussi les enveloppes posées sur lui, qui le
+  désignent par son nom (`renamePoste`, `src/server/postes.ts`) ; déplacer la dernière catégorie d'un poste fait de
+  même. À l'écran : `components/CategorySheet.tsx` (la fiche d'une catégorie, celle d'un poste, et `MissingCategory`,
+  posé sous la liste des catégories de la fiche d'une opération et de « À classer ») et
+  `components/CategorySettings.tsx` (Réglages → Classement).
 
 ## Membres, accès, vie privée
 

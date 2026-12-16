@@ -237,7 +237,7 @@ export const operations: ManualTheme = {
     {
       id: "categories",
       title: tk("Catégories et postes"),
-      summary: tk("Comment les dépenses sont rangées, et comment changer ce rangement."),
+      summary: tk("Comment les dépenses sont rangées, et comment ajouter, corriger ou retirer une catégorie à la main."),
       body: [
         tk("Chaque opération va dans une catégorie, et chaque catégorie appartient à un poste (Alimentation, Logement, Transports…). Les analyses, le budget et les enveloppes se lisent par poste, puis par catégorie."),
         {
@@ -247,25 +247,36 @@ export const operations: ManualTheme = {
             tk("Un remboursement classé dans une catégorie de dépense vient en déduction de cette dépense."),
           ],
         },
-        tk("Toutes les catégories du foyer se lisent dans [[Réglages]] → [[Classement]] : [[Voir les catégories de chaque poste]] les déplie, poste par poste."),
+        tk("Toutes les catégories du foyer se lisent dans [[Réglages]] → [[Classement]], poste par poste : toucher un poste le déplie, et le champ de recherche trouve une catégorie par son nom. Chaque catégorie dit combien d'opérations elle porte."),
+        tk("Ce classement est celui de ton foyer : il se tient à la main, sans assistant ni IA."),
+        {
+          list: [
+            tk("Ajouter une catégorie : [[Ajouter une catégorie]], en haut de la liste. Donne son nom, choisis son poste — ou [[Nouveau poste…]], pour en créer un —, son type et, si tu veux, une description. [[Ajouter une catégorie à ce poste]], sous un poste déplié, part de ce poste."),
+            tk("Corriger une catégorie : touche-la. Sa fiche change son nom, son poste, son type et sa description ; ses opérations, ses règles de classement et ses enveloppes la suivent."),
+            tk("Renommer un poste : [[Renommer le poste]], sous le poste déplié. Lui donner le nom d'un autre poste réunit les deux, après une question."),
+            tk("Retirer une catégorie : [[Retirer la catégorie…]], au bas de sa fiche, quand plus rien n'y est classé. Tant qu'elle porte des opérations, un article de facture ou une enveloppe, la fiche dit ce qui la retient, et [[Voir ses opérations]] mène à celles qu'il faut classer ailleurs. Ses règles de classement partent avec elle."),
+          ],
+        },
+        { tip: tk("Il manque une catégorie pendant que tu classes ? Dans la fiche d'une opération comme sur l'écran [[À classer]], [[En créer une]], au pied de la liste des catégories, l'ajoute sans quitter l'opération, qui y est classée aussitôt. Si tu viens de la chercher, son nom est déjà rempli.") },
+        { note: tk("Changer le type d'une catégorie change les totaux : ses opérations comptent alors comme une dépense, un revenu, de l'épargne ou un mouvement interne. La fiche le dit avant d'enregistrer.") },
         tk("Quand une mise à jour de Pécule ajoute des catégories courantes — carburant, tabac, crédit auto… — ou rend un nom plus clair, ton référentiel les reçoit de lui-même, au démarrage qui suit : tu n'as rien à faire."),
         {
           list: [
             tk("Une catégorie ajoutée rejoint son poste avec ses règles de classement : les prochaines opérations qu'elles reconnaissent y vont seules."),
             tk("Les opérations déjà là que ces règles reconnaissent la rejoignent aussi, si elles n'avaient pas de catégorie ou si une règle de départ les avait rangées ailleurs. Un classement fait à la main ne bouge jamais."),
             tk("Un nom revu remplace celui d'avant ; un nom que tu avais changé toi-même reste le tien."),
+            tk("Une catégorie que tu as retirée ne revient pas avec une mise à jour."),
           ],
         },
         tk("Sous la liste des catégories, [[Réglages]] → [[Classement]] dit ce que la dernière mise à jour a changé."),
-        { tip: tk("Depuis la fiche d'une opération, [[Voir les catégories du foyer]], au pied de la liste des catégories, y mène tout droit.") },
-        tk("Renommer une catégorie, la déplacer vers un autre poste, en créer une ou renommer un poste se demande à l'assistant : « crée une catégorie Animaux dans le poste Maison », « renomme la catégorie Restaurants ». Il montre le changement, et rien n'est modifié avant ta confirmation."),
-        { note: tk("Dans une autre langue que le français, les noms de catégories et de postes sont traduits à l'affichage.") },
+        tk("Si le foyer a branché une IA, l'assistant fait les mêmes gestes quand tu le lui demandes : « crée une catégorie Cantine dans le poste Famille », « renomme la catégorie Restaurants », « retire la catégorie Tabac ». Il montre le changement, et rien n'est modifié avant ta confirmation."),
+        { note: tk("Dans une autre langue que le français, les noms de catégories et de postes sont traduits à l'affichage ; un nom que tu as écrit toi-même reste tel que tu l'as écrit.") },
       ],
       links: [
         { to: "/reglages/classement#categories", label: ["Réglages", "Classement"] },
         { to: "/mois?onglet=repartition", label: ["Analyse", "Répartition"] },
       ],
-      words: tk("catégorie poste référentiel créer une catégorie ajouter une catégorie nouvelles catégories mise à jour du référentiel nom revu il manque une catégorie renommer supprimer déplacer mouvement interne virement interne carburant essence tabac alcool crédit"),
+      words: tk("catégorie poste référentiel créer une catégorie ajouter une catégorie manuellement à la main sans ia nouvelle catégorie nouveau poste nouvelles catégories mise à jour du référentiel nom revu il manque une catégorie renommer modifier corriger supprimer retirer déplacer réunir type description mouvement interne virement interne carburant essence tabac alcool crédit"),
     },
     {
       id: "jour-achat-debit",

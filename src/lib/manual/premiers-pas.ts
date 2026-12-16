@@ -68,6 +68,7 @@ export const premiersPas: ManualTheme = {
             tk("Une estimation de retraite : [[Ajouter]] sur [[Retraite]]. Voir [Retraite](/manuel/retraite)."),
             tk("Une poche des projections : [[Ajouter]] sur [[Projections]]. Voir [Projections de patrimoine](/manuel/projections)."),
             tk("Un engagement — loyer, assurance, abonnement —, une enveloppe : sur [[Budget]]. Un objectif d'épargne : sur [[Objectifs]]. Une tâche ou une échéance : [[Ajouter]] sur [[Échéancier]]."),
+            tk("Une catégorie, un poste : [[Ajouter une catégorie]] dans [[Réglages]] → [[Classement]], ou [[En créer une]] au pied de la liste des catégories, dans la fiche d'une opération. Voir [Catégories et postes](/manuel/categories)."),
             tk("Une facture, un document : ils s'ajoutent sans IA aussi. Ils sont rangés tels quels, et leur fiche se complète à la main."),
           ],
         },

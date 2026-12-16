@@ -5,5 +5,4 @@
 export const EDITED_COLUMNS = {
   properties: ["rent_monthly", "charges_monthly", "deposit", "lease_kind", "lease_start", "next_rent_revision", "tax_regime"],
   income_sources: ["label", "monthly", "annual_gross", "valid_from", "valid_to", "notes"],
-  categories: ["name", "poste", "kind", "description"],
 } as const;

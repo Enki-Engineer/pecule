@@ -34,6 +34,8 @@ import { suggestCategories } from "../suggest.ts";
 import { cardStatements, mayBeStatement, statementPurchases, upcomingPurchases, type LinkedStatement } from "../card-statements.ts";
 import { isStatementLabel } from "../../lib/card-statements.ts";
 import { lastStarterUpdate } from "../starter.ts";
+import { categoryUses, createCategory, deleteCategory, renamePosteTo, updateCategory } from "../categories.ts";
+import { CATEGORY_KINDS, DESCRIPTION_MAX } from "../../lib/categories.ts";
 import { applyClassification, CLASSIFY_BATCH, proposeClassification } from "../classify-ai.ts";
 import { meterCost } from "../ai.ts";
 import { assertAiBudget } from "../ai-cost.ts";
@@ -213,6 +215,44 @@ api.get("/categories", async (_req, res) => {
 /** Ce que la dernière mise à jour du référentiel a changé chez le foyer (catégories ajoutées, noms revus). */
 api.get("/categories/update", async (_req, res) => {
   res.json({ update: await lastStarterUpdate() });
+});
+
+/*
+ * Le référentiel tenu à la main (Réglages → Classement, et la fiche d'une opération) : créer une catégorie, la
+ * corriger, renommer un poste, retirer une catégorie qui ne porte plus rien. Les mêmes écritures que l'assistant
+ * (`src/server/categories.ts`) ; tout membre les fait, comme il classe.
+ */
+const categoryCode = z.string().min(1).max(16);
+const categoryBody = z.object({
+  name: z.string().max(200),
+  poste: z.string().max(200),
+  kind: z.enum(CATEGORY_KINDS),
+  description: z.string().max(DESCRIPTION_MAX).nullable().optional(),
+});
+
+/** Ce qui porte chaque catégorie, vu par le membre : ses opérations, ses règles, et ce qui la retient si on veut la retirer. */
+api.get("/categories/usage", async (req, res) => {
+  res.json({ usage: Object.fromEntries(await categoryUses(req.user!.id)) });
+});
+
+api.post("/categories", async (req, res) => {
+  res.json({ category: await createCategory(categoryBody.parse(req.body)) });
+});
+
+/** Renomme un poste ; `merge` : le réunir à un poste qui porte déjà ce nom (l'écran pose la question avant). */
+api.post("/categories/postes/rename", async (req, res) => {
+  const b = z.object({ from: z.string().min(1).max(200), to: z.string().max(200), merge: z.boolean().optional() }).parse(req.body);
+  res.json(await renamePosteTo(b.from, b.to, !!b.merge));
+});
+
+api.patch("/categories/:id", async (req, res) => {
+  res.json({ category: await updateCategory(categoryCode.parse(req.params.id), categoryBody.partial().parse(req.body)) });
+});
+
+api.delete("/categories/:id", async (req, res) => {
+  // Le nombre de lignes du budget détachées n'est pas rendu : il compterait celles qu'un autre membre garde pour lui.
+  const done = await deleteCategory(req.user!.id, categoryCode.parse(req.params.id));
+  res.json({ ok: true, id: done.id, name: done.name, rules: done.rules });
 });
 
 api.get("/rules", async (_req, res) => {

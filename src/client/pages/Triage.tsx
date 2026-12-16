@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { toast } from "sonner";
 import { api, useCategories, useDemo, useSuggestions, type Transaction } from "../api.ts";
 import { ClassifyAiButton } from "../components/ClassifyAi.tsx";
-import { MissingCategory } from "../components/CategorySettings.tsx";
+import { MissingCategory } from "../components/CategorySheet.tsx";
 import { Amount, Card, PageHeader, Sheet, Spinner } from "../components/ui.tsx";
 import { TxLogo } from "../components/Logo.tsx";
 import { dateFr, plainMoney } from "../format.ts";
@@ -333,8 +333,9 @@ function CategoryPicker({ categories, onPick, onClose }: { categories: { id: str
           </button>
         ))}
       </Card>
+      {rows.length === 0 && <p className="px-1 text-sm text-muted">{tr("Aucune catégorie ne correspond.")}</p>}
       <div className="mt-3">
-        <MissingCategory />
+        <MissingCategory suggest={rows.length === 0 ? f : undefined} onCreated={(c) => onPick(c.id, c.name)} />
       </div>
     </Sheet>
   );

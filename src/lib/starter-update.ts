@@ -37,6 +37,19 @@ export function ownCode(c: StarterCategory, own: OwnCategory[], received: Receiv
   return own.find((o) => nameKey(o.name) === nameKey(c.name))?.id ?? null;
 }
 
+/**
+ * Les catégories ajoutées au jeu de départ que le foyer tient sous ce code. Quand il retire lui-même la catégorie
+ * de son référentiel, elles sont notées à part (`src/server/starter.ts`) et ne lui sont plus redonnées : sans cela,
+ * une catégorie reçue qui n'existe plus lui reviendrait au démarrage suivant.
+ */
+export const starterIdsOf = (received: Received, code: string): string[] =>
+  Object.entries(received)
+    .filter(([, own]) => own === code)
+    .map(([id]) => id);
+
+/** Les catégories ajoutées qu'une mise à jour peut donner au foyer : toutes, sauf celles qu'il a retirées lui-même. */
+export const offered = (removed: string[]): StarterCategory[] => STARTER_CATEGORIES.filter((c) => c.added && !removed.includes(c.id));
+
 /** Nom revu : celui d'une catégorie d'origine (par son code), ou celui d'un poste — toutes ses catégories suivent. */
 export type Rename = { kind: "categorie"; id: string; from: string; to: string } | { kind: "poste"; from: string; to: string };
 

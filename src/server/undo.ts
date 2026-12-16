@@ -58,15 +58,22 @@ export async function snapshotTransactions(ids: string[], remember = false): Pro
       )
     : [];
   return async () => {
-    for (const r of [...rows, ...similar]) await exec("UPDATE transactions SET category_id = ?, category_source = ?, note = ? WHERE id = ?", [r.category_id, r.category_source, r.note, r.id]);
+    // Une catégorie retirée du référentiel depuis la photographie ne revient pas avec l'annulation : ce qui y était
+    // classé reste à classer, la ligne d'une ventilation perd sa catégorie, et la règle qui y menait n'est pas remise.
+    const known = new Set((await q<{ id: string }>("SELECT id FROM categories")).map((c) => c.id));
+    const still = (id: string | null) => (id !== null && known.has(id) ? id : null);
+    for (const r of [...rows, ...similar]) {
+      const category = still(r.category_id);
+      await exec("UPDATE transactions SET category_id = ?, category_source = ?, note = ? WHERE id = ?", [category, category === r.category_id ? r.category_source : null, r.note, r.id]);
+    }
     await exec(`DELETE FROM transaction_splits WHERE transaction_id IN (${marks})`, ids);
     for (const s of splits) {
       const cols = Object.keys(s);
-      await exec(`INSERT INTO transaction_splits (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`, cols.map((c) => s[c]));
+      await exec(`INSERT INTO transaction_splits (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`, cols.map((c) => (c === "category_id" ? still(s[c] as string | null) : s[c])));
     }
     for (const k of keys) {
       const before = rules.find((r) => r.pattern === k);
-      if (before) await exec("UPDATE rules SET category_id = ? WHERE pattern = ?", [before.category_id, k]);
+      if (before && known.has(before.category_id)) await exec("UPDATE rules SET category_id = ? WHERE pattern = ?", [before.category_id, k]);
       else await exec("DELETE FROM rules WHERE pattern = ?", [k]);
     }
   };

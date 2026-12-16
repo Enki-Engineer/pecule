@@ -125,7 +125,8 @@ export type Account = {
   last_tx: string | null;
 };
 
-export type Category = { id: string; name: string; group_name: string | null; poste: string | null; kind: "revenu" | "depense" | "epargne" | "interne"; sort_order: number };
+/** `description` : ce qui va dans la catégorie, dit en quelques mots — facultative, et absente d'une réponse gardée d'avant elle. */
+export type Category = { id: string; name: string; group_name: string | null; poste: string | null; kind: "revenu" | "depense" | "epargne" | "interne"; sort_order: number; description?: string | null };
 
 export type Transaction = {
   id: string;

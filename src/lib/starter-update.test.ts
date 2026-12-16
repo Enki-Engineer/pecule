@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STARTER_CATEGORIES, STARTER_NAMES_BEFORE, STARTER_POSTES_BEFORE, STARTER_PRIORITY, STARTER_RULES, STARTER_RULES_BEFORE } from "./starter.ts";
-import { followers, insertRank, ownCode, plannedRules, renames, ruleFor, rulePlan, type KeyState, type OwnCategory, type Received, type Rule } from "./starter-update.ts";
+import { followers, insertRank, offered, ownCode, plannedRules, renames, ruleFor, rulePlan, starterIdsOf, type KeyState, type OwnCategory, type Received, type Rule } from "./starter-update.ts";
 
 /** Catégories ajoutées au jeu de départ que le foyer n'a pas : celles qu'une mise à jour lui donne. */
 const proposals = (own: OwnCategory[], received: Received) => STARTER_CATEGORIES.filter((c) => c.added && ownCode(c, own, received) === null);
@@ -34,6 +34,17 @@ describe("catégories qu'une mise à jour donne au foyer", () => {
   });
   it("redonne une catégorie reçue qui n'existe plus", () => {
     expect(proposals(before, { "B2-05": "B2-05" }).map((c) => c.id)).toContain("B2-05");
+  });
+  it("ne redonne pas une catégorie que le foyer a retirée lui-même", () => {
+    const added = STARTER_CATEGORIES.filter((c) => c.added).map((c) => c.id);
+    expect(offered([]).map((c) => c.id)).toEqual(added);
+    expect(offered(["B2-05"]).map((c) => c.id)).toEqual(added.filter((id) => id !== "B2-05"));
+    // Une catégorie d'origine n'est jamais redonnée : rien à noter pour elle.
+    expect(offered([]).every((c) => c.added)).toBe(true);
+  });
+  it("reconnaît, au code retiré, la catégorie du jeu de départ que le foyer tenait sous lui", () => {
+    expect(starterIdsOf({ "B2-05": "B2-05", "B2-06": "B2-09" }, "B2-09")).toEqual(["B2-06"]);
+    expect(starterIdsOf({ "B2-05": "B2-05" }, "B2-07")).toEqual([]);
   });
 });
 

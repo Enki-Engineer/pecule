@@ -476,8 +476,10 @@ export async function ventilate(txId: string) {
     [txId],
   );
   if (!tx) return;
+  // Un article dont la catégorie n'est plus au référentiel (retirée depuis) compte comme un article sans catégorie.
   const items = await q<{ label: string; amount: number | null; category_id: string | null }>(
-    `SELECT ii.label, ii.amount, ii.category_id FROM invoice_items ii JOIN invoice_transactions it ON it.invoice_id = ii.invoice_id
+    `SELECT ii.label, ii.amount, c.id AS category_id FROM invoice_items ii JOIN invoice_transactions it ON it.invoice_id = ii.invoice_id
+     LEFT JOIN categories c ON c.id = ii.category_id
      WHERE it.transaction_id = ? ORDER BY ii.invoice_id, ii.position`,
     [txId],
   );

@@ -1,19 +1,19 @@
 import { z } from "zod";
 import { exec, one, q } from "../db.ts";
-import { updateAsset } from "../actions.ts";
-import { renamePoste } from "../postes.ts";
+import { ActionError, updateAsset } from "../actions.ts";
+import { categoryUse, changes, createCategory, deleteCategory, previewCategory, previewCategoryChange, previewPosteRename, renamePosteTo, updateCategory } from "../categories.ts";
 import { applyFactPlan, entityFacts, saveCommitment } from "../situation.ts";
 import { today } from "../region.ts";
-import { nextCategoryCode } from "../../lib/category-codes.ts";
+import { CATEGORY_KIND_INFO, CATEGORY_KINDS, isCategoryKind, removable } from "../../lib/categories.ts";
 import { factText, planFacts } from "../../lib/facts.ts";
 import { EDITED_COLUMNS } from "./edition-columns.ts";
 import { ToolError, change as changeLine, day, money, field, writeTool, type Tool } from "./registry.ts";
-import { t as tr, td, tk, tn } from "../../lib/i18n.ts";
+import { t as tr, td, tn } from "../../lib/i18n.ts";
 
 /*
  * Modifications courantes demandées à l'assistant : valeur, bail et faits clés d'un bien, revenus du foyer
  * (salaire, bonus, loyers), nouvel engagement du budget, référentiel des catégories (renommer,
- * déplacer, créer, renommer un poste). Toutes soumises à confirmation et tracées dans le journal.
+ * déplacer, créer, retirer, renommer un poste). Toutes soumises à confirmation et tracées dans le journal.
  */
 
 const own = (alias = "") => `(${alias}owner_user_id IS NULL OR ${alias}owner_user_id = ?)`;
@@ -213,105 +213,133 @@ const addCommitment = writeTool({
 
 /* ---------- Référentiel des catégories ---------- */
 
-type Cat = { id: string; name: string; poste: string | null; kind: string; sort_order: number; description: string | null };
-const KINDS = ["depense", "revenu", "epargne", "interne"] as const;
+/*
+ * Les mêmes écritures que l'écran (Réglages → Classement) : `src/server/categories.ts` contrôle, range et écrit ;
+ * l'outil ne fait que dire ce qui va changer.
+ */
+
 /** Type d'une catégorie dans un texte de confirmation : l'identifiant reste la valeur, on ne traduit qu'à l'affichage. */
-const KIND_LABELS: Record<string, string> = { depense: tk("depense"), revenu: tk("revenu"), epargne: tk("epargne"), interne: tk("interne") };
-const kindLabel = (kind: string) => tr(KIND_LABELS[kind] ?? kind);
+const kindLabel = (kind: string) => (isCategoryKind(kind) ? tr(CATEGORY_KIND_INFO[kind].label) : kind);
 
-/** Code d'une nouvelle catégorie : suite des codes de son poste (B9-05, A7…) ou nouveau poste (B13). */
-const nextCategoryId = async (poste: string, kind: string) => nextCategoryCode(await q<{ id: string; poste: string | null }>("SELECT id, poste FROM categories"), poste, kind);
-
-const updateCategory = writeTool({
+const updateCategoryTool = writeTool({
   name: "update_category",
   description:
-    "Modifie une catégorie du référentiel (category_id = code) : nouveau nom, poste (groupe) de rattachement, description. Changer le type (depense, revenu, epargne, interne) change les totaux : à ne faire que sur demande explicite.",
+    "Modifie une catégorie du référentiel (category_id = code) : nouveau nom, poste (groupe) de rattachement — un poste existant, ou un nouveau —, description. Changer le type (depense, revenu, epargne, interne) change les totaux : à ne faire que sur demande explicite. Son code ne change pas : ses opérations la suivent.",
   input: z.object({
     category_id: z.string().max(16),
     name: z.string().min(2).max(120).optional(),
     poste: z.string().min(2).max(120).optional(),
-    kind: z.enum(KINDS).optional(),
+    kind: z.enum(CATEGORY_KINDS).optional(),
     description: z.string().max(2000).nullable().optional(),
   }),
-  async describe(_ctx, i) {
-    const c = await one<Cat>("SELECT * FROM categories WHERE id = ?", [i.category_id]);
-    if (!c) throw new ToolError(`Catégorie inconnue : ${i.category_id}`);
-    const n = await one<{ n: number }>("SELECT COUNT(*) AS n FROM transactions WHERE category_id = ?", [c.id]);
+  async describe({ userId }, i) {
+    const ch = await previewCategoryChange(i.category_id, i);
+    if (!changes(ch)) throw new ToolError("Aucune modification demandée : la catégorie porte déjà ces valeurs");
+    const c = ch.category;
+    const use = await categoryUse(userId, c.id);
     const d: string[] = [];
     // Le nom actuel se lit dans la langue du membre ; le nouveau nom s'écrit tel qu'il sera enregistré.
-    if (i.name !== undefined) d.push(change(tr("Nom"), td(c.name), i.name));
-    if (i.poste !== undefined) d.push(change(tr("Poste"), td(c.poste), td(i.poste)));
-    if (i.kind !== undefined) d.push(change(tr("Type"), kindLabel(c.kind), kindLabel(i.kind)), tr("Attention : les totaux (dépenses, revenus, épargne) changent pour toutes ses opérations"));
-    if (i.description !== undefined) d.push(tr("Description réécrite"));
-    if (!d.length) throw new ToolError("Aucune modification demandée");
-    d.push(tn("{n} opération dans cette catégorie, classement inchangé", "{n} opérations dans cette catégorie, classement inchangé", n?.n ?? 0));
+    if (ch.name !== undefined) d.push(change(tr("Nom"), td(c.name), ch.name));
+    if (ch.poste !== undefined) d.push(change(tr("Poste"), td(c.poste), ch.newPoste ? tr("{poste} (nouveau poste)", { poste: ch.poste }) : td(ch.poste)));
+    if (ch.kind !== undefined) d.push(change(tr("Type"), kindLabel(c.kind), kindLabel(ch.kind)), tr("Attention : les totaux (dépenses, revenus, épargne) changent pour toutes ses opérations"));
+    if (ch.description !== undefined) d.push(tr("Description réécrite"));
+    d.push(tn("{n} opération dans cette catégorie, classement inchangé", "{n} opérations dans cette catégorie, classement inchangé", use.operations + use.aside));
     return { label: tr("Modifier la catégorie {code} « {nom} »", { code: c.id, nom: td(c.name) }), details: d };
   },
   async run(_ctx, i) {
-    const cols = EDITED_COLUMNS.categories.filter((k) => i[k] !== undefined);
-    if (cols.length) await exec(`UPDATE categories SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`, [...cols.map((c) => i[c]), i.category_id]);
+    await updateCategory(i.category_id, i);
     return "Fait : catégorie modifiée.";
   },
 });
 
-const createCategory = writeTool({
+const createCategoryTool = writeTool({
   name: "create_category",
   description:
-    "Crée une catégorie dans le référentiel (ex. « Formation » dans Loisirs ou un nouveau poste) : nom, poste, type. Le code est attribué automatiquement à la suite de son poste. Vérifier d'abord qu'une catégorie proche n'existe pas (list_categories).",
+    "Crée une catégorie dans le référentiel (ex. « Formation » dans Loisirs ou un nouveau poste) : nom, poste, type. Le code est attribué automatiquement à la suite de son poste. Vérifier d'abord qu'une catégorie proche n'existe pas (list_categories) : un nom ne se donne qu'une fois.",
   input: z.object({
     name: z.string().min(2).max(120),
     poste: z.string().min(2).max(120),
-    kind: z.enum(KINDS),
+    kind: z.enum(CATEGORY_KINDS),
     description: z.string().max(2000).optional(),
   }),
   async describe(_ctx, i) {
-    const dup = await one<{ id: string }>("SELECT id FROM categories WHERE LOWER(name) = LOWER(?)", [i.name]);
-    if (dup) throw new ToolError(`Une catégorie « ${i.name} » existe déjà (${dup.id})`);
-    const id = await nextCategoryId(i.poste, i.kind);
-    const sameKind = await one<{ kind: string }>("SELECT kind FROM categories WHERE poste = ? LIMIT 1", [i.poste]);
+    const plan = await previewCategory(i);
     return {
-      label: tr("Créer la catégorie « {nom} » ({code})", { nom: i.name, code: id }),
+      label: tr("Créer la catégorie « {nom} » ({code})", { nom: plan.name, code: plan.id }),
       details: [
-        sameKind ? field(tr("Poste"), td(i.poste)) : tr("Poste : {poste} (nouveau poste)", { poste: i.poste }),
-        field(tr("Type"), kindLabel(i.kind)),
-        ...(sameKind && sameKind.kind !== i.kind ? [tr("Attention : les autres catégories du poste sont de type {type}", { type: kindLabel(sameKind.kind) })] : []),
+        plan.newPoste ? tr("Poste : {poste} (nouveau poste)", { poste: plan.poste }) : field(tr("Poste"), td(plan.poste)),
+        field(tr("Type"), kindLabel(plan.kind)),
+        ...(plan.posteKind !== null && plan.posteKind !== plan.kind ? [tr("Attention : les autres catégories du poste sont de type {type}", { type: kindLabel(plan.posteKind) })] : []),
       ],
     };
   },
   async run(_ctx, i) {
-    const id = await nextCategoryId(i.poste, i.kind);
-    const max = await one<{ m: number | null }>("SELECT MAX(sort_order) AS m FROM categories WHERE poste = ?", [i.poste]);
-    const any = await one<{ m: number | null }>("SELECT MAX(sort_order) AS m FROM categories");
-    await exec("INSERT INTO categories (id, name, poste, kind, sort_order, description) VALUES (?, ?, ?, ?, ?, ?)", [
-      id,
-      i.name,
-      i.poste,
-      i.kind,
-      (max?.m ?? any?.m ?? 0) + 1,
-      i.description ?? null,
-    ]);
-    return `Fait : catégorie ${id} « ${i.name} » créée.`;
+    const c = await createCategory(i);
+    return `Fait : catégorie ${c.id} « ${c.name} » créée.`;
+  },
+});
+
+const deleteCategoryTool = writeTool({
+  name: "delete_category",
+  description:
+    "Retire une catégorie du référentiel (category_id = code), seulement si plus rien n'y est classé : ni opération, ni article de facture, ni enveloppe du budget. Sinon l'outil dit ce qui la retient : reclasser d'abord ses opérations (search_transactions avec category_id, puis categorize_transactions). Ses règles de classement partent avec elle.",
+  input: z.object({ category_id: z.string().max(16) }),
+  async describe({ userId }, i) {
+    const c = await one<{ id: string; name: string; poste: string | null }>("SELECT id, name, poste FROM categories WHERE id = ?", [i.category_id]);
+    if (!c) throw new ToolError(`Catégorie inconnue : ${i.category_id}`);
+    const use = await categoryUse(userId, c.id);
+    if (!removable(use)) {
+      const held = [
+        use.operations ? `${use.operations} opération(s)` : null,
+        use.aside ? `${use.aside} opération(s) d'un compte hors des statistiques du membre` : null,
+        use.invoices ? `${use.invoices} facture(s) dont un article y est classé` : null,
+        use.envelopes ? `${use.envelopes} enveloppe(s) du budget` : null,
+        use.elsewhere ? "ce qu'un autre membre du foyer garde pour lui (une facture ou une enveloppe privée)" : null,
+      ].filter((x): x is string => !!x);
+      throw new ToolError(`La catégorie ${c.id} « ${c.name} » sert encore et ne peut pas être retirée : ${held.join(" ; ")}. Reclasser ou retirer d'abord ce qui la porte.`);
+    }
+    return {
+      label: tr("Retirer la catégorie {code} « {nom} »", { code: c.id, nom: td(c.name) }),
+      details: [
+        ...(c.poste ? [field(tr("Poste"), td(c.poste))] : []),
+        tr("Plus rien n'y est classé."),
+        ...(use.rules ? [tn("Sa règle de classement part avec elle.", "Ses {n} règles de classement partent avec elle.", use.rules)] : []),
+        ...(use.commitments ? [tn("{n} ligne du budget ne classera plus ses prélèvements ici.", "{n} lignes du budget ne classeront plus leurs prélèvements ici.", use.commitments)] : []),
+      ],
+    };
+  },
+  async run({ userId }, i) {
+    const r = await deleteCategory(userId, i.category_id);
+    return `Fait : catégorie ${r.id} « ${r.name} » retirée${r.rules ? `, avec ${r.rules} règle(s) de classement` : ""}.`;
   },
 });
 
 const renamePosteTool = writeTool({
   name: "rename_poste",
-  description: "Renomme un poste (groupe de catégories, ex. « Divers & Imprévus ») : toutes ses catégories suivent, et les enveloppes posées sur lui.",
+  description:
+    "Renomme un poste (groupe de catégories, ex. « Divers & Imprévus ») : toutes ses catégories suivent, et les enveloppes posées sur lui. Sous le nom d'un poste qui existe déjà, les deux postes sont réunis : la confirmation le dit.",
   input: z.object({ from: z.string().min(2).max(120), to: z.string().min(2).max(120) }),
   async describe(ctx, i) {
-    const cats = await q<{ id: string; name: string }>("SELECT id, name FROM categories WHERE poste = ?", [i.from]);
-    if (!cats.length) throw new ToolError(`Poste inconnu : « ${i.from} »`);
+    const plan = await previewPosteRename(i.from, i.to).catch((e: unknown) => {
+      throw e instanceof ActionError && e.status === 404 ? new ToolError(`Poste inconnu : « ${i.from} »`) : e;
+    });
+    if (plan.to === plan.from) throw new ToolError("Aucune modification demandée : le poste porte déjà ce nom");
+    const cats = await q<{ id: string; name: string }>("SELECT id, name FROM categories WHERE poste = ? ORDER BY sort_order, id", [plan.from]);
     // Seules les enveloppes que le membre voit sont annoncées : celles d'un autre suivent sans être montrées.
-    const envelope = await one("SELECT 1 AS x FROM envelopes WHERE scope = 'poste' AND ref = ? AND (owner_user_id IS NULL OR owner_user_id = ?) LIMIT 1", [i.from, ctx.userId]);
+    const envelope = await one("SELECT 1 AS x FROM envelopes WHERE scope = 'poste' AND ref = ? AND (owner_user_id IS NULL OR owner_user_id = ?) LIMIT 1", [plan.from, ctx.userId]);
     return {
-      label: tr("Renommer le poste « {ancien} » en « {nouveau} »", { ancien: td(i.from), nouveau: i.to }),
-      details: [...cats.slice(0, 8).map((c) => `${c.id} · ${td(c.name)}`), ...(envelope ? [tr("L'enveloppe posée sur ce poste le suit")] : [])],
+      label: plan.into ? tr("Réunir le poste « {ancien} » au poste « {nouveau} »", { ancien: td(plan.from), nouveau: td(plan.to) }) : tr("Renommer le poste « {ancien} » en « {nouveau} »", { ancien: td(plan.from), nouveau: plan.to }),
+      details: [
+        ...(plan.into ? [tr("Le poste « {nouveau} » existe déjà : ses catégories et celles-ci n'en feront plus qu'un", { nouveau: td(plan.to) })] : []),
+        ...cats.slice(0, 8).map((c) => `${c.id} · ${td(c.name)}`),
+        ...(envelope ? [tr("L'enveloppe posée sur ce poste le suit")] : []),
+      ],
     };
   },
   async run(_ctx, i) {
-    const r = await renamePoste(i.from, i.to);
-    return `Fait : ${r.categories.length} catégorie(s) rattachée(s) au poste « ${i.to} ».`;
+    const r = await renamePosteTo(i.from, i.to, true);
+    return `Fait : ${r.categories} catégorie(s) rattachée(s) au poste « ${r.to} ».`;
   },
 });
 
-export const editionTools: Tool[] = [updateProperty, updateIncome, addIncome, addCommitment, updateCategory, createCategory, renamePosteTool];
+export const editionTools: Tool[] = [updateProperty, updateIncome, addIncome, addCommitment, updateCategoryTool, createCategoryTool, deleteCategoryTool, renamePosteTool];

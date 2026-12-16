@@ -3,6 +3,40 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.126.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Les catégories se tiennent à la main, sans IA.** Jusqu'ici, créer une catégorie, la renommer, la déplacer ou
+  renommer un poste ne se demandait qu'à l'assistant : un foyer sans IA ne pouvait pas toucher à son classement, et
+  l'écran des réglages le disait lui-même. Réglages → Classement porte désormais « Ajouter une catégorie » : son
+  nom, son poste — un poste du foyer, ou « Nouveau poste… » —, son type (dépense, revenu, épargne, mouvement
+  interne) et, si tu veux, une description.
+- **Une catégorie se crée là où elle manque.** Dans la fiche d'une opération comme sur l'écran « À classer », sous
+  la liste des catégories, « En créer une » l'ajoute sans quitter l'opération, qui y est classée aussitôt ; si tu
+  viens de la chercher, son nom est déjà rempli (« Créer « Cantine » »).
+- **Une catégorie se corrige en la touchant.** La liste des réglages range les catégories par poste, dit combien
+  d'opérations chacune porte, et se filtre par un champ de recherche. La fiche d'une catégorie change son nom, son
+  poste, son type et sa description ; ses opérations, ses règles et ses enveloppes la suivent. Changer son type
+  change les totaux : la fiche le dit avant d'enregistrer. La description d'une catégorie s'écrit sous son nom ;
+  celles du référentiel de départ, que seule l'IA lisait jusqu'ici, se lisent dans la langue du membre.
+- **Un poste se renomme**, sous le poste déplié. Lui donner le nom d'un autre poste réunit les deux, après une
+  question ; les enveloppes du budget posées sur lui le suivent.
+- **Une catégorie qui ne porte plus rien se retire**, au bas de sa fiche, après une question. Tant qu'elle porte
+  une opération, un article de facture ou une enveloppe, elle reste, et la fiche dit ce qui la retient, avec le
+  lien vers ses opérations. Ses règles de classement partent avec elle, et une ligne du budget qui classait ses
+  prélèvements ici cesse de le faire.
+- **Une catégorie retirée ne revient pas.** Celle qu'une mise à jour de Pécule avait apportée n'est pas rendue au
+  démarrage suivant ; « Annuler » sur un ancien classement ne la remet sur aucune opération ; une facture reliée
+  ne reporte plus sur son opération la catégorie retirée d'un de ses articles. Et son code n'est jamais redonné à
+  une autre : la catégorie créée ensuite dans le même poste prend le suivant.
+- **L'assistant et le serveur MCP passent par les mêmes contrôles que l'écran** : un nom ne se donne qu'une fois —
+  renommer une catégorie du nom d'une autre est refusé, et en créer une sous le nom qu'une autre porte déjà dans
+  la langue du membre aussi —, un poste écrit à une majuscule ou un accent près, ou dans la langue du membre,
+  rejoint celui du foyer au lieu d'en créer un second, et un outil de plus, `delete_category`, retire une
+  catégorie qui ne porte plus rien, après confirmation.
+- Le manuel (« Catégories et postes », « Tout remplir à la main ») décrit ces gestes.
+
 ## 1.125.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

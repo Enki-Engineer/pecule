@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { de } from "../i18n/de.ts";
+import { en } from "../i18n/en.ts";
+import { es } from "../i18n/es.ts";
+import { it as italien } from "../i18n/it.ts";
 import { STARTER_CATEGORIES, STARTER_GROUPS, STARTER_NAMES, STARTER_NAMES_BEFORE, STARTER_POSTES_BEFORE, STARTER_RULES, STARTER_RULES_BEFORE, starterKind } from "./starter.ts";
 
 describe("jeu de départ", () => {
@@ -19,6 +23,16 @@ describe("jeu de départ", () => {
       expect(t, n).toBeDefined();
       for (const lang of ["en", "de", "it", "es"] as const) expect(t[lang].trim().length, `${n} (${lang})`).toBeGreaterThan(0);
     }
+  });
+  it("écrit chaque description comme un texte de l'appli, traduit dans les quatre langues", () => {
+    // Une description se montre à l'écran (Réglages → Classement) : sans `tk`, elle y resterait en français.
+    const described = STARTER_CATEGORIES.filter((c) => c.description);
+    expect(described.length).toBeGreaterThan(20);
+    for (const c of described)
+      for (const [lang, dict] of Object.entries({ en, de, it: italien, es })) {
+        const text = dict[c.description!];
+        expect(typeof text === "string" && text.trim().length > 0 && text !== c.description, `${c.id} (${lang})`).toBe(true);
+      }
   });
   it("n'a que des règles qui visent une catégorie du jeu, écrites comme une clé de libellé", () => {
     const ids = new Set(STARTER_CATEGORIES.map((c) => c.id));

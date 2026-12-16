@@ -4,7 +4,7 @@ import { renamePoste } from "./postes.ts";
 import { today } from "./region.ts";
 import { nextCategoryCode } from "../lib/category-codes.ts";
 import { STARTER_CATEGORIES, STARTER_GROUPS, STARTER_NAMES, STARTER_PRIORITY, STARTER_RULES, STARTER_RULES_BEFORE, starterKind, type StarterCategory } from "../lib/starter.ts";
-import { followers, insertRank, ownCode, plannedRules, renames, rulePlan, type KeyState, type Received, type Rule, type RulePlan } from "../lib/starter-update.ts";
+import { followers, insertRank, offered, ownCode, plannedRules, renames, rulePlan, starterIdsOf, type KeyState, type Received, type Rule, type RulePlan } from "../lib/starter-update.ts";
 
 /** Ce que le foyer a reçu des catégories ajoutées au jeu de départ (app_kv) : code du jeu → code chez lui. */
 const RECEIVED_KEY = "depart:categories";
@@ -20,6 +20,46 @@ async function received(): Promise<Received> {
 }
 
 const saveReceived = (r: Received) => exec("INSERT INTO app_kv (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [RECEIVED_KEY, JSON.stringify(r)]);
+
+/** Les catégories ajoutées au jeu de départ que le foyer a retirées lui-même de son référentiel (app_kv) : leurs codes dans le jeu. */
+const REMOVED_KEY = "depart:retirees";
+
+async function removedByHousehold(): Promise<string[]> {
+  const row = await one<{ value: string }>("SELECT value FROM app_kv WHERE `key` = ?", [REMOVED_KEY]);
+  try {
+    const value: unknown = row ? JSON.parse(row.value) : [];
+    return Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Les codes des catégories que le foyer a retirées de son référentiel (app_kv) : aucun n'est redonné (`nextCategoryCode`). */
+const GONE_KEY = "categories:codes-retires";
+
+export async function goneCodes(): Promise<string[]> {
+  const row = await one<{ value: string }>("SELECT value FROM app_kv WHERE `key` = ?", [GONE_KEY]);
+  try {
+    const value: unknown = row ? JSON.parse(row.value) : [];
+    return Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Le foyer retire une catégorie de son référentiel (`deleteCategory`, `src/server/categories.ts`) : son code est
+ * noté, il ne sera plus donné à une autre ; et si elle lui venait d'une mise à jour du jeu de départ, c'est noté
+ * aussi, pour que la suivante ne la lui rende pas.
+ */
+export async function keepRemoved(code: string): Promise<void> {
+  const gone = await goneCodes();
+  if (!gone.includes(code)) await exec("INSERT INTO app_kv (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [GONE_KEY, JSON.stringify([...gone, code])]);
+  const ids = starterIdsOf(await received(), code);
+  if (!ids.length) return;
+  const removed = [...new Set([...(await removedByHousehold()), ...ids])];
+  await exec("INSERT INTO app_kv (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [REMOVED_KEY, JSON.stringify(removed)]);
+}
 
 /**
  * Installation neuve : charge le référentiel de départ (catégories, règles pour les grandes enseignes) quand la base
@@ -91,8 +131,11 @@ const codeOf = (own: Own[], got: Received) => (starterId: string) => {
 /** Motifs des règles qu'un plan écrit ou déplace. */
 const patternsOf = (plan: RulePlan) => [...plan.add, ...plan.move];
 
-/** Code qu'aura la catégorie chez le foyer : celui du jeu de départ, ou la suite de son poste s'il est déjà pris. */
-const codeFor = (id: string, poste: string, own: Own[]) => (own.some((o) => o.id === id) ? nextCategoryCode(own, poste, starterKind(id)) : id);
+/**
+ * Code qu'aura la catégorie chez le foyer : celui du jeu de départ, ou la suite de son poste s'il est déjà pris —
+ * ou s'il a été celui d'une catégorie que le foyer a retirée (`gone`).
+ */
+const codeFor = (id: string, poste: string, own: Own[], gone: string[]) => (own.some((o) => o.id === id) || gone.includes(id) ? nextCategoryCode(own, poste, starterKind(id), gone) : id);
 
 const chunks = <T>(list: T[], size = 500) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
@@ -117,7 +160,7 @@ async function addCategory(c: StarterCategory): Promise<{ name: string; moves: M
     return null;
   }
   const kind = starterKind(c.id);
-  const code = started ? started.id : codeFor(c.id, c.poste, own);
+  const code = started ? started.id : codeFor(c.id, c.poste, own, await goneCodes());
   if (!started) {
     const rank = insertRank(c, own, got);
     await exec("UPDATE categories SET sort_order = sort_order + 1 WHERE sort_order >= ?", [rank]);
@@ -166,7 +209,7 @@ export const lastStarterUpdate = () => readKv<StarterUpdate>(UPDATE_KEY);
  * Donne à un foyer déjà installé ce que le jeu de départ a gagné depuis : les noms revus, là où il porte encore le
  * nom d'avant (`renames`), puis les catégories ajoutées, avec leurs règles et les opérations qu'elles classent
  * (`addCategory`). Ce que le foyer a fait de son référentiel reste : un nom qu'il a changé, une règle qu'il a
- * reprise, un classement fait à la main. Rend ce qui a changé, null si rien — c'est le cas à chaque démarrage
+ * reprise, un classement fait à la main, une catégorie qu'il a retirée. Rend ce qui a changé, null si rien — c'est le cas à chaque démarrage
  * qui ne suit pas une mise à jour.
  */
 async function applyStarterUpdates(): Promise<StarterUpdate | null> {
@@ -178,7 +221,7 @@ async function applyStarterUpdates(): Promise<StarterUpdate | null> {
   }
   const added: string[] = [];
   const moves: Move[] = [];
-  for (const c of STARTER_CATEGORIES.filter((x) => x.added)) {
+  for (const c of offered(await removedByHousehold())) {
     const done = await addCategory(c);
     if (!done) continue;
     added.push(done.name);

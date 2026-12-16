@@ -3264,10 +3264,20 @@ try {
     await js(`(${toggle}.click(), 1)`);
     await until(async () => (await js(`${toggle}.getAttribute("aria-checked")`)) === was, 20_000, "l'interrupteur ne revient pas");
     check(true, "un interrupteur bascule au toucher, et revient");
-    // Ce qui sert rarement se déplie.
-    await go("/reglages/classement", "Voir les catégories de chaque poste");
-    await press("Voir les catégories de chaque poste", async () => (await text()).includes("Masquer les catégories"), "les catégories de chaque poste ne se déplient pas");
-    check(true, "les catégories de chaque poste se déplient");
+    // Ce qui est replié se déplie : un poste du classement montre ses catégories, et de quoi en ajouter une. Le poste
+    // n'est touché que replié — touché une seconde fois, il se refermerait.
+    await go("/reglages/classement", "Ajouter une catégorie");
+    const fold = `document.querySelector("[data-poste] > button[aria-expanded]")`;
+    await until(
+      async () => {
+        const state = await js(`${fold}?.getAttribute("aria-expanded") ?? ""`);
+        if (state === "false") await js(`(${fold}.click(), 1)`);
+        return state === "true" && (await text()).includes("Ajouter une catégorie à ce poste");
+      },
+      20_000,
+      "un poste du classement ne se déplie pas",
+    );
+    check(true, "un poste du classement se déplie sur ses catégories");
     await capture("reglages-classement");
     // Une question avant un geste : la feuille de Pécule, et la coque n'a rien eu à montrer.
     await go("/reglages/acces", "Déconnecter mes autres appareils");

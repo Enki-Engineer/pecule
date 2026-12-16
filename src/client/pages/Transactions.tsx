@@ -36,7 +36,7 @@ import { txTitle } from "../../lib/labels.ts";
 import { balanceOf, defaultSince, groupByMonth, isInternal, olderYear, posteSlot, sumMonths, type DayGroup, type MonthTotals } from "../../lib/tx-groups.ts";
 import { groupByPoste } from "../../lib/category-groups.ts";
 import { openRequest } from "../../lib/ops-tabs.ts";
-import { MissingCategory } from "../components/CategorySettings.tsx";
+import { MissingCategory } from "../components/CategorySheet.tsx";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { t as tr, td, tk, tn } from "../../lib/i18n.ts";
 
@@ -412,11 +412,12 @@ function TransactionSheet({ t: root, categories, onClose, onBack = null, panel =
 
   if (!t) return null;
 
-  async function choose(categoryId: string) {
+  /** `name` : le nom d'une catégorie qu'on vient de créer, que la liste lue par cet écran ne porte peut-être pas encore. */
+  async function choose(categoryId: string, name?: string) {
     if (!t) return;
     try {
       const r = await update.mutateAsync({ id: t.id, categoryId, remember, note: note !== (t.note ?? "") ? note : undefined });
-      const nom = td(categories.find((c) => c.id === categoryId)?.name) ?? categoryId;
+      const nom = td(name ?? categories.find((c) => c.id === categoryId)?.name) ?? categoryId;
       undoToast(remember ? tr("Classée dans « {nom} » · règle créée", { nom }) : tr("Classée dans « {nom} »", { nom }), r.undoId);
       done();
     } catch (e) {
@@ -574,7 +575,7 @@ function TransactionSheet({ t: root, categories, onClose, onBack = null, panel =
           </div>
         ))}
         {groups.length === 0 && <div className="px-1 text-sm text-muted">{tr("Aucune catégorie ne correspond.")}</div>}
-        <MissingCategory />
+        <MissingCategory suggest={groups.length === 0 ? filter : undefined} onCreated={(c) => void choose(c.id, c.name)} />
       </div>
       <textarea
         value={note}

@@ -52,6 +52,7 @@ import { sideMenuRoom } from "../../lib/page-room.ts";
 import { LANGS, locale, t, tk, tn } from "../../lib/i18n.ts";
 import { MCP_CLIENTS } from "../../lib/mcp-clients.ts";
 import { ask, ICON_BUTTON } from "../components/Ask.tsx";
+import { HandOverAdmin } from "../components/HandOverAdmin.tsx";
 import { RemoveMember } from "../components/RemoveMember.tsx";
 import { CalendarSubscribePanel } from "../components/CalendarSubscribe.tsx";
 
@@ -300,7 +301,15 @@ export function Settings() {
             {users.data?.users.map((u) => (
               <div key={u.id} className="px-4 py-3.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold">{u.id === me.data?.user?.id ? t("{nom} (toi)", { nom: u.name }) : u.name}</span>
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-semibold">{u.id === me.data?.user?.id ? t("{nom} (toi)", { nom: u.name }) : u.name}</span>
+                    {/* Qui tient l'installation : dit à tout le foyer, pour savoir à qui demander un lien ou une sauvegarde. */}
+                    {u.role === "admin" && (
+                      <span data-role="admin" className="shrink-0 whitespace-nowrap rounded-full bg-line/70 px-2 py-[3px] text-[11.5px] font-semibold leading-none text-muted">
+                        {t("Administrateur")}
+                      </span>
+                    )}
+                  </span>
                   {u.id === me.data?.user?.id ? (
                     <Link to="/reglages/acces" className="press flex items-center gap-0.5 text-sm font-medium text-accent">
                       {t("Mon accès")} <ChevronRight size={15} />
@@ -339,8 +348,14 @@ export function Settings() {
                     </button>
                   </div>
                 )}
-                {/* Retirer un autre membre : l'administrateur seul, jamais lui-même ni un autre administrateur. */}
-                {!demo && admin && u.id !== me.data?.user?.id && u.role !== "admin" && <RemoveMember member={u} />}
+                {/* Ce que l'administrateur seul fait d'un autre membre, jamais de lui-même ni d'un autre administrateur :
+                    lui passer son rôle — à qui a de quoi entrer —, ou le retirer du foyer. */}
+                {!demo && admin && u.id !== me.data?.user?.id && u.role !== "admin" && (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2">
+                    {(u.passkeys.length > 0 || u.hasPassword) && <HandOverAdmin member={u} />}
+                    <RemoveMember member={u} />
+                  </div>
+                )}
               </div>
             ))}
           </Card>

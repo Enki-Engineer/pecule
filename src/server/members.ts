@@ -15,6 +15,12 @@ export class UnknownMemberError extends Error {
   }
 }
 
+/**
+ * Le verrou de ce qui change la liste des membres ou leurs rôles : retirer un membre, passer le rôle d'administrateur.
+ * Un seul de ces gestes à la fois — un rôle passé pendant qu'un retrait vérifie qui il retire le ferait mentir.
+ */
+export const MEMBERS_LOCK = "pecule:membres";
+
 /** Membres dans l'ordre de leur création. */
 export const listMembers = () => q<Member>("SELECT id, name, role FROM users ORDER BY id");
 

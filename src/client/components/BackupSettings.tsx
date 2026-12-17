@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, HardDriveDownload, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../api.ts";
+import { useBackupNow, type Archive, type BackupInfo } from "../backups.ts";
 import { Card, Segmented } from "./ui.tsx";
 import { cn } from "../cn.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
@@ -11,27 +12,7 @@ import type { BackupFrequency, BackupSettings as AutoSettings } from "../../lib/
 import { ask } from "./Ask.tsx";
 import { Switch } from "./SettingsSection.tsx";
 
-type Archive = { name: string; octets: number; at: number; kind: "auto" | "migration" | "autre" };
-
-type Info = {
-  tables: number;
-  octets: number;
-  operations: number;
-  factures: number;
-  documents: number;
-  running: boolean;
-  /** `at` : instant de la dernière sauvegarde (millisecondes). */
-  last: { at: number; by: string | null; octets: number | null } | null;
-  /** Sauvegardes automatiques : réglage, dernier résultat, écriture en cours, dossier et archives du serveur. */
-  auto: AutoSettings;
-  state: { ok: { at: string; name: string; octets: number } | null; echec: { at: string; raison: string } | null };
-  /** Clé de chiffrement de l'installation (sa moitié publique), quand elle est créée. */
-  key: { recipient: string } | null;
-  destination: object | null;
-  autoRunning: boolean;
-  dir: string;
-  archives: Archive[];
-};
+type Info = BackupInfo;
 
 const n = (v: number) => v.toLocaleString(locale());
 const mo = (octets: number) => t("{n} Mo", { n: n(Math.max(1, Math.round(octets / 1_048_576))) });
@@ -53,35 +34,12 @@ function kindLabel(kind: Archive["kind"]): string {
 export function AutoBackupSettings() {
   const qc = useQueryClient();
   const desktop = useDesktop();
-  // L'écriture se suit en relisant l'état : elle peut durer plusieurs minutes. `asked` : le dernier résultat connu au
-  // moment du clic — tant qu'il n'a pas changé, la sauvegarde demandée n'est pas finie.
-  const [asked, setAsked] = useState<string | null>(null);
-  const info = useQuery({ queryKey: ["backup-info"], queryFn: () => api<Info>("/backup/info"), refetchInterval: (q) => (asked !== null || q.state.data?.autoRunning ? 3000 : false) });
-  const d = info.data;
-  const running = d?.autoRunning === true;
-  const outcome = d ? `${d.state.ok?.at ?? ""}|${d.state.echec?.at ?? ""}` : null;
-
-  useEffect(() => {
-    if (asked === null || !d || running || outcome === asked) return;
-    setAsked(null);
-    // Un échec plus récent que la dernière réussite : c'est lui, le résultat de cette sauvegarde.
-    if (d.state.echec && d.state.echec.at > (d.state.ok?.at ?? "")) toast.error(t("La sauvegarde n'a pas abouti : {raison}", { raison: d.state.echec.raison }));
-    else toast.success(t("Sauvegarde terminée"));
-  }, [asked, d, running, outcome]);
+  const { info: d, busy, run } = useBackupNow();
 
   const save = useMutation({
     mutationFn: (patch: Partial<AutoSettings>) => api<AutoSettings>("/backup/settings", { method: "PUT", json: patch }),
     onSuccess: (auto) => qc.setQueryData<Info>(["backup-info"], (old) => (old ? { ...old, auto } : old)),
     onError: (e) => toast.error(e instanceof Error ? e.message : t("Réglage non enregistré")),
-  });
-  const run = useMutation({
-    mutationFn: () => api("/backup/run", { method: "POST" }),
-    onMutate: () => setAsked(outcome ?? ""),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["backup-info"] }),
-    onError: (e) => {
-      setAsked(null);
-      toast.error(e instanceof Error ? e.message : t("Sauvegarde impossible"));
-    },
   });
   const remove = useMutation({
     mutationFn: (name: string) => api(`/backup/archives/${encodeURIComponent(name)}`, { method: "DELETE" }),
@@ -90,7 +48,6 @@ export function AutoBackupSettings() {
   });
 
   if (!d) return null;
-  const busy = running || asked !== null || run.isPending;
   const total = d.archives.reduce((sum, a) => sum + a.octets, 0);
   return (
     <Card className="p-4">
@@ -138,7 +95,7 @@ export function AutoBackupSettings() {
 
       <button
         type="button"
-        onClick={() => run.mutate()}
+        onClick={run}
         disabled={busy}
         className={cn("press mt-3 inline-flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm font-medium text-ink", busy && "opacity-60")}
       >

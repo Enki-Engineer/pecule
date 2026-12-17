@@ -3,6 +3,36 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.128.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Le rôle d'administrateur se passe.** Jusqu'ici, le premier membre créé restait l'administrateur pour toujours :
+  il ne pouvait ni se faire remplacer, ni être retiré du foyer. Dans Réglages → Membres, sous le prénom d'un autre
+  membre, « Passer mon rôle d'administrateur… » le lui donne, après une question qui dit ce qui change : le nouveau
+  règle aussitôt ce qui est réservé à l'administrateur, l'ancien reste membre du foyer avec ses données et ses
+  accès, et les jetons d'administration qu'il avait créés cessent de fonctionner. Le geste n'est proposé que pour
+  un membre qui peut entrer dans Pécule — une clé d'accès ou un mot de passe —, depuis l'appli seulement, par
+  l'administrateur lui-même. Pour revenir en arrière, le nouveau rend le rôle par le même geste.
+- **L'administrateur se reconnaît** : dans Réglages → Membres, son prénom porte la mention « Administrateur », que
+  tous les membres voient.
+- **Au retrait d'un membre, tu choisis à qui vont ses comptes bancaires.** Le retrait passe maintenant par une
+  fiche, qui dit ce qui est supprimé et ce qui reste, puis fait choisir le titulaire des comptes qui portent son
+  prénom : ils restent à son prénom, comme avant, ou vont à un membre — ils comptent alors dans son patrimoine et
+  dans sa vue « Moi » —, au compte commun, ou sous « Professionnel » ou « Autres ». La fiche dit ce que chaque choix
+  change. Un membre qui n'a encore rien dans Pécule part toujours d'une simple question.
+- **Le titulaire d'un compte se change à la main.** Dans Réglages → Comptes et banques, un compte déplié porte
+  « Titulaire », sous « Nom affiché » : à qui il est, pour tout le foyer. Pécule le déduit de l'intitulé quand le
+  compte arrive ; c'est là qu'une erreur se corrige, ou qu'un compte resté au prénom d'un membre retiré change de
+  main.
+- **La sauvegarde se propose dans le geste.** La fiche du retrait dit de quand date la dernière sauvegarde et
+  porte « Écrire une sauvegarde maintenant » : Pécule l'écrit avec les autres, sans quitter la fiche. Et la
+  question qui confirme le retrait rappelle qu'il n'y en a aucune, ou que la dernière a plus d'un jour.
+- Les portefeuilles crypto reliés par CoinStats restent au membre qui les a reliés quand le rôle d'administrateur
+  change de main.
+- Le manuel a un article de plus, « Passer le rôle d'administrateur », et ceux du retrait d'un membre et des
+  réglages d'un compte sont à jour.
+
 ## 1.127.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

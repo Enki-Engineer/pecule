@@ -29,28 +29,32 @@ export const foyer: ManualTheme = {
     {
       id: "retirer-membre",
       title: tk("Retirer un membre du foyer"),
-      summary: tk("Un membre quitte le foyer : ce qui n'est qu'à lui est supprimé, ce qui est commun reste."),
+      summary: tk("Un membre quitte le foyer : ce qui n'est qu'à lui est supprimé, ce qui est commun reste, et tu choisis à qui vont ses comptes."),
       body: [
         tk("L'administrateur retire un membre qui n'a plus à entrer dans Pécule — une séparation, un proche ajouté par erreur. Pour seulement l'empêcher d'entrer, sans rien supprimer, [[Couper ses accès]] suffit."),
         {
           steps: [
             tk("Ouvre [[Réglages]] → [[Membres]]."),
             tk("Sous le prénom du membre, touche [[Retirer du foyer…]]."),
-            tk("Pécule dit ce qui sera supprimé et ce qui restera. Lis, puis touche [[Retirer du foyer]]."),
+            tk("Une fiche dit ce qui sera supprimé et ce qui restera. Si des comptes bancaires portent son prénom, choisis à qui ils vont."),
+            tk("Sous [[Une sauvegarde d'abord ?]], touche [[Écrire une sauvegarde maintenant]] si la dernière date."),
+            tk("Touche [[Retirer du foyer…]] au bas de la fiche, puis confirme par [[Retirer du foyer]]."),
           ],
         },
         {
           list: [
             tk("Supprimé : ses accès — clés d'accès, mot de passe, appareils, applications connectées, lien de calendrier —, ses réglages, ses conversations avec l'assistant, et tout ce qu'il gardait en privé : documents, factures, bulletins, retraite, patrimoine, budget."),
             tk("Supprimé aussi : les accords qu'il avait donnés à une banque. Pécule cesse de lire ces comptes par ces accords ; un autre membre relie de nouveau la banque pour continuer."),
-            tk("Gardé : tout ce qui est commun au foyer, et ses comptes bancaires avec leurs opérations, toujours à son prénom."),
+            tk("Gardé : tout ce qui est commun au foyer, et ses comptes bancaires avec leurs opérations."),
           ],
         },
+        tk("Ses comptes bancaires restent à son prénom tant que tu ne choisis rien : ils sont comptés dans le foyer, et dans le patrimoine d'aucun membre. Tu peux les donner à un membre — ils comptent alors dans son patrimoine et dans sa vue [[Moi]] —, les dire communs ([[Compte commun]]), ou les ranger sous [[Professionnel]] ou [[Autres]]. Ce choix se refait plus tard, compte par compte : voir [Renommer un compte, changer son titulaire](/manuel/regler-un-compte)."),
+        tk("Un membre qui n'a encore rien dans Pécule — ni accès, ni donnée, ni compte à son prénom — part d'une simple question."),
         tk("Ce que le membre gardait en privé n'est montré à personne, ni avant ni après : Pécule dit seulement s'il y en a."),
-        { note: tk("Ce geste ne se défait pas : fais d'abord une sauvegarde complète ([[Réglages]] → [[Sauvegardes]]), le seul moyen de revenir en arrière. Réservé à l'administrateur, à l'écran seulement ; il ne se retire pas lui-même.") },
+        { note: tk("Ce geste ne se défait pas : seule une sauvegarde complète écrite avant permet de revenir en arrière. La fiche propose de l'écrire ; [[Réglages]] → [[Sauvegardes]] la garde avec les autres. Réservé à l'administrateur, à l'écran seulement. Il ne se retire pas lui-même : il passe d'abord son rôle, voir [Passer le rôle d'administrateur](/manuel/passer-admin).") },
       ],
       links: [{ to: "/reglages/membres", label: ["Réglages", "Membres"] }],
-      words: tk("supprimer un membre retirer utilisateur quitter le foyer séparation divorce départ effacer le compte d'un membre enlever"),
+      words: tk("supprimer un membre retirer utilisateur quitter le foyer séparation divorce départ effacer le compte d'un membre enlever comptes du membre parti titulaire"),
     },
     {
       id: "vues-et-vie-privee",
@@ -126,6 +130,7 @@ export const foyer: ManualTheme = {
           ],
         },
         tk("Saisis un nom et touche [[Ajouter]] ; la croix de sa pastille le retire, et chaque geste est enregistré aussitôt. Ces listes servent quand un nouveau compte arrive, pour lui donner son titulaire d'après son intitulé."),
+        tk("Un titulaire donné à tort se corrige ensuite, compte par compte : voir [Renommer un compte, changer son titulaire](/manuel/regler-un-compte)."),
         { note: tk("Réservé à l'administrateur.") },
       ],
       links: [
@@ -139,10 +144,11 @@ export const foyer: ManualTheme = {
       title: tk("Ce qui est réservé à l'administrateur"),
       summary: tk("Les réglages que seul l'administrateur du foyer peut changer."),
       body: [
-        tk("L'administrateur est le premier membre créé à l'installation. Lui seul peut :"),
+        tk("L'administrateur est d'abord le premier membre créé à l'installation ; il peut ensuite passer son rôle à un autre membre. Dans [[Réglages]] → [[Membres]], son prénom porte la mention [[Administrateur]]. Lui seul peut :"),
         {
           list: [
-            tk("ajouter un membre et créer son lien d'inscription ;"),
+            tk("ajouter un membre, créer son lien d'inscription, le retirer du foyer ;"),
+            tk("passer son rôle à un autre membre : voir [Passer le rôle d'administrateur](/manuel/passer-admin) ;"),
             tk("régler le foyer : pays, devise, fuseau horaire, jour retenu pour les achats par carte, écrans affichés, personnes et banques ;"),
             tk("enregistrer la clé d'Enable Banking du foyer, le fournisseur d'IA, les clés de CoinStats et de CoinGecko ;"),
             tk("débrancher un connecteur dont la clé est posée par l'hébergement — [[Débrancher]], dans son bloc de [[Réglages]] → [[Comptes et banques]]. Pécule ne s'en sert plus, la clé de l'hébergement n'est pas effacée, et [[Rebrancher]] le remet en service ;"),
@@ -157,6 +163,33 @@ export const foyer: ManualTheme = {
       ],
       links: [{ to: "/reglages/foyer", label: ["Réglages", "Foyer"] }],
       words: tk("admin droits permissions rôle réservé interdit grisé pas le droit"),
+    },
+    {
+      id: "passer-admin",
+      title: tk("Passer le rôle d'administrateur"),
+      summary: tk("L'administrateur donne son rôle à un autre membre, et redevient un membre comme les autres."),
+      body: [
+        tk("Un foyer a un administrateur, que tous les membres reconnaissent à la mention [[Administrateur]] dans [[Réglages]] → [[Membres]]. Il peut passer ce rôle — à son conjoint, à qui reprend l'installation. C'est aussi ce qui permet de le retirer ensuite du foyer."),
+        {
+          steps: [
+            tk("Ouvre [[Réglages]] → [[Membres]]."),
+            tk("Sous le prénom du membre, touche [[Passer mon rôle d'administrateur…]]."),
+            tk("Pécule dit ce qui change. Lis, puis touche [[Passer le rôle]]."),
+          ],
+        },
+        {
+          list: [
+            tk("Le nouvel administrateur règle aussitôt ce qui lui est réservé : voir [Ce qui est réservé à l'administrateur](/manuel/administrateur)."),
+            tk("Toi, tu restes membre du foyer, avec tes données et tes accès ; ces réglages ne te sont plus montrés."),
+            tk("Les jetons d'administration que tu avais créés cessent de fonctionner : le nouvel administrateur crée les siens."),
+            tk("Rien d'autre ne change : les comptes, les accords avec les banques et les portefeuilles crypto restent à ceux qui les ont reliés."),
+          ],
+        },
+        tk("Le geste n'est proposé que pour un membre qui peut entrer dans Pécule, par une clé d'accès ou un mot de passe : passé à quelqu'un qui n'a pas encore suivi son lien d'inscription, le rôle laisserait le foyer sans administrateur."),
+        { note: tk("Pour revenir en arrière, il faut que le nouvel administrateur te rende le rôle, par le même geste. Réservé à l'administrateur lui-même, à l'écran seulement ; indisponible en mode démo.") },
+      ],
+      links: [{ to: "/reglages/membres", label: ["Réglages", "Membres"] }],
+      words: tk("changer d'administrateur transmettre donner les droits admin nouveau responsable céder remplacer l'administrateur rôle nommer"),
     },
   ],
 };

@@ -74,6 +74,7 @@ import { bankApi } from "./bank.ts";
 import { aiSettingsApi } from "./ai-settings.ts";
 import { aiCostApi } from "./ai-cost.ts";
 import { ActionError, deleteAsset, saveAccountSettings, setTransactionCategory, setTransactionNote, updateAsset, updateCryptoPosition, userAccountsSql } from "../actions.ts";
+import { setAccountOwner } from "../account-owners.ts";
 import { hourly } from "../limits.ts";
 import { memberIdByName } from "../members.ts";
 import { isDemo } from "../demo-context.ts";
@@ -154,11 +155,12 @@ api.get("/accounts", async (req, res) => {
 });
 
 api.patch("/accounts/:id", async (req, res) => {
-  const body = z
-    .object({ displayName: z.string().max(120).nullable().optional(), hidden: z.boolean().optional(), excluded: z.boolean().optional() })
+  const { owner, ...body } = z
+    .object({ displayName: z.string().max(120).nullable().optional(), hidden: z.boolean().optional(), excluded: z.boolean().optional(), owner: z.string().trim().min(1).max(16).optional() })
     .parse(req.body);
-  // Le nom affiché est commun à la famille ; masquer / exclure ne vaut que pour soi.
+  // Le nom affiché et le titulaire sont communs à la famille ; masquer / exclure ne vaut que pour soi.
   await saveAccountSettings(req.user!.id, req.params.id, body);
+  if (owner !== undefined) await setAccountOwner(req.params.id, owner);
   res.json({ ok: true });
 });
 

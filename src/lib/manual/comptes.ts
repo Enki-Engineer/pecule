@@ -126,22 +126,23 @@ export const comptes: ManualTheme = {
     },
     {
       id: "regler-un-compte",
-      title: tk("Renommer, masquer ou sortir un compte des statistiques"),
-      summary: tk("Les réglages d'un compte : son nom, sa place sur ton tableau de bord, sa part dans tes totaux."),
+      title: tk("Renommer un compte, changer son titulaire, le masquer ou le sortir des statistiques"),
+      summary: tk("Les réglages d'un compte : son nom, son titulaire, sa place sur ton tableau de bord, sa part dans tes totaux."),
       body: [
         tk("Ouvre [[Réglages]] → [[Comptes et banques]] et touche un compte pour le déplier."),
         {
           list: [
             tk("[[Nom affiché]] : le nom du compte dans toute l'appli, pour tout le foyer. Laisse vide pour reprendre le nom donné par la banque."),
+            tk("[[Titulaire]] : à qui est le compte, pour tout le foyer — un membre, une autre personne du foyer, [[Compte commun]], [[Professionnel]] ou [[Autres]]. Il compte dans le patrimoine de son titulaire et dans sa vue [[Moi]] ; un compte commun compte pour moitié chez chacun. Pécule le déduit de l'intitulé quand le compte arrive : c'est ici qu'il se corrige, ou qu'un compte resté au prénom d'un membre retiré du foyer change de main."),
             tk("[[Masqué##compte]] : le compte est retiré de ton tableau de bord ; ses opérations restent comptées."),
             tk("[[Hors statistiques]] : le compte est exclu de tes totaux et de tes opérations à classer. Un virement entre ce compte et un compte que tu comptes apparaît alors comme un apport ou un versement : voir [Apports et versements entre comptes](/manuel/apports-versements)."),
           ],
         },
-        tk("Masquer un compte ou le sortir des statistiques ne vaut que pour toi : les autres membres gardent leurs propres réglages. Les comptes masqués sont repliés en bas de la liste."),
+        tk("Le nom et le titulaire valent pour tout le foyer. Masquer un compte ou le sortir des statistiques ne vaut que pour toi : les autres membres gardent leurs propres réglages. Les comptes masqués sont repliés en bas de la liste."),
         { tip: tk("L'assistant peut le faire à ta place : « masque le livret de Léo », « sors le compte professionnel de mes statistiques ».") },
       ],
       links: [{ to: "/reglages/connexions", label: ["Réglages", "Comptes et banques"] }],
-      words: tk("renommer compte cacher exclure ignorer ne pas compter nom du compte hors stats"),
+      words: tk("renommer compte cacher exclure ignorer ne pas compter nom du compte hors stats titulaire propriétaire à qui est le compte attribuer changer de main"),
     },
     {
       id: "carte-debit-differe",

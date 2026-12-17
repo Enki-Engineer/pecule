@@ -113,36 +113,112 @@ export type RemovalPreview = {
   consents: number;
   /** Comptes bancaires à son prénom : ils restent, avec leurs opérations. */
   accounts: number;
+  /**
+   * Les titulaires que ces comptes peuvent recevoir à la place de son prénom : le compte commun, les membres qui
+   * restent, les autres personnes du foyer, « professionnel », « autres ».
+   */
+  holders: Holder[];
 };
+
+/**
+ * Un titulaire proposé (`owner` : son code, src/lib/labels.ts). `member` : c'est un membre du foyer, qui se
+ * connecte — un compte ne pèse dans un patrimoine que chez un membre ; une autre personne du foyer (un enfant) n'en
+ * a pas dans Pécule.
+ */
+export type Holder = { owner: string; member: boolean };
 
 /** Un membre qui n'a rien dans Pécule : ni moyen d'entrer, ni donnée, ni conversation, ni accord avec une banque. */
 export const isFresh = (m: { enrolled: boolean; keepsPrivate: boolean; usedAssistant: boolean; consents: number }): boolean =>
   !m.enrolled && !m.keepsPrivate && !m.usedAssistant && m.consents === 0;
 
-const list = (title: string, lines: string[]) => [title, ...lines.map((line) => `• ${line}`)].join("\n");
-
 /**
- * La question posée avant le retrait (`ask`) : sa première phrase en fait le titre, la suite dit ce qui est supprimé
- * et ce qui reste, une ligne par chose. Écrite sans « il » ni « elle » : un prénom ne dit pas lequel.
+ * Un membre qui n'a rien dans Pécule, ni compte à son prénom, se retire d'une seule question (`removalQuestion`).
+ * Les autres passent par la fiche : elle dit ce qui part et ce qui reste, fait choisir à qui vont ses comptes
+ * bancaires et propose d'écrire une sauvegarde — plus qu'une question n'en porte.
  */
+export const removalBySheet = (p: RemovalPreview): boolean => !p.fresh || p.accounts > 0;
+
+/** La question posée avant de retirer un membre qui n'a rien : sa première phrase en fait le titre. */
 export function removalQuestion(p: RemovalPreview): string {
   const nom = p.member.name;
-  const title = t("Retirer {nom} du foyer ?", { nom });
-  const kept = [
-    ...(p.fresh ? [] : [t("Tout ce qui est commun au foyer : comptes, opérations, documents, factures, biens, crédits, budget.")]),
-    ...(p.accounts > 0 ? [tn("Son compte bancaire et ses opérations, toujours à son prénom.", "Ses {n} comptes bancaires et leurs opérations, toujours à son prénom.", p.accounts)] : []),
-  ];
-  const stays = kept.length ? [list(t("Ce qui reste :"), kept)] : [];
-  if (p.fresh) return [`${title} ${t("{nom} n'a encore rien dans Pécule : ni accès, ni donnée. Son prénom quitte la liste des membres.", { nom })}`, ...stays].join("\n\n");
-  const gone = [
-    t("Ses accès : clés d'accès, mot de passe, appareils, applications connectées, lien de calendrier."),
-    t("Ses réglages, ses conversations avec l'assistant et ce que l'assistant a retenu."),
-    ...(p.keepsPrivate ? [t("Ce que {nom} garde en privé (documents, factures, bulletins, retraite, patrimoine, budget), sans que rien t'en soit montré.", { nom })] : []),
-    ...(p.consents > 0 ? [tn("Son accord avec une banque : Pécule cesse de la lire par cet accord.", "Ses {n} accords avec des banques : Pécule cesse de les lire par ces accords.", p.consents)] : []),
-  ];
-  const intro = [
-    t("{nom} ne pourra plus se connecter. Ce geste ne se défait pas : seule une sauvegarde faite avant permet de revenir en arrière.", { nom }),
-    ...(p.keepsPrivate ? [] : [t("{nom} ne garde rien en privé.", { nom })]),
-  ].join(" ");
-  return [`${title} ${intro}`, list(t("Ce qui est supprimé :"), gone), ...stays].join("\n\n");
+  return `${t("Retirer {nom} du foyer ?", { nom })} ${t("{nom} n'a encore rien dans Pécule : ni accès, ni donnée. Son prénom quitte la liste des membres.", { nom })}`;
+}
+
+/**
+ * Ce que la fiche du retrait dit : ce qui part avec le membre et ce qui reste au foyer, une ligne par chose. Écrit
+ * sans « il » ni « elle » : un prénom ne dit pas lequel. Ses comptes bancaires n'y sont pas : la fiche en fait un
+ * choix (`accountsNote`).
+ */
+export type RemovalFacts = { intro: string; gone: string[]; kept: string[] };
+
+export function removalFacts(p: RemovalPreview): RemovalFacts {
+  const nom = p.member.name;
+  if (p.fresh) return { intro: t("{nom} n'a encore rien dans Pécule : ni accès, ni donnée. Son prénom quitte la liste des membres.", { nom }), gone: [], kept: [] };
+  return {
+    intro: [t("{nom} ne pourra plus se connecter.", { nom }), ...(p.keepsPrivate ? [] : [t("{nom} ne garde rien en privé.", { nom })])].join(" "),
+    gone: [
+      t("Ses accès : clés d'accès, mot de passe, appareils, applications connectées, lien de calendrier."),
+      t("Ses réglages, ses conversations avec l'assistant et ce que l'assistant a retenu."),
+      ...(p.keepsPrivate ? [t("Ce que {nom} garde en privé (documents, factures, bulletins, retraite, patrimoine, budget), sans que rien t'en soit montré.", { nom })] : []),
+      ...(p.consents > 0 ? [tn("Son accord avec une banque : Pécule cesse de la lire par cet accord.", "Ses {n} accords avec des banques : Pécule cesse de les lire par ces accords.", p.consents)] : []),
+    ],
+    kept: [t("Tout ce qui est commun au foyer : comptes, opérations, documents, factures, biens, crédits, budget.")],
+  };
+}
+
+/**
+ * À qui vont les comptes bancaires d'un membre qui part. Ils restent toujours, avec leurs opérations ; ce qui se
+ * choisit est leur titulaire : `null` les laisse à son prénom, sinon un code de titulaire (`ownerChoices`,
+ * src/lib/labels.ts) — le compte commun, un autre membre, une autre personne du foyer, « autres ».
+ */
+export type AccountsFate = "prenom" | "commun" | "membre" | "ailleurs";
+
+/** Ce que vaut un titulaire choisi parmi ceux que l'aperçu propose (`holders`). */
+export function accountsFate(to: string | null, holders: Holder[]): AccountsFate {
+  if (!to) return "prenom";
+  if (to === "joint") return "commun";
+  return holders.some((h) => h.owner === to && h.member) ? "membre" : "ailleurs";
+}
+
+/**
+ * Ce que le choix change, dit sous la liste : un compte ne pèse dans le patrimoine d'un membre que s'il en est le
+ * titulaire, ou pour moitié s'il est commun (`accountShare`). `holder` : le nom affiché du titulaire choisi.
+ */
+export function accountsNote(n: number, fate: AccountsFate, names: { member: string; holder?: string }): string {
+  const nom = names.member;
+  if (fate === "commun") return tn("Il comptera pour moitié dans le patrimoine de chaque membre.", "Ils compteront pour moitié dans le patrimoine de chaque membre.", n);
+  if (fate === "membre") return tn("Il comptera dans le patrimoine de {titulaire} et dans sa vue « Moi ».", "Ils compteront dans le patrimoine de {titulaire} et dans sa vue « Moi ».", n, { titulaire: names.holder ?? "" });
+  if (fate === "ailleurs") return tn("Il reste compté dans le foyer, et dans le patrimoine d'aucun membre.", "Ils restent comptés dans le foyer, et dans le patrimoine d'aucun membre.", n);
+  return tn(
+    "Il reste compté dans le foyer, sous le prénom de {nom}, et dans le patrimoine d'aucun membre. Son titulaire se change aussi plus tard, dans Réglages → Comptes et banques.",
+    "Ils restent comptés dans le foyer, sous le prénom de {nom}, et dans le patrimoine d'aucun membre. Leur titulaire se change aussi plus tard, dans Réglages → Comptes et banques.",
+    n,
+    { nom },
+  );
+}
+
+/** Ce que vaut la dernière sauvegarde devant un geste qui ne se défait pas. */
+export type BackupAge = "aucune" | "ancienne" | "recente";
+
+/** Une sauvegarde de moins d'un jour : celle de la nuit, ou celle qu'on vient d'écrire. */
+export const BACKUP_FRESH_MS = 24 * 3600_000;
+
+/** `latest` : l'instant de la dernière sauvegarde de toute sorte (millisecondes), nul s'il n'y en a aucune. */
+export function backupAge(latest: number | null | undefined, now: number): BackupAge {
+  if (!latest) return "aucune";
+  return now - latest <= BACKUP_FRESH_MS ? "recente" : "ancienne";
+}
+
+/**
+ * La question qui confirme, au bas de la fiche : courte, la fiche a tout dit. Elle ne rappelle la sauvegarde que
+ * s'il n'y en a pas de récente — `backup` est nul pour un membre dont rien n'est supprimé.
+ */
+export function removalConfirm(p: RemovalPreview, backup: BackupAge | null): string {
+  const nom = p.member.name;
+  const says = [t("Retirer {nom} du foyer ?", { nom })];
+  if (p.fresh) says.push(t("Son prénom quitte la liste des membres."));
+  else says.push(t("Ce geste ne se défait pas."));
+  if (backup === "aucune") says.push(t("Pécule n'a encore écrit aucune sauvegarde, et rien ne permettra de revenir en arrière."));
+  if (backup === "ancienne") says.push(t("La dernière sauvegarde a plus d'un jour, et ce qui a changé depuis ne se retrouvera pas."));
+  return says.join(" ");
 }

@@ -198,7 +198,7 @@ export function ConnectionsSettings({ part, slots }: { part: ConnectionPart; slo
           <ReconnectCard />
         </div>
       )}
-      <Family title={t("Tes comptes et ce qui les alimente")} hint={t("Chaque source montre ses comptes : touche un compte pour le renommer, le masquer ou le sortir des statistiques.")}>
+      <Family title={t("Tes comptes et ce qui les alimente")} hint={t("Chaque source montre ses comptes : touche un compte pour le renommer, changer son titulaire, le masquer ou le sortir des statistiques.")}>
         {demo && (
           <Connector {...block("demo")} logo={<ConnectorIcon tone="bg-[#0f766e]"><Presentation size={19} /></ConnectorIcon>} name={t("Comptes de la démonstration")} state="ok" stateLabel={t("Démo")} summary={`${count(accounts.length)} · ${t("famille fictive, rien n'est relié à une banque")}`}>
             <Part flush>

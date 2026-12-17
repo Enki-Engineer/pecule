@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupByOwner, OWNER_ORDER, ownerLabel, bankHeadline, bankMotif, displayBankLabel, displayLabel } from "./labels.ts";
+import { groupByOwner, OWNER_ORDER, ownerChoices, ownerLabel, bankHeadline, bankMotif, displayBankLabel, displayLabel } from "./labels.ts";
 
 describe("groupByOwner / ownerLabel", () => {
   it("place les personnes du foyer entre le compte commun et « autre », « pro »", () => {
@@ -31,5 +31,19 @@ describe("libellé de la banque en plusieurs lignes", () => {
     expect(bankMotif("PRLV SEPA BANQUE DE L'OUEST\n1234567\n1234567AB0000001CDE20261112\nRUM ABC2000000XY0000001")).toBeNull();
     expect(bankMotif("PRLV SEPA BANQUE DE L'OUEST")).toBeNull();
     expect(bankMotif(null)).toBeNull();
+  });
+});
+
+describe("à qui un compte peut être", () => {
+  it("le compte commun d'abord, puis les membres et les autres personnes du foyer, puis « pro » et « autre »", () => {
+    expect(ownerChoices({ members: ["Alex", "Camille"], others: ["Léo"] })).toEqual(["joint", "alex", "camille", "léo", "pro", "autre"]);
+  });
+
+  it("ne propose personne deux fois, et jamais une personne sous un nom réservé", () => {
+    expect(ownerChoices({ members: ["Alex", "alex", "Autre", "Joint", " "] })).toEqual(["joint", "alex", "pro", "autre"]);
+  });
+
+  it("vaut pour un foyer sans autre personne", () => {
+    expect(ownerChoices({ members: [] })).toEqual(["joint", "pro", "autre"]);
   });
 });

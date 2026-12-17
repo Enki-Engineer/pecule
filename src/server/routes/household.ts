@@ -4,6 +4,7 @@ import { requireAdmin } from "../auth.ts";
 import { householdSettings, saveHouseholdSettings } from "../household.ts";
 import { listMembers } from "../members.ts";
 import { removalPreview, removeMember } from "../member-removal.ts";
+import { handOverAdmin } from "../member-role.ts";
 import { MODULES } from "../../lib/modules.ts";
 import { COUNTRIES, isTimeZone } from "../../lib/countries.ts";
 import { CURRENCIES } from "../../lib/currencies.ts";
@@ -45,10 +46,21 @@ householdApi.get("/household/members/:id/removal", requireAdmin, async (req, res
 
 /**
  * Retire un membre du foyer (administrateur ; jamais lui-même) : ses accès, ses réglages, ses conversations et ce
- * qu'il garde en privé sont supprimés, ce qui est commun reste (src/server/member-removal.ts).
+ * qu'il garde en privé sont supprimés, ce qui est commun reste (src/server/member-removal.ts). `comptes` : le
+ * titulaire que reçoivent ses comptes bancaires ; sans lui, ils restent à son prénom.
  */
 householdApi.delete("/household/members/:id", requireAdmin, async (req, res) => {
-  res.json({ ok: true, ...(await removeMember(req.user!, memberId(req.params.id))) });
+  const accountsTo = z.string().trim().min(1).max(16).optional().parse(req.query.comptes);
+  res.json({ ok: true, ...(await removeMember(req.user!, memberId(req.params.id), { accountsTo })) });
+});
+
+/**
+ * Passe le rôle d'administrateur à un autre membre (src/server/member-role.ts). Par l'administrateur lui-même, depuis
+ * sa session : un jeton d'administration agit en son nom, mais ne décide pas de qui tient l'installation.
+ */
+householdApi.post("/household/members/:id/admin", requireAdmin, async (req, res) => {
+  if (req.user!.via !== "session") throw new ActionError(403, t("Le rôle d'administrateur se passe depuis l'appli, par l'administrateur lui-même."));
+  res.json({ ok: true, ...(await handOverAdmin(req.user!, memberId(req.params.id))) });
 });
 
 /** Ce que changerait une nouvelle devise du foyer : opérations et soldes recalculés, montants saisis gardés tels quels. */

@@ -1,21 +1,24 @@
 import type { PoolConnection } from "mysql2/promise";
 import { exec, one, pool, q, withLock } from "./db.ts";
+import { moveAccounts, snapshotMembers } from "./account-owners.ts";
 import { ActionError } from "./actions.ts";
 import { revokeMemberAccess } from "./auth.ts";
 import { ebForgetMember, ebMemberLinks } from "./enable-banking.ts";
 import { ventilate } from "./invoices.ts";
 import { logAudit } from "./journal.ts";
+import { accountHousehold } from "./household.ts";
 import { forgetMemberLang } from "./lang.ts";
 import { deleteLoan } from "./loans.ts";
-import type { Member } from "./members.ts";
+import { MEMBERS_LOCK, type Member } from "./members.ts";
 import { deleteProperty } from "./properties.ts";
 import { t } from "../lib/i18n.ts";
-import { ownerKey } from "../lib/labels.ts";
-import { columnsOf, isFresh, memberKeys, removalRefusal, type RemovalPreview } from "../lib/member-removal.ts";
+import { ownerChoices, ownerKey, RESERVED_OWNERS } from "../lib/labels.ts";
+import { columnsOf, isFresh, memberKeys, removalRefusal, type Holder, type RemovalPreview } from "../lib/member-removal.ts";
 
 /*
  * Retirer un membre du foyer (règles pures : src/lib/member-removal.ts). L'administrateur seul, jamais lui-même ni un
- * autre administrateur ; à l'écran seulement — ni l'assistant ni le serveur MCP n'ont ce geste.
+ * autre administrateur ; à l'écran seulement — ni l'assistant ni le serveur MCP n'ont ce geste. Un administrateur qui
+ * veut quitter le foyer passe d'abord son rôle (src/server/member-role.ts).
  *
  * Ce qui n'est qu'au membre part avec lui, ce qui est commun reste. Trois tables délient d'elles-mêmes ce que le
  * membre gardait privé quand sa ligne disparaît (`documents`, `invoices`, `agenda_items` : `ON DELETE SET NULL`) : un
@@ -23,8 +26,6 @@ import { columnsOf, isFresh, memberKeys, removalRefusal, type RemovalPreview } f
  * son identifiant, avant de retirer le membre. Et rien ne doit rester sous cet identifiant, pas même un réglage : une
  * base restaurée peut le redonner au membre suivant.
  */
-
-const LOCK = "pecule:membres";
 
 type Pair = { table: string; column: string };
 
@@ -49,13 +50,27 @@ function refuse(actor: { id: number }, target: Member) {
 }
 
 /**
+ * Les titulaires que peuvent recevoir les comptes bancaires d'un membre qui part : ceux du foyer (`ownerChoices`),
+ * sans lui-même — les lui laisser est l'autre choix, qui ne passe pas par un code. Chacun dit s'il est un membre :
+ * c'est chez un membre seulement qu'un compte pèse dans un patrimoine.
+ */
+async function holdersFor(target: Member): Promise<Holder[]> {
+  const household = await accountHousehold();
+  const own = ownerKey(target.name);
+  const members = new Set(household.members.map(ownerKey).filter((key) => key !== own && !RESERVED_OWNERS.includes(key)));
+  return ownerChoices(household)
+    .filter((owner) => owner !== own)
+    .map((owner) => ({ owner, member: members.has(owner) }));
+}
+
+/**
  * Ce que l'administrateur lit avant le retrait. De ce que le membre garde en privé, il n'apprend qu'une chose : s'il
  * y en a. Ni genre, ni nombre, ni titre.
  */
 export async function removalPreview(actor: { id: number }, id: number): Promise<RemovalPreview> {
   const target = await memberOf(id);
   refuse(actor, target);
-  const [keepsPrivate, usedAssistant, enrolled, links, accounts] = await Promise.all([
+  const [keepsPrivate, usedAssistant, enrolled, links, accounts, holders] = await Promise.all([
     any(columnsOf("prive"), id),
     any(columnsOf("assistant"), id),
     any(
@@ -67,6 +82,7 @@ export async function removalPreview(actor: { id: number }, id: number): Promise
     ),
     ebMemberLinks(id),
     one<{ n: number }>("SELECT COUNT(*) AS n FROM accounts WHERE owner = ?", [ownerKey(target.name)]),
+    holdersFor(target),
   ]);
   return {
     member: { id: target.id, name: target.name },
@@ -74,6 +90,7 @@ export async function removalPreview(actor: { id: number }, id: number): Promise
     keepsPrivate,
     consents: links.consents,
     accounts: Number(accounts?.n ?? 0),
+    holders,
   };
 }
 
@@ -135,23 +152,32 @@ async function dropMember(id: number) {
 
 /**
  * Retire un membre. Dans l'ordre : ses accès d'abord — il ne peut plus rien écrire —, ses accords avec une banque,
- * ce qui tient à un objet commun, le gros de ses données, puis lui. Chaque temps se rejoue sans dégât : un retrait
- * coupé en route laisse un membre sans accès, encore dans la liste, et le même geste le finit.
+ * ce qui tient à un objet commun, le gros de ses données, ses comptes bancaires s'ils changent de titulaire, puis
+ * lui. Chaque temps se rejoue sans dégât : un retrait coupé en route laisse un membre sans accès, encore dans la
+ * liste, et le même geste le finit.
+ *
+ * `accountsTo` : le titulaire que reçoivent ses comptes bancaires (`holdersFor`) ; sans lui, ils restent à son prénom.
+ * Contrôlé avant de rien toucher : un titulaire refusé ne laisse pas un membre à moitié retiré.
  */
-export async function removeMember(actor: { id: number }, id: number): Promise<{ name: string }> {
-  const done = await withLock(LOCK, async () => {
+export async function removeMember(actor: { id: number }, id: number, opts: { accountsTo?: string | null } = {}): Promise<{ name: string; accounts: number }> {
+  const done = await withLock(MEMBERS_LOCK, async () => {
     const target = await memberOf(id);
     refuse(actor, target);
+    const to = opts.accountsTo || null;
+    if (to && !(await holdersFor(target)).some((h) => h.owner === to)) throw new ActionError(400, t("Titulaire inconnu."));
     await revokeMemberAccess(id);
     await ebForgetMember(id);
     await releaseShared(id);
     // Hors transaction d'abord : des fichiers par centaines ne tiennent pas une transaction ouverte.
     await sweep(exec, id);
+    const accounts = to ? await moveAccounts(ownerKey(target.name), to) : 0;
     await dropMember(id);
     forgetMemberLang(id);
-    return { name: target.name };
+    return { name: target.name, accounts };
   });
-  if (!done) throw new ActionError(409, t("Un retrait est déjà en cours : réessaie dans un instant."));
+  if (!done) throw new ActionError(409, t("Un autre changement des membres est en cours : réessaie dans un instant."));
   await logAudit("membre retiré", done.name);
+  // Des comptes qui changent de titulaire changent le patrimoine de ceux qui restent : l'instantané du jour suit.
+  if (done.accounts) await snapshotMembers();
   return done;
 }

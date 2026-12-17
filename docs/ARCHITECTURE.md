@@ -430,7 +430,9 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
 - **Un membre se retire du foyer** (`removeMember`, `src/server/member-removal.ts` ; `DELETE
   /api/household/members/:id`, et son aperçu `GET …/removal` ; règles pures `src/lib/member-removal.ts`) :
   l'administrateur seul, jamais lui-même ni un autre administrateur, à l'écran seulement. Ce qui n'est qu'au membre
-  part, ce qui est commun reste — ses comptes bancaires compris, qui portent son prénom, pas son identifiant.
+  part, ce qui est commun reste — ses comptes bancaires compris, qui portent son prénom, pas son identifiant : ils
+  restent à ce prénom, ou vont au titulaire choisi dans la fiche du retrait (`?comptes=`, contrôlé avant que rien
+  ne soit touché ; `moveAccounts`).
   `MEMBER_COLUMNS` dit, pour chaque colonne de la base qui désigne un membre, ce qu'elle devient (accès, suivi,
   assistant, privé : supprimée ; trace : gardée sans son identifiant), et `MEMBER_KEYS` les réglages gardés sous
   son identifiant dans `app_kv` ; un test les compare au schéma et au code. Trois tables délient d'elles-mêmes ce
@@ -441,8 +443,25 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   (`releaseShared` : par les suppressions de l'écran, `deleteProperty`, `deleteLoan`, `ventilate`), ses données
   table par table, puis sa ligne, tenue (`FOR UPDATE`) pendant un dernier passage. Chaque temps se rejoue : un
   retrait coupé laisse un membre sans accès, encore dans la liste, que le même geste finit. L'aperçu ne dit de ce
-  qui est privé qu'une chose — s'il y en a —, et la question de l'écran est écrite d'après lui
-  (`removalQuestion`).
+  qui est privé qu'une chose — s'il y en a —, et l'écran est écrit d'après lui : une question pour un membre qui
+  n'a rien (`removalQuestion`), une fiche pour les autres (`removalBySheet`, `removalFacts`) — ce qui part, ce qui
+  reste, à qui vont ses comptes (`holders` : les titulaires possibles, et lesquels sont des membres ;
+  `accountsFate`, `accountsNote`), et la sauvegarde, que la fiche propose d'écrire sur place (`useBackupNow`,
+  `src/client/backups.ts` ; `backupAge`, `removalConfirm`).
+- **Le titulaire d'un compte se choisit** (`accounts.owner` : le compte commun, le prénom d'une personne du foyer,
+  « professionnel », « autres »). Pécule le déduit de l'intitulé quand le compte arrive (`classifyAccount`) ; le
+  foyer le corrige dans Réglages → Comptes et banques (`PATCH /api/accounts/:id`, `setAccountOwner`,
+  `src/server/account-owners.ts`), parmi les titulaires de ce foyer (`ownerChoices`, `src/lib/labels.ts`). C'est
+  lui qui dit dans quel patrimoine un compte pèse (`accountShare`) et ce que garde la vue « Moi » : tout se lit à la
+  demande, et seul le relevé de patrimoine du jour de chaque membre est refait (`snapshotMembers`).
+- **Le rôle d'administrateur se passe** (`handOverAdmin`, `src/server/member-role.ts` ; `POST
+  /api/household/members/:id/admin` ; règles pures `src/lib/member-role.ts`). Un foyer a un administrateur ; celui
+  qui porte le rôle le remet à un membre qui a de quoi entrer et redevient un membre comme les autres — c'est ce
+  qui permet de confier l'installation, ou de le retirer ensuite. Depuis sa session seulement, sous le verrou des
+  membres, les deux lignes changées dans une transaction. Le rôle se lit à chaque demande : rien d'autre n'est
+  déplacé, sinon ses jetons d'administration, révoqués. Le jeton de l'hébergement (`API_TOKEN`) agit au nom de
+  l'administrateur du moment. Ce qui est à un membre ne suit pas le rôle : les portefeuilles CoinStats restent à
+  celui qui les porte (`ownerId`, `src/server/crypto.ts`).
 - **Apparence** : quatre réglages gardés par l'appareil et posés sur la racine de la page avant le premier rendu
   (`public/theme-init.js`, puis `src/client/theme.ts`) — le style (`data-style`, `src/lib/styles.ts` : « Papier »,
   celui d'origine, « Néon » ou « Carnet »), clair ou sombre (`data-theme`), la couleur (`data-accent`), la densité

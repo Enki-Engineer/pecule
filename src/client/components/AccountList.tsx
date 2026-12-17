@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { api, type Account } from "../api.ts";
@@ -10,13 +10,13 @@ import { cn } from "../cn.ts";
 import { dateFr, money, moneyIn } from "../format.ts";
 import { region } from "../region.ts";
 import { brandOf } from "../../lib/brands.ts";
-import { ownerLabel } from "../../lib/labels.ts";
+import { ownerChoices, ownerLabel } from "../../lib/labels.ts";
 import { t, tn } from "../../lib/i18n.ts";
 
 /*
  * Les comptes qu'un connecteur alimente : une ligne par compte (banque, nom, nature, titulaire, solde). On touche une
- * ligne pour régler le compte : son nom, « masqué », « hors statistiques », et pour un compte tenu à la main sa
- * devise et son solde. Les comptes masqués se rangent sous une ligne repliée, pour ne pas noyer les autres.
+ * ligne pour régler le compte : son nom, son titulaire, « masqué », « hors statistiques », et pour un compte tenu à la
+ * main sa devise et son solde. Les comptes masqués se rangent sous une ligne repliée, pour ne pas noyer les autres.
  */
 
 /** Ce qu'une carte à débit différé doit encore prélever (d'après la banque). */
@@ -99,9 +99,13 @@ function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange
 function AccountEditor({ a }: { a: Account }) {
   const qc = useQueryClient();
   const [name, setName] = useState(a.display_name ?? "");
-  const patch = (body: Record<string, unknown>) =>
+  const household = useQuery({ queryKey: ["household"], queryFn: () => api<{ members: { id: number; name: string }[]; people?: string[] }>("/household"), staleTime: 3600_000 });
+  // Le titulaire que le compte porte reste proposé, même s'il n'est plus du foyer (le prénom d'un membre retiré).
+  const owners = household.data ? [...new Set([a.owner, ...ownerChoices({ members: household.data.members.map((m) => m.name), others: household.data.people ?? [] })])] : [a.owner];
+  // Le titulaire décide de ce que chaque membre compte : son patrimoine, sa vue « Moi » — tout se relit, pas la seule liste.
+  const patch = (body: Record<string, unknown>, wide = false) =>
     api(`/accounts/${encodeURIComponent(a.id)}`, { method: "PATCH", json: body })
-      .then(() => qc.invalidateQueries({ queryKey: ["accounts"] }))
+      .then(() => qc.invalidateQueries(wide ? undefined : { queryKey: ["accounts"] }))
       .catch((e) => toast.error(e instanceof Error ? e.message : t("Réglage non enregistré")));
   return (
     <div className="bg-bg/60 px-4 pb-3 pt-1 md:pl-[4.25rem]">
@@ -115,6 +119,17 @@ function AccountEditor({ a }: { a: Account }) {
           className="mt-1 w-full rounded-lg border border-line bg-card px-3 py-2 text-[16px] md:text-sm"
         />
         {a.display_name && a.display_name !== a.name && <span className="mt-1 block text-xs text-muted">{t("Nom donné par la banque : {nom}", { nom: a.name })}</span>}
+      </label>
+      <label className="block py-2">
+        <span className="block text-xs font-medium text-muted">{t("Titulaire")}</span>
+        <select value={a.owner} onChange={(e) => patch({ owner: e.target.value }, true)} className="mt-1 w-full rounded-lg border border-line bg-card px-3 py-2 text-[16px] md:text-sm">
+          {owners.map((o) => (
+            <option key={o} value={o}>
+              {ownerLabel(o)}
+            </option>
+          ))}
+        </select>
+        <span className="mt-1 block text-xs text-muted">{t("À qui est ce compte, pour tout le foyer. Il compte dans le patrimoine de son titulaire et dans sa vue « Moi » ; un compte commun compte pour moitié chez chacun.")}</span>
       </label>
       <Toggle checked={!!a.hidden} onChange={(v) => patch({ hidden: v })} label={t("Masqué##compte")} hint={t("Retiré de ton tableau de bord ; ses opérations restent comptées.")} />
       <Toggle checked={!!a.excluded} onChange={(v) => patch({ excluded: v })} label={t("Hors statistiques")} hint={t("Exclu de tes totaux et de tes opérations à classer. Un virement entre ce compte et un compte que tu comptes apparaît alors comme un apport ou un versement.")} />

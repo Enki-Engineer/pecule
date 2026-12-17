@@ -109,8 +109,19 @@ type Fetched = { leaf: Leaf; lines: CsCoinLine[]; totalEur: number };
 
 const MIN_EUR_FOR_COINGECKO = 20;
 
+/**
+ * Le membre à qui vont les portefeuilles CoinStats du foyer : celui que l'hébergement nomme (`COINSTATS_OWNER`),
+ * sinon celui qui les porte déjà, sinon l'administrateur. « Celui qui les porte déjà » passe avant le rôle : le rôle
+ * d'administrateur se passe d'un membre à l'autre (src/server/member-role.ts), et des portefeuilles privés ne changent
+ * pas de main avec lui — la synchro suivante les aurait écrits, ligne après ligne, chez le nouvel administrateur.
+ */
 async function ownerId(): Promise<number> {
-  const u = env.COINSTATS_OWNER ? await memberByName(env.COINSTATS_OWNER) : await adminMember();
+  if (env.COINSTATS_OWNER) return (await memberByName(env.COINSTATS_OWNER)).id;
+  const kinds = [...DIRECT_KINDS, ...FILE_KINDS];
+  // Une source qui n'est ni lue en direct ni tenue par des fichiers vient de CoinStats. Regroupé par position :
+  // MySQL 8 prendrait la colonne d'un alias qui porte son nom.
+  const holder = await one<{ id: number }>(`SELECT owner_user_id AS id FROM crypto_sources WHERE type NOT IN (${kinds.map(() => "?").join(", ")}) GROUP BY 1 ORDER BY COUNT(*) DESC, 1 LIMIT 1`, kinds);
+  const u = holder ?? (await adminMember());
   if (!u) throw new Error("Aucun membre administrateur : impossible d'attribuer les positions CoinStats");
   return u.id;
 }

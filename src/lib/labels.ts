@@ -57,6 +57,19 @@ export function classifyAccount(name: string, institution?: string | null, house
   return { owner: "autre", kind };
 }
 
+/** Codes de titulaire réservés : le compte commun, « professionnel », « autres ». Tout autre code est un prénom. */
+export const RESERVED_OWNERS: readonly string[] = ["joint", "pro", "autre"];
+
+/**
+ * Les titulaires qu'un compte peut recevoir, dans l'ordre où on les propose : le compte commun, chaque membre, chaque
+ * autre personne du foyer, puis « professionnel » et « autres ». Un compte garde aussi le titulaire qu'il a déjà,
+ * même s'il n'est plus de cette liste — le prénom d'un membre retiré du foyer : c'est à qui le montre de l'y ajouter.
+ */
+export function ownerChoices(household: { members: string[]; others?: string[] }): Owner[] {
+  const people = [...household.members, ...(household.others ?? [])].map(ownerKey).filter((key) => key && !RESERVED_OWNERS.includes(key));
+  return [...new Set(["joint", ...people, "pro", "autre"])];
+}
+
 /** Libellé d'un titulaire : les codes réservés ont le leur, un prénom est affiché avec ses majuscules (« jean-luc » → « Jean-Luc »). */
 export const ownerLabel = (o: string) => OWNER_LABELS[o] || o.replace(/(^|[\s-])(\p{L})/gu, (_m, sep: string, c: string) => sep + c.toUpperCase());
 

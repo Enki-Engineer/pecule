@@ -1,17 +1,17 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { allowedOwners, ownerOptions } from "../../account-owners.ts";
 import { one, q } from "../../db.ts";
 import { afterBankSync } from "../../bank-sync.ts";
 import { guessCategory } from "../../guess.ts";
 import { fxConverter } from "../../fx.ts";
 import { householdCurrency, today } from "../../region.ts";
 import { isCurrency } from "../../../lib/currencies.ts";
-import { listMembers } from "../../members.ts";
 import { historyLabel } from "../../../lib/bank-history.ts";
 import { reconcile, type RecTx } from "../../../lib/bank-reconcile.ts";
 import { near, sum } from "../../../lib/imports.ts";
 import { locale, t, tk, tn } from "../../../lib/i18n.ts";
-import { labelKey, ownerKey, ownerLabel } from "../../../lib/labels.ts";
+import { labelKey, ownerLabel } from "../../../lib/labels.ts";
 import { balanceGap, cardLabel, coverage, isCardTotal, knownTail, purchaseDayFor, sameAccount, suspects, tailKey, type CardTotal } from "../../../lib/statements.ts";
 import { day, money, num, str, type Extractor, type Field } from "../registry.ts";
 
@@ -256,10 +256,10 @@ export const releve: Extractor<Statement> = {
   rejected: (d) => !d.is_bank_statement || (!d.operations.length && (isCard(d) || d.opening_balance == null || d.closing_balance == null)),
   title: (d) => t("Relevé {compte} — {n} opérations", { compte: accountName(d), n: d.operations.length }),
   async fields(d) {
-    const [list, members, found] = await Promise.all([accounts(), listMembers(), target(d)]);
+    const [list, owners, found] = await Promise.all([accounts(), ownerOptions(), target(d)]);
     return [
       { key: "account_id", label: tk("Compte"), type: "choix", value: found?.id ?? (d.account_id === NEW ? NEW : null), options: [{ value: NEW, label: tk("Nouveau compte…") }, ...list.map((a) => ({ value: a.id, label: a.name }))], required: true },
-      { key: "owner", label: tk("Titulaire (nouveau compte)"), type: "choix", value: d.owner ?? "joint", options: ["joint", ...members.map((m) => ownerKey(m.name)), "pro", "autre"].map((o) => ({ value: o, label: ownerLabel(o) })) },
+      { key: "owner", label: tk("Titulaire (nouveau compte)"), type: "choix", value: d.owner ?? "joint", options: owners },
       { key: "bank", label: tk("Banque"), type: "texte", value: d.bank },
       { key: "account_label", label: tk("Intitulé du compte"), type: "texte", value: d.account_label },
       { key: "account_kind", label: tk("Nature du compte"), type: "choix", value: kindOf(d), options: [{ value: "courant", label: tk("Compte courant") }, { value: "epargne", label: tk("Épargne") }, { value: "carte", label: tk("Carte à débit différé") }] },
@@ -330,8 +330,8 @@ export const releve: Extractor<Statement> = {
   async apply(d, _ctx, track) {
     let account = await target(d);
     if (!account) {
-      const members = await listMembers();
-      const owner = d.owner && (["joint", "pro", "autre"].includes(d.owner) || members.some((m) => ownerKey(m.name) === d.owner)) ? d.owner : "joint";
+      // Le titulaire relu, s'il est de ceux du foyer ; à défaut le compte commun.
+      const owner = d.owner && (await allowedOwners()).includes(d.owner) ? d.owner : "joint";
       const id = `m:${randomBytes(12).toString("hex")}`;
       const name = accountName(d);
       const currency = statementCurrency(d) ?? householdCurrency();

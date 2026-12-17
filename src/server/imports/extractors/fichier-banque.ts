@@ -1,10 +1,9 @@
 import { z } from "zod";
+import { ownerOptions } from "../../account-owners.ts";
 import { ActionError } from "../../actions.ts";
 import { importBankFile } from "../../bank-files.ts";
 import { one, q } from "../../db.ts";
-import { listMembers } from "../../members.ts";
 import { t, tk } from "../../../lib/i18n.ts";
-import { ownerKey, ownerLabel } from "../../../lib/labels.ts";
 import type { Extractor } from "../registry.ts";
 
 /*
@@ -54,13 +53,13 @@ export const fichierBanque: Extractor<BankFileData> = {
   parse,
   title: (d) => t("Export de la banque — {n} opérations", { n: d.rows }),
   async fields(d) {
-    const [accounts, members] = await Promise.all([q<{ id: string; name: string }>("SELECT id, COALESCE(display_name, name) AS name FROM accounts ORDER BY name"), listMembers()]);
+    const [accounts, owners] = await Promise.all([q<{ id: string; name: string }>("SELECT id, COALESCE(display_name, name) AS name FROM accounts ORDER BY name"), ownerOptions()]);
     return [
       { key: "account_id", label: tk("Compte"), type: "choix", value: accounts.some((a) => a.id === d.account_id) || d.account_id === NEW ? d.account_id : null, options: [{ value: NEW, label: tk("Nouveau compte…") }, ...accounts.map((a) => ({ value: a.id, label: a.name }))], required: true },
       ...(d.accounts.length > 1 ? [{ key: "file_account", label: tk("Compte du fichier"), type: "choix" as const, value: d.file_account, options: d.accounts.map((a) => ({ value: a.account, label: `${a.account} · ${a.rows}` })), required: true }] : []),
       { key: "name", label: tk("Nom du compte"), type: "texte", value: d.name },
       { key: "kind", label: tk("Nature du compte"), type: "choix", value: d.kind, options: [{ value: "courant", label: tk("Compte courant") }, { value: "epargne", label: tk("Épargne") }, { value: "carte", label: tk("Carte") }] },
-      { key: "owner", label: tk("Titulaire"), type: "choix", value: d.owner, options: ["joint", ...members.map((m) => ownerKey(m.name)), "pro", "autre"].map((o) => ({ value: o, label: ownerLabel(o) })) },
+      { key: "owner", label: tk("Titulaire"), type: "choix", value: d.owner, options: owners },
     ];
   },
   table: (d) => ({ title: t("Opérations"), columns: [t("Date"), t("Libellé"), t("Montant")], lines: d.sample.map((r) => [r.date, r.label, r.amount]), total: d.rows }),

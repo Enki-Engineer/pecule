@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { FileUp } from "lucide-react";
 import { toast } from "sonner";
 import { api, useAccounts } from "../api.ts";
+import { useNewAccountOwners } from "../owners.ts";
 import { Card, Field } from "./ui.tsx";
 import { cn } from "../cn.ts";
 import { dateFr, moneyIn } from "../format.ts";
@@ -39,7 +40,7 @@ const select = "card px-3 py-2 text-sm";
 export function BankFileImport() {
   const qc = useQueryClient();
   const accounts = useAccounts();
-  const household = useQuery({ queryKey: ["household"], queryFn: () => api<{ members: { id: number; name: string }[] }>("/household"), staleTime: 3600_000 });
+  const owners = useNewAccountOwners();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [target, setTarget] = useState(NEW);
@@ -84,8 +85,6 @@ export function BankFileImport() {
       setBusy(false);
     }
   }
-
-  const owners = ["joint", ...(household.data?.members ?? []).map((m) => m.name.toLowerCase()), "pro", "autre"];
 
   return (
     <Card className="p-4">

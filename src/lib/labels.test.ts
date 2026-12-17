@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { groupByOwner, OWNER_ORDER, ownerChoices, ownerLabel, bankHeadline, bankMotif, displayBankLabel, displayLabel } from "./labels.ts";
 
@@ -45,5 +46,19 @@ describe("à qui un compte peut être", () => {
 
   it("vaut pour un foyer sans autre personne", () => {
     expect(ownerChoices({ members: [] })).toEqual(["joint", "pro", "autre"]);
+  });
+});
+
+describe("la liste des titulaires", () => {
+  it("ne s'écrit qu'ici : ni un écran ni le serveur n'en dressent une autre", () => {
+    const files = (readdirSync("src", { recursive: true }) as string[])
+      .map((f) => `src/${f.replaceAll("\\", "/")}`)
+      .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && f !== "src/lib/labels.ts");
+    expect(files.length).toBeGreaterThan(500);
+    // Une liste dressée sur place : le compte commun suivi d'autres titulaires, ou les codes réservés d'affilée. Les
+    // cinq qui existaient — deux formulaires, la création d'un compte, deux lectures de l'import — oubliaient les
+    // autres personnes du foyer : un enfant ne se choisissait pas à la création d'un compte.
+    const own = (f: string) => /"joint",\s*(\.\.\.|"pro"|"autre")/.test(readFileSync(f, "utf8"));
+    expect(files.filter(own)).toEqual([]);
   });
 });

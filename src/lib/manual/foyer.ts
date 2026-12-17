@@ -125,7 +125,7 @@ export const foyer: ManualTheme = {
         tk("Deux listes, à deux endroits des réglages :"),
         {
           list: [
-            tk("[[Réglages]] → [[Membres]], section [[Personnes sans connexion]] : un enfant, par exemple. Les comptes qui portent son prénom lui sont attribués."),
+            tk("[[Réglages]] → [[Membres]], section [[Personnes sans connexion]] : un enfant, par exemple. Les comptes qui portent son prénom lui sont attribués, et son prénom se propose comme titulaire quand tu crées un compte."),
             tk("[[Réglages]] → [[Foyer]], section [[Comptes professionnels]] : les comptes des banques que tu y nommes sont rangés à part, comme professionnels."),
           ],
         },

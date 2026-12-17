@@ -178,7 +178,7 @@ export const it: Dict = {
   "Apparence": "Aspetto",
   "Langue, clair ou sombre, couleur, thèmes de l'année": "Lingua, chiaro o scuro, colore, temi dell'anno",
   "Suivi technique": "Monitoraggio tecnico",
-  "Compte": "Account",
+  "Compte": "Conto",
   "Le mode vocal ne répond pas": "La modalità vocale non risponde",
   "Autorise le micro pour parler à l'assistant.": "Consenti il microfono per parlare con l'assistente.",
   "Micro indisponible sur cet appareil.": "Microfono non disponibile su questo dispositivo.",

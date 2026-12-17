@@ -1,16 +1,17 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { api, type Account } from "../api.ts";
+import { useOwnerChoices } from "../owners.ts";
 import { BankBadge } from "./ui.tsx";
 import { ManualBalance, ManualCurrency } from "./ManualEntry.tsx";
 import { cn } from "../cn.ts";
 import { dateFr, money, moneyIn } from "../format.ts";
 import { region } from "../region.ts";
 import { brandOf } from "../../lib/brands.ts";
-import { ownerChoices, ownerLabel } from "../../lib/labels.ts";
+import { ownerLabel } from "../../lib/labels.ts";
 import { t, tn } from "../../lib/i18n.ts";
 
 /*
@@ -99,9 +100,9 @@ function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange
 function AccountEditor({ a }: { a: Account }) {
   const qc = useQueryClient();
   const [name, setName] = useState(a.display_name ?? "");
-  const household = useQuery({ queryKey: ["household"], queryFn: () => api<{ members: { id: number; name: string }[]; people?: string[] }>("/household"), staleTime: 3600_000 });
+  const choices = useOwnerChoices();
   // Le titulaire que le compte porte reste proposé, même s'il n'est plus du foyer (le prénom d'un membre retiré).
-  const owners = household.data ? [...new Set([a.owner, ...ownerChoices({ members: household.data.members.map((m) => m.name), others: household.data.people ?? [] })])] : [a.owner];
+  const owners = choices ? [...new Set([a.owner, ...choices])] : [a.owner];
   // Le titulaire décide de ce que chaque membre compte : son patrimoine, sa vue « Moi » — tout se relit, pas la seule liste.
   const patch = (body: Record<string, unknown>, wide = false) =>
     api(`/accounts/${encodeURIComponent(a.id)}`, { method: "PATCH", json: body })

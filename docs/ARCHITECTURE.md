@@ -451,7 +451,10 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
 - **Le titulaire d'un compte se choisit** (`accounts.owner` : le compte commun, le prénom d'une personne du foyer,
   « professionnel », « autres »). Pécule le déduit de l'intitulé quand le compte arrive (`classifyAccount`) ; le
   foyer le corrige dans Réglages → Comptes et banques (`PATCH /api/accounts/:id`, `setAccountOwner`,
-  `src/server/account-owners.ts`), parmi les titulaires de ce foyer (`ownerChoices`, `src/lib/labels.ts`). C'est
+  `src/server/account-owners.ts`), parmi les titulaires de ce foyer (`ownerChoices`, `src/lib/labels.ts`). Un
+  compte que le foyer crée lui-même — tenu à la main, né d'un fichier de la banque, proposé par l'import massif —
+  reçoit son titulaire de cette même liste (`allowedOwners`, `ownerOptions` ; à l'écran `useOwnerChoices`,
+  `src/client/owners.ts`) : elle ne s'écrit qu'à un endroit, et un test refuse une liste de plus. C'est
   lui qui dit dans quel patrimoine un compte pèse (`accountShare`) et ce que garde la vue « Moi » : tout se lit à la
   demande, et seul le relevé de patrimoine du jour de chaque membre est refait (`snapshotMembers`).
 - **Le rôle d'administrateur se passe** (`handOverAdmin`, `src/server/member-role.ts` ; `POST

@@ -4,18 +4,22 @@ import { accountHousehold } from "./household.ts";
 import { listMembers } from "./members.ts";
 import { snapshotWealth } from "./wealth.ts";
 import { t } from "../lib/i18n.ts";
-import { ownerChoices } from "../lib/labels.ts";
+import { ownerChoices, ownerLabel } from "../lib/labels.ts";
 
 /*
  * Le titulaire d'un compte (`accounts.owner`) : le compte commun, le prénom d'une personne du foyer, « professionnel »
  * ou « autres » (src/lib/labels.ts). La banque ne le dit pas : Pécule le déduit de l'intitulé à l'arrivée du compte
- * (`classifyAccount`), et le foyer le corrige ici — c'est lui qui dit dans quel patrimoine un compte pèse
+ * (`classifyAccount`), le foyer le choisit en créant un compte (`createManualAccount`, la relecture d'un import) et
+ * le corrige ici — c'est lui qui dit dans quel patrimoine un compte pèse
  * (`accountShare`) et ce que garde la vue « Moi » d'un membre (`userAccountsSql`). Tout se lit à la demande : changer
  * le titulaire ne récrit rien d'autre que le compte, et l'instantané du jour du patrimoine de chacun.
  */
 
 /** Les titulaires qu'un compte peut recevoir dans ce foyer. */
 export const allowedOwners = async (): Promise<string[]> => ownerChoices(await accountHousehold());
+
+/** Les mêmes, pour un champ à choix de la relecture d'un import : le code, et son libellé. */
+export const ownerOptions = async (): Promise<{ value: string; label: string }[]> => (await allowedOwners()).map((o) => ({ value: o, label: ownerLabel(o) }));
 
 /**
  * Le patrimoine du jour de chaque membre, refait : un compte qui change de titulaire change la part de plusieurs

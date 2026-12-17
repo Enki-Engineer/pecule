@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, useAccounts, type Account, type Transaction } from "../api.ts";
+import { useNewAccountOwners } from "../owners.ts";
 import { Field, Segmented, Sheet, SheetActions, sheetSubmit } from "./ui.tsx";
 import { money, moneySymbol } from "../format.ts";
 import { region } from "../region.ts";
@@ -205,7 +206,7 @@ export function ManualBalance({ a }: { a: Account }) {
 /** Réglages → Comptes et banques : créer un compte tenu à la main (espèces, compte d'une banque qu'on ne relie pas). */
 export function NewManualAccount() {
   const qc = useQueryClient();
-  const household = useQuery({ queryKey: ["household"], queryFn: () => api<{ members: { id: number; name: string }[] }>("/household"), staleTime: 3600_000 });
+  const owners = useNewAccountOwners();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [kind, setKind] = useState("courant");
@@ -213,7 +214,6 @@ export function NewManualAccount() {
   const [balance, setBalance] = useState("");
   const [currency, setCurrency] = useState(region().currency);
   const [busy, setBusy] = useState(false);
-  const owners = ["joint", ...(household.data?.members ?? []).map((m) => m.name.toLowerCase()), "pro", "autre"];
   const select = "card px-3 py-2 text-sm";
   if (!open)
     return (

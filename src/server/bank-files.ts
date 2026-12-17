@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { allowedOwners } from "./account-owners.ts";
 import { ActionError } from "./actions.ts";
 import { afterBankSync } from "./bank-sync.ts";
 import { exec, one, q } from "./db.ts";
@@ -6,7 +7,6 @@ import { fxConverter } from "./fx.ts";
 import { guessCategory } from "./guess.ts";
 import { householdCurrency, today } from "./region.ts";
 import { isCurrency } from "../lib/currencies.ts";
-import { listMembers } from "./members.ts";
 import { fileAccounts, parseBankFile, type FileRow } from "../lib/bank-files.ts";
 import { historyLabel } from "../lib/bank-history.ts";
 import { reconcile, type RecTx } from "../lib/bank-reconcile.ts";
@@ -50,10 +50,10 @@ export type FileImport = {
 export async function createManualAccount(a: NewAccount, balance?: number | null): Promise<{ id: string; name: string }> {
   const name = a.name.trim().slice(0, 255);
   if (!name) throw new ActionError(400, t("Donne un nom au compte."));
-  // Titulaire : compte commun, professionnel, autre, ou le prénom d'un membre du foyer.
-  const reserved = ["joint", "pro", "autre"];
-  const owner = reserved.includes(a.owner) ? a.owner : ownerKey(a.owner);
-  if (!reserved.includes(owner) && !(await listMembers()).some((m) => ownerKey(m.name) === owner)) throw new ActionError(400, t("Titulaire inconnu."));
+  // Titulaire : un de ceux qu'un compte peut recevoir dans ce foyer — le compte commun, un membre, une autre personne
+  // du foyer, « professionnel » ou « autres » : la liste de toujours (`allowedOwners`), pas une de plus.
+  const owner = ownerKey(a.owner);
+  if (!(await allowedOwners()).includes(owner)) throw new ActionError(400, t("Titulaire inconnu."));
   const id = `m:${randomBytes(12).toString("hex")}`;
   const currency = a.currency ?? householdCurrency();
   if (!isCurrency(currency)) throw new ActionError(400, t("Devise non prise en charge : {devise}", { devise: currency }));

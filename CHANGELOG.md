@@ -3,6 +3,21 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.129.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Un compte que tu crées peut aller à une autre personne du foyer dès sa création.** Les personnes sans
+  connexion que le foyer déclare (Réglages → Membres : un enfant, par exemple) se proposent maintenant comme
+  titulaire partout où un compte se crée : « Créer un compte à la main », « Nouveau compte… » à l'import d'un
+  fichier de la banque, et la relecture d'un export de banque ou d'un relevé dans l'import de documents. Jusqu'ici
+  ces listes ne proposaient que le compte commun, un membre, « Professionnel » ou « Autres » : le livret d'un
+  enfant se créait sous un autre nom, puis se corrigeait par « Titulaire », dans Réglages → Comptes et banques.
+- **La liste est la même partout**, celle de « Titulaire » : le compte commun, chaque membre, chaque autre
+  personne du foyer, « Professionnel », « Autres ». Elle suit le foyer : une personne retirée de la liste n'est
+  plus proposée, et les comptes qu'elle porte déjà la gardent.
+- En italien, le champ « Compte » de ces écrans se lit « Conto », et non plus « Account ».
+
 ## 1.128.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

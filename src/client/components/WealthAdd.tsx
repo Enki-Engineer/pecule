@@ -14,7 +14,7 @@ import { useModulesOff } from "../modules.ts";
 import { CATEGORY } from "../wealth.ts";
 import { pathEnabled } from "../../lib/modules.ts";
 import { LOAN_LIMITS, addMonths, formatDuration, monthlyPayment } from "../../lib/loans.ts";
-import { PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, SHARES_FACTS, canEarn, defaultShare, isShares, percentOfShare, shareFromPercent, type PropertyKind } from "../../lib/properties.ts";
+import { COMMON_SHARES, PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, SHARES_FACTS, canEarn, defaultShare, isShares, percentOfShare, shareFromPercent, type PropertyKind } from "../../lib/properties.ts";
 import { ASSET_KIND_INFO, assetKindGroups, assetKindsFor, isAssetKind, type AssetKind } from "../../lib/assets.ts";
 import { isFrance } from "../../lib/countries.ts";
 import { region } from "../region.ts";
@@ -52,11 +52,47 @@ export function DateField({ label, value, onChange }: { label: string; value: st
 
 export const Hint = ({ children }: { children: ReactNode }) => <p className="px-1 text-xs leading-relaxed text-muted">{children}</p>;
 
-/** À qui est le bien ou le crédit, et pour quelle part il compte : un foyer de plusieurs membres choisit ; seul, on ne donne que sa part. */
-function OwnerFields({ shared, share, onChange }: { shared: boolean; share: string; onChange: (shared: boolean, share: string) => void }) {
+/** Les quotes-parts qu'un acte écrit le plus souvent, d'un geste : un clavier de téléphone n'écrit pas « 1/3 ». */
+function ShareChips({ share, onPick }: { share: string; onPick: (v: string) => void }) {
+  const current = shareFromPercent(share);
+  return (
+    <div className="flex flex-wrap gap-1.5 px-1" role="group" aria-label={t("Quotes-parts courantes")}>
+      {COMMON_SHARES.map((f) => {
+        const v = shareFromPercent(f)!;
+        return (
+          <button
+            key={f}
+            type="button"
+            aria-pressed={current === v}
+            onClick={() => onPick(percentOfShare(v))}
+            className={clsx("press tnum h-8 rounded-full px-3.5 text-[13px] font-medium", current === v ? "bg-accent text-white" : "bg-card text-muted ring-1 ring-line")}
+          >
+            {f}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * À qui est le bien ou le crédit, et pour quelle part il compte : un foyer de plusieurs membres choisit ; seul, on ne
+ * donne que sa part. Un bien que l'on désigne (`what` « bien »), à soi ou dans un foyer d'une seule personne, se dit
+ * d'abord « en entier » ou « en indivision » — le mot de l'acte —, et sa quote-part ne se demande qu'en indivision.
+ * Des parts (SCI, SCPI…) et un crédit gardent le seul champ de la part.
+ */
+function OwnerFields({ what, shared, share, onChange }: { what: "bien" | "parts" | "credit"; shared: boolean; share: string; onChange: (shared: boolean, share: string) => void }) {
   const several = useMe().data?.user?.several === true;
+  // « En indivision » vient d'être choisi : le champ reste, même si l'on y écrit 100 le temps d'une frappe.
+  const [asked, setAsked] = useState(false);
+  const whole = shareFromPercent(share) === 1;
+  const undivided = what === "bien" && (!shared || !several);
+  const split = asked || !whole;
   // Changer de propriétaire propose la part qui va avec, tant que la part n'a pas été saisie.
-  const pick = (next: boolean) => onChange(next, share === percentOfShare(defaultShare(shared)) ? percentOfShare(defaultShare(next)) : share);
+  const pick = (next: boolean) => {
+    setAsked(false);
+    onChange(next, share === percentOfShare(defaultShare(shared)) ? percentOfShare(defaultShare(next)) : share);
+  };
   return (
     <>
       {several && (
@@ -69,8 +105,42 @@ function OwnerFields({ shared, share, onChange }: { shared: boolean; share: stri
           ]}
         />
       )}
-      <Field label={shared ? t("Part comptée pour chacun (%)") : t("Ta part (%)")} value={share} onChange={(v) => onChange(shared, v)} />
-      <Hint>{shared ? t("50 pour un couple qui possède à parts égales : chacun voit sa moitié dans son patrimoine.") : t("100 s'il est à toi en entier ; moins si tu le partages avec quelqu'un qui n'est pas dans ce Pécule.")}</Hint>
+      {undivided && (
+        <div data-holding={split ? "indivision" : "entier"}>
+          <Segmented
+            value={split ? "indivision" : "entier"}
+            onChange={(v) => {
+              setAsked(v === "indivision");
+              onChange(shared, v === "entier" ? "100" : whole ? "50" : share);
+            }}
+            options={[
+              { value: "entier", label: t("En entier") },
+              { value: "indivision", label: t("En indivision") },
+            ]}
+          />
+        </div>
+      )}
+      {undivided ? (
+        split && (
+          <>
+            {/* Le clavier entier, pas celui des chiffres : il n'a pas la barre d'une fraction. */}
+            <Field label={t("Ta quote-part (%)")} value={share} onChange={(v) => onChange(shared, v)} text />
+            <ShareChips share={share} onPick={(v) => onChange(shared, v)} />
+            <Hint>{t("Celle de ton acte : la moitié à deux, un tiers à trois. Une fraction s'écrit aussi (1/3). Ton patrimoine compte cette part de la valeur du bien.")}</Hint>
+          </>
+        )
+      ) : (
+        <>
+          <Field label={shared ? t("Part comptée pour chacun (%)") : t("Ta part (%)")} value={share} onChange={(v) => onChange(shared, v)} />
+          <Hint>
+            {!shared
+              ? t("100 s'il est à toi en entier ; moins si tu le partages avec quelqu'un qui n'est pas dans ce Pécule.")
+              : what === "bien"
+                ? t("50 pour un couple qui possède à parts égales : chacun voit sa moitié dans son patrimoine. Moins si le bien est aussi en indivision avec quelqu'un qui n'est pas du foyer : 25 chacun pour la moitié d'un bien.")
+                : t("50 pour un couple qui possède à parts égales : chacun voit sa moitié dans son patrimoine.")}
+          </Hint>
+        </>
+      )}
     </>
   );
 }
@@ -162,7 +232,7 @@ function AddChoice({ onPick, onClose }: { onPick: (k: AddKind) => void; onClose:
       <div className="mb-2 mt-5 px-1 text-[13px] font-medium text-muted">{t("Ou saisis-le toi-même")}</div>
       <div className="space-y-2">
         <Choice id="placement" icon={PiggyBank} title={t("Un livret ou un placement")} hint={t("Livret, assurance vie, PEA, épargne salariale, or… avec une valeur que tu tiens à jour.")} onClick={() => onPick("placement")} />
-        {pathEnabled("/immobilier", off) && <Choice id="bien" icon={Building2} title={t("Un bien immobilier")} hint={t("Résidence, location, bien en SCI, parts de SCPI : sa valeur, ta part, ses crédits.")} onClick={() => onPick("bien")} />}
+        {pathEnabled("/immobilier", off) && <Choice id="bien" icon={Building2} title={t("Un bien immobilier")} hint={t("Résidence, location, bien en indivision ou en SCI, parts de SCPI : sa valeur, ta part, ses crédits.")} onClick={() => onPick("bien")} />}
         <Choice id="credit" icon={Landmark} title={t("Un crédit")} hint={t("Capital, taux, durée : Pécule calcule l'échéancier et ce qu'il te reste à rembourser.")} onClick={() => onPick("credit")} />
         {pathEnabled("/patrimoine/crypto", off) && <Choice id="crypto" icon={Coins} title={t("De la crypto")} hint={t("Un portefeuille par son adresse, un exchange, ou l'export d'une appli.")} onClick={() => go("/patrimoine/crypto")} />}
         {!demo && <Choice id="compte" icon={PenLine} title={t("Un compte tenu à la main")} hint={t("Espèces, ou le compte d'une banque que tu ne relies pas.")} onClick={() => go("/reglages/connexions?c=manuel")} />}
@@ -437,6 +507,7 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
         {shares && <Hint>{t("Le nombre de parts multiplié par leur valeur de retrait ou de revente, que donne le dernier relevé.")}</Hint>}
         {askShare && (
           <OwnerFields
+            what={shares || kind === "sci" ? "parts" : "bien"}
             shared={shared}
             share={share}
             onChange={(s, pct) => {
@@ -455,6 +526,7 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
             </div>
           ))}
         {income && shares && <Hint>{t("Ce que les parts te versent, ramené au mois : un trimestre divisé par trois. La fiche en tire le rendement.")}</Hint>}
+        {income && !shares && part != null && part < 1 && <Hint>{t("Le loyer et les charges du bien entier : sa fiche en tire ta part.")}</Hint>}
         {loans.length > 0 && (
           <div className="card px-4 py-3" role="group" aria-label={t("Crédits qui le financent")}>
             <div className="mb-1 text-xs text-muted">{t("Crédits qui le financent")}</div>
@@ -620,6 +692,7 @@ export function LoanSheet({ loan, onClose, onBack, onRemoved }: { loan?: Loan | 
           </label>
         )}
         <OwnerFields
+          what="credit"
           shared={shared}
           share={share}
           onChange={(s, pct) => {

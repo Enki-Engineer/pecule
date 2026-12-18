@@ -4,6 +4,7 @@ import { ActionError, userAccountsSql } from "./actions.ts";
 import { isExpense, peerOwner, STAT_SCOPE } from "./stats.ts";
 import { transferName } from "../lib/transfers.ts";
 import { summarizeLoan, type ScheduleRow } from "../lib/loans.ts";
+import { memberPart } from "../lib/properties.ts";
 import type { FactPlan } from "../lib/facts.ts";
 import { documentVisible } from "./documents.ts";
 import { nameDebits } from "./debits.ts";
@@ -98,12 +99,16 @@ async function loanSummaries(userId: number, ids: string[]) {
       [id],
     );
     const s = summarizeLoan(schedule, Number(loan.disbursed ?? loan.principal), today());
-    out.push({ id: loan.id, name: loan.name, rate: n(loan.rate), endDate: loan.end_date, remaining: s.remaining, monthly: s.currentMonthly, progress: s.progress });
+    // `share` : la part que ce crédit porte pour le membre — elle n'est pas toujours celle du bien qu'il finance.
+    out.push({ id: loan.id, name: loan.name, rate: n(loan.rate), endDate: loan.end_date, remaining: s.remaining, monthly: s.currentMonthly, progress: s.progress, share: Number(loan.share) });
   }
   return out;
 }
 
-/** Indicateurs d'un bien : valeur (placement lié), capital restant dû, équité, rendement brut (locatif). */
+/**
+ * Indicateurs d'un bien : valeur (placement lié), capital restant dû, équité, rendement brut (locatif) — ceux du bien
+ * entier ; `mine` : ce qui en revient au membre, par la règle du patrimoine (`memberPart`).
+ */
 async function propertyFigures(userId: number, p: PropertyRow) {
   // Placement commun ou à ce membre : la valeur du placement privé d'un autre, rattaché à un bien commun, ne lui est pas montrée.
   const asset = p.asset_id ? await one<{ value: number | null; share: number; value_date: string | null }>("SELECT value, share, value_date FROM assets WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)", [p.asset_id, userId]) : undefined;
@@ -114,10 +119,12 @@ async function propertyFigures(userId: number, p: PropertyRow) {
   // Coût d'acquisition = prix + frais (notaire, agence, garantie).
   const cost = p.acquisition_price != null ? Number(p.acquisition_price) + (n(p.acquisition_costs) ?? 0) : null;
   const rent = n(p.rent_monthly);
+  const share = asset ? Number(asset.share) : 1;
   return {
     value,
     valueDate: asset?.value_date ?? null,
-    share: asset ? Number(asset.share) : 1,
+    share,
+    mine: memberPart({ value, share, rent, charges: n(p.charges_monthly), loans }),
     debt,
     equity: value == null ? null : r2(value - debt),
     monthlyLoans,

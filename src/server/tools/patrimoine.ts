@@ -3,7 +3,7 @@ import { exec, one, q } from "../db.ts";
 import { updateAsset, updateCryptoPosition } from "../actions.ts";
 import { computeWealth, refreshWealth, snapshotWealth } from "../wealth.ts";
 import { LOAN_LIMITS, formatDuration, monthlyPayment, summarizeLoan, type ScheduleRow } from "../../lib/loans.ts";
-import { PROPERTY_KIND_IDS, PROPERTY_KIND_LABELS, isShares } from "../../lib/properties.ts";
+import { PROPERTY_KIND_IDS, PROPERTY_KIND_LABELS, isShares, sharePercent } from "../../lib/properties.ts";
 import { ASSET_KIND_IDS, ASSET_KIND_INFO } from "../../lib/assets.ts";
 import { saveLoan } from "../loans.ts";
 import { saveProperty } from "../properties.ts";
@@ -232,14 +232,14 @@ const addCrypto = writeTool({
 });
 
 /** Part d'un bien ou d'un crédit, telle que l'assistant la donne. */
-const shareInput = z.number().gt(0).max(1).optional().describe("Part comptée pour le membre, entre 0 et 1 (0.5 pour un bien ou un crédit pris à deux ; défaut : 1)");
+const shareInput = z.number().gt(0).max(1).optional().describe("Part comptée pour le membre, entre 0 et 1 (0.5 pour un bien ou un crédit pris à deux ; 0.3333 pour un tiers en indivision ; défaut : 1)");
 const sharedInput = z.boolean().optional().describe("true : commun au foyer, chaque membre le voit et le compte pour la part donnée ; défaut : propre au membre");
-const pct = (share: number) => Math.round(share * 10000) / 100;
+const pct = sharePercent;
 
 const addProperty = writeTool({
   name: "add_property",
   description:
-    "Ajoute un bien immobilier SAISI À LA MAIN (résidence, bien loué) : sa fiche dans Immobilier et sa valeur dans le patrimoine, comptée pour la part donnée. loan_ids rattache des crédits déjà enregistrés (loan_id de get_wealth). À utiliser quand l'utilisateur décrit son bien de vive voix ; s'il a son acte ou son bail, il peut aussi le déposer au coffre. Pour le corriger ensuite : update_property.",
+    "Ajoute un bien immobilier SAISI À LA MAIN (résidence, bien loué) : sa fiche dans Immobilier et sa valeur dans le patrimoine, comptée pour la part donnée. Un bien en indivision avec des personnes qui ne sont pas du foyer : share = la quote-part du membre (0.3333 pour un tiers), sans shared ; value et rent_monthly restent ceux du bien entier, la fiche en tire sa part. loan_ids rattache des crédits déjà enregistrés (loan_id de get_wealth). À utiliser quand l'utilisateur décrit son bien de vive voix ; s'il a son acte ou son bail, il peut aussi le déposer au coffre. Pour le corriger ensuite : update_property.",
   input: z.object({
     name: z.string().trim().min(2).max(160).describe("Nom affiché (ex. « Appartement de Nantes »)"),
     kind: z.enum(PROPERTY_KIND_IDS).describe("locatif pour un bien loué : il ouvre le loyer, le rendement et ce qu'il laisse chaque mois ; sci pour un bien détenu par une SCI (value = valeur du bien entier, share = la part des parts de l'utilisateur) ; scpi, opci, crowdfunding, groupement (groupement foncier, forestier ou viticole) pour des parts d'un fonds (value = ce que valent les parts de l'utilisateur, rent_monthly = les revenus distribués, ramenés au mois) ; local, parking, terrain pour un autre bien détenu en direct"),

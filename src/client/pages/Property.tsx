@@ -7,7 +7,9 @@ import { PropertySheet } from "../components/WealthAdd.tsx";
 import { DocList, FactsCard, Progress, SectionTitle, Stat, StatGrid } from "../components/blocks.tsx";
 import { FitGrid } from "../components/WidthRule.tsx";
 import { dateFr, money } from "../format.ts";
+import { useMe } from "../api.ts";
 import { COMMITMENT_STATUS, PROPERTY_KINDS, useProperties, useProperty } from "../api-situation.ts";
+import { hasPart, partLines, partNote, partOf } from "../propertyPart.ts";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { useCrumb } from "../shell.ts";
 import { useRoomy } from "../useRoomy.ts";
@@ -35,6 +37,7 @@ export function Properties() {
   const rows = list.data?.properties ?? [];
   const [adding, setAdding] = useState(false);
   const desktop = useRoomy();
+  const several = useMe().data?.user?.several === true;
   const header = (
     <PageHeader
       title={t("Immobilier")}
@@ -70,7 +73,7 @@ export function Properties() {
           docs={t("Son acte, son compromis ou son bail : Pécule le lit et te propose sa fiche.")}
           help="immobilier"
         >
-          {t("Ta résidence, un bien que tu loues : donne son nom, sa valeur et ta part. Sa fiche suit ce qu'il vaut, ce qu'il te reste à rembourser et, s'il est loué, ce qu'il rapporte.")}
+          {t("Ta résidence, un bien que tu loues, un bien en indivision : donne son nom, sa valeur et ta part. Sa fiche suit ce qu'il vaut, ce qu'il te reste à rembourser et, s'il est loué, ce qu'il rapporte.")}
         </EmptyState>
       ) : (
         // Par deux quand chaque carte garde de quoi écrire ses trois montants (290 points : 592 avec l'écart), d'après
@@ -87,6 +90,11 @@ export function Properties() {
                       {p.city && ` · ${p.city}`}
                       {p.surface && ` · ${p.surface} m²`}
                     </div>
+                    {partNote(p, p.figures, several) && (
+                      <div className="text-xs text-muted" data-part-note>
+                        {partNote(p, p.figures, several)}
+                      </div>
+                    )}
                   </div>
                   <ChevronRight size={18} className="text-muted" />
                 </div>
@@ -123,6 +131,7 @@ export function PropertyDetail() {
   useAssistantEntity(d ? { type: "bien", id, label: `${t("Bien")} · ${d.property.name}` } : null);
   useCrumb(d?.property.name.replace(/^\p{Extended_Pictographic}\s*/u, ""));
   const desktop = useRoomy();
+  const several = useMe().data?.user?.several === true;
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   if (q.error) return <ErrorBox error={q.error} />;
@@ -140,6 +149,8 @@ export function PropertyDetail() {
   // Des parts d'un fonds (SCPI, OPCI…) rapportent des revenus distribués, pas un loyer : les mots de la fiche suivent.
   const shares = isShares(p.kind);
   const rental = earns(p.kind, p.rent_monthly);
+  // Les tuiles disent le bien entier ; ce qui en revient au membre se lit dessous, dès qu'il n'est pas compté en entier.
+  const apart = hasPart(f);
   return (
     <>
       <PageHeader
@@ -155,7 +166,7 @@ export function PropertyDetail() {
       <StatGrid>
         <Stat label={t("Valeur estimée")} value={money(f.value, true)} hint={f.valueDate ? t("relevé le {date}", { date: dateFr(f.valueDate) }) : undefined} />
         <Stat label={t("Capital restant dû")} value={money(f.debt, true)} hint={f.monthlyLoans ? t("{montant}/mois de crédits", { montant: money(f.monthlyLoans) }) : undefined} />
-        <Stat label={t("Équité")} info={t("Valeur estimée moins capital restant dû sur les crédits du bien.")} value={money(f.equity, true)} hint={f.share < 1 ? t("ta part {part} % : {montant}", { part: Math.round(f.share * 100), montant: money(f.equity == null ? null : f.equity * f.share, true) }) : undefined} />
+        <Stat label={t("Équité")} info={t("Valeur estimée moins capital restant dû sur les crédits du bien.")} value={money(f.equity, true)} hint={apart ? t("ta part : {montant}", { montant: money(partOf(p, f).equity, true) }) : undefined} />
         {rental ? (
           <Stat
             label={t("Cash-flow mensuel")}
@@ -187,6 +198,12 @@ export function PropertyDetail() {
 
       <div className="page-lg:grid page-lg:grid-cols-12 page-lg:gap-x-6">
       <div className="page-lg:col-span-7 page-2xl:col-span-8">
+      {apart && (
+        <div data-part>
+          <SectionTitle>{t("Ta part")}</SectionTitle>
+          <FactsCard facts={partLines(p, f, several)} />
+        </div>
+      )}
       {f.loans.length > 0 && (
         <>
           <SectionTitle>{t("Crédits")}</SectionTitle>

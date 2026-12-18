@@ -130,6 +130,8 @@ type AssetRow = {
   price: number | null;
   price_change: number | null;
   price_at: string | null;
+  /** Le genre du bien immobilier dont ce placement porte la valeur, s'il en a un que le membre voit. */
+  property_kind: string | null;
 };
 
 
@@ -182,10 +184,13 @@ export async function computeWealth(userId: number) {
     .filter((a) => a.share > 0);
 
   const assetRows = await q<AssetRow>(
-    `SELECT a.*, p.price_eur * ? AS price, p.change_24h AS price_change, p.updated_at AS price_at
+    // `property_kind` : le genre du bien dont ce placement porte la valeur, s'il a sa fiche et que le membre la voit —
+    // c'est lui qui dit si une part se nomme « indivision » (`holding`, src/lib/properties.ts).
+    `SELECT a.*, p.price_eur * ? AS price, p.change_24h AS price_change, p.updated_at AS price_at,
+            (SELECT pr.kind FROM properties pr WHERE pr.asset_id = a.id AND (pr.owner_user_id IS NULL OR pr.owner_user_id = ?) ORDER BY pr.id LIMIT 1) AS property_kind
      FROM assets a LEFT JOIN prices p ON p.id = CONCAT('yf:', a.ticker)
      WHERE a.closed = 0 AND (a.owner_user_id IS NULL OR a.owner_user_id = ?) ORDER BY a.category, a.sort_order, a.name`,
-    [await priceFactor(), userId],
+    [await priceFactor(), userId, userId],
   );
   const assets = assetRows.map((a) => {
     const { quoted, value } = assetValue(a);

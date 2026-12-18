@@ -1,4 +1,5 @@
 import { locale, t } from "../lib/i18n.ts";
+import { sharePercent } from "../lib/properties.ts";
 import { currencySymbol, formatMoney, withUnit } from "../lib/currencies.ts";
 import { region } from "./region.ts";
 import { isDiscreet } from "./discret.ts";
@@ -22,6 +23,8 @@ export const unitMoney = (n: number) => (isDiscreet() ? masked(moneySymbol()) : 
 export const kAxis = (n: number, digits = 0) => (isDiscreet() ? "•••" : `${(n / 1000).toLocaleString(locale(), { maximumFractionDigits: digits })} k`);
 
 export const pct = (n: number, digits = 2) => `${n.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })} %`;
+/** Une quote-part (entre 0 et 1) : « 50 % », « 33,33 % » — ses décimales seulement s'il y en a : un tiers n'est pas « 33 % ». */
+export const sharePct = (share: number) => `${sharePercent(share)} %`;
 
 const parse = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`);
 

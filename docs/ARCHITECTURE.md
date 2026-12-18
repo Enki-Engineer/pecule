@@ -181,7 +181,19 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   `src/lib/properties.ts`) : un bien que l'on désigne, détenu en direct ou par une SCI (sa valeur entière, et la
   part qu'on en a), ou des parts d'un fonds — SCPI, OPCI, financement participatif, groupement foncier —, dont la
   feuille demande la société de gestion, le nombre de parts (deux faits de la fiche, `SHARES_FACTS`) et les
-  revenus distribués, gardés là où un bien loué garde son loyer. Un écran qui n'a rien à montrer le dit par
+  revenus distribués, gardés là où un bien loué garde son loyer. **La part d'un bien se nomme et se compte d'une
+  seule façon** : la quote-part du membre est la part du placement lié (`assets.share`), celle d'un crédit est la
+  sienne (`loans.share`) — pas toujours la même : un crédit pris seul sur un bien détenu à plusieurs. Comment un
+  bien est détenu est une règle pure (`holding`, `src/lib/properties.ts` : en entier ; commun au foyer ; en
+  indivision — un bien à soi dont on n'a qu'une part, ou un bien commun dans un foyer d'une seule personne ; « en
+  partie » pour une SCI ou des parts, qui ne sont pas une indivision), et ce qui revient au membre aussi
+  (`memberPart` : sa part de la valeur, chaque crédit pour sa propre part, sa part du loyer et des charges —
+  c'est ce que compte son patrimoine, `computeWealth`). Les chiffres d'un bien restent ceux du bien entier ; le
+  serveur rend la part à côté (`figures.mine`, `propertyFigures`), et l'écran la montre dans un encart
+  (`src/client/propertyPart.ts` : la liste, la fiche, sur téléphone comme sur ordinateur ; `heldNote`,
+  `src/client/wealth.ts`, pour le patrimoine, qui lit le genre du bien dans `property_kind`). La feuille d'un bien
+  demande « En entier » ou « En indivision », puis la quote-part — en pourcentage, par une des fractions
+  courantes, ou par une fraction écrite (`shareFromPercent`). Un écran qui n'a rien à montrer le dit par
   `components/EmptyState.tsx` : le geste pour le remplir à la main, et le document que Pécule sait lire à la
   place, proposé seulement si le foyer a une IA. « Déposer un document » est mis en avant partout de la même façon
   (`.doc-feature`, `src/styles/index.css`) : en tête du choix d'« Ajouter » (`DocumentChoice`), où la carte reste

@@ -2,10 +2,12 @@ import { z } from "zod";
 import { exec, one, q } from "../db.ts";
 import { ActionError, updateAsset } from "../actions.ts";
 import { categoryUse, changes, createCategory, deleteCategory, previewCategory, previewCategoryChange, previewPosteRename, renamePosteTo, updateCategory } from "../categories.ts";
+import { saveProperty } from "../properties.ts";
 import { applyFactPlan, entityFacts, saveCommitment } from "../situation.ts";
 import { today } from "../region.ts";
 import { CATEGORY_KIND_INFO, CATEGORY_KINDS, isCategoryKind, removable } from "../../lib/categories.ts";
 import { factText, planFacts } from "../../lib/facts.ts";
+import { sharePercent } from "../../lib/properties.ts";
 import { EDITED_COLUMNS } from "./edition-columns.ts";
 import { ToolError, change as changeLine, day, money, field, writeTool, type Tool } from "./registry.ts";
 import { t as tr, td, tn } from "../../lib/i18n.ts";
@@ -36,11 +38,12 @@ const factInput = z.object({
 const updateProperty = writeTool({
   name: "update_property",
   description:
-    "Met à jour un bien immobilier (property_id = id donné par get_property) : valeur estimée (après une estimation ou une simulation ; met à jour le placement lié et le patrimoine), loyer et charges mensuels, dépôt de garantie, type et début du bail, prochaine révision du loyer, régime fiscal, et ses faits clés (facts : ce que la fiche retient du bien — diagnostic, assurance, copropriété, travaux… ; un fait se corrige, s'ajoute ou se retire).",
+    "Met à jour un bien immobilier (property_id = id donné par get_property) : valeur estimée (après une estimation ou une simulation ; met à jour le placement lié et le patrimoine), quote-part du membre (share : un bien en indivision, une part corrigée), loyer et charges mensuels, dépôt de garantie, type et début du bail, prochaine révision du loyer, régime fiscal, et ses faits clés (facts : ce que la fiche retient du bien — diagnostic, assurance, copropriété, travaux… ; un fait se corrige, s'ajoute ou se retire).",
   input: z.object({
     property_id: z.string().max(40),
     value: z.number().positive().optional().describe("Nouvelle valeur estimée du bien entier (pas la part)"),
-    rent_monthly: z.number().min(0).nullable().optional(),
+    share: z.number().gt(0).max(1).optional().describe("Nouvelle quote-part comptée pour le membre, entre 0 et 1 (0.3333 pour un tiers en indivision, 0.5 pour la moitié, 1 en entier) ; la valeur reste celle du bien entier"),
+    rent_monthly: z.number().min(0).nullable().optional().describe("Loyer du bien entier, hors charges : la fiche en tire la part du membre"),
     charges_monthly: z.number().min(0).nullable().optional(),
     deposit: z.number().min(0).nullable().optional(),
     lease_kind: z.string().max(60).nullable().optional(),
@@ -53,11 +56,16 @@ const updateProperty = writeTool({
     const p = await one<PropertyRow>(`SELECT * FROM properties WHERE id = ? AND ${own()}`, [i.property_id, userId]);
     if (!p) throw new ToolError("Bien introuvable");
     const d: string[] = [];
-    if (i.value !== undefined) {
-      if (!p.asset_id) throw new ToolError("Ce bien n'est relié à aucun placement : sa valeur ne peut pas être modifiée ici");
-      const a = await one<{ value: number | null; share: number }>("SELECT value, share FROM assets WHERE id = ?", [p.asset_id]);
-      d.push(change(tr("Valeur estimée"), a?.value != null ? Number(a.value) : null, i.value));
-      if (a && Number(a.share) < 1) d.push(tr("Votre part ({pct} %) : {montant}", { pct: Math.round(Number(a.share) * 100), montant: money(i.value * Number(a.share)) }));
+    if (i.value !== undefined || i.share !== undefined) {
+      // Le placement lié se lit comme la fiche le lit : commun, ou à ce membre.
+      const a = p.asset_id ? await one<{ value: number | null; share: number }>(`SELECT value, share FROM assets WHERE id = ? AND ${own()}`, [p.asset_id, userId]) : null;
+      if (!a) throw new ToolError("Ce bien n'est relié à aucun placement : sa valeur et sa part ne peuvent pas être modifiées ici");
+      const pct = (share: number) => `${sharePercent(share)} %`;
+      const share = i.share ?? Number(a?.share ?? 1);
+      const value = i.value ?? (a?.value != null ? Number(a.value) : null);
+      if (i.value !== undefined) d.push(change(tr("Valeur estimée"), a?.value != null ? Number(a.value) : null, i.value));
+      if (i.share !== undefined) d.push(changeLine(tr("Quote-part"), pct(Number(a?.share ?? 1)), pct(i.share)));
+      if (share < 1 && value != null) d.push(tr("Votre part ({pct} %) : {montant}", { pct: sharePercent(share), montant: money(value * share) }));
     }
     if (i.rent_monthly !== undefined) d.push(change(tr("Loyer mensuel"), p.rent_monthly != null ? Number(p.rent_monthly) : null, i.rent_monthly));
     if (i.charges_monthly !== undefined) d.push(change(tr("Charges mensuelles"), p.charges_monthly != null ? Number(p.charges_monthly) : null, i.charges_monthly));
@@ -79,6 +87,8 @@ const updateProperty = writeTool({
     const p = await one<PropertyRow>(`SELECT * FROM properties WHERE id = ? AND ${own()}`, [i.property_id, userId]);
     if (!p) throw new ToolError("Bien introuvable");
     if (i.value !== undefined && p.asset_id) await updateAsset(userId, p.asset_id, { value: i.value });
+    // La quote-part passe par l'écriture de la fiche : c'est elle qui tient le placement lié et refait le patrimoine.
+    if (i.share !== undefined && p.asset_id && (await one(`SELECT id FROM assets WHERE id = ? AND ${own()}`, [p.asset_id, userId]))) await saveProperty(userId, p.id, { share: i.share });
     const cols = EDITED_COLUMNS.properties.filter((c) => i[c] !== undefined);
     if (cols.length) await exec(`UPDATE properties SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`, [...cols.map((c) => i[c]), p.id]);
     if (i.facts) {

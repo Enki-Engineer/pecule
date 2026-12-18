@@ -1,4 +1,4 @@
-import { tk } from "./i18n.ts";
+import { locale, tk } from "./i18n.ts";
 
 /*
  * Biens immobiliers : ce que l'écran et le serveur doivent dire de la même façon.
@@ -62,12 +62,72 @@ export const SHARES_FACTS = { manager: "societe-de-gestion", units: "nombre-de-p
 /** Part proposée d'office : la moitié pour un bien commun (le cas d'un couple), le tout pour un bien à soi. Elle se corrige à la saisie. */
 export const defaultShare = (shared: boolean): number => (shared ? 0.5 : 1);
 
-/** Une part saisie en pourcentage (« 50 », « 33,3 ») ramenée entre 0 et 1 ; null si ce n'en est pas une. */
+/**
+ * Une part saisie en pourcentage (« 50 », « 33,3 ») ou en fraction, comme l'écrit un acte (« 1/3 », « 2/5 »), ramenée
+ * entre 0 et 1 ; null si ce n'en est pas une. La base garde quatre décimales : un tiers y vaut 0,3333.
+ */
 export function shareFromPercent(text: string): number | null {
-  const v = Number(text.replace(/\s|%/g, "").replace(",", "."));
+  const s = text.replace(/\s|%/g, "").replace(/,/g, ".");
+  const fraction = /^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/.exec(s);
+  const v = fraction ? (Number(fraction[2]) > 0 ? (Number(fraction[1]) / Number(fraction[2])) * 100 : Number.NaN) : Number(s);
   if (!Number.isFinite(v) || v <= 0 || v > 100) return null;
   return Math.round(v * 100) / 10000;
 }
 
 /** La part telle qu'on la saisit : « 50 », « 33,33 ». */
 export const percentOfShare = (share: number): string => String(Math.round(share * 10000) / 100).replace(".", ",");
+
+/** Une part dite en pourcentage, dans les nombres de la langue en cours et sans son signe : 0,3333 → « 33,33 ». */
+export const sharePercent = (share: number): string => (Math.round(share * 10000) / 100).toLocaleString(locale(), { maximumFractionDigits: 2 });
+
+/** Les quotes-parts qu'un acte écrit le plus souvent, proposées d'un geste sous le champ : le clavier des chiffres d'un téléphone n'a pas de « / ». */
+export const COMMON_SHARES = ["1/2", "1/3", "1/4", "2/3", "3/4"] as const;
+
+/**
+ * Comment un bien ou un placement est détenu, d'après à qui il est, la part comptée et son genre : « entier », en
+ * indivision avec quelqu'un qui n'est pas du foyer, commun au foyer, ou « partie » — des parts (SCI, SCPI…) ou un
+ * placement dont on ne tient qu'une part, pour lesquels on ne parle pas d'indivision. `shared` : commun, dans un foyer
+ * de plusieurs membres ; `estate` : de l'immobilier ; `kind` : le genre du bien, s'il a sa fiche.
+ */
+export type Holding = "entier" | "commun" | "indivision" | "partie";
+export function holding(o: { shared: boolean; share: number; estate: boolean; kind?: string | null }): Holding {
+  if (o.share >= 1) return "entier";
+  if (o.shared) return "commun";
+  return o.estate && o.kind !== "sci" && !isShares(o.kind ?? "") ? "indivision" : "partie";
+}
+
+/** Leur nom, à traduire au moment de l'afficher (`t(…)`) ; « partie » n'en a pas : l'écran ne dit alors que la part. */
+export const HOLDING_LABELS: Record<Exclude<Holding, "partie">, string> = { entier: tk("En entier"), commun: tk("Commun au foyer"), indivision: tk("En indivision") };
+
+/** Un crédit du bien, pour ce qui revient au membre : ce qu'il reste dû, sa mensualité, et la part que ce crédit porte. */
+export type PartLoan = { remaining: number; monthly: number | null; share?: number | null };
+
+/** Ce qui revient au membre d'un bien : ce que son patrimoine en compte. */
+export type MemberPart = { value: number | null; debt: number; equity: number | null; monthlyLoans: number; rent: number | null; monthlyCashflow: number | null };
+
+const cents = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * Ce qui revient au membre d'un bien : sa quote-part de la valeur, du loyer et des charges, et de chaque crédit la
+ * part que ce crédit porte — pas celle du bien : qui a emprunté seul pour acheter son tiers doit tout son crédit.
+ * C'est le compte que fait le patrimoine (valeur × part − restant dû × part du crédit). Un crédit dont la part n'est
+ * pas dite — une réponse gardée par l'appareil avant que le serveur ne la rende — prend celle du bien.
+ */
+export function memberPart(o: { value: number | null; share: number; rent: number | null; charges: number | null; loans: PartLoan[] }): MemberPart {
+  const of = (l: PartLoan) => l.share ?? o.share;
+  const value = o.value == null ? null : cents(o.value * o.share);
+  const debt = cents(o.loans.reduce((s, l) => s + l.remaining * of(l), 0));
+  const monthlyLoans = cents(o.loans.reduce((s, l) => s + (l.monthly ?? 0) * of(l), 0));
+  const rent = o.rent == null ? null : cents(o.rent * o.share);
+  return {
+    value,
+    debt,
+    equity: value == null ? null : cents(value - debt),
+    monthlyLoans,
+    rent,
+    monthlyCashflow: o.rent == null ? null : cents((o.rent - (o.charges ?? 0)) * o.share - monthlyLoans),
+  };
+}
+
+/** La fiche dit-elle « ta part » à côté des chiffres du bien entier ? Dès que le bien, ou un de ses crédits, n'est pas compté en entier. */
+export const partShown = (share: number, loans: PartLoan[]): boolean => share < 1 || loans.some((l) => l.share != null && l.share < 1);

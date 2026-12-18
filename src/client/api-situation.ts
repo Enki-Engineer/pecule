@@ -3,15 +3,18 @@ import { api } from "./api.ts";
 import { currentScopeKey } from "./shell.ts";
 import { t } from "../lib/i18n.ts";
 import type { PayslipYear } from "../lib/payslips.ts";
-import { PROPERTY_KIND_IDS, PROPERTY_KIND_INFO } from "../lib/properties.ts";
+import { PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, type MemberPart } from "../lib/properties.ts";
 
 /* Situation du foyer : types et requêtes des écrans. */
 
-export type LoanLine = { id: string; name: string; rate: number | null; endDate: string; remaining: number; monthly: number | null; progress: number };
+/** `share` : la part que ce crédit porte pour le membre ; absente d'une réponse gardée par l'appareil avant que le serveur ne la rende. */
+export type LoanLine = { id: string; name: string; rate: number | null; endDate: string; remaining: number; monthly: number | null; progress: number; share?: number };
 export type PropertyFigures = {
   value: number | null;
   valueDate: string | null;
   share: number;
+  /** Ce qui revient au membre ; absent d'une réponse gardée par l'appareil avant que le serveur ne le rende (`partOf` le recalcule). */
+  mine?: MemberPart;
   debt: number;
   equity: number | null;
   monthlyLoans: number;

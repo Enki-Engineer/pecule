@@ -405,6 +405,8 @@ export type Asset = {
   invested: number | null;
   share: number;
   shareValue: number;
+  /** Le genre du bien immobilier dont ce placement porte la valeur ; absent d'une réponse gardée par l'appareil avant que le serveur ne le rende. */
+  property_kind?: string | null;
   liquidity: string | null;
   loanIds: string[];
   notes: string | null;

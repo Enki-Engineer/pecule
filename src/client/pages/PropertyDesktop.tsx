@@ -3,10 +3,11 @@ import { Link } from "react-router";
 import { useQueries } from "@tanstack/react-query";
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ArrowLeft, ChevronRight, Landmark, Pencil } from "lucide-react";
-import { api, type Loan } from "../api.ts";
+import { api, useMe, type Loan } from "../api.ts";
 import { Card, PageHeader } from "../components/ui.tsx";
 import { DocList, Progress, Stat, StatGrid, factValue } from "../components/blocks.tsx";
-import { dateFr, kMoney, money } from "../format.ts";
+import { dateFr, kMoney, money, sharePct } from "../format.ts";
+import { hasPart, partLines, partNote, partOf } from "../propertyPart.ts";
 import { cn } from "../cn.ts";
 import { COMMITMENT_STATUS, PROPERTY_KINDS, type Property, type PropertyDetail } from "../api-situation.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
@@ -60,8 +61,11 @@ export function PropertiesDesktop({ rows }: { rows: Property[] }) {
   const sum = (f: (p: Property) => number | null | undefined) => rows.reduce((s, p) => s + (f(p) ?? 0), 0);
   const value = sum((p) => p.figures.value);
   const debt = sum((p) => p.figures.debt);
-  const mine = sum((p) => (p.figures.equity == null ? 0 : p.figures.equity * p.figures.share));
+  const several = useMe().data?.user?.several === true;
+  // Ce qui revient au membre : la part de chaque bien, et de chaque crédit celle que ce crédit porte.
+  const mine = sum((p) => partOf(p, p.figures).equity);
   const rents = sum((p) => p.rent_monthly);
+  const myRents = sum((p) => partOf(p, p.figures).rent);
   const loans = sum((p) => p.figures.monthlyLoans);
   return (
     <>
@@ -70,7 +74,11 @@ export function PropertiesDesktop({ rows }: { rows: Property[] }) {
         <Stat label={t("Capital restant dû")} value={money(debt, true)} hint={value ? t("{part} de la valeur", { part: pct((debt / value) * 100) }) : undefined} />
         <Stat label={t("Équité")} info={t("Valeur estimée moins capital restant dû sur les crédits du bien.")} value={money(value - debt, true)} hint={t("ta part : {montant}", { montant: money(mine, true) })} />
         <Stat label={t("Crédits")} value={t("{montant}/mois", { montant: money(loans, true) })} hint={t("mensualités en cours")} />
-        <Stat label={t("Loyers")} value={rents ? t("{montant}/mois", { montant: money(rents, true) }) : "—"} hint={rents ? t("{montant} par an", { montant: money(rents * 12, true) }) : t("aucun bien loué")} />
+        <Stat
+          label={t("Loyers")}
+          value={rents ? t("{montant}/mois", { montant: money(rents, true) }) : "—"}
+          hint={!rents ? t("aucun bien loué") : Math.abs(myRents - rents) >= 0.5 ? t("ta part : {montant}", { montant: t("{montant}/mois", { montant: money(myRents, true) }) }) : t("{montant} par an", { montant: money(rents * 12, true) })}
+        />
       </StatGrid>
       {/* Par trois quand la page a la place de trois cartes (400 points chacune), pas selon la fenêtre. */}
       <div className={cn("grid gap-4 page-lg:grid-cols-2", rows.length > 2 && "page-2xl:grid-cols-3")}>
@@ -82,7 +90,7 @@ export function PropertiesDesktop({ rows }: { rows: Property[] }) {
             [t("Équité"), money(f.equity, true)],
             [t("Crédits"), f.monthlyLoans ? t("{montant}/mois", { montant: money(f.monthlyLoans, true) }) : "—"],
             p.rent_monthly ? [isShares(p.kind) ? t("Revenus") : t("Loyer"), t("{montant}/mois", { montant: money(p.rent_monthly, true) })] : [t("Coût d'acquisition"), money(f.acquisitionTotal, true)],
-            p.rent_monthly ? [t("Cash-flow"), f.monthlyCashflow == null ? "—" : t("{montant}/mois", { montant: money(f.monthlyCashflow, true) })] : [t("Ta part"), pct(f.share * 100)],
+            p.rent_monthly ? [t("Cash-flow"), f.monthlyCashflow == null ? "—" : t("{montant}/mois", { montant: money(f.monthlyCashflow, true) })] : [t("Ta part"), hasPart(f) ? money(partOf(p, f).equity, true) : sharePct(f.share)],
           ];
           return (
             <Link key={p.id} to={`/immobilier/${p.id}`} className="group">
@@ -91,6 +99,11 @@ export function PropertiesDesktop({ rows }: { rows: Property[] }) {
                   <div className="min-w-0">
                     <div className="truncate text-[16px] font-semibold">{p.name}</div>
                     <div className="text-[13px] text-muted">{[PROPERTY_KINDS[p.kind] ?? p.kind, p.city, p.surface && `${p.surface} m²`].filter(Boolean).join(" · ")}</div>
+                    {partNote(p, f, several) && (
+                      <div className="text-[12px] text-muted" data-part-note>
+                        {partNote(p, f, several)}
+                      </div>
+                    )}
                   </div>
                   <ChevronRight size={17} className="mt-0.5 shrink-0 text-muted group-hover:text-accent" />
                 </div>
@@ -147,6 +160,9 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
   // Des parts d'un fonds (SCPI, OPCI…) rapportent des revenus distribués, pas un loyer : les mots de la fiche suivent.
   const shares = isShares(p.kind);
   const rental = earns(p.kind, p.rent_monthly);
+  const several = useMe().data?.user?.several === true;
+  // Les tuiles disent le bien entier ; ce qui en revient au membre a son encart, dès qu'il n'est pas compté en entier.
+  const apart = hasPart(f);
   const loans = useQueries({ queries: f.loans.map((l) => ({ queryKey: ["loan", l.id], queryFn: () => api<Loan>(`/loans/${l.id}`), staleTime: 3600_000 })) });
   const loaded = loans.every((q) => q.data);
   // Recalculé quand un tableau d'amortissement arrive (clé = dates de mise à jour des requêtes).
@@ -189,7 +205,7 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
       <StatGrid cols={5} className="mb-4">
         <Stat label={t("Valeur estimée")} value={money(f.value, true)} hint={f.valueDate ? t("relevée le {date}", { date: dateFr(f.valueDate) }) : undefined} />
         <Stat label={t("Capital restant dû")} value={money(f.debt, true)} hint={f.value ? t("{part} de la valeur", { part: pct((f.debt / f.value) * 100) }) : undefined} />
-        <Stat label={t("Équité")} info={t("Valeur estimée moins capital restant dû sur les crédits du bien.")} value={money(f.equity, true)} hint={f.share < 1 ? t("ta part {part} % : {montant}", { part: Math.round(f.share * 100), montant: money(f.equity == null ? null : f.equity * f.share, true) }) : t("valeur − crédits")} />
+        <Stat label={t("Équité")} info={t("Valeur estimée moins capital restant dû sur les crédits du bien.")} value={money(f.equity, true)} hint={apart ? t("ta part : {montant}", { montant: money(partOf(p, f).equity, true) }) : t("valeur − crédits")} />
         {rental ? (
           <>
             <Stat label={t("Cash-flow mensuel")} value={money(f.monthlyCashflow)} tone={(f.monthlyCashflow ?? 0) >= 0 ? "pos" : "neg"} hint={shares ? t("revenus − crédit") : p.charges_monthly ? t("loyer − crédit − charges") : t("loyer − crédit")} />
@@ -305,6 +321,15 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
 
         {/* Le bien */}
         <div className="col-span-12 space-y-4 page-lg:col-span-6 page-xl:col-span-4">
+          {apart && (
+            <div data-part>
+              <Panel title={t("Ta part")} right={t("ce que compte ton patrimoine")} flush>
+                {partLines(p, f, several).map((x) => (
+                  <Line key={x.label} label={x.label} value={x.value} />
+                ))}
+              </Panel>
+            </div>
+          )}
           {lease.length > 0 && (
             <Panel title={shares ? t("Revenus distribués") : rental ? t("Location") : t("Charges")} flush>
               {lease.map((x) => (

@@ -2,14 +2,14 @@ import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from "recharts";
 import { Plus, X } from "lucide-react";
-import type { Asset, Wealth, WealthCategory } from "../api.ts";
+import { useMe, type Asset, type Wealth, type WealthCategory } from "../api.ts";
 import { BankBadge, Card, PageHeader, ProgressBar, Segmented } from "../components/ui.tsx";
 import { WealthEmpty, assetKindLabel, nothingYet } from "../components/WealthAdd.tsx";
 import { Stat, StatGrid } from "../components/blocks.tsx";
 import { DataTable, type Column } from "../components/DataTable.tsx";
-import { CATEGORY, ORDER } from "../wealth.ts";
+import { CATEGORY, ORDER, heldWord } from "../wealth.ts";
 import { BrandLogo } from "../components/Logo.tsx";
-import { dateFr, kMoney, money, pct } from "../format.ts";
+import { dateFr, kMoney, money, pct, sharePct } from "../format.ts";
 import { cn } from "../cn.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
 import { historyRangeStart, historyRangeUseful, tipParts, type HistoryRange } from "../../lib/wealth.ts";
@@ -80,7 +80,7 @@ export function WealthDesktop({ w, onEdit, onAdd }: { w: Wealth; onEdit: (a: Ass
     <>
       <PageHeader
         title={t("Patrimoine")}
-        subtitle={t("Ta part · {date} · biens communs comptés pour ta part", { date: dateFr(w.date) })}
+        subtitle={t("Ta part · {date} · biens communs ou en indivision comptés pour ta part", { date: dateFr(w.date) })}
         right={
           <button type="button" onClick={onAdd} className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-[13px] font-medium text-white hover:brightness-110">
             <Plus size={15} /> {t("Ajouter")}
@@ -432,6 +432,7 @@ type Line = {
 
 function AssetsTable({ w, filter, onFilter, onEdit }: { w: Wealth; filter: WealthCategory | null; onFilter: (k: WealthCategory | null) => void; onEdit: (a: Asset) => void }) {
   const navigate = useNavigate();
+  const several = useMe().data?.user?.several === true;
   const lines = useMemo<Line[]>(() => {
     const out: Line[] = [
       ...w.accounts.map((a) => ({
@@ -450,7 +451,7 @@ function AssetsTable({ w, filter, onFilter, onEdit }: { w: Wealth; filter: Wealt
       ...w.assets.map((a) => ({
         key: `a:${a.id}`,
         name: a.name,
-        sub: a.valuation === "cotation" && a.quantity != null && a.price != null ? t("{quantite} parts × {cours}", { quantite: a.quantity.toLocaleString(locale()), cours: money(a.price) }) : [assetKindLabel(a), a.liquidity].filter(Boolean).join(" · ") || null,
+        sub: a.valuation === "cotation" && a.quantity != null && a.price != null ? t("{quantite} parts × {cours}", { quantite: a.quantity.toLocaleString(locale()), cours: money(a.price) }) : [heldWord(a, several), assetKindLabel(a), a.liquidity].filter(Boolean).join(" · ") || null,
         category: a.category,
         institution: a.institution,
         valuation:
@@ -487,7 +488,7 @@ function AssetsTable({ w, filter, onFilter, onEdit }: { w: Wealth; filter: Wealt
         to: "/patrimoine/crypto",
       });
     return out;
-  }, [w]);
+  }, [w, several]);
   const rows = filter ? lines.filter((l) => l.category === filter) : lines;
   const total = rows.reduce((s, l) => s + l.part, 0);
   const counts = new Map<WealthCategory, number>();
@@ -557,7 +558,7 @@ function AssetsTable({ w, filter, onFilter, onEdit }: { w: Wealth; filter: Wealt
       cell: (l) => (
         <span className="font-semibold">
           {money(l.part, true)}
-          {l.share < 1 && <span className="ml-1 text-[11px] font-normal text-muted">{pct(l.share * 100, 0)}</span>}
+          {l.share < 1 && <span className="ml-1 text-[11px] font-normal text-muted">{sharePct(l.share)}</span>}
         </span>
       ),
     },
@@ -678,7 +679,7 @@ function LoansTable({ w }: { w: Wealth }) {
       cell: (l) => (
         <span className="font-semibold">
           {money(l.shareRemaining, true)}
-          {l.share < 1 && <span className="ml-1 text-[11px] font-normal text-muted">{pct(l.share * 100, 0)}</span>}
+          {l.share < 1 && <span className="ml-1 text-[11px] font-normal text-muted">{sharePct(l.share)}</span>}
         </span>
       ),
     },

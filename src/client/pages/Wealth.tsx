@@ -4,14 +4,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BadgeEuro, Building2, CalendarClock, ChevronRight, FolderOpen, Landmark, Plus, Sunset, TrendingUp, Wallet } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
-import { api, useAssetPayouts, useWealth, type Asset, type Wealth as WealthData, type WealthCategory } from "../api.ts";
+import { api, useAssetPayouts, useMe, useWealth, type Asset, type Wealth as WealthData, type WealthCategory } from "../api.ts";
 import { useProperties } from "../api-situation.ts";
 import { AssetPayouts } from "../components/AssetPayouts.tsx";
 import { AssetKindSelect, RemoveAsset, WealthAdd, WealthEmpty, assetKindLabel, nothingYet, useAssetKinds, type AddKind } from "../components/WealthAdd.tsx";
 import { isAssetKind, type AssetKind } from "../../lib/assets.ts";
 import { BankBadge, Card, ErrorBox, Field, PageHeader, ProgressBar, Segmented, Sheet, Spinner } from "../components/ui.tsx";
-import { dateFr, money, moneySymbol, pct } from "../format.ts";
-import { CATEGORY } from "../wealth.ts";
+import { dateFr, money, moneySymbol, pct, sharePct } from "../format.ts";
+import { CATEGORY, heldNote } from "../wealth.ts";
 import { useMedia } from "../useMedia.ts";
 import { Composition, EvolutionChart, WealthDesktop, historyPoints, type Mode } from "./WealthDesktop.tsx";
 import { locale, t, tn } from "../../lib/i18n.ts";
@@ -128,7 +128,7 @@ export function Wealth() {
                       <div className="truncate text-[15px] font-medium">{l.name}</div>
                       <div className="text-xs text-muted">
                         {t("{part} remboursé · fin le {date}", { part: pct(l.summary.progress * 100, 0), date: dateFr(l.end_date) })}
-                        {l.share < 1 && ` · ${t("ta part {part}", { part: pct(l.share * 100, 0) })}`}
+                        {l.share < 1 && ` · ${t("ta part {part}", { part: sharePct(l.share) })}`}
                       </div>
                     </div>
                     <span className="tnum font-semibold">{money(l.shareRemaining)}</span>
@@ -145,7 +145,7 @@ export function Wealth() {
             </button>
           )}
           <p className="px-1 text-xs leading-relaxed text-muted">
-            {t("Biens communs comptés pour ta part. Crypto et PEA suivent les cours du marché ; les autres valeurs se mettent à jour à la main en touchant la ligne.")}
+            {t("Biens communs ou en indivision comptés pour ta part. Crypto et PEA suivent les cours du marché ; les autres valeurs se mettent à jour à la main en touchant la ligne.")}
           </p>
         </div>
       )}
@@ -221,17 +221,20 @@ function Section({ id, title, total, children }: { id?: string; title: string; t
 }
 
 function AssetRow({ a, onClick }: { a: Asset; onClick: () => void }) {
-  const sub =
-    a.valuation === "cotation" && a.quantity != null && a.price != null
-      ? t("{quantite} parts × {cours}", { quantite: a.quantity.toLocaleString(locale()), cours: money(a.price) })
-      : a.share < 1
-        ? t("Bien commun · ta part {part} ({montant})", { part: pct(a.share * 100, 0), montant: money(a.shareValue, true) })
-        : [assetKindLabel(a), a.institution].filter(Boolean).join(" · ");
+  const several = useMe().data?.user?.several === true;
+  const quoted = a.valuation === "cotation" && a.quantity != null && a.price != null;
+  // Ce qui dit la part du membre passe à la ligne au lieu d'être coupé : c'est ce que compte son patrimoine.
+  const held = !quoted && a.share < 1;
+  const sub = quoted
+    ? t("{quantite} parts × {cours}", { quantite: a.quantity!.toLocaleString(locale()), cours: money(a.price!) })
+    : held
+      ? heldNote(a, several)
+      : [assetKindLabel(a), a.institution].filter(Boolean).join(" · ");
   return (
     <button type="button" onClick={onClick} className="press flex w-full items-center gap-3 px-4 py-3 text-left">
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-medium">{a.name}</div>
-        <div className="truncate text-xs text-muted">{sub}</div>
+        <div className={clsx("text-xs text-muted", !held && "truncate")}>{sub}</div>
       </div>
       <div className="text-right">
         <div className="tnum font-semibold">{money(a.value, a.value >= 1000)}</div>

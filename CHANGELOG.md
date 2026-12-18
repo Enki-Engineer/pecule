@@ -3,6 +3,34 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.130.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Un bien en indivision se dit et se saisit comme tel.** Dans la feuille d'un bien (Immobilier → « Ajouter un
+  bien », ou « Modifier »), un bien qui est à toi se déclare « En entier » ou « En indivision » ; en indivision,
+  la feuille demande ta quote-part, celle de l'acte : en pourcentage, par une des fractions courantes (1/2, 1/3,
+  1/4, 2/3, 3/4, d'un geste) ou par une fraction écrite (« 1/6 »). Jusqu'ici la part se donnait dans un champ
+  « Ta part (%) », sans que le mot « indivision » soit écrit nulle part : on ne la trouvait pas. À plusieurs dans
+  le foyer, on choisit d'abord « À moi seul » ; un bien « Commun au foyer » garde la part comptée pour chacun, et
+  son aide dit quoi saisir quand il est aussi en indivision avec quelqu'un qui n'est pas du foyer.
+- **Le patrimoine et la liste des biens disent comment un bien est détenu** : « En indivision · ta part 33,33 % »
+  ou « Commun au foyer · ta part 50 % », sous son nom. Le patrimoine écrivait « Bien commun » pour toute part,
+  même celle d'un bien qui n'est qu'à toi, et pour des parts de SCI. Une part s'écrit avec ses décimales : un
+  tiers est 33,33 %, plus 33 %.
+- **La fiche d'un bien dit ce qui te revient.** Ses chiffres restent ceux du bien entier ; un encart « Ta part »
+  donne à côté ta quote-part, ce qu'elle vaut, ta part du capital restant dû, ton équité et, pour un bien loué, ta
+  part du loyer et ce qu'elle te laisse chaque mois. Chaque crédit y compte pour sa propre part : un crédit que tu
+  as pris seul sur un bien détenu à plusieurs pèse en entier chez toi — la fiche lui appliquait la part du bien,
+  et son équité n'était pas celle que comptait ton patrimoine. La somme de ces parts est ton patrimoine net.
+- **L'assistant connaît la quote-part** : il ajoute un bien en indivision, corrige la quote-part d'un bien
+  (« nous sommes quatre, pas trois ») après « Confirmer » — la confirmation dit la part d'avant, celle d'après et
+  ce qu'elle vaudra —, et lit ce qui te revient de chaque bien. Le serveur MCP a les mêmes gestes.
+- Le manuel (« Immobilier ») dit comment saisir une indivision ; on le trouve en cherchant « indivision »,
+  « quote-part », « succession » ou « acheté à plusieurs ».
+- Ce qui n'y est pas encore, et qui suit : un bien dont tu n'as que la nue-propriété ou l'usufruit, et une part
+  différente pour chaque membre sur un bien commun (60/40).
+
 ## 1.129.1
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

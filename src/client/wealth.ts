@@ -1,8 +1,9 @@
-import type { Asset, WealthCategory } from "./api.ts";
+import type { Asset, Loan, WealthCategory } from "./api.ts";
 import { money, sharePct } from "./format.ts";
 import { t } from "../lib/i18n.ts";
 import { HOLDING_LABELS, holding } from "../lib/properties.ts";
 import { countedText } from "../lib/property-rights.ts";
+import { splitText } from "../lib/member-shares.ts";
 
 /**
  * Poches du patrimoine : libellé et couleur fixes (palette des graphiques, validée daltonisme,
@@ -46,5 +47,17 @@ export function heldNote(a: Asset, several: boolean): string {
   if (a.share >= 1) return right ? `${right} (${amount})` : "";
   const part = { part: sharePct(a.share), montant: amount };
   const before = [right, heldWord(a, several)].filter(Boolean);
+  // Réparti entre les membres sans rien pour celui qui lit : la ligne reste, et le dit.
+  if (a.share <= 0) return before.length ? `${before.join(" · ")} · ${partWord(0)}` : t("Aucune part à ton nom");
   return before.length ? `${before.join(" · ")} · ${t("ta part {part} ({montant})", part)}` : t("Ta part {part} ({montant})", part);
 }
+
+/** La part du membre, à la suite d'une ligne : « ta part 60 % » ; « aucune part à ton nom » quand une répartition entre les membres ne lui donne rien. */
+export const partWord = (share: number): string => (share > 0 ? t("ta part {part}", { part: sharePct(share) }) : t("aucune part à ton nom"));
+
+/**
+ * Sous le nom d'un crédit qui n'est pas compté en entier : la part de chaque membre s'il est réparti entre eux
+ * (« Alex 60 % · Camille 40 % »), celle du membre sinon ; rien pour un crédit compté en entier, ni devant une réponse
+ * d'avant la part.
+ */
+export const loanPartNote = (l: Pick<Loan, "share" | "memberShares">): string | null => (l.memberShares ? splitText(l.memberShares) : l.share != null && l.share < 1 ? partWord(l.share) : null);

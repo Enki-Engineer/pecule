@@ -1,5 +1,5 @@
 -- Pécule — schéma de départ d'une installation neuve. Écrit par `pnpm db:initial`, ne pas modifier à la main.
--- inclut-jusqu-a: drizzle/0050_demembrement.sql
+-- inclut-jusqu-a: drizzle/0051_parts_par_membre.sql
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 SET UNIQUE_CHECKS = 0;
@@ -152,6 +152,16 @@ CREATE TABLE `assets` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_assets_name` (`owner_user_id`,`name`),
   CONSTRAINT `fk_assets_owner` FOREIGN KEY (`owner_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- § table asset_shares
+CREATE TABLE `asset_shares` (
+  `asset_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `share` decimal(5,4) NOT NULL,
+  PRIMARY KEY (`asset_id`,`user_id`),
+  KEY `fk_asset_shares_user` (`user_id`),
+  CONSTRAINT `fk_asset_shares_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION,
+  CONSTRAINT `fk_asset_shares_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 -- § table assistant_actions
 CREATE TABLE `assistant_actions` (
@@ -713,6 +723,16 @@ CREATE TABLE `loan_schedule` (
   PRIMARY KEY (`loan_id`,`rang`),
   KEY `idx_schedule_date` (`loan_id`,`date`),
   CONSTRAINT `fk_schedule_loan` FOREIGN KEY (`loan_id`) REFERENCES `loans` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- § table loan_shares
+CREATE TABLE `loan_shares` (
+  `loan_id` varchar(32) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `share` decimal(5,4) NOT NULL,
+  PRIMARY KEY (`loan_id`,`user_id`),
+  KEY `fk_loan_shares_user` (`user_id`),
+  CONSTRAINT `fk_loan_shares_loan` FOREIGN KEY (`loan_id`) REFERENCES `loans` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION,
+  CONSTRAINT `fk_loan_shares_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 -- § table logos
 CREATE TABLE `logos` (

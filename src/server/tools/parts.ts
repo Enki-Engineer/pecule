@@ -1,0 +1,51 @@
+import { z } from "zod";
+import { namedSplit, splitByName, splitTerms } from "../member-shares.ts";
+import { outsideShare, shareIn, type MemberShare } from "../../lib/member-shares.ts";
+import { sharePercent } from "../../lib/properties.ts";
+import { money } from "./registry.ts";
+import { t as tr } from "../../lib/i18n.ts";
+
+/*
+ * Une part par membre, dite par l'assistant : l'entrée que partagent add_property, update_property et add_loan, son
+ * passage à l'écriture, et ce que la confirmation en montre. Les règles sont celles de l'écran
+ * (src/lib/member-shares.ts ; `splitTerms`, src/server/member-shares.ts).
+ */
+
+export const memberSharesInput = z
+  .array(z.object({ member: z.string().trim().min(1).max(80).describe("Prénom du membre du foyer"), share: z.number().min(0).max(1).describe("Sa part, entre 0 et 1 (0 : il n'en détient rien)") }))
+  .min(1)
+  .max(40)
+  .optional()
+  .describe(
+    "Pour ce qui est commun au foyer et que chacun ne détient pas pour la même part : la part de chaque membre, par son prénom — [{member: \"Alex\", share: 0.6}, {member: \"Camille\", share: 0.4}] pour un achat à 60 et 40. Un membre absent de la liste n'en détient rien ; ce qui manque pour faire 1 est à quelqu'un qui n'est pas du foyer (0.25 et 0.25 pour un couple qui possède la moitié d'un bien). Remplace share : ne donne pas les deux. Sans member_shares, share vaut pour chaque membre",
+  );
+
+export type SplitInput = { share?: number; member_shares?: { member: string; share: number }[] };
+
+/**
+ * La répartition demandée, contrôlée comme à l'écran ; null si l'assistant n'en dit rien. `owner` : à qui sera
+ * l'objet une fois écrit — null s'il est commun au foyer, le seul cas où une répartition se donne.
+ */
+export async function splitAsked(i: SplitInput, owner: number | null): Promise<MemberShare[] | null> {
+  if (!i.member_shares) return null;
+  return splitTerms({ share: i.share, memberShares: await splitByName(i.member_shares) }, owner);
+}
+
+/**
+ * Ce que la confirmation montre d'une répartition : la part de chaque membre — et ce qu'elle vaut, quand on lui
+ * donne la valeur entière —, celui qui n'en détient rien, et ce qui est hors du foyer.
+ */
+export async function splitDetails(split: MemberShare[], value?: number | null): Promise<string[]> {
+  const lines = (await namedSplit(split)).map((s) =>
+    s.share <= 0
+      ? tr("{nom} : aucune part", { nom: s.name })
+      : value != null
+        ? tr("Part de {nom} ({pct} %) : {montant}", { nom: s.name, pct: sharePercent(s.share), montant: money(value * s.share) })
+        : tr("Part de {nom} : {pct} %", { nom: s.name, pct: sharePercent(s.share) }),
+  );
+  const outside = outsideShare(split);
+  return outside > 0 ? [...lines, tr("Hors du foyer : {pct} %", { pct: sharePercent(outside) })] : lines;
+}
+
+/** La part qui revient au membre dans la répartition demandée. */
+export const mineIn = (split: MemberShare[], userId: number): number => shareIn(split, userId);

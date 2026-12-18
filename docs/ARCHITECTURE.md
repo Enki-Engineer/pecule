@@ -205,7 +205,16 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   retire depuis ce bien (`saveProperty`, `deleteProperty`). Le barème ne se propose qu'à un foyer qui vit en France (`rightProblem`, à la saisie) ; ailleurs le
   membre écrit ce que vaut son droit. La feuille tient sa saisie par des règles pures (`rightForm`, `formTerms`,
   `formBody`, `formChanged`) : la voie choisie efface l'autre, et un droit que l'on n'a pas touché n'est pas
-  renvoyé. Un écran qui n'a rien à montrer le dit par
+  renvoyé. **Un bien ou un crédit commun compte la même part pour chacun, ou une part par membre** (`asset_shares`,
+  `loan_shares` : une ligne par membre) : réparti, la part de chacun est sa ligne — aucune ligne, rien — et la
+  colonne `share` n'est plus lue. La part qui revient à un membre ne se lit que par `assetShareSql` et
+  `loanShareSql` (`src/server/member-shares.ts`), que prennent le patrimoine, la fiche d'un bien, celle d'un crédit
+  et les relevés du jour ; elle ne s'écrit que par `applySplit`, qui pose une ligne pour chaque membre du foyer,
+  retire la répartition quand l'objet devient privé ou reprend la même part pour tous, et fait refaire le relevé de
+  chaque membre. Les règles sont pures (`src/lib/member-shares.ts`) : la somme ne dépasse pas le tout, un membre
+  peut n'avoir rien, et ce qui manque est à quelqu'un qui n'est pas du foyer. Le serveur rend la répartition avec
+  l'objet (`memberShares`) ; la feuille la saisit champ par champ (`useSplit`, `SplitFields`), la fiche la dit
+  (« Parts des membres »), et l'assistant la donne par les prénoms. Un écran qui n'a rien à montrer le dit par
   `components/EmptyState.tsx` : le geste pour le remplir à la main, et le document que Pécule sait lire à la
   place, proposé seulement si le foyer a une IA. « Déposer un document » est mis en avant partout de la même façon
   (`.doc-feature`, `src/styles/index.css`) : en tête du choix d'« Ajouter » (`DocumentChoice`), où la carte reste

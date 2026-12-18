@@ -1,6 +1,9 @@
 import { exec, one, q } from "./db.ts";
 import { ActionError } from "./actions.ts";
 import { snapshotWealth } from "./wealth.ts";
+import { snapshotMembers } from "./account-owners.ts";
+import { applySplit, memberShare, splitTerms } from "./member-shares.ts";
+import type { MemberShare } from "../lib/member-shares.ts";
 import { LOAN_LIMITS, buildSchedule } from "../lib/loans.ts";
 import { slug } from "../lib/slug.ts";
 import { t as tr } from "../lib/i18n.ts";
@@ -35,6 +38,8 @@ export type LoanInput = Partial<{
   shared: boolean;
   /** Part comptée pour chaque membre qui le voit (1 = en entier). */
   share: number;
+  /** Un crédit commun que chacun ne doit pas pour la même part : la part de chaque membre, à la place de `share`. */
+  memberShares: MemberShare[];
 }>;
 
 export const visibleLoan = (userId: number, id: string) => one<LoanRow>(`SELECT id, name, bank, principal, rate, duration_months, start_date, owner_user_id, share, source FROM loans WHERE id = ? AND ${own}`, [id, userId]);
@@ -94,6 +99,8 @@ export async function saveLoan(userId: number, id: string | null, b: LoanInput):
     const terms = { principal: Number(b.principal), rate: Number(b.rate), months: Number(b.durationMonths), start: b.startDate ?? "", insurance: Number(b.insurance ?? 0) };
     checkTerms(terms);
     const bank = b.bank?.trim() ?? "";
+    const owner = b.shared ? null : userId;
+    const split = await splitTerms(b, owner);
     // Identifiant lisible et stable : la banque et le nom, sans collision avec un crédit existant (même privé à un autre membre).
     const base = [slug(bank, 14), slug(b.name, 14)].filter(Boolean).join("-") || "credit";
     let newId = base;
@@ -103,15 +110,20 @@ export async function saveLoan(userId: number, id: string | null, b: LoanInput):
     await exec(
       `INSERT INTO loans (id, name, property, bank, reference, type, principal, disbursed, rate, duration_months, start_date, end_date, notes, sort_order, owner_user_id, share, source)
        VALUES (?, ?, '', ?, NULL, 'Amortissable', ?, NULL, ?, ?, ?, ?, NULL, ?, ?, ?, 'calcul')`,
-      [newId, b.name.trim().slice(0, 120), bank.slice(0, 120), terms.principal, terms.rate, terms.months, terms.start, rows.at(-1)!.date, order, b.shared ? null : userId, b.share ?? 1],
+      [newId, b.name.trim().slice(0, 120), bank.slice(0, 120), terms.principal, terms.rate, terms.months, terms.start, rows.at(-1)!.date, order, owner, b.share ?? 1],
     );
     await writeSchedule(newId, terms);
+    const resplit = await applySplit("loan", newId, { split, owner, uniform: b.share !== undefined, mine: null });
     if (b.propertyId) await attachLoan(userId, newId, b.propertyId);
-    await snapshotWealth(userId);
+    await (resplit ? snapshotMembers() : snapshotWealth(userId));
     return newId;
   }
 
   if (touchesTerms && loan.source !== "calcul") throw new ActionError(400, tr("L'échéancier de ce crédit vient du tableau de ta banque : il se remplace en déposant un nouveau tableau, pas à la main."));
+  const owner = b.shared === undefined ? loan.owner_user_id : b.shared ? null : userId;
+  const split = await splitTerms(b, owner);
+  // Ce qui revenait au membre : la part que garde, faute d'une autre, un crédit qui cesse d'être réparti.
+  const mine = await memberShare("loan", loan.id, userId);
   const sets: string[] = [];
   const params: unknown[] = [];
   if (b.name !== undefined) {
@@ -137,8 +149,9 @@ export async function saveLoan(userId: number, id: string | null, b: LoanInput):
     params.push(terms.principal, terms.rate, terms.months, terms.start, rows.at(-1)!.date);
   }
   if (sets.length) await exec(`UPDATE loans SET ${sets.join(", ")} WHERE id = ?`, [...params, loan.id]);
+  const resplit = await applySplit("loan", loan.id, { split, owner, uniform: b.share !== undefined, mine });
   if (b.propertyId !== undefined) await attachLoan(userId, loan.id, b.propertyId);
-  await snapshotWealth(userId);
+  await (resplit ? snapshotMembers() : snapshotWealth(userId));
   return loan.id;
 }
 

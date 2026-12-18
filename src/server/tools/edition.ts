@@ -4,6 +4,9 @@ import { ActionError, updateAsset } from "../actions.ts";
 import { categoryUse, changes, createCategory, deleteCategory, previewCategory, previewCategoryChange, previewPosteRename, renamePosteTo, updateCategory } from "../categories.ts";
 import { saveProperty, type RightRow } from "../properties.ts";
 import { rightDetails, rightFields, rightGiven, rightInputs } from "./droits.ts";
+import { memberSharesInput, mineIn, splitAsked, splitDetails } from "./parts.ts";
+import { assetShareSql, namedSplit, splitOf } from "../member-shares.ts";
+import { splitText } from "../../lib/member-shares.ts";
 import { applyFactPlan, entityFacts, saveCommitment } from "../situation.ts";
 import { today } from "../region.ts";
 import { CATEGORY_KIND_INFO, CATEGORY_KINDS, isCategoryKind, removable } from "../../lib/categories.ts";
@@ -39,11 +42,12 @@ const factInput = z.object({
 const updateProperty = writeTool({
   name: "update_property",
   description:
-    "Met à jour un bien immobilier (property_id = id donné par get_property) : valeur estimée (après une estimation ou une simulation ; met à jour le placement lié et le patrimoine), quote-part du membre (share : un bien en indivision, une part corrigée), droit détenu (right : pleine propriété, nue-propriété ou usufruit, avec usufruct_birth, usufruct_end ou right_share pour le chiffrer — après une donation, une succession, ou au décès de l'usufruitier, quand la nue-propriété redevient pleine), loyer et charges mensuels, dépôt de garantie, type et début du bail, prochaine révision du loyer, régime fiscal, et ses faits clés (facts : ce que la fiche retient du bien — diagnostic, assurance, copropriété, travaux… ; un fait se corrige, s'ajoute ou se retire).",
+    "Met à jour un bien immobilier (property_id = id donné par get_property) : valeur estimée (après une estimation ou une simulation ; met à jour le placement lié et le patrimoine), quote-part du membre (share : un bien en indivision, une part corrigée ; pour un bien commun au foyer que les membres ne détiennent pas pour la même part, member_shares : la part de chacun par son prénom, à la place de share — share seul rend la même part à chaque membre), droit détenu (right : pleine propriété, nue-propriété ou usufruit, avec usufruct_birth, usufruct_end ou right_share pour le chiffrer — après une donation, une succession, ou au décès de l'usufruitier, quand la nue-propriété redevient pleine), loyer et charges mensuels, dépôt de garantie, type et début du bail, prochaine révision du loyer, régime fiscal, et ses faits clés (facts : ce que la fiche retient du bien — diagnostic, assurance, copropriété, travaux… ; un fait se corrige, s'ajoute ou se retire).",
   input: z.object({
     property_id: z.string().max(40),
     value: z.number().positive().optional().describe("Nouvelle valeur estimée du bien entier (pas la part)"),
     share: z.number().gt(0).max(1).optional().describe("Nouvelle quote-part comptée pour le membre, entre 0 et 1 (0.3333 pour un tiers en indivision, 0.5 pour la moitié, 1 en entier) ; la valeur reste celle du bien entier"),
+    member_shares: memberSharesInput,
     ...rightInputs,
     rent_monthly: z.number().min(0).nullable().optional().describe("Loyer du bien entier, hors charges : la fiche en tire la part du membre"),
     charges_monthly: z.number().min(0).nullable().optional(),
@@ -58,18 +62,29 @@ const updateProperty = writeTool({
     const p = await one<PropertyRow>(`SELECT * FROM properties WHERE id = ? AND ${own()}`, [i.property_id, userId]);
     if (!p) throw new ToolError("Bien introuvable");
     const d: string[] = [];
-    if (i.value !== undefined || i.share !== undefined || rightGiven(i)) {
-      // Le placement lié se lit comme la fiche le lit : commun, ou à ce membre.
+    if (i.value !== undefined || i.share !== undefined || i.member_shares || rightGiven(i)) {
+      // Le placement lié se lit comme la fiche le lit : commun, ou à ce membre ; `share` : la part qui revient au
+      // membre, la sienne quand le bien est réparti membre par membre.
       const a = p.asset_id
-        ? await one<{ value: number | null; share: number } & RightRow>(`SELECT value, share, right_kind, right_share, usufruct_birth, usufruct_end FROM assets WHERE id = ? AND ${own()}`, [p.asset_id, userId])
+        ? await one<{ value: number | null; share: number; owner_user_id: number | null } & RightRow>(
+            `SELECT a.value, a.owner_user_id, ${assetShareSql("a")} AS share, a.right_kind, a.right_share, a.usufruct_birth, a.usufruct_end FROM assets a WHERE a.id = ? AND (a.owner_user_id IS NULL OR a.owner_user_id = ?)`,
+            [userId, p.asset_id, userId],
+          )
         : null;
       if (!a) throw new ToolError("Ce bien n'est relié à aucun placement : sa valeur, sa part et le droit détenu ne peuvent pas être modifiés ici");
       const pct = (share: number) => `${sharePercent(share)} %`;
-      const share = i.share ?? Number(a?.share ?? 1);
+      // La répartition entre les membres : celle d'avant, et celle qui est demandée (refusée ici si elle ne tient pas).
+      const before = p.asset_id ? await splitOf("asset", p.asset_id) : null;
+      const split = await splitAsked(i, p.owner_user_id);
+      // La valeur gardée pour un seul membre sous un bien commun ne se répartit pas : l'écriture le refuserait.
+      if (split && a.owner_user_id != null) throw new ToolError("La valeur de ce bien est gardée pour un seul membre : une part par membre ne se donne que pour ce qui est commun au foyer");
+      const share = split ? mineIn(split, userId) : (i.share ?? Number(a?.share ?? 1));
       const value = i.value ?? (a?.value != null ? Number(a.value) : null);
       if (i.value !== undefined) d.push(change(tr("Valeur estimée"), a?.value != null ? Number(a.value) : null, i.value));
-      if (i.share !== undefined) d.push(changeLine(tr("Quote-part"), pct(Number(a?.share ?? 1)), pct(i.share)));
-      if (share < 1 && value != null) d.push(tr("Votre part ({pct} %) : {montant}", { pct: sharePercent(share), montant: money(value * share) }));
+      if (split) d.push(changeLine(tr("Répartition entre les membres"), before ? splitText(before) : tr("{part} pour chaque membre", { part: pct(Number(a?.share ?? 1)) }), splitText(await namedSplit(split))), ...(await splitDetails(split, value)));
+      else if (i.share !== undefined && before) d.push(changeLine(tr("Répartition entre les membres"), splitText(before), tr("{part} pour chaque membre", { part: pct(i.share) })));
+      else if (i.share !== undefined) d.push(changeLine(tr("Quote-part"), pct(Number(a?.share ?? 1)), pct(i.share)));
+      if (!split && share < 1 && value != null) d.push(tr("Votre part ({pct} %) : {montant}", { pct: sharePercent(share), montant: money(value * share) }));
       // Le droit détenu : ce qu'il était et ce qu'il devient (refusé s'il manque de quoi le chiffrer) ; et, pour une
       // nue-propriété ou un usufruit, ce que le patrimoine comptera une fois la valeur ou la quote-part corrigée.
       d.push(...rightDetails(i, { before: a, value, share }));
@@ -95,8 +110,10 @@ const updateProperty = writeTool({
     if (!p) throw new ToolError("Bien introuvable");
     if (i.value !== undefined && p.asset_id) await updateAsset(userId, p.asset_id, { value: i.value });
     // La quote-part passe par l'écriture de la fiche : c'est elle qui tient le placement lié et refait le patrimoine.
-    if ((i.share !== undefined || rightGiven(i)) && p.asset_id && (await one(`SELECT id FROM assets WHERE id = ? AND ${own()}`, [p.asset_id, userId])))
-      await saveProperty(userId, p.id, { ...(i.share !== undefined && { share: i.share }), ...rightFields(i) });
+    if ((i.share !== undefined || i.member_shares || rightGiven(i)) && p.asset_id && (await one(`SELECT id FROM assets WHERE id = ? AND ${own()}`, [p.asset_id, userId]))) {
+      const split = await splitAsked(i, p.owner_user_id);
+      await saveProperty(userId, p.id, { ...(split ? { memberShares: split } : i.share !== undefined && { share: i.share }), ...rightFields(i) });
+    }
     const cols = EDITED_COLUMNS.properties.filter((c) => i[c] !== undefined);
     if (cols.length) await exec(`UPDATE properties SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`, [...cols.map((c) => i[c]), p.id]);
     if (i.facts) {

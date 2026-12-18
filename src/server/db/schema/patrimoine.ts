@@ -102,6 +102,42 @@ export const assets = mysqlTable(
 );
 
 /**
+ * Une part par membre, pour un placement commun au foyer que chacun ne détient pas pour la même part — un bien acheté
+ * à 60 et 40 —, ou dont un membre ne détient rien. Dès qu'un placement commun y a une ligne, la part de chaque membre
+ * est la sienne ici (aucune ligne : rien), et `assets.share` ne dit plus rien de lui ; sans ligne, `assets.share` vaut
+ * pour tous, comme toujours. Leur somme ne dépasse pas le tout : ce qui manque est à quelqu'un qui n'est pas du
+ * foyer. Une seule lecture (`assetShareSql`, src/server/member-shares.ts), une seule écriture (`writeSplit`).
+ */
+export const assetShares = mysqlTable(
+  "asset_shares",
+  {
+    assetId: int("asset_id").notNull(),
+    userId: int("user_id").notNull(),
+    share: decimal("share", { precision: 5, scale: 4, mode: "number" }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.assetId, t.userId] }),
+    foreignKey({ name: "fk_asset_shares_asset", columns: [t.assetId], foreignColumns: [assets.id] }).onDelete("cascade"),
+    foreignKey({ name: "fk_asset_shares_user", columns: [t.userId], foreignColumns: [users.id] }).onDelete("cascade"),
+  ],
+);
+
+/** La même chose pour un crédit commun : ce que chaque membre en doit (`loanShareSql`). */
+export const loanShares = mysqlTable(
+  "loan_shares",
+  {
+    loanId: varchar("loan_id", { length: 32 }).notNull(),
+    userId: int("user_id").notNull(),
+    share: decimal("share", { precision: 5, scale: 4, mode: "number" }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.loanId, t.userId] }),
+    foreignKey({ name: "fk_loan_shares_loan", columns: [t.loanId], foreignColumns: [loans.id] }).onDelete("cascade"),
+    foreignKey({ name: "fk_loan_shares_user", columns: [t.userId], foreignColumns: [users.id] }).onDelete("cascade"),
+  ],
+);
+
+/**
  * Positions crypto. `source` : manuel (saisie, ligne_key = symbole) ou coinstats (synchro quotidienne,
  * line_key = « portefeuille:identifiant », jamais modifiée à la main). Une ligne manuelle couverte par
  * CoinStats est archivée (archived_at) au lieu d'être supprimée : elle ne compte plus mais reste visible.

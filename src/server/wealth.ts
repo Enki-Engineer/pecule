@@ -5,6 +5,7 @@ import { recordAlert } from "./journal.ts";
 import { summarizeLoan, type ScheduleRow } from "../lib/loans.ts";
 import { accountShare, assetValue, cryptoSeries, r2, valueCrypto } from "../lib/wealth.ts";
 import { rightValue } from "../lib/property-rights.ts";
+import { assetShareSql, loanShareSql } from "./member-shares.ts";
 import { serviceKey } from "./service-keys.ts";
 import { fxRate } from "./fx.ts";
 import { isCurrency } from "../lib/currencies.ts";
@@ -124,6 +125,8 @@ type AssetRow = {
   value_date: string | null;
   invested: number | null;
   share: number;
+  /** La part qui revient au membre qui lit (`assetShareSql`) : c'est elle que compte son patrimoine. */
+  member_share: number;
   /** Le droit détenu et de quoi le chiffrer (src/lib/property-rights.ts). */
   right_kind: string;
   right_share: number | null;
@@ -192,11 +195,12 @@ export async function computeWealth(userId: number) {
   const assetRows = await q<AssetRow>(
     // `property_kind` : le genre du bien dont ce placement porte la valeur, s'il a sa fiche et que le membre la voit —
     // c'est lui qui dit si une part se nomme « indivision » (`holding`, src/lib/properties.ts).
-    `SELECT a.*, p.price_eur * ? AS price, p.change_24h AS price_change, p.updated_at AS price_at,
+    // `member_share` : la part qui revient à ce membre — la sienne quand le placement est réparti membre par membre.
+    `SELECT a.*, p.price_eur * ? AS price, p.change_24h AS price_change, p.updated_at AS price_at, ${assetShareSql("a")} AS member_share,
             (SELECT pr.kind FROM properties pr WHERE pr.asset_id = a.id AND (pr.owner_user_id IS NULL OR pr.owner_user_id = ?) ORDER BY pr.id LIMIT 1) AS property_kind
      FROM assets a LEFT JOIN prices p ON p.id = CONCAT('yf:', a.ticker)
      WHERE a.closed = 0 AND (a.owner_user_id IS NULL OR a.owner_user_id = ?) ORDER BY a.category, a.sort_order, a.name`,
-    [await priceFactor(), userId, userId],
+    [await priceFactor(), userId, userId, userId],
   );
   const d = today();
   const assets = assetRows.map((a) => {
@@ -204,10 +208,11 @@ export async function computeWealth(userId: number) {
     // Un droit démembré — nue-propriété, usufruit — ne compte pas pour la valeur du bien : il compte pour ce qu'il vaut
     // ce jour. `shareValue` est ce que le patrimoine retient ; `fullShareValue`, la même part en pleine propriété.
     const right = rightValue({ kind: a.right_kind, manual: a.right_share == null ? null : Number(a.right_share), birth: a.usufruct_birth, end: a.usufruct_end }, d);
-    const full = value * Number(a.share);
+    const share = Number(a.member_share);
+    const full = value * share;
     return {
       ...a,
-      share: Number(a.share),
+      share,
       value: r2(value),
       valueDate: quoted ? (a.price_at ?? "").slice(0, 10) : a.value_date,
       right,
@@ -222,8 +227,8 @@ export async function computeWealth(userId: number) {
   const crypto = await cryptoPositions(userId);
 
   const loanRows = await q<{ id: string; name: string; property: string; bank: string; principal: number; disbursed: number | null; end_date: string; share: number }>(
-    "SELECT id, name, property, bank, principal, disbursed, end_date, share FROM loans WHERE owner_user_id IS NULL OR owner_user_id = ? ORDER BY sort_order, id",
-    [userId],
+    `SELECT l.id, l.name, l.property, l.bank, l.principal, l.disbursed, l.end_date, ${loanShareSql("l")} AS share FROM loans l WHERE l.owner_user_id IS NULL OR l.owner_user_id = ? ORDER BY l.sort_order, l.id`,
+    [userId, userId],
   );
   const loans = await Promise.all(
     loanRows.map(async (l) => {

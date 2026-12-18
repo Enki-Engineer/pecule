@@ -9,6 +9,7 @@ import { LoanSheet } from "../components/WealthAdd.tsx";
 import { Stat, StatGrid } from "../components/blocks.tsx";
 import { DataTable, type Column } from "../components/DataTable.tsx";
 import { dateFr, kMoney, money, pct, kAxis } from "../format.ts";
+import { loanPartNote } from "../wealth.ts";
 import { cn } from "../cn.ts";
 import { AxisTick, DIM, SELECTED_BAND } from "../components/StackedBars.tsx";
 import { useMedia } from "../useMedia.ts";
@@ -58,7 +59,7 @@ export function LoanDetail() {
 
   return (
     <>
-      <PageHeader title={l?.name ?? t("Crédit")} subtitle={l ? [l.bank, l.property].filter(Boolean).join(" · ") : undefined} right={l ? edit : undefined} />
+      <PageHeader title={l?.name ?? t("Crédit")} subtitle={l ? [l.bank, l.property, loanPartNote(l)].filter(Boolean).join(" · ") : undefined} right={l ? edit : undefined} />
       {sheet}
       {error && <ErrorBox error={error} />}
       {isLoading || !l ? (
@@ -196,7 +197,7 @@ function LoanDesktop({ l, chart, yearTicks, today, edit }: { l: Loan; chart: { d
     <>
       <PageHeader
         title={l.name}
-        subtitle={[l.bank, l.property, l.reference && t("réf. {reference}", { reference: l.reference })].filter(Boolean).join(" · ")}
+        subtitle={[l.bank, l.property, l.reference && t("réf. {reference}", { reference: l.reference }), loanPartNote(l)].filter(Boolean).join(" · ")}
         right={
           <div className="flex items-center gap-3">
             {edit}

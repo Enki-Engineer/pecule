@@ -22,6 +22,7 @@ import { labelShape, merchantName, natureSql, shapeRegex } from "../../lib/natur
 import { LOAN_LIMITS, summarizeLoan, type ScheduleRow } from "../../lib/loans.ts";
 import { ASSET_KIND_IDS, ASSET_KIND_INFO } from "../../lib/assets.ts";
 import { deleteLoan, saveLoan } from "../loans.ts";
+import { loanShareSql, memberSharesBody, splitOf } from "../member-shares.ts";
 import { summarizePayouts } from "../../lib/payouts.ts";
 import { payouts } from "../payouts.ts";
 import { computeWealth, cryptoHistory, cryptoPositions, ensureFreshPrices, refreshWealth, snapshotWealth, wealthHistory } from "../wealth.ts";
@@ -554,10 +555,13 @@ api.get("/months/:month", async (req, res) => {
 /* ---------- Crédits immobiliers ---------- */
 
 async function loanWithSummary(userId: number, id?: string) {
-  const loans = await q<Record<string, unknown> & { id: string; principal: number; disbursed: number | null }>(
-    `SELECT * FROM loans WHERE (owner_user_id IS NULL OR owner_user_id = ?) ${id ? "AND id = ?" : ""} ORDER BY sort_order, id`,
-    id ? [userId, id] : [userId],
+  const rows = await q<Record<string, unknown> & { id: string; principal: number; disbursed: number | null; owner_user_id: number | null; member_share: number }>(
+    `SELECT l.*, ${loanShareSql("l")} AS member_share FROM loans l WHERE (l.owner_user_id IS NULL OR l.owner_user_id = ?) ${id ? "AND l.id = ?" : ""} ORDER BY l.sort_order, l.id`,
+    id ? [userId, userId, id] : [userId, userId],
   );
+  // `share` : la part que le crédit porte pour ce membre — la sienne quand il est réparti membre par membre
+  // (`memberShares` : la répartition, pour la feuille qui la corrige).
+  const loans = await Promise.all(rows.map(async ({ member_share, ...l }) => ({ ...l, share: Number(member_share), memberShares: l.owner_user_id == null ? await splitOf("loan", l.id) : null })));
   const d = today();
   return Promise.all(
     loans.map(async (l) => {
@@ -594,6 +598,8 @@ const loanBody = z.object({
   propertyId: z.string().max(32).nullable().optional(),
   shared: z.boolean().optional(),
   share: z.number().gt(0).max(1).optional(),
+  // Un crédit commun que chacun ne doit pas pour la même part : la part de chaque membre (src/lib/member-shares.ts).
+  memberShares: memberSharesBody.optional(),
 });
 
 api.post("/loans", async (req, res) => {

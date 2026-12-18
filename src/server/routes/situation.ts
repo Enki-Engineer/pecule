@@ -19,6 +19,7 @@ import {
   upsertFacts,
 } from "../situation.ts";
 import { deleteProperty, looseEstateAssets, saveProperty } from "../properties.ts";
+import { memberSharesBody } from "../member-shares.ts";
 import {
   deleteCareerPeriod,
   deletePayslip,
@@ -87,6 +88,8 @@ const propertyBody = z.object({
   value: z.number().min(0).optional(),
   shared: z.boolean().optional(),
   share: z.number().gt(0).max(1).optional(),
+  // Un bien commun que chacun ne détient pas pour la même part : la part de chaque membre (src/lib/member-shares.ts).
+  memberShares: memberSharesBody.optional(),
   // Le droit détenu — pleine propriété, nue-propriété, usufruit — et de quoi chiffrer un droit démembré.
   right: z.enum(RIGHTS).optional(),
   rightShare: z.number().gt(0).max(1).nullable().optional(),

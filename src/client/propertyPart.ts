@@ -3,6 +3,8 @@ import type { Property, PropertyFigures } from "./api-situation.ts";
 import { t } from "../lib/i18n.ts";
 import { HOLDING_LABELS, earns, holding, isShares, memberPart, partShown, type MemberPart } from "../lib/properties.ts";
 import { RIGHT_LABELS, basisText, countedText } from "../lib/property-rights.ts";
+import { splitText } from "../lib/member-shares.ts";
+import { partWord } from "./wealth.ts";
 
 /*
  * « Ta part » d'un bien : ce que la liste et la fiche en disent, sur téléphone comme sur ordinateur. Les chiffres
@@ -29,17 +31,18 @@ export function holdingLabel(p: Owned, f: PropertyFigures, several: boolean): st
 /**
  * Sous le nom d'un bien qui n'est pas compté pour sa valeur entière : « En indivision · ta part 33,33 % », et pour un
  * bien démembré le droit détenu et ce qu'il vaut, d'abord — « Nue-propriété comptée à 60 % · En indivision · ta part
- * 33,33 % ».
+ * 33,33 % ». Un bien réparti entre les membres sans rien pour celui qui lit le dit : « aucune part à ton nom ».
  */
 export function partNote(p: Owned, f: PropertyFigures, several: boolean): string | null {
   const right = f.right && dismembered(f) ? countedText(f.right) : null;
-  const held = f.share < 1 ? [holdingLabel(p, f, several), t("ta part {part}", { part: sharePct(f.share) })] : [];
+  const held = f.share < 1 ? [holdingLabel(p, f, several), partWord(f.share)] : [];
   return [right, ...held].filter(Boolean).join(" · ") || null;
 }
 
 /**
- * Les lignes de « Ta part », sur la fiche : la détention, la quote-part, le droit détenu quand ce n'est pas la pleine
- * propriété — ce qu'il vaut, d'où vient ce chiffre —, puis ce qui en revient au membre. Pour un droit démembré, la
+ * Les lignes de « Ta part », sur la fiche : la détention, la quote-part — et la part de chaque membre, pour un bien
+ * que le foyer a réparti entre eux —, le droit détenu quand ce n'est pas la pleine propriété — ce qu'il vaut, d'où
+ * vient ce chiffre —, puis ce qui en revient au membre. Pour un droit démembré, la
  * valeur comptée est celle du droit ; celle de la même part en pleine propriété se lit dessous.
  */
 export function partLines(p: Owned, f: PropertyFigures, several: boolean): { label: string; value: string }[] {
@@ -50,6 +53,7 @@ export function partLines(p: Owned, f: PropertyFigures, several: boolean): { lab
   return [
     held && { label: t("Détention"), value: held },
     { label: t("Quote-part"), value: sharePct(f.share) },
+    f.memberShares && { label: t("Parts des membres"), value: splitText(f.memberShares) },
     right && { label: t("Droit détenu"), value: t(RIGHT_LABELS[right.kind]) },
     right && { label: t("Ce que vaut ce droit"), value: t("{part} de la pleine propriété ({origine})", { part: sharePct(right.rate), origine: basisText(right, right.end) }) },
     { label: right ? t("Valeur comptée") : t("Valeur"), value: money(mine.value, true) },

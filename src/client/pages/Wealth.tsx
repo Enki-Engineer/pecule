@@ -10,8 +10,8 @@ import { AssetPayouts } from "../components/AssetPayouts.tsx";
 import { AssetKindSelect, RemoveAsset, WealthAdd, WealthEmpty, assetKindLabel, nothingYet, useAssetKinds, type AddKind } from "../components/WealthAdd.tsx";
 import { isAssetKind, type AssetKind } from "../../lib/assets.ts";
 import { BankBadge, Card, ErrorBox, Field, PageHeader, ProgressBar, Segmented, Sheet, Spinner } from "../components/ui.tsx";
-import { dateFr, money, moneySymbol, pct, sharePct } from "../format.ts";
-import { CATEGORY, heldInPart, heldNote } from "../wealth.ts";
+import { dateFr, money, moneySymbol, pct } from "../format.ts";
+import { CATEGORY, heldInPart, heldNote, partWord } from "../wealth.ts";
 import { useMedia } from "../useMedia.ts";
 import { Composition, EvolutionChart, WealthDesktop, historyPoints, type Mode } from "./WealthDesktop.tsx";
 import { locale, t, tn } from "../../lib/i18n.ts";
@@ -128,7 +128,7 @@ export function Wealth() {
                       <div className="truncate text-[15px] font-medium">{l.name}</div>
                       <div className="text-xs text-muted">
                         {t("{part} remboursé · fin le {date}", { part: pct(l.summary.progress * 100, 0), date: dateFr(l.end_date) })}
-                        {l.share < 1 && ` · ${t("ta part {part}", { part: sharePct(l.share) })}`}
+                        {l.share < 1 && ` · ${partWord(l.share)}`}
                       </div>
                     </div>
                     <span className="tnum font-semibold">{money(l.shareRemaining)}</span>

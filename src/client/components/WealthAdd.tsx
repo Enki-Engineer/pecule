@@ -11,6 +11,7 @@ import { EmptyAction, EmptyState } from "./EmptyState.tsx";
 import { Field, Segmented, Sheet, SheetActions, sheetSubmit } from "./ui.tsx";
 import { dateFr, money, moneySymbol } from "../format.ts";
 import { useModulesOff } from "../modules.ts";
+import { useMembers, type Member } from "../owners.ts";
 import { CATEGORY } from "../wealth.ts";
 import { pathEnabled } from "../../lib/modules.ts";
 import { LOAN_LIMITS, addMonths, formatDuration, monthlyPayment } from "../../lib/loans.ts";
@@ -20,6 +21,7 @@ import { isFrance } from "../../lib/countries.ts";
 import { householdDay, region } from "../region.ts";
 import { t } from "../../lib/i18n.ts";
 import { RIGHTS, RIGHT_LABELS, formBody, formChanged, formTerms, rightForm, rightProblem, rightText, rightValue, type RightForm } from "../../lib/property-rights.ts";
+import { SPLIT_PROBLEMS, memberShareFromText, sameSplit, shareIn, splitForm, splitFromForm, splitProblem, splitText, type MemberShare, type NamedShare, type SplitForm, type SplitProblem } from "../../lib/member-shares.ts";
 
 /*
  * Ajouter au patrimoine, à la main : un livret ou un placement, un bien immobilier, un crédit. « Ajouter » demande
@@ -77,22 +79,85 @@ function ShareChips({ share, onPick }: { share: string; onPick: (v: string) => v
 }
 
 /**
+ * Ce que la feuille tient d'une répartition entre les membres : ses champs (`form` ; null : la même part vaut pour
+ * chacun), ce qu'ils disent (`rows` ; null si l'un n'est pas une part), ce qui empêche de l'enregistrer, et la part
+ * du membre qui saisit. `on` : elle vaut — l'objet est commun, dans un foyer de plusieurs membres. `own` : ce que le
+ * champ de la part porte à l'ouverture d'un objet déjà réparti — la part du membre, qui n'est pas celle de chacun.
+ */
+type SplitState = { on: boolean; form: SplitForm | null; members: Member[]; rows: MemberShare[] | null; problem: SplitProblem | null; mine: number | null; own: string | null; set: (next: SplitForm | null) => void };
+
+/**
+ * La répartition d'un bien ou d'un crédit dans sa feuille. `saved` : celle que le serveur a rendue ; `shared` : la
+ * feuille le dit commun. Les champs partent de la répartition enregistrée ; ils ne se remplissent d'une proposition
+ * qu'au moment où l'on choisit « Une part par membre ».
+ */
+function useSplit(saved: NamedShare[] | null | undefined, shared: boolean): SplitState {
+  const me = useMe().data?.user;
+  const members = useMembers(saved);
+  const [form, set] = useState<SplitForm | null>(() => (saved ? splitForm(saved, saved, 0) : null));
+  const on = shared && me?.several === true && form != null;
+  const rows = form ? splitFromForm(form, members) : null;
+  const problem = !on ? null : !rows ? "part" : splitProblem(rows, members.map((m) => m.id));
+  const own = saved && me ? percentOfShare(shareIn(saved, me.id) || defaultShare(true)) : null;
+  return { on, form, members, rows, problem, mine: on && me ? memberShareFromText(form?.[me.id] ?? "") : null, own, set };
+}
+
+/** Une part par membre : un champ chacun, puis ce que la répartition dit — ou ce qui l'empêche de tenir. */
+function SplitFields({ split }: { split: SplitState }) {
+  const { form, members, rows, problem } = split;
+  if (!form) return null;
+  const named = rows?.map((r) => ({ id: r.userId, name: members.find((m) => m.id === r.userId)?.name ?? "", share: r.share })) ?? null;
+  return (
+    <>
+      {members.map((m) => (
+        <div key={m.id} data-split-member={m.id}>
+          {/* Le clavier entier, pas celui des chiffres : il n'a pas la barre d'une fraction. */}
+          <Field label={t("Part de {nom} (%)", { nom: m.name })} value={form[m.id] ?? ""} onChange={(v) => split.set({ ...form, [m.id]: v })} text placeholder="0" />
+        </div>
+      ))}
+      {problem ? (
+        <p role="status" className="px-1 text-[13px] font-medium text-warn" data-split-problem>
+          {t(SPLIT_PROBLEMS[problem])}
+        </p>
+      ) : (
+        named && (
+          <p className="px-1 text-[13px] font-medium text-ink" data-split-total>
+            {splitText(named)}
+          </p>
+        )
+      )}
+      <Hint>{t("La part de chacun, telle que l'acte l'écrit : 60 et 40, ou une fraction (2/3). Un champ laissé vide : ce membre n'en détient rien. Ce qui manque pour faire 100 % est à quelqu'un qui n'est pas du foyer.")}</Hint>
+    </>
+  );
+}
+
+/**
  * À qui est le bien ou le crédit, et pour quelle part il compte : un foyer de plusieurs membres choisit ; seul, on ne
  * donne que sa part. Un bien que l'on désigne (`what` « bien »), à soi ou dans un foyer d'une seule personne, se dit
  * d'abord « en entier » ou « en indivision » — le mot de l'acte —, et sa quote-part ne se demande qu'en indivision.
- * Des parts (SCI, SCPI…) et un crédit gardent le seul champ de la part.
+ * Des parts (SCI, SCPI…) et un crédit gardent le seul champ de la part. Ce qui est commun au foyer compte la même
+ * part pour chacun, ou une part par membre (`split`) : 60 et 40, ou rien pour l'un d'eux.
  */
-function OwnerFields({ what, shared, share, onChange }: { what: "bien" | "parts" | "credit"; shared: boolean; share: string; onChange: (shared: boolean, share: string) => void }) {
+function OwnerFields({ what, shared, share, onChange, split }: { what: "bien" | "parts" | "credit"; shared: boolean; share: string; onChange: (shared: boolean, share: string) => void; split: SplitState }) {
   const several = useMe().data?.user?.several === true;
   // « En indivision » vient d'être choisi : le champ reste, même si l'on y écrit 100 le temps d'une frappe.
   const [asked, setAsked] = useState(false);
   const whole = shareFromPercent(share) === 1;
   const undivided = what === "bien" && (!shared || !several);
-  const split = asked || !whole;
+  const parted = asked || !whole;
+  // La répartition ne se propose qu'une fois les membres connus : c'est un champ par membre.
+  const splittable = shared && several && split.members.length > 1;
   // Changer de propriétaire propose la part qui va avec, tant que la part n'a pas été saisie.
   const pick = (next: boolean) => {
     setAsked(false);
     onChange(next, share === percentOfShare(defaultShare(shared)) ? percentOfShare(defaultShare(next)) : share);
+  };
+  // Une part par membre part de celle qui valait pour chacun ; revenir à « la même pour chacun » demande une part qui
+  // en soit une — et pas celle que le membre avait dans la répartition, qui n'était qu'à lui.
+  const pickSplit = (each: boolean) => {
+    if (!each) return split.set(splitForm(split.members, null, shareFromPercent(share) ?? defaultShare(true)));
+    split.set(null);
+    if (shareFromPercent(share) == null || share === split.own) onChange(shared, percentOfShare(defaultShare(true)));
   };
   return (
     <>
@@ -107,9 +172,9 @@ function OwnerFields({ what, shared, share, onChange }: { what: "bien" | "parts"
         />
       )}
       {undivided && (
-        <div data-holding={split ? "indivision" : "entier"}>
+        <div data-holding={parted ? "indivision" : "entier"}>
           <Segmented
-            value={split ? "indivision" : "entier"}
+            value={parted ? "indivision" : "entier"}
             onChange={(v) => {
               setAsked(v === "indivision");
               onChange(shared, v === "entier" ? "100" : whole ? "50" : share);
@@ -121,8 +186,20 @@ function OwnerFields({ what, shared, share, onChange }: { what: "bien" | "parts"
           />
         </div>
       )}
+      {splittable && (
+        <div data-split={split.form ? "membres" : "chacun"}>
+          <Segmented
+            value={split.form ? "membres" : "chacun"}
+            onChange={(v) => pickSplit(v === "chacun")}
+            options={[
+              { value: "chacun", label: t("La même part pour chacun") },
+              { value: "membres", label: t("Une part par membre") },
+            ]}
+          />
+        </div>
+      )}
       {undivided ? (
-        split && (
+        parted && (
           <>
             {/* Le clavier entier, pas celui des chiffres : il n'a pas la barre d'une fraction. */}
             <Field label={t("Ta quote-part (%)")} value={share} onChange={(v) => onChange(shared, v)} text />
@@ -130,6 +207,8 @@ function OwnerFields({ what, shared, share, onChange }: { what: "bien" | "parts"
             <Hint>{t("Celle de ton acte : la moitié à deux, un tiers à trois. Une fraction s'écrit aussi (1/3). Ton patrimoine compte cette part de la valeur du bien.")}</Hint>
           </>
         )
+      ) : splittable && split.form ? (
+        <SplitFields split={split} />
       ) : (
         <>
           <Field label={shared ? t("Part comptée pour chacun (%)") : t("Ta part (%)")} value={share} onChange={(v) => onChange(shared, v)} />
@@ -446,7 +525,9 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
   const [units, setUnits] = useState(fact(SHARES_FACTS.units).replace(".", ","));
   const [value, setValue] = useState(str(f?.value));
   const [shared, setShared] = useState(p ? p.owner_user_id == null : several);
-  const [share, setShare] = useState(percentOfShare(f?.share ?? defaultShare(several)));
+  // Un bien réparti dont le membre ne détient rien : le champ de la part de chacun repart de la moitié, pas de zéro.
+  const [share, setShare] = useState(percentOfShare(f?.share || defaultShare(several)));
+  const split = useSplit(f?.memberShares, shared);
   // Le droit détenu : la pleine propriété, sauf pour un bien démembré.
   const scale = isFrance(region().country);
   const [right, setRight] = useState<RightForm>(() => rightForm(f?.right, scale));
@@ -466,13 +547,14 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
   const shares = isShares(kind);
   const income = canEarn(kind);
   const v = amount(value);
-  const part = shareFromPercent(share);
+  // La part du membre qui saisit : la sienne dans la répartition, ou celle qui vaut pour chacun.
+  const part = split.on ? split.mine : shareFromPercent(share);
   const count = amount(units);
   const numbers = { rentMonthly: amount(rent), chargesMonthly: amount(charges), acquisitionPrice: amount(price), acquisitionCosts: amount(costs), surface: amount(surface), rooms: amount(rooms) };
   // Le droit n'est jugé, et renvoyé, que si la saisie l'a changé : une fiche corrigée ailleurs garde le sien tel quel.
   const rightChanged = formChanged(right, f?.right, scale);
   const rightOk = !rightChanged || !rightProblem(formTerms(right, scale), { scale, day: householdDay() });
-  const valid = !!name.trim() && filled(v) && v >= 0 && part != null && rightOk && (count == null || (!Number.isNaN(count) && count >= 0)) && Object.values(numbers).every((n) => n == null || (!Number.isNaN(n) && n >= 0));
+  const valid = !!name.trim() && filled(v) && v >= 0 && part != null && !split.problem && rightOk && (count == null || (!Number.isNaN(count) && count >= 0)) && Object.values(numbers).every((n) => n == null || (!Number.isNaN(n) && n >= 0));
   // Seul, des parts sont à soi en entier : la part ne se demande que si elle a déjà été dite autrement.
   const askShare = !shares || several || share !== "100";
 
@@ -497,7 +579,10 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
     if (kind) body.kind = kind;
     // La valeur porte sa date : elle n'est renvoyée que si elle change, pour ne pas la dater d'aujourd'hui à tort.
     if (!p || v !== f?.value) body.value = v;
-    if (!p || part !== f?.share) body.share = part;
+    // Une part par membre remplace celle de tous : l'une ou l'autre part, jamais les deux.
+    if (split.on) {
+      if (!p || !sameSplit(split.rows, f?.memberShares)) body.memberShares = split.rows;
+    } else if (!p || part !== f?.share || f?.memberShares) body.share = part;
     if (rightChanged) Object.assign(body, formBody(right, scale));
     if (!p || (several && shared !== (p.owner_user_id == null))) body.shared = shared;
     if (!p && assetId != null) body.assetId = assetId;
@@ -582,6 +667,7 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
             what={shares || kind === "sci" ? "parts" : "bien"}
             shared={shared}
             share={share}
+            split={split}
             onChange={(s, pct) => {
               setShared(s);
               setShare(pct);
@@ -666,15 +752,16 @@ export function LoanSheet({ loan, onClose, onBack, onRemoved }: { loan?: Loan | 
   const [insurance, setInsurance] = useState(str(loan?.schedule?.[0] ? Number(loan.schedule[0].insurance) || null : null));
   const [property, setProperty] = useState<string | null>(null);
   const [shared, setShared] = useState(loan ? loan.owner_user_id == null : several);
-  const [share, setShare] = useState(percentOfShare(Number(loan?.share ?? defaultShare(several))));
+  const [share, setShare] = useState(percentOfShare(Number(loan?.share) || defaultShare(several)));
+  const split = useSplit(loan?.memberShares, shared);
   const [busy, setBusy] = useState(false);
   // Le bien se lit dès que la liste des biens est là ; un choix fait entre-temps l'emporte.
   const chosen = property ?? current;
 
   const terms = { principal: amount(principal), rate: amount(rate), months: amount(months), insurance: amount(insurance) };
-  const part = shareFromPercent(share);
+  const part = split.on ? split.mine : shareFromPercent(share);
   const termsOk = filled(terms.principal) && terms.principal > 0 && filled(terms.rate) && terms.rate >= 0 && terms.rate <= LOAN_LIMITS.rate && filled(terms.months) && Number.isInteger(terms.months) && terms.months >= 1 && terms.months <= LOAN_LIMITS.months && !!start && (terms.insurance == null || (!Number.isNaN(terms.insurance) && terms.insurance >= 0));
-  const valid = !!name.trim() && part != null && (!computed || termsOk);
+  const valid = !!name.trim() && part != null && !split.problem && (!computed || termsOk);
   const preview = useMemo(() => (computed && termsOk ? { payment: monthlyPayment(terms.principal!, terms.rate!, terms.months!), end: addMonths(start, terms.months! - 1) } : null), [computed, termsOk, terms.principal, terms.rate, terms.months, start]);
 
   async function save() {
@@ -687,7 +774,9 @@ export function LoanSheet({ loan, onClose, onBack, onRemoved }: { loan?: Loan | 
       if (!before || (Object.keys(now) as (keyof typeof now)[]).some((k) => now[k] !== before[k])) Object.assign(body, { principal: now.principal, rate: now.rate, durationMonths: now.months, startDate: now.start, insurance: now.insurance });
     }
     if (!loan || chosen !== current) body.propertyId = chosen || null;
-    if (!loan || part !== Number(loan.share ?? 1)) body.share = part;
+    if (split.on) {
+      if (!loan || !sameSplit(split.rows, loan.memberShares)) body.memberShares = split.rows;
+    } else if (!loan || part !== Number(loan.share ?? 1) || loan.memberShares) body.share = part;
     if (!loan || (several && shared !== (loan.owner_user_id == null))) body.shared = shared;
     setBusy(true);
     try {
@@ -769,6 +858,7 @@ export function LoanSheet({ loan, onClose, onBack, onRemoved }: { loan?: Loan | 
           what="credit"
           shared={shared}
           share={share}
+          split={split}
           onChange={(s, pct) => {
             setShared(s);
             setShare(pct);

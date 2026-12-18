@@ -3,6 +3,35 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.132.0
+
+Une migration (`0051_parts_par_membre` : deux tables de plus, la part de chaque membre sur un placement et sur un
+crédit communs). Aucun réglage nouveau pour qui héberge.
+
+- **Un bien commun n'est plus forcément à parts égales : une part par membre.** Dans la feuille d'un bien « Commun
+  au foyer » (Immobilier → « Ajouter un bien », ou « Modifier »), on choisit « La même part pour chacun », comme
+  avant, ou « Une part par membre » : un champ par membre, en pourcentage ou en fraction — 60 et 40, deux tiers et
+  un tiers. Un champ laissé vide : ce membre n'en détient rien. Ce qui manque pour faire 100 % est à quelqu'un qui
+  n'est pas du foyer, et la feuille le dit (« Alex 50 % · Camille 25 % · hors du foyer 25 % »). Elle refuse des
+  parts qui dépassent 100 %, et dit pourquoi avant d'enregistrer.
+- **Chacun voit sa part dans son patrimoine.** La fiche du bien donne ta quote-part, ce qu'elle vaut, et rappelle
+  les parts de tous (« Parts des membres ») ; la liste et le patrimoine disent « ta part 60 % ». Un membre à qui la
+  répartition ne donne rien garde la ligne, qui le dit : « aucune part à ton nom ». Les chiffres du bien restent
+  ceux du bien entier.
+- **Un crédit commun se répartit de même**, à part du bien qu'il finance : 70 et 30, ou tout pour l'un. Chacun voit
+  sa part de ce qui reste à rembourser, et la fiche du crédit dit la part de chacun sous son nom.
+- **L'assistant connaît la part de chacun** : « la maison de Nantes est à Alex pour 60 % et à Camille pour 40 % ».
+  Il ajoute un bien ou un crédit réparti et corrige la répartition d'un bien après « Confirmer » — la confirmation
+  dit la répartition d'avant, celle d'après et ce que chacun comptera —, et lit la part de chacun avec le bien ou
+  le crédit. Le serveur MCP a les mêmes gestes.
+- Le manuel (« Suivre un bien immobilier », « Suivre un crédit ») dit comment répartir ; on le trouve en cherchant
+  « parts inégales » ou « répartition ».
+- À savoir : rien ne change pour un bien ou un crédit déjà saisi — il garde la même part pour chacun tant qu'on ne
+  choisit pas « Une part par membre ». Un membre ajouté au foyer après une répartition n'y a rien, jusqu'à ce
+  qu'on la corrige ; la part d'un membre retiré du foyer n'est plus comptée par personne, et se lit « hors du
+  foyer ». Le droit détenu (nue-propriété, usufruit) d'un bien réparti reste le même pour tous. Un
+  placement qui n'est pas un bien — un livret, une assurance-vie communs — garde la même part pour chacun.
+
 ## 1.131.0
 
 Une migration (`0050_demembrement` : quatre colonnes de plus sur les placements — le droit détenu, ce qu'il vaut

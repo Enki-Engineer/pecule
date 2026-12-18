@@ -2,6 +2,9 @@ import { exec, one, q } from "./db.ts";
 import { ActionError } from "./actions.ts";
 import { attachLoan, visibleLoan } from "./loans.ts";
 import { snapshotWealth } from "./wealth.ts";
+import { snapshotMembers } from "./account-owners.ts";
+import { applySplit, assetShareSql, memberShare, splitTerms } from "./member-shares.ts";
+import type { MemberShare } from "../lib/member-shares.ts";
 import { region, today } from "./region.ts";
 import { isFrance } from "../lib/countries.ts";
 import { PROPERTY_KIND_IDS, SHARES_FACTS, isShares } from "../lib/properties.ts";
@@ -45,6 +48,11 @@ export type PropertyInput = Partial<{
   shared: boolean;
   /** Part comptée pour chaque membre qui le voit (1 = en entier). */
   share: number;
+  /**
+   * Un bien commun que chacun ne détient pas pour la même part : la part de chaque membre, à la place de `share` —
+   * un membre qui n'y figure pas n'en détient rien, et ce qui manque pour faire le tout est à quelqu'un hors du foyer.
+   */
+  memberShares: MemberShare[];
   /**
    * Le droit détenu (`RIGHTS`, src/lib/property-rights.ts) — pleine propriété, nue-propriété ou usufruit — et de quoi
    * chiffrer un droit démembré : ce qu'il vaut, fixé à la main (entre 0 et 1, part de la pleine propriété), la
@@ -205,16 +213,22 @@ export async function saveProperty(userId: number, id: string | null, b: Propert
       if (other) throw new ActionError(409, tr("Ce placement est déjà la valeur du bien « {nom} ».", { nom: other.name }));
       assetId = a.id;
     }
+    const split = await splitTerms(b, owner);
+    // Un placement repris : ce qui en revenait au membre, pour le cas où il cesse d'être réparti.
+    const mine = assetId != null ? await memberShare("asset", assetId, userId) : null;
     const base = slug(name) || "bien";
     let newId = base;
     for (let i = 2; await one("SELECT id FROM properties WHERE id = ?", [newId]); i++) newId = `${base}-${i}`;
-    assetId = await writeAsset({ name, owner, assetId, loanIds: loanIds ?? [] }, { value: b.value, share: b.share ?? 1, rename: assetId != null, owner: assetId != null, right: rightTerms(b) });
+    // Réparti membre par membre, la part de tous n'est pas lue : celle d'un placement repris reste, un neuf prend le tout.
+    const share = b.share ?? (split && assetId != null ? undefined : 1);
+    assetId = await writeAsset({ name, owner, assetId, loanIds: loanIds ?? [] }, { value: b.value, share, rename: assetId != null, owner: assetId != null, right: rightTerms(b) });
+    const resplit = assetId != null && (await applySplit("asset", assetId, { split, owner, uniform: b.share !== undefined, mine }));
     const order = Number((await one<{ n: number }>("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM properties"))?.n ?? 1);
     const all = [["id", newId], ["owner_user_id", owner], ["name", name], ...(cols.some(([c]) => c === "kind") ? [] : [["kind", "residence_principale"]]), ...cols, ["asset_id", assetId], ["sort_order", order]] as (readonly [string, unknown])[];
     await exec(`INSERT INTO properties (${all.map(([c]) => c).join(", ")}) VALUES (${all.map(() => "?").join(", ")})`, all.map(([, v]) => v));
     for (const l of loanIds ?? []) await attachLoan(userId, l, newId);
     await writeSharesFacts(owner, newId, assetId, b, b.kind ?? "residence_principale");
-    await snapshotWealth(userId);
+    await (resplit ? snapshotMembers() : snapshotWealth(userId));
     return newId;
   }
 
@@ -226,17 +240,25 @@ export async function saveProperty(userId: number, id: string | null, b: Propert
   const renamed = name !== p.name;
   const moved = owner !== p.owner_user_id;
   // Le droit détenu se pose sur ce que le placement gardait, lu comme la fiche le lit : commun, ou à ce membre.
-  const kept = p.asset_id ? await one<RightRow>(`SELECT right_kind, right_share, usufruct_birth, usufruct_end FROM assets WHERE id = ? AND ${own}`, [p.asset_id, userId]) : null;
+  const kept = p.asset_id ? await one<RightRow & { owner_user_id: number | null }>(`SELECT owner_user_id, right_kind, right_share, usufruct_birth, usufruct_end FROM assets WHERE id = ? AND ${own}`, [p.asset_id, userId]) : null;
   const right = rightTerms(b, kept);
   // Un placement hors de la vue du membre — celui qu'un autre garde privé sous un bien commun — ne s'écrit pas plus
   // qu'il ne se lit : ni sa valeur, ni la part, ni le droit détenu ne se changent d'ici, et le bien renommé ou
   // changé de mains le laisse tel qu'il est, à qui il est.
   const hidden = p.asset_id != null && !kept;
-  if (hidden && (b.value !== undefined || b.share !== undefined || right))
+  const split = await splitTerms(b, owner);
+  if (hidden && (b.value !== undefined || b.share !== undefined || right || split))
     throw new ActionError(403, tr("La valeur de ce bien est gardée par un autre membre du foyer : ni elle, ni la part, ni le droit détenu ne se changent d'ici."));
+  // La valeur que ce membre garde pour lui sous un bien commun n'est pas commune, et le reste tant que le bien ne
+  // change ni de nom ni de mains : ses parts, écrites, ne seraient lues par personne.
+  if (split && kept && kept.owner_user_id != null && !moved && !renamed) throw new ActionError(400, tr("Une part par membre ne se donne que pour ce qui est commun au foyer."));
+  // Les parts se comptent d'après la valeur : sans elle, pas de placement pour les garder.
+  if (split && p.asset_id == null && b.value === undefined) throw new ActionError(400, tr("Indique d'abord la valeur estimée du bien : les parts de chacun se comptent d'après elle."));
+  const mine = p.asset_id != null && !hidden ? await memberShare("asset", p.asset_id, userId) : null;
   const assetId = hidden
     ? p.asset_id
     : await writeAsset({ name, owner, assetId: p.asset_id, loanIds: ids(p.loan_ids) }, { value: b.value, share: b.share, rename: renamed, owner: moved, right });
+  const resplit = !hidden && assetId != null && (await applySplit("asset", assetId, { split, owner, uniform: b.share !== undefined, mine }));
   const sets = [...cols];
   if (renamed) sets.push(["name", name] as const);
   if (moved) sets.push(["owner_user_id", owner] as const);
@@ -252,7 +274,7 @@ export async function saveProperty(userId: number, id: string | null, b: Propert
   // Le nom du bien est recopié sur ses crédits : il les suit.
   if (renamed) for (const l of loanIds ?? ids(p.loan_ids)) await exec("UPDATE loans SET property = ? WHERE id = ?", [name.slice(0, 60), l]);
   await writeSharesFacts(owner, id, hidden ? null : assetId, b, b.kind ?? p.kind, p.kind);
-  await snapshotWealth(userId);
+  await (resplit ? snapshotMembers() : snapshotWealth(userId));
   return id;
 }
 
@@ -281,8 +303,8 @@ export async function deleteProperty(userId: number, id: string) {
 /** Les placements « immobilier » du membre qui ne sont la valeur d'aucun bien : ce qu'un bien saisi peut reprendre. */
 export async function looseEstateAssets(userId: number) {
   return q<{ id: number; name: string; value: number | null; share: number }>(
-    `SELECT a.id, a.name, a.value, a.share FROM assets a WHERE a.category = 'immobilier' AND a.closed = 0 AND (a.owner_user_id IS NULL OR a.owner_user_id = ?)
+    `SELECT a.id, a.name, a.value, ${assetShareSql("a")} AS share FROM assets a WHERE a.category = 'immobilier' AND a.closed = 0 AND (a.owner_user_id IS NULL OR a.owner_user_id = ?)
        AND NOT EXISTS (SELECT 1 FROM properties p WHERE p.asset_id = a.id) ORDER BY a.sort_order, a.name`,
-    [userId],
+    [userId, userId],
   );
 }

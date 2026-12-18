@@ -5,6 +5,7 @@ import { t } from "../lib/i18n.ts";
 import type { PayslipYear } from "../lib/payslips.ts";
 import { PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, type MemberPart } from "../lib/properties.ts";
 import type { RightValue } from "../lib/property-rights.ts";
+import type { NamedShare } from "../lib/member-shares.ts";
 
 /* Situation du foyer : types et requêtes des écrans. */
 
@@ -16,6 +17,12 @@ export type PropertyFigures = {
   value: number | null;
   valueDate: string | null;
   share: number;
+  /**
+   * La part de chaque membre, pour un bien commun que le foyer a réparti membre par membre — `share` est alors celle
+   * du membre qui lit, 0 s'il n'en détient rien ; null quand la même part vaut pour tous, et absent d'une réponse
+   * gardée par l'appareil avant que le serveur ne le rende.
+   */
+  memberShares?: NamedShare[] | null;
   /** Ce qui revient au membre ; absent d'une réponse gardée par l'appareil avant que le serveur ne le rende (`partOf` le recalcule). */
   mine?: MemberPart;
   /**

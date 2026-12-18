@@ -6,8 +6,10 @@ import { LOAN_LIMITS, formatDuration, monthlyPayment, summarizeLoan, type Schedu
 import { PROPERTY_KIND_IDS, PROPERTY_KIND_LABELS, isShares, sharePercent } from "../../lib/properties.ts";
 import { ASSET_KIND_IDS, ASSET_KIND_INFO } from "../../lib/assets.ts";
 import { saveLoan } from "../loans.ts";
+import { loanShareSql, splitOf } from "../member-shares.ts";
 import { saveProperty } from "../properties.ts";
 import { rightDetails, rightFields, rightInputs } from "./droits.ts";
+import { memberSharesInput, mineIn, splitAsked, splitDetails } from "./parts.ts";
 import { ToolError, change, day, longDate, money, field, r2, readTool, today, writeTool } from "./registry.ts";
 import { locale, t as tr, tk } from "../../lib/i18n.ts";
 
@@ -80,14 +82,17 @@ const getWealth = readTool({
 const getLoan = readTool({
   name: "get_loan",
   progress: tk("Lecture du crédit…"),
-  description: "Détail d'un crédit immobilier : capital restant dû, prochaine échéance, échéances à venir, coût total.",
+  description: "Détail d'un crédit immobilier : capital restant dû, prochaine échéance, échéances à venir, coût total. loan.share est la part que le crédit porte pour le membre ; loan.member_shares, la part de chaque membre quand un crédit commun n'est pas dû pour la même part par chacun (null sinon).",
   input: z.object({ loan_id: z.string().max(32) }),
   async run({ userId }, { loan_id }) {
-    const loan = await one<Record<string, unknown> & { principal: number; disbursed: number | null }>(
-      "SELECT * FROM loans WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)",
-      [loan_id, userId],
+    const row = await one<Record<string, unknown> & { principal: number; disbursed: number | null; member_share: number }>(
+      `SELECT l.*, ${loanShareSql("l")} AS member_share FROM loans l WHERE l.id = ? AND (l.owner_user_id IS NULL OR l.owner_user_id = ?)`,
+      [userId, loan_id, userId],
     );
-    if (!loan) throw new ToolError("Crédit introuvable");
+    if (!row) throw new ToolError("Crédit introuvable");
+    // `share` : la part que le crédit porte pour le membre ; `member_shares` : la répartition, s'il y en a une.
+    const { member_share, ...kept } = row;
+    const loan = { ...kept, share: Number(member_share), member_shares: await splitOf("loan", loan_id) };
     const schedule = await q<ScheduleRow>(
       "SELECT rang, date, payment, principal, interest, insurance, deferred_interest, remaining FROM loan_schedule WHERE loan_id = ? ORDER BY rang",
       [loan_id],
@@ -242,7 +247,7 @@ const pct = sharePercent;
 const addProperty = writeTool({
   name: "add_property",
   description:
-    "Ajoute un bien immobilier SAISI À LA MAIN (résidence, bien loué) : sa fiche dans Immobilier et sa valeur dans le patrimoine, comptée pour la part donnée. Un bien en indivision avec des personnes qui ne sont pas du foyer : share = la quote-part du membre (0.3333 pour un tiers), sans shared ; value et rent_monthly restent ceux du bien entier, la fiche en tire sa part. Un bien dont le membre n'a que la nue-propriété ou l'usufruit (donation avec réserve d'usufruit, succession) : right, avec usufruct_birth, usufruct_end ou right_share — le patrimoine compte alors ce que vaut ce droit, pas le bien entier ; cela se combine avec share (un tiers en nue-propriété). loan_ids rattache des crédits déjà enregistrés (loan_id de get_wealth). À utiliser quand l'utilisateur décrit son bien de vive voix ; s'il a son acte ou son bail, il peut aussi le déposer au coffre. Pour le corriger ensuite : update_property.",
+    "Ajoute un bien immobilier SAISI À LA MAIN (résidence, bien loué) : sa fiche dans Immobilier et sa valeur dans le patrimoine, comptée pour la part donnée. Un bien en indivision avec des personnes qui ne sont pas du foyer : share = la quote-part du membre (0.3333 pour un tiers), sans shared ; value et rent_monthly restent ceux du bien entier, la fiche en tire sa part. Un bien dont le membre n'a que la nue-propriété ou l'usufruit (donation avec réserve d'usufruit, succession) : right, avec usufruct_birth, usufruct_end ou right_share — le patrimoine compte alors ce que vaut ce droit, pas le bien entier ; cela se combine avec share (un tiers en nue-propriété). Un bien commun au foyer que les membres ne détiennent pas pour la même part (un achat à 60 et 40, ou un bien qui n'est qu'à l'un d'eux mais que tous voient) : shared true et member_shares, la part de chacun par son prénom, à la place de share. loan_ids rattache des crédits déjà enregistrés (loan_id de get_wealth). À utiliser quand l'utilisateur décrit son bien de vive voix ; s'il a son acte ou son bail, il peut aussi le déposer au coffre. Pour le corriger ensuite : update_property.",
   input: z.object({
     name: z.string().trim().min(2).max(160).describe("Nom affiché (ex. « Appartement de Nantes »)"),
     kind: z.enum(PROPERTY_KIND_IDS).describe("locatif pour un bien loué : il ouvre le loyer, le rendement et ce qu'il laisse chaque mois ; sci pour un bien détenu par une SCI (value = valeur du bien entier, share = la part des parts de l'utilisateur) ; scpi, opci, crowdfunding, groupement (groupement foncier, forestier ou viticole) pour des parts d'un fonds (value = ce que valent les parts de l'utilisateur, rent_monthly = les revenus distribués, ramenés au mois) ; local, parking, terrain pour un autre bien détenu en direct"),
@@ -250,6 +255,7 @@ const addProperty = writeTool({
     city: z.string().trim().max(120).nullable().optional(),
     share: shareInput,
     shared: sharedInput,
+    member_shares: memberSharesInput,
     ...rightInputs,
     rent_monthly: z.number().min(0).nullable().optional().describe("Loyer mensuel hors charges, pour un bien loué ; revenus distribués par mois, pour des parts"),
     manager: z.string().trim().max(160).nullable().optional().describe("Société de gestion, pour des parts de SCPI ou d'OPCI"),
@@ -270,15 +276,18 @@ const addProperty = writeTool({
       if (!l) throw new ToolError(`Crédit introuvable : ${id} (les crédits et leur loan_id sont dans get_wealth)`);
       loans.push(l.name);
     }
-    const share = i.share ?? 1;
+    // Une part par membre (refusée ici si elle ne tient pas) : celle du membre est alors la sienne dans la répartition.
+    const split = await splitAsked(i, i.shared ? null : userId);
+    const share = split ? mineIn(split, userId) : (i.share ?? 1);
     return {
       label: tr("Ajouter le bien « {nom} »", { nom: i.name }),
       details: [
         tr(PROPERTY_KIND_LABELS[i.kind]),
         i.city ? field(tr("Commune"), i.city) : null,
         field(tr("Valeur estimée"), money(i.value)),
-        share < 1 ? tr("Votre part ({pct} %) : {montant}", { pct: pct(share), montant: money(i.value * share) }) : null,
+        !split && share < 1 ? tr("Votre part ({pct} %) : {montant}", { pct: pct(share), montant: money(i.value * share) }) : null,
         i.shared ? tr("Commun au foyer") : null,
+        ...(split ? await splitDetails(split, i.value) : []),
         ...rightDetails(i, { value: i.value, share }),
         i.manager ? field(tr("Société de gestion"), i.manager) : null,
         i.units != null ? field(tr("Nombre de parts"), i.units) : null,
@@ -290,12 +299,13 @@ const addProperty = writeTool({
     };
   },
   async run({ userId }, i) {
+    const split = await splitAsked(i, i.shared ? null : userId);
     const id = await saveProperty(userId, null, {
       name: i.name,
       kind: i.kind,
       value: i.value,
       city: i.city ?? null,
-      share: i.share ?? 1,
+      ...(split ? { memberShares: split } : { share: i.share ?? 1 }),
       shared: i.shared ?? false,
       ...rightFields(i),
       rentMonthly: i.rent_monthly ?? undefined,
@@ -316,7 +326,7 @@ const addProperty = writeTool({
 const addLoan = writeTool({
   name: "add_loan",
   description:
-    "Ajoute un crédit SAISI À LA MAIN, quand l'utilisateur n'a pas son tableau d'amortissement sous la main : capital emprunté, taux nominal annuel, durée en mois et jour de la première échéance. Pécule calcule l'échéancier (prêt amortissable à mensualités constantes) et le capital restant dû ; la mensualité calculée figure dans la confirmation, à comparer à ce que la banque prélève. Pour un prêt en cours dont on ne connaît que la suite : le capital restant dû, la prochaine échéance et le nombre de mois restants. Le tableau de la banque, déposé au coffre, fait foi et remplace ce calcul.",
+    "Ajoute un crédit SAISI À LA MAIN, quand l'utilisateur n'a pas son tableau d'amortissement sous la main : capital emprunté, taux nominal annuel, durée en mois et jour de la première échéance. Pécule calcule l'échéancier (prêt amortissable à mensualités constantes) et le capital restant dû ; la mensualité calculée figure dans la confirmation, à comparer à ce que la banque prélève. Pour un prêt en cours dont on ne connaît que la suite : le capital restant dû, la prochaine échéance et le nombre de mois restants. Un crédit commun au foyer que les membres ne doivent pas pour la même part : shared true et member_shares, la part de chacun par son prénom, à la place de share. Le tableau de la banque, déposé au coffre, fait foi et remplace ce calcul.",
   input: z.object({
     name: z.string().trim().min(2).max(120).describe("Nom affiché (ex. « Prêt immobilier »)"),
     bank: z.string().trim().max(120).nullable().optional(),
@@ -328,11 +338,13 @@ const addLoan = writeTool({
     property_id: z.string().max(32).nullable().optional().describe("Bien financé (id donné par get_property ou add_property)"),
     share: shareInput,
     shared: sharedInput,
+    member_shares: memberSharesInput,
   }),
   async describe({ userId }, i) {
     const property = i.property_id ? await one<{ name: string }>("SELECT name FROM properties WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)", [i.property_id, userId]) : null;
     if (i.property_id && !property) throw new ToolError("Bien introuvable");
-    const share = i.share ?? 1;
+    const split = await splitAsked(i, i.shared ? null : userId);
+    const share = split ? 1 : (i.share ?? 1);
     return {
       label: tr("Ajouter le crédit « {nom} »", { nom: i.name }),
       details: [
@@ -346,10 +358,12 @@ const addLoan = writeTool({
         property ? field(tr("Bien financé"), property.name) : null,
         share < 1 ? field(tr("Votre part"), `${pct(share)} %`) : null,
         i.shared ? tr("Commun au foyer") : null,
+        ...(split ? await splitDetails(split) : []),
       ].filter((x): x is string => !!x),
     };
   },
   async run({ userId }, i) {
+    const split = await splitAsked(i, i.shared ? null : userId);
     const id = await saveLoan(userId, null, {
       name: i.name,
       bank: i.bank ?? "",
@@ -359,7 +373,7 @@ const addLoan = writeTool({
       startDate: i.start_date,
       insurance: i.insurance ?? 0,
       propertyId: i.property_id ?? null,
-      share: i.share ?? 1,
+      ...(split ? { memberShares: split } : { share: i.share ?? 1 }),
       shared: i.shared ?? false,
     });
     return `Fait : crédit ajouté (loan_id ${id}), échéancier calculé sur ${i.duration_months} échéances.`;

@@ -5,6 +5,7 @@ import type { MonthTotals } from "../lib/tx-groups.ts";
 import type { LoanSummary, ScheduleRow } from "../lib/loans.ts";
 import type { PayoutSummary } from "../lib/payouts.ts";
 import type { RightValue } from "../lib/property-rights.ts";
+import type { NamedShare } from "../lib/member-shares.ts";
 import type { AccountKind, Owner } from "../lib/labels.ts";
 import { prepareFile } from "./upload.ts";
 import { appLang } from "./i18n.ts";
@@ -210,6 +211,8 @@ export type Loan = {
   /** Commun au foyer (null) ou propre à un membre ; absents d'une réponse gardée par l'appareil avant que le serveur ne les rende. */
   owner_user_id?: number | null;
   share?: number;
+  /** La part de chaque membre, pour un crédit commun réparti membre par membre (`share` est alors celle du membre qui lit) ; null ou absent sinon. */
+  memberShares?: NamedShare[] | null;
   /** D'où vient l'échéancier : « tableau » (celui de la banque, qui fait foi) ou « calcul » (crédit saisi à la main). */
   source?: string;
 };

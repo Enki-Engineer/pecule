@@ -23,10 +23,11 @@ export const ownerOptions = async (): Promise<{ value: string; label: string }[]
 
 /**
  * Le patrimoine du jour de chaque membre, refait : un compte qui change de titulaire change la part de plusieurs
- * membres à la fois. Sans gravité s'il échoue — la tâche horaire le refait (`refreshWealth`).
+ * membres à la fois — un bien ou un crédit dont la répartition entre les membres change, aussi
+ * (src/server/member-shares.ts). Sans gravité s'il échoue — la tâche horaire le refait (`refreshWealth`).
  */
 export async function snapshotMembers() {
-  for (const m of await listMembers()) await snapshotWealth(m.id).catch((e) => console.error("[patrimoine] instantané après un changement de titulaire", e));
+  for (const m of await listMembers()) await snapshotWealth(m.id).catch((e) => console.error("[patrimoine] instantané de chaque membre", e));
 }
 
 /**

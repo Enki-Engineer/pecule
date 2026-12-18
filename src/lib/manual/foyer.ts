@@ -49,6 +49,7 @@ export const foyer: ManualTheme = {
           ],
         },
         tk("Ses comptes bancaires restent à son prénom tant que tu ne choisis rien : ils sont comptés dans le foyer, et dans le patrimoine d'aucun membre. Tu peux les donner à un membre — ils comptent alors dans son patrimoine et dans sa vue [[Moi]] —, les dire communs ([[Compte commun]]), ou les ranger sous [[Professionnel]] ou [[Autres]]. Ce choix se refait plus tard, compte par compte : voir [Renommer un compte, changer son titulaire](/manuel/regler-un-compte)."),
+        tk("Un bien ou un crédit commun que vous aviez réparti ([[Une part par membre]]) reste, avec la part de chacun : celle du membre parti n'est plus comptée par personne, et se lit « hors du foyer ». Corrige la répartition si sa part revient à quelqu'un."),
         tk("Un membre qui n'a encore rien dans Pécule — ni accès, ni donnée, ni compte à son prénom — part d'une simple question."),
         tk("Ce que le membre gardait en privé n'est montré à personne, ni avant ni après : Pécule dit seulement s'il y en a."),
         { note: tk("Ce geste ne se défait pas : seule une sauvegarde complète écrite avant permet de revenir en arrière. La fiche propose de l'écrire ; [[Réglages]] → [[Sauvegardes]] la garde avec les autres. Réservé à l'administrateur, à l'écran seulement. Il ne se retire pas lui-même : il passe d'abord son rôle, voir [Passer le rôle d'administrateur](/manuel/passer-admin).") },

@@ -13,7 +13,8 @@ import { t, tn } from "./i18n.ts";
  * Ce que le retrait fait d'une table qui désigne un membre :
  * - `acces` : ce qui le laisse entrer (clés, mot de passe, sessions, jetons, accords) — retiré ;
  * - `suivi` : ce que Pécule tient à son nom sans qu'il l'ait saisi pour lui seul (ses réglages de comptes, ses
- *   appareils, l'historique de son patrimoine, sa ligne de salaire dans une déclaration commune) — retiré ;
+ *   appareils, l'historique de son patrimoine, sa ligne de salaire dans une déclaration commune, sa part d'un bien
+ *   ou d'un crédit commun réparti membre par membre) — retiré ;
  * - `assistant` : ses conversations, les actions proposées, ce que l'assistant a retenu — retiré ;
  * - `prive` : ce qu'il garde pour lui (`owner_user_id`) — supprimé, jamais rendu commun ;
  * - `garde` : une trace qui reste, sans son nom (journal, coût de l'IA).
@@ -32,6 +33,7 @@ export const MEMBER_COLUMNS = {
   "agenda_items.owner_user_id": "prive",
   "ai_usage.user_id": "garde",
   "api_tokens.user_id": "acces",
+  "asset_shares.user_id": "suivi",
   "assets.owner_user_id": "prive",
   "assistant_actions.user_id": "assistant",
   "assistant_memories.user_id": "assistant",
@@ -53,6 +55,7 @@ export const MEMBER_COLUMNS = {
   "import_batches.user_id": "prive",
   "income_sources.owner_user_id": "prive",
   "invoices.owner_user_id": "prive",
+  "loan_shares.user_id": "suivi",
   "loans.owner_user_id": "prive",
   "notifications_sent.user_id": "suivi",
   "oauth_codes.user_id": "acces",

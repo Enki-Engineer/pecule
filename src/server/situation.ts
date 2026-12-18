@@ -6,6 +6,7 @@ import { transferName } from "../lib/transfers.ts";
 import { summarizeLoan, type ScheduleRow } from "../lib/loans.ts";
 import { memberPart } from "../lib/properties.ts";
 import { rightValue } from "../lib/property-rights.ts";
+import { assetShareSql, loanShareSql, splitOf } from "./member-shares.ts";
 import type { FactPlan } from "../lib/facts.ts";
 import { documentVisible } from "./documents.ts";
 import { nameDebits } from "./debits.ts";
@@ -91,8 +92,8 @@ async function loanSummaries(userId: number, ids: string[]) {
   for (const id of ids) {
     // Crédits communs ou à ce membre : le crédit privé d'un autre, rattaché à un bien commun, ne lui est pas montré.
     const loan = await one<{ id: string; name: string; principal: number; disbursed: number | null; share: number; end_date: string; rate: number }>(
-      "SELECT id, name, principal, disbursed, share, end_date, rate FROM loans WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)",
-      [id, userId],
+      `SELECT l.id, l.name, l.principal, l.disbursed, ${loanShareSql("l")} AS share, l.end_date, l.rate FROM loans l WHERE l.id = ? AND (l.owner_user_id IS NULL OR l.owner_user_id = ?)`,
+      [userId, id, userId],
     );
     if (!loan) continue;
     const schedule = await q<ScheduleRow>(
@@ -100,7 +101,8 @@ async function loanSummaries(userId: number, ids: string[]) {
       [id],
     );
     const s = summarizeLoan(schedule, Number(loan.disbursed ?? loan.principal), today());
-    // `share` : la part que ce crédit porte pour le membre — elle n'est pas toujours celle du bien qu'il finance.
+    // `share` : la part que ce crédit porte pour le membre — la sienne s'il est réparti membre par membre ; elle n'est
+    // pas toujours celle du bien qu'il finance.
     out.push({ id: loan.id, name: loan.name, rate: n(loan.rate), endDate: loan.end_date, remaining: s.remaining, monthly: s.currentMonthly, progress: s.progress, share: Number(loan.share) });
   }
   return out;
@@ -115,10 +117,13 @@ async function propertyFigures(userId: number, p: PropertyRow) {
   // Placement commun ou à ce membre : la valeur du placement privé d'un autre, rattaché à un bien commun, ne lui est pas montrée.
   const asset = p.asset_id
     ? await one<{ value: number | null; share: number; value_date: string | null; right_kind: string; right_share: number | null; usufruct_birth: string | null; usufruct_end: string | null }>(
-        "SELECT value, share, value_date, right_kind, right_share, usufruct_birth, usufruct_end FROM assets WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)",
-        [p.asset_id, userId],
+        // `share` : la part qui revient à ce membre — la sienne quand le bien est réparti membre par membre.
+        `SELECT a.value, ${assetShareSql("a")} AS share, a.value_date, a.right_kind, a.right_share, a.usufruct_birth, a.usufruct_end FROM assets a WHERE a.id = ? AND (a.owner_user_id IS NULL OR a.owner_user_id = ?)`,
+        [userId, p.asset_id, userId],
       )
     : undefined;
+  // La répartition entre les membres, quand le bien commun n'est pas compté pour la même part à chacun.
+  const memberShares = asset && p.asset_id ? await splitOf("asset", p.asset_id) : null;
   // Le droit détenu — pleine propriété, nue-propriété, usufruit — et ce qu'il vaut ce jour : le compte du patrimoine.
   const terms = { kind: asset?.right_kind, manual: asset?.right_share == null ? null : Number(asset.right_share), birth: asset?.usufruct_birth ?? null, end: asset?.usufruct_end ?? null };
   const right = rightValue(terms, today());
@@ -134,6 +139,7 @@ async function propertyFigures(userId: number, p: PropertyRow) {
     value,
     valueDate: asset?.value_date ?? null,
     share,
+    memberShares,
     // `right` : le droit et sa part de la pleine propriété (`rate`), d'où elle vient (`basis`), et ce que le membre en a dit.
     right: { ...right, manual: terms.manual, birth: terms.birth, end: terms.end },
     mine: memberPart({ value, share, rent, charges: n(p.charges_monthly), loans, right }),

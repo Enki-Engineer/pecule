@@ -17,8 +17,9 @@ import { LOAN_LIMITS, addMonths, formatDuration, monthlyPayment } from "../../li
 import { COMMON_SHARES, PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, SHARES_FACTS, canEarn, defaultShare, isShares, percentOfShare, shareFromPercent, type PropertyKind } from "../../lib/properties.ts";
 import { ASSET_KIND_INFO, assetKindGroups, assetKindsFor, isAssetKind, type AssetKind } from "../../lib/assets.ts";
 import { isFrance } from "../../lib/countries.ts";
-import { region } from "../region.ts";
+import { householdDay, region } from "../region.ts";
 import { t } from "../../lib/i18n.ts";
+import { RIGHTS, RIGHT_LABELS, formBody, formChanged, formTerms, rightForm, rightProblem, rightText, rightValue, type RightForm } from "../../lib/property-rights.ts";
 
 /*
  * Ajouter au patrimoine, à la main : un livret ou un placement, un bien immobilier, un crédit. « Ajouter » demande
@@ -359,6 +360,70 @@ export function RemoveAsset({ asset, onDone }: { asset: Asset; onDone: () => voi
   );
 }
 
+/**
+ * Le droit détenu sur le bien : la pleine propriété — le cas de presque tous, rien de plus à dire —, ou l'un des deux
+ * droits d'un bien démembré, avec de quoi le chiffrer. En France, le barème fiscal le fait d'après la naissance de
+ * l'usufruitier ou la fin de l'usufruit ; partout, une part écrite à la main. `full` : ce que vaut la part du membre
+ * en pleine propriété, pour dire ce que son patrimoine comptera.
+ */
+function RightFields({ form, onChange, full }: { form: RightForm; onChange: (f: RightForm) => void; full: number | null }) {
+  const scale = isFrance(region().country);
+  const set = (patch: Partial<RightForm>) => onChange({ ...form, ...patch });
+  const split = form.kind !== "pleine";
+  const day = householdDay();
+  const terms = formTerms(form, scale);
+  const counted = split && !rightProblem(terms, { scale, day }) ? rightValue(terms, day) : null;
+  const how = !scale || form.by === "main" ? "main" : form.term;
+  return (
+    <div className="space-y-3" data-right={form.kind}>
+      <Segmented value={form.kind} onChange={(kind) => set({ kind })} options={RIGHTS.map((r) => ({ value: r, label: t(RIGHT_LABELS[r]) }))} />
+      {split && (
+        <>
+          {scale && (
+            <div data-right-how={how}>
+              <div className="mb-1.5 px-1 text-xs text-muted">{t("Comment chiffrer ce droit")}</div>
+              <Segmented
+                value={how}
+                onChange={(v) => set(v === "main" ? { by: "main" } : { by: "bareme", term: v })}
+                options={[
+                  { value: "vie", label: t("Usufruit à vie") },
+                  { value: "date", label: t("Usufruit à durée fixe") },
+                  { value: "main", label: t("À la main") },
+                ]}
+              />
+            </div>
+          )}
+          {how === "vie" && <DateField label={t("Date de naissance de l'usufruitier")} value={form.birth} onChange={(birth) => set({ birth })} />}
+          {how === "date" && <DateField label={t("Fin de l'usufruit")} value={form.end} onChange={(end) => set({ end })} />}
+          {how === "main" && (
+            <Field
+              label={form.kind === "nue" ? t("Ce que vaut ta nue-propriété (% de la pleine propriété)") : t("Ce que vaut ton usufruit (% de la pleine propriété)")}
+              value={form.manual}
+              onChange={(manual) => set({ manual })}
+              text
+            />
+          )}
+          {counted && (
+            <p className="px-1 text-[13px] font-medium text-ink" data-right-counted>
+              {rightText(counted, terms.end)}
+              {full != null && ` · ${money(full * counted.rate, true)}`}
+            </p>
+          )}
+          <Hint>
+            {how === "vie"
+              ? t("Le barème fiscal français donne ce que vaut ton droit d'après l'âge de l'usufruitier : il se recalcule de lui-même à chaque anniversaire qui change de palier. Ton patrimoine compte cette valeur, pas celle du bien entier.")
+              : how === "date"
+                ? t("Le barème fiscal français compte 23 % de la pleine propriété par période de dix ans qui reste à l'usufruit, la dernière comptée dès qu'elle est entamée. À la fin de l'usufruit, la nue-propriété vaut le bien entier.")
+                : form.kind === "nue"
+                  ? t("Ce que dit ton acte ou ton notaire, ou ta propre estimation : 60 pour une nue-propriété qui vaut 60 % du bien. Ton patrimoine compte cette valeur, pas celle du bien entier.")
+                  : t("Ce que dit ton acte ou ton notaire, ou ta propre estimation : 40 pour un usufruit qui vaut 40 % du bien. Ton patrimoine compte cette valeur, pas celle du bien entier.")}
+          </Hint>
+        </>
+      )}
+    </div>
+  );
+}
+
 /* ---------- Un bien immobilier ---------- */
 
 /** Ajouter un bien, ou corriger sa fiche (`detail`). */
@@ -382,6 +447,9 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
   const [value, setValue] = useState(str(f?.value));
   const [shared, setShared] = useState(p ? p.owner_user_id == null : several);
   const [share, setShare] = useState(percentOfShare(f?.share ?? defaultShare(several)));
+  // Le droit détenu : la pleine propriété, sauf pour un bien démembré.
+  const scale = isFrance(region().country);
+  const [right, setRight] = useState<RightForm>(() => rightForm(f?.right, scale));
   const [assetId, setAssetId] = useState<number | null>(null);
   const [linked, setLinked] = useState<string[]>(f?.loans.map((l) => l.id) ?? []);
   const [rent, setRent] = useState(str(p?.rent_monthly));
@@ -401,7 +469,10 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
   const part = shareFromPercent(share);
   const count = amount(units);
   const numbers = { rentMonthly: amount(rent), chargesMonthly: amount(charges), acquisitionPrice: amount(price), acquisitionCosts: amount(costs), surface: amount(surface), rooms: amount(rooms) };
-  const valid = !!name.trim() && filled(v) && v >= 0 && part != null && (count == null || (!Number.isNaN(count) && count >= 0)) && Object.values(numbers).every((n) => n == null || (!Number.isNaN(n) && n >= 0));
+  // Le droit n'est jugé, et renvoyé, que si la saisie l'a changé : une fiche corrigée ailleurs garde le sien tel quel.
+  const rightChanged = formChanged(right, f?.right, scale);
+  const rightOk = !rightChanged || !rightProblem(formTerms(right, scale), { scale, day: householdDay() });
+  const valid = !!name.trim() && filled(v) && v >= 0 && part != null && rightOk && (count == null || (!Number.isNaN(count) && count >= 0)) && Object.values(numbers).every((n) => n == null || (!Number.isNaN(n) && n >= 0));
   // Seul, des parts sont à soi en entier : la part ne se demande que si elle a déjà été dite autrement.
   const askShare = !shares || several || share !== "100";
 
@@ -427,6 +498,7 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
     // La valeur porte sa date : elle n'est renvoyée que si elle change, pour ne pas la dater d'aujourd'hui à tort.
     if (!p || v !== f?.value) body.value = v;
     if (!p || part !== f?.share) body.share = part;
+    if (rightChanged) Object.assign(body, formBody(right, scale));
     if (!p || (several && shared !== (p.owner_user_id == null))) body.shared = shared;
     if (!p && assetId != null) body.assetId = assetId;
     setBusy(true);
@@ -516,6 +588,7 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
             }}
           />
         )}
+        <RightFields form={right} onChange={setRight} full={filled(v) && part != null ? v * part : null} />
         {income &&
           (shares ? (
             <Field label={t("Revenus distribués par mois (facultatif)")} value={rent} onChange={setRent} />
@@ -527,6 +600,7 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
           ))}
         {income && shares && <Hint>{t("Ce que les parts te versent, ramené au mois : un trimestre divisé par trois. La fiche en tire le rendement.")}</Hint>}
         {income && !shares && part != null && part < 1 && <Hint>{t("Le loyer et les charges du bien entier : sa fiche en tire ta part.")}</Hint>}
+        {income && right.kind === "nue" && <Hint>{shares ? t("En nue-propriété, les revenus reviennent à l'usufruitier : ta fiche ne t'en compte pas.") : t("En nue-propriété, le loyer revient à l'usufruitier : ta fiche ne t'en compte pas.")}</Hint>}
         {loans.length > 0 && (
           <div className="card px-4 py-3" role="group" aria-label={t("Crédits qui le financent")}>
             <div className="mb-1 text-xs text-muted">{t("Crédits qui le financent")}</div>

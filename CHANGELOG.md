@@ -3,6 +3,43 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.131.0
+
+Une migration (`0050_demembrement` : quatre colonnes de plus sur les placements — le droit détenu, ce qu'il vaut
+quand il est fixé à la main, la naissance de l'usufruitier, la fin de l'usufruit). Aucun réglage nouveau pour qui
+héberge.
+
+- **Un bien démembré se saisit : nue-propriété ou usufruit.** Dans la feuille d'un bien (Immobilier → « Ajouter un
+  bien », ou « Modifier »), sous la détention, on choisit « Pleine propriété », « Nue-propriété » ou « Usufruit ».
+  Pour un bien reçu par donation ou par succession dont un parent garde l'usage, c'est « Nue-propriété ». Le droit
+  se combine avec l'indivision : un tiers de la nue-propriété se saisit par sa quote-part et par son droit.
+- **Ton patrimoine compte ce que vaut ce droit, pas la valeur du bien.** En France, le barème fiscal le chiffre
+  (article 669 du code général des impôts) : pour un usufruit à vie, tu donnes la date de naissance de
+  l'usufruitier — à 70 ans, l'usufruit vaut 40 % du bien et la nue-propriété 60 % —, et Pécule refait le compte
+  de lui-même quand l'âge change de palier ; pour un usufruit à durée fixe, tu donnes sa date de fin (23 % par
+  période de dix ans qui reste), et à cette date la nue-propriété vaut le bien entier. « À la main » te laisse
+  écrire le pourcentage de ton acte ou de ton notaire, en pourcentage ou en fraction ; hors de France, c'est la
+  seule voie. La feuille dit le résultat avant d'enregistrer.
+- **La fiche et le patrimoine le disent.** Sous le nom du bien : « Nue-propriété comptée à 60 % · En indivision ·
+  ta part 33,33 % ». L'encart « Ta part » de la fiche donne le droit détenu, ce qu'il vaut et d'où vient ce
+  chiffre, la valeur comptée, et à côté ce que vaudra ta part en pleine propriété, à la fin de l'usufruit. En
+  nue-propriété, le loyer revient à l'usufruitier : la fiche ne t'en compte pas. Les chiffres du bien restent ceux
+  du bien entier.
+- **L'assistant connaît le droit détenu** : il ajoute un bien en nue-propriété ou en usufruit et corrige le droit
+  d'un bien après « Confirmer » — la confirmation dit le droit d'avant, celui d'après et ce que ton patrimoine
+  comptera —, et lit ce droit avec chaque bien. Le serveur MCP a les mêmes gestes.
+- **La valeur qu'un autre membre garde pour lui ne se change plus depuis un bien commun.** Un bien commun dont la
+  valeur est rangée chez un seul membre — ce que l'écran ne fait pas, mais qu'une reprise de données peut porter —
+  ne montrait pas cette valeur aux autres, et leur feuille l'écrivait pourtant. Elle est maintenant refusée, avec
+  la part et le droit détenu (« La valeur de ce bien est gardée par un autre membre du foyer… ») ; renommer le bien
+  ne renomme plus ce placement, et retirer le bien le laisse à qui il est.
+- Le manuel (« Suivre un bien immobilier ») dit comment saisir un démembrement ; on le trouve en cherchant
+  « nue-propriété », « usufruit », « démembrement » ou « donation ».
+- À savoir : le barème fiscal est celui des donations et des successions, pas un prix de marché ; « sans
+  fraction », que la loi ne définit pas, est lu comme le lisent les notaires — une période de dix ans entamée
+  compte en entier. Pécule ne lit pas encore le droit ni la quote-part dans un acte déposé : ils se saisissent.
+- Ce qui suit : une part différente pour chaque membre sur un bien commun (60/40).
+
 ## 1.130.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

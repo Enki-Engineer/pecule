@@ -2,6 +2,7 @@ import type { Asset, WealthCategory } from "./api.ts";
 import { money, sharePct } from "./format.ts";
 import { t } from "../lib/i18n.ts";
 import { HOLDING_LABELS, holding } from "../lib/properties.ts";
+import { countedText } from "../lib/property-rights.ts";
 
 /**
  * Poches du patrimoine : libellé et couleur fixes (palette des graphiques, validée daltonisme,
@@ -29,9 +30,21 @@ export function heldWord(a: Pick<Asset, "owner_user_id" | "share" | "category" |
   return h === "commun" || h === "indivision" ? t(HOLDING_LABELS[h]) : null;
 }
 
-/** Sous un placement qui n'est pas compté en entier : comment il est détenu, la part du membre et ce qu'elle vaut. */
+/** Le droit détenu, quand ce n'est pas la pleine propriété, et ce qu'il vaut : « Nue-propriété comptée à 60 % » ; rien sinon, ni devant une réponse d'avant le droit. */
+export const rightNote = (a: Pick<Asset, "right">): string | null => (a.right && a.right.kind !== "pleine" ? countedText(a.right) : null);
+
+/** Le placement est-il compté pour moins que ce qu'il vaut — une part seulement, ou un droit démembré ? */
+export const heldInPart = (a: Pick<Asset, "share" | "right">): boolean => a.share < 1 || rightNote(a) != null;
+
+/**
+ * Sous un placement qui n'est pas compté en entier : le droit détenu quand il est démembré, comment il est détenu,
+ * la part du membre et ce qu'elle vaut — le montant est toujours celui que compte son patrimoine.
+ */
 export function heldNote(a: Asset, several: boolean): string {
-  const part = { part: sharePct(a.share), montant: money(a.shareValue, true) };
-  const word = heldWord(a, several);
-  return word ? `${word} · ${t("ta part {part} ({montant})", part)}` : t("Ta part {part} ({montant})", part);
+  const right = rightNote(a);
+  const amount = money(a.shareValue, true);
+  if (a.share >= 1) return right ? `${right} (${amount})` : "";
+  const part = { part: sharePct(a.share), montant: amount };
+  const before = [right, heldWord(a, several)].filter(Boolean);
+  return before.length ? `${before.join(" · ")} · ${t("ta part {part} ({montant})", part)}` : t("Ta part {part} ({montant})", part);
 }

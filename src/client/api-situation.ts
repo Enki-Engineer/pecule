@@ -4,17 +4,26 @@ import { currentScopeKey } from "./shell.ts";
 import { t } from "../lib/i18n.ts";
 import type { PayslipYear } from "../lib/payslips.ts";
 import { PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, type MemberPart } from "../lib/properties.ts";
+import type { RightValue } from "../lib/property-rights.ts";
 
 /* Situation du foyer : types et requêtes des écrans. */
 
 /** `share` : la part que ce crédit porte pour le membre ; absente d'une réponse gardée par l'appareil avant que le serveur ne la rende. */
 export type LoanLine = { id: string; name: string; rate: number | null; endDate: string; remaining: number; monthly: number | null; progress: number; share?: number };
+/** Le droit détenu sur un bien, tel que le serveur le rend : sa valeur du jour, et les termes saisis. */
+export type HeldRight = RightValue & { manual: number | null; birth: string | null; end: string | null };
 export type PropertyFigures = {
   value: number | null;
   valueDate: string | null;
   share: number;
   /** Ce qui revient au membre ; absent d'une réponse gardée par l'appareil avant que le serveur ne le rende (`partOf` le recalcule). */
   mine?: MemberPart;
+  /**
+   * Le droit détenu — pleine propriété, nue-propriété, usufruit —, ce qu'il vaut en part de la pleine propriété
+   * (`rate`), d'où vient ce chiffre (`basis`) et ce que le membre en a dit ; absent d'une réponse gardée par
+   * l'appareil avant que le serveur ne le rende : c'est alors la pleine propriété.
+   */
+  right?: HeldRight;
   debt: number;
   equity: number | null;
   monthlyLoans: number;

@@ -138,7 +138,7 @@ describe("comment un bien est détenu", () => {
 describe("ce qui revient au membre d'un bien", () => {
   it("sa quote-part de la valeur, du loyer et des charges", () => {
     const m = memberPart({ value: 300_000, share: 0.3333, rent: 900, charges: 90, loans: [] });
-    expect(m).toEqual({ value: 99_990, debt: 0, equity: 99_990, monthlyLoans: 0, rent: 299.97, monthlyCashflow: 269.97 });
+    expect(m).toEqual({ value: 99_990, full: 99_990, debt: 0, equity: 99_990, monthlyLoans: 0, rent: 299.97, monthlyCashflow: 269.97 });
   });
 
   it("de chaque crédit, la part que ce crédit porte — pas celle du bien", () => {
@@ -153,13 +153,35 @@ describe("ce qui revient au membre d'un bien", () => {
 
   it("un bien et son crédit pris à deux : la moitié de tout", () => {
     const m = memberPart({ value: 350_000, share: 0.5, rent: 0, charges: null, loans: [{ remaining: 180_000, monthly: 1_100, share: 0.5 }] });
-    expect(m).toEqual({ value: 175_000, debt: 90_000, equity: 85_000, monthlyLoans: 550, rent: 0, monthlyCashflow: -550 });
+    expect(m).toEqual({ value: 175_000, full: 175_000, debt: 90_000, equity: 85_000, monthlyLoans: 550, rent: 0, monthlyCashflow: -550 });
   });
 
   it("un crédit dont la part n'est pas dite prend celle du bien", () => {
     const m = memberPart({ value: 200_000, share: 0.5, rent: null, charges: null, loans: [{ remaining: 100_000, monthly: 800 }] });
     expect(m.debt).toBe(50_000);
     expect(m.monthlyLoans).toBe(400);
+  });
+
+  it("en nue-propriété : la valeur du droit, celle de la pleine propriété à côté, et aucun loyer", () => {
+    // Un tiers en indivision, nue-propriété comptée à 60 % : le loyer va à l'usufruitier, le crédit reste dû.
+    const m = memberPart({ value: 300_000, share: 0.3333, rent: 900, charges: 90, loans: [{ remaining: 20_000, monthly: 200, share: 1 }], right: { kind: "nue", rate: 0.6 } });
+    expect(m).toEqual({ value: 59_994, full: 99_990, debt: 20_000, equity: 39_994, monthlyLoans: 200, rent: null, monthlyCashflow: null });
+  });
+
+  it("en usufruit : la valeur du droit, et le loyer", () => {
+    const m = memberPart({ value: 200_000, share: 1, rent: 800, charges: 100, loans: [], right: { kind: "usufruit", rate: 0.4 } });
+    expect(m).toEqual({ value: 80_000, full: 200_000, debt: 0, equity: 80_000, monthlyLoans: 0, rent: 800, monthlyCashflow: 700 });
+  });
+
+  it("en pleine propriété, dite ou non : rien ne change", () => {
+    const sans = memberPart({ value: 200_000, share: 0.5, rent: 800, charges: 100, loans: [] });
+    expect(memberPart({ value: 200_000, share: 0.5, rent: 800, charges: 100, loans: [], right: { kind: "pleine", rate: 1 } })).toEqual(sans);
+    expect(memberPart({ value: 200_000, share: 0.5, rent: 800, charges: 100, loans: [], right: null })).toEqual(sans);
+  });
+
+  it("un usufruit éteint ne vaut plus rien, et la nue-propriété vaut le bien", () => {
+    expect(memberPart({ value: 200_000, share: 1, rent: null, charges: null, loans: [], right: { kind: "usufruit", rate: 0 } }).value).toBe(0);
+    expect(memberPart({ value: 200_000, share: 1, rent: null, charges: null, loans: [], right: { kind: "nue", rate: 1 } }).value).toBe(200_000);
   });
 
   it("sans valeur connue, ni valeur ni équité", () => {
@@ -174,6 +196,10 @@ describe("ce qui revient au membre d'un bien", () => {
     expect(partShown(1, [{ remaining: 1, monthly: null, share: 1 }])).toBe(false);
     expect(partShown(0.5, [])).toBe(true);
     expect(partShown(1, [{ remaining: 1, monthly: null, share: 0.5 }])).toBe(true);
+    // Un droit démembré se dit aussi, même pour un bien à soi en entier.
+    expect(partShown(1, [], "nue")).toBe(true);
+    expect(partShown(1, [], "usufruit")).toBe(true);
+    expect(partShown(1, [], "pleine")).toBe(false);
     // Une part qui n'est pas dite ne fait rien montrer.
     expect(partShown(1, [{ remaining: 1, monthly: null }])).toBe(false);
   });

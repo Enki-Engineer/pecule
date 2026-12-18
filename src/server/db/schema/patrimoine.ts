@@ -76,6 +76,18 @@ export const assets = mysqlTable(
     valueDate: date("value_date", { mode: "string" }),
     invested: decimal("invested", { precision: 14, scale: 2, mode: "number" }),
     share: decimal("share", { precision: 5, scale: 4, mode: "number" }).notNull().default(1),
+    /**
+     * Le droit détenu sur ce que le placement porte (`RIGHTS`, src/lib/property-rights.ts) : « pleine » propriété,
+     * d'origine, « nue » (nue-propriété) ou « usufruit ». Un droit démembré n'est pas compté pour la valeur entière :
+     * `rightValue` dit ce qu'il vaut, d'après les trois colonnes qui suivent.
+     */
+    rightKind: varchar("right_kind", { length: 12 }).notNull().default("pleine"),
+    /** Ce que vaut ce droit, en part de la pleine propriété, quand le membre le fixe lui-même ; NULL : le barème. */
+    rightShare: decimal("right_share", { precision: 5, scale: 4, mode: "number" }),
+    /** Usufruit viager : la naissance de l'usufruitier, dont l'âge fait le barème. */
+    usufructBirth: date("usufruct_birth", { mode: "string" }),
+    /** Usufruit à durée fixe : le jour où il s'éteint. */
+    usufructEnd: date("usufruct_end", { mode: "string" }),
     liquidity: varchar("liquidity", { length: 24 }),
     loanIds: varchar("loan_ids", { length: 255 }),
     notes: text("notes"),

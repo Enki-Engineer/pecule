@@ -2,7 +2,10 @@ import { exec, one, q } from "./db.ts";
 import { ActionError } from "./actions.ts";
 import { attachLoan, visibleLoan } from "./loans.ts";
 import { snapshotWealth } from "./wealth.ts";
+import { region, today } from "./region.ts";
+import { isFrance } from "../lib/countries.ts";
 import { PROPERTY_KIND_IDS, SHARES_FACTS, isShares } from "../lib/properties.ts";
+import { RIGHT_PROBLEMS, rightProblem, type RightTerms } from "../lib/property-rights.ts";
 import { slug } from "../lib/slug.ts";
 import { t as tr } from "../lib/i18n.ts";
 
@@ -17,6 +20,8 @@ const ids = (list: string | null | undefined) => (list ?? "").split(",").map((s)
 
 type PropertyRow = { id: string; owner_user_id: number | null; name: string; kind: string; asset_id: number | null; loan_ids: string | null };
 type AssetRow = { id: number; owner_user_id: number | null; name: string; category: string; share: number };
+/** Le droit détenu sur le bien, tel que le placement le garde. */
+export type RightRow = { right_kind: string; right_share: number | null; usufruct_birth: string | null; usufruct_end: string | null };
 
 export type PropertyInput = Partial<{
   name: string;
@@ -40,6 +45,16 @@ export type PropertyInput = Partial<{
   shared: boolean;
   /** Part comptée pour chaque membre qui le voit (1 = en entier). */
   share: number;
+  /**
+   * Le droit détenu (`RIGHTS`, src/lib/property-rights.ts) — pleine propriété, nue-propriété ou usufruit — et de quoi
+   * chiffrer un droit démembré : ce qu'il vaut, fixé à la main (entre 0 et 1, part de la pleine propriété), la
+   * naissance de l'usufruitier (usufruit viager) ou la fin de l'usufruit (durée fixe). Ce qui n'est pas dit reste ;
+   * revenir à la pleine propriété oublie les trois.
+   */
+  right: string;
+  rightShare: number | null;
+  usufructBirth: string | null;
+  usufructEnd: string | null;
   /** Crédits qui financent le bien. */
   loanIds: string[];
   /** À la création : un placement « immobilier » déjà saisi, qui devient la valeur de ce bien au lieu d'en créer un second. */
@@ -75,16 +90,45 @@ function check(b: PropertyInput) {
   if (b.value !== undefined && !(b.value >= 0)) throw new ActionError(400, tr("Montant invalide"));
 }
 
+/**
+ * Le droit détenu, une fois la saisie posée sur ce que le placement gardait ; null quand la saisie n'en dit rien.
+ * Refusé s'il manque de quoi le chiffrer : le barème fiscal ne sert qu'à un foyer qui vit en France, ailleurs le
+ * membre dit lui-même ce que vaut son droit (`rightProblem`).
+ */
+export function rightTerms(b: Pick<PropertyInput, "right" | "rightShare" | "usufructBirth" | "usufructEnd">, before?: RightRow | null): Required<RightTerms> | null {
+  if (b.right === undefined && b.rightShare === undefined && b.usufructBirth === undefined && b.usufructEnd === undefined) return null;
+  const kind = b.right ?? before?.right_kind ?? "pleine";
+  const terms =
+    kind === "pleine"
+      ? { kind, manual: null, birth: null, end: null }
+      : {
+          kind,
+          manual: b.rightShare !== undefined ? b.rightShare : before?.right_share == null ? null : Number(before.right_share),
+          birth: b.usufructBirth !== undefined ? b.usufructBirth : (before?.usufruct_birth ?? null),
+          end: b.usufructEnd !== undefined ? b.usufructEnd : (before?.usufruct_end ?? null),
+        };
+  const problem = rightProblem(terms, { scale: isFrance(region().country), day: today() });
+  if (problem) throw new ActionError(400, tr(RIGHT_PROBLEMS[problem]));
+  return terms;
+}
+
 /** Un placement du même nom chez le même propriétaire : la base n'en veut qu'un (et un second se confondrait à l'écran). */
 async function nameTaken(owner: number | null, name: string, except?: number) {
   return !!(await one("SELECT id FROM assets WHERE owner_user_id <=> ? AND name = ? AND id <> ?", [owner, name, except ?? 0]));
 }
 
 /** Le placement qui porte la valeur du bien : créé, ou mis au nom, au propriétaire et à la part du bien. */
-async function writeAsset(p: { name: string; owner: number | null; assetId: number | null; loanIds: string[] }, b: { value?: number; share?: number; rename?: boolean; owner?: boolean }): Promise<number | null> {
+async function writeAsset(
+  p: { name: string; owner: number | null; assetId: number | null; loanIds: string[] },
+  b: { value?: number; share?: number; rename?: boolean; owner?: boolean; right?: Required<RightTerms> | null },
+): Promise<number | null> {
+  const right = b.right ? ([b.right.kind, b.right.manual, b.right.birth || null, b.right.end || null] as const) : null;
   if (p.assetId == null) {
-    // Sans valeur, rien à compter au patrimoine : le placement naîtra avec elle.
-    if (b.value === undefined) return null;
+    // Sans valeur, rien à compter au patrimoine : le placement naîtra avec elle — et le droit détenu se dit avec elle.
+    if (b.value === undefined) {
+      if (b.right && b.right.kind !== "pleine") throw new ActionError(400, tr("Indique d'abord la valeur estimée du bien : ton droit se chiffre d'après elle."));
+      return null;
+    }
     if (await nameTaken(p.owner, p.name)) throw new ActionError(409, tr("Un placement s'appelle déjà « {nom} » : donne un autre nom à ce bien.", { nom: p.name }));
     const order = Number((await one<{ n: number }>("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM assets WHERE category = 'immobilier'"))?.n ?? 1);
     const r = await exec("INSERT INTO assets (owner_user_id, name, category, value, value_date, share, loan_ids, sort_order) VALUES (?, ?, 'immobilier', ?, CURDATE(), ?, ?, ?)", [
@@ -95,12 +139,14 @@ async function writeAsset(p: { name: string; owner: number | null; assetId: numb
       p.loanIds.join(",") || null,
       order,
     ]);
+    if (right) await exec("UPDATE assets SET right_kind = ?, right_share = ?, usufruct_birth = ?, usufruct_end = ? WHERE id = ?", [...right, r.insertId]);
     return r.insertId;
   }
   const sets: string[] = [];
   const params: unknown[] = [];
   if (b.value !== undefined) sets.push("value = ?", "value_date = CURDATE()"), params.push(b.value);
   if (b.share !== undefined) sets.push("share = ?"), params.push(b.share);
+  if (right) sets.push("right_kind = ?", "right_share = ?", "usufruct_birth = ?", "usufruct_end = ?"), params.push(...right);
   if (b.rename || b.owner) {
     if (await nameTaken(p.owner, p.name, p.assetId)) throw new ActionError(409, tr("Un placement s'appelle déjà « {nom} » : donne un autre nom à ce bien.", { nom: p.name }));
     sets.push("name = ?", "owner_user_id = ?"), params.push(p.name, p.owner);
@@ -162,7 +208,7 @@ export async function saveProperty(userId: number, id: string | null, b: Propert
     const base = slug(name) || "bien";
     let newId = base;
     for (let i = 2; await one("SELECT id FROM properties WHERE id = ?", [newId]); i++) newId = `${base}-${i}`;
-    assetId = await writeAsset({ name, owner, assetId, loanIds: loanIds ?? [] }, { value: b.value, share: b.share ?? 1, rename: assetId != null, owner: assetId != null });
+    assetId = await writeAsset({ name, owner, assetId, loanIds: loanIds ?? [] }, { value: b.value, share: b.share ?? 1, rename: assetId != null, owner: assetId != null, right: rightTerms(b) });
     const order = Number((await one<{ n: number }>("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM properties"))?.n ?? 1);
     const all = [["id", newId], ["owner_user_id", owner], ["name", name], ...(cols.some(([c]) => c === "kind") ? [] : [["kind", "residence_principale"]]), ...cols, ["asset_id", assetId], ["sort_order", order]] as (readonly [string, unknown])[];
     await exec(`INSERT INTO properties (${all.map(([c]) => c).join(", ")}) VALUES (${all.map(() => "?").join(", ")})`, all.map(([, v]) => v));
@@ -179,7 +225,18 @@ export async function saveProperty(userId: number, id: string | null, b: Propert
   const owner = b.shared === undefined ? p.owner_user_id : b.shared ? null : userId;
   const renamed = name !== p.name;
   const moved = owner !== p.owner_user_id;
-  const assetId = await writeAsset({ name, owner, assetId: p.asset_id, loanIds: ids(p.loan_ids) }, { value: b.value, share: b.share, rename: renamed, owner: moved });
+  // Le droit détenu se pose sur ce que le placement gardait, lu comme la fiche le lit : commun, ou à ce membre.
+  const kept = p.asset_id ? await one<RightRow>(`SELECT right_kind, right_share, usufruct_birth, usufruct_end FROM assets WHERE id = ? AND ${own}`, [p.asset_id, userId]) : null;
+  const right = rightTerms(b, kept);
+  // Un placement hors de la vue du membre — celui qu'un autre garde privé sous un bien commun — ne s'écrit pas plus
+  // qu'il ne se lit : ni sa valeur, ni la part, ni le droit détenu ne se changent d'ici, et le bien renommé ou
+  // changé de mains le laisse tel qu'il est, à qui il est.
+  const hidden = p.asset_id != null && !kept;
+  if (hidden && (b.value !== undefined || b.share !== undefined || right))
+    throw new ActionError(403, tr("La valeur de ce bien est gardée par un autre membre du foyer : ni elle, ni la part, ni le droit détenu ne se changent d'ici."));
+  const assetId = hidden
+    ? p.asset_id
+    : await writeAsset({ name, owner, assetId: p.asset_id, loanIds: ids(p.loan_ids) }, { value: b.value, share: b.share, rename: renamed, owner: moved, right });
   const sets = [...cols];
   if (renamed) sets.push(["name", name] as const);
   if (moved) sets.push(["owner_user_id", owner] as const);
@@ -194,7 +251,7 @@ export async function saveProperty(userId: number, id: string | null, b: Propert
   }
   // Le nom du bien est recopié sur ses crédits : il les suit.
   if (renamed) for (const l of loanIds ?? ids(p.loan_ids)) await exec("UPDATE loans SET property = ? WHERE id = ?", [name.slice(0, 60), l]);
-  await writeSharesFacts(owner, id, assetId, b, b.kind ?? p.kind, p.kind);
+  await writeSharesFacts(owner, id, hidden ? null : assetId, b, b.kind ?? p.kind, p.kind);
   await snapshotWealth(userId);
   return id;
 }
@@ -212,7 +269,8 @@ export async function deleteProperty(userId: number, id: string) {
   await exec("UPDATE commitments SET property_id = NULL WHERE property_id = ?", [id]);
   await exec("UPDATE documents SET entity_type = NULL, entity_id = NULL WHERE entity_type = 'property' AND entity_id = ?", [id]);
   await exec("UPDATE agenda_items SET entity_type = NULL, entity_id = NULL WHERE entity_type = 'property' AND entity_id = ?", [id]);
-  if (p.asset_id) {
+  // Le placement part avec le bien s'il est dans la vue du membre ; celui qu'un autre garde privé lui reste.
+  if (p.asset_id && (await one(`SELECT id FROM assets WHERE id = ? AND ${own}`, [p.asset_id, userId]))) {
     await exec("UPDATE goals SET asset_id = NULL WHERE asset_id = ?", [p.asset_id]);
     await exec("DELETE FROM assets WHERE id = ?", [p.asset_id]);
   }

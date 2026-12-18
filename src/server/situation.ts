@@ -5,6 +5,7 @@ import { isExpense, peerOwner, STAT_SCOPE } from "./stats.ts";
 import { transferName } from "../lib/transfers.ts";
 import { summarizeLoan, type ScheduleRow } from "../lib/loans.ts";
 import { memberPart } from "../lib/properties.ts";
+import { rightValue } from "../lib/property-rights.ts";
 import type { FactPlan } from "../lib/facts.ts";
 import { documentVisible } from "./documents.ts";
 import { nameDebits } from "./debits.ts";
@@ -107,11 +108,20 @@ async function loanSummaries(userId: number, ids: string[]) {
 
 /**
  * Indicateurs d'un bien : valeur (placement lié), capital restant dû, équité, rendement brut (locatif) — ceux du bien
- * entier ; `mine` : ce qui en revient au membre, par la règle du patrimoine (`memberPart`).
+ * entier, en pleine propriété ; `mine` : ce qui en revient au membre, par la règle du patrimoine (`memberPart`) — sa
+ * quote-part, et ce que vaut son droit quand il n'a que la nue-propriété ou l'usufruit.
  */
 async function propertyFigures(userId: number, p: PropertyRow) {
   // Placement commun ou à ce membre : la valeur du placement privé d'un autre, rattaché à un bien commun, ne lui est pas montrée.
-  const asset = p.asset_id ? await one<{ value: number | null; share: number; value_date: string | null }>("SELECT value, share, value_date FROM assets WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)", [p.asset_id, userId]) : undefined;
+  const asset = p.asset_id
+    ? await one<{ value: number | null; share: number; value_date: string | null; right_kind: string; right_share: number | null; usufruct_birth: string | null; usufruct_end: string | null }>(
+        "SELECT value, share, value_date, right_kind, right_share, usufruct_birth, usufruct_end FROM assets WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)",
+        [p.asset_id, userId],
+      )
+    : undefined;
+  // Le droit détenu — pleine propriété, nue-propriété, usufruit — et ce qu'il vaut ce jour : le compte du patrimoine.
+  const terms = { kind: asset?.right_kind, manual: asset?.right_share == null ? null : Number(asset.right_share), birth: asset?.usufruct_birth ?? null, end: asset?.usufruct_end ?? null };
+  const right = rightValue(terms, today());
   const loans = await loanSummaries(userId, (p.loan_ids ?? "").split(",").map((s) => s.trim()).filter(Boolean));
   const value = n(asset?.value);
   const debt = r2(loans.reduce((s, l) => s + l.remaining, 0));
@@ -124,7 +134,9 @@ async function propertyFigures(userId: number, p: PropertyRow) {
     value,
     valueDate: asset?.value_date ?? null,
     share,
-    mine: memberPart({ value, share, rent, charges: n(p.charges_monthly), loans }),
+    // `right` : le droit et sa part de la pleine propriété (`rate`), d'où elle vient (`basis`), et ce que le membre en a dit.
+    right: { ...right, manual: terms.manual, birth: terms.birth, end: terms.end },
+    mine: memberPart({ value, share, rent, charges: n(p.charges_monthly), loans, right }),
     debt,
     equity: value == null ? null : r2(value - debt),
     monthlyLoans,

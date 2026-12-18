@@ -1,5 +1,5 @@
 -- Pécule — schéma de départ d'une installation neuve. Écrit par `pnpm db:initial`, ne pas modifier à la main.
--- inclut-jusqu-a: drizzle/0049_estimations_de_pecule.sql
+-- inclut-jusqu-a: drizzle/0050_demembrement.sql
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 SET UNIQUE_CHECKS = 0;
@@ -145,6 +145,10 @@ CREATE TABLE `assets` (
   `closed` tinyint(1) NOT NULL DEFAULT 0,
   `payout_match` varchar(120) DEFAULT NULL,
   `kind` varchar(24) DEFAULT NULL,
+  `right_kind` varchar(12) NOT NULL DEFAULT 'pleine',
+  `right_share` decimal(5,4) DEFAULT NULL,
+  `usufruct_birth` date DEFAULT NULL,
+  `usufruct_end` date DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_assets_name` (`owner_user_id`,`name`),
   CONSTRAINT `fk_assets_owner` FOREIGN KEY (`owner_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE

@@ -4,6 +4,7 @@ import type { ModuleId } from "../lib/modules.ts";
 import type { MonthTotals } from "../lib/tx-groups.ts";
 import type { LoanSummary, ScheduleRow } from "../lib/loans.ts";
 import type { PayoutSummary } from "../lib/payouts.ts";
+import type { RightValue } from "../lib/property-rights.ts";
 import type { AccountKind, Owner } from "../lib/labels.ts";
 import { prepareFile } from "./upload.ts";
 import { appLang } from "./i18n.ts";
@@ -404,7 +405,12 @@ export type Asset = {
   valueDate: string | null;
   invested: number | null;
   share: number;
+  /** Ce que le patrimoine compte : la part du membre, et ce que vaut son droit quand il n'a que la nue-propriété ou l'usufruit. */
   shareValue: number;
+  /** Le droit détenu et ce qu'il vaut ce jour ; absent d'une réponse gardée par l'appareil avant que le serveur ne le rende : c'est alors la pleine propriété. */
+  right?: RightValue;
+  /** La part du membre en pleine propriété — `shareValue`, hors d'un droit démembré ; absente d'une réponse d'avant. */
+  fullShareValue?: number;
   /** Le genre du bien immobilier dont ce placement porte la valeur ; absent d'une réponse gardée par l'appareil avant que le serveur ne le rende. */
   property_kind?: string | null;
   liquidity: string | null;

@@ -11,7 +11,7 @@ import { AssetKindSelect, RemoveAsset, WealthAdd, WealthEmpty, assetKindLabel, n
 import { isAssetKind, type AssetKind } from "../../lib/assets.ts";
 import { BankBadge, Card, ErrorBox, Field, PageHeader, ProgressBar, Segmented, Sheet, Spinner } from "../components/ui.tsx";
 import { dateFr, money, moneySymbol, pct, sharePct } from "../format.ts";
-import { CATEGORY, heldNote } from "../wealth.ts";
+import { CATEGORY, heldInPart, heldNote } from "../wealth.ts";
 import { useMedia } from "../useMedia.ts";
 import { Composition, EvolutionChart, WealthDesktop, historyPoints, type Mode } from "./WealthDesktop.tsx";
 import { locale, t, tn } from "../../lib/i18n.ts";
@@ -224,7 +224,7 @@ function AssetRow({ a, onClick }: { a: Asset; onClick: () => void }) {
   const several = useMe().data?.user?.several === true;
   const quoted = a.valuation === "cotation" && a.quantity != null && a.price != null;
   // Ce qui dit la part du membre passe à la ligne au lieu d'être coupé : c'est ce que compte son patrimoine.
-  const held = !quoted && a.share < 1;
+  const held = !quoted && heldInPart(a);
   const sub = quoted
     ? t("{quantite} parts × {cours}", { quantite: a.quantity!.toLocaleString(locale()), cours: money(a.price!) })
     : held

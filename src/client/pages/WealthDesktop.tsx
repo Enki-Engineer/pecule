@@ -7,7 +7,7 @@ import { BankBadge, Card, PageHeader, ProgressBar, Segmented } from "../componen
 import { WealthEmpty, assetKindLabel, nothingYet } from "../components/WealthAdd.tsx";
 import { Stat, StatGrid } from "../components/blocks.tsx";
 import { DataTable, type Column } from "../components/DataTable.tsx";
-import { CATEGORY, ORDER, heldWord } from "../wealth.ts";
+import { CATEGORY, ORDER, heldWord, rightNote } from "../wealth.ts";
 import { BrandLogo } from "../components/Logo.tsx";
 import { dateFr, kMoney, money, pct, sharePct } from "../format.ts";
 import { cn } from "../cn.ts";
@@ -451,7 +451,7 @@ function AssetsTable({ w, filter, onFilter, onEdit }: { w: Wealth; filter: Wealt
       ...w.assets.map((a) => ({
         key: `a:${a.id}`,
         name: a.name,
-        sub: a.valuation === "cotation" && a.quantity != null && a.price != null ? t("{quantite} parts × {cours}", { quantite: a.quantity.toLocaleString(locale()), cours: money(a.price) }) : [heldWord(a, several), assetKindLabel(a), a.liquidity].filter(Boolean).join(" · ") || null,
+        sub: a.valuation === "cotation" && a.quantity != null && a.price != null ? t("{quantite} parts × {cours}", { quantite: a.quantity.toLocaleString(locale()), cours: money(a.price) }) : [rightNote(a), heldWord(a, several), assetKindLabel(a), a.liquidity].filter(Boolean).join(" · ") || null,
         category: a.category,
         institution: a.institution,
         valuation:

@@ -1,4 +1,5 @@
 import { locale, tk } from "./i18n.ts";
+import type { Right } from "./property-rights.ts";
 
 /*
  * Biens immobiliers : ce que l'écran et le serveur doivent dire de la même façon.
@@ -102,32 +103,48 @@ export const HOLDING_LABELS: Record<Exclude<Holding, "partie">, string> = { enti
 /** Un crédit du bien, pour ce qui revient au membre : ce qu'il reste dû, sa mensualité, et la part que ce crédit porte. */
 export type PartLoan = { remaining: number; monthly: number | null; share?: number | null };
 
-/** Ce qui revient au membre d'un bien : ce que son patrimoine en compte. */
-export type MemberPart = { value: number | null; debt: number; equity: number | null; monthlyLoans: number; rent: number | null; monthlyCashflow: number | null };
+/**
+ * Ce qui revient au membre d'un bien : ce que son patrimoine en compte. `full` : ce que vaudrait sa quote-part en
+ * pleine propriété — la même que `value`, sauf pour qui n'a que la nue-propriété ou l'usufruit (absent d'une réponse
+ * gardée par l'appareil avant que le serveur ne le rende).
+ */
+export type MemberPart = { value: number | null; full?: number | null; debt: number; equity: number | null; monthlyLoans: number; rent: number | null; monthlyCashflow: number | null };
+
+/** Le droit détenu sur le bien, pour ce qui revient au membre : sa nature, et ce qu'il vaut en part de la pleine propriété (`rightValue`). */
+export type PartRight = { kind: Right; rate: number };
 
 const cents = (v: number) => Math.round(v * 100) / 100;
 
 /**
  * Ce qui revient au membre d'un bien : sa quote-part de la valeur, du loyer et des charges, et de chaque crédit la
  * part que ce crédit porte — pas celle du bien : qui a emprunté seul pour acheter son tiers doit tout son crédit.
- * C'est le compte que fait le patrimoine (valeur × part − restant dû × part du crédit). Un crédit dont la part n'est
- * pas dite — une réponse gardée par l'appareil avant que le serveur ne la rende — prend celle du bien.
+ * C'est le compte que fait le patrimoine (valeur × part × ce que vaut le droit − restant dû × part du crédit). Un
+ * crédit dont la part n'est pas dite — une réponse gardée par l'appareil avant que le serveur ne la rende — prend
+ * celle du bien. `right` : le droit détenu, quand ce n'est pas la pleine propriété — la valeur comptée est alors
+ * celle de ce droit ; les loyers vont à l'usufruitier, rien n'en revient au nu-propriétaire, qui ne porte pas non
+ * plus les charges courantes : ni loyer ni cash-flow ne lui sont comptés, ses crédits restent les siens.
  */
-export function memberPart(o: { value: number | null; share: number; rent: number | null; charges: number | null; loans: PartLoan[] }): MemberPart {
+export function memberPart(o: { value: number | null; share: number; rent: number | null; charges: number | null; loans: PartLoan[]; right?: PartRight | null }): MemberPart {
   const of = (l: PartLoan) => l.share ?? o.share;
-  const value = o.value == null ? null : cents(o.value * o.share);
+  const full = o.value == null ? null : cents(o.value * o.share);
+  // Comme le patrimoine : la part d'abord, arrondie, puis ce que vaut le droit — le même centime des deux côtés.
+  const value = full == null ? null : cents(full * (o.right?.rate ?? 1));
   const debt = cents(o.loans.reduce((s, l) => s + l.remaining * of(l), 0));
   const monthlyLoans = cents(o.loans.reduce((s, l) => s + (l.monthly ?? 0) * of(l), 0));
-  const rent = o.rent == null ? null : cents(o.rent * o.share);
+  const earned = o.right?.kind === "nue" ? null : o.rent;
   return {
     value,
+    full,
     debt,
     equity: value == null ? null : cents(value - debt),
     monthlyLoans,
-    rent,
-    monthlyCashflow: o.rent == null ? null : cents((o.rent - (o.charges ?? 0)) * o.share - monthlyLoans),
+    rent: earned == null ? null : cents(earned * o.share),
+    monthlyCashflow: earned == null ? null : cents((earned - (o.charges ?? 0)) * o.share - monthlyLoans),
   };
 }
 
-/** La fiche dit-elle « ta part » à côté des chiffres du bien entier ? Dès que le bien, ou un de ses crédits, n'est pas compté en entier. */
-export const partShown = (share: number, loans: PartLoan[]): boolean => share < 1 || loans.some((l) => l.share != null && l.share < 1);
+/**
+ * La fiche dit-elle « ta part » à côté des chiffres du bien entier ? Dès que le bien, ou un de ses crédits, n'est pas
+ * compté en entier — ou que le droit détenu n'est pas la pleine propriété.
+ */
+export const partShown = (share: number, loans: PartLoan[], right?: Right | null): boolean => share < 1 || loans.some((l) => l.share != null && l.share < 1) || (right != null && right !== "pleine");

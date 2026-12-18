@@ -193,7 +193,19 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   (`src/client/propertyPart.ts` : la liste, la fiche, sur téléphone comme sur ordinateur ; `heldNote`,
   `src/client/wealth.ts`, pour le patrimoine, qui lit le genre du bien dans `property_kind`). La feuille d'un bien
   demande « En entier » ou « En indivision », puis la quote-part — en pourcentage, par une des fractions
-  courantes, ou par une fraction écrite (`shareFromPercent`). Un écran qui n'a rien à montrer le dit par
+  courantes, ou par une fraction écrite (`shareFromPercent`). **Le droit détenu sur un bien est sur son placement**
+  (`assets.right_kind` : la pleine propriété, la nue-propriété ou l'usufruit ; `right_share`, `usufruct_birth`,
+  `usufruct_end` : de quoi le chiffrer), et ce qu'il vaut est une règle pure (`rightValue`,
+  `src/lib/property-rights.ts` : la part fixée à la main, sinon le barème de l'article 669 du code général des
+  impôts — l'âge de l'usufruitier, ou les périodes de dix ans qui restent à un usufruit à durée fixe —, au jour où
+  on le lit : rien n'est gardé de ce calcul). Le patrimoine compte la valeur × la quote-part × ce que vaut le
+  droit (`computeWealth` : `shareValue` ; `fullShareValue` est la même part en pleine propriété), `memberPart`
+  fait le même compte, au même centime, et ne rend aucun loyer à un nu-propriétaire, et les chiffres d'un bien
+  restent ceux du bien entier. Un placement qu'un autre membre garde privé sous un bien commun ne s'écrit ni ne se
+  retire depuis ce bien (`saveProperty`, `deleteProperty`). Le barème ne se propose qu'à un foyer qui vit en France (`rightProblem`, à la saisie) ; ailleurs le
+  membre écrit ce que vaut son droit. La feuille tient sa saisie par des règles pures (`rightForm`, `formTerms`,
+  `formBody`, `formChanged`) : la voie choisie efface l'autre, et un droit que l'on n'a pas touché n'est pas
+  renvoyé. Un écran qui n'a rien à montrer le dit par
   `components/EmptyState.tsx` : le geste pour le remplir à la main, et le document que Pécule sait lire à la
   place, proposé seulement si le foyer a une IA. « Déposer un document » est mis en avant partout de la même façon
   (`.doc-feature`, `src/styles/index.css`) : en tête du choix d'« Ajouter » (`DocumentChoice`), où la carte reste

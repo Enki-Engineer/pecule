@@ -38,6 +38,7 @@ import {
   updateScenario,
 } from "../situation-edit.ts";
 import { PROPERTY_KIND_IDS } from "../../lib/properties.ts";
+import { RIGHTS } from "../../lib/property-rights.ts";
 import { addCryptoEvent, cryptoEvents, cryptoTotals, deleteCryptoEvent, updateCryptoEvent } from "../crypto-events.ts";
 import { EVENT_KINDS, EVENT_STATUSES, kindOf } from "../../lib/crypto-events.ts";
 import { cryptoProposals, dismissProposals, noteProposal, sourceMoves } from "../crypto-proposals.ts";
@@ -86,6 +87,11 @@ const propertyBody = z.object({
   value: z.number().min(0).optional(),
   shared: z.boolean().optional(),
   share: z.number().gt(0).max(1).optional(),
+  // Le droit détenu — pleine propriété, nue-propriété, usufruit — et de quoi chiffrer un droit démembré.
+  right: z.enum(RIGHTS).optional(),
+  rightShare: z.number().gt(0).max(1).nullable().optional(),
+  usufructBirth: day.nullable().optional(),
+  usufructEnd: day.nullable().optional(),
   loanIds: z.array(z.string().max(32)).max(7).optional(),
   // Des parts (SCPI, SCI, OPCI…) : la société qui les gère, et leur nombre.
   manager: z.string().trim().max(160).nullable().optional(),

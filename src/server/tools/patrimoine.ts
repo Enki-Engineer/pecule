@@ -7,6 +7,7 @@ import { PROPERTY_KIND_IDS, PROPERTY_KIND_LABELS, isShares, sharePercent } from 
 import { ASSET_KIND_IDS, ASSET_KIND_INFO } from "../../lib/assets.ts";
 import { saveLoan } from "../loans.ts";
 import { saveProperty } from "../properties.ts";
+import { rightDetails, rightFields, rightInputs } from "./droits.ts";
 import { ToolError, change, day, longDate, money, field, r2, readTool, today, writeTool } from "./registry.ts";
 import { locale, t as tr, tk } from "../../lib/i18n.ts";
 
@@ -19,7 +20,7 @@ const getWealth = readTool({
   name: "get_wealth",
   progress: tk("Calcul du patrimoine…"),
   description:
-    "Patrimoine de l'utilisateur : net, brut, dettes, répartition, comptes, placements (avec leur asset_id), crypto regroupée par jeton, positions crypto saisies à la main (position_id), crédits. Un placement peut porter payout_match : le texte du libellé des versements qu'il rapporte (coupons, intérêts, ce qu'une plateforme reverse) — search_transactions avec ce texte en donne la liste ; valuation « versements » : sa valeur est le dernier versement reçu, mise à jour seule.",
+    "Patrimoine de l'utilisateur : net, brut, dettes, répartition, comptes, placements (avec leur asset_id), crypto regroupée par jeton, positions crypto saisies à la main (position_id), crédits. Un placement peut porter payout_match : le texte du libellé des versements qu'il rapporte (coupons, intérêts, ce qu'une plateforme reverse) — search_transactions avec ce texte en donne la liste ; valuation « versements » : sa valeur est le dernier versement reçu, mise à jour seule. Un bien détenu en nue-propriété ou en usufruit porte right, right_rate (ce que vaut ce droit, en part de la pleine propriété) et counted, ce que le patrimoine en compte (value × share × right_rate) — pas value × share.",
   input: z.object({}),
   async run({ userId }) {
     const w = await computeWealth(userId);
@@ -46,6 +47,8 @@ const getWealth = readTool({
         kind: a.kind ?? null,
         // Texte des versements reçus (coupons, intérêts…) ; valuation « versements » : la valeur est le dernier versement.
         payout_match: a.payoutMatch,
+        // Un droit démembré : le patrimoine compte ce que vaut le droit, pas la part du bien.
+        ...(a.right.kind !== "pleine" && { right: a.right.kind, right_rate: a.right.rate, counted: a.shareValue }),
       })),
       crypto: {
         total: w.crypto.total,
@@ -239,7 +242,7 @@ const pct = sharePercent;
 const addProperty = writeTool({
   name: "add_property",
   description:
-    "Ajoute un bien immobilier SAISI À LA MAIN (résidence, bien loué) : sa fiche dans Immobilier et sa valeur dans le patrimoine, comptée pour la part donnée. Un bien en indivision avec des personnes qui ne sont pas du foyer : share = la quote-part du membre (0.3333 pour un tiers), sans shared ; value et rent_monthly restent ceux du bien entier, la fiche en tire sa part. loan_ids rattache des crédits déjà enregistrés (loan_id de get_wealth). À utiliser quand l'utilisateur décrit son bien de vive voix ; s'il a son acte ou son bail, il peut aussi le déposer au coffre. Pour le corriger ensuite : update_property.",
+    "Ajoute un bien immobilier SAISI À LA MAIN (résidence, bien loué) : sa fiche dans Immobilier et sa valeur dans le patrimoine, comptée pour la part donnée. Un bien en indivision avec des personnes qui ne sont pas du foyer : share = la quote-part du membre (0.3333 pour un tiers), sans shared ; value et rent_monthly restent ceux du bien entier, la fiche en tire sa part. Un bien dont le membre n'a que la nue-propriété ou l'usufruit (donation avec réserve d'usufruit, succession) : right, avec usufruct_birth, usufruct_end ou right_share — le patrimoine compte alors ce que vaut ce droit, pas le bien entier ; cela se combine avec share (un tiers en nue-propriété). loan_ids rattache des crédits déjà enregistrés (loan_id de get_wealth). À utiliser quand l'utilisateur décrit son bien de vive voix ; s'il a son acte ou son bail, il peut aussi le déposer au coffre. Pour le corriger ensuite : update_property.",
   input: z.object({
     name: z.string().trim().min(2).max(160).describe("Nom affiché (ex. « Appartement de Nantes »)"),
     kind: z.enum(PROPERTY_KIND_IDS).describe("locatif pour un bien loué : il ouvre le loyer, le rendement et ce qu'il laisse chaque mois ; sci pour un bien détenu par une SCI (value = valeur du bien entier, share = la part des parts de l'utilisateur) ; scpi, opci, crowdfunding, groupement (groupement foncier, forestier ou viticole) pour des parts d'un fonds (value = ce que valent les parts de l'utilisateur, rent_monthly = les revenus distribués, ramenés au mois) ; local, parking, terrain pour un autre bien détenu en direct"),
@@ -247,6 +250,7 @@ const addProperty = writeTool({
     city: z.string().trim().max(120).nullable().optional(),
     share: shareInput,
     shared: sharedInput,
+    ...rightInputs,
     rent_monthly: z.number().min(0).nullable().optional().describe("Loyer mensuel hors charges, pour un bien loué ; revenus distribués par mois, pour des parts"),
     manager: z.string().trim().max(160).nullable().optional().describe("Société de gestion, pour des parts de SCPI ou d'OPCI"),
     units: z.number().min(0).nullable().optional().describe("Nombre de parts détenues"),
@@ -275,6 +279,7 @@ const addProperty = writeTool({
         field(tr("Valeur estimée"), money(i.value)),
         share < 1 ? tr("Votre part ({pct} %) : {montant}", { pct: pct(share), montant: money(i.value * share) }) : null,
         i.shared ? tr("Commun au foyer") : null,
+        ...rightDetails(i, { value: i.value, share }),
         i.manager ? field(tr("Société de gestion"), i.manager) : null,
         i.units != null ? field(tr("Nombre de parts"), i.units) : null,
         i.rent_monthly != null ? field(isShares(i.kind) ? tr("Revenus par mois") : tr("Loyer mensuel"), money(i.rent_monthly)) : null,
@@ -292,6 +297,7 @@ const addProperty = writeTool({
       city: i.city ?? null,
       share: i.share ?? 1,
       shared: i.shared ?? false,
+      ...rightFields(i),
       rentMonthly: i.rent_monthly ?? undefined,
       chargesMonthly: i.charges_monthly ?? undefined,
       acquisitionDate: i.acquisition_date ?? undefined,

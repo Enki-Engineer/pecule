@@ -4,6 +4,7 @@ import { exec, one, q } from "./db.ts";
 import { recordAlert } from "./journal.ts";
 import { summarizeLoan, type ScheduleRow } from "../lib/loans.ts";
 import { accountShare, assetValue, cryptoSeries, r2, valueCrypto } from "../lib/wealth.ts";
+import { rightValue } from "../lib/property-rights.ts";
 import { serviceKey } from "./service-keys.ts";
 import { fxRate } from "./fx.ts";
 import { isCurrency } from "../lib/currencies.ts";
@@ -123,6 +124,11 @@ type AssetRow = {
   value_date: string | null;
   invested: number | null;
   share: number;
+  /** Le droit détenu et de quoi le chiffrer (src/lib/property-rights.ts). */
+  right_kind: string;
+  right_share: number | null;
+  usufruct_birth: string | null;
+  usufruct_end: string | null;
   liquidity: string | null;
   loan_ids: string | null;
   notes: string | null;
@@ -192,14 +198,22 @@ export async function computeWealth(userId: number) {
      WHERE a.closed = 0 AND (a.owner_user_id IS NULL OR a.owner_user_id = ?) ORDER BY a.category, a.sort_order, a.name`,
     [await priceFactor(), userId, userId],
   );
+  const d = today();
   const assets = assetRows.map((a) => {
     const { quoted, value } = assetValue(a);
+    // Un droit démembré — nue-propriété, usufruit — ne compte pas pour la valeur du bien : il compte pour ce qu'il vaut
+    // ce jour. `shareValue` est ce que le patrimoine retient ; `fullShareValue`, la même part en pleine propriété.
+    const right = rightValue({ kind: a.right_kind, manual: a.right_share == null ? null : Number(a.right_share), birth: a.usufruct_birth, end: a.usufruct_end }, d);
+    const full = value * Number(a.share);
     return {
       ...a,
       share: Number(a.share),
       value: r2(value),
       valueDate: quoted ? (a.price_at ?? "").slice(0, 10) : a.value_date,
-      shareValue: r2(value * Number(a.share)),
+      right,
+      fullShareValue: r2(full),
+      // La part d'abord, arrondie, puis ce que vaut le droit : le centime de la fiche du bien (`memberPart`).
+      shareValue: r2(r2(full) * right.rate),
       loanIds: a.loan_ids ? a.loan_ids.split(",") : [],
       payoutMatch: a.payout_match,
     };
@@ -207,7 +221,6 @@ export async function computeWealth(userId: number) {
 
   const crypto = await cryptoPositions(userId);
 
-  const d = today();
   const loanRows = await q<{ id: string; name: string; property: string; bank: string; principal: number; disbursed: number | null; end_date: string; share: number }>(
     "SELECT id, name, property, bank, principal, disbursed, end_date, share FROM loans WHERE owner_user_id IS NULL OR owner_user_id = ? ORDER BY sort_order, id",
     [userId],

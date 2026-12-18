@@ -16,11 +16,13 @@ export const securite: ManualTheme = {
           list: [
             tk("Sur l'écran de connexion, touche [[Se connecter]] et valide sur l'appareil."),
             tk("Ta première clé se crée avec le lien d'inscription reçu de l'administrateur."),
+            tk("Pas de clé d'accès sur l'appareil que tu as en main ? Sous le bouton, [[Pas de clé d'accès sur cet appareil ?]] dit par où entrer : un lien d'inscription, créé depuis un appareil où tu es déjà connecté ou donné par l'administrateur."),
             tk("Une clé gardée dans un trousseau synchronisé (iCloud, gestionnaire de mots de passe) sert sur tous les appareils qui le partagent."),
           ],
         },
         { tip: tk("Crée une clé sur au moins deux appareils : si l'un est perdu, l'autre te laisse entrer.") },
         tk("Une clé d'accès ne sert qu'à l'adresse de l'installation, en https sur un nom de domaine — ou sur http://localhost, sur la machine elle-même. Sur le réseau de la maison en http, sur une adresse IP, ou sur un appareil qui ne sait pas en garder, Pécule le dit avant que tu essaies et propose un mot de passe."),
+        { note: tk("Si l'écran dit que l'adresse de ce Pécule est restée en http dans ses réglages, personne ne peut s'y connecter tant qu'elle n'est pas corrigée, et c'est à la personne qui l'a installé de le faire : derrière un proxy qui le sert en https, Pécule doit recevoir l'adresse ouverte dans le navigateur, même si ce proxy le joint en http.") },
         tk("Un navigateur ne sait pas toujours aller chercher ta clé d'accès là où elle est gardée. Sur un ordinateur, la plupart lisent celle d'un téléphone en montrant un QR code ; d'autres — Firefox sous Linux, par exemple — ne lisent qu'une clé de sécurité, celle qu'on branche à l'ordinateur. Pécule pose la question au navigateur et le dit avant que tu essaies, puis propose [[Se connecter avec mon téléphone]] : il montre son propre QR code, ton téléphone le scanne, tu t'y connectes et tu y donnes ton accord, et le téléphone te montre un code à taper sur l'ordinateur. Ton mot de passe marche aussi ; si tu n'en as pas, il se choisit depuis l'appareil qui garde ta clé, dans [[Réglages]] → [[Mon accès]], avec [[Choisir un mot de passe]]."),
         { warning: tk("Le code que ton téléphone te montre ne se donne à personne : quelqu'un qui te le demande, par message ou au téléphone, veut entrer à ta place. Ne donne ton accord que devant un QR code que tu viens de scanner toi-même, sur un écran que tu as sous les yeux, et si le code court est le même des deux côtés.") },
         {

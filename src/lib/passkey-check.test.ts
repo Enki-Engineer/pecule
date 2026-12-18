@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { passkeyBlock, passkeyFailure, passkeyReach } from "./passkey-check.ts";
+import { passkeyBlock, passkeyFailure, passkeyReach, responseOrigin } from "./passkey-check.ts";
 
-const page = (origin: string, more: Partial<{ secure: boolean; webauthn: boolean; expected: string | null; shell: boolean }> = {}) => ({ origin, secure: true, webauthn: true, ...more });
+const page = (origin: string, more: Partial<{ secure: boolean; webauthn: boolean; expected: string | null; shell: boolean; waiting: boolean }> = {}) => ({ origin, secure: true, webauthn: true, ...more });
 
 describe("passkeyBlock", () => {
   it("ne voit rien à redire en https sur un nom, ni sur localhost", () => {
@@ -9,6 +9,15 @@ describe("passkeyBlock", () => {
     expect(passkeyBlock(page("http://localhost:3000", { expected: "http://localhost:3000" }))).toBeNull();
     // Un serveur d'avant, qui ne dit pas son adresse : rien à comparer.
     expect(passkeyBlock(page("https://pecule.exemple.fr"))).toBeNull();
+  });
+
+  it("ne propose rien tant que le serveur n'a pas dit son adresse", () => {
+    expect(passkeyBlock(page("https://pecule.exemple.fr", { waiting: true }))).toBe("attente");
+    // Même là où tout le reste est en règle, et avant toute autre raison.
+    expect(passkeyBlock(page("http://192.168.1.20:3000", { secure: false, webauthn: false, shell: true, waiting: true }))).toBe("attente");
+    // L'adresse dite, l'attente est finie.
+    expect(passkeyBlock(page("https://pecule.exemple.fr", { expected: "https://pecule.exemple.fr", waiting: false }))).toBeNull();
+    expect(passkeyBlock(page("https://pecule.exemple.fr", { expected: "http://pecule.exemple.fr", waiting: false }))).toBe("adresse");
   });
 
   it("dit d'abord que la page n'est pas ouverte à l'adresse de l'installation", () => {
@@ -90,5 +99,25 @@ describe("passkeyFailure", () => {
     expect(passkeyFailure(new Error("Lien d'inscription invalide ou expiré"), 120)).toBe("autre");
     expect(passkeyFailure("texte", 120)).toBe("autre");
     expect(passkeyFailure(null, 120)).toBe("autre");
+  });
+});
+
+describe("responseOrigin", () => {
+  const encoded = (value: unknown) => Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64url");
+
+  it("lit l'adresse que le navigateur a écrite dans la réponse", () => {
+    expect(responseOrigin(encoded({ type: "webauthn.create", challenge: "abc", origin: "https://pecule.exemple.fr", crossOrigin: false }))).toBe("https://pecule.exemple.fr");
+    expect(responseOrigin(encoded({ type: "webauthn.get", origin: "http://localhost:3000" }))).toBe("http://localhost:3000");
+    // Un nom accentué, écrit en UTF-8 par le navigateur.
+    expect(responseOrigin(encoded({ origin: "https://pécule.exemple.fr" }))).toBe("https://pécule.exemple.fr");
+  });
+
+  it("lit aussi le base64 ordinaire, avec ou sans remplissage", () => {
+    const text = JSON.stringify({ origin: "https://pecule.exemple.fr/?a>b" });
+    expect(responseOrigin(Buffer.from(text).toString("base64"))).toBe("https://pecule.exemple.fr/?a>b");
+  });
+
+  it("ne rend rien de ce qui ne se lit pas", () => {
+    for (const value of [undefined, null, 12, {}, "", "%%%", encoded("pas du JSON"), encoded([1, 2]), encoded({ origin: 12 }), encoded({ origin: "" }), encoded({}), encoded("null"), "a".repeat(9000)]) expect(responseOrigin(value), String(value).slice(0, 20)).toBeNull();
   });
 });

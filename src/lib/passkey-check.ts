@@ -21,10 +21,15 @@ export type PageFacts = {
   desktop?: boolean;
   /** La fenêtre de l'appli de bureau, ouverte sur un Pécule en ligne : elle ne sait pas présenter une clé d'accès. */
   shell?: boolean;
+  /** Le serveur n'a pas encore dit son adresse (la lecture de `/api/auth/access` est en cours, ou a échoué). */
+  waiting?: boolean;
 };
 
 /**
  * Ce qui empêche une clé d'accès de servir sur cette page :
+ * - `attente` : le serveur n'a pas encore dit son adresse — rien n'est proposé avant, ni clé d'accès ni mot de
+ *   passe : un geste fait à cet instant, sur une page ouverte ailleurs qu'à l'adresse de l'installation, partait
+ *   vers un refus que l'écran aurait su annoncer une seconde plus tard ;
  * - `adresse` : la page n'est pas ouverte à l'adresse de l'installation (rien n'y marchera, mot de passe compris) ;
  * - `bureau` : l'appli de bureau, servie sur la machine elle-même (`src/lib/desktop.ts`) ;
  * - `fenetre` : la fenêtre de l'appli de bureau, ouverte sur un Pécule en ligne — le système ne laisse une fenêtre
@@ -33,9 +38,10 @@ export type PageFacts = {
  * - `http` : le contexte n'est pas sûr (http hors de localhost) ;
  * - `navigateur` : ce navigateur ne connaît pas les clés d'accès.
  */
-export type PasskeyBlock = "adresse" | "bureau" | "fenetre" | "ip" | "http" | "navigateur";
+export type PasskeyBlock = "attente" | "adresse" | "bureau" | "fenetre" | "ip" | "http" | "navigateur";
 
 export function passkeyBlock(page: PageFacts): PasskeyBlock | null {
+  if (page.waiting) return "attente";
   if (page.expected && page.expected !== page.origin) return "adresse";
   if (page.desktop) return "bureau";
   if (page.shell) return "fenetre";
@@ -100,4 +106,23 @@ export function passkeyFailure(error: unknown, elapsedMs: number): PasskeyFailur
   }
   if (name === "AbortError") return "annule";
   return "autre";
+}
+
+/**
+ * L'adresse d'où le navigateur dit avoir fait le geste : il l'écrit lui-même dans ce que la clé d'accès signe
+ * (`clientDataJSON`, en base64url). `null` : la réponse n'en porte pas, ou ne se lit pas. Le serveur la compare à
+ * la sienne avant de vérifier la réponse, pour dire l'écart dans les mots de l'appli — la bibliothèque, elle, lève
+ * une erreur que rien ne distinguait d'une panne (« Erreur interne »). Ce n'est qu'une lecture : la vérification
+ * reste celle de la bibliothèque.
+ */
+export function responseOrigin(clientDataJSON: unknown): string | null {
+  if (typeof clientDataJSON !== "string" || !clientDataJSON || clientDataJSON.length > 8192) return null;
+  try {
+    const binary = atob(clientDataJSON.replace(/-/g, "+").replace(/_/g, "/"));
+    const data: unknown = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))));
+    const origin = data && typeof data === "object" ? (data as { origin?: unknown }).origin : null;
+    return typeof origin === "string" && origin ? origin : null;
+  } catch {
+    return null;
+  }
 }

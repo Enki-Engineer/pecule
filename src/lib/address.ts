@@ -65,6 +65,59 @@ export function addressInfo(url: string): AddressInfo | null {
 }
 
 /**
+ * L'écart entre l'adresse où une page est ouverte et celle que l'installation s'est vu donner (APP_URL) :
+ * - `null` : c'est la même ;
+ * - `reglage` : le même nom, la page en https, l'installation réglée en http sans dire de port. Un proxy sert Pécule
+ *   en https et le joint en http, et c'est l'adresse par laquelle le proxy le joint qui a été donnée à Pécule, pas
+ *   celle du navigateur (signalé le 18/12/2026 par un foyer installé derrière un proxy https). Renvoyer « à la bonne
+ *   adresse » n'y mène nulle part — le proxy, ou le navigateur, ramène en https — : c'est le réglage qui est à
+ *   corriger, et l'écran le dit à celui qui a installé ;
+ * - `ailleurs` : une autre adresse (127.0.0.1 pour localhost, une adresse IP, le http d'une installation en https,
+ *   ou une installation en http qui dit son port : Pécule y répond lui-même) — on y va.
+ */
+export type AddressGap = "reglage" | "ailleurs";
+
+export function addressGap(page: string, expected: string): AddressGap | null {
+  if (page === expected) return null;
+  let here: URL;
+  let there: URL;
+  try {
+    here = new URL(page);
+    there = new URL(expected);
+  } catch {
+    return "ailleurs";
+  }
+  if (here.origin === there.origin) return null;
+  const sameName = here.hostname.toLowerCase() === there.hostname.toLowerCase();
+  return sameName && here.protocol === "https:" && there.protocol === "http:" && there.port === "" ? "reglage" : "ailleurs";
+}
+
+/**
+ * La même page, à l'adresse de l'installation : son chemin et sa demande suivent — un lien d'inscription y garde son
+ * jeton, la demande de l'appli de bureau sa demande —, et le code d'installation reçu avec le lien du premier
+ * démarrage aussi. Renvoyer à la seule racine faisait perdre le lien qu'on venait d'ouvrir.
+ */
+export function sameAt(address: string, page: { pathname: string; search: string }, code?: string | null): string {
+  const path = page.pathname.startsWith("/") ? page.pathname : "/";
+  return `${address.replace(/\/+$/, "")}${path}${page.search}${code ? `#code=${encodeURIComponent(code)}` : ""}`;
+}
+
+/**
+ * Ce que le serveur écrit dans son journal à son démarrage, et la commande « lien » à côté de son lien, quand
+ * l'adresse donnée à l'installation est en http sur une adresse publique : presque toujours l'adresse par laquelle
+ * un proxy https joint Pécule, donnée à la place de celle du navigateur. `null` : rien à dire. Le démarrage n'est
+ * pas refusé : une installation en service ne s'arrête pas sur une mise à jour. Le journal du serveur est en
+ * français, comme le reste de ce qu'il y écrit.
+ */
+export function addressWarning(appUrl: string): string | null {
+  const info = addressInfo(appUrl);
+  if (info?.kind !== "public") return null;
+  const url = new URL(appUrl);
+  const wanted = info.ip ? "une adresse en https sur un nom de domaine" : `APP_URL=https://${url.hostname}`;
+  return `APP_URL est en http sur une adresse publique (${url.origin}). Si un proxy sert Pécule en https, c'est l'adresse ouverte dans le navigateur qu'il lui faut — ${wanted} —, même si ce proxy le joint en http : sans elle, personne ne se connecte depuis la page en https. Servi pour de bon en http, tout y circulerait en clair sur Internet.`;
+}
+
+/**
  * Le nom d'hôte d'une requête (en-tête `Host`, port compris ou non) désigne-t-il la machine elle-même ? Un serveur
  * attaché à la boucle locale (l'appli de bureau) ne répond qu'à ces noms : une page d'un autre site qui ferait
  * pointer son propre nom vers 127.0.0.1 (« DNS rebinding ») arrive avec ce nom-là, et se voit refusée.

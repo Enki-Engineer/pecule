@@ -3,6 +3,34 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.129.1
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Derrière un proxy en https, Pécule dit quand son adresse est restée en http.** `APP_URL` est l'adresse ouverte
+  dans le navigateur, même si le proxy joint Pécule en http. Réglée en http alors que la page s'ouvre en https,
+  personne ne pouvait entrer : la clé d'accès créée était refusée par « Erreur interne », et l'écran renvoyait à
+  l'adresse en http, que le proxy ramenait à la même page. L'écran le dit maintenant avant tout geste — sur la page de
+  connexion, sur un lien d'inscription, sur le lien du premier démarrage —, avec la ligne à poser
+  (`APP_URL=https://…`) : il ne propose plus de créer un foyer ni une clé d'accès qui seraient refusés. Et un refus du
+  serveur dit ce réglage, dans la langue de l'écran, à la place d'« Erreur interne ».
+- **Le serveur le dit aussi dans son journal** : au démarrage, une ligne `[adresse]` quand `APP_URL` est en http sur
+  une adresse publique — il démarre quand même, c'est un avertissement —, et de nouveau quand une demande arrive de la
+  page en https. La commande « lien » le rappelle à côté du lien qu'elle donne (`warning`, avec `--json`).
+- **Une page ouverte à une autre adresse garde son lien.** « Ouvrir … » mène à la même page, à l'adresse de
+  l'installation : un lien d'inscription y garde son jeton. Il menait à l'accueil, et le lien était à rouvrir.
+- **L'écran de connexion laisse un recours.** « Pas de clé d'accès sur cet appareil ? » dit par où entrer : un lien
+  d'inscription, créé depuis un appareil déjà connecté (Réglages, « Mon accès ») ou donné par l'administrateur, et la
+  commande « lien » de l'installation si personne ne peut plus entrer. Il se déplie de lui-même après un geste resté
+  sans suite.
+- L'écran d'entrée attend que le serveur ait dit son adresse avant de proposer quoi que ce soit. S'il ne répond pas,
+  l'écran le dit, avec « Réessayer ».
+- Une clé d'accès que le serveur refuse, à sa création ou à la connexion, donne « Clé d'accès refusée » ou « Connexion
+  refusée » : la raison est au journal du serveur (`[acces]`), et plus aucune alerte « Erreur interne » n'est ouverte
+  au suivi technique pour cela.
+- Guide d'installation, `AGENTS.md`, `.env.example` et `compose.yaml` : `APP_URL` derrière un proxy, et la ligne de
+  dépannage.
+
 ## 1.129.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

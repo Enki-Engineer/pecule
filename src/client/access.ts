@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api.ts";
 import { passkeyBlock, passkeyFailure, passkeyReach, type ClientCapabilities, type PasskeyBlock, type PasskeyReach } from "../lib/passkey-check.ts";
@@ -19,12 +20,30 @@ export type Access = { address: string; password: boolean; passwordLogin: boolea
 
 export const useAccess = () => useQuery({ queryKey: ["access"], queryFn: () => api<Access>("/auth/access"), staleTime: 300_000 });
 
-/** Ce qui empêche une clé d'accès de servir sur cette page ; `null` si rien ne s'y oppose. */
+/**
+ * Ce que le serveur dit de l'accès, pour un écran d'entrée (connexion, inscription). La dernière réponse reçue
+ * reste : à l'entrée, tout ce que l'appareil gardait est oublié (`enter` : rien d'un autre membre ne doit rester),
+ * et l'écran ne retombe pas pour autant dans l'attente pendant que le coffre s'ouvre. `failed` : la lecture a échoué
+ * sans que rien ait jamais été reçu — l'écran le dit, et `retry` la refait.
+ */
+export function useEntryAccess(): { access: Access | undefined; failed: boolean; retry: () => void } {
+  const query = useAccess();
+  const [known, setKnown] = useState(query.data);
+  if (query.data && query.data !== known) setKnown(query.data);
+  return { access: query.data ?? known, failed: query.isError && !known, retry: () => void query.refetch() };
+}
+
+/**
+ * Ce qui empêche une clé d'accès de servir sur cette page ; `null` si rien ne s'y oppose. Tant que le serveur n'a
+ * pas dit son adresse (`access` absent), c'est « attente » : rien ne se propose avant, ni clé d'accès ni mot de passe.
+ */
 export const pageBlock = (access?: Access | null): PasskeyBlock | null =>
-  passkeyBlock({ origin: window.location.origin, secure: window.isSecureContext, webauthn: typeof window.PublicKeyCredential !== "undefined", expected: access?.address, desktop: access?.desktop === true, shell: access?.shell === true });
+  passkeyBlock({ origin: window.location.origin, secure: window.isSecureContext, webauthn: typeof window.PublicKeyCredential !== "undefined", expected: access?.address, desktop: access?.desktop === true, shell: access?.shell === true, waiting: !access });
 
 /** Pourquoi une clé d'accès ne peut pas servir ici, dit avant le geste. */
 export function blockText(block: PasskeyBlock, address?: string): string {
+  // Rien à dire tant que le serveur n'a pas répondu : l'écran attend.
+  if (block === "attente") return "";
   if (block === "adresse") return t("Cette page est ouverte à {ici}, mais cette installation de Pécule est servie à {adresse} : c'est à cette adresse qu'on se connecte.", { ici: window.location.origin, adresse: address ?? "" });
   if (block === "bureau") return t("Dans l'appli de bureau, ton accès se protège par un mot de passe.");
   if (block === "fenetre") return t("La fenêtre de l'appli ne sait pas présenter une clé d'accès. Pour entrer avec la tienne, l'écran de connexion passe par ton navigateur ; un mot de passe marche aussi. Une clé d'accès se crée depuis ton navigateur, à l'adresse de ce Pécule.");

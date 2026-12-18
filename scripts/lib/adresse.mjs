@@ -40,3 +40,15 @@ export function addressInfo(url) {
   const home = v4 ? privateV4(v4) : v6 !== null ? /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6) : !host.includes(".") || LOCAL_SUFFIXES.some((s) => host.endsWith(s));
   return { kind: home ? "reseau" : "public", ip, passkeys: false };
 }
+
+/**
+ * Ce que la commande « lien » dit à côté de son lien quand l'adresse de l'installation est en http sur une adresse
+ * publique (le serveur l'écrit de même dans son journal) ; `null` : rien à dire. Même texte que `src/lib/address.ts`.
+ */
+export function addressWarning(appUrl) {
+  const info = addressInfo(appUrl);
+  if (info?.kind !== "public") return null;
+  const url = new URL(appUrl);
+  const wanted = info.ip ? "une adresse en https sur un nom de domaine" : `APP_URL=https://${url.hostname}`;
+  return `APP_URL est en http sur une adresse publique (${url.origin}). Si un proxy sert Pécule en https, c'est l'adresse ouverte dans le navigateur qu'il lui faut — ${wanted} —, même si ce proxy le joint en http : sans elle, personne ne se connecte depuis la page en https. Servi pour de bon en http, tout y circulerait en clair sur Internet.`;
+}

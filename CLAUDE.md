@@ -93,6 +93,25 @@ contrôle qui rejoue dans une copie neuve le commit qui part sur `main` (`script
   réglée ainsi, répond encore « non » (mesuré) — ne reçoit rien, et l'écran n'y peut rien. La fenêtre de l'appli
   de bureau n'affirme rien du navigateur qu'elle ouvre : c'est sa page qui le dit. Une route d'identification
   appelée sans session contrôle d'où vient la demande (`fromApp`, `src/server/auth.ts`).
+  **L'adresse de l'installation est celle que le navigateur ouvre** (`APP_URL`), même si un proxy sert Pécule en https
+  et le joint en http : le serveur ne la déduit d'aucun en-tête de proxy. Restée en http sur le même nom, la page en
+  https ne pouvait rien — la clé d'accès créée était refusée par « Erreur interne », et l'encart renvoyait à l'adresse
+  en http, que le proxy ramenait à la même page, lien d'inscription perdu (relevé le 18/12/2026 sur une vraie
+  installation). Cet écart a une règle (`addressGap`, `src/lib/address.ts` : « reglage » — même nom, page en https,
+  adresse réglée en http sans port — ou « ailleurs ») et se dit partout où il se voit, jamais par un message générique
+  : au démarrage, dans le journal (`addressWarning`, son jumeau dans `scripts/lib/adresse.mjs`, que `lien.mjs` reprend
+  — un avertissement, le serveur démarre) ; à l'écran, avant tout geste (`AddressNotice` : la ligne à poser, sans lien
+  vers l'adresse en http ; « ailleurs » garde son lien, vers la même page — `sameAt` —, pour qu'un lien d'inscription
+  y garde son jeton) ; et dans chaque refus du serveur (`settingRefusal`, `src/server/auth.ts`, pour les routes
+  d'identification comme pour les écritures d'une session — une route de plus qui contrôle d'où vient la demande
+  répond par `wrongAddress`, jamais par un texte écrit sur place). L'écart se lit dans ce que le navigateur écrit —
+  l'en-tête `Origin`, l'origine signée d'une réponse de clé d'accès (`responseOrigin`, `src/lib/passkey-check.ts`) —,
+  pas dans un en-tête qu'un proxy ajouterait. Une réponse que la bibliothèque des clés d'accès refuse est un refus
+  (400, 401), noté au journal avec sa raison, jamais une erreur interne. **Un écran d'entrée ne propose aucun geste
+  avant que le serveur ait dit son adresse** (`pageBlock` rend « attente » ; `useEntryAccess`, qui garde la dernière
+  réponse quand l'entrée vide ce que l'appareil gardait ; `Waiting`, `pages/Auth.tsx`), et l'écran de connexion laisse
+  un recours à qui n'a pas de clé d'accès sur l'appareil (« Pas de clé d'accès sur cet appareil ? », déplié de
+  lui-même après un geste resté sans suite).
 - **Serveur en un seul fichier** (`dist/server.mjs`) : jamais d'`import()` dynamique d'un module local côté serveur
   (le serveur ne retrouverait plus ses migrations). Les paquets de `node_modules` peuvent l'être.
 

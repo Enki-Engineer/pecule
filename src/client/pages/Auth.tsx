@@ -4,7 +4,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { Globe, ScanFace, KeyRound, Smartphone } from "lucide-react";
 import { api, freshMe, useMe } from "../api.ts";
-import { blockText, deviceName, pageBlock, useAccess, usePasskeyReach, withPasskey } from "../access.ts";
+import { blockText, deviceName, pageBlock, useEntryAccess, usePasskeyReach, withPasskey } from "../access.ts";
 import { AddressNotice, CopyRequest, KeyOnlyNote, NewPassword, PasswordLogin, PhoneLogin, TypedCodeForm } from "../components/AccessForms.tsx";
 import { Onboarding } from "../screens.tsx";
 import { ChestLogo, chestOpeningMs } from "../components/ChestLogo.tsx";
@@ -57,6 +57,38 @@ const linkButton = "press mt-5 text-sm text-muted underline";
 const mainButton = "press flex w-full max-w-xs items-center justify-center gap-2 rounded-xl bg-accent py-4 text-lg font-semibold text-white shadow-lg disabled:opacity-60";
 /** L'autre façon d'entrer, proposée sous la première. */
 const secondButton = "press card flex w-full max-w-xs items-center justify-center gap-2 py-3.5 font-semibold text-ink disabled:opacity-60";
+
+/**
+ * Le serveur n'a pas encore dit son adresse : rien n'est proposé avant — ni clé d'accès, ni mot de passe, ni foyer à
+ * créer. Sur une page ouverte ailleurs qu'à l'adresse de l'installation, un geste fait à cet instant partait vers un
+ * refus que l'écran aurait su annoncer une seconde plus tard. Un serveur qui répond dans l'instant ne fait rien
+ * clignoter : l'attente ne se dit qu'après un moment, et une lecture qui a échoué se refait d'ici.
+ */
+function Waiting({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLate(true), 700);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <Shell open={false}>
+      {failed ? (
+        <div className="w-full max-w-xs space-y-4" data-attente="panne">
+          <p role="alert" className="text-sm">
+            {t("{serveur} ne répond pas : vérifie l'adresse et ta connexion, puis réessaie.", { serveur: "Pécule" })}
+          </p>
+          <button type="button" onClick={onRetry} className={secondButton}>
+            {t("Réessayer")}
+          </button>
+        </div>
+      ) : (
+        <p role="status" className={`text-sm text-muted transition-opacity ${late ? "opacity-100" : "opacity-0"}`} data-attente="lecture">
+          {t("Chargement…")}
+        </p>
+      )}
+    </Shell>
+  );
+}
 
 /**
  * Premier démarrage d'une installation neuve : le premier membre du foyer se crée lui-même (il en sera
@@ -153,12 +185,14 @@ export function Login({ stay }: { stay?: string } = {}) {
   const [setup, setSetup] = useState(fresh);
   if (fresh && !setup) setSetup(true);
 
-  const access = useAccess().data;
+  const { access, failed, retry } = useEntryAccess();
   const block = pageBlock(access);
   // Ce navigateur ne lit-il qu'une clé de sécurité ? L'écran le dit avant le geste : la clé d'un téléphone n'y sert pas.
   const keyOnly = usePasskeyReach(access) === "cle-de-securite";
   // Choisi par le membre : le formulaire du mot de passe plutôt que la clé d'accès.
   const [byPassword, setByPassword] = useState(false);
+  // Pas de clé d'accès sur cet appareil : l'écran dit par où entrer — à la demande, ou après un geste resté sans suite.
+  const [lost, setLost] = useState(false);
 
   async function entered() {
     setOpen(true);
@@ -221,18 +255,25 @@ export function Login({ stay }: { stay?: string } = {}) {
   async function login() {
     setBusy(true);
     setError(null);
+    // Le navigateur a-t-il été sollicité ? Un geste qui n'aboutit pas — aucune clé sur cet appareil, une clé que
+    // le serveur ne connaît plus — laisse la personne devant ce seul bouton : l'écran dit alors par où entrer.
+    let asked = false;
     try {
       const { options } = await api<{ options: Parameters<typeof startAuthentication>[0]["optionsJSON"] }>("/auth/login/options", { method: "POST" });
+      asked = true;
       const response = await withPasskey(() => startAuthentication({ optionsJSON: options }), access?.address);
       await api("/auth/login/verify", { method: "POST", json: { response } });
       await entered();
     } catch (e) {
       setError(errorText(e));
+      if (asked) setLost(true);
     } finally {
       setBusy(false);
     }
   }
 
+  // Tant que le serveur n'a pas dit son adresse, rien n'est proposé : ni connexion, ni foyer à créer.
+  if (block === "attente") return <Waiting failed={failed} onRetry={retry} />;
   // Ouverte ailleurs qu'à l'adresse de l'installation, la page ne peut rien : on dit où aller, avant tout le reste.
   if (access && block === "adresse")
     return (
@@ -346,6 +387,13 @@ export function Login({ stay }: { stay?: string } = {}) {
           {byPassword ? t("Se connecter avec ma clé d'accès") : t("Se connecter avec un mot de passe")}
         </button>
       )}
+      {/* Pas de clé d'accès sur cet appareil — un téléphone neuf, un navigateur de plus, une installation dont le */}
+      {/* premier membre n'a encore rien créé : sans cela, l'écran ne laissait que le bouton qui ne mène à rien. */}
+      {block === null && !form && !phone && (
+        <button type="button" onClick={() => setLost((v) => !v)} aria-expanded={lost} aria-controls="entree-recours" className={linkButton}>
+          {t("Pas de clé d'accès sur cet appareil ?")}
+        </button>
+      )}
       {/* Proposé aussi pendant qu'on attend le navigateur, qui ne sait pas toujours présenter la clé d'accès de la */}
       {/* personne : c'est là qu'elle revient, sans savoir quoi faire. Le code arrivé s'échange : il n'est plus temps. */}
       {viaBrowser && password && !(pending && busy) && (
@@ -354,6 +402,12 @@ export function Login({ stay }: { stay?: string } = {}) {
         </button>
       )}
       {error && <p role="alert" className="mt-4 max-w-xs text-sm text-neg">{error}</p>}
+      {/* Après ce que l'écran vient de dire d'un geste resté sans suite : ce qui est arrivé d'abord, par où entrer ensuite. */}
+      {block === null && !form && !phone && lost && (
+        <p id="entree-recours" className="mt-3 max-w-xs text-sm text-muted" data-recours>
+          {t("Ouvre un lien d'inscription sur cet appareil : il se crée depuis un appareil où tu es déjà connecté (Réglages, « {ecran} »), ou l'administrateur du foyer t'en donne un. Si personne ne peut plus entrer, la commande « lien » de l'installation en donne un.", { ecran: t("Mon accès") })}
+        </p>
+      )}
     </Shell>
   );
 }
@@ -369,7 +423,7 @@ export function Enroll() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const me = useMe().data;
-  const access = useAccess().data;
+  const { access, failed, retry } = useEntryAccess();
   const block = pageBlock(access);
   // Ce navigateur ne garde-t-il une clé d'accès que dans une clé de sécurité ? Dit avant le geste.
   const keyOnly = usePasskeyReach(access) === "cle-de-securite";
@@ -410,6 +464,8 @@ export function Enroll() {
 
   // Ni lien d'inscription ni session : il n'y a personne à inscrire.
   if (me && !me.user && !jeton) return <Navigate to="/connexion" replace />;
+  // Tant que le serveur n'a pas dit son adresse, rien n'est proposé : une clé créée ailleurs serait refusée après.
+  if (block === "attente") return <Waiting failed={failed} onRetry={retry} />;
   if (access && block === "adresse")
     return (
       <Shell open={false}>

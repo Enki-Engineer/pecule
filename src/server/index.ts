@@ -8,7 +8,7 @@ import helmet from "helmet";
 import { ZodError } from "zod";
 import { env, isProd, secureOrigin } from "./env.ts";
 import { endPools, migrate } from "./db.ts";
-import { authRouter, loadUser } from "./auth.ts";
+import { authRouter, loadUser, settingRefusal } from "./auth.ts";
 import { demoContext, migrateDemo } from "./demo.ts";
 import { admin, api } from "./routes/api.ts";
 import { mcpRouter } from "./mcp.ts";
@@ -49,7 +49,7 @@ import { updatesApi } from "./routes/updates.ts";
 import { cleanInterruptedRestore, cleanRestoreLeftovers, restoreApi, type RestoreHooks } from "./restore.ts";
 import { cleanOffsiteLeftovers } from "./offsite.ts";
 import { setClientBuild } from "./client-build.ts";
-import { isLoopbackHost } from "../lib/address.ts";
+import { addressWarning, isLoopbackHost } from "../lib/address.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -100,7 +100,9 @@ function sameOriginWrites(req: Request, res: Response, next: NextFunction) {
   if (req.user?.via !== "session" || !["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) return next();
   const site = req.get("sec-fetch-site");
   const from = req.get("origin");
-  if ((site && site !== "same-origin" && site !== "none") || (from && from !== new URL(env.APP_URL).origin)) return res.status(403).json({ error: "Requête refusée : elle ne vient pas de Pécule." });
+  // Un réglage resté en http derrière un proxy https : le refus dit quoi corriger (`settingRefusal`), dans la langue
+  // du membre — ce contrôle passe donc après `langContext`.
+  if ((site && site !== "same-origin" && site !== "none") || (from && from !== new URL(env.APP_URL).origin)) return res.status(403).json({ error: settingRefusal(from) ?? "Requête refusée : elle ne vient pas de Pécule." });
   next();
 }
 
@@ -158,7 +160,7 @@ export async function createApp() {
   // Connexion OAuth de l'appli Claude au serveur MCP : découverte, enregistrement, autorisation, jetons (hors /api).
   app.use(oauthRouter);
   // langContext avant demoContext : un refus du mode démo est écrit dans la langue du membre.
-  app.use("/api", loadUser, sameOriginWrites, langContext, demoContext, themesContext, requestContext, auditWrites);
+  app.use("/api", loadUser, langContext, sameOriginWrites, demoContext, themesContext, requestContext, auditWrites);
   app.use("/api/admin", admin);
   // Mode vocal : avant le lecteur JSON, l'enregistrement arrive en corps brut.
   app.use("/api", voiceApi);
@@ -394,6 +396,12 @@ export async function start() {
       return;
     }
     console.log(`Pécule à l'écoute sur le port ${env.PORT}${env.LISTEN_HOST ? ` (${env.LISTEN_HOST} seulement)` : ""}`);
+    // Une adresse publique en http : presque toujours celle par laquelle un proxy https joint Pécule, donnée à la
+    // place de celle du navigateur — personne ne se connecte alors depuis la page en https. Le serveur le dit dans
+    // son journal, d'où qu'il soit installé, et démarre quand même : une installation en service ne s'arrête pas
+    // sur une mise à jour.
+    const warning = addressWarning(env.APP_URL);
+    if (warning) console.warn(`[adresse] ${warning}`);
     // Lancé par le superviseur de l'appli de bureau (un canal le relie à lui) : c'est ce message, et lui seul, qui
     // lui dit que ce port est bien tenu par son serveur.
     process.send?.({ pecule: "ecoute", port: env.PORT });

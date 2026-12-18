@@ -7,6 +7,7 @@ import { useDesktop } from "../desktop.ts";
 import { linkedSetupCode } from "../setup-code.ts";
 import { enterByTypedCode, type WindowLogin } from "../window-login.ts";
 import { QrCode } from "./QrCode.tsx";
+import { addressGap, sameAt } from "../../lib/address.ts";
 import { PASSWORD_MIN, passwordProblem, passwordProblemText } from "../../lib/password-rules.ts";
 import { elsewherePath, readTyped, writtenTyped } from "../../lib/window-login.ts";
 import { t } from "../../lib/i18n.ts";
@@ -19,14 +20,30 @@ import { t } from "../../lib/i18n.ts";
 const field = "card w-full px-4 py-3 text-base";
 const errorOf = (e: unknown) => (e instanceof Error ? e.message : t("Erreur inattendue"));
 
-/** La page n'est pas ouverte à l'adresse de l'installation : rien n'y marchera. On dit où aller. */
+/**
+ * La page n'est pas ouverte à l'adresse de l'installation : rien n'y marchera. On dit où aller — la même page, à
+ * cette adresse : un lien d'inscription y garde son jeton, le lien du premier démarrage son code. Sauf quand il n'y a
+ * nulle part où aller (`addressGap` : « reglage ») : la page est en https, l'installation est restée réglée en http
+ * sur le même nom — un proxy la sert en https et la joint en http. Renvoyer à l'adresse en http ramenait ici, sans
+ * fin, et faisait perdre le lien : l'écran dit le réglage à corriger, à celui qui a installé.
+ */
 export function AddressNotice({ access }: { access: Access }) {
   // Le code d'installation reçu avec le lien du premier démarrage suit à la bonne adresse : il n'est gardé que pour celle-ci.
   const code = linkedSetupCode();
+  const here = window.location.origin;
+  if (addressGap(here, access.address) === "reglage")
+    return (
+      <div className="card w-full max-w-xs space-y-3 p-4 text-left text-sm [overflow-wrap:anywhere]" data-adresse="reglage">
+        <p>{t("Cette page est ouverte à {ici}, mais ce Pécule est réglé sur {adresse} : son adresse est restée en http dans ses réglages. Tant qu'elle n'est pas corrigée, personne ne peut s'y connecter.", { ici: here, adresse: access.address })}</p>
+        <p className="text-muted">
+          {t("Si c'est toi qui l'as installé : donne-lui l'adresse que tu ouvres dans le navigateur — {reglage} —, redémarre-le, puis recharge cette page. C'est celle-là qu'il lui faut, même si ton proxy le joint en http. Sinon, préviens la personne qui l'a installé.", { reglage: `APP_URL=${here}` })}
+        </p>
+      </div>
+    );
   return (
-    <div className="card w-full max-w-xs space-y-3 p-4 text-left text-sm">
+    <div className="card w-full max-w-xs space-y-3 p-4 text-left text-sm [overflow-wrap:anywhere]" data-adresse="ailleurs">
       <p>{blockText("adresse", access.address)}</p>
-      <a href={code ? `${access.address}/#code=${encodeURIComponent(code)}` : access.address} className="press block rounded-xl bg-accent py-3 text-center font-semibold text-white">
+      <a href={sameAt(access.address, window.location, code)} className="press block rounded-xl bg-accent py-3 text-center font-semibold text-white">
         {t("Ouvrir {adresse}", { adresse: access.address.replace(/^https?:\/\//, "") })}
       </a>
     </div>

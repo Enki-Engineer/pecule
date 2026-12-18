@@ -93,7 +93,7 @@ APP_URL=https://pecule.exemple.fr     # l'adresse exacte, sans barre finale
 COMPOSE_PROFILES=https                # Caddy obtient le certificat (ports 80 et 443) — à omettre s'il y a déjà un proxy
 ```
 
-Avec un proxy déjà là : pas de `COMPOSE_PROFILES`, et le proxy renvoie l'adresse vers `127.0.0.1:3000`.
+Avec un proxy déjà là : pas de `COMPOSE_PROFILES`, et le proxy renvoie l'adresse vers `127.0.0.1:3000`. `APP_URL` reste l'adresse ouverte dans le navigateur, en https, même si ce proxy joint Pécule en http : en http, personne ne se connecterait depuis la page en https (`lien --json` le dit alors dans `warning`, et le serveur dans son journal).
 Sur le réseau de la maison : `APP_URL=http://192.168.1.20:3000` (son adresse sur ce réseau) et `PECULE_BIND=0.0.0.0`, qui y publie le port ; un pare-feu (ufw, firewalld) doit le laisser passer — avec l'accord de la personne, jamais vers Internet.
 
 Les secrets de l'installation sont tirés au premier démarrage et gardés dans le volume `pecule-reglages` : tu n'as
@@ -105,7 +105,7 @@ rien à produire ni à recopier. Si un contrôle de `doctor` porte `"ok": false`
 | l'image ne se télécharge pas | réseau, ou registre injoignable : `docker compose pull` dit pourquoi |
 | `service "reglages" didn't complete successfully` | `docker compose logs reglages` dit pourquoi : le plus souvent une variable du terminal qui porte le nom d'un réglage de Pécule (`APP_URL`, `API_TOKEN`, `SECRET_KEY`… : `unset`), ou un démarrage lancé hors du dossier de l'installation |
 | Pécule ne devient pas prêt | `docker compose logs pecule --tail 100` |
-| la clé d'accès ne se crée pas | l'écran dit pourquoi : page ouverte ailleurs qu'à `APP_URL` (donne le `link` de `lien`, pas `127.0.0.1` ni une IP), adresse IP ou http hors de `localhost`, certificat non reconnu. Ne force rien (ni certificat, ni `APP_URL`) : l'écran propose un mot de passe, et la section 1 dit quelle adresse permet la clé |
+| la clé d'accès ne se crée pas | l'écran dit pourquoi : « son adresse est restée en http dans ses réglages » (aussi `warning` dans `lien --json`, `[adresse]` dans le journal) — `APP_URL` vaut `http://…` derrière un proxy https : donne-lui l'adresse du navigateur, en https, redémarre, redemande le lien ; page ouverte ailleurs qu'à `APP_URL` (donne le `link` de `lien`, pas `127.0.0.1` ni une IP), adresse IP ou http hors de `localhost`, certificat non reconnu. Ne force rien (ni certificat, ni `APP_URL`) : l'écran propose un mot de passe, et la section 1 dit quelle adresse permet la clé |
 | la page ne s'ouvre pas depuis l'autre machine | `PECULE_BIND=0.0.0.0` manque dans `.env`, ou le pare-feu de la machine ferme le port |
 
 ## 3. Archive (Node.js, sans Docker)

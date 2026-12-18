@@ -425,6 +425,23 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   là où il ne lit qu'une clé de sécurité — Firefox sous Linux —, la clé d'accès gardée dans un téléphone ne sert
   pas, et l'écran le dit avant le geste, avec ce qui marche à la place (`KeyOnlyNote`, `components/AccessForms.tsx`).
   L'administrateur peut exiger la clé d'accès de tous (`PUT /api/auth/policy`, gardé dans `app_kv` « acces »).
+- **L'adresse de l'installation est celle du navigateur** (`APP_URL`), même derrière un proxy qui sert Pécule en https
+  et le joint en http : le serveur ne lit aucun en-tête de proxy pour la connaître, et c'est d'elle que viennent
+  l'origine attendue d'une clé d'accès, les liens donnés et le contrôle de provenance des écritures. Restée en http
+  sur le même nom, rien ne passe depuis la page en https. L'écart a une règle pure (`addressGap`, `src/lib/address.ts`
+  : « reglage » — même nom, page en https, adresse réglée en http sans port — ou « ailleurs ») et se dit à trois
+  endroits. Au démarrage, dans le journal (`addressWarning`, que `scripts/lien.mjs` reprend par son jumeau
+  `scripts/lib/adresse.mjs`) : un avertissement, pas un refus de démarrer. À l'écran, avant tout geste
+  (`AddressNotice`, `components/AccessForms.tsx`) : le réglage à corriger, sans renvoi vers l'adresse en http, que le
+  proxy ramène à la même page ; pour une autre adresse, le lien de toujours, vers la même page à la bonne adresse
+  (`sameAt` : un lien d'inscription y garde son jeton, celui du premier démarrage son code). Et dans tout refus du
+  serveur (`settingRefusal`, `src/server/auth.ts` : les routes d'identification, préparation du geste comprise, et les
+  écritures d'une session, `sameOriginWrites`), noté au journal une fois par minute au plus. Une réponse de clé
+  d'accès signée pour une autre adresse est refusée par ce texte avant la bibliothèque (`responseOrigin`,
+  `src/lib/passkey-check.ts`), et ce que la bibliothèque refuse est un refus (400, 401) dont le journal garde la
+  raison, plus une erreur interne. Un écran d'entrée ne propose rien tant que le serveur n'a pas dit son adresse
+  (`pageBlock` : « attente » ; `useEntryAccess`, `src/client/access.ts`), dit qu'il ne répond pas s'il ne répond pas,
+  et l'écran de connexion dit par où entrer à qui n'a pas de clé d'accès sur l'appareil.
 - Chaque donnée est **commune** (`owner_user_id` nul) ou **privée** à un membre. Un compte est commun, personnel,
   professionnel ou à une personne sans connexion ; chaque membre règle ce qu'il masque.
 - **Un membre se retire du foyer** (`removeMember`, `src/server/member-removal.ts` ; `DELETE

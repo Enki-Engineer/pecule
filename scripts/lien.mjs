@@ -10,6 +10,7 @@
 // pour être remis à la personne qui installe, et ne sert qu'une fois : le lien qui porte le code d'installation, ou
 // — quand le premier membre existe sans clé d'accès ni mot de passe — son lien d'inscription. Aucun autre secret ne
 // sort d'ici.
+import { addressWarning } from "./lib/adresse.mjs";
 import { loadSettings, localPort, run } from "./lib/reglages.mjs";
 
 const HELP = `Donne le lien du premier démarrage de Pécule (l'adresse de l'appli avec le code d'installation).
@@ -53,6 +54,13 @@ const appUrl = (env.APP_URL ?? value("url") ?? `http://localhost:${port}`).repla
 const wait = Number(value("attente") ?? 120) * 1000;
 if (!Number.isFinite(wait) || wait < 0) fail(`--attente attend un nombre de secondes : ${value("attente")}`);
 const logs = settings.docker ? "docker compose logs pecule --tail 100" : "le journal du serveur ou de l'hébergeur";
+// Une adresse publique en http : derrière un proxy qui sert Pécule en https, le lien donné ne ferait entrer personne.
+// La commande le dit à côté de son lien (« warning » avec --json), comme le serveur dans son journal.
+const warning = addressWarning(appUrl);
+const out = (result) => console.log(JSON.stringify(warning ? { ...result, warning } : result));
+const warn = () => {
+  if (warning && !json) console.log(`\n⚠ ${warning}`);
+};
 
 // ---------- Attente du serveur ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -96,8 +104,9 @@ if (member) {
   if (r?.status === 404) fail(`Aucun membre ne s'appelle « ${member} ».`, "le prénom s'écrit comme dans Réglages → Compte et sécurité");
   const link = r?.ok ? (await r.json().catch(() => ({}))).link : null;
   if (typeof link !== "string") fail(`Le lien d'inscription n'a pas pu être créé${r ? ` (réponse ${r.status})` : ""}.`, logs);
-  if (json) console.log(JSON.stringify({ ok: true, setup: false, url: appUrl, member, link }));
+  if (json) out({ ok: true, setup: false, url: appUrl, member, link });
   else console.log(`✓ Lien d'inscription de ${member} (valable sept jours) : il y crée une clé d'accès, ou y choisit un nouveau mot de passe.\n\n  ${link}\n`);
+  warn();
   process.exit(0);
 }
 if (me.setup !== true) {
@@ -105,15 +114,17 @@ if (me.setup !== true) {
   // personne ne peut plus entrer. Le jeton d'administration des réglages redonne alors son lien d'inscription.
   const stuck = await enrollmentForKeyless();
   if (stuck) {
-    if (json) console.log(JSON.stringify({ ok: true, setup: false, url: appUrl, member: stuck.name, link: stuck.link }));
+    if (json) out({ ok: true, setup: false, url: appUrl, member: stuck.name, link: stuck.link });
     else {
       console.log(`✓ Pécule est prêt. Le foyer a son premier membre (${stuck.name}), mais il n'a encore ni clé d'accès ni mot de passe.`);
       console.log(`  Ouvre ce lien pour en créer un (valable sept jours) :\n\n  ${stuck.link}\n`);
     }
+    warn();
     process.exit(0);
   }
-  if (json) console.log(JSON.stringify({ ok: true, setup: false, url: appUrl }));
+  if (json) out({ ok: true, setup: false, url: appUrl });
   else console.log(`✓ Pécule est prêt, et le foyer a déjà ses membres : ${appUrl}\n  Un nouveau membre s'ajoute dans Réglages → Compte et sécurité.\n  Mot de passe oublié, appareil perdu : ${run(settings, "node scripts/lien.mjs --membre <prénom>")} donne à ce membre un lien d'inscription.`);
+  warn();
   process.exit(0);
 }
 
@@ -141,12 +152,13 @@ if (!code) {
     : settings.docker
       ? "gardé dans le conteneur : docker compose exec pecule node scripts/lien.mjs"
       : "la valeur de SETUP_CODE (à défaut API_TOKEN) dans les réglages du serveur";
-  if (json) console.log(JSON.stringify({ ok: true, setup: true, url: appUrl, link: null, code: null, note: `Code d'installation : ${where}.` }));
+  if (json) out({ ok: true, setup: true, url: appUrl, link: null, code: null, note: `Code d'installation : ${where}.` });
   else console.log(`✓ Pécule est prêt. Ouvre ${appUrl} : l'écran « Bienvenue dans Pécule » demande ton prénom et le code d'installation.\n  Code d'installation : ${where}.`);
+  warn();
   process.exit(0);
 }
 const link = `${appUrl}/#code=${encodeURIComponent(code)}`;
-if (json) console.log(JSON.stringify({ ok: true, setup: true, url: appUrl, link, code }));
+if (json) out({ ok: true, setup: true, url: appUrl, link, code });
 else {
   console.log("✓ Pécule est prêt. Ouvre ce lien pour créer ton foyer (il ne sert qu'une fois) :\n");
   console.log(`  ${link}\n`);
@@ -154,3 +166,4 @@ else {
   console.log("Ouvre bien cette adresse-là, et pas une variante (127.0.0.1, une adresse IP) : une clé d'accès ne vaut qu'à l'adresse de l'installation.");
   console.log(`Code d'installation, si l'écran le demande : ${code}`);
 }
+warn();

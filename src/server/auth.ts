@@ -44,7 +44,9 @@ import { isRestoring } from "./maintenance.ts";
 import { dateBasis } from "./stat-dates.ts";
 import { installKind } from "./install.ts";
 import { linkCommand } from "../lib/install.ts";
+import { addressGap } from "../lib/address.ts";
 import { authCounted } from "../lib/auth-limit.ts";
+import { responseOrigin } from "../lib/passkey-check.ts";
 import { LANG_IDS, t as tr, tn } from "../lib/i18n.ts";
 import { passwordProblem, passwordProblemText } from "../lib/password-rules.ts";
 import { anyPassword, codeLogin, currentPassword, hasPassword, passkeysOnly, passwordLogin, removePassword, setCodeLogin, setPasskeysOnly, setPassword, TYPED_PURPOSE } from "./passwords.ts";
@@ -327,6 +329,33 @@ function fromApp(req: Request): boolean {
   return !((site && site !== "same-origin" && site !== "none") || (from && from !== origin));
 }
 
+let settingSaid = 0;
+
+/**
+ * Le refus d'une demande venue d'une page ouverte en https alors que l'installation est réglée en http sur le même
+ * nom (`addressGap` : « reglage ») — un proxy sert Pécule en https et le joint en http, et c'est l'adresse par
+ * laquelle il le joint qui a été donnée à `APP_URL`. Renvoyer « à l'adresse de l'installation » n'y mène nulle part :
+ * le refus dit le réglage à corriger, à l'écran et — une fois par minute au plus — dans le journal du serveur, que
+ * lit celui qui a installé. `null` : l'écart n'est pas celui-là. `from` est l'adresse d'où le navigateur dit venir
+ * (l'en-tête `Origin`, ou celle qu'il a écrite dans la réponse d'une clé d'accès) : elle n'est redite que ramenée à
+ * son origine, et son nom est alors celui de l'installation.
+ */
+export function settingRefusal(from: string | null | undefined): string | null {
+  if (!from || addressGap(from, origin) !== "reglage") return null;
+  const here = new URL(from).origin;
+  if (Date.now() - settingSaid > 60_000) {
+    settingSaid = Date.now();
+    console.warn(`[adresse] demande refusée : la page est ouverte à ${here}, mais APP_URL vaut ${origin}. C'est l'adresse du navigateur qu'il faut à Pécule, même si un proxy le joint en http : APP_URL=${here}, puis un redémarrage.`);
+  }
+  return tr("Ce Pécule est réglé sur {adresse}, mais tu l'ouvres à {ici} : son adresse est restée en http dans ses réglages. Il faut lui donner APP_URL={ici}, puis le redémarrer.", { adresse: origin, ici: here });
+}
+
+/** Le refus d'une demande qui ne vient pas de l'adresse de l'installation : le réglage à corriger, ou l'adresse où aller. */
+const wrongAddress = (from: string | null | undefined) => settingRefusal(from) ?? tr("Ouvre Pécule à son adresse : {adresse}", { adresse: origin });
+
+/** Ce qu'une réponse refusée par la bibliothèque des clés d'accès laisse au journal : son message, jamais la réponse. */
+const refusedBecause = (error: unknown) => (error instanceof Error ? `${(error as { code?: string }).code ?? error.name} — ${error.message}` : String(error)).slice(0, 400);
+
 /**
  * Premier démarrage : crée le premier membre du foyer, qui en est l'administrateur, et ouvre sa session. Il choisit
  * ensuite comment protéger son accès (clé d'accès, mot de passe) sans que ce choix lui barre l'entrée : le code
@@ -336,7 +365,7 @@ function fromApp(req: Request): boolean {
  */
 authRouter.post("/setup", async (req, res) => {
   const body = z.object({ name: z.string().trim().min(1).max(80), code: z.string().min(1).max(400) }).parse(req.body);
-  if (!fromApp(req)) return res.status(403).json({ error: tr("Ouvre Pécule à son adresse : {adresse}", { adresse: origin }) });
+  if (!fromApp(req)) return res.status(403).json({ error: wrongAddress(req.get("origin")) });
   if (!safeEqual(body.code.trim(), env.SETUP_CODE ?? env.API_TOKEN)) return res.status(403).json({ error: tr("Code d'installation incorrect.") });
   // Une sauvegarde est en train d'être rechargée ici : le foyer qu'on créerait serait effacé avec le reste.
   if (isRestoring()) return res.status(409).json({ error: tr("Une restauration est déjà en cours.") });
@@ -393,6 +422,8 @@ authRouter.post("/demo", requireAuth, async (req, res) => {
 /** Options d'inscription : avec un jeton d'inscription, ou connecté (ajout d'un appareil). */
 authRouter.post("/register/options", async (req, res) => {
   const body = z.object({ jeton: z.string().optional() }).parse(req.body ?? {});
+  // Avant le geste : une clé d'accès créée depuis une autre adresse que celle de l'installation serait refusée après.
+  if (!fromApp(req)) return res.status(403).json({ error: wrongAddress(req.get("origin")) });
   let userId = req.user?.id ?? null;
   if (!userId && body.jeton) {
     const row = await one<{ user_id: number }>(
@@ -425,13 +456,21 @@ authRouter.post("/register/verify", async (req, res) => {
     .parse(req.body);
   const ch = await takeChallenge(req, res, "register");
   if (!ch?.user_id) return res.status(400).json({ error: tr("Défi expiré, recommencez") });
+  // L'adresse d'où le navigateur a fait le geste, lue avant toute vérification : un écart se dit dans les mots de
+  // l'appli. La bibliothèque, elle, lève une erreur pour toute réponse qu'elle refuse — adresse, défi, signature,
+  // format — : c'est un refus, pas une panne, et il ne part plus en « Erreur interne » (relevé le 18/12/2026).
+  const from = responseOrigin(body.response?.response?.clientDataJSON);
+  if (from && from !== origin) return res.status(400).json({ error: wrongAddress(from) });
   const verification = await verifyRegistrationResponse({
     response: body.response,
     expectedChallenge: ch.challenge,
     expectedOrigin: origin,
     expectedRPID: rpID,
+  }).catch((error: unknown) => {
+    console.error(`[acces] clé d'accès refusée à sa création : ${refusedBecause(error)}`);
+    return null;
   });
-  if (!verification.verified) return res.status(400).json({ error: tr("Clé d'accès refusée") });
+  if (!verification?.verified) return res.status(400).json({ error: tr("Clé d'accès refusée") });
   const cred = verification.registrationInfo.credential;
   // Premier moyen d'entrer de ce membre : c'est sa première connexion, la présentation de bienvenue l'attend.
   const first = !(await one("SELECT 1 AS x FROM passkeys WHERE user_id = ? LIMIT 1", [ch.user_id])) && !(await hasPassword(ch.user_id));
@@ -446,7 +485,9 @@ authRouter.post("/register/verify", async (req, res) => {
   res.json({ ok: true });
 });
 
-authRouter.post("/login/options", async (_req, res) => {
+authRouter.post("/login/options", async (req, res) => {
+  // Avant le geste, comme pour l'inscription : la réponse d'une clé d'accès présentée ailleurs serait refusée après.
+  if (!fromApp(req)) return res.status(403).json({ error: wrongAddress(req.get("origin")) });
   const options = await generateAuthenticationOptions({ rpID, userVerification: "preferred" });
   await saveChallenge(res, options.challenge, "login", null);
   res.json({ options });
@@ -461,6 +502,8 @@ authRouter.post("/login/verify", async (req, res) => {
     [sha256(body.response.id)],
   );
   if (!pk) return res.status(400).json({ error: tr("Clé d'accès inconnue") });
+  const from = responseOrigin(body.response?.response?.clientDataJSON);
+  if (from && from !== origin) return res.status(400).json({ error: wrongAddress(from) });
   const verification = await verifyAuthenticationResponse({
     response: body.response,
     expectedChallenge: ch.challenge,
@@ -472,8 +515,11 @@ authRouter.post("/login/verify", async (req, res) => {
       counter: Number(pk.counter),
       transports: pk.transports?.split(",") as never,
     },
+  }).catch((error: unknown) => {
+    console.error(`[acces] clé d'accès refusée à la connexion : ${refusedBecause(error)}`);
+    return null;
   });
-  if (!verification.verified) return res.status(401).json({ error: tr("Connexion refusée") });
+  if (!verification?.verified) return res.status(401).json({ error: tr("Connexion refusée") });
   await exec("UPDATE passkeys SET counter = ?, last_used_at = UTC_TIMESTAMP() WHERE id_hash = ?", [
     verification.authenticationInfo.newCounter,
     sha256(pk.id),
@@ -491,7 +537,7 @@ const passwordLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHe
 /** Connexion par prénom et mot de passe, pour le membre qui en a choisi un. */
 authRouter.post("/password/login", passwordLimiter, async (req, res) => {
   const body = z.object({ name: z.string().trim().min(1).max(80), password: z.string().min(1).max(1000) }).parse(req.body);
-  if (!fromApp(req)) return res.status(403).json({ error: tr("Ouvre Pécule à son adresse : {adresse}", { adresse: origin }) });
+  if (!fromApp(req)) return res.status(403).json({ error: wrongAddress(req.get("origin")) });
   if (await passkeysOnly()) return res.status(403).json({ error: tr("Cette installation n'accepte que les clés d'accès.") });
   const found = await passwordLogin(body.name, body.password);
   if (found && "wait" in found) {
@@ -525,7 +571,7 @@ const WINDOW_PURPOSE = "fenetre";
  */
 authRouter.post("/window/code", requireAuth, async (req, res) => {
   const { challenge } = z.object({ challenge: z.string().max(200) }).parse(req.body);
-  if (!fromApp(req)) return res.status(403).json({ error: tr("Ouvre Pécule à son adresse : {adresse}", { adresse: origin }) });
+  if (!fromApp(req)) return res.status(403).json({ error: wrongAddress(req.get("origin")) });
   const session = req.cookies?.[SESSION_COOKIE];
   if (installKind() === "bureau" || req.user!.via !== "session" || req.user!.demo || typeof session !== "string") return res.status(403).json({ error: tr("Réservé à une session ouverte dans le navigateur") });
   if (!isLoginChallenge(challenge)) return res.status(400).json({ error: tr("Demande incomplète : relance la connexion depuis l'appli.") });
@@ -567,7 +613,7 @@ function newTypedCode(): string {
  */
 authRouter.post("/window/session", passwordLimiter, async (req, res) => {
   const body = z.object({ code: z.string().max(200), verifier: z.string().max(200) }).parse(req.body);
-  if (!fromApp(req)) return res.status(403).json({ error: tr("Ouvre Pécule à son adresse : {adresse}", { adresse: origin }) });
+  if (!fromApp(req)) return res.status(403).json({ error: wrongAddress(req.get("origin")) });
   const refused = () => res.status(401).json({ error: tr("Cette connexion n'est plus valable : relance-la depuis l'appli.") });
   if (installKind() === "bureau" || !isLoginToken(body.code)) return refused();
   const id = sha256(body.code);
@@ -598,7 +644,7 @@ authRouter.post("/window/session", passwordLimiter, async (req, res) => {
  */
 authRouter.post("/window/typed", passwordLimiter, async (req, res) => {
   const body = z.object({ typed: z.string().max(40), verifier: z.string().max(200) }).parse(req.body);
-  if (!fromApp(req)) return res.status(403).json({ error: tr("Ouvre Pécule à son adresse : {adresse}", { adresse: origin }) });
+  if (!fromApp(req)) return res.status(403).json({ error: wrongAddress(req.get("origin")) });
   const gone = () => res.status(401).json({ error: tr("Ce code n'est plus valable : redemande l'accord, puis tape le nouveau code.") });
   const typed = readTyped(body.typed);
   if (installKind() === "bureau" || !isLoginToken(body.verifier) || !typed || !(await codeLogin())) return gone();
@@ -635,7 +681,7 @@ authRouter.post("/window/typed", passwordLimiter, async (req, res) => {
  */
 authRouter.post("/password", passwordLimiter, async (req, res) => {
   const body = z.object({ password: z.string().max(1000), currentPassword: z.string().max(1000).optional(), jeton: z.string().optional() }).parse(req.body);
-  if (!fromApp(req)) return res.status(403).json({ error: tr("Ouvre Pécule à son adresse : {adresse}", { adresse: origin }) });
+  if (!fromApp(req)) return res.status(403).json({ error: wrongAddress(req.get("origin")) });
   if (await passkeysOnly()) return res.status(403).json({ error: tr("Cette installation n'accepte que les clés d'accès.") });
   let userId: number | null = null;
   if (body.jeton) {

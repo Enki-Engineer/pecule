@@ -73,8 +73,10 @@ Deux précautions, qui tiennent à Docker Compose :
 | Partout, téléphone compris | `https://pecule.exemple.fr` — un nom de domaine, ou celui d'un tunnel (Tailscale Serve, Cloudflare Tunnel) | clé d'accès, ou mot de passe |
 
 En http sur le réseau de la maison, tout circule en clair sur ce réseau, mot de passe compris : c'est le chemin d'un
-essai ou d'un usage à la maison. En http sur une adresse publique, Pécule ne s'installe pas (`setup` le refuse).
-L'écran dit lui-même quand une clé d'accès ne peut pas servir, et pourquoi.
+essai ou d'un usage à la maison. En http sur une adresse publique, Pécule ne s'installe pas (`setup` le refuse) ;
+lancé quand même avec une telle adresse — dans un conteneur dont on règle soi-même les variables —, il le dit dans
+son journal à chaque démarrage (`[adresse]`). L'écran dit lui-même quand une clé d'accès ne peut pas servir, et
+pourquoi.
 
 ### Sur le réseau de la maison, en http
 
@@ -101,8 +103,16 @@ COMPOSE_PROFILES=https
 ```
 
 `docker compose up -d` lance alors aussi Caddy, qui obtient et renouvelle le certificat. Si vous avez déjà un proxy
-https (Nginx, Traefik, celui d'un NAS), ne mettez pas `COMPOSE_PROFILES` : faites pointer votre proxy vers
-`127.0.0.1:3000` et gardez la même adresse dans `APP_URL`.
+https (Nginx, Traefik, HAProxy, l'entrée d'un cluster, celui d'un NAS), ne mettez pas `COMPOSE_PROFILES` : faites
+pointer votre proxy vers `127.0.0.1:3000` et gardez la même adresse dans `APP_URL`.
+
+**`APP_URL` est l'adresse du navigateur, même si votre proxy joint Pécule en http** : `https://pecule.exemple.fr`,
+jamais `http://pecule.exemple.fr` ni l'adresse interne par laquelle le proxy l'atteint. C'est à elle que Pécule
+compare d'où vient chaque connexion, et c'est elle qui lie une clé d'accès ; il ne la déduit pas des en-têtes du
+proxy. Un outil qui écrit ce réglage à votre place (un modèle de déploiement, les règles d'entrée d'un cluster) le
+déduit parfois en http de la route qu'on lui donne : vérifiez la valeur que le conteneur reçoit. Restée en http,
+personne ne se connecte depuis la page en https — l'écran dit alors le réglage à corriger, et le serveur l'écrit
+dans son journal à son démarrage.
 
 ### Ce qui se règle dans `.env`
 
@@ -114,7 +124,7 @@ et `docker compose up -d`.
 
 | Réglage | Effet |
 | --- | --- |
-| `APP_URL` | Adresse où Pécule est servi, telle qu'on l'ouvre dans le navigateur. Sans lui : `http://localhost:<port>`. |
+| `APP_URL` | Adresse où Pécule est servi, telle qu'on l'ouvre dans le navigateur — derrière un proxy https, celle du proxy, en https. Sans lui : `http://localhost:<port>`. |
 | `PECULE_BIND` | `0.0.0.0` publie le port sur le réseau de la maison ; sans lui, sur la machine seule (`127.0.0.1`). |
 | `COMPOSE_PROFILES=https` | Lance Caddy pour servir `APP_URL` en https. |
 | `PECULE_PORT` | Port publié sur la machine, si 3000 est pris. |
@@ -210,7 +220,7 @@ WantedBy=multi-user.target
 ```
 
 Puis `sudo systemctl enable --now pecule`. Devant lui, un proxy https (Caddy, Nginx) renvoie l'adresse de Pécule
-vers `127.0.0.1:3000`.
+vers `127.0.0.1:3000` ; `APP_URL` reste l'adresse du navigateur, en https, même si ce proxy joint Pécule en http.
 
 Sans Docker, le serveur écoute son port sur toutes les interfaces de la machine : **fermez ce port au pare-feu**
 (`ufw deny 3000`, ou la règle de votre hébergeur), pour que seul le proxy l'atteigne. Joint directement, il serait
@@ -382,6 +392,7 @@ Ce qu'il faut savoir :
 | La clé d'accès ne se crée pas | L'écran dit pourquoi. La page n'est pas ouverte à l'adresse d'`APP_URL` (`127.0.0.1` au lieu de `localhost`, une adresse IP) : il donne le lien de la bonne. L'adresse est une IP, ou en http hors de `localhost` : il propose un mot de passe. « Le navigateur ne fait pas confiance au certificat » : un certificat autosigné ne convient pas, il faut celui d'un nom de domaine. Voir [Quelle adresse choisir](#quelle-adresse-choisir). |
 | La page ne s'ouvre pas depuis une autre machine de la maison | Avec Docker, `PECULE_BIND=0.0.0.0` manque dans `.env` ; sinon, le pare-feu de la machine ferme le port. |
 | « Ouvre Pécule à son adresse » | La page est ouverte à une autre adresse que celle d'`APP_URL` : on ne se connecte qu'à celle-ci. |
+| « … son adresse est restée en http dans ses réglages », ou une ligne `[adresse]` dans le journal du serveur | `APP_URL` vaut `http://…` alors qu'un proxy sert Pécule en https. Donnez-lui l'adresse ouverte dans le navigateur (`APP_URL=https://pecule.exemple.fr`), même si le proxy le joint en http, puis redémarrez ; `lien` redonne ensuite un lien à la bonne adresse. |
 | Mot de passe oublié, ou appareil perdu avec sa seule clé d'accès | L'administrateur donne un lien d'inscription dans Réglages → Membres. S'il s'agit de lui : `lien --membre <prénom>`, sur le serveur. |
 | « Code d'installation incorrect » | Le lien a déjà servi, ou vient d'une autre installation : `lien` redonne le bon. |
 | Le prénom est donné, mais la session s'est perdue avant le choix d'une clé d'accès ou d'un mot de passe | `lien` redonne le lien d'inscription du premier membre. |

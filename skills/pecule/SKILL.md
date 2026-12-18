@@ -37,7 +37,8 @@ Réponds à la personne dans sa langue. Ce qui suit est l'essentiel, si le fichi
    ```
    Un fichier `.env` à côté de `compose.yaml`, avant de démarrer, seulement s'il faut régler quelque chose. Un autre
    port que 3000 : `PECULE_PORT=3322` (l'adresse suit d'elle-même). Sur un serveur : `APP_URL=https://…`, et
-   `COMPOSE_PROFILES=https` pour que Caddy obtienne le certificat (à omettre s'il y a déjà un proxy https). Sur le
+   `COMPOSE_PROFILES=https` pour que Caddy obtienne le certificat (à omettre s'il y a déjà un proxy https : `APP_URL`
+   reste alors l'adresse du navigateur, en https, même si ce proxy joint Pécule en http). Sur le
    réseau de la maison : `APP_URL=http://192.168.1.20:3000` et `PECULE_BIND=0.0.0.0` (le port est publié sur ce réseau).
    Pour une personne seule, sur son ordinateur, sans serveur ni téléphone : l'appli de bureau, qui porte sa base.
    Une fois installée, elle demande un prénom ; rien d'autre de cette marche à suivre ne s'y applique.

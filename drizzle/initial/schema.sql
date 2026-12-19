@@ -1,5 +1,5 @@
 -- Pécule — schéma de départ d'une installation neuve. Écrit par `pnpm db:initial`, ne pas modifier à la main.
--- inclut-jusqu-a: drizzle/0051_parts_par_membre.sql
+-- inclut-jusqu-a: drizzle/0052_parts_exactes.sql
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 SET UNIQUE_CHECKS = 0;
@@ -137,7 +137,7 @@ CREATE TABLE `assets` (
   `value` decimal(14,2) DEFAULT NULL,
   `value_date` date DEFAULT NULL,
   `invested` decimal(14,2) DEFAULT NULL,
-  `share` decimal(5,4) NOT NULL DEFAULT 1.0000,
+  `share` decimal(13,12) NOT NULL DEFAULT 1.000000000000,
   `liquidity` varchar(24) DEFAULT NULL,
   `loan_ids` varchar(255) DEFAULT NULL,
   `notes` text DEFAULT NULL,
@@ -157,7 +157,7 @@ CREATE TABLE `assets` (
 CREATE TABLE `asset_shares` (
   `asset_id` int(11) NOT NULL,
   `user_id` int(11) NOT NULL,
-  `share` decimal(5,4) NOT NULL,
+  `share` decimal(13,12) NOT NULL,
   PRIMARY KEY (`asset_id`,`user_id`),
   KEY `fk_asset_shares_user` (`user_id`),
   CONSTRAINT `fk_asset_shares_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION,
@@ -705,7 +705,7 @@ CREATE TABLE `loans` (
   `notes` text DEFAULT NULL,
   `sort_order` int(11) NOT NULL DEFAULT 0,
   `owner_user_id` int(11) DEFAULT NULL,
-  `share` decimal(5,4) NOT NULL DEFAULT 1.0000,
+  `share` decimal(13,12) NOT NULL DEFAULT 1.000000000000,
   `source` varchar(16) NOT NULL DEFAULT 'tableau',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -728,7 +728,7 @@ CREATE TABLE `loan_schedule` (
 CREATE TABLE `loan_shares` (
   `loan_id` varchar(32) NOT NULL,
   `user_id` int(11) NOT NULL,
-  `share` decimal(5,4) NOT NULL,
+  `share` decimal(13,12) NOT NULL,
   PRIMARY KEY (`loan_id`,`user_id`),
   KEY `fk_loan_shares_user` (`user_id`),
   CONSTRAINT `fk_loan_shares_loan` FOREIGN KEY (`loan_id`) REFERENCES `loans` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION,

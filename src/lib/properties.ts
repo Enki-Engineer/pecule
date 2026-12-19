@@ -63,22 +63,113 @@ export const SHARES_FACTS = { manager: "societe-de-gestion", units: "nombre-de-p
 /** Part proposée d'office : la moitié pour un bien commun (le cas d'un couple), le tout pour un bien à soi. Elle se corrige à la saisie. */
 export const defaultShare = (shared: boolean): number => (shared ? 0.5 : 1);
 
+/*
+ * Ce qu'une part garde. Une part est un nombre entre 0 et 1, gardé à douze décimales (`SHARE_DECIMALS`) : assez pour
+ * qu'un tiers d'un bien soit le tiers de sa valeur au centime — à quatre décimales, un tiers valait 0,3333, et le
+ * tiers de 300 000 comptait 99 990 au lieu de 100 000 (relevé le 19/12/2026 en saisissant un bien tenu à trois). La
+ * part s'affiche toujours à deux décimales de pourcentage (`sharePercent` : « 33,33 % ») ; c'est le compte qui est
+ * exact, pas l'affichage qui s'allonge.
+ */
+
+/** Décimales gardées d'une part : celles des colonnes `share` (`assets`, `loans`, `asset_shares`, `loan_shares`). */
+export const SHARE_DECIMALS = 12;
+
+const kept = (v: number) => Math.round(v * 10 ** SHARE_DECIMALS) / 10 ** SHARE_DECIMALS;
+
 /**
- * Une part saisie en pourcentage (« 50 », « 33,3 ») ou en fraction, comme l'écrit un acte (« 1/3 », « 2/5 »), ramenée
- * entre 0 et 1 ; null si ce n'en est pas une. La base garde quatre décimales : un tiers y vaut 0,3333.
+ * Les dénominateurs des fractions qu'un acte écrit et qu'aucun pourcentage ne dit en entier — tiers, sixièmes,
+ * septièmes, neuvièmes, onzièmes, douzièmes : une part qui n'en est que l'arrondi est rendue à sa fraction
+ * (`exactShare`). Une autre fraction (1/24, 5/18) s'écrit telle quelle à la saisie.
+ */
+export const EXACT_DENOMINATORS = [3, 6, 7, 9, 11, 12] as const;
+
+/** À partir de combien de décimales une part arrondie se reconnaît : quatre (« 33,33 % »), trois pour un tiers (« 33,3 % »). */
+const firstDecimals = (denominator: number) => (denominator === 3 ? 3 : 4);
+
+/** La part a-t-elle exactement `k` décimales au plus ? */
+const written = (v: number, k: number) => Math.round(v * 10 ** k) / 10 ** k === v;
+
+/**
+ * Une part telle qu'elle arrive — saisie en pourcentage, donnée par un assistant, gardée par un écran d'avant —,
+ * rendue à la fraction qu'elle arrondit : 0,3333 (« 33,33 % ») et 0,333 sont un tiers, 0,6667 et 0,6666 deux tiers,
+ * 0,1667 un sixième, 0,1429 un septième… L'arrondi comme la troncature sont reconnus, à quatre décimales ou plus
+ * (trois pour les tiers). Toute autre part est gardée telle quelle, à douze décimales : « 33 % » reste 0,33.
+ */
+export function exactShare(v: number): number {
+  const share = kept(v);
+  for (let k = 3; k < SHARE_DECIMALS; k++) {
+    if (!written(share, k)) continue;
+    const digits = Math.round(share * 10 ** k);
+    for (const d of EXACT_DENOMINATORS) {
+      if (k < firstDecimals(d)) continue;
+      for (let n = 1; n < d; n++) {
+        const scaled = (n * 10 ** k) / d;
+        // Une fraction qui tombe juste à cette précision (3/6, 6/12) n'est l'arrondi de rien.
+        if (Number.isInteger(scaled)) continue;
+        if (digits === Math.round(scaled) || digits === Math.floor(scaled)) return kept(n / d);
+      }
+    }
+    break;
+  }
+  return share;
+}
+
+/**
+ * Chaque part arrondie à quatre décimales au plus — ce que la base gardait avant ses douze décimales — et la
+ * fraction à laquelle `exactShare` la rend : la liste que la migration applique aux parts déjà enregistrées (un test
+ * compare les deux).
+ */
+export function roundedShares(): [number, number][] {
+  const out = new Map<number, number>();
+  for (let digits = 1; digits < 10000; digits++) {
+    const from = digits / 10000;
+    const to = exactShare(from);
+    if (to !== from) out.set(from, to);
+  }
+  return [...out].sort((a, b) => a[0] - b[0]);
+}
+
+/**
+ * La fraction simple que vaut une part, si elle en est une : 0,333333333333 → [1, 3], 0,03125 → [1, 32]. `max` : le
+ * plus grand dénominateur cherché. Rien pour une part qu'aucune fraction de cette taille ne dit.
+ */
+export function fractionOf(share: number, max = 1000): [number, number] | null {
+  for (let d = 2; d <= max; d++) {
+    const n = Math.round(share * d);
+    if (n > 0 && n < d && Math.abs(share - n / d) < 0.6 / 10 ** SHARE_DECIMALS) return [n, d];
+  }
+  return null;
+}
+
+/**
+ * Une part saisie en pourcentage (« 50 », « 12,5 ») ou en fraction, comme l'écrit un acte (« 1/3 », « 2/5 »), ramenée
+ * entre 0 et 1 ; null si ce n'en est pas une. Une fraction est gardée entière ; un pourcentage qui n'est que
+ * l'arrondi d'une fraction simple (« 33,33 », « 66,67 », « 16,67 ») est pris pour elle (`exactShare`).
  */
 export function shareFromPercent(text: string): number | null {
   const s = text.replace(/\s|%/g, "").replace(/,/g, ".");
   const fraction = /^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/.exec(s);
-  const v = fraction ? (Number(fraction[2]) > 0 ? (Number(fraction[1]) / Number(fraction[2])) * 100 : Number.NaN) : Number(s);
-  if (!Number.isFinite(v) || v <= 0 || v > 100) return null;
-  return Math.round(v * 100) / 10000;
+  const v = fraction ? (Number(fraction[2]) > 0 ? Number(fraction[1]) / Number(fraction[2]) : Number.NaN) : Number(s) / 100;
+  if (!s || !Number.isFinite(v) || v <= 0 || v > 1) return null;
+  return fraction ? kept(v) : exactShare(v);
 }
 
-/** La part telle qu'on la saisit : « 50 », « 33,33 ». */
-export const percentOfShare = (share: number): string => String(Math.round(share * 10000) / 100).replace(".", ",");
+/**
+ * La part telle que son champ la porte, et telle que `shareFromPercent` la relit à l'identique : un pourcentage
+ * quand deux décimales le disent en entier (« 50 », « 12,5 »), sinon sa fraction (« 1/3 », « 1/24 ») — un
+ * vingt-quatrième rouvert en « 4,17 » puis enregistré n'aurait plus été un vingt-quatrième —, à défaut le
+ * pourcentage entier.
+ */
+export function shareField(share: number): string {
+  const percent = Math.round(share * 10 ** SHARE_DECIMALS) / 10 ** (SHARE_DECIMALS - 2);
+  if (!written(percent, 2)) {
+    const f = fractionOf(share);
+    if (f) return `${f[0]}/${f[1]}`;
+  }
+  return String(percent).replace(".", ",");
+}
 
-/** Une part dite en pourcentage, dans les nombres de la langue en cours et sans son signe : 0,3333 → « 33,33 ». */
+/** Une part dite en pourcentage, dans les nombres de la langue en cours et sans son signe : un tiers → « 33,33 ». */
 export const sharePercent = (share: number): string => (Math.round(share * 10000) / 100).toLocaleString(locale(), { maximumFractionDigits: 2 });
 
 /** Les quotes-parts qu'un acte écrit le plus souvent, proposées d'un geste sous le champ : le clavier des chiffres d'un téléphone n'a pas de « / ». */

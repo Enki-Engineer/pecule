@@ -1,5 +1,5 @@
 import { locale, t, tk, tn } from "./i18n.ts";
-import { percentOfShare, shareFromPercent } from "./properties.ts";
+import { shareField, shareFromPercent } from "./properties.ts";
 
 /*
  * Le droit détenu sur un bien : la pleine propriété, ou l'un des deux droits d'un bien démembré — la nue-propriété
@@ -160,7 +160,7 @@ export type HeldTerms = { kind: Right; manual: number | null; birth: string | nu
  * peut servir (le foyer vit en France) — sinon la part s'écrit à la main, la seule voie.
  */
 export function rightForm(held: HeldTerms | null | undefined, scale: boolean): RightForm {
-  const manual = held?.manual != null && held.manual > 0 ? percentOfShare(held.manual) : "";
+  const manual = held?.manual != null && held.manual > 0 ? shareField(held.manual) : "";
   return {
     kind: rightOf(held?.kind),
     by: !scale || manual ? "main" : "bareme",
@@ -174,7 +174,7 @@ export function rightForm(held: HeldTerms | null | undefined, scale: boolean): R
 /** Ce que la saisie dit du droit, pour la règle : seul ce que la voie choisie montre compte. Une part mal écrite vaut 0, que la règle refuse ; un champ vide ne dit rien. */
 export function formTerms(f: RightForm, scale: boolean): Required<RightTerms> {
   if (f.kind === "pleine") return { kind: f.kind, manual: null, birth: null, end: null };
-  if (!scale || f.by === "main") return { kind: f.kind, manual: f.manual.trim() ? (shareFromPercent(f.manual) ?? 0) : null, birth: null, end: null };
+  if (!scale || f.by === "main") return { kind: f.kind, manual: f.manual.trim() ? rounded(shareFromPercent(f.manual) ?? 0) : null, birth: null, end: null };
   return { kind: f.kind, manual: null, birth: f.term === "vie" ? f.birth || null : null, end: f.term === "date" ? f.end || null : null };
 }
 

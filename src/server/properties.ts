@@ -7,7 +7,7 @@ import { applySplit, assetShareSql, memberShare, splitTerms } from "./member-sha
 import type { MemberShare } from "../lib/member-shares.ts";
 import { region, today } from "./region.ts";
 import { isFrance } from "../lib/countries.ts";
-import { PROPERTY_KIND_IDS, SHARES_FACTS, isShares } from "../lib/properties.ts";
+import { PROPERTY_KIND_IDS, SHARES_FACTS, exactShare, isShares } from "../lib/properties.ts";
 import { RIGHT_PROBLEMS, rightProblem, type RightTerms } from "../lib/property-rights.ts";
 import { slug } from "../lib/slug.ts";
 import { t as tr } from "../lib/i18n.ts";
@@ -191,8 +191,10 @@ async function writeSharesFacts(owner: number | null, id: string, assetId: numbe
 }
 
 /** Ajoute un bien saisi à la main (`id` null), ou corrige un bien existant. Rend son identifiant. */
-export async function saveProperty(userId: number, id: string | null, b: PropertyInput): Promise<string> {
-  check(b);
+export async function saveProperty(userId: number, id: string | null, input: PropertyInput): Promise<string> {
+  check(input);
+  // Une part se garde comme une part : 0,3333, d'où qu'il vienne, est un tiers (`exactShare`).
+  const b = input.share === undefined ? input : { ...input, share: exactShare(input.share) };
   const cols = Object.entries(COLUMNS)
     .filter(([k]) => (b as Record<string, unknown>)[k] !== undefined)
     .map(([k, col]) => [col, (b as Record<string, unknown>)[k]] as const);

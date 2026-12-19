@@ -1,10 +1,12 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { COMMON_SHARES, HOLDING_LABELS, PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, canEarn, defaultShare, earns, holding, isShares, memberPart, partShown, percentOfShare, shareFromPercent, sharePercent } from "./properties.ts";
+import { COMMON_SHARES, EXACT_DENOMINATORS, HOLDING_LABELS, PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, SHARE_DECIMALS, canEarn, defaultShare, earns, exactShare, fractionOf, holding, isShares, memberPart, partShown, roundedShares, shareField, shareFromPercent, sharePercent } from "./properties.ts";
 
 describe("part d'un bien ou d'un crédit", () => {
   it("se saisit en pourcentage et se garde entre 0 et 1", () => {
     expect(shareFromPercent("50")).toBe(0.5);
-    expect(shareFromPercent("33,33 %")).toBe(0.3333);
+    expect(shareFromPercent("12,5 %")).toBe(0.125);
+    expect(shareFromPercent("33 %")).toBe(0.33);
     expect(shareFromPercent("100")).toBe(1);
     // Ni zéro, ni plus que le tout, ni un texte.
     expect(shareFromPercent("0")).toBeNull();
@@ -14,10 +16,11 @@ describe("part d'un bien ou d'un crédit", () => {
   });
 
   it("se relit comme elle a été saisie", () => {
-    expect(percentOfShare(0.5)).toBe("50");
-    expect(percentOfShare(0.3333)).toBe("33,33");
-    expect(percentOfShare(1)).toBe("100");
-    expect(shareFromPercent(percentOfShare(0.3333))).toBe(0.3333);
+    expect(shareField(0.5)).toBe("50");
+    expect(shareField(0.125)).toBe("12,5");
+    expect(shareField(0.33)).toBe("33");
+    expect(shareField(1)).toBe("100");
+    expect(shareFromPercent(shareField(0.125))).toBe(0.125);
   });
 
   it("propose la moitié pour un bien commun, le tout pour un bien à soi", () => {
@@ -68,8 +71,8 @@ describe("genres de bien", () => {
 describe("une quote-part écrite en fraction, comme dans un acte", () => {
   it("se lit comme un pourcentage", () => {
     expect(shareFromPercent("1/2")).toBe(0.5);
-    expect(shareFromPercent("1/3")).toBe(0.3333);
-    expect(shareFromPercent(" 2 / 3 ")).toBe(0.6667);
+    expect(shareFromPercent("1/3")).toBe(0.333333333333);
+    expect(shareFromPercent(" 2 / 3 ")).toBe(0.666666666667);
     expect(shareFromPercent("3/4")).toBe(0.75);
     expect(shareFromPercent("1/1")).toBe(1);
     expect(shareFromPercent("12,5/100")).toBe(0.125);
@@ -89,14 +92,117 @@ describe("une quote-part écrite en fraction, comme dans un acte", () => {
     for (const f of COMMON_SHARES) {
       const share = shareFromPercent(f);
       expect(share).not.toBeNull();
-      expect(shareFromPercent(percentOfShare(share!))).toBe(share);
+      expect(shareFromPercent(shareField(share!))).toBe(share);
     }
-    expect(percentOfShare(shareFromPercent("2/3")!)).toBe("66,67");
+    // Le champ porte la moitié en pourcentage, un tiers en fraction : « 66,67 » ne dirait plus deux tiers.
+    expect(COMMON_SHARES.map((f) => shareField(shareFromPercent(f)!))).toEqual(["50", "1/3", "25", "2/3", "75"]);
+  });
+});
+
+describe("une part gardée sans perdre un tiers", () => {
+  const TIERS = 0.333333333333;
+
+  it("compte le tiers d'un bien pour le tiers de sa valeur, au centime", () => {
+    const cents = (v: number) => Math.round(v * 100) / 100;
+    expect(cents(300_000 * shareFromPercent("1/3")!)).toBe(100_000);
+    expect(cents(300_000 * shareFromPercent("2/3")!)).toBe(200_000);
+    expect(cents(1_000_000 * shareFromPercent("1/7")!)).toBe(142_857.14);
+    expect(cents(123_456_789 * shareFromPercent("1/3")!)).toBe(41_152_263);
+    // À quatre décimales, le même tiers perdait dix unités.
+    expect(cents(300_000 * 0.3333)).toBe(99_990);
+  });
+
+  it("prend pour sa fraction un pourcentage qui n'en est que l'arrondi, ou la troncature", () => {
+    for (const text of ["33,33", "33,33 %", "33,3", "33,333", "33,3333"]) expect(shareFromPercent(text)).toBe(TIERS);
+    for (const text of ["66,67", "66,66", "66,7", "66,6"]) expect(shareFromPercent(text)).toBe(0.666666666667);
+    expect(shareFromPercent("16,67")).toBe(shareFromPercent("1/6"));
+    expect(shareFromPercent("16,66")).toBe(shareFromPercent("1/6"));
+    expect(shareFromPercent("14,29")).toBe(shareFromPercent("1/7"));
+    expect(shareFromPercent("11,11")).toBe(shareFromPercent("1/9"));
+    expect(shareFromPercent("9,09")).toBe(shareFromPercent("1/11"));
+    expect(shareFromPercent("8,33")).toBe(shareFromPercent("1/12"));
+    expect(shareFromPercent("41,67")).toBe(shareFromPercent("5/12"));
+  });
+
+  it("garde telle quelle une part qui n'est l'arrondi d'aucune fraction simple", () => {
+    expect(shareFromPercent("33")).toBe(0.33);
+    expect(shareFromPercent("33,34")).toBe(0.3334);
+    expect(shareFromPercent("33,32")).toBe(0.3332);
+    // À une décimale, seul un tiers se reconnaît : « 16,7 » reste 16,7 %.
+    expect(shareFromPercent("16,7")).toBe(0.167);
+    expect(shareFromPercent("14,3")).toBe(0.143);
+    expect(shareFromPercent("12,345")).toBe(0.12345);
+    // Une fraction qui n'est pas de la liste se garde entière, écrite en fraction.
+    expect(shareFromPercent("1/24")).toBe(0.041666666667);
+    expect(shareFromPercent("4,17")).toBe(0.0417);
+    expect(shareFromPercent("1/32")).toBe(0.03125);
+  });
+
+  it("rend à sa fraction une part qui arrive arrondie — d'un assistant, d'un écran d'avant", () => {
+    expect(exactShare(0.3333)).toBe(TIERS);
+    expect(exactShare(0.333)).toBe(TIERS);
+    expect(exactShare(0.33333)).toBe(TIERS);
+    expect(exactShare(1 / 3)).toBe(TIERS);
+    expect(exactShare(0.6667)).toBe(0.666666666667);
+    expect(exactShare(0.1667)).toBe(0.166666666667);
+    expect(exactShare(TIERS)).toBe(TIERS);
+    for (const whole of [0, 0.5, 0.25, 0.6, 0.4, 0.125, 0.33, 0.3334, 1]) expect(exactShare(whole)).toBe(whole);
+  });
+
+  it("ne confond jamais deux fractions, et ne touche à aucune part qui tombe juste", () => {
+    const list = roundedShares();
+    // Chaque part reconnue est l'arrondi ou la troncature d'une seule fraction de la liste, à quatre décimales au plus.
+    for (const [from, to] of list) {
+      const of = EXACT_DENOMINATORS.flatMap((d) => Array.from({ length: d - 1 }, (_, i) => (i + 1) / d)).filter((f) => Math.abs(f - from) < 0.001);
+      expect(new Set(of.map((f) => f.toFixed(SHARE_DECIMALS))).size, String(from)).toBe(1);
+      expect(to.toFixed(SHARE_DECIMALS)).toBe(of[0].toFixed(SHARE_DECIMALS));
+      expect(Math.abs(to - from)).toBeLessThan(0.001);
+    }
+    expect(list.map(([from]) => from)).toEqual(expect.arrayContaining([0.3333, 0.333, 0.6667, 0.6666, 0.1667, 0.1429, 0.0833, 0.9167]));
+    // La moitié, le quart, le huitième, le cinquième : jamais.
+    for (const [from] of list) expect([2, 4, 5, 8, 10, 16, 20, 25].some((d) => Number.isInteger(Math.round(from * d * 1e6) / 1e6))).toBe(false);
+  });
+
+  it("écrit dans son champ une part que deux décimales ne disent pas, par sa fraction", () => {
+    expect(shareField(TIERS)).toBe("1/3");
+    expect(shareField(0.666666666667)).toBe("2/3");
+    expect(shareField(shareFromPercent("5/12")!)).toBe("5/12");
+    expect(shareField(shareFromPercent("1/24")!)).toBe("1/24");
+    expect(shareField(0.03125)).toBe("1/32");
+    // Une part d'avant, restée à quatre décimales, garde son pourcentage — que la saisie relit comme un tiers.
+    expect(shareField(0.3333)).toBe("33,33");
+    expect(shareFromPercent(shareField(0.3333))).toBe(TIERS);
+    // Ni fraction simple, ni deux décimales : le pourcentage entier.
+    expect(shareField(0.12345)).toBe("12,345");
+    expect(fractionOf(0.75)).toEqual([3, 4]);
+    expect(fractionOf(0.12345)).toBeNull();
+  });
+
+  it("relit dans son champ toute part telle qu'elle est gardée", () => {
+    for (let d = 2; d <= 48; d++) for (let n = 1; n < d; n++) {
+      const share = shareFromPercent(`${n}/${d}`)!;
+      expect(shareFromPercent(shareField(share)), `${n}/${d}`).toBe(share);
+    }
+    for (let digits = 1; digits <= 10000; digits += 7) expect(shareFromPercent(shareField(digits / 10000)), String(digits)).toBe(exactShare(digits / 10000));
+  });
+
+  it("la migration rend à leur fraction les parts déjà enregistrées, par la même liste", () => {
+    const sql = readFileSync(new URL("../../drizzle/0052_parts_exactes.sql", import.meta.url), "utf8");
+    const expected = roundedShares().map(([from, to]) => `WHEN ${from} THEN ${to.toFixed(SHARE_DECIMALS)}`);
+    for (const table of ["assets", "loans", "asset_shares", "loan_shares"]) {
+      expect(sql).toContain(`ALTER TABLE \`${table}\` MODIFY COLUMN \`share\` decimal(${SHARE_DECIMALS + 1},${SHARE_DECIMALS})`);
+      const update = sql.split("--> statement-breakpoint").find((s) => s.includes(`UPDATE \`${table}\` SET`));
+      expect(update, table).toBeDefined();
+      expect([...update!.matchAll(/WHEN [\d.]+ THEN [\d.]+/g)].map((m) => m[0])).toEqual(expected);
+      expect(update).toContain(`WHERE \`share\` IN (${roundedShares().map(([from]) => from).join(", ")})`);
+    }
   });
 });
 
 describe("une part dite en pourcentage", () => {
   it("garde les décimales d'un tiers, dans les nombres du français", () => {
+    expect(sharePercent(0.333333333333)).toBe("33,33");
+    expect(sharePercent(0.666666666667)).toBe("66,67");
     expect(sharePercent(0.3333)).toBe("33,33");
     expect(sharePercent(0.1667)).toBe("16,67");
   });

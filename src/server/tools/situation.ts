@@ -18,6 +18,8 @@ import {
   visibleCommitment,
 } from "../situation.ts";
 import { ToolError, change, day, money, month, field, longDate, r2, readTool, today, writeTool } from "./registry.ts";
+import { figuresRead } from "./parts.ts";
+import { propertyReading } from "../../lib/property-reading.ts";
 import { locale, t as tr, tk, tn } from "../../lib/i18n.ts";
 import { JOINT, returnTotals, taxYears } from "../../lib/taxes.ts";
 import { withholdingRate } from "../../lib/payslips.ts";
@@ -34,17 +36,26 @@ import { isCounted } from "../../lib/commitments.ts";
 
 /* Situation du foyer : immobilier, budget, impôts, retraite, projections. */
 
+/**
+ * Les indicateurs d'un bien, avec leur lecture pour l'assistant quand le bien n'est pas compté en entier pour le
+ * membre (`propertyReading`) : la fiche de l'écran, elle, ne la reçoit pas — elle a son encart « Ta part ».
+ */
+function read<F extends Parameters<typeof figuresRead>[1]>(property: { rent_monthly: number | null }, figures: F): F & { reading?: string } {
+  const reading = propertyReading(figuresRead(property, figures), money);
+  return reading ? { ...figures, reading } : figures;
+}
+
 const getProperty = readTool({
   name: "get_property",
   progress: tk("Lecture de la fiche du bien…"),
   description:
-    "Biens immobiliers du foyer (résidence principale, biens loués, parts de SCI) : sans property_id, la liste avec valeur, capital restant dû, équité, loyer, rendement brut et cash-flow — ceux du bien entier ; figures.share est la quote-part du membre (moins de 1 : bien commun au foyer ou en indivision ; 0 : un bien commun dont il ne détient rien), figures.memberShares la part de chaque membre quand un bien commun n'est pas détenu pour la même part par chacun (null sinon : figures.share vaut alors pour chaque membre), et figures.mine ce qui lui en revient, ce que compte son patrimoine (sa part de la valeur, du loyer, et de chaque crédit la part que ce crédit porte) ; figures.right est le droit qu'il détient (kind : pleine, nue ou usufruit) et, pour un bien démembré, ce que vaut ce droit en part de la pleine propriété (rate) et d'où vient ce chiffre (basis : main, viager ou duree pour le barème fiscal, eteint) — figures.mine.value le compte, figures.mine.full est la même part en pleine propriété, et un nu-propriétaire ne touche pas le loyer ; avec property_id, la fiche complète (faits clés, bail, crédits, documents, taxes foncières, engagements, tâches).",
+    "Biens immobiliers du foyer (résidence principale, biens loués, parts de SCI) : sans property_id, la liste avec valeur, capital restant dû, équité, loyer, rendement brut et cash-flow — ceux du bien entier ; figures.share est la quote-part du membre (moins de 1 : bien commun au foyer ou en indivision ; 0 : un bien commun dont il ne détient rien), figures.memberShares la part de chaque membre quand un bien commun n'est pas détenu pour la même part par chacun (null sinon : figures.share vaut alors pour chaque membre), et figures.mine ce qui lui en revient, ce que compte son patrimoine (sa part de la valeur, du loyer, et de chaque crédit la part que ce crédit porte) ; figures.right est le droit qu'il détient (kind : pleine, nue ou usufruit) et, pour un bien démembré, ce que vaut ce droit en part de la pleine propriété (rate) et d'où vient ce chiffre (basis : main, viager ou duree pour le barème fiscal, eteint) — figures.mine.value le compte, figures.mine.full est la même part en pleine propriété, et un nu-propriétaire ne touche pas le loyer ; figures.reading, quand il est là, dit en clair ce que le patrimoine du membre compte de ce bien et ce qui reste à vérifier avec lui (un crédit compté pour une part plus grande que le bien) : s'y fier, et ne jamais lui attribuer les chiffres du bien entier ; avec property_id, la fiche complète (faits clés, bail, crédits, documents, taxes foncières, engagements, tâches).",
   input: z.object({ property_id: z.string().max(32).optional() }),
   async run({ userId }, { property_id }) {
-    if (!property_id) return { properties: await listProperties(userId) };
+    if (!property_id) return { properties: (await listProperties(userId)).map((p) => ({ ...p, figures: read(p, p.figures) })) };
     const d = await propertyDetail(userId, property_id);
     if (!d) throw new ToolError("Bien introuvable");
-    return d;
+    return { ...d, figures: read(d.property, d.figures) };
   },
 });
 

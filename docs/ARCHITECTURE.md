@@ -193,7 +193,13 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   (`src/client/propertyPart.ts` : la liste, la fiche, sur téléphone comme sur ordinateur ; `heldNote`,
   `src/client/wealth.ts`, pour le patrimoine, qui lit le genre du bien dans `property_kind`). La feuille d'un bien
   demande « En entier » ou « En indivision », puis la quote-part — en pourcentage, par une des fractions
-  courantes, ou par une fraction écrite (`shareFromPercent`). **Le droit détenu sur un bien est sur son placement**
+  courantes, ou par une fraction écrite (`shareFromPercent`). **Une part est gardée à douze décimales**
+  (`SHARE_DECIMALS` : les quatre colonnes `share`) : un tiers d'un bien est le tiers de sa valeur, au centime. Ce
+  qui arrive arrondi — « 33,33 » saisi dans une feuille, 0,3333 donné par un assistant — est rendu à la fraction
+  qu'il arrondit (`exactShare`, pour les dénominateurs d'`EXACT_DENOMINATORS`), à chaque écriture ; le champ d'une
+  feuille porte la fraction quand deux décimales ne disent pas la part en entier (`shareField`), et la migration
+  qui a élargi les colonnes a rendu à leur fraction les parts gardées jusque-là arrondies (`roundedShares`, qu'un
+  test compare à la migration). L'affichage, lui, reste à deux décimales. **Le droit détenu sur un bien est sur son placement**
   (`assets.right_kind` : la pleine propriété, la nue-propriété ou l'usufruit ; `right_share`, `usufruct_birth`,
   `usufruct_end` : de quoi le chiffrer), et ce qu'il vaut est une règle pure (`rightValue`,
   `src/lib/property-rights.ts` : la part fixée à la main, sinon le barème de l'article 669 du code général des
@@ -214,7 +220,16 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   chaque membre. Les règles sont pures (`src/lib/member-shares.ts`) : la somme ne dépasse pas le tout, un membre
   peut n'avoir rien, et ce qui manque est à quelqu'un qui n'est pas du foyer. Le serveur rend la répartition avec
   l'objet (`memberShares`) ; la feuille la saisit champ par champ (`useSplit`, `SplitFields`), la fiche la dit
-  (« Parts des membres »), et l'assistant la donne par les prénoms. Un écran qui n'a rien à montrer le dit par
+  (« Parts des membres »), et l'assistant la donne par les prénoms. **Ce que l'assistant lit ou écrit d'un bien ou
+  d'un crédit dit ce qui est compté pour le membre** (`src/lib/property-reading.ts` : `propertyReading`,
+  `loanCounted` — des phrases écrites d'après `figures.mine`, jamais un second calcul) : `get_property` et
+  `get_loan` le rendent (`reading`), chaque outil qui écrit un bien ou un crédit le redit dans sa réponse
+  (`countedAfter`, `src/server/tools/parts.ts`), et un crédit compté pour une part plus grande que le bien qu'il
+  finance y est signalé comme à vérifier (`heavierNote`) — juste pour un prêt pris seul, faux pour un prêt pris à
+  plusieurs. Un crédit se corrige par l'assistant (`update_loan`, `src/server/tools/patrimoine.ts`), par l'écriture
+  de l'écran (`saveLoan`) : son nom, sa banque, le bien financé, sa visibilité et sa part toujours ; ses
+  conditions seulement s'il est saisi à la main — l'échéancier venu du tableau de la banque se remplace par un
+  nouveau tableau. Un écran qui n'a rien à montrer le dit par
   `components/EmptyState.tsx` : le geste pour le remplir à la main, et le document que Pécule sait lire à la
   place, proposé seulement si le foyer a une IA. « Déposer un document » est mis en avant partout de la même façon
   (`.doc-feature`, `src/styles/index.css`) : en tête du choix d'« Ajouter » (`DocumentChoice`), où la carte reste

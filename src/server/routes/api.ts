@@ -21,6 +21,7 @@ import { locale, t as tr } from "../../lib/i18n.ts";
 import { labelShape, merchantName, natureSql, shapeRegex } from "../../lib/nature.ts";
 import { LOAN_LIMITS, summarizeLoan, type ScheduleRow } from "../../lib/loans.ts";
 import { ASSET_KIND_IDS, ASSET_KIND_INFO } from "../../lib/assets.ts";
+import { exactShare } from "../../lib/properties.ts";
 import { deleteLoan, saveLoan } from "../loans.ts";
 import { loanShareSql, memberSharesBody, splitOf } from "../member-shares.ts";
 import { summarizePayouts } from "../../lib/payouts.ts";
@@ -1271,7 +1272,8 @@ admin.post("/import/wealth", async (req, res) => {
   for (const a of body.assets) {
     const owner = await userId(a.owner);
     const existing = await one<{ id: number }>("SELECT id FROM assets WHERE name = ? AND owner_user_id <=> ?", [a.name, owner]);
-    const values = [a.category, a.institution, a.valuation, a.ticker, a.quantity, a.cash, a.value, a.valueDate, a.invested, a.share, a.liquidity, a.loanIds, a.notes, a.sortOrder];
+    // La part se garde comme partout : 0,3333, repris d'un autre outil, est un tiers (`exactShare`).
+    const values = [a.category, a.institution, a.valuation, a.ticker, a.quantity, a.cash, a.value, a.valueDate, a.invested, exactShare(a.share), a.liquidity, a.loanIds, a.notes, a.sortOrder];
     if (existing)
       await exec(
         `UPDATE assets SET category = ?, institution = ?, valuation = ?, ticker = ?, quantity = ?, cash = ?, value = ?, value_date = ?, invested = ?,

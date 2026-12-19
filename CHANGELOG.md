@@ -3,6 +3,42 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.133.0
+
+Une migration (`0052_parts_exactes` : les parts d'un bien et d'un crédit gardent douze décimales au lieu de quatre,
+et celles qui n'étaient que l'arrondi d'un tiers, d'un sixième, d'un septième, d'un neuvième, d'un onzième ou d'un
+douzième sont rendues à leur fraction). Aucun réglage nouveau pour qui héberge.
+
+- **Un tiers est un tiers, au centime.** Une part gardait quatre décimales : un tiers valait 33,33 %, et le tiers
+  d'un bien de 300 000 comptait 99 990 au lieu de 100 000 dans le patrimoine — dix de moins, et trois tiers ne
+  faisaient pas le tout. Une part est maintenant exacte : « 1/3 », « 33,33 » ou « 33,3 » saisis dans la feuille
+  d'un bien ou d'un crédit comptent un tiers exact, de même deux tiers, un sixième, un septième, un neuvième, un
+  onzième, un douzième et leurs multiples. Toute autre fraction s'écrit telle quelle (« 1/24 », « 5/18 »). Les
+  parts déjà enregistrées sont corrigées par la mise à jour : le patrimoine d'un foyer qui détient un tiers d'un
+  bien change de quelques euros, vers le chiffre juste. L'écran dit toujours la part à deux décimales (« 33,33 % »).
+- **La feuille rouvre une part comme elle est comptée** : « 1/3 » pour un tiers, « 50 » pour une moitié, « 12,5 »
+  pour un huitième. Les raccourcis d'un tiers et de deux tiers écrivent la fraction dans le champ.
+- **L'assistant corrige un crédit.** « Le prêt de la maison de Nantes est à nous deux, compte-le pour moitié à
+  chacun », « rattache le prêt travaux à l'appartement d'Angers » : il change le nom d'un crédit, sa banque, le
+  bien qu'il finance, sa part, le rend commun au foyer ou le répartit membre par membre — et, pour un crédit saisi
+  à la main, son capital, son taux, sa durée, sa première échéance et son assurance. Rien n'est écrit avant
+  « Confirmer », qui dit ce qui change, ce qui reste dû et la part de chacun. L'échéancier venu du tableau de la
+  banque ne se corrige pas ainsi : il se remplace en déposant le nouveau tableau. Le serveur MCP a le même geste
+  (`update_loan`). Jusqu'ici, un crédit ne se corrigeait qu'à l'écran.
+- **L'assistant dit ce qui est compté pour toi.** Quand il lit un bien ou un crédit, ou vient d'en écrire un, sa
+  réponse dit la part retenue et ce qu'elle vaut — « compté pour un tiers en nue-propriété : 60 000 dans ton
+  patrimoine » —, plutôt que les seuls chiffres du bien entier. Et il signale un crédit compté pour une part plus
+  grande que le bien qu'il finance — un prêt en entier à côté d'une moitié de maison : c'est juste pour un prêt
+  pris seul, à corriger pour un prêt pris à plusieurs.
+- **Le manuel dit où trouver sa quote-part** (« Suivre un bien immobilier ») : elle est dans l'acte — l'achat, la
+  donation, l'attestation de propriété après une succession — ; en France, l'avis de taxe foncière dit l'indivision
+  sans dire la part, et le service de la publicité foncière renseigne qui détient quoi et délivre la copie d'un
+  acte. Il rappelle aussi qu'un prêt pris à plusieurs porte sa propre part, sur la fiche du crédit.
+- À savoir : la part d'un droit fixée à la main (« ce que vaut ma nue-propriété : 60 % ») garde ses quatre
+  décimales — c'est une estimation, pas une fraction d'acte. Une part saisie exprès à « 33 % » reste 33 %. Les
+  relevés de patrimoine des jours passés ne sont pas refaits : la courbe prend le chiffre juste à partir du jour
+  de la mise à jour.
+
 ## 1.132.0
 
 Une migration (`0051_parts_par_membre` : deux tables de plus, la part de chaque membre sur un placement et sur un

@@ -27,10 +27,16 @@ describe("la somme des parts et ce qui est hors du foyer", () => {
 
   it("ne prend pas l'arrondi de trois tiers pour la part d'un tiers", () => {
     const tiers = shareFromPercent("1/3")!;
-    expect(tiers).toBe(0.3333);
+    expect(tiers).toBe(0.333333333333);
     expect(outsideShare([{ share: tiers }, { share: tiers }, { share: tiers }])).toBe(0);
-    // Deux tiers à deux : le troisième tiers est bien à quelqu'un d'autre.
-    expect(outsideShare([{ share: tiers }, { share: tiers }])).toBe(0.3334);
+    // Deux tiers à deux : le troisième tiers est bien à quelqu'un d'autre — un tiers, pas 33,34 %.
+    expect(outsideShare([{ share: tiers }, { share: tiers }])).toBe(0.3333);
+  });
+
+  it("tient pour le tout des parts saisies au centième de pourcentage", () => {
+    // Treize parts de 7,69 % font 99,97 % : l'arrondi de chacune, pas une part hors du foyer.
+    expect(outsideShare(Array.from({ length: 13 }, () => ({ share: 0.0769 })))).toBe(0);
+    expect(outsideShare([{ share: 0.3334 }, { share: 0.3334 }, { share: 0.3332 }])).toBe(0);
   });
 });
 
@@ -60,12 +66,16 @@ describe("ce qui empêche d'enregistrer une répartition", () => {
     expect(splitProblem(of(0.5001, 0.5001), FOYER)).toBe("total");
   });
 
-  it("tient l'arrondi de six sixièmes pour le tout", () => {
+  it("tient six sixièmes pour le tout, et l'arrondi de six parts de 16,68 % aussi", () => {
     const sixieme = shareFromPercent("1/6")!;
-    expect(sixieme).toBe(0.1667);
+    expect(sixieme).toBe(0.166666666667);
     const six = [1, 2, 3, 4, 5, 6];
-    expect(splitTotal(six.map(() => ({ share: sixieme })))).toBe(1.0002);
+    expect(splitTotal(six.map(() => ({ share: sixieme })))).toBe(1);
     expect(splitProblem(six.map((id) => ({ userId: id, share: sixieme })), six)).toBeNull();
+    // Des parts qui ne sont l'arrondi d'aucune fraction gardent la marge d'une saisie au centième.
+    expect(splitTotal(six.map(() => ({ share: 0.1668 })))).toBe(1.0008);
+    expect(splitProblem(six.map((id) => ({ userId: id, share: 0.1668 })), six)).toBe("total");
+    expect(splitProblem([1, 2, 3].map((id) => ({ userId: id, share: 0.33335 })), [1, 2, 3])).toBeNull();
   });
 
   it("refuse une répartition où personne n'a rien", () => {
@@ -87,8 +97,9 @@ describe("la répartition écrite", () => {
     ]);
   });
 
-  it("garde quatre décimales", () => {
-    expect(fullSplit([{ userId: ALEX, share: 1 / 3 }], [ALEX])).toEqual([{ userId: ALEX, share: 0.3333 }]);
+  it("garde un tiers pour un tiers, d'où qu'il vienne", () => {
+    for (const given of [1 / 3, 0.3333, 0.333, 0.333333333333]) expect(fullSplit([{ userId: ALEX, share: given }], [ALEX])).toEqual([{ userId: ALEX, share: 0.333333333333 }]);
+    expect(fullSplit([{ userId: ALEX, share: 0.6 }, { userId: CAMILLE, share: 0.4 }], [ALEX, CAMILLE])).toEqual([{ userId: ALEX, share: 0.6 }, { userId: CAMILLE, share: 0.4 }]);
   });
 
   it("rend la part d'un membre, rien pour un absent", () => {
@@ -108,15 +119,17 @@ describe("la répartition en mots", () => {
   });
 
   it("ne dit rien hors du foyer pour trois tiers", () => {
+    expect(splitText(named(0.333333333333, 0.333333333333, 0.333333333333))).toBe("Alex 33,33 % · Camille 33,33 % · Léo 33,33 %");
     expect(splitText(named(0.3333, 0.3333, 0.3333))).toBe("Alex 33,33 % · Camille 33,33 % · Léo 33,33 %");
+    expect(splitText(named(0.333333333333, 0.333333333333))).toBe("Alex 33,33 % · Camille 33,33 % · hors du foyer 33,33 %");
   });
 });
 
 describe("la saisie d'une part par membre", () => {
   it("lit un pourcentage, une fraction, et tient un champ vide ou un zéro pour rien", () => {
     expect(memberShareFromText("60")).toBe(0.6);
-    expect(memberShareFromText("33,33 %")).toBe(0.3333);
-    expect(memberShareFromText("1/3")).toBe(0.3333);
+    expect(memberShareFromText("33,33 %")).toBe(0.333333333333);
+    expect(memberShareFromText("1/3")).toBe(0.333333333333);
     expect(memberShareFromText("")).toBe(0);
     expect(memberShareFromText("  ")).toBe(0);
     expect(memberShareFromText("0")).toBe(0);

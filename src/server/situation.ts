@@ -153,6 +153,12 @@ async function propertyFigures(userId: number, p: PropertyRow) {
   };
 }
 
+/** Les indicateurs d'un bien seul, sans le reste de sa fiche — ce qu'un outil relit après l'avoir écrit ; null s'il n'est pas visible. */
+export async function propertyFiguresOf(userId: number, id: string) {
+  const p = await one<PropertyRow>(`SELECT p.* FROM properties p WHERE p.id = ? AND ${visible(userId, "p")}`, [id]);
+  return p ? { property: p, figures: await propertyFigures(userId, p) } : null;
+}
+
 export async function listProperties(userId: number) {
   const rows = await q<PropertyRow>(`SELECT p.* FROM properties p WHERE ${visible(userId, "p")} ORDER BY p.sort_order, p.name`);
   return Promise.all(rows.map(async (p) => ({ ...p, figures: await propertyFigures(userId, p) })));

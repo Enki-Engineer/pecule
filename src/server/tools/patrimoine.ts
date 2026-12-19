@@ -2,14 +2,16 @@ import { z } from "zod";
 import { exec, one, q } from "../db.ts";
 import { updateAsset, updateCryptoPosition } from "../actions.ts";
 import { computeWealth, refreshWealth, snapshotWealth } from "../wealth.ts";
-import { LOAN_LIMITS, formatDuration, monthlyPayment, summarizeLoan, type ScheduleRow } from "../../lib/loans.ts";
-import { PROPERTY_KIND_IDS, PROPERTY_KIND_LABELS, isShares, sharePercent } from "../../lib/properties.ts";
+import { LOAN_LIMITS, buildSchedule, formatDuration, monthlyPayment, summarizeLoan, type ScheduleRow } from "../../lib/loans.ts";
+import { PROPERTY_KIND_IDS, PROPERTY_KIND_LABELS, exactShare, isShares, sharePercent } from "../../lib/properties.ts";
+import { loanCounted } from "../../lib/property-reading.ts";
+import { splitText } from "../../lib/member-shares.ts";
 import { ASSET_KIND_IDS, ASSET_KIND_INFO } from "../../lib/assets.ts";
 import { saveLoan } from "../loans.ts";
-import { loanShareSql, splitOf } from "../member-shares.ts";
+import { loanShareSql, namedSplit, splitOf } from "../member-shares.ts";
 import { saveProperty } from "../properties.ts";
 import { rightDetails, rightFields, rightInputs } from "./droits.ts";
-import { memberSharesInput, mineIn, splitAsked, splitDetails } from "./parts.ts";
+import { countedAfter, memberSharesInput, mineIn, splitAsked, splitDetails } from "./parts.ts";
 import { ToolError, change, day, longDate, money, field, r2, readTool, today, writeTool } from "./registry.ts";
 import { locale, t as tr, tk } from "../../lib/i18n.ts";
 
@@ -82,7 +84,8 @@ const getWealth = readTool({
 const getLoan = readTool({
   name: "get_loan",
   progress: tk("Lecture du crédit…"),
-  description: "Détail d'un crédit immobilier : capital restant dû, prochaine échéance, échéances à venir, coût total. loan.share est la part que le crédit porte pour le membre ; loan.member_shares, la part de chaque membre quand un crédit commun n'est pas dû pour la même part par chacun (null sinon).",
+  description:
+    "Détail d'un crédit immobilier : capital restant dû, prochaine échéance, échéances à venir, coût total — ceux du crédit entier. loan.share est la part que le crédit porte pour le membre ; loan.member_shares, la part de chaque membre quand un crédit commun n'est pas dû pour la même part par chacun (null sinon) ; reading dit en clair ce que les dettes du membre en comptent (summary.remaining × loan.share). loan.source : « calcul » pour un crédit saisi à la main, dont update_loan corrige aussi les conditions ; « tableau » pour l'échéancier de la banque, dont seuls le nom, la banque, le bien financé et la part se corrigent.",
   input: z.object({ loan_id: z.string().max(32) }),
   async run({ userId }, { loan_id }) {
     const row = await one<Record<string, unknown> & { principal: number; disbursed: number | null; member_share: number }>(
@@ -98,7 +101,8 @@ const getLoan = readTool({
       [loan_id],
     );
     const d = today();
-    return { loan, summary: summarizeLoan(schedule, Number(loan.disbursed ?? loan.principal), d), next_12_payments: schedule.filter((s) => s.date > d).slice(0, 12) };
+    const summary = summarizeLoan(schedule, Number(loan.disbursed ?? loan.principal), d);
+    return { loan, summary, reading: loanCounted({ remaining: summary.remaining, share: loan.share }, money), next_12_payments: schedule.filter((s) => s.date > d).slice(0, 12) };
   },
 });
 
@@ -240,7 +244,7 @@ const addCrypto = writeTool({
 });
 
 /** Part d'un bien ou d'un crédit, telle que l'assistant la donne. */
-const shareInput = z.number().gt(0).max(1).optional().describe("Part comptée pour le membre, entre 0 et 1 (0.5 pour un bien ou un crédit pris à deux ; 0.3333 pour un tiers en indivision ; défaut : 1)");
+const shareInput = z.number().gt(0).max(1).optional().describe("Part comptée pour le membre, entre 0 et 1 (0.5 pour un bien ou un crédit pris à deux ; un tiers en indivision : 0.3333, pris pour un tiers exact ; défaut : 1)");
 const sharedInput = z.boolean().optional().describe("true : commun au foyer, chaque membre le voit et le compte pour la part donnée ; défaut : propre au membre");
 const pct = sharePercent;
 
@@ -278,7 +282,8 @@ const addProperty = writeTool({
     }
     // Une part par membre (refusée ici si elle ne tient pas) : celle du membre est alors la sienne dans la répartition.
     const split = await splitAsked(i, i.shared ? null : userId);
-    const share = split ? mineIn(split, userId) : (i.share ?? 1);
+    // La part telle qu'elle sera gardée : 0.3333 est un tiers, et la confirmation chiffre un tiers.
+    const share = split ? mineIn(split, userId) : exactShare(i.share ?? 1);
     return {
       label: tr("Ajouter le bien « {nom} »", { nom: i.name }),
       details: [
@@ -319,7 +324,7 @@ const addProperty = writeTool({
       manager: i.manager ?? undefined,
       units: i.units ?? undefined,
     });
-    return `Fait : bien ajouté (property_id ${id}), sa valeur compte dans le patrimoine.`;
+    return `Fait : bien ajouté (property_id ${id}). ${await countedAfter(userId, id)}`.trim();
   },
 });
 
@@ -344,7 +349,7 @@ const addLoan = writeTool({
     const property = i.property_id ? await one<{ name: string }>("SELECT name FROM properties WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)", [i.property_id, userId]) : null;
     if (i.property_id && !property) throw new ToolError("Bien introuvable");
     const split = await splitAsked(i, i.shared ? null : userId);
-    const share = split ? 1 : (i.share ?? 1);
+    const share = split ? 1 : exactShare(i.share ?? 1);
     return {
       label: tr("Ajouter le crédit « {nom} »", { nom: i.name }),
       details: [
@@ -376,8 +381,135 @@ const addLoan = writeTool({
       ...(split ? { memberShares: split } : { share: i.share ?? 1 }),
       shared: i.shared ?? false,
     });
-    return `Fait : crédit ajouté (loan_id ${id}), échéancier calculé sur ${i.duration_months} échéances.`;
+    const after = await loanLine(userId, id);
+    return `Fait : crédit ajouté (loan_id ${id}), échéancier calculé sur ${i.duration_months} échéances.${after ? ` ${loanCounted(after, money)}` : ""}`;
   },
 });
 
-export const patrimoineTools = [getWealth, getLoan, updateAssetTool, updateCrypto, addAsset, addCrypto, addProperty, addLoan];
+type LoanLine = { id: string; name: string; bank: string | null; property: string | null; principal: number; disbursed: number | null; rate: number; duration_months: number; start_date: string; owner_user_id: number | null; source: string; share: number };
+const SCHEDULE = "SELECT rang, date, payment, principal, interest, insurance, deferred_interest, remaining FROM loan_schedule WHERE loan_id = ? ORDER BY rang";
+
+/**
+ * Un crédit que le membre voit, tel qu'un outil le lit avant de le corriger et après l'avoir écrit : `share`, la part
+ * qu'il porte pour lui (la sienne s'il est réparti membre par membre) ; `remaining`, ce qu'il en reste dû ce jour ;
+ * `insurance`, celle de sa première échéance — elle n'est pas sur le crédit.
+ */
+async function loanLine(userId: number, id: string) {
+  const loan = await one<LoanLine>(
+    `SELECT l.id, l.name, l.bank, l.property, l.principal, l.disbursed, l.rate, l.duration_months, l.start_date, l.owner_user_id, l.source, ${loanShareSql("l")} AS share
+     FROM loans l WHERE l.id = ? AND (l.owner_user_id IS NULL OR l.owner_user_id = ?)`,
+    [userId, id, userId],
+  );
+  if (!loan) return null;
+  const schedule = await q<ScheduleRow>(SCHEDULE, [id]);
+  return { ...loan, share: Number(loan.share), insurance: Number(schedule[0]?.insurance ?? 0), remaining: summarizeLoan(schedule, Number(loan.disbursed ?? loan.principal), today()).remaining };
+}
+
+/** Ce que l'assistant donne pour corriger un crédit. */
+type LoanChange = {
+  loan_id: string;
+  name?: string;
+  bank?: string | null;
+  principal?: number;
+  rate?: number;
+  duration_months?: number;
+  start_date?: string;
+  insurance?: number | null;
+  property_id?: string | null;
+  share?: number;
+  shared?: boolean;
+  member_shares?: { member: string; share: number }[];
+};
+
+const touchesTerms = (i: LoanChange) => [i.principal, i.rate, i.duration_months, i.start_date, i.insurance].some((v) => v !== undefined);
+const FROM_BANK = "L'échéancier de ce crédit vient du tableau de la banque : son capital, son taux, sa durée, sa première échéance et son assurance ne se corrigent pas ici — il se remplace en déposant le nouveau tableau au coffre. Son nom, sa banque, le bien financé et sa part se corrigent.";
+
+const updateLoan = writeTool({
+  name: "update_loan",
+  description:
+    "Corrige un crédit déjà enregistré (loan_id donné par get_wealth) : son nom, sa banque, le bien qu'il finance (property_id ; null : aucun), et la part qu'il porte pour le membre — share (0.5 pour un prêt pris à deux), shared pour le rendre commun au foyer ou le garder au seul membre, member_shares quand les membres ne le doivent pas pour la même part (remplace share). À utiliser quand un crédit compte pour une part qui n'est pas la bonne : un prêt pris à deux compté en entier alors que le bien qu'il finance compte pour moitié — get_property le signale (figures.reading). Pour un crédit SAISI À LA MAIN (loan.source « calcul » dans get_loan), aussi le capital emprunté, le taux, la durée, le jour de la première échéance et l'assurance : l'échéancier est recalculé. L'échéancier venu du tableau de la banque ne se corrige pas ici : il se remplace en déposant le nouveau tableau au coffre. Avant de corriger, lis le crédit par get_loan.",
+  input: z.object({
+    loan_id: z.string().max(32).describe("Identifiant du crédit (loan_id de get_wealth)"),
+    name: z.string().trim().min(2).max(120).optional().describe("Nouveau nom affiché"),
+    bank: z.string().trim().max(120).nullable().optional(),
+    principal: z.number().positive().optional().describe("Capital emprunté — crédit saisi à la main seulement"),
+    rate: z.number().min(0).max(LOAN_LIMITS.rate).optional().describe("Taux nominal annuel en % (1.5 pour 1,5 %) — crédit saisi à la main seulement"),
+    duration_months: z.number().int().min(1).max(LOAN_LIMITS.months).optional().describe("Durée en mois — crédit saisi à la main seulement"),
+    start_date: day.optional().describe("Jour de la première échéance — crédit saisi à la main seulement"),
+    insurance: z.number().min(0).nullable().optional().describe("Assurance emprunteur par mois, comprise dans l'échéance — crédit saisi à la main seulement"),
+    property_id: z.string().max(32).nullable().optional().describe("Bien financé (id donné par get_property) ; null : le crédit n'est plus rattaché à aucun bien"),
+    share: z.number().gt(0).max(1).optional().describe("Nouvelle part du crédit comptée pour le membre, entre 0 et 1 (0.5 pour un prêt pris à deux ; 0.3333 est pris pour un tiers exact) ; pour un crédit commun au foyer, elle vaut pour chaque membre"),
+    shared: z.boolean().optional().describe("true : le crédit devient commun au foyer — chaque membre le voit et en porte la part donnée ; false : il n'est plus qu'au membre, les autres ne le voient plus"),
+    member_shares: memberSharesInput,
+  }),
+  async describe({ userId }, i) {
+    const loan = await loanLine(userId, i.loan_id);
+    if (!loan) throw new ToolError("Crédit introuvable (les crédits et leur loan_id sont dans get_wealth)");
+    const terms = touchesTerms(i);
+    if (terms && loan.source !== "calcul") throw new ToolError(FROM_BANK);
+    const rate = (v: number) => `${Number(v).toLocaleString(locale(), { maximumFractionDigits: 4 })} %`;
+    const part = (share: number) => `${pct(share)} %`;
+    const each = (share: number) => tr("{part} pour chaque membre", { part: part(share) });
+    const d: string[] = [];
+    if (i.name !== undefined) d.push(change(tr("Nom"), loan.name, i.name));
+    if (i.bank !== undefined) d.push(change(tr("Banque"), loan.bank || "—", i.bank || "—"));
+    if (i.principal !== undefined) d.push(change(tr("Capital emprunté"), money(Number(loan.principal)), money(i.principal)));
+    if (i.rate !== undefined) d.push(change(tr("Taux"), rate(loan.rate), rate(i.rate)));
+    if (i.duration_months !== undefined) d.push(change(tr("Durée"), formatDuration(Number(loan.duration_months)), formatDuration(i.duration_months)));
+    if (i.start_date !== undefined) d.push(change(tr("Première échéance"), longDate(String(loan.start_date)), longDate(i.start_date)));
+    if (i.insurance !== undefined) d.push(change(tr("Assurance par mois"), money(loan.insurance), money(i.insurance ?? 0)));
+    // Les conditions corrigées refont l'échéancier : la mensualité et ce qu'il reste dû sont ceux du nouveau calcul.
+    const after = { principal: i.principal ?? Number(loan.principal), rate: i.rate ?? Number(loan.rate), months: i.duration_months ?? Number(loan.duration_months), start: i.start_date ?? String(loan.start_date).slice(0, 10), insurance: i.insurance === undefined ? loan.insurance : (i.insurance ?? 0) };
+    if (terms) d.push(field(tr("Mensualité calculée, hors assurance"), money(monthlyPayment(after.principal, after.rate, after.months))));
+    const remaining = terms ? summarizeLoan(buildSchedule(after), after.principal, today()).remaining : loan.remaining;
+    if (i.property_id !== undefined) {
+      const property = i.property_id ? await one<{ name: string }>("SELECT name FROM properties WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)", [i.property_id, userId]) : null;
+      if (i.property_id && !property) throw new ToolError("Bien introuvable (les biens et leur id sont dans get_property)");
+      d.push(change(tr("Bien financé"), loan.property || "—", property?.name ?? "—"));
+    }
+    // À qui sera le crédit une fois écrit, la répartition d'avant, et celle qui est demandée (refusée ici si elle ne tient pas).
+    const wasShared = loan.owner_user_id === null;
+    const owner = i.shared === undefined ? loan.owner_user_id : i.shared ? null : userId;
+    const before = await splitOf("loan", loan.id);
+    const split = await splitAsked(i, owner);
+    const given = i.share === undefined ? undefined : exactShare(i.share);
+    if (i.shared !== undefined && i.shared !== wasShared) d.push(change(tr("Visibilité"), wasShared ? tr("Commun au foyer") : tr("À moi seul"), i.shared ? tr("Commun au foyer") : tr("À moi seul")));
+    const held = before ? splitText(before) : wasShared ? each(loan.share) : part(loan.share);
+    if (split) d.push(change(tr("Répartition entre les membres"), held, splitText(await namedSplit(split))));
+    else if (given !== undefined && owner === null) d.push(change(tr("Répartition entre les membres"), held, each(given)));
+    else if (given !== undefined) d.push(change(tr("Votre part"), part(loan.share), part(given)));
+    else if (i.shared === true && !wasShared) d.push(each(loan.share));
+    // Ce que le membre en portera : sa ligne de la répartition, la part donnée, ou celle qu'il portait — un crédit
+    // qui cesse d'être réparti sans part redite garde la sienne (`applySplit`).
+    const mine = split ? mineIn(split, userId) : (given ?? (owner !== null && before && !(loan.share > 0) ? 1 : loan.share));
+    if (split || given !== undefined || i.shared !== undefined || terms) {
+      d.push(field(tr("Capital restant dû"), money(remaining)));
+      if (split) d.push(...(await splitDetails(split, remaining)));
+      else if (mine < 1) d.push(tr("Votre part ({pct} %) : {montant}", { pct: pct(mine), montant: money(r2(remaining * mine)) }));
+    }
+    if (!d.length) throw new ToolError("Aucune modification demandée");
+    return { label: tr("Modifier le crédit « {nom} »", { nom: loan.name }), details: d };
+  },
+  async run({ userId }, i) {
+    const loan = await loanLine(userId, i.loan_id);
+    if (!loan) throw new ToolError("Crédit introuvable");
+    if (touchesTerms(i) && loan.source !== "calcul") throw new ToolError(FROM_BANK);
+    const split = await splitAsked(i, i.shared === undefined ? loan.owner_user_id : i.shared ? null : userId);
+    await saveLoan(userId, loan.id, {
+      ...(i.name !== undefined && { name: i.name }),
+      ...(i.bank !== undefined && { bank: i.bank ?? "" }),
+      ...(i.principal !== undefined && { principal: i.principal }),
+      ...(i.rate !== undefined && { rate: i.rate }),
+      ...(i.duration_months !== undefined && { durationMonths: i.duration_months }),
+      ...(i.start_date !== undefined && { startDate: i.start_date }),
+      ...(i.insurance !== undefined && { insurance: i.insurance ?? 0 }),
+      ...(i.property_id !== undefined && { propertyId: i.property_id }),
+      ...(i.shared !== undefined && { shared: i.shared }),
+      ...(split ? { memberShares: split } : i.share !== undefined && { share: i.share }),
+    });
+    const after = await loanLine(userId, loan.id);
+    return `Fait : crédit mis à jour, patrimoine recalculé.${after ? ` ${loanCounted(after, money)}` : ""}`;
+  },
+});
+
+export const patrimoineTools = [getWealth, getLoan, updateAssetTool, updateCrypto, addAsset, addCrypto, addProperty, addLoan, updateLoan];

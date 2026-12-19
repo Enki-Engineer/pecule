@@ -24,7 +24,7 @@ export const loans = mysqlTable("loans", {
   notes: text("notes"),
   sortOrder: int("sort_order").notNull().default(0),
   ownerUserId: int("owner_user_id"),
-  share: decimal("share", { precision: 5, scale: 4, mode: "number" }).notNull().default(1),
+  share: decimal("share", { precision: 13, scale: 12, mode: "number" }).notNull().default(1),
   /**
    * D'où vient l'échéancier. tableau : lu dans le tableau d'amortissement de la banque — il fait foi et ne se
    * retouche pas à la main ; calcul : calculé par Pécule d'après le capital, le taux et la durée saisis à l'écran
@@ -75,7 +75,7 @@ export const assets = mysqlTable(
     value: decimal("value", { precision: 14, scale: 2, mode: "number" }),
     valueDate: date("value_date", { mode: "string" }),
     invested: decimal("invested", { precision: 14, scale: 2, mode: "number" }),
-    share: decimal("share", { precision: 5, scale: 4, mode: "number" }).notNull().default(1),
+    share: decimal("share", { precision: 13, scale: 12, mode: "number" }).notNull().default(1),
     /**
      * Le droit détenu sur ce que le placement porte (`RIGHTS`, src/lib/property-rights.ts) : « pleine » propriété,
      * d'origine, « nue » (nue-propriété) ou « usufruit ». Un droit démembré n'est pas compté pour la valeur entière :
@@ -113,7 +113,7 @@ export const assetShares = mysqlTable(
   {
     assetId: int("asset_id").notNull(),
     userId: int("user_id").notNull(),
-    share: decimal("share", { precision: 5, scale: 4, mode: "number" }).notNull(),
+    share: decimal("share", { precision: 13, scale: 12, mode: "number" }).notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.assetId, t.userId] }),
@@ -128,7 +128,7 @@ export const loanShares = mysqlTable(
   {
     loanId: varchar("loan_id", { length: 32 }).notNull(),
     userId: int("user_id").notNull(),
-    share: decimal("share", { precision: 5, scale: 4, mode: "number" }).notNull(),
+    share: decimal("share", { precision: 13, scale: 12, mode: "number" }).notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.loanId, t.userId] }),

@@ -15,7 +15,7 @@ import { useMembers, type Member } from "../owners.ts";
 import { CATEGORY } from "../wealth.ts";
 import { pathEnabled } from "../../lib/modules.ts";
 import { LOAN_LIMITS, addMonths, formatDuration, monthlyPayment } from "../../lib/loans.ts";
-import { COMMON_SHARES, PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, SHARES_FACTS, canEarn, defaultShare, isShares, percentOfShare, shareFromPercent, type PropertyKind } from "../../lib/properties.ts";
+import { COMMON_SHARES, PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, SHARES_FACTS, canEarn, defaultShare, isShares, shareField, shareFromPercent, type PropertyKind } from "../../lib/properties.ts";
 import { ASSET_KIND_INFO, assetKindGroups, assetKindsFor, isAssetKind, type AssetKind } from "../../lib/assets.ts";
 import { isFrance } from "../../lib/countries.ts";
 import { householdDay, region } from "../region.ts";
@@ -55,7 +55,11 @@ export function DateField({ label, value, onChange }: { label: string; value: st
 
 export const Hint = ({ children }: { children: ReactNode }) => <p className="px-1 text-xs leading-relaxed text-muted">{children}</p>;
 
-/** Les quotes-parts qu'un acte écrit le plus souvent, d'un geste : un clavier de téléphone n'écrit pas « 1/3 ». */
+/**
+ * Les quotes-parts qu'un acte écrit le plus souvent, d'un geste : un clavier de téléphone n'écrit pas « 1/3 ». Le
+ * champ reçoit la part telle qu'il la porte (`shareField`) : « 50 » pour la moitié, « 1/3 » pour un tiers — écrit
+ * « 33,33 », il ne dirait plus que c'en est un.
+ */
 function ShareChips({ share, onPick }: { share: string; onPick: (v: string) => void }) {
   const current = shareFromPercent(share);
   return (
@@ -67,7 +71,7 @@ function ShareChips({ share, onPick }: { share: string; onPick: (v: string) => v
             key={f}
             type="button"
             aria-pressed={current === v}
-            onClick={() => onPick(percentOfShare(v))}
+            onClick={() => onPick(shareField(v))}
             className={clsx("press tnum h-8 rounded-full px-3.5 text-[13px] font-medium", current === v ? "bg-accent text-white" : "bg-card text-muted ring-1 ring-line")}
           >
             {f}
@@ -98,7 +102,7 @@ function useSplit(saved: NamedShare[] | null | undefined, shared: boolean): Spli
   const on = shared && me?.several === true && form != null;
   const rows = form ? splitFromForm(form, members) : null;
   const problem = !on ? null : !rows ? "part" : splitProblem(rows, members.map((m) => m.id));
-  const own = saved && me ? percentOfShare(shareIn(saved, me.id) || defaultShare(true)) : null;
+  const own = saved && me ? shareField(shareIn(saved, me.id) || defaultShare(true)) : null;
   return { on, form, members, rows, problem, mine: on && me ? memberShareFromText(form?.[me.id] ?? "") : null, own, set };
 }
 
@@ -150,14 +154,14 @@ function OwnerFields({ what, shared, share, onChange, split }: { what: "bien" | 
   // Changer de propriétaire propose la part qui va avec, tant que la part n'a pas été saisie.
   const pick = (next: boolean) => {
     setAsked(false);
-    onChange(next, share === percentOfShare(defaultShare(shared)) ? percentOfShare(defaultShare(next)) : share);
+    onChange(next, share === shareField(defaultShare(shared)) ? shareField(defaultShare(next)) : share);
   };
   // Une part par membre part de celle qui valait pour chacun ; revenir à « la même pour chacun » demande une part qui
   // en soit une — et pas celle que le membre avait dans la répartition, qui n'était qu'à lui.
   const pickSplit = (each: boolean) => {
     if (!each) return split.set(splitForm(split.members, null, shareFromPercent(share) ?? defaultShare(true)));
     split.set(null);
-    if (shareFromPercent(share) == null || share === split.own) onChange(shared, percentOfShare(defaultShare(true)));
+    if (shareFromPercent(share) == null || share === split.own) onChange(shared, shareField(defaultShare(true)));
   };
   return (
     <>
@@ -211,7 +215,8 @@ function OwnerFields({ what, shared, share, onChange, split }: { what: "bien" | 
         <SplitFields split={split} />
       ) : (
         <>
-          <Field label={shared ? t("Part comptée pour chacun (%)") : t("Ta part (%)")} value={share} onChange={(v) => onChange(shared, v)} />
+          {/* Le clavier entier ici aussi : une part d'un tiers s'y écrit, et s'y relit, « 1/3 ». */}
+          <Field label={shared ? t("Part comptée pour chacun (%)") : t("Ta part (%)")} value={share} onChange={(v) => onChange(shared, v)} text />
           <Hint>
             {!shared
               ? t("100 s'il est à toi en entier ; moins si tu le partages avec quelqu'un qui n'est pas dans ce Pécule.")
@@ -526,7 +531,7 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
   const [value, setValue] = useState(str(f?.value));
   const [shared, setShared] = useState(p ? p.owner_user_id == null : several);
   // Un bien réparti dont le membre ne détient rien : le champ de la part de chacun repart de la moitié, pas de zéro.
-  const [share, setShare] = useState(percentOfShare(f?.share || defaultShare(several)));
+  const [share, setShare] = useState(shareField(f?.share || defaultShare(several)));
   const split = useSplit(f?.memberShares, shared);
   // Le droit détenu : la pleine propriété, sauf pour un bien démembré.
   const scale = isFrance(region().country);
@@ -564,7 +569,7 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
     if (!a) return;
     if (!name.trim()) setName(a.name);
     if (a.value != null) setValue(str(Number(a.value)));
-    setShare(percentOfShare(Number(a.share)));
+    setShare(shareField(Number(a.share)));
   }
 
   async function save() {
@@ -752,7 +757,7 @@ export function LoanSheet({ loan, onClose, onBack, onRemoved }: { loan?: Loan | 
   const [insurance, setInsurance] = useState(str(loan?.schedule?.[0] ? Number(loan.schedule[0].insurance) || null : null));
   const [property, setProperty] = useState<string | null>(null);
   const [shared, setShared] = useState(loan ? loan.owner_user_id == null : several);
-  const [share, setShare] = useState(percentOfShare(Number(loan?.share) || defaultShare(several)));
+  const [share, setShare] = useState(shareField(Number(loan?.share) || defaultShare(several)));
   const split = useSplit(loan?.memberShares, shared);
   const [busy, setBusy] = useState(false);
   // Le bien se lit dès que la liste des biens est là ; un choix fait entre-temps l'emporte.

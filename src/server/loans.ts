@@ -5,6 +5,7 @@ import { snapshotMembers } from "./account-owners.ts";
 import { applySplit, memberShare, splitTerms } from "./member-shares.ts";
 import type { MemberShare } from "../lib/member-shares.ts";
 import { LOAN_LIMITS, buildSchedule } from "../lib/loans.ts";
+import { exactShare } from "../lib/properties.ts";
 import { slug } from "../lib/slug.ts";
 import { t as tr } from "../lib/i18n.ts";
 
@@ -88,10 +89,12 @@ function checkTerms(t: { principal: number; rate: number; months: number; start:
 }
 
 /** Ajoute un crédit saisi à la main (`id` null), ou corrige un crédit existant. Rend son identifiant. */
-export async function saveLoan(userId: number, id: string | null, b: LoanInput): Promise<string> {
+export async function saveLoan(userId: number, id: string | null, input: LoanInput): Promise<string> {
   const loan = id ? await visibleLoan(userId, id) : null;
   if (id && !loan) throw new ActionError(404, tr("Crédit introuvable"));
-  if (b.share !== undefined && !(b.share > 0 && b.share <= 1)) throw new ActionError(400, tr("La part se donne entre 1 et 100 %."));
+  if (input.share !== undefined && !(input.share > 0 && input.share <= 1)) throw new ActionError(400, tr("La part se donne entre 1 et 100 %."));
+  // Une part se garde comme une part : 0,3333, d'où qu'il vienne, est un tiers (`exactShare`).
+  const b = input.share === undefined ? input : { ...input, share: exactShare(input.share) };
   const touchesTerms = [b.principal, b.rate, b.durationMonths, b.startDate, b.insurance].some((v) => v !== undefined);
 
   if (!loan) {

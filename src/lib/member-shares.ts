@@ -1,5 +1,5 @@
 import { t, tk } from "./i18n.ts";
-import { percentOfShare, shareFromPercent, sharePercent } from "./properties.ts";
+import { exactShare, shareField, shareFromPercent, sharePercent } from "./properties.ts";
 
 /*
  * Une part par membre : un bien ou un crédit commun au foyer que chacun ne détient pas pour la même part — 60 et 40
@@ -17,12 +17,12 @@ export type MemberShare = { userId: number; share: number };
 /** La même, avec le prénom de qui la détient : ce que la fiche montre et ce que la feuille corrige. */
 export type NamedShare = { id: number; name: string; share: number };
 
-/** La base garde quatre décimales : un tiers y vaut 0,3333. */
+/** Une somme de parts se juge au centième de pourcentage, celui qu'on saisit et qu'on affiche. */
 const r4 = (v: number) => Math.round(v * 10000) / 10000;
 
 /**
- * Ce que l'arrondi de chaque part peut faire perdre ou gagner à leur somme : trois tiers font 0,9999, six sixièmes
- * 1,0002. En deçà, la somme est tenue pour le tout.
+ * Ce que l'arrondi de chaque part saisie en pourcentage peut faire perdre ou gagner à leur somme : trois fois
+ * « 33,33 » font 99,99, six fois « 16,67 » 100,02. En deçà, la somme est tenue pour le tout.
  */
 const dust = (count: number) => 0.00005 * count + 1e-9;
 
@@ -58,9 +58,10 @@ export function splitProblem(shares: MemberShare[], members: number[]): SplitPro
 
 /**
  * Une ligne par membre du foyer, dans leur ordre : celui que la répartition ne nomme pas n'a rien, et c'est écrit.
- * Sans cela, le dernier membre nommé parti, plus rien ne dirait que le bien était réparti.
+ * Sans cela, le dernier membre nommé parti, plus rien ne dirait que le bien était réparti. Chaque part est gardée
+ * comme une part se garde (`exactShare`) : 0,3333, donné par un assistant, y est un tiers.
  */
-export const fullSplit = (shares: MemberShare[], members: number[]): MemberShare[] => members.map((id) => ({ userId: id, share: r4(shares.find((s) => s.userId === id)?.share ?? 0) }));
+export const fullSplit = (shares: MemberShare[], members: number[]): MemberShare[] => members.map((id) => ({ userId: id, share: exactShare(shares.find((s) => s.userId === id)?.share ?? 0) }));
 
 /** La part d'un membre dans une répartition ; rien s'il n'y figure pas. */
 export const shareIn = (shares: MemberShare[] | NamedShare[], userId: number): number => {
@@ -99,7 +100,7 @@ export function memberShareFromText(text: string): number | null {
  */
 export function splitForm(members: { id: number }[], shares: NamedShare[] | null | undefined, each: number): SplitForm {
   const fits = each * members.length <= 1 + dust(members.length);
-  return Object.fromEntries(members.map((m) => [m.id, shares ? (shareIn(shares, m.id) > 0 ? percentOfShare(shareIn(shares, m.id)) : "") : fits ? percentOfShare(each) : ""]));
+  return Object.fromEntries(members.map((m) => [m.id, shares ? (shareIn(shares, m.id) > 0 ? shareField(shareIn(shares, m.id)) : "") : fits ? shareField(each) : ""]));
 }
 
 /** La répartition que disent les champs ; null si l'un d'eux n'est pas une part. */

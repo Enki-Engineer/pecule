@@ -5352,4 +5352,5 @@ export const de: Dict = {
   "Part de {nom} ({pct} %) : {montant}": "Anteil von {nom} ({pct} %): {montant}",
   "Part de {nom} : {pct} %": "Anteil von {nom}: {pct} %",
   "Hors du foyer : {pct} %": "Außerhalb des Haushalts: {pct} %",
+  "Modifier le crédit « {nom} »": "Kredit „{nom}“ bearbeiten",
 };

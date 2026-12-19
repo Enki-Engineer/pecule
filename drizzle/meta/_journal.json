@@ -190,6 +190,13 @@
       "when": 1797616214977,
       "tag": "0051_parts_par_membre",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "5",
+      "when": 1797713483578,
+      "tag": "0052_parts_exactes",
+      "breakpoints": true
     }
   ]
 }

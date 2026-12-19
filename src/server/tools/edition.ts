@@ -4,14 +4,14 @@ import { ActionError, updateAsset } from "../actions.ts";
 import { categoryUse, changes, createCategory, deleteCategory, previewCategory, previewCategoryChange, previewPosteRename, renamePosteTo, updateCategory } from "../categories.ts";
 import { saveProperty, type RightRow } from "../properties.ts";
 import { rightDetails, rightFields, rightGiven, rightInputs } from "./droits.ts";
-import { memberSharesInput, mineIn, splitAsked, splitDetails } from "./parts.ts";
+import { countedAfter, memberSharesInput, mineIn, splitAsked, splitDetails } from "./parts.ts";
 import { assetShareSql, namedSplit, splitOf } from "../member-shares.ts";
 import { splitText } from "../../lib/member-shares.ts";
 import { applyFactPlan, entityFacts, saveCommitment } from "../situation.ts";
 import { today } from "../region.ts";
 import { CATEGORY_KIND_INFO, CATEGORY_KINDS, isCategoryKind, removable } from "../../lib/categories.ts";
 import { factText, planFacts } from "../../lib/facts.ts";
-import { sharePercent } from "../../lib/properties.ts";
+import { exactShare, sharePercent } from "../../lib/properties.ts";
 import { EDITED_COLUMNS } from "./edition-columns.ts";
 import { ToolError, change as changeLine, day, money, field, writeTool, type Tool } from "./registry.ts";
 import { t as tr, td, tn } from "../../lib/i18n.ts";
@@ -46,7 +46,7 @@ const updateProperty = writeTool({
   input: z.object({
     property_id: z.string().max(40),
     value: z.number().positive().optional().describe("Nouvelle valeur estimée du bien entier (pas la part)"),
-    share: z.number().gt(0).max(1).optional().describe("Nouvelle quote-part comptée pour le membre, entre 0 et 1 (0.3333 pour un tiers en indivision, 0.5 pour la moitié, 1 en entier) ; la valeur reste celle du bien entier"),
+    share: z.number().gt(0).max(1).optional().describe("Nouvelle quote-part comptée pour le membre, entre 0 et 1 (0.5 pour la moitié, 1 en entier ; un tiers en indivision : 0.3333, pris pour un tiers exact) ; la valeur reste celle du bien entier"),
     member_shares: memberSharesInput,
     ...rightInputs,
     rent_monthly: z.number().min(0).nullable().optional().describe("Loyer du bien entier, hors charges : la fiche en tire la part du membre"),
@@ -78,12 +78,14 @@ const updateProperty = writeTool({
       const split = await splitAsked(i, p.owner_user_id);
       // La valeur gardée pour un seul membre sous un bien commun ne se répartit pas : l'écriture le refuserait.
       if (split && a.owner_user_id != null) throw new ToolError("La valeur de ce bien est gardée pour un seul membre : une part par membre ne se donne que pour ce qui est commun au foyer");
-      const share = split ? mineIn(split, userId) : (i.share ?? Number(a?.share ?? 1));
+      // La part telle qu'elle sera gardée : 0.3333 est un tiers, et la confirmation chiffre un tiers.
+      const given = i.share === undefined ? undefined : exactShare(i.share);
+      const share = split ? mineIn(split, userId) : (given ?? Number(a?.share ?? 1));
       const value = i.value ?? (a?.value != null ? Number(a.value) : null);
       if (i.value !== undefined) d.push(change(tr("Valeur estimée"), a?.value != null ? Number(a.value) : null, i.value));
       if (split) d.push(changeLine(tr("Répartition entre les membres"), before ? splitText(before) : tr("{part} pour chaque membre", { part: pct(Number(a?.share ?? 1)) }), splitText(await namedSplit(split))), ...(await splitDetails(split, value)));
-      else if (i.share !== undefined && before) d.push(changeLine(tr("Répartition entre les membres"), splitText(before), tr("{part} pour chaque membre", { part: pct(i.share) })));
-      else if (i.share !== undefined) d.push(changeLine(tr("Quote-part"), pct(Number(a?.share ?? 1)), pct(i.share)));
+      else if (given !== undefined && before) d.push(changeLine(tr("Répartition entre les membres"), splitText(before), tr("{part} pour chaque membre", { part: pct(given) })));
+      else if (given !== undefined) d.push(changeLine(tr("Quote-part"), pct(Number(a?.share ?? 1)), pct(given)));
       if (!split && share < 1 && value != null) d.push(tr("Votre part ({pct} %) : {montant}", { pct: sharePercent(share), montant: money(value * share) }));
       // Le droit détenu : ce qu'il était et ce qu'il devient (refusé s'il manque de quoi le chiffrer) ; et, pour une
       // nue-propriété ou un usufruit, ce que le patrimoine comptera une fois la valeur ou la quote-part corrigée.
@@ -122,7 +124,7 @@ const updateProperty = writeTool({
       // Un fait suit le bien : commun si le bien l'est, privé sinon.
       await applyFactPlan(p.owner_user_id, "property", p.id, plan);
     }
-    return "Fait : bien mis à jour (valeur, patrimoine et indicateurs recalculés).";
+    return `Fait : bien mis à jour (valeur, patrimoine et indicateurs recalculés). ${await countedAfter(userId, p.id)}`.trim();
   },
 });
 

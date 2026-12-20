@@ -3,6 +3,31 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.136.2
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Corrigé : un document rangé par un import massif garde, lui aussi, ses identifiants masqués.** Le texte qu'un
+  document garde pour la recherche et pour l'assistant ne porte ni IBAN, ni numéro de Sécurité sociale, ni numéro
+  fiscal, ni long numéro de compte ou de contrat : ils y sont remplacés par « [masqué] », et le fichier d'origine
+  reste intact dans le coffre. C'était vrai d'un fichier déposé seul, à l'écran ou par l'assistant. Ce ne l'était
+  pas d'un fichier rangé par un lot (Documents → Coffre, « Imports », ou `scripts/importer.mjs`) : son résumé, ses
+  faits clés et son texte étaient gardés tels quels. L'IBAN d'un mandat de prélèvement se lisait dans le texte d'un
+  contrat, dans l'extrait d'une recherche, et l'assistant comme le serveur MCP le recevaient en lisant le document
+  — alors que leurs outils disent ces identifiants masqués. Un lot masque maintenant ce qu'il range, par la même
+  règle qu'un dépôt.
+- **Les documents déjà rangés par un lot sont masqués d'eux-mêmes**, au premier démarrage de cette version : leur
+  résumé, leurs faits clés et leur texte, une fois. Le fichier d'origine n'est pas touché, ni la date de dernière
+  modification du document ; ce qui n'avait rien de sensible n'est pas récrit, et les documents déposés autrement
+  étaient déjà masqués.
+
+À savoir : après la mise à jour, un document rangé par un lot ne se retrouve plus en cherchant son numéro de
+contrat ou de compte entier (onze chiffres ou plus) — comme les autres documents. Le fichier d'origine porte
+toujours ces numéros : il s'ouvre depuis la fiche du document. La lecture d'un fichier par un lot se fait toujours
+sur le fichier lui-même. Relu plus tard depuis sa fiche (« Extraire les données vers mes écrans »), un document
+sans texte — une photo, un long scan — l'est d'après le texte que Pécule en a gardé, donc masqué : c'était déjà le
+cas d'une photo déposée seule.
+
 ## 1.136.1
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

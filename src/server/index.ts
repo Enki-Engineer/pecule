@@ -29,7 +29,7 @@ import { kick as kickImports, resumeImports } from "./imports/batches.ts";
 import { loadServiceKeys } from "./service-keys.ts";
 import { loadRegion } from "./region.ts";
 import { fillPurchaseDates } from "./stat-dates.ts";
-import { fillDocumentTopics } from "./documents.ts";
+import { fillDocumentTopics, remaskBatchDocuments } from "./documents.ts";
 import { FxError, refreshFx } from "./fx.ts";
 import { refreshWealth } from "./wealth.ts";
 import { maybeSyncCrypto } from "./crypto.ts";
@@ -340,6 +340,10 @@ async function bootstrap(opts: { restored?: boolean } = {}): Promise<{ applied: 
     void fillDocumentTopics()
       .then((n) => n && console.log(`[coffre] ${n} document(s) étiqueté(s) par nature de contrat`))
       .catch((e) => console.error("[coffre] nature des contrats", e));
+    // Documents rangés par un lot avant que les lots masquent ce qu'ils écrivent (jusqu'à la 1.136.1) : une fois, puis sans effet.
+    void remaskBatchDocuments()
+      .then((n) => n && console.log(`[coffre] ${n} document(s) rangé(s) par un lot : identifiants masqués dans le résumé, les faits et le texte`))
+      .catch((e) => (console.error("[coffre] masquage des documents rangés par un lot", e), recordAlert("coffre", "Les documents rangés par un import n'ont pas pu être masqués : nouvel essai au prochain démarrage", e)));
     // Import massif : une lecture interrompue par l'arrêt du serveur reprend.
     void resumeImports().catch((e) => console.error("[import] reprise", e));
     // Base de démo : migrée à part ; un échec ne bloque pas l'appli (alerte, nouvel essai à la demande).

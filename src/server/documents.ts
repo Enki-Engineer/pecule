@@ -7,7 +7,7 @@ import { householdSummary } from "./household.ts";
 import { aiClient, aiEnabled, aiModel, recordUsage } from "./ai.ts";
 import { aiPaused } from "./ai-cost.ts";
 import { ActionError } from "./actions.ts";
-import { redact, redactOrNull } from "../lib/redact.ts";
+import { indexed, redactOrNull, remasked } from "../lib/redact.ts";
 import { TOPICS, guessTopic, isTopic } from "../lib/contracts.ts";
 import { locale, t } from "../lib/i18n.ts";
 import { DOMAIN_LABELS, ENTITY_LABELS, KIND_LABELS, attachedTo, isAttachType, type AttachType } from "../lib/documents.ts";
@@ -19,7 +19,8 @@ import { MAX_TEXT, PDF_TIMEOUT_MS, pdfTextIsolated, queued } from "./pdf-text.ts
  * Coffre de documents : enregistrement idempotent (empreinte du fichier ou clé d'import), texte
  * extrait pour la recherche (PDF lus localement, photos et scans lus par Claude), type, domaine,
  * date, échéance et résumé reconnus par Claude. Le texte indexé est masqué (IBAN, n° SS…) ; le
- * fichier d'origine reste intact.
+ * fichier d'origine reste intact. Le résumé, les faits et le texte ne s'écrivent que mis en forme par `indexed`
+ * (src/lib/redact.ts), ici comme dans l'import massif.
  */
 
 export const MAX_DOC_SIZE = 20 * 1024 * 1024;
@@ -248,15 +249,14 @@ export async function saveDocument(input: DocumentInput): Promise<{ id: number; 
   const existing =
     (input.sourceRef ? await one<{ id: number }>("SELECT id FROM documents WHERE source_ref = ?", [input.sourceRef]) : undefined) ??
     (hash ? await one<{ id: number }>("SELECT id FROM documents WHERE file_sha256 = ?", [hash]) : undefined);
-  const text = redactOrNull(input.contentText)?.slice(0, MAX_TEXT) ?? null;
-  const facts = input.facts?.length ? JSON.stringify(input.facts.map((f) => ({ label: f.label, value: redact(f.value) })).slice(0, 20)) : null;
+  const { summary, facts, text } = indexed({ summary: input.summary, facts: input.facts, text: input.contentText }, MAX_TEXT);
   const topic = input.topic === undefined ? guessTopic({ title: input.title, summary: input.summary, kind: input.kind }) : isTopic(input.topic) ? input.topic : null;
   if (existing) {
     await exec(
       `UPDATE documents SET summary = COALESCE(summary, ?), facts = COALESCE(facts, ?), content_text = COALESCE(content_text, ?),
          doc_date = COALESCE(doc_date, ?), expires_at = COALESCE(expires_at, ?), entity_type = COALESCE(entity_type, ?), entity_id = COALESCE(entity_id, ?),
          source_ref = COALESCE(source_ref, ?), topic = COALESCE(topic, ?) WHERE id = ?`,
-      [redactOrNull(input.summary), facts, text, input.docDate ?? null, input.expiresAt ?? null, input.entityType ?? null, input.entityId ?? null, input.sourceRef ?? null, topic, existing.id],
+      [summary, facts, text, input.docDate ?? null, input.expiresAt ?? null, input.entityType ?? null, input.entityId ?? null, input.sourceRef ?? null, topic, existing.id],
     );
     if (input.file && hash) {
       const hasFile = await one("SELECT document_id FROM document_files WHERE document_id = ?", [existing.id]);
@@ -280,7 +280,7 @@ export async function saveDocument(input: DocumentInput): Promise<{ id: number; 
       input.entityId ?? null,
       input.docDate ?? null,
       input.expiresAt ?? null,
-      redactOrNull(input.summary),
+      summary,
       facts,
       text,
       input.file?.name.slice(0, 255) ?? null,
@@ -663,5 +663,37 @@ export async function fillDocumentTopics(): Promise<number> {
     n++;
   }
   await exec("INSERT INTO app_kv (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [TOPICS_DONE, String(n)]);
+  return n;
+}
+
+const MASKED_DONE = "documents:masquage";
+/** Documents relus par demande : le texte de chacun peut peser un mégaoctet. */
+const MASK_PAGE = 20;
+
+/**
+ * Masque ce que les documents rangés par un lot de l'import massif gardaient en clair — leur résumé, leurs faits,
+ * leur texte : jusqu'à la 1.136.1, un lot les écrivait sans passer par le masquage. Une fois, au premier démarrage
+ * de la version qui corrige ; une reprise coupée par l'arrêt du serveur repart du début sans dégât (masquer un texte
+ * déjà masqué ne le change pas), et deux serveurs lancés ensemble écrivent la même chose. Le fichier d'origine n'est
+ * pas touché, ni la date de dernière modification du document. Rend le nombre de documents récrits.
+ */
+export async function remaskBatchDocuments(): Promise<number> {
+  if (await one("SELECT 1 AS x FROM app_kv WHERE `key` = ?", [MASKED_DONE])) return 0;
+  let n = 0;
+  for (let after = 0; ; ) {
+    const rows = await q<{ id: number; summary: string | null; facts: string | null; content_text: string | null }>(
+      "SELECT id, summary, facts, content_text FROM documents WHERE source = 'lot' AND id > ? ORDER BY id LIMIT ?",
+      [after, MASK_PAGE],
+    );
+    if (!rows.length) break;
+    for (const r of rows) {
+      const next = remasked({ summary: r.summary, facts: r.facts, text: r.content_text });
+      if (!next) continue;
+      await exec("UPDATE documents SET summary = ?, facts = ?, content_text = ?, updated_at = updated_at WHERE id = ?", [next.summary, next.facts, next.text, r.id]);
+      n++;
+    }
+    after = rows.at(-1)!.id;
+  }
+  await exec("INSERT INTO app_kv (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [MASKED_DONE, String(n)]);
   return n;
 }

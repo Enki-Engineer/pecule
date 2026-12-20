@@ -6,6 +6,8 @@ import { parseBankFile, fileAccounts } from "../../lib/bank-files.ts";
 import { exec, one, q } from "../db.ts";
 import { runReal } from "../demo-context.ts";
 import { classifyDocument, documentVisible, extractText, saveDocument } from "../documents.ts";
+import { indexed } from "../../lib/redact.ts";
+import { MAX_TEXT } from "../pdf-text.ts";
 import { createInvoiceFromFile } from "../invoices.ts";
 import { logAudit, recordAlert, runAs } from "../journal.ts";
 import { memberLang, runInLang } from "../lang.ts";
@@ -398,9 +400,12 @@ async function process(item: ItemRow, userId: number) {
     return settle(item.id, "range", { title, invoice_id: inv.id, document_id: null, extractor: "facture" });
   }
   const x = pickExtractor(c);
+  // Ce que le coffre garde est masqué, comme pour un fichier déposé seul (`indexed`) : la lecture qui suit, elle, se
+  // fait sur le fichier et sur son texte tel qu'il vient d'être extrait.
+  const kept = indexed({ summary: c.summary, facts: c.facts, text: text.trim() ? text : c.transcription }, MAX_TEXT);
   await exec(
     "UPDATE documents SET title = ?, kind = ?, domain = ?, topic = ?, doc_date = ?, expires_at = ?, summary = ?, facts = ?, content_text = COALESCE(content_text, ?), owner_user_id = ? WHERE id = ?",
-    [c.title.slice(0, 255), c.kind, c.domain, c.topic, c.doc_date, c.expires_at, c.summary, c.facts.length ? JSON.stringify(c.facts.slice(0, 20)) : null, (text.trim() ? text : c.transcription)?.slice(0, 1_000_000) ?? null, PRIVATE_DOMAINS.has(c.domain) || x?.private ? userId : null, doc.id],
+    [c.title.slice(0, 255), c.kind, c.domain, c.topic, c.doc_date, c.expires_at, kept.summary, kept.facts, kept.text, PRIVATE_DOMAINS.has(c.domain) || x?.private ? userId : null, doc.id],
   );
   if (!x) return settle(item.id, "range", { title: c.title });
 

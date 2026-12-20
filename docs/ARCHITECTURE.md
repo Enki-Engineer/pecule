@@ -346,6 +346,11 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   contributif, l'impôt — est dit à l'écran et dans le manuel. La retraite de la démo sort de cette règle
   (`demoCareer`, `src/server/demo/data-pilotage.ts`).
 - **Documents** — `documents` (coffre, texte indexé, identifiants masqués par `src/lib/redact.ts`) et `agenda_items` ;
+  le résumé, les faits clés et le texte d'un document ne s'écrivent que mis en forme par `indexed` — l'enregistrement
+  d'un fichier déposé (`saveDocument`) comme le rangement d'un fichier d'un lot (`process`,
+  `src/server/imports/batches.ts`), qui les écrivait tels quels jusqu'à la 1.136.1 ; ceux qu'un lot avait déjà rangés
+  sont masqués une fois, au démarrage (`remaskBatchDocuments`, noté dans `app_kv`, « documents:masquage »). Le
+  fichier d'origine n'est jamais touché ;
   les échéances des crédits, garanties et contrats sont calculées à la volée. Les tâches sans date se rangent à la
   main : leur ordre est celui du foyer, une liste d'identifiants gardée d'une pièce (`app_kv`, « agenda:ordre »),
   où chaque membre ne déplace que ce qu'il voit (`mergeOrder`, `src/lib/task-order.ts`) ; l'écran les groupe par

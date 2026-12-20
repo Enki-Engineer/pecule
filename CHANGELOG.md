@@ -3,6 +3,35 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.134.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Une facture se relie à l'opération qui l'a payée, même quand rien ne se ressemble.** Un objet acheté d'occasion
+  à un particulier, dont on garde la facture d'origine du premier acheteur : le virement est plus tardif, d'un autre
+  montant, à un autre nom. Pécule ne propose que les opérations qui ressemblent à la facture — même montant ou même
+  marchand, autour de sa date — et ne proposait donc rien ; la fiche d'une facture ne laissait pas en choisir une
+  autre. Sous « Opérations reliées », un champ cherche maintenant parmi toutes tes
+  opérations, par un mot du libellé ou de ta note, par le montant payé (« 120 », « 120,00 ») ou par le jour du
+  paiement (« 05/11/2026 ») ; toucher l'opération relie la facture. Il en va de même d'un paiement en plusieurs fois
+  ou d'un prix négocié. Le prix et le jour de ton achat restent ceux de l'opération ; la facture garde sa date et
+  son prix d'origine, et la garantie affichée est la sienne.
+- **Ta catégorie reste.** La catégorie des articles d'une facture ne se reporte sur l'opération reliée que si tu ne
+  l'as pas classée toi-même : c'était déjà la règle, l'écran et le manuel ne le disaient pas — et l'on pouvait croire
+  qu'un virement classé à la main changerait de catégorie en recevant sa facture. La fiche le dit, et l'assistant
+  aussi : sa confirmation, avant « Confirmer », dit ce que deviendra la catégorie de l'opération — inchangée,
+  remplacée par celle des articles, ou ventilée, avec le montant de chaque ligne.
+- **L'assistant ne conclut plus qu'une facture « n'a pas été payée » parce que rien ne lui ressemble.** Il demande
+  quelle opération l'a payée, la retrouve et propose de la relier, sans que le montant ni la date aient à
+  correspondre. Jusqu'ici, il ne savait proposer que de noter la facture « aucune opération attendue ». Le serveur
+  MCP reçoit les mêmes consignes.
+- **Une facture reliée n'est plus notée « aucune opération attendue ».** La relier à la main décoche la case d'elle-même.
+- Le message « Aucune opération proche (avant janvier 2026, Pécule n'a pas l'historique) » donnait une date qui
+  n'était vraie pour aucun autre foyer, et fausse dès que l'historique remonte plus loin : il dit maintenant ce que
+  Pécule a cherché.
+- Ce que l'assistant lisait de la suppression d'une facture était inexact — l'opération ne « retrouve » pas un
+  classement d'avant, elle garde la catégorie qu'elle porte : corrigé.
+
 ## 1.133.0
 
 Une migration (`0052_parts_exactes` : les parts d'un bien et d'un crédit gardent douze décimales au lieu de quatre,

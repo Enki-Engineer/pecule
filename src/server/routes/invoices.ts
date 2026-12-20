@@ -23,6 +23,7 @@ import {
   notInvoices,
   replaceItems,
   saveInvoice,
+  searchPayments,
   unlinkInvoice,
   updateInvoice,
   ventilateInvoice,
@@ -121,6 +122,16 @@ invoicesApi.get("/invoices/:id/suggestions", async (req, res) => {
     ids,
   );
   res.json({ transactions: ids.map((i) => rows.find((r) => r.id === i)).filter(Boolean) });
+});
+
+/**
+ * L'opération que le membre cherche lui-même (libellé, montant ou jour), quand aucune de celles que Pécule propose
+ * n'est la bonne : une facture n'est pas toujours au montant ni à la date de son paiement.
+ */
+invoicesApi.get("/invoices/:id/payments", async (req, res) => {
+  const id = await visibleInvoice(req, z.coerce.number().int().parse(req.params.id));
+  const { q: text } = z.object({ q: z.string().max(100).default("") }).parse(req.query);
+  res.json({ transactions: await searchPayments(id, userAccounts(req), text) });
 });
 
 /**

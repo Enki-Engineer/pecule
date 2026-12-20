@@ -5,7 +5,20 @@ import { z } from "zod";
 import { exec, one, q } from "./db.ts";
 import { aiClient, aiEnabled, aiModel, recordUsage } from "./ai.ts";
 import { aiPaused, assertAiBudget } from "./ai-cost.ts";
-import { autoMatch, cardDate, heldPayments, labelMatchesMerchant, legalWarranty, scoreCandidate, type Candidate, type MatchTransaction } from "../lib/invoices.ts";
+import {
+  autoMatch,
+  cardDate,
+  heldPayments,
+  labelMatchesMerchant,
+  legalWarranty,
+  paymentQuery,
+  scoreCandidate,
+  splitPlan,
+  type Candidate,
+  type MatchTransaction,
+  type SplitItem,
+  type SplitPlan,
+} from "../lib/invoices.ts";
 import { memberHolds, type Hold } from "./holds.ts";
 
 /*
@@ -310,13 +323,15 @@ export async function chargeTransactions(merchant: string, charges: { date: stri
 
 type InvoiceRow = { id: number; invoice_date: string | null; total: number | null; merchant: string };
 
+/** Comptes en observation (seconde source bancaire lue à part) : leurs opérations doublent celles des comptes en service. */
+const OBSERVED = "(SELECT id FROM accounts WHERE source = 'enablebanking' AND hidden = 1 AND excluded = 1)";
+
 const candidateTxs = (date: string) =>
   q<MatchTransaction>(
     `SELECT id, date, amount, label FROM transactions
      WHERE status IN ('posted', 'pending') AND amount < 0 AND date BETWEEN DATE_SUB(?, INTERVAL 25 DAY) AND DATE_ADD(?, INTERVAL 45 DAY)
        AND id NOT IN (SELECT transaction_id FROM invoice_transactions)
-       -- Comptes en observation (seconde source bancaire lue à part) : leurs opérations doublent celles des comptes en service.
-       AND account_id NOT IN (SELECT id FROM accounts WHERE source = 'enablebanking' AND hidden = 1 AND excluded = 1)`,
+       AND account_id NOT IN ${OBSERVED}`,
     [date, date],
   );
 
@@ -372,6 +387,42 @@ export async function paymentCandidates(invoiceId: number, accountsSql: string, 
 
 /** Identifiants des opérations candidates (écran de la facture). */
 export const invoiceSuggestions = async (invoiceId: number, accountsSql: string) => (await paymentCandidates(invoiceId, accountsSql)).map((c) => c.id);
+
+export type FoundPayment = { id: string; date: string; amount: number; label: string; merchant: string | null; account_name: string };
+
+/** Où un mot de la recherche se lit : ce que la banque a écrit, le nom retenu, la note du membre. */
+const SEARCHED = "CONCAT_WS(' ', t.label, t.merchant, t.bank_label, t.note)";
+/** Un mot à lire tel quel par LIKE : ses signes réservés sont précédés de « ! » (`ESCAPE '!'`, juste sur les deux moteurs et sous tout réglage). */
+const likeWord = (w: string) => `%${w.replace(/[!%_]/g, "!$&")}%`;
+/** Le montant cherché, au centime, sans égard au signe : une dépense et un remboursement se cherchent de la même façon. */
+const SAME_AMOUNT = "ABS(ABS(t.amount) - ?) < 0.005";
+
+/**
+ * L'opération que le membre désigne lui-même, cherchée par son libellé, son montant ou son jour (`paymentQuery`) parmi
+ * ses comptes. Ni le montant, ni la date, ni le marchand de la facture n'y entrent : une facture n'est pas toujours
+ * celle du paiement (facture d'origine d'un achat d'occasion, paiement en plusieurs fois, prix négocié), et le
+ * rapprochement ne propose alors rien. Les opérations au montant cherché d'abord, puis les plus récentes ; celles
+ * que la facture porte déjà n'y sont pas.
+ */
+export async function searchPayments(invoiceId: number, accountsSql: string, text: string, limit = 20): Promise<FoundPayment[]> {
+  const query = paymentQuery(text);
+  if (!query) return [];
+  const words = query.words.map(() => `${SEARCHED} LIKE ? ESCAPE '!'`).join(" AND ");
+  const patterns = query.words.map(likeWord);
+  let where = words;
+  let params: unknown[] = patterns;
+  if (query.day) (where = "(t.date = ? OR t.purchase_date = ?)"), (params = [query.day, query.day]);
+  else if (query.amount != null) (where = `(${SAME_AMOUNT} OR (${words}))`), (params = [query.amount, ...patterns]);
+  const rows = await q<FoundPayment>(
+    `SELECT t.id, t.date, t.amount, t.label, t.merchant, COALESCE(a.display_name, a.name) AS account_name
+     FROM transactions t JOIN ${accountsSql} a ON a.id = t.account_id
+     WHERE t.status IN ('posted', 'pending') AND t.account_id NOT IN ${OBSERVED}
+       AND t.id NOT IN (SELECT transaction_id FROM invoice_transactions WHERE invoice_id = ?) AND ${where}
+     ORDER BY ${query.amount != null ? `${SAME_AMOUNT} DESC, ` : ""}t.date DESC, t.id DESC LIMIT ?`,
+    [invoiceId, ...params, ...(query.amount != null ? [query.amount] : []), limit],
+  );
+  return rows.map((r) => ({ ...r, amount: Number(r.amount) }));
+}
 
 /** Relie automatiquement les factures sans opération quand une seule opération colle (montant + marchand + date). */
 export async function matchInvoices(onlyId?: number): Promise<number> {
@@ -450,6 +501,8 @@ export function notInvoices(ids: Iterable<number>): { sql: string; params: numbe
 
 export async function linkInvoice(invoiceId: number, txId: string) {
   await exec("INSERT IGNORE INTO invoice_transactions (invoice_id, transaction_id, source) VALUES (?, ?, 'manuel')", [invoiceId, txId]);
+  // Le membre vient de dire quelle opération l'a payée : la facture n'est plus notée « aucune opération attendue ».
+  await exec("UPDATE invoices SET no_match = 0 WHERE id = ? AND no_match = 1", [invoiceId]);
   await ventilate(txId);
 }
 
@@ -460,53 +513,52 @@ export async function unlinkInvoice(invoiceId: number, txId: string) {
 
 /* ---------- Ventilation ---------- */
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
-
 /** Les catégories venues des factures ne remplacent ni un choix manuel ni l'historique repris d'un autre outil (sauf « Divers »). */
 const OVERRIDABLE = "(category_id IS NULL OR category_source IN ('auto', 'regle', 'facture') OR category_id = 'B12-02')";
 
 /**
+ * Une opération et ce que les articles de ses factures en font (`splitPlan`, `src/lib/invoices.ts`). `withInvoice` :
+ * comme si cette facture lui était déjà reliée — ce que l'assistant dit avant « Confirmer ». Rien n'est écrit.
+ */
+export async function plannedSplit(txId: string, withInvoice?: number): Promise<{ tx: { id: string; amount: number; category_id: string | null; category_source: string | null }; plan: SplitPlan } | null> {
+  const tx = await one<{ id: string; amount: number; category_id: string | null; category_source: string | null; overridable: number }>(
+    `SELECT id, amount, category_id, category_source, ${OVERRIDABLE} AS overridable FROM transactions WHERE id = ?`,
+    [txId],
+  );
+  if (!tx) return null;
+  // Un article dont la catégorie n'est plus au référentiel (retirée depuis) compte comme un article sans catégorie.
+  const items = await q<SplitItem>(
+    `SELECT ii.label, ii.amount, c.id AS category_id FROM invoice_items ii LEFT JOIN categories c ON c.id = ii.category_id
+     WHERE ii.invoice_id IN (SELECT it.invoice_id FROM invoice_transactions it WHERE it.transaction_id = ?)${withInvoice == null ? "" : " OR ii.invoice_id = ?"}
+     ORDER BY ii.invoice_id, ii.position`,
+    withInvoice == null ? [txId] : [txId, withInvoice],
+  );
+  const amount = Number(tx.amount);
+  const plan = splitPlan(amount, !!tx.overridable, items.map((i) => ({ ...i, amount: i.amount == null ? null : Number(i.amount) })));
+  return { tx: { id: tx.id, amount, category_id: tx.category_id, category_source: tx.category_source }, plan };
+}
+
+/**
  * Catégorise une opération d'après les articles de ses factures : une seule catégorie → l'opération
  * la prend ; plusieurs → ventilation au prorata des montants des articles (lignes regroupées par
- * catégorie, l'arrondi sur la plus grosse). Sans article catégorisé, rien ne change.
+ * catégorie, l'arrondi sur la plus grosse). Sans article catégorisé, rien ne change, et une catégorie que le membre a
+ * choisie reste.
  */
 export async function ventilate(txId: string) {
-  const tx = await one<{ id: string; amount: number; category_source: string | null; overridable: number }>(
-    `SELECT id, amount, category_source, ${OVERRIDABLE} AS overridable FROM transactions WHERE id = ?`,
-    [txId],
-  );
-  if (!tx) return;
-  // Un article dont la catégorie n'est plus au référentiel (retirée depuis) compte comme un article sans catégorie.
-  const items = await q<{ label: string; amount: number | null; category_id: string | null }>(
-    `SELECT ii.label, ii.amount, c.id AS category_id FROM invoice_items ii JOIN invoice_transactions it ON it.invoice_id = ii.invoice_id
-     LEFT JOIN categories c ON c.id = ii.category_id
-     WHERE it.transaction_id = ? ORDER BY ii.invoice_id, ii.position`,
-    [txId],
-  );
-  const hadSplits = !!(await one("SELECT id FROM transaction_splits WHERE transaction_id = ? LIMIT 1", [txId]));
-  const usable = items.filter((i) => i.category_id);
-  if (!usable.length || usable.length < items.length || !tx.overridable) {
+  const planned = await plannedSplit(txId);
+  if (!planned) return;
+  const { tx, plan } = planned;
+  if (plan.kind === "garde") {
     // Facture détachée ou articles incomplets : on retire une ventilation devenue fausse.
-    if (hadSplits && tx.category_source === "facture") await exec("DELETE FROM transaction_splits WHERE transaction_id = ?", [txId]);
+    if (tx.category_source === "facture") await exec("DELETE FROM transaction_splits WHERE transaction_id = ?", [txId]);
     return;
   }
-  const byCat = new Map<string, { total: number; labels: string[] }>();
-  for (const i of usable) {
-    const g = byCat.get(i.category_id!) ?? { total: 0, labels: [] };
-    g.total += Math.abs(i.amount ?? 0);
-    g.labels.push(i.label);
-    byCat.set(i.category_id!, g);
-  }
-  const groups = [...byCat.entries()].sort((a, b) => b[1].total - a[1].total);
   await exec("DELETE FROM transaction_splits WHERE transaction_id = ?", [txId]);
-  await exec("UPDATE transactions SET category_id = ?, category_source = 'facture' WHERE id = ?", [groups[0][0], txId]);
-  const sum = groups.reduce((s, [, g]) => s + g.total, 0);
-  if (groups.length < 2 || sum <= 0) return;
-  const parts = groups.map(([cat, g]) => ({ cat, label: g.labels.join(" · ").slice(0, 255), amount: r2((tx.amount * g.total) / sum) }));
-  parts[0].amount = r2(parts[0].amount + tx.amount - parts.reduce((s, p) => s + p.amount, 0));
+  await exec("UPDATE transactions SET category_id = ?, category_source = 'facture' WHERE id = ?", [plan.category, txId]);
+  if (plan.kind !== "ventilation") return;
   let pos = 0;
-  for (const p of parts)
-    await exec("INSERT INTO transaction_splits (transaction_id, position, amount, category_id, label) VALUES (?, ?, ?, ?, ?)", [txId, pos++, p.amount, p.cat, p.label]);
+  for (const p of plan.parts)
+    await exec("INSERT INTO transaction_splits (transaction_id, position, amount, category_id, label) VALUES (?, ?, ?, ?, ?)", [txId, pos++, p.amount, p.category, p.label]);
 }
 
 export async function ventilateInvoice(invoiceId: number) {

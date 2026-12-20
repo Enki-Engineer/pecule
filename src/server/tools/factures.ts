@@ -2,10 +2,10 @@ import { moneyIn } from "../region.ts";
 import { z } from "zod";
 import { exec, one, q } from "../db.ts";
 import { userAccountsSql } from "../actions.ts";
-import { TO_MATCH, awaitedInvoices, invoiceDetail, invoiceVisible, linkInvoice, notInvoices, paymentCandidates, unlinkInvoice, updateInvoice, type Awaiting } from "../invoices.ts";
+import { TO_MATCH, awaitedInvoices, invoiceDetail, invoiceVisible, linkInvoice, notInvoices, paymentCandidates, plannedSplit, unlinkInvoice, updateInvoice, type Awaiting } from "../invoices.ts";
 import { displayLabel } from "../../lib/labels.ts";
 import { ToolError, change, day, money, field, longDate, readTool, today, writeTool } from "./registry.ts";
-import { t as tr, tk, tn } from "../../lib/i18n.ts";
+import { t as tr, td, tk, tn } from "../../lib/i18n.ts";
 
 /* Factures : recherche, détail, rapprochement avec les opérations, garantie. */
 
@@ -45,6 +45,34 @@ const pendingPayment = (w: Awaiting) => ({
     ? "La banque a autorisé ce paiement sans l'avoir encore écrit : ce n'est pas encore une opération, on ne peut pas y relier la facture. Elle sera reliée d'elle-même quand la banque aura écrit l'achat (d'ici quelques jours). Rien à faire : ne propose ni link_invoice ni no_payment_expected."
     : "La banque a autorisé un paiement de ce montant chez ce marchand sans l'avoir encore écrit : ce n'est pas encore une opération, on ne peut pas y relier la facture. Plusieurs paiements lui ressemblent : le membre choisira le bon une fois qu'ils seront tous écrits.",
 });
+
+/**
+ * Ce que l'assistant lit quand le rapprochement ne propose rien : ce n'est pas « pas payée ». Une facture n'est pas
+ * toujours celle du paiement, et c'est alors le membre qui désigne l'opération.
+ */
+const NO_CANDIDATE =
+  "Aucune opération ne ressemble à cette facture : la recherche ne retient qu'un même montant ou un même marchand, de 20 jours avant à 7 jours après sa date. " +
+  "Cela ne dit pas qu'aucun compte du foyer ne l'a payée. Si le membre sait quelle opération l'a payée — autre montant, autre date ou autre bénéficiaire : " +
+  "facture d'origine d'un achat d'occasion payé à un particulier, paiement en plusieurs fois, prix négocié —, retrouve-la avec search_transactions et propose link_invoice : " +
+  "ni le montant ni la date n'ont à correspondre, et une catégorie que le membre a choisie sur l'opération reste. no_payment_expected ne vaut que si aucune opération du foyer ne l'a payée.";
+
+/**
+ * Ce que le lien fera de la catégorie de l'opération, dit avant « Confirmer » : relier écrit aussi là. `invoiceId` :
+ * la facture qu'on s'apprête à relier, comptée comme si elle l'était déjà.
+ */
+async function categoryEffect(invoiceId: number, txId: string): Promise<string> {
+  const planned = await plannedSplit(txId, invoiceId);
+  if (!planned) throw new ToolError("Opération introuvable");
+  const { tx, plan } = planned;
+  const ids = [tx.category_id, ...(plan.kind === "garde" ? [] : plan.kind === "categorie" ? [plan.category] : plan.parts.map((p) => p.category))].filter((c): c is string => !!c);
+  const rows = ids.length ? await q<{ id: string; name: string }>(`SELECT id, name FROM categories WHERE id IN (${ids.map(() => "?").join(",")})`, ids) : [];
+  const names = new Map(rows.map((c) => [c.id, td(c.name)]));
+  const name = (id: string | null) => (id ? (names.get(id) ?? id) : tr("aucune##catégorie"));
+  if (plan.kind === "ventilation") return field(tr("Opération ventilée"), plan.parts.map((p) => `${name(p.category)} ${money(p.amount)}`).join(" · "));
+  const now = name(tx.category_id);
+  const next = plan.kind === "categorie" ? name(plan.category) : now;
+  return next === now ? field(tr("Catégorie de l'opération"), tr("{categorie} (inchangée)", { categorie: now })) : change(tr("Catégorie de l'opération"), now, next);
+}
 
 const searchInvoices = readTool({
   name: "search_invoices",
@@ -130,7 +158,8 @@ const findPayment = readTool({
   name: "find_payment_candidates",
   progress: tk("Recherche du paiement…"),
   description:
-    "Opérations bancaires qui peuvent correspondre au paiement d'une facture, les plus probables d'abord, avec les critères (même montant, même marchand, écart en jours entre la date d'achat et la facture ; other_invoices = factures déjà reliées à l'opération). bank_history = période couverte par les relevés. Les cartes à débit différé sont prélevées le 1er du mois suivant : un achat récent peut ne pas encore apparaître. pending_authorizations : la banque a autorisé le paiement sans l'avoir encore écrit — ce n'est pas une opération, rien ne s'y relie ; note dit ce qui suivra.",
+    "Opérations bancaires qui peuvent correspondre au paiement d'une facture, les plus probables d'abord, avec les critères (même montant, même marchand, écart en jours entre la date d'achat et la facture ; other_invoices = factures déjà reliées à l'opération). bank_history = période couverte par les relevés. Les cartes à débit différé sont prélevées le 1er du mois suivant : un achat récent peut ne pas encore apparaître. pending_authorizations : la banque a autorisé le paiement sans l'avoir encore écrit — ce n'est pas une opération, rien ne s'y relie ; note dit ce qui suivra. " +
+    "Une liste vide ne dit pas que la facture n'a pas été payée : seuls un même montant ou un même marchand, autour de sa date, sont retenus. Une opération que le membre désigne lui-même — autre montant, autre date, autre bénéficiaire — se cherche par search_transactions et se relie par link_invoice (note le rappelle).",
   input: z.object({ invoice_id: z.number().int() }),
   async run({ userId }, { invoice_id }) {
     const inv = await visibleInvoice(userId, invoice_id);
@@ -140,7 +169,7 @@ const findPayment = readTool({
     const awaiting = (await awaitedInvoices(userId, invoice_id)).get(invoice_id);
     return {
       invoice: inv,
-      ...(awaiting ? pendingPayment(awaiting) : {}),
+      ...(awaiting ? pendingPayment(awaiting) : candidates.length ? {} : { note: NO_CANDIDATE }),
       candidates: candidates.map((c) => ({
         transaction_id: c.id,
         date: c.date,
@@ -161,24 +190,31 @@ const findPayment = readTool({
 
 const linkTool = writeTool({
   name: "link_invoice",
-  description: "Relie une facture à l'opération qui l'a payée ; les catégories des articles s'appliquent alors à l'opération (ou la ventilent).",
+  description:
+    "Relie une facture à l'opération qui l'a payée. Ni le montant ni la date n'ont à correspondre : quand le membre désigne l'opération (facture d'origine d'un achat d'occasion payé à un particulier, paiement en plusieurs fois, prix négocié), c'est elle qu'on relie — le prix et le jour payés sont ceux de l'opération, la garantie reste celle de la facture. " +
+    "Les catégories des articles ne s'appliquent à l'opération (ou ne la ventilent, au prorata de son propre montant) que si elle n'est pas classée ou l'a été d'office : une catégorie que le membre a choisie reste. La confirmation dit ce que devient la catégorie. Une facture notée « aucune opération attendue » ne l'est plus une fois reliée.",
   input: z.object({ invoice_id: z.number().int(), transaction_id: z.string().max(160) }),
   async describe({ userId }, i) {
     const inv = await visibleInvoice(userId, i.invoice_id);
     const tx = await visibleTransaction(userId, i.transaction_id);
-    return { label: tr("Relier la facture « {titre} » à l'opération du {date}", { titre: inv.title, date: frDate(tx.date) }), details: [field(tr("Facture"), invoiceLine(inv)), field(tr("Opération"), txLine(tx))] };
+    const details = [field(tr("Facture"), invoiceLine(inv)), field(tr("Opération"), txLine(tx)), await categoryEffect(i.invoice_id, i.transaction_id)];
+    if (inv.no_match) details.push(tr("La facture ne sera plus notée « aucune opération attendue »"));
+    return { label: tr("Relier la facture « {titre} » à l'opération du {date}", { titre: inv.title, date: frDate(tx.date) }), details };
   },
   async run({ userId }, i) {
     await visibleInvoice(userId, i.invoice_id);
     await visibleTransaction(userId, i.transaction_id);
     await linkInvoice(i.invoice_id, i.transaction_id);
+    const kept = (await plannedSplit(i.transaction_id))?.plan;
     const after = await one<{ category: string | null; splits: number }>(
       `SELECT c.name AS category, (SELECT COUNT(*) FROM transaction_splits s WHERE s.transaction_id = t.id) AS splits
        FROM transactions t LEFT JOIN categories c ON c.id = t.category_id WHERE t.id = ?`,
       [i.transaction_id],
     );
     const cat = after?.splits ? `ventilée en ${after.splits} catégories` : after?.category ? `catégorie : ${after.category}` : "sans catégorie";
-    return `Fait : facture reliée (opération ${cat}).`;
+    // Ce que l'assistant en redit au membre : sa catégorie n'a pas été remplacée par celle des articles.
+    const why = kept?.kind === "garde" && kept.why === "choix" && after?.category ? " Le membre avait choisi cette catégorie : celles des articles de la facture ne la remplacent pas." : "";
+    return `Fait : facture reliée (opération ${cat}).${why}`;
   },
 });
 
@@ -204,7 +240,7 @@ const unlinkTool = writeTool({
 const updateTool = writeTool({
   name: "update_invoice",
   description:
-    "Corrige ou complète une facture : marchand, titre, date d'achat, total TTC, fin de garantie, notes ; no_payment_expected=true quand aucune opération n'apparaîtra dans Pécule (payée par un tiers, carte absente de l'historique) ; private=true pour la réserver à l'utilisateur, false pour la rendre commune.",
+    "Corrige ou complète une facture : marchand, titre, date d'achat, total TTC, fin de garantie, notes ; no_payment_expected=true quand aucune opération n'apparaîtra dans Pécule (payée par un tiers, carte absente de l'historique) — pas quand une opération du foyer l'a payée à un autre montant ou à une autre date : celle-là se relie par link_invoice ; private=true pour la réserver à l'utilisateur, false pour la rendre commune.",
   input: z.object({
     invoice_id: z.number().int(),
     merchant: z.string().min(1).max(120).optional(),
@@ -253,7 +289,7 @@ const updateTool = writeTool({
 
 const deleteTool = writeTool({
   name: "delete_invoice",
-  description: "Supprime définitivement une facture (fichier et articles compris) : doublon, facture importée par erreur, facture qui ne concerne pas le foyer. Les opérations reliées sont détachées et retrouvent leur classement d'avant.",
+  description: "Supprime définitivement une facture (fichier et articles compris) : doublon, facture importée par erreur, facture qui ne concerne pas le foyer. Les opérations reliées sont détachées : une ventilation venue de la facture est retirée, la catégorie de l'opération reste celle qu'elle porte.",
   input: z.object({ invoice_id: z.number().int() }),
   async describe({ userId }, i) {
     const inv = await visibleInvoice(userId, i.invoice_id);

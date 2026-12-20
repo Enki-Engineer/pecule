@@ -417,7 +417,7 @@ function InvoiceSheet({ id, onClose }: { id: number; onClose: () => void }) {
                   <ItemRow key={it.id} item={it} currency={d.invoice.currency} categories={categories.data?.categories ?? []} onCategory={(c) => setItemCategory(it, c)} />
                 ))}
               </Card>
-              <p className="mt-1.5 px-1 text-xs text-muted">{t("La catégorie des articles se reporte sur l'opération reliée (ventilée si les catégories diffèrent).")}</p>
+              <p className="mt-1.5 px-1 text-xs text-muted">{t("La catégorie des articles se reporte sur l'opération reliée (ventilée si les catégories diffèrent), sauf si tu as classé cette opération toi-même : ta catégorie reste.")}</p>
             </section>
           )}
 
@@ -492,10 +492,16 @@ function LinkedTransactions({
   txs: LinkedTransaction[];
   /** Les autorisations en cours qui paient la facture, tant qu'elle n'a pas d'opération. */
   awaiting: InvoiceDetail["awaiting"];
-  onLink: (txId: string) => void;
+  /** Rend vrai une fois le lien fait et la fiche relue. */
+  onLink: (txId: string) => Promise<boolean>;
   onUnlink: (txId: string) => void;
 }) {
   const [looking, setLooking] = useState(false);
+  // Le lien fait, la recherche se replie : restée ouverte, elle disait encore « aucune opération ne répond à cette
+  // recherche » sous l'opération qu'on venait de relier.
+  const link = async (txId: string) => {
+    if (await onLink(txId)) setLooking(false);
+  };
   const suggestions = useQuery({
     queryKey: ["invoice", id, "suggestions"],
     queryFn: () => api<{ transactions: LinkedTransaction[] }>(`/invoices/${id}/suggestions`),
@@ -556,28 +562,88 @@ function LinkedTransactions({
             <div className="mb-1.5 px-1 text-xs text-muted">{t("Opérations proches (date d'achat, montant, marchand) :")}</div>
             <Card className="divide-y divide-line">
               {suggestions.data.transactions.map((tx) => (
-                <button key={tx.id} type="button" onClick={() => onLink(tx.id)} className="press flex w-full items-center gap-3 px-4 py-3 text-left">
-                  <Link2 size={16} className="shrink-0 text-accent" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[14px] font-medium">{tx.merchant || displayLabel(tx.label)}</div>
-                    <div className="truncate text-xs text-muted">
-                      {tx.label} · {tx.account_name}
-                    </div>
-                  </div>
-                  <Amount value={tx.amount} className="text-sm font-semibold" />
-                </button>
+                <PaymentRow key={tx.id} tx={tx} detail={`${tx.label} · ${tx.account_name}`} onLink={link} />
               ))}
             </Card>
           </>
         ) : awaiting?.holds.length ? null : (
-          <p className="px-1 text-xs text-muted">{t("Aucune opération proche (avant janvier 2026, Pécule n'a pas l'historique).")}</p>
+          <p className="px-1 text-xs text-muted">{t("Aucune opération ne ressemble à cette facture : même montant ou même marchand, autour de sa date.")}</p>
         ))}
+      {/* Le paiement en cours d'autorisation n'appelle aucun geste : la recherche ne s'y propose que si on la demande. */}
+      {(looking || (txs.length === 0 && !awaiting?.holds.length)) && <PaymentSearch id={id} onLink={link} />}
       {txs.length > 0 && !looking && (
         <button type="button" onClick={() => setLooking(true)} className="w-full py-2 text-sm text-accent">
           {t("Relier une autre opération")}
         </button>
       )}
     </section>
+  );
+}
+
+/** Une opération à relier : la toucher relie la facture. `detail` : ce qui la distingue de ses voisines. */
+function PaymentRow({ tx, detail, onLink }: { tx: LinkedTransaction; detail: string; onLink: (txId: string) => void }) {
+  return (
+    <button type="button" onClick={() => onLink(tx.id)} className="press flex w-full items-center gap-3 px-4 py-3 text-left" data-payment={tx.id}>
+      <Link2 size={16} className="shrink-0 text-accent" />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[14px] font-medium">{tx.merchant || displayLabel(tx.label)}</div>
+        <div className="truncate text-xs text-muted">{detail}</div>
+      </div>
+      <Amount value={tx.amount} className="text-sm font-semibold" />
+    </button>
+  );
+}
+
+/**
+ * Chercher soi-même l'opération qui a payé. Pécule ne propose que ce qui ressemble à la facture — même montant ou même
+ * marchand, autour de sa date — ; or une facture n'est pas toujours celle du paiement : la facture d'origine d'un achat
+ * d'occasion, payé plus tard et moins cher à un particulier, ou un paiement en plusieurs fois.
+ */
+function PaymentSearch({ id, onLink }: { id: number; onLink: (txId: string) => void }) {
+  const [search, setSearch, query] = useListSearch("");
+  const found = useQuery({
+    queryKey: ["invoice", id, "payments", query],
+    queryFn: () => api<{ transactions: LinkedTransaction[] }>(`/invoices/${id}/payments?q=${encodeURIComponent(query)}`),
+    enabled: query.length > 0,
+    placeholderData: keepPreviousData,
+  });
+  // Le champ vidé, la réponse d'avant ne se montre plus : elle ne répond à rien.
+  const rows = query ? found.data?.transactions : undefined;
+  return (
+    <div className="mt-3" data-payment-search>
+      <p className="mb-1.5 px-1 text-xs text-muted">
+        {t("Payée à un autre montant ou à une autre date (un achat d'occasion avec sa facture d'origine, un paiement en plusieurs fois) ? Cherche l'opération toi-même :")}
+      </p>
+      <label className="card flex items-center gap-2 px-4 py-3">
+        <Search size={18} className="shrink-0 text-muted" />
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={t("Libellé, montant ou date")}
+          aria-label={t("Chercher une opération à relier")}
+          maxLength={100}
+          className="w-full min-w-0 bg-transparent text-[16px] outline-none placeholder:text-muted"
+          enterKeyHint="search"
+        />
+        {search && (
+          <button type="button" onClick={() => setSearch("")} aria-label={t("Effacer")}>
+            <X size={18} className="text-muted" />
+          </button>
+        )}
+      </label>
+      {query && found.isLoading && <Spinner label={t("Recherche…")} />}
+      {found.error && <ErrorBox error={found.error} />}
+      {rows &&
+        (rows.length ? (
+          <Card className="mt-2 divide-y divide-line">
+            {rows.map((tx) => (
+              <PaymentRow key={tx.id} tx={tx} detail={`${dateFr(tx.date)} · ${tx.account_name}`} onLink={onLink} />
+            ))}
+          </Card>
+        ) : (
+          <p className="mt-2 px-1 text-xs text-muted">{t("Aucune opération ne répond à cette recherche.")}</p>
+        ))}
+    </div>
   );
 }
 

@@ -138,7 +138,17 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   écrit) — le dit (`awaitedInvoices`, `src/server/invoices.ts`) : « en cours d'autorisation » dans la liste,
   l'encart des autorisations dans sa fiche. Rien n'est relié ni gardé : c'est calculé à la lecture, et elle sort
   de ce qui est « à rapprocher » (`TO_MATCH`, `notInvoices` : l'écran, « À traiter », les outils de l'assistant)
-  tant qu'elle attend. L'achat écrit, le rapprochement d'office la relie comme une autre.
+  tant qu'elle attend. L'achat écrit, le rapprochement d'office la relie comme une autre. **Une facture n'est pas
+  toujours celle du paiement** — la facture d'origine d'un achat d'occasion payé à un particulier, un paiement en
+  plusieurs fois, un prix négocié : autre montant, autre date, autre bénéficiaire —, et le rapprochement, qui ne
+  retient qu'un même montant ou un même marchand autour de sa date, ne propose alors rien. Le membre désigne donc
+  l'opération lui-même : la fiche d'une facture la cherche par son libellé, son montant ou son jour
+  (`paymentQuery`, `src/lib/invoices.ts` ; `searchPayments`, `GET /api/invoices/:id/payments`), l'assistant par
+  `search_transactions`, et le lien (`linkInvoice`) ne contrôle ni montant ni date. Ce qu'il fait de la catégorie
+  de l'opération n'a qu'une règle, pure (`splitPlan`) : `ventilate` l'écrit, et la confirmation de `link_invoice`
+  la montre avant le geste (`plannedSplit`) — une catégorie que le membre a choisie reste, et c'est le montant de
+  l'opération qui est ventilé, pas celui de la facture. Une facture reliée à la main n'est plus notée « aucune
+  opération attendue ».
 - **Patrimoine** — `assets`, `loans` et `loan_schedule`, `crypto_positions`, `prices`, `wealth_snapshots` (un
   instantané par membre et par jour). Les quantités crypto viennent de sources par membre (`crypto_sources`,
   `src/server/crypto.ts`) : un portefeuille lu par son adresse publique, sans intermédiaire ni clé

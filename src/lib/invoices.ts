@@ -3,6 +3,7 @@
  * 1er du mois suivant, mais le libellé garde la date d'achat (« Carte 17 02 26 Amazon… ») :
  * c'est elle qu'on compare à la date de la facture.
  */
+import { parseAmount, parseDay } from "./bank-files.ts";
 
 const norm = (s: string) =>
   s
@@ -98,6 +99,75 @@ export function heldPayments<H extends MatchHold>(inv: MatchInvoice, holds: read
     const c = scoreCandidate(inv, { id: "", date: h.bought ?? today, amount: h.amount, label: h.label });
     return !!c && c.amount && c.merchant;
   });
+}
+
+/* ---------- L'opération que le membre désigne lui-même ---------- */
+
+/**
+ * Ce que le membre tape pour retrouver l'opération qui a payé une facture : un jour, un montant, ou des mots.
+ * `words` : chacun doit se lire dans le libellé, le marchand ou la note ; un montant se cherche aussi comme un texte
+ * (un libellé porte parfois un nombre).
+ */
+export type PaymentQuery = { day: string | null; amount: number | null; words: string[] };
+
+/** Nombre de mots retenus : au-delà, la saisie n'est plus une recherche. */
+const QUERY_WORDS = 6;
+
+/**
+ * Lit la saisie. Un jour s'écrit comme l'écran l'écrit, le jour d'abord et avec son année (« 05/11/2026 »,
+ * « 05.11.26 », « 2026-11-05 ») ; un montant sans son signe (« 120 », « 120,00 », « 1 229,90 € ») : une dépense et un
+ * remboursement se cherchent de la même façon. Sans année, « 05.11 » est un montant. null : rien à chercher.
+ */
+export function paymentQuery(input: string): PaymentQuery | null {
+  const s = input.replace(/\s+/g, " ").trim();
+  if (!s) return null;
+  const day = /^[\d/.\-' ]+$/.test(s) ? parseDay(s) : null;
+  if (day) return { day, amount: null, words: [] };
+  const amount = parseAmount(s);
+  if (amount) return { day: null, amount: Math.abs(amount), words: [s] };
+  return { day: null, amount: null, words: s.split(" ").slice(0, QUERY_WORDS) };
+}
+
+/* ---------- Ce que le lien fait de la catégorie de l'opération ---------- */
+
+/** Un article d'une facture reliée, vu par la ventilation ; `category_id` nul : sans catégorie, ou catégorie retirée. */
+export type SplitItem = { label: string; amount: number | null; category_id: string | null };
+
+/**
+ * Ce que les articles des factures reliées font d'une opération. « garde » : rien ne change — `choix`, sa catégorie
+ * n'est pas de celles qu'une facture remplace (le membre l'a choisie) ; `articles`, tous les articles n'ont pas la
+ * leur. « categorie » : elle prend celle des articles. « ventilation » : ses lignes, la plus grosse d'abord.
+ */
+export type SplitPlan =
+  | { kind: "garde"; why: "choix" | "articles" }
+  | { kind: "categorie"; category: string }
+  | { kind: "ventilation"; category: string; parts: { category: string; label: string; amount: number }[] };
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * La règle de la ventilation, pour l'écriture (`ventilate`, `src/server/invoices.ts`) comme pour ce que l'assistant en
+ * dit avant « Confirmer ». C'est le montant de l'opération qui est réparti, au prorata des articles, l'arrondi sur la
+ * plus grosse ligne : une facture n'est pas toujours au montant de son paiement (prix négocié, paiement en plusieurs
+ * fois, facture d'origine d'un achat d'occasion). `overridable` : la catégorie de l'opération peut céder à une facture.
+ */
+export function splitPlan(amount: number, overridable: boolean, items: readonly SplitItem[]): SplitPlan {
+  if (!overridable) return { kind: "garde", why: "choix" };
+  const usable = items.filter((i) => i.category_id);
+  if (!usable.length || usable.length < items.length) return { kind: "garde", why: "articles" };
+  const byCat = new Map<string, { total: number; labels: string[] }>();
+  for (const i of usable) {
+    const g = byCat.get(i.category_id!) ?? { total: 0, labels: [] };
+    g.total += Math.abs(i.amount ?? 0);
+    g.labels.push(i.label);
+    byCat.set(i.category_id!, g);
+  }
+  const groups = [...byCat.entries()].sort((a, b) => b[1].total - a[1].total);
+  const sum = groups.reduce((s, [, g]) => s + g.total, 0);
+  if (groups.length < 2 || sum <= 0) return { kind: "categorie", category: groups[0][0] };
+  const parts = groups.map(([category, g]) => ({ category, label: g.labels.join(" · ").slice(0, 255), amount: cents((amount * g.total) / sum) }));
+  parts[0].amount = cents(parts[0].amount + amount - parts.reduce((s, p) => s + p.amount, 0));
+  return { kind: "ventilation", category: groups[0][0], parts };
 }
 
 /** Garantie légale de conformité (2 ans) à partir de la date d'achat. */

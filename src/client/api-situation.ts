@@ -106,7 +106,8 @@ export type Commitment = {
   renewal_date: string | null;
   notice_days: number | null;
   notes: string | null;
-  last_seen: { date: string; amount: number } | null;
+  /** Dernier paiement retrouvé ; `total` et `count` : ce que son mois a porté en tout (absents d'une réponse gardée par l'appareil avant que le serveur ne les rende). */
+  last_seen: { date: string; amount: number; total?: number; count?: number } | null;
 };
 export type Budget = {
   commitments: Commitment[];

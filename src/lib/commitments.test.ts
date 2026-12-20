@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_GROUP, asCommitmentAxis, commitmentSections, isCounted, monthlyOf, sectionKey } from "./commitments.ts";
+import { NO_GROUP, asCommitmentAxis, commitmentSections, designates, hasMotif, isCounted, lastSeen, monthlyOf, sectionKey } from "./commitments.ts";
 
 const c = (label: string, type: string, group_name: string | null, amount: { monthly?: number; annual?: number }, status = "actif") => ({ label, type, group_name, status, monthly: amount.monthly ?? null, annual: amount.annual ?? null });
 
@@ -57,5 +57,66 @@ describe("engagements du budget", () => {
     expect(asCommitmentAxis("groupe")).toBe("groupe");
     expect(asCommitmentAxis(null)).toBe("groupe");
     expect(asCommitmentAxis("autre")).toBe("groupe");
+  });
+});
+
+describe("les opérations d'un engagement", () => {
+  const byPattern = (match_pattern: string | null) => ({ label: "Énergie nantaise — électricité et gaz", label_regex: null, match_pattern });
+  const named = { label: "Prêt du studio", label_regex: "^[0-9]{7} +od[0-9]+$", match_pattern: "banque du port" };
+  const op = (labelKey: string, merchant: string | null = null) => ({ labelKey, merchant });
+
+  it("désigne par son motif, cherché n'importe où dans la clé de libellé, sans égard aux accents ni aux majuscules", () => {
+    expect(designates(byPattern("energie nantaise"), op("prlv sepa energie nantaise 0042"))).toBe(true);
+    expect(designates(byPattern("Énergie Nantaise"), op("prlv sepa energie nantaise"))).toBe(true);
+    expect(designates(byPattern("energie nantaise"), op("prlv sepa energies de nantes"))).toBe(false);
+    // Comme LIKE : « % » vaut n'importe quelle suite, « _ » un signe, et le reste se lit à la lettre.
+    expect(designates(byPattern("energie%nantaise"), op("energie verte nantaise"))).toBe(true);
+    expect(designates(byPattern("energie_nantaise"), op("energie-nantaise"))).toBe(true);
+    expect(designates(byPattern("energie_nantaise"), op("energienantaise"))).toBe(false);
+    expect(designates(byPattern("a.b"), op("axb"))).toBe(false);
+    expect(designates(byPattern("50\\%"), op("remise 50% fidelite"))).toBe(true);
+    expect(designates(byPattern("50\\%"), op("remise 500 fidelite"))).toBe(false);
+  });
+
+  it("désigne par son nom, à la place du motif, une fois reconnu dans les prélèvements", () => {
+    expect(designates(named, op("0417012 od123", "Prêt du studio"))).toBe(true);
+    expect(designates(named, op("0417012 od123", "pret du studio "))).toBe(true);
+    // Son motif ne compte plus : seules les opérations qui portent son nom sont les siennes.
+    expect(designates(named, op("prlv banque du port", "Banque du port"))).toBe(false);
+    expect(designates(named, op("prlv banque du port"))).toBe(false);
+  });
+
+  it("ne désigne rien sans motif ni nom reconnu", () => {
+    expect(designates(byPattern(null), op("prlv sepa energie nantaise"))).toBe(false);
+    expect(designates(byPattern(""), op("prlv sepa energie nantaise"))).toBe(false);
+    expect(hasMotif(byPattern(null))).toBe(false);
+    expect(hasMotif(byPattern("energie"))).toBe(true);
+    expect(hasMotif(named)).toBe(true);
+  });
+
+  it("rend le dernier prélèvement et ce que son mois a porté en tout", () => {
+    // L'électricité et le gaz, prélevés à part le même jour : le mois se lit à 130, pas à son dernier prélèvement.
+    const rows = [
+      { date: "2026-12-09", amount: -60 },
+      { date: "2026-12-09", amount: -70 },
+      { date: "2026-11-05", amount: -60 },
+      { date: "2026-11-05", amount: -70 },
+    ];
+    expect(lastSeen(rows, "2026-09-21")).toEqual({ date: "2026-12-09", amount: -70, total: -130, count: 2 });
+    // Dans l'ordre où la base les rend, quel qu'il soit : le même jour, « le dernier » est le plus gros.
+    expect(lastSeen([...rows].reverse(), "2026-09-21")).toEqual({ date: "2026-12-09", amount: -70, total: -130, count: 2 });
+    expect(lastSeen([rows[1], rows[0]], "2026-09-21")).toMatchObject({ amount: -70, count: 2 });
+    expect(lastSeen([{ date: "2026-12-01", amount: -95.52 }], "2026-09-21")).toEqual({ date: "2026-12-01", amount: -95.52, total: -95.52, count: 1 });
+  });
+
+  it("ne rend rien de plus ancien que la borne, mais compte le mois du dernier en entier", () => {
+    expect(lastSeen([{ date: "2026-09-02", amount: -30 }], "2026-09-21")).toBeNull();
+    expect(lastSeen([], "2026-09-21")).toBeNull();
+    // Le dernier est du 25 septembre, après la borne : son mois compte aussi le prélèvement du 2.
+    const rows = [
+      { date: "2026-09-25", amount: -12.4 },
+      { date: "2026-09-02", amount: -30.1 },
+    ];
+    expect(lastSeen(rows, "2026-09-21")).toEqual({ date: "2026-09-25", amount: -12.4, total: -42.5, count: 2 });
   });
 });

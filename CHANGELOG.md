@@ -3,6 +3,49 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.137.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Un contrat prélevé en plusieurs fois reste un seul engagement.** Un fournisseur qui prélève l'électricité et le
+  gaz à part — 60 € et 70 € le même jour, sous le même libellé — s'inscrit au budget en une ligne de 130 €. Pécule
+  ne savait pas la lire ainsi. Sur l'écran Budget, la ligne disait « vu le 09/12 (−70 €) » : un seul des deux
+  prélèvements, et pas toujours le même. Et l'assistant, qui rapprochait ce qui revient chaque mois des lignes du
+  budget par leur seul montant, ne trouvait à 130 € ni la série de 60 ni celle de 70 : il les donnait pour
+  absentes du budget, ou rangeait l'une sous l'abonnement d'à côté qui coûte 60 € par hasard.
+- **L'écran Budget dit ce que le mois a porté.** Sur téléphone : « 130,00 € en décembre, en 2 prélèvements ». Sur
+  ordinateur, la colonne « Dernier prélèvement » donne le jour du dernier, le total du mois et « ×2 », avec la
+  phrase entière en bulle. Un engagement prélevé une seule fois dans le mois se lit comme avant.
+- **Le motif de libellé d'abord, le montant ensuite.** Ce qui désigne les opérations d'un engagement est son
+  « Motif du libellé bancaire » — ou le nom qu'il a donné à ses prélèvements. C'était déjà la définition de
+  « Dernier prélèvement » et de ce qu'un contrat a coûté sur douze mois ; c'est maintenant aussi celle du
+  rapprochement de ce qui revient chaque mois. Une série que le motif d'une ligne désigne appartient à cette
+  ligne, quel que soit son montant, et une ligne peut en porter plusieurs. Les séries qu'aucun motif ne désigne se
+  rapprochent au montant, comme avant.
+- **L'assistant dit l'écart au lieu de conclure « hors budget ».** Une ligne inscrite à 42 € dont les paiements
+  font 95,52 € par mois : il lit que la ligne existe, que son montant est à revoir, et propose de la corriger —
+  jamais d'en créer une seconde. Dans l'appli, rien n'est corrigé sans « Confirmer » : un montant peut être arrondi
+  exprès, ou porter une régularisation annuelle que les mensualités ne disent pas.
+
+À savoir :
+
+- `GET /api/budget` : `last_seen` porte, à côté de `date` et `amount`, `total` et `count` — ce que le mois du
+  dernier prélèvement a porté en tout. Le même jour, « le dernier » est le plus gros des deux. Le jour est celui
+  que le foyer a retenu pour ses statistiques (achat ou écriture de la banque) : un achat par carte à débit
+  différé y est daté de l'achat si le foyer l'a choisi, plus du relevé à venir.
+- `get_recurring` (assistant et serveur MCP) : `in_budget` dit `matched_by` (« motif » ou « montant ») et, pour
+  une ligne désignée par son motif ou qui porte plusieurs séries, `line_series`, `line_total` et `gap` ;
+  `budget_gaps` liste les lignes dont le montant s'écarte de plus de 15 % — et d'au moins 1 — du total de leurs
+  séries. `get_budget` rend `total` et `count`. Aucun outil nouveau ; les descriptions changent : un assistant déjà
+  relié par MCP les relit à sa prochaine connexion.
+- Un engagement « Résilié » ou « Non compté » ne porte aucune série, même au motif d'une ligne en cours.
+- Plusieurs lignes au même motif (deux contrats d'un même créancier, inscrits à part) : chaque série va à celle
+  dont le montant est le plus proche du sien.
+- Ce que cette version ne change pas : un engagement relié à ses prélèvements par leur forme (« Nommer ce
+  prélèvement ») ne reconnaît que les opérations qui portent son nom. Si la banque se met à écrire ces
+  prélèvements autrement — après un changement de source —, ils ne sont plus nommés : l'engagement ne les
+  retrouve plus par son nom, et leur série se rapproche au montant, comme avant.
+
 ## 1.136.2
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

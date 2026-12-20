@@ -74,6 +74,8 @@ export const monthName = (m: string) => {
   const s = parse(`${m}-01`).toLocaleDateString(locale(), { month: "long" });
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
+/** Nom d'un mois au milieu d'une phrase, tel que la langue l'écrit : « décembre », « December », « Dezember ». */
+export const monthWord = (m: string) => parse(`${m}-01`).toLocaleDateString(locale(), { month: "long" });
 /** « janv », « févr », « juin », « juil »… (uniques, pour les axes). */
 export const monthShort = (m: string) => parse(`${m}-01`).toLocaleDateString(locale(), { month: "short" }).replace(".", "");
 

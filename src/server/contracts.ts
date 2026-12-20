@@ -3,7 +3,7 @@ import { userAccountsSql } from "./actions.ts";
 import { STAT_SCOPE } from "./stats.ts";
 import { today } from "./region.ts";
 import { documentVisible, type documentDetail } from "./documents.ts";
-import type { CommitmentRow } from "./situation.ts";
+import { motifSql, type CommitmentRow } from "./situation.ts";
 import { COMPARABLE_COMMITMENTS, CONTRACT_KINDS, OFFER_KINDS, isTopic, paidSummary, renewal, shareBudget, shiftDays, yearlyCost, type PaidMonth } from "../lib/contracts.ts";
 
 /*
@@ -59,14 +59,15 @@ type PaidRow = { id: string; date: string; amount: number; account_id: string | 
  * celui du budget) : total net, par mois, dernier prélèvement. Null si l'engagement n'a pas de motif.
  */
 export async function paidFor(userId: number, c: Pick<CommitmentRow, "label" | "label_regex" | "match_pattern">) {
-  if (!c.label_regex && !c.match_pattern) return null;
+  const motif = motifSql(c, "tt");
+  if (!motif) return null;
   const to = today();
   const from = shiftDays(to, -364);
   const A = userAccountsSql(userId);
   const rows = await q<PaidRow>(
     `SELECT t.id, t.date, t.amount, t.account_id FROM tx_lines t JOIN ${A} a ON a.id = t.account_id JOIN transactions tt ON tt.id = t.id
-     WHERE ${STAT_SCOPE} AND ${c.label_regex ? "tt.merchant = ?" : "tt.label_key LIKE ?"} AND t.date BETWEEN ? AND ? ORDER BY t.date, t.id`,
-    [c.label_regex ? c.label : `%${c.match_pattern}%`, from, to],
+     WHERE ${STAT_SCOPE} AND ${motif.sql} AND t.date BETWEEN ? AND ? ORDER BY t.date, t.id`,
+    [motif.param, from, to],
   );
   if (!rows.length) return { from, to, found: false as const };
   // Une opération ventilée a plusieurs lignes : on compte l'opération une fois, pour son montant entier.

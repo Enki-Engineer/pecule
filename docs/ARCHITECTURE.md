@@ -281,6 +281,19 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   (`commitmentSections`), sont des règles pures (`src/lib/commitments.ts`) : l'écran Budget, `budget()`
   (`fixedByType`) et l'assistant donnent le même total — celui de toutes les assurances, par exemple, où qu'elles
   soient rangées.
+- **Les opérations d'un engagement** — ce par quoi un engagement désigne ses opérations n'a qu'une définition
+  (`designates`, `src/lib/commitments.ts` ; en condition de requête, `motifSql`, `src/server/situation.ts`) :
+  reconnu dans les prélèvements (`label_regex`), ses opérations portent son nom ; sinon c'est son motif de libellé,
+  cherché dans la clé de libellé de l'opération. « Dernier prélèvement » (`budget()`), « payé sur douze mois »
+  (`paidFor`, `src/server/contracts.ts`) et le rapprochement de ce qui revient chaque mois la partagent. Le
+  dernier prélèvement se lit avec son mois (`lastSeen` : son total, le nombre de ses paiements), au jour retenu par
+  le foyer (`statDate`) : un contrat prélevé en deux fois sous un seul libellé se lit au mois, et l'écran Budget
+  le dit (`seenMonth`, `pages/Budget.tsx`). **Le motif d'abord, le montant ensuite** (`matchBudget`,
+  `src/lib/recurring.ts`) : une série dont toutes les opérations sont désignées par une ligne (`marks`, gardées
+  par `recurringSeries`) est à cette ligne quel que soit son montant, une ligne peut en porter plusieurs, et ce
+  qu'aucun motif ne désigne se rapproche au montant, sur les lignes qui ne portent encore rien. Ce qu'une ligne
+  porte se dit (`lineLoads` : ses séries, leur total, l'écart avec son montant ; `offBudget` : l'écart qui vaut
+  d'être signalé), au lieu de conclure « hors budget ».
 - **Revenus et impôts du foyer** — Foyer / Moi (`scopeKind`, `src/lib/scope.ts`) vaut aussi pour Revenus et Impôts,
   où il compte les membres. Une déclaration (`tax_returns`) est commune (`owner_user_id` = 0) ou celle d'un membre,
   plusieurs par année de revenus ; les totaux par année viennent de `taxYears` (`src/lib/taxes.ts`), ceux des
@@ -605,7 +618,8 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   (`src/client/components/FirstReview.tsx`) attend le membre annoncé à sa première connexion, se montre dès qu'il a
   des comptes et une IA (`firstReviewDue`), écrit la demande dans le champ de l'assistant sans l'envoyer, et ne
   revient plus. L'assistant y lit `get_recurring` : les séries de la prévision des soldes (`recurringNow`,
-  `src/server/flows.ts`), rapprochées des lignes du budget (`matchBudget`, `src/lib/recurring.ts`). Un message qui
+  `src/server/flows.ts`), rapprochées des lignes du budget (`matchBudget`, `src/lib/recurring.ts` : par le motif
+  de libellé de la ligne d'abord, au montant ensuite — voir « Les opérations d'un engagement »). Un message qui
   porte une clé privée ou une clé d'API est refusé avant d'être enregistré ou envoyé au fournisseur (`chatSecret`,
   `src/lib/chat-secrets.ts` : l'écran prévient, le serveur fait foi).
 - **Visite guidée** (`src/client/components/Tour.tsx`, lancée par `src/client/tour.ts`) : le tour de l'appli dans

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expectedIn, matchBudget, recurringKey, recurringSeries, type BudgetLine, type RecurringRow, type RecurringSeries } from "./recurring.ts";
+import { expectedIn, lineLoads, matchBudget, offBudget, recurringKey, recurringSeries, type BudgetLine, type RecurringRow, type RecurringSeries } from "./recurring.ts";
 
 const row = (date: string, amount: number, key: string, name = key, kind: "depense" | "revenu" = amount < 0 ? "depense" : "revenu"): RecurringRow => ({ date, amount, key, name, kind, category: null });
 
@@ -100,8 +100,8 @@ describe("matchBudget", () => {
 
   it("retrouve la ligne du budget d'une série, à 15 % près et dans le même sens", () => {
     const m = matchBudget([serie("energie", -70), serie("salaire", 2400), serie("box", -39.99)], [line(1, 75), line(2, 2400, "revenu"), line(3, 60)]);
-    expect(m.get("energie")?.id).toBe(1);
-    expect(m.get("salaire")?.id).toBe(2);
+    expect(m.get("energie")?.line.id).toBe(1);
+    expect(m.get("salaire")?.line.id).toBe(2);
     // 39,99 contre 60 : trop loin pour être le même engagement.
     expect(m.has("box")).toBe(false);
   });
@@ -117,31 +117,153 @@ describe("matchBudget", () => {
 
   it("donne la ligne à la série la plus proche, celle de même catégorie d'abord", () => {
     const close = matchBudget([serie("a", -52), serie("b", -50)], [line(1, 50)]);
-    expect(close.get("b")?.id).toBe(1);
+    expect(close.get("b")?.line.id).toBe(1);
     expect(close.has("a")).toBe(false);
     const same = matchBudget([serie("assurance", -30, "Assurances")], [line(1, 30, "depense", "Abonnements"), line(2, 30, "depense", "Assurances")]);
-    expect(same.get("assurance")?.id).toBe(2);
+    expect(same.get("assurance")?.line.id).toBe(2);
   });
 
   it("demande le même montant quand la série et la ligne sont rangées dans deux catégories différentes", () => {
     // 9 % d'écart : assez proche dans la même catégorie, ou quand l'une des deux n'en a pas…
-    expect(matchBudget([serie("energie", -72, "Énergie")], [line(1, 66, "depense", "Énergie")]).get("energie")?.id).toBe(1);
-    expect(matchBudget([serie("energie", -72)], [line(1, 66, "depense", "Énergie")]).get("energie")?.id).toBe(1);
-    expect(matchBudget([serie("energie", -72, "Énergie")], [line(1, 66)]).get("energie")?.id).toBe(1);
+    expect(matchBudget([serie("energie", -72, "Énergie")], [line(1, 66, "depense", "Énergie")]).get("energie")?.line.id).toBe(1);
+    expect(matchBudget([serie("energie", -72)], [line(1, 66, "depense", "Énergie")]).get("energie")?.line.id).toBe(1);
+    expect(matchBudget([serie("energie", -72, "Énergie")], [line(1, 66)]).get("energie")?.line.id).toBe(1);
     // … mais pas d'une catégorie à l'autre : ce serait l'engagement d'à côté.
     expect(matchBudget([serie("energie", -72, "Énergie")], [line(1, 66, "depense", "Assurances")]).size).toBe(0);
     // Au même montant, c'est la même échéance, rangée autrement au budget.
-    expect(matchBudget([serie("pret", -640, "Logement")], [line(1, 640.4, "depense", "Crédits")]).get("pret")?.id).toBe(1);
+    expect(matchBudget([serie("pret", -640, "Logement")], [line(1, 640.4, "depense", "Crédits")]).get("pret")?.line.id).toBe(1);
   });
 
   it("sert d'abord la série de même catégorie, même si une autre tombe plus près du montant", () => {
     // L'engagement est écrit arrondi (20) : il est celui de la salle de sport (21, même catégorie), pas du forfait à 19,99.
     const m = matchBudget([serie("mobile", -19.99, "Téléphonie"), serie("sport", -21, "Loisirs")], [line(1, 20, "depense", "Loisirs")]);
-    expect(m.get("sport")?.id).toBe(1);
+    expect(m.get("sport")?.line.id).toBe(1);
     expect(m.has("mobile")).toBe(false);
   });
 
   it("ignore une ligne sans montant", () => {
     expect(matchBudget([serie("a", -10)], [line(1, 0)]).size).toBe(0);
+  });
+});
+
+describe("matchBudget : le motif de libellé d'abord", () => {
+  const MONTHS = ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
+  const debit = (date: string, amount: number, labelKey: string, name: string, category: string | null = null, merchant: string | null = null): RecurringRow => ({ date, amount, key: `forme:${labelKey}`, name, kind: "depense", category, nature: "prelevement", labelKey, merchant });
+  const line = (id: number, monthly: number, pattern: string | null, category: string | null = null, label = `ligne ${id}`): BudgetLine => ({ id, label, kind: "depense", monthly, category, ...(pattern ? { motif: { label, label_regex: null, match_pattern: pattern } } : {}) });
+  // Un fournisseur prélève l'électricité et le gaz à part, sous le même libellé : deux séries au montant fixe.
+  const energy = MONTHS.flatMap((m) => [debit(`${m}-09`, -60, "prlv sepa energie nantaise", "Énergie nantaise", "Énergie"), debit(`${m}-09`, -70, "prlv sepa energie nantaise", "Énergie nantaise", "Énergie")]);
+
+  it("garde sur chaque série ce par quoi une ligne la désigne", () => {
+    const s = recurringSeries(energy, "2026-12");
+    expect(s.map((x) => x.amount)).toEqual([-70, -60]);
+    expect(s[0].marks).toEqual([{ labelKey: "prlv sepa energie nantaise", merchant: null }]);
+    // Une opération sans clé de libellé ne se laisse désigner par personne : la série n'a pas de marques.
+    const bare = recurringSeries(MONTHS.map((m) => ({ date: `${m}-05`, amount: -30, key: "box", name: "Box", kind: "depense" as const, category: null })), "2026-12");
+    expect(bare).toHaveLength(1);
+    expect(bare[0].marks).toBeUndefined();
+    // Ni celle dont une seule opération n'en a pas : ce qu'on ne sait pas lire d'elle pourrait être d'un autre créancier.
+    const half = recurringSeries([...MONTHS.slice(0, 4).map((m) => debit(`${m}-05`, -30, "prlv sepa box du port", "Box du port")), { date: `${MONTHS[4]}-05`, amount: -30, key: "forme:prlv sepa box du port", name: "Box du port", kind: "depense" as const, category: null, nature: "prelevement" }], "2026-12");
+    expect(half).toHaveLength(1);
+    expect(half[0].marks).toBeUndefined();
+  });
+
+  it("range sous une seule ligne les deux prélèvements d'un contrat, et dit que le compte y est", () => {
+    const s = recurringSeries(energy, "2026-12");
+    const m = matchBudget(s, [line(1, 130, "energie nantaise", "Énergie"), line(2, 60, null, "Énergie")]);
+    expect(s.map((x) => [m.get(x.key)?.line.id, m.get(x.key)?.by])).toEqual([
+      [1, "motif"],
+      [1, "motif"],
+    ]);
+    const loads = lineLoads(s, m);
+    expect(loads).toHaveLength(1);
+    expect(loads[0]).toMatchObject({ by: "motif", total: 130, gap: 0 });
+    expect(loads[0].series).toHaveLength(2);
+    expect(offBudget(loads[0])).toBe(false);
+  });
+
+  it("ne prête pas au montant une série que son motif a rangée : l'abonnement d'à côté, au même prix, reste à inscrire", () => {
+    const rows = [...energy, ...MONTHS.map((m) => debit(`${m}-15`, -60, "prlv sepa salle de sport", "Salle de sport", "Loisirs"))];
+    const s = recurringSeries(rows, "2026-12");
+    // La ligne 2 (60, sans motif) n'est ni celle de l'électricité, que son motif a rangée, ni prise deux fois.
+    const m = matchBudget(s, [line(1, 130, "energie nantaise", "Énergie"), line(2, 60, null, "Loisirs")]);
+    const of = (name: string, amount: number) => m.get(s.find((x) => x.name === name && x.amount === amount)!.key);
+    expect(of("Énergie nantaise", -60)).toMatchObject({ line: { id: 1 }, by: "motif" });
+    expect(of("Salle de sport", -60)).toMatchObject({ line: { id: 2 }, by: "montant" });
+  });
+
+  it("ne prête pas au montant une ligne que son motif a servie : la mutuelle au prix de l'énergie n'est pas au budget", () => {
+    const rows = [...energy, ...MONTHS.map((m) => debit(`${m}-20`, -128, "prlv sepa mutuelle du port", "Mutuelle du port"))];
+    const s = recurringSeries(rows, "2026-12");
+    const m = matchBudget(s, [line(1, 130, "energie nantaise", "Énergie")]);
+    expect(m.has(s.find((x) => x.name === "Mutuelle du port")!.key)).toBe(false);
+    expect(lineLoads(s, m)[0]).toMatchObject({ total: 130, gap: 0 });
+    // Sans motif sur la ligne, c'est elle que le montant désignait — et les deux séries de l'énergie restaient dehors.
+    const before = matchBudget(s, [line(1, 130, null, "Énergie")]);
+    expect([...before.keys()]).toEqual([s.find((x) => x.name === "Mutuelle du port")!.key]);
+  });
+
+  it("rattache à sa ligne une série dont le montant n'est plus celui du budget, et dit l'écart", () => {
+    const rows = MONTHS.map((m) => debit(`${m}-01`, -95.52, "carte croquettes du port", "Croquettes du port", "Animaux"));
+    const s = recurringSeries(rows, "2026-12");
+    const m = matchBudget(s, [line(1, 42, "croquettes du port", "Animaux")]);
+    expect(m.get(s[0].key)).toMatchObject({ line: { id: 1 }, by: "motif" });
+    const [load] = lineLoads(s, m);
+    expect(load).toMatchObject({ total: 95.52, gap: 53.52 });
+    expect(offBudget(load)).toBe(true);
+    // Au montant seul, elle passait pour absente du budget.
+    expect(matchBudget(s, [line(1, 42, null, "Animaux")]).size).toBe(0);
+  });
+
+  it("entre deux lignes au même motif, donne la série à celle dont le montant est le plus proche", () => {
+    const rows = MONTHS.flatMap((m) => [debit(`${m}-05`, -9.88, "prlv sepa assurance du pret", "Assurance du prêt"), debit(`${m}-06`, -47.5, "prlv sepa assurance du pret", "Assurance du prêt")]);
+    const s = recurringSeries(rows, "2026-12");
+    const m = matchBudget(s, [line(1, 50, "assurance du pret"), line(2, 10, "assurance du pret")]);
+    expect(Object.fromEntries(s.map((x) => [x.amount, m.get(x.key)?.line.id]))).toEqual({ "-47.5": 1, "-9.88": 2 });
+  });
+
+  it("laisse au montant ce qu'aucun motif ne désigne, et les lignes qui ne portent encore rien", () => {
+    const rows = MONTHS.map((m) => debit(`${m}-12`, -19.99, "prlv sepa forfait mobile", "Forfait mobile", "Téléphonie"));
+    const s = recurringSeries(rows, "2026-12");
+    // Le motif de la ligne ne dit rien de cette série : elle se rapproche au montant, comme avant.
+    const m = matchBudget(s, [line(1, 20, "box internet", "Téléphonie")]);
+    expect(m.get(s[0].key)).toMatchObject({ line: { id: 1 }, by: "montant" });
+  });
+
+  it("reconnaît les opérations qui portent le nom d'un engagement reconnu dans les prélèvements", () => {
+    const rows = MONTHS.map((m) => debit(`${m}-10`, -384.58, "0417012 od123 cdr456", "Prêt du studio", "Crédit immobilier", "Prêt du studio"));
+    const s = recurringSeries(rows, "2026-12");
+    const named: BudgetLine = { id: 7, label: "Prêt du studio", kind: "depense", monthly: 400, category: "Logement", motif: { label: "Prêt du studio", label_regex: "^[0-9]{7} +od[0-9]+ +cdr[0-9]+$", match_pattern: "pret" } };
+    expect(matchBudget(s, [named]).get(s[0].key)).toMatchObject({ line: { id: 7 }, by: "motif" });
+    // Le même engagement, ses opérations nommées autrement : son nom ne les désigne plus, et 4 % d'écart entre deux catégories ne suffit pas.
+    const renamed = recurringSeries(MONTHS.map((m) => debit(`${m}-10`, -384.58, "prlv sepa pret du studio", "Prêt", "Crédit immobilier", "Banque du port")), "2026-12");
+    expect(matchBudget(renamed, [named]).size).toBe(0);
+  });
+
+  it("ne suit pas le motif quand une seule opération de la série lui échappe", () => {
+    // Deux créanciers au même montant, le même jour ou presque : une série au montant fixe, que le motif de l'un ne désigne pas en entier.
+    const rows = MONTHS.flatMap((m, i) => [debit(`${m}-05`, -25, i % 2 ? "prlv sepa mutuelle du port" : "prlv sepa club de voile", i % 2 ? "Mutuelle du port" : "Club de voile", "Santé")]);
+    const s = recurringSeries(rows, "2026-12");
+    expect(s).toHaveLength(1);
+    expect(s[0].marks).toHaveLength(2);
+    const m = matchBudget(s, [line(1, 80, "mutuelle du port", "Santé")]);
+    expect(m.size).toBe(0);
+  });
+
+  it("ne rapproche pas par son motif une dépense d'un revenu", () => {
+    const rows = MONTHS.map((m) => debit(`${m}-09`, -60, "prlv sepa energie nantaise", "Énergie nantaise"));
+    const s = recurringSeries(rows, "2026-12");
+    const income: BudgetLine = { id: 3, label: "Remboursement", kind: "revenu", monthly: 60, category: null, motif: { label: "Remboursement", label_regex: null, match_pattern: "energie nantaise" } };
+    expect(matchBudget(s, [income]).size).toBe(0);
+  });
+
+  it("ne signale pas un écart de quelques centimes, ni une ligne arrondie", () => {
+    const load = (monthly: number, total: number) => ({ line: line(1, monthly, "x"), total, gap: Math.round((total - monthly) * 100) / 100 });
+    expect(offBudget(load(130, 130))).toBe(false);
+    expect(offBudget(load(20, 19.99))).toBe(false);
+    expect(offBudget(load(75, 70))).toBe(false);
+    // Sous un euro, même loin en proportion : rien à dire.
+    expect(offBudget(load(1.5, 0.79))).toBe(false);
+    expect(offBudget(load(42, 95.52))).toBe(true);
+    expect(offBudget(load(130, 70))).toBe(true);
   });
 });

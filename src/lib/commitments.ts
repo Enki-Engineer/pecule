@@ -58,3 +58,61 @@ export function commitmentSections<T extends Sortable>(list: readonly T[], axis:
     })
     .sort((a, b) => b.monthly - a.monthly || a.key.localeCompare(b.key));
 }
+
+/* ---------- Les opérations d'un engagement ---------- */
+
+/*
+ * Ce par quoi un engagement désigne ses opérations n'a qu'une définition, pour « dernier prélèvement », pour « payé
+ * sur douze mois » et pour ce qui revient chaque mois : reconnu dans les prélèvements, ses opérations portent son nom
+ * (`label_regex` : le serveur les a nommées d'après lui) ; sinon c'est son motif de libellé, cherché dans la clé de
+ * libellé de l'opération. Sans l'un ni l'autre, il ne désigne rien. Côté base : `motifSql`, src/server/situation.ts.
+ */
+
+/** Ce qu'il faut d'un engagement pour dire quelles opérations sont les siennes. */
+export type Motif = { label: string; label_regex: string | null; match_pattern: string | null };
+
+/** Ce qu'il faut d'une opération : sa clé de libellé, et le nom que la banque ou un engagement lui a donné. */
+export type Marked = { labelKey: string; merchant: string | null };
+
+export const hasMotif = (c: Pick<Motif, "label_regex" | "match_pattern">): boolean => !!(c.label_regex || c.match_pattern);
+
+/** Sans accents ni majuscules, comme la base compare deux textes. */
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/**
+ * Le motif cherché n'importe où dans le texte, comme `LIKE '%motif%'` : « % » y vaut n'importe quelle suite, « _ » un
+ * signe, et la barre oblique inverse rend au signe qui la suit son sens ordinaire.
+ */
+function found(text: string, pattern: string): boolean {
+  const plain = (ch: string) => ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const signs = [...pattern];
+  let source = "";
+  for (let i = 0; i < signs.length; i++) {
+    const ch = signs[i];
+    if (ch === "\\" && i + 1 < signs.length) source += plain(signs[++i]);
+    else source += ch === "%" ? ".*" : ch === "_" ? "." : plain(ch);
+  }
+  return new RegExp(source, "s").test(text);
+}
+
+/** Vrai si l'engagement désigne cette opération. */
+export function designates(c: Motif, op: Marked): boolean {
+  if (c.label_regex) return op.merchant != null && fold(op.merchant).trimEnd() === fold(c.label).trimEnd();
+  return !!c.match_pattern && found(fold(op.labelKey), fold(c.match_pattern));
+}
+
+/** Dernier paiement retrouvé d'un engagement, et ce que ce mois-là a porté : son total et le nombre de ses paiements. */
+export type Seen = { date: string; amount: number; total: number; count: number };
+
+/**
+ * Le dernier paiement parmi les débits qu'un engagement désigne (`rows` : jour et montant, négatif), s'il n'est pas
+ * plus ancien que `since`, avec le total de son mois : un contrat prélevé en deux fois — l'électricité et le gaz
+ * d'un même fournisseur, sous un seul libellé — se lit au mois, pas à son dernier prélèvement. Le même jour, c'est
+ * le plus gros des deux qui est « le dernier ».
+ */
+export function lastSeen(rows: readonly { date: string; amount: number }[], since: string): Seen | null {
+  const last = [...rows].filter((r) => r.date >= since).sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount).at(-1);
+  if (!last) return null;
+  const month = rows.filter((r) => r.date.slice(0, 7) === last.date.slice(0, 7));
+  return { date: last.date, amount: last.amount, total: r2(month.reduce((t, r) => t + r.amount, 0)), count: month.length };
+}

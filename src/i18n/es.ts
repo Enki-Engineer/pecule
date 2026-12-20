@@ -5447,4 +5447,5 @@ export const es: Dict = {
   "la société la paie": "lo paga la sociedad",
   "Ce bien n'est pas à toi directement : il appartient à une société dont tu as des parts, et c'est elle qui paie sa taxe foncière. Pécule ne t'en compte rien.": "Este inmueble no es tuyo directamente: pertenece a una sociedad de la que tienes participaciones, y es ella quien paga su impuesto. Pécule no te cuenta nada.",
   "L'avis de taxe foncière porte le montant du bien entier. « À ta charge » en retient ce qui te revient : ta quote-part si le bien est à plusieurs, rien si tu n'en as que la nue-propriété ou si une société le détient, tout sinon. La fiche de chaque bien dit pourquoi, et te laisse dire autrement.": "La notificación del impuesto indica el importe del inmueble entero. «A tu cargo» se queda con lo que te corresponde: tu cuota si el inmueble es de varios, nada si solo tienes la nuda propiedad o si lo tiene una sociedad, todo en los demás casos. La ficha de cada inmueble dice por qué y te deja indicar otra cosa.",
+  "{montant} en {mois}, en {n} prélèvement": ["{montant} en {mois}, en {n} domiciliación", "{montant} en {mois}, en {n} domiciliaciones"],
 };

@@ -149,6 +149,9 @@ export function recurringRow(r: { date: string; amount: number; label: string; m
     kind: r.kind,
     category: r.category,
     nature,
+    // Ce par quoi une ligne du budget désigne l'opération (src/lib/commitments.ts).
+    labelKey: r.label_key,
+    merchant: r.merchant,
   };
 }
 

@@ -7,7 +7,7 @@ import { api } from "../api.ts";
 import { Card, Empty, ErrorBox, Field, PageHeader, Segmented, Sheet, Spinner, SheetActions, sheetSubmit } from "../components/ui.tsx";
 import { SectionTitle, Stat, StatGrid } from "../components/blocks.tsx";
 import { EmptyAction, EmptyState } from "../components/EmptyState.tsx";
-import { dateFr, money, moneySymbol } from "../format.ts";
+import { dateFr, money, moneySymbol, monthWord } from "../format.ts";
 import { COMMITMENT_STATUS, COMMITMENT_TYPES, useBudget, type Commitment } from "../api-situation.ts";
 import { DataTable, type Column } from "../components/DataTable.tsx";
 import { useRoomy } from "../useRoomy.ts";
@@ -35,6 +35,14 @@ const readAxis = (): CommitmentAxis => asCommitmentAxis(localStorage.getItem(AXI
 
 /** Nom d'une section : le type en toutes lettres, ou le groupe que le foyer a donné. */
 const sectionName = (key: string, axis: CommitmentAxis) => (axis === "type" ? (COMMITMENT_TYPES[key] ?? key) : key === NO_GROUP ? t(NO_GROUP) : key);
+/**
+ * Ce que le mois du dernier prélèvement a porté quand il y en a eu plusieurs — un contrat prélevé en deux fois sous
+ * un seul libellé : « 130 € en décembre, en 2 prélèvements ». Nul pour un seul prélèvement, et pour une réponse
+ * gardée par l'appareil avant que le serveur ne compte le mois.
+ */
+const seenMonth = (s: NonNullable<Commitment["last_seen"]>): string | null =>
+  (s.count ?? 1) > 1 ? tn("{montant} en {mois}, en {n} prélèvement", "{montant} en {mois}, en {n} prélèvements", s.count ?? 1, { montant: money(-(s.total ?? s.amount)), mois: monthWord(s.date.slice(0, 7)) }) : null;
+
 /** Du plus lourd au plus léger, à l'intérieur d'une section du tableau. */
 const heaviest = (c: Commitment) => String(1e6 - c.monthly_equiv).padStart(10, "0");
 
@@ -83,19 +91,26 @@ const commitmentColumns = (axis: CommitmentAxis): Column<Commitment>[] => [
   {
     key: "seen",
     header: t("Dernier prélèvement"),
-    width: "176px",
+    width: "196px",
     hideBelow: "lg",
     sort: (c) => c.last_seen?.date ?? null,
-    cell: (c) =>
-      c.last_seen ? (
+    cell: (c) => {
+      if (!c.last_seen) return <span className="text-muted">—</span>;
+      // Prélevé en plusieurs fois le même mois : le montant est le total du mois, et « ×2 » dit en combien de fois.
+      const month = seenMonth(c.last_seen);
+      return (
         // Le vert ne dit que « retrouvé » (la coche) : la date et le montant d'un prélèvement restent à l'encre.
         <span className="inline-flex items-center gap-1 whitespace-nowrap">
           <Check size={12} strokeWidth={2.6} className="shrink-0 text-pos" />
-          {dateFr(c.last_seen.date)} · {money(-c.last_seen.amount)}
+          {dateFr(c.last_seen.date)} · {money(-(month ? (c.last_seen.total ?? c.last_seen.amount) : c.last_seen.amount))}
+          {month && (
+            <span data-tip={month} tabIndex={0} className="text-muted">
+              ×{c.last_seen.count}
+            </span>
+          )}
         </span>
-      ) : (
-        <span className="text-muted">—</span>
-      ),
+      );
+    },
   },
   { key: "end", header: t("Fin"), width: "100px", hideBelow: "xl", sort: (c) => c.end_date, cell: (c) => <span className="tnum text-muted">{c.end_date ? dateFr(c.end_date) : "—"}</span> },
   {
@@ -243,9 +258,16 @@ export function Budget() {
                           <span>{COMMITMENT_TYPES[c.type] ?? c.type}</span>
                           {c.status !== "actif" && <span className={clsx(c.status.startsWith("a_") && "font-medium text-warn")}>· {COMMITMENT_STATUS[c.status] ?? c.status}</span>}
                           {c.last_seen ? (
-                            <span className="flex items-center gap-0.5">
-                              · <Check size={11} strokeWidth={2.6} className="text-pos" /> {t("vu le {date} ({montant})", { date: dateFr(c.last_seen.date).slice(0, 5), montant: money(c.last_seen.amount) })}
-                            </span>
+                            seenMonth(c.last_seen) ? (
+                              // Une phrase qui passe à la ligne sur un téléphone : la coche reste au début de la première.
+                              <span className="min-w-0">
+                                · <Check size={11} strokeWidth={2.6} className="inline align-[-0.08em] text-pos" /> {seenMonth(c.last_seen)}
+                              </span>
+                            ) : (
+                              <span className="flex items-center gap-0.5">
+                                · <Check size={11} strokeWidth={2.6} className="text-pos" /> {t("vu le {date} ({montant})", { date: dateFr(c.last_seen.date).slice(0, 5), montant: money(c.last_seen.amount) })}
+                              </span>
+                            )
                           ) : null}
                           {c.end_date && <span>· {t("fin {date}", { date: dateFr(c.end_date) })}</span>}
                         </div>

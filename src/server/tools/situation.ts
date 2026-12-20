@@ -31,9 +31,9 @@ import { factText, planFacts } from "../../lib/facts.ts";
 import { q } from "../db.ts";
 import { userAccountsSql } from "../actions.ts";
 import { recurringNow } from "../flows.ts";
-import { matchBudget, type BudgetLine, type RecurringSeries } from "../../lib/recurring.ts";
+import { lineLoads, matchBudget, offBudget, type BudgetLine, type RecurringSeries } from "../../lib/recurring.ts";
 import { inFrench } from "../../lib/transfers.ts";
-import { isCounted } from "../../lib/commitments.ts";
+import { hasMotif, isCounted } from "../../lib/commitments.ts";
 
 /* Situation du foyer : immobilier, budget, impôts, retraite, projections. */
 
@@ -71,7 +71,7 @@ const getBudget = readTool({
   name: "get_budget",
   progress: tk("Calcul du budget…"),
   description:
-    "Budget du foyer : engagements récurrents (frais fixes, crédits, assurances, abonnements, taxes, garde, budgets courants) avec statut, montant mensuel et dernier prélèvement retrouvé ; revenus du foyer ; totaux recalculés (charges fixes, revenus, reste à vivre) et dépenses réelles moyennes des 3 derniers mois par poste. " +
+    "Budget du foyer : engagements récurrents (frais fixes, crédits, assurances, abonnements, taxes, garde, budgets courants) avec statut, montant mensuel et dernier prélèvement retrouvé (last_seen : son jour et son montant ; total et count disent ce que ce mois-là a porté en tout — un contrat prélevé en deux fois se lit au total du mois, pas à son dernier prélèvement) ; revenus du foyer ; totaux recalculés (charges fixes, revenus, reste à vivre) et dépenses réelles moyennes des 3 derniers mois par poste. " +
     "fixedByType donne les charges fixes par type d'engagement (credit, assurance, abonnement, taxe, garde, budget) : nombre d'engagements en cours, total par mois et par an — pour « combien me coûtent toutes mes assurances », quels que soient leurs groupes ; c'est le total de la vue « Par type » de l'écran Budget.",
   input: z.object({}),
   run: ({ userId }) => budget(userId),
@@ -84,19 +84,33 @@ const getRecurring = readTool({
   description:
     "Ce qui revient chaque mois d'après l'historique des comptes, dans la vue de l'utilisateur : prélèvements, abonnements payés par carte, virements réguliers, salaire, loyers. Pour chaque série : son nom, son montant habituel, son jour dans le mois, le nombre de mois où elle est passée, sa catégorie, son moyen de paiement, et la ligne du budget qui la porte déjà (engagement ou revenu), s'il y en a une. " +
     "À utiliser pour « quels sont mes abonnements », « mes charges fixes », « qu'est-ce qui tombe chaque mois », et pour faire le point au démarrage : une série sans ligne au budget est ce qu'il reste à y inscrire (add_commitment, add_income_source). " +
-    "Le rapprochement se fait au montant du mois : à 15 % près dans la même catégorie (ou quand l'une des deux n'en a pas), au même montant d'une catégorie à l'autre. « in_budget: null » dit qu'aucune ligne n'y correspond, pas que la dépense est absente du budget : elle peut y figurer sous un autre montant — relis get_budget avant de proposer une ligne qui ferait doublon. " +
+    "Le rapprochement : le motif de libellé de la ligne d'abord, le montant ensuite. Une série que le motif d'un engagement désigne (celui de son « dernier prélèvement » dans get_budget) est portée par cet engagement quel que soit son montant (matched_by: « motif »), et un engagement peut en porter plusieurs — un contrat prélevé en deux fois sous un seul libellé : line_series dit combien, line_total leur total au mois, gap ce total moins le montant inscrit. " +
+    "Les séries qu'aucun motif ne désigne se rapprochent au montant du mois (matched_by: « montant ») : à 15 % près dans la même catégorie (ou quand l'une des deux n'en a pas), au même montant d'une catégorie à l'autre. " +
+    "budget_gaps liste les lignes dont le montant inscrit s'écarte du total de leurs séries : la ligne existe, c'est son montant qui est à revoir — propose de l'ajuster (update_commitment), sans le faire de toi-même : un montant peut être arrondi exprès, ou porter une régularisation annuelle que les mensualités ne disent pas. " +
+    "« in_budget: null » dit qu'aucune ligne n'y correspond, pas que la dépense est absente du budget : elle peut y figurer sous un autre montant, sans motif de libellé — relis get_budget avant de proposer une ligne qui ferait doublon. " +
     "C'est la reconnaissance qui sert à la prévision des soldes : une opération par mois pendant au moins trois des quatre derniers mois entiers, d'un montant stable. Ce qui revient tous les trimestres ou tous les ans n'y figure pas, ni un foyer qui a moins de trois mois d'historique.",
   input: z.object({}),
   async run({ userId }) {
     const [{ from, current, series }, b, categories] = await Promise.all([recurringNow(userAccountsSql(userId), inFrench), budget(userId), q<{ id: string; name: string }>("SELECT id, name FROM categories")]);
     const categoryName = new Map(categories.map((c) => [c.id, c.name]));
     const lines: BudgetLine[] = [
-      ...b.commitments.filter(isCounted).map((c) => ({ id: c.id, label: c.label, kind: "depense" as const, monthly: c.monthly_equiv, category: c.category_id ? (categoryName.get(c.category_id) ?? null) : null })),
+      ...b.commitments.filter(isCounted).map((c) => ({
+        id: c.id,
+        label: c.label,
+        kind: "depense" as const,
+        monthly: c.monthly_equiv,
+        category: c.category_id ? (categoryName.get(c.category_id) ?? null) : null,
+        ...(hasMotif(c) ? { motif: { label: c.label, label_regex: c.label_regex, match_pattern: c.match_pattern } } : {}),
+      })),
       ...b.income.filter((i) => i.monthly != null).map((i) => ({ id: i.id, label: i.label, kind: "revenu" as const, monthly: Number(i.monthly), category: null })),
     ];
     const matched = matchBudget(series, lines);
+    const perLine = lineLoads(series, matched);
+    const idKey = (kind: "depense" | "revenu") => (kind === "revenu" ? "income_source_id" : "commitment_id");
     const row = (s: RecurringSeries) => {
-      const line = matched.get(s.key);
+      const m = matched.get(s.key);
+      const line = m?.line;
+      const all = m ? perLine.find((c) => c.line === m.line) : undefined;
       return {
         name: s.name,
         monthly: r2(Math.abs(s.amount)),
@@ -105,16 +119,28 @@ const getRecurring = readTool({
         last_month: s.lastMonth,
         category: s.category,
         payment: s.nature ?? null,
-        in_budget: line ? { [s.kind === "revenu" ? "income_source_id" : "commitment_id"]: line.id, label: line.label, monthly: r2(line.monthly) } : null,
+        in_budget:
+          line && m
+            ? {
+                [idKey(s.kind)]: line.id,
+                label: line.label,
+                monthly: r2(line.monthly),
+                matched_by: m.by,
+                // Une ligne qui porte plusieurs séries, ou que son motif a désignée : ce que ses séries font ensemble.
+                ...(all && (all.series.length > 1 || m.by === "motif") ? { line_series: all.series.length, line_total: all.total, gap: all.gap } : {}),
+              }
+            : null,
       };
     };
     const expenses = series.filter((s) => s.kind === "depense").map(row);
     const income = series.filter((s) => s.kind === "revenu").map(row);
     const sum = (rows: { monthly: number }[]) => r2(rows.reduce((t, x) => t + x.monthly, 0));
+    const gaps = perLine.filter(offBudget).map((c) => ({ [idKey(c.line.kind)]: c.line.id, label: c.line.label, monthly: r2(c.line.monthly), series: c.series.length, series_total: c.total, gap: c.gap, matched_by: c.by }));
     return {
       history_read: { from, to: current },
       expenses,
       income,
+      ...(gaps.length ? { budget_gaps: gaps } : {}),
       totals: {
         expenses_monthly: sum(expenses),
         income_monthly: sum(income),

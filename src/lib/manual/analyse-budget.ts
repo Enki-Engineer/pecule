@@ -239,6 +239,7 @@ export const analyseBudget: ManualTheme = {
             tk("[[Par type]] répond à « combien me coûtent toutes mes assurances ? » : habitation, voiture, mutuelle, téléphone y sont réunies, quel que soit leur groupe. Le rangement choisi est gardé par l'appareil."),
             tk("Touche un engagement pour le modifier ou le supprimer. Un engagement au statut [[Résilié]] ou [[Non compté]] reste dans la liste, barré, sans compter dans les charges fixes."),
             tk("Quand Pécule reconnaît le prélèvement dans tes opérations, l'engagement affiche la date et le montant du dernier."),
+            tk("Un contrat prélevé en plusieurs fois le même mois — l'électricité et le gaz d'un même fournisseur, par exemple — reste un seul engagement : il affiche alors le total du mois et le nombre de prélèvements. Ce qui désigne ses opérations est son [[Motif du libellé bancaire (pour le retrouver)]], quel que soit leur montant."),
             tk("Un renouvellement et son préavis apparaissent dans l'échéancier."),
             tk("[[Comparer à une offre]], sur une assurance, un abonnement ou un crédit, demande à l'assistant de comparer un devis à ce contrat."),
           ],

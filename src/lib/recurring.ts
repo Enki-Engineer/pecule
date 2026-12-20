@@ -1,4 +1,5 @@
 import { addMonths } from "./periods.ts";
+import { designates, type Marked, type Motif } from "./commitments.ts";
 
 /*
  * Récurrences : ce qui revient chaque mois (prélèvements, abonnements payés par carte, virements, salaire, loyers),
@@ -8,7 +9,19 @@ import { addMonths } from "./periods.ts";
  * suivi quand son libellé change (autre source de synchronisation, opération renommée).
  */
 
-export type RecurringRow = { date: string; amount: number; key: string; name: string; kind: "depense" | "revenu"; category: string | null; /** Moyen de paiement (carte, prélèvement, virement…), repris tel quel dans la série. */ nature?: string };
+export type RecurringRow = {
+  date: string;
+  amount: number;
+  key: string;
+  name: string;
+  kind: "depense" | "revenu";
+  category: string | null;
+  /** Moyen de paiement (carte, prélèvement, virement…), repris tel quel dans la série. */
+  nature?: string;
+  /** Clé de libellé de l'opération et nom que la banque ou un engagement lui a donné : ce par quoi une ligne du budget la désigne (`designates`). */
+  labelKey?: string;
+  merchant?: string | null;
+};
 
 export type RecurringSeries = {
   key: string;
@@ -24,6 +37,8 @@ export type RecurringSeries = {
   /** Nombre de mois où elle est passée, parmi les mois observés. */
   months: number;
   nature?: string;
+  /** Ce par quoi une ligne du budget désigne ses opérations : un couple (clé de libellé, nom) par écriture différente. */
+  marks?: Marked[];
 };
 
 const MONTH_NAMES = new Set(
@@ -81,6 +96,7 @@ function seriesOf(key: string, list: RecurringRow[], current: string, window: st
   const mid = median(amounts);
   if (!(mid > 0) || amounts.some((a) => Math.abs(a - mid) > mid * 0.3)) return null;
   const last = [...list].sort((a, b) => a.date.localeCompare(b.date)).at(-1)!;
+  const marks = new Map(list.filter((r) => r.labelKey != null).map((r) => [`${r.labelKey}|${r.merchant ?? ""}`, { labelKey: r.labelKey!, merchant: r.merchant ?? null }]));
   return {
     key,
     name: last.name,
@@ -91,6 +107,8 @@ function seriesOf(key: string, list: RecurringRow[], current: string, window: st
     lastMonth,
     months: byMonth.size,
     nature: last.nature,
+    // Une opération sans clé de libellé ne se laisse désigner par personne : la série n'a alors pas de marques.
+    ...(marks.size && list.every((r) => r.labelKey != null) ? { marks: [...marks.values()] } : {}),
   };
 }
 
@@ -153,7 +171,18 @@ export function expectedIn(series: RecurringSeries[], rows: RecurringRow[], mont
 /* ---------- Ce qui revient, face au budget ---------- */
 
 /** Une ligne du budget qu'une série peut déjà porter : un engagement (dépense) ou un revenu, au mois. */
-export type BudgetLine = { id: number; label: string; kind: "depense" | "revenu"; monthly: number; category: string | null };
+export type BudgetLine = {
+  id: number;
+  label: string;
+  kind: "depense" | "revenu";
+  monthly: number;
+  category: string | null;
+  /** Ce par quoi l'engagement désigne ses opérations, s'il a un motif de libellé ou s'il a été reconnu dans les prélèvements. */
+  motif?: Motif;
+};
+
+/** La ligne du budget qui porte une série, et ce qui l'a désignée : le motif de libellé de la ligne, ou le montant du mois. */
+export type BudgetMatch = { line: BudgetLine; by: "motif" | "montant" };
 
 /** Écart toléré entre le montant d'une série et celui de sa ligne du budget (une facture d'énergie bouge d'un mois à l'autre). */
 const BUDGET_GAP = 0.15;
@@ -161,32 +190,82 @@ const BUDGET_GAP = 0.15;
 const EXACT_GAP = 0.01;
 
 /**
- * Rapproche chaque série de la ligne du budget qui la porte déjà : même sens, montant du mois à 15 % près quand
- * elles sont de la même catégorie, ou que l'une des deux n'en a pas. Rangées dans deux catégories différentes, il
- * faut le même montant (à 1 % près) : dans un budget d'une trentaine de lignes, un montant seulement voisin tombe
- * trop souvent sur l'engagement d'à côté, et la série passerait pour déjà inscrite. Attribution globale : les paires
- * de même catégorie d'abord (un engagement s'écrit souvent arrondi, sa série au centime), puis les autres, l'écart
- * le plus faible en tête ; chaque ligne ne sert qu'une fois : deux abonnements au même prix ne se cachent pas
- * derrière un seul engagement.
- * Rend, par clé de série, la ligne retenue ; une série absente du résultat n'est pas au budget.
+ * Rapproche chaque série de la ligne du budget qui la porte déjà. Le motif de libellé d'abord, le montant ensuite.
+ *
+ * 1. Le motif. Une série dont toutes les opérations sont désignées par une ligne (`designates` : la définition de
+ *    « dernier prélèvement » et de « payé sur douze mois ») est à cette ligne, quel que soit son montant — le budget
+ *    dit 42, la série fait 95 : c'est le montant de la ligne qui date, pas une autre dépense. Une ligne peut en porter
+ *    plusieurs : un contrat prélevé en deux fois sous un seul libellé (l'électricité et le gaz d'un fournisseur) fait
+ *    deux séries au montant fixe, et une seule ligne. Plusieurs lignes au même motif (deux contrats d'un créancier,
+ *    inscrits à part) : la série va à celle dont le montant est le plus proche du sien.
+ * 2. Le montant, pour les séries qu'aucun motif ne désigne et les lignes qui ne portent encore rien : même sens,
+ *    montant du mois à 15 % près quand elles sont de la même catégorie, ou que l'une des deux n'en a pas. Rangées
+ *    dans deux catégories différentes, il faut le même montant (à 1 % près) : dans un budget d'une trentaine de
+ *    lignes, un montant seulement voisin tombe trop souvent sur l'engagement d'à côté, et la série passerait pour
+ *    déjà inscrite. Attribution globale : les paires de même catégorie d'abord (un engagement s'écrit souvent
+ *    arrondi, sa série au centime), puis les autres, l'écart le plus faible en tête ; chaque ligne ne sert qu'une
+ *    fois : deux abonnements au même prix ne se cachent pas derrière un seul engagement.
+ *
+ * Une série que son motif a rangée ne se rapproche plus au montant : deux mensualités de 60 et de 70 sous la ligne
+ * d'un fournisseur d'énergie ne passent pas, l'une, pour l'abonnement d'à côté qui coûte 60 par hasard.
+ * Rend, par clé de série, la ligne retenue et ce qui l'a désignée ; une série absente du résultat n'est pas au budget.
  */
-export function matchBudget(series: readonly RecurringSeries[], lines: readonly BudgetLine[]): Map<string, BudgetLine> {
+export function matchBudget(series: readonly RecurringSeries[], lines: readonly BudgetLine[]): Map<string, BudgetMatch> {
+  const out = new Map<string, BudgetMatch>();
+  const used = new Set<BudgetLine>();
+  const far = (s: RecurringSeries, line: BudgetLine) => Math.abs(Math.abs(s.amount) - line.monthly);
+  for (const s of series) {
+    const marks = s.marks;
+    if (!marks?.length) continue;
+    const mine = lines.filter((line) => line.kind === s.kind && line.motif && marks.every((m) => designates(line.motif!, m)));
+    if (!mine.length) continue;
+    const line = mine.reduce((best, l) => (far(s, l) < far(s, best) ? l : best));
+    out.set(s.key, { line, by: "motif" });
+    used.add(line);
+  }
   const pairs: { s: RecurringSeries; line: BudgetLine; gap: number; same: boolean }[] = [];
   for (const s of series)
     for (const line of lines) {
-      if (line.kind !== s.kind || !(line.monthly > 0)) continue;
+      if (out.has(s.key) || used.has(line) || line.kind !== s.kind || !(line.monthly > 0)) continue;
       const gap = Math.abs(Math.abs(s.amount) - line.monthly) / line.monthly;
       const same = !!s.category && s.category === line.category;
       const elsewhere = !!s.category && !!line.category && !same;
       if (gap <= (elsewhere ? EXACT_GAP : BUDGET_GAP)) pairs.push({ s, line, gap, same });
     }
   pairs.sort((a, b) => Number(b.same) - Number(a.same) || a.gap - b.gap);
-  const out = new Map<string, BudgetLine>();
-  const used = new Set<BudgetLine>();
   for (const p of pairs) {
     if (out.has(p.s.key) || used.has(p.line)) continue;
-    out.set(p.s.key, p.line);
+    out.set(p.s.key, { line: p.line, by: "montant" });
     used.add(p.line);
   }
   return out;
 }
+
+/** Ce qu'une ligne du budget porte : ses séries, leur total au mois, et ce qui manque ou dépasse par rapport à son montant. */
+export type LineLoad = { line: BudgetLine; by: "motif" | "montant"; series: RecurringSeries[]; total: number; gap: number };
+
+/**
+ * Par ligne du budget, les séries qu'elle porte et l'écart entre leur total et son montant (positif : les séries
+ * prennent plus que la ligne ne dit). C'est ce que Pécule dit au lieu de conclure « hors budget » : la ligne existe,
+ * son montant est à revoir — ou ne l'est pas, si elle a été arrondie exprès.
+ */
+export function lineLoads(series: readonly RecurringSeries[], matched: ReadonlyMap<string, BudgetMatch>): LineLoad[] {
+  const out = new Map<BudgetLine, LineLoad>();
+  for (const s of series) {
+    const m = matched.get(s.key);
+    if (!m) continue;
+    const c = out.get(m.line) ?? { line: m.line, by: m.by, series: [], total: 0, gap: 0 };
+    c.series.push(s);
+    out.set(m.line, c);
+  }
+  return [...out.values()].map((c) => {
+    const total = Math.round(c.series.reduce((t, s) => t + Math.abs(s.amount), 0) * 100) / 100;
+    return { ...c, total, gap: Math.round((total - c.line.monthly) * 100) / 100 };
+  });
+}
+
+/** Au-delà de cet écart entre une ligne et le total de ses séries, le montant de la ligne est à revoir (le seuil du rapprochement au montant). */
+export const NOTABLE_GAP = BUDGET_GAP;
+
+/** Vrai si le total des séries d'une ligne s'écarte assez de son montant pour le dire. */
+export const offBudget = (c: Pick<LineLoad, "total" | "gap" | "line">): boolean => Math.abs(c.gap) > NOTABLE_GAP * Math.max(c.line.monthly, c.total) && Math.abs(c.gap) >= 1;

@@ -1,7 +1,7 @@
 import { today } from "./region.ts";
 import { exec, one, q } from "./db.ts";
 import { ActionError, userAccountsSql } from "./actions.ts";
-import { isExpense, peerOwner, STAT_SCOPE } from "./stats.ts";
+import { isExpense, peerOwner, STAT_DATE_JOIN, STAT_SCOPE, statDate } from "./stats.ts";
 import { transferName } from "../lib/transfers.ts";
 import { summarizeLoan, type ScheduleRow } from "../lib/loans.ts";
 import { heldByCompany, memberPart } from "../lib/properties.ts";
@@ -16,7 +16,8 @@ import { nameDebits } from "./debits.ts";
 import { tk, t as tr } from "../lib/i18n.ts";
 import { JOINT, salaryReturn, type ReturnFigures } from "../lib/taxes.ts";
 import { audience, type Scope } from "./sharing.ts";
-import { COUNTED_STATUS, commitmentSections, monthlyOf } from "../lib/commitments.ts";
+import { COUNTED_STATUS, commitmentSections, hasMotif, lastSeen, monthlyOf, type Motif, type Seen } from "../lib/commitments.ts";
+import { shiftDays } from "../lib/contracts.ts";
 import { labelStem, scenarioLabel, scenarioName, scenarioOf, type SimKind } from "../lib/retirement.ts";
 
 /*
@@ -248,9 +249,24 @@ export { monthlyOf };
 const COUNTED = COUNTED_STATUS;
 
 /**
+ * Les opérations qu'un engagement désigne, en condition sur `transactions` (`alias`) et son paramètre : celles qui
+ * portent son nom s'il a été reconnu dans les prélèvements, sinon celles dont la clé de libellé contient son motif.
+ * La seule écriture de cette condition — « dernier prélèvement », « payé sur douze mois » ; sa règle pure, pour ce
+ * qui revient chaque mois : `designates`, src/lib/commitments.ts. Nul si l'engagement ne désigne rien.
+ */
+export function motifSql(c: Motif, alias: string): { sql: string; param: string } | null {
+  if (c.label_regex) return { sql: `${alias}.merchant = ?`, param: c.label };
+  return c.match_pattern ? { sql: `${alias}.label_key LIKE ?`, param: `%${c.match_pattern}%` } : null;
+}
+
+/** Jusqu'où un paiement compte encore comme « le dernier » d'un engagement. */
+const SEEN_DAYS = 90;
+
+/**
  * Budget du foyer : engagements récurrents (frais fixes, contrats, abonnements) et revenus,
  * reste à vivre recalculé, dépenses réelles des 3 derniers mois complets par poste pour comparer,
- * et dernier prélèvement retrouvé pour chaque engagement qui a un motif de libellé.
+ * et dernier prélèvement retrouvé pour chaque engagement qui a un motif de libellé — avec ce que son mois a porté
+ * en tout, pour un contrat prélevé en plusieurs fois (`lastSeen`).
  */
 export async function budget(userId: number) {
   const commitments = await q<CommitmentRow>(`SELECT c.* FROM commitments c WHERE ${visible(userId, "c")} ORDER BY c.sort_order, c.group_name, c.label`);
@@ -259,21 +275,23 @@ export async function budget(userId: number) {
      AND (i.valid_to IS NULL OR i.valid_to >= CURDATE()) ORDER BY i.sort_order, i.id`,
   );
   const A = userAccountsSql(userId);
-  // Dernier débit correspondant au motif de chaque engagement actif (90 derniers jours).
-  const seen = new Map<number, { date: string; amount: number }>();
-  for (const c of commitments.filter((c) => (c.match_pattern || c.label_regex) && COUNTED.has(c.status))) {
-    // Prélèvement nommé d'après l'engagement (motif sur le libellé brut), sinon motif sur la clé de libellé.
-    const t = await one<{ date: string; amount: number }>(
-      c.label_regex
-        ? `SELECT t.date, t.amount FROM transactions t JOIN ${A} a ON a.id = t.account_id
-           WHERE t.status IN ('posted', 'pending') AND t.amount < 0 AND t.merchant = ? AND t.date >= DATE_SUB(CURDATE(), INTERVAL 90 DAY)
-           ORDER BY t.date DESC LIMIT 1`
-        : `SELECT t.date, t.amount FROM transactions t JOIN ${A} a ON a.id = t.account_id
-           WHERE t.status IN ('posted', 'pending') AND t.amount < 0 AND t.label_key LIKE ? AND t.date >= DATE_SUB(CURDATE(), INTERVAL 90 DAY)
-           ORDER BY t.date DESC LIMIT 1`,
-      [c.label_regex ? c.label : `%${c.match_pattern}%`],
+  // Dernier débit que chaque engagement en cours désigne (90 derniers jours), et le total de son mois : lu depuis le
+  // premier jour du mois où ces 90 jours commencent, au jour retenu par le foyer (achat ou écriture).
+  const since = shiftDays(today(), -SEEN_DAYS);
+  const seen = new Map<number, Seen>();
+  for (const c of commitments.filter((c) => hasMotif(c) && COUNTED.has(c.status))) {
+    const motif = motifSql(c, "t")!;
+    const rows = await q<{ date: string; amount: number }>(
+      `SELECT DATE_FORMAT(${statDate("t")}, '%Y-%m-%d') AS date, t.amount FROM transactions t JOIN ${A} a ON a.id = t.account_id ${STAT_DATE_JOIN}
+       WHERE t.status IN ('posted', 'pending') AND t.amount < 0 AND ${motif.sql} AND ${statDate("t")} >= ?
+       ORDER BY 1 DESC LIMIT 400`,
+      [motif.param, `${since.slice(0, 7)}-01`],
     );
-    if (t) seen.set(c.id, { date: t.date, amount: Number(t.amount) });
+    const last = lastSeen(
+      rows.map((r) => ({ date: r.date, amount: Number(r.amount) })),
+      since,
+    );
+    if (last) seen.set(c.id, last);
   }
   // Dépenses réelles : moyenne mensuelle des 3 derniers mois complets, par poste.
   // Un versement vers un compte hors de la vue du membre fait son propre poste (src/lib/transfers.ts).

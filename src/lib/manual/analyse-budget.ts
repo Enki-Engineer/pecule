@@ -241,6 +241,7 @@ export const analyseBudget: ManualTheme = {
             tk("Quand Pécule reconnaît le prélèvement dans tes opérations, l'engagement affiche la date et le montant du dernier."),
             tk("Un contrat prélevé en plusieurs fois le même mois — l'électricité et le gaz d'un même fournisseur, par exemple — reste un seul engagement : il affiche alors le total du mois et le nombre de prélèvements. Ce qui désigne ses opérations est son [[Motif du libellé bancaire (pour le retrouver)]], quel que soit leur montant."),
             tk("Un renouvellement et son préavis apparaissent dans l'échéancier."),
+            tk("L'assistant sait retirer un engagement saisi deux fois ou créé par erreur : il dit lequel, et tu confirmes. Ses opérations gardent leur nom et leur catégorie. Pour un contrat qui s'arrête, choisis plutôt le statut [[Résilié]] : la ligne garde son historique."),
             tk("[[Comparer à une offre]], sur une assurance, un abonnement ou un crédit, demande à l'assistant de comparer un devis à ce contrat."),
           ],
         },

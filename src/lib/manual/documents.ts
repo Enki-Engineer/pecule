@@ -62,6 +62,7 @@ export const documents: ManualTheme = {
             tk("[[Visible par moi seul]], dans [[Modifier]], rend le document privé : un cadenas le signale."),
             tk("[[Demander à l'assistant]] lui fait résumer le document et dire ce qu'il faut en retenir."),
             tk("La corbeille, à côté de [[Modifier]], retire le document et son fichier, après confirmation ([[Supprimer le document]])."),
+            tk("L'assistant sait aussi supprimer un document — une copie, un fichier déposé par erreur : il dit lequel, et tu confirmes. Ce que Pécule y a déjà lu reste dans tes écrans."),
           ],
         },
         tk("Les deux flèches à côté du titre mènent au document d'avant et à celui d'après, dans la liste telle qu'elle est filtrée et triée, sans fermer la fiche ; sur un clavier, les flèches gauche et droite font de même."),

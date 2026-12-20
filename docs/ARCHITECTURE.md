@@ -294,6 +294,22 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   qu'aucun motif ne désigne se rapproche au montant, sur les lignes qui ne portent encore rien. Ce qu'une ligne
   porte se dit (`lineLoads` : ses séries, leur total, l'écart avec son montant ; `offBudget` : l'écart qui vaut
   d'être signalé), au lieu de conclure « hors budget ».
+- **La forme d'un prélèvement, d'une source à l'autre** — un engagement relié à ses prélèvements les reconnaît à
+  la forme de leur libellé (`label_regex`, écrite par `shapeRegex`), et le serveur les nomme d'après lui
+  (`nameDebits`, `src/server/debits.ts`). Deux sources n'écrivent pas le même libellé : l'une prend la référence du
+  créancier, l'autre l'intitulé de la banque et garde la référence dans une ligne du libellé entier (`bank_label`).
+  La forme se cherche donc dans tout ce que l'opération porte (`src/lib/debit-forms.ts` : `reading`, `finder`,
+  `lineForms` — une ligne lue comme un libellé l'écrirait, coupée là où une lettre suit un chiffre). **La référence
+  passe devant l'intitulé** (`Found`, `strongest`) : l'intitulé nomme le créancier, la référence le contrat. Une
+  forme faite seulement de nombres ne se cherche pas dans les lignes (`anchoredForm`), et le serveur ne joue
+  lui-même que les formes de la famille que Pécule écrit (`plainForm`) : la base borne le temps d'une expression,
+  JavaScript non. Les séries de prélèvements se rangent par cette forme (`groupByForm`, pour `debitSeries`), le
+  calendrier des prélèvements y lit ce qui est déjà passé (`monthDebits`), et la fiche d'un prélèvement y trouve
+  l'engagement qui le reconnaît (`debitCommitment`). Un nom que la banque a donné n'est remplacé que s'il n'est que
+  le créancier de l'intitulé (`headlineNames`, `src/server/bank-labels.ts`) ; un engagement créé avec sa forme nomme
+  aussitôt, renommé ou retiré il rend ses noms (`former`). Retirer un engagement ou un document n'a qu'une écriture
+  chacun (`deleteCommitment`, `src/server/situation.ts` ; `deleteDocument`, `src/server/documents.ts`), que prennent
+  l'écran, l'assistant et le serveur MCP (`delete_commitment`, `delete_document`).
 - **Revenus et impôts du foyer** — Foyer / Moi (`scopeKind`, `src/lib/scope.ts`) vaut aussi pour Revenus et Impôts,
   où il compte les membres. Une déclaration (`tax_returns`) est commune (`owner_user_id` = 0) ou celle d'un membre,
   plusieurs par année de revenus ; les totaux par année viennent de `taxYears` (`src/lib/taxes.ts`), ceux des

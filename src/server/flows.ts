@@ -2,6 +2,7 @@ import { householdDay } from "./region.ts";
 import { q } from "./db.ts";
 import { isExpense, lineKind, peerOwner, STAT_DATE_JOIN, STAT_SCOPE, statDate } from "./stats.ts";
 import { debitSeries } from "./debits.ts";
+import { finder, reading } from "../lib/debit-forms.ts";
 import { labelShape, merchantName, natureOf, natureSql } from "../lib/nature.ts";
 import { txTitle } from "../lib/labels.ts";
 import type { TimelinePoint } from "../lib/timeline.ts";
@@ -215,19 +216,24 @@ export async function forecast(accountsSql: string) {
  */
 export async function monthDebits(userId: number, accountsSql: string, month: string) {
   const start = `${month}-01`;
-  const rows = await q<{ id: string; date: string; amount: number; label: string; merchant: string | null; category: string | null; poste: string | null }>(
-    `SELECT tr.id, DATE_FORMAT(${statDate("tr")}, '%Y-%m-%d') AS date, tr.amount, tr.label, tr.merchant, c.name AS category, c.poste
+  const rows = await q<{ id: string; date: string; amount: number; label: string; bank_label: string | null; merchant: string | null; category: string | null; poste: string | null }>(
+    `SELECT tr.id, DATE_FORMAT(${statDate("tr")}, '%Y-%m-%d') AS date, tr.amount, tr.label, tr.bank_label, tr.merchant, c.name AS category, c.poste
      FROM transactions tr JOIN ${accountsSql} a ON a.id = tr.account_id LEFT JOIN categories c ON c.id = tr.category_id ${STAT_DATE_JOIN}
      WHERE tr.status IN ('posted', 'pending') AND a.excluded = 0 AND tr.amount < 0 AND ${natureSql("tr")} = 'prelevement'
        AND ${statDate("tr")} >= ? AND ${statDate("tr")} < DATE_ADD(?, INTERVAL 1 MONTH) ORDER BY date`,
     [start, start],
   );
   const series = (await debitSeries(userId)).filter((s) => s.count >= 3);
-  const seen = new Set(rows.map((r) => r.label.trim().toLowerCase()));
+  // Une série est passée ce mois-ci si sa forme se lit dans un des débits du mois : son libellé, ou la référence que
+  // la banque garde à côté quand la source écrit son intitulé pour libellé.
+  const seen = rows.map(reading);
   const today = householdDay();
   const isCurrent = today.startsWith(month);
   const expected = series
-    .filter((s) => ![...seen].some((l) => new RegExp(s.regex).test(l)))
+    .filter((s) => {
+      const find = finder(s.regex);
+      return !seen.some((r) => find(r));
+    })
     .map((s) => ({ name: s.name ?? s.sampleLabel, day: s.typicalDay, amount: s.avgAmount, category: s.categoryName, late: isCurrent ? Number(today.slice(8, 10)) > s.typicalDay + 3 : true }));
   return {
     month,

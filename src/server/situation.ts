@@ -387,18 +387,29 @@ export async function saveCommitment(userId: number, id: number | null, b: Commi
        ON DUPLICATE KEY UPDATE ${cols.map(([c]) => `${c} = VALUES(${c})`).join(", ")}`,
       all.map(([, v]) => v),
     );
+    // Créé avec la forme de ses prélèvements, il les nomme aussitôt : sans cela, ni nom ni « dernier prélèvement »
+    // avant la synchronisation suivante.
+    if (b.labelRegex) await nameDebits();
     return r.insertId;
   }
-  await visibleCommitment(userId, id);
+  const before = await visibleCommitment(userId, id);
   if (cols.length) await exec(`UPDATE commitments SET ${cols.map(([c]) => `${c} = ?`).join(", ")} WHERE id = ?`, [...cols.map(([, v]) => v), id]);
-  // Nouveau motif de libellé ou nouveau nom : les prélèvements concernés sont renommés.
-  if (b.labelRegex !== undefined || b.label !== undefined) await nameDebits();
+  // Nouveau motif de libellé ou nouveau nom : les prélèvements concernés sont renommés — ceux qui portent le nom
+  // d'avant compris, que rien ne distinguerait sinon d'un nom venu de la banque.
+  if (b.labelRegex !== undefined || b.label !== undefined) await nameDebits(b.label !== undefined && b.label !== before.label ? [before.label] : []);
   return id;
 }
 
+/**
+ * Retire un engagement du budget — la seule écriture, pour l'écran, l'assistant et le serveur MCP. Ses opérations ne
+ * sont pas touchées : elles gardent le nom et la catégorie qu'il leur avait donnés. Seules celles qu'un autre
+ * engagement reconnaît à leur forme (un doublon qu'on retire) passent à lui.
+ */
 export async function deleteCommitment(userId: number, id: number) {
-  await visibleCommitment(userId, id);
+  const c = await visibleCommitment(userId, id);
   await exec("DELETE FROM commitments WHERE id = ?", [id]);
+  if (c.label_regex) await nameDebits([c.label]);
+  return c;
 }
 
 /* ---------- Impôts ---------- */

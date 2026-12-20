@@ -3,6 +3,56 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.138.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Un engagement garde ses prélèvements quand la banque change sa façon d'écrire.** Un engagement relié à ses
+  prélèvements — par « Nommer ce prélèvement », ou reconnu d'office — les retrouve à la forme de leur libellé. Or
+  deux connexions à la même banque n'écrivent pas le même libellé pour la même opération : l'une prend la référence
+  du créancier (« 4410873 Ech0000012 Prt20260105 »), l'autre l'intitulé de la banque (« Prlv Sepa Banque Du
+  Ponant ») et garde la référence dans le détail. Le foyer qui changeait de connexion gardait ses engagements, mais
+  plus aucun prélèvement ne leur revenait : plus de nom, un « Dernier prélèvement » figé au mois du changement, des
+  séries coupées en deux dans ce qui revient chaque mois, et un calendrier des prélèvements qui attendait encore ce
+  qui était déjà passé. Pécule cherche maintenant la forme dans le libellé de l'opération et dans chaque ligne du
+  libellé de la banque.
+- **La référence passe devant l'intitulé.** L'intitulé de la banque nomme le créancier, la référence nomme le
+  contrat : deux prêts dans la même banque, deux impôts du même Trésor public. Un prélèvement va à l'engagement
+  dont la forme se lit dans sa référence, avant celui qui ne se lit que dans l'intitulé ; entre deux engagements de
+  même forme, c'est le montant le plus proche, comme avant.
+- **Un engagement nomme ses prélèvements dès qu'il est créé**, sans attendre la synchronisation suivante. Renommé,
+  il renomme les opérations qui portaient son ancien nom. Retiré, il laisse à l'engagement qui les reconnaît encore
+  — le doublon qu'on garde — les opérations qu'il avait nommées.
+- **L'assistant sait retirer un engagement du budget** : un doublon, une ligne créée par erreur. Il dit lequel, et tu
+  confirmes ; ses opérations gardent leur nom et leur catégorie. Pour un contrat qui s'arrête, le statut « Résilié »
+  reste le bon geste : la ligne garde son historique.
+- **L'assistant sait supprimer un document du coffre** : une copie, un fichier déposé par erreur. Il dit lequel, et
+  tu confirmes ; le fichier part avec lui, et ce que Pécule y avait lu reste dans tes écrans.
+
+À savoir :
+
+- À la première reconnaissance qui suit la mise à jour — la synchronisation suivante, ou la correction d'un
+  engagement —, des opérations changent de nom : celles que la nouvelle écriture de la banque avait laissées sans
+  nom, ou sous le seul nom du créancier de l'intitulé, prennent le nom de leur engagement, et sa catégorie si elles
+  n'en avaient pas. Un nom donné par la banque qui dit autre chose que l'intitulé n'est jamais remplacé, une
+  catégorie déjà posée non plus.
+- Une forme faite seulement de nombres (« onze chiffres ») ne se cherche pas dans les lignes du libellé de la
+  banque : elle y prendrait le numéro de client de n'importe quel créancier. Une forme écrite à la main hors de
+  celles que Pécule écrit — un choix, un joker, un groupe — reste cherchée dans le libellé seul, par la base, comme
+  avant : le serveur ne joue lui-même que des formes dont le temps de recherche est borné.
+- Ce que cette version ne répare pas : un créancier dont la référence change de forme d'un mois à l'autre. Son
+  engagement se retrouve par son « Motif du libellé bancaire » une fois le champ « Forme du prélèvement SEPA » vidé
+  (Budget, la fiche de l'engagement), ou en le reliant de nouveau depuis un prélèvement récent (« Nommer ce
+  prélèvement », « Engagement existant »).
+- Deux outils de plus pour l'assistant et le serveur MCP : `delete_commitment` et `delete_document`. Dans l'appli,
+  rien n'est retiré avant « Confirmer » ; par le serveur MCP, ils écrivent aussitôt, comme ses autres actions, et
+  ne se défont pas. Un engagement ou un document que le membre ne voit pas reçoit le refus d'un inconnu. Un
+  assistant déjà relié par MCP ne les voit qu'après avoir relu la liste des outils.
+- `GET /api/transactions/:id/debit-shape` : `commitment` est l'engagement dont la forme se lit dans le prélèvement —
+  son libellé ou la référence que la banque garde à côté —, plus seulement celui dont la forme est celle du libellé.
+  `GET /api/analysis/debit-series` : la clé d'une série (`key`) est sa forme et son montant, plus le libellé de son
+  dernier prélèvement.
+
 ## 1.137.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

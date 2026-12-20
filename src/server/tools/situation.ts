@@ -3,6 +3,7 @@ import { payslipHistory } from "../payslips.ts";
 import {
   applyFactPlan,
   budget,
+  deleteCommitment,
   deleteProjectionPocket,
   entityFacts,
   listProperties,
@@ -199,6 +200,28 @@ const updateCommitment = writeTool({
       notes: i.notes,
     });
     return "Fait : engagement mis à jour.";
+  },
+});
+
+const deleteCommitmentTool = writeTool({
+  name: "delete_commitment",
+  description:
+    "Retire définitivement un engagement du budget (id = champ id de get_budget) : un doublon, une ligne créée par erreur, un engagement qui n'a jamais existé. " +
+    "Pour un contrat qui s'arrête, préférer update_commitment avec le statut « resilie » : la ligne reste avec son historique et ne compte plus. " +
+    "Les opérations ne sont pas touchées : celles que l'engagement avait nommées gardent ce nom et leur catégorie, sauf celles qu'un autre engagement reconnaît à leur forme (le doublon qu'on garde), qui prennent le sien.",
+  input: z.object({ commitment_id: z.number().int() }),
+  async describe({ userId }, i) {
+    const c = await visibleCommitment(userId, i.commitment_id).catch(() => null);
+    if (!c) throw new ToolError("Engagement introuvable");
+    const amount = c.monthly != null ? tr("{montant}/mois", { montant: money(Number(c.monthly)) }) : c.annual != null ? tr("{montant}/an", { montant: money(Number(c.annual)) }) : null;
+    return {
+      label: tr("Retirer l'engagement « {nom} » du budget", { nom: c.label }),
+      details: [[statusLabel(c.status), amount].filter(Boolean).join(" · "), tr("Ses opérations gardent leur nom et leur catégorie"), tr("Suppression définitive")],
+    };
+  },
+  async run({ userId }, i) {
+    const c = await deleteCommitment(userId, i.commitment_id);
+    return `Fait : engagement n° ${c.id} (« ${c.label} ») retiré du budget. Ses opérations ne sont pas touchées.`;
   },
 });
 
@@ -836,4 +859,4 @@ const savePayslipTool = writeTool({
   },
 });
 
-export const situationTools = [getPayslips, getProperty, getBudget, getRecurring, getTaxes, updateTaxReturn, saveTaxReturnTool, savePayslipTool, getRetirement, getProjections, updateCommitment, setProjection, deleteProjection, saveRetirementTool, updateRetirementScenario, deleteRetirementScenario, deleteCareerPeriodTool, estimateRetirement, saveRetirementEstimate];
+export const situationTools = [getPayslips, getProperty, getBudget, getRecurring, getTaxes, updateTaxReturn, saveTaxReturnTool, savePayslipTool, getRetirement, getProjections, updateCommitment, deleteCommitmentTool, setProjection, deleteProjection, saveRetirementTool, updateRetirementScenario, deleteRetirementScenario, deleteCareerPeriodTool, estimateRetirement, saveRetirementEstimate];

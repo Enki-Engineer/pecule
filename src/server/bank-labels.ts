@@ -95,6 +95,18 @@ export async function importBankLabels(csv: string): Promise<BankImportResult> {
 }
 
 /**
+ * Les noms qu'une opération reçoit du seul intitulé de sa banque : le créancier tel qu'il y est écrit, puis sa marque
+ * quand elle est connue. Un nom qui est l'un d'eux ne dit rien de plus que le libellé de la banque : l'engagement qui
+ * reconnaît l'opération peut le remplacer (`nameDebits`, src/server/debits.ts).
+ */
+export function headlineNames(bankLabel: string | null | undefined): string[] {
+  const raw = bankLabel ? bankCounterparty(bankHeadline(bankLabel)) : null;
+  if (!raw) return [];
+  const brand = brandOf(raw)?.name;
+  return brand && brand !== raw ? [raw, brand] : [raw];
+}
+
+/**
  * Nomme les opérations sans nom d'après l'intitulé de leur libellé de banque (« PRLV SEPA CRÉANCIER » → le créancier,
  * sous le nom de sa marque quand elle est connue) : ce que fait l'import d'un export de la banque, mais sans export,
  * dès qu'une source donne le libellé (Enable Banking). Seulement quand le nom dit ce que le libellé de l'opération
@@ -107,9 +119,9 @@ export async function nameFromBankHeadlines(): Promise<{ named: number; categori
   );
   const out = { named: 0, categorized: 0 };
   for (const t of todo) {
-    const raw = bankCounterparty(bankHeadline(t.bank_label));
-    if (!raw || !nameAddsInfo(t.label, raw)) continue;
-    const r = await nameTransaction(t, brandOf(raw)?.name ?? raw);
+    const names = headlineNames(t.bank_label);
+    if (!names.length || !nameAddsInfo(t.label, names[0])) continue;
+    const r = await nameTransaction(t, names[names.length - 1]);
     if (r.named) out.named++;
     if (r.categorized) out.categorized++;
   }

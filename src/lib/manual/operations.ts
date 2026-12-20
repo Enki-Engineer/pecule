@@ -187,6 +187,7 @@ export const operations: ManualTheme = {
           ],
         },
         tk("Ensuite, le budget sait quand cet engagement a été prélevé pour la dernière fois, et [[Soldes à venir]] l'attend chaque mois."),
+        tk("Pécule cherche cette forme dans le libellé de l'opération et dans chaque ligne du libellé de la banque, que la fiche de l'opération montre en entier. Si ta banque, ou la connexion qui la lit, se met à écrire le nom du créancier là où elle écrivait sa référence, l'engagement garde ses prélèvements : la référence est toujours dans une de ces lignes."),
         { tip: tk("Si ta banque fournit un export qui porte le nom des créanciers, voir [Retrouver le nom des créanciers](/manuel/libelles-banque).") },
       ],
       links: [

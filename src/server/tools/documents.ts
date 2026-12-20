@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { one, q } from "../db.ts";
-import { DOMAINS, KINDS, TOPICS, attachmentOf, documentDetail, searchDocuments, updateDocument } from "../documents.ts";
+import { DOMAINS, KINDS, TOPICS, attachmentOf, deleteDocument, documentDetail, searchDocuments, updateDocument } from "../documents.ts";
 import { agenda, bulkTasks, checkTask, createTask, setTaskDone, updateTask } from "../agenda.ts";
 import { ToolError, change, day, field, longDate, money, readTool, today, writeTool } from "./registry.ts";
 import { t as tr, tk, tn } from "../../lib/i18n.ts";
-import { DOMAIN_LABELS, TOPIC_LABELS, attachedTo } from "../../lib/documents.ts";
+import { DOMAIN_LABELS, KIND_LABELS, TOPIC_LABELS, attachedTo } from "../../lib/documents.ts";
 
 /* Documents (coffre) et échéancier. */
 
@@ -250,4 +250,33 @@ const deleteTaskTool = writeTool({
   },
 });
 
-export const documentsTools = [searchDocs, getDoc, listAgenda, updateDoc, addTask, completeTask, updateTaskTool, deleteTaskTool];
+const deleteDoc = writeTool({
+  name: "delete_document",
+  description:
+    "Supprime définitivement un document du coffre, fichier compris : un doublon, un fichier déposé par erreur, un document qui ne concerne pas le foyer. " +
+    "Seuls le document et son fichier partent : ce que Pécule y a déjà lu et rangé dans ses écrans (impôts, bulletins, biens, crédits, engagements du budget…) n'est pas retiré. " +
+    "Devant deux documents qui se ressemblent, lire les deux (get_document) avant de dire lequel est la copie. Une facture se supprime par delete_invoice.",
+  input: z.object({ document_id: z.number().int() }),
+  async describe({ userId }, i) {
+    const d = await documentDetail(userId, i.document_id);
+    if (!d) throw new ToolError(`Document n° ${i.document_id} introuvable`);
+    const attached = attachedTo(d)?.full;
+    return {
+      label: tr("Supprimer le document « {titre} »", { titre: d.title }),
+      details: [
+        `${KIND_LABELS[d.kind] ?? d.kind} · ${frDate(d.doc_date)}`,
+        ...(attached ? [`${tr("Rattaché à")} : ${attached}`] : []),
+        tr("Ce que Pécule y a lu reste dans tes écrans"),
+        tr("Suppression définitive, fichier compris"),
+      ],
+    };
+  },
+  async run({ userId }, i) {
+    const d = await documentDetail(userId, i.document_id);
+    if (!d) throw new ToolError(`Document n° ${i.document_id} introuvable`);
+    await deleteDocument(userId, i.document_id);
+    return `Fait : document n° ${i.document_id} (« ${d.title} ») supprimé du coffre, fichier compris.`;
+  },
+});
+
+export const documentsTools = [searchDocs, getDoc, listAgenda, updateDoc, deleteDoc, addTask, completeTask, updateTaskTool, deleteTaskTool];

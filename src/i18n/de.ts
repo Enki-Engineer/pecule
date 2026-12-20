@@ -5448,4 +5448,9 @@ export const de: Dict = {
   "Ce bien n'est pas à toi directement : il appartient à une société dont tu as des parts, et c'est elle qui paie sa taxe foncière. Pécule ne t'en compte rien.": "Diese Immobilie gehört dir nicht direkt: Sie gehört einer Gesellschaft, an der du Anteile hältst, und die Gesellschaft zahlt ihre Grundsteuer. Pécule rechnet dir nichts davon an.",
   "L'avis de taxe foncière porte le montant du bien entier. « À ta charge » en retient ce qui te revient : ta quote-part si le bien est à plusieurs, rien si tu n'en as que la nue-propriété ou si une société le détient, tout sinon. La fiche de chaque bien dit pourquoi, et te laisse dire autrement.": "Der Grundsteuerbescheid nennt den Betrag für die ganze Immobilie. „Dein Anteil daran“ behält, was auf dich entfällt: deinen Anteil, wenn die Immobilie mehreren gehört, nichts, wenn du nur das nackte Eigentum hast oder eine Gesellschaft sie hält, sonst alles. Das Datenblatt jeder Immobilie sagt, warum, und lässt dich etwas anderes angeben.",
   "{montant} en {mois}, en {n} prélèvement": ["{montant} im {mois}, in {n} Lastschrift", "{montant} im {mois}, in {n} Lastschriften"],
+  "Supprimer le document « {titre} »": "Dokument „{titre}“ löschen",
+  "Ce que Pécule y a lu reste dans tes écrans": "Was Pécule darin gelesen hat, bleibt in deinen Ansichten",
+  "Retirer l'engagement « {nom} » du budget": "Verpflichtung „{nom}“ aus dem Budget entfernen",
+  "Ses opérations gardent leur nom et leur catégorie": "Ihre Buchungen behalten Namen und Kategorie",
+  "Suppression définitive": "Endgültiges Löschen",
 };

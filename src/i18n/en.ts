@@ -5448,4 +5448,9 @@ export const en: Dict = {
   "Ce bien n'est pas à toi directement : il appartient à une société dont tu as des parts, et c'est elle qui paie sa taxe foncière. Pécule ne t'en compte rien.": "This property is not yours directly: it belongs to a company you hold shares in, and the company pays its property tax. Pécule counts none of it for you.",
   "L'avis de taxe foncière porte le montant du bien entier. « À ta charge » en retient ce qui te revient : ta quote-part si le bien est à plusieurs, rien si tu n'en as que la nue-propriété ou si une société le détient, tout sinon. La fiche de chaque bien dit pourquoi, et te laisse dire autrement.": "The property tax notice shows the amount for the whole property. “Yours to pay” keeps your part of it: your share if the property has several owners, nothing if you only hold the bare ownership or if a company holds it, all of it otherwise. Each property's record says why, and lets you say otherwise.",
   "{montant} en {mois}, en {n} prélèvement": ["{montant} in {mois}, in {n} direct debit", "{montant} in {mois}, in {n} direct debits"],
+  "Supprimer le document « {titre} »": "Delete the document “{titre}”",
+  "Ce que Pécule y a lu reste dans tes écrans": "What Pécule read in it stays in your screens",
+  "Retirer l'engagement « {nom} » du budget": "Remove the commitment “{nom}” from the budget",
+  "Ses opérations gardent leur nom et leur catégorie": "Its transactions keep their name and their category",
+  "Suppression définitive": "Permanent deletion",
 };

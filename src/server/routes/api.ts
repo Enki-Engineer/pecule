@@ -57,7 +57,7 @@ import { env } from "../env.ts";
 import { searchDocuments } from "../documents.ts";
 import { day } from "../tools/registry.ts";
 import { coloredPostes, comparePeriods, comparisonSpan, forecast, listMonths, monthDebits, monthFlows, monthlyTrend, monthMerchants, monthTimeline, natureTrend, yearDebits } from "../flows.ts";
-import { debitSeries, nameDebits, refreshDebitNames, resetDebitNames } from "../debits.ts";
+import { debitCommitment, debitSeries, nameDebits, refreshDebitNames, resetDebitNames } from "../debits.ts";
 import { importBankLabels } from "../bank-labels.ts";
 import { importBankHistory, removeBankHistory } from "../bank-history.ts";
 import { saveCommitment } from "../situation.ts";
@@ -425,15 +425,19 @@ api.post("/transactions/ai-classify/apply", async (req, res) => {
 
 /** Prélèvements de même forme que celui-ci (avant de le nommer) : motif, nombre, dernier montant. */
 api.get("/transactions/:id/debit-shape", async (req, res) => {
-  const tx = await one<{ label: string }>(`SELECT t.label FROM transactions t JOIN ${userAccounts(req)} a ON a.id = t.account_id WHERE t.id = ?`, [req.params.id]);
+  const tx = await one<{ label: string; bank_label: string | null; amount: number }>(
+    `SELECT t.label, t.bank_label, t.amount FROM transactions t JOIN ${userAccounts(req)} a ON a.id = t.account_id WHERE t.id = ?`,
+    [req.params.id],
+  );
   if (!tx) throw new ActionError(404, tr("Opération introuvable"));
   const regex = shapeRegex(labelShape(tx.label));
   const same = await one<{ n: number; total: number | null }>(
     `SELECT COUNT(*) AS n, SUM(t.amount) AS total FROM transactions t JOIN ${userAccounts(req)} a ON a.id = t.account_id WHERE t.amount < 0 AND LOWER(TRIM(t.label)) REGEXP ?`,
     [regex],
   );
-  const linked = await one<{ id: number; label: string }>("SELECT id, label FROM commitments WHERE label_regex = ? AND (owner_user_id IS NULL OR owner_user_id = ?) LIMIT 1", [regex, req.user!.id]);
-  res.json({ regex, count: same?.n ?? 0, total: Number(same?.total ?? 0), commitment: linked ?? null });
+  // L'engagement qui reconnaît déjà ce prélèvement : par son libellé, ou par la référence que la banque garde à côté.
+  const linked = await debitCommitment(req.user!.id, tx);
+  res.json({ regex, count: same?.n ?? 0, total: Number(same?.total ?? 0), commitment: linked });
 });
 
 /**

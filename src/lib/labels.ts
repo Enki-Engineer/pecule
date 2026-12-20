@@ -1,6 +1,6 @@
 /**
  * Clé de libellé : forme normalisée d'un libellé bancaire, stable d'un mois à l'autre
- * (« Carte 11 10 26 Mcdonald S Cb 3361 » → « mcdonald s »). Sert à reconnaître une
+ * (« Carte 11 10 26 Mcdonald S Cb 1234 » → « mcdonald s »). Sert à reconnaître une
  * opération déjà vue pour lui reprendre sa catégorie.
  */
 import { labels, t, td, tk } from "./i18n.ts";
@@ -15,7 +15,7 @@ export function labelKey(label: string, merchant?: string | null): string {
     .toLowerCase()
     .replace(/^(carte|prlv sepa|prlv|vir sepa|vir inst|vir|avoir|retrait dab)\b/g, " ")
     .replace(/\b\d{2}\s\d{2}\s\d{2,4}\b/g, " ") // dates « 11 10 26 »
-    .replace(/\bcb\s*\d+\b/g, " ") // « Cb 3361 »
+    .replace(/\bcb\s*\d+\b/g, " ") // « Cb 1234 »
     .replace(/(?<![a-z])[a-z]*\d[a-z\d]*/g, " ") // références contenant des chiffres
     .replace(/[^a-z]+/g, " ")
     .replace(/\s+/g, " ")
@@ -101,7 +101,7 @@ export function displayLabel(label: string): string {
   return s || label;
 }
 
-/** Libellé fait surtout de chiffres (prélèvements de prêts « 04170 N22… », « 03640 … ») : illisible tel quel. */
+/** Libellé fait surtout de chiffres (prélèvements de prêts « 05210 N22… », « 06130 … ») : illisible tel quel. */
 export function isCodeLabel(label: string): boolean {
   const s = displayLabel(label).replace(/\s+/g, "");
   const digits = (s.match(/\d/g) ?? []).length;

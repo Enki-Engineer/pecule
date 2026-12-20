@@ -57,10 +57,10 @@ import { env } from "../env.ts";
 import { searchDocuments } from "../documents.ts";
 import { day } from "../tools/registry.ts";
 import { coloredPostes, comparePeriods, comparisonSpan, forecast, listMonths, monthDebits, monthFlows, monthlyTrend, monthMerchants, monthTimeline, natureTrend, yearDebits } from "../flows.ts";
-import { debitCommitment, debitSeries, nameDebits, refreshDebitNames, resetDebitNames } from "../debits.ts";
+import { debitCommitment, debitSeries, refreshDebitNames, resetDebitNames } from "../debits.ts";
+import { commitmentFromDebit, linkDebit, refusal } from "../debit-link.ts";
 import { importBankLabels } from "../bank-labels.ts";
 import { importBankHistory, removeBankHistory } from "../bank-history.ts";
-import { saveCommitment } from "../situation.ts";
 import { rateLimit } from "express-rate-limit";
 import { invoicesAdmin, invoicesApi } from "./invoices.ts";
 import { documentsAdmin, documentsApi } from "./documents.ts";
@@ -441,10 +441,6 @@ api.get("/transactions/:id/debit-shape", async (req, res) => {
 });
 
 /**
- * Nomme un prélèvement : relie sa forme de libellé à un engagement du budget (existant ou créé) ;
- * tous les prélèvements de même forme prennent son nom (et sa catégorie s'ils n'en ont pas).
- */
-/**
  * Libellés de la banque : export CSV « Exporter les opérations » de BoursoBank (corps brut, UTF-8).
  * Garde le libellé de la banque sur chaque opération retrouvée, nomme celles que Finta ne nomme pas
  * et les classe d'après ce nom. Rejouable ; les opérations de tous les comptes de la famille.
@@ -455,6 +451,11 @@ api.post("/bank-labels/import", raw({ type: () => true, limit: "8mb" }), async (
   res.json(await importBankLabels(req.body.toString("utf8")));
 });
 
+/**
+ * Nomme un prélèvement : le relie à un engagement du budget (existant ou créé) — la même écriture que l'assistant
+ * (src/server/debit-link.ts). L'engagement apprend sa forme, et tous les prélèvements de même forme prennent son nom
+ * (et sa catégorie s'ils n'en ont pas). `named` : le nombre d'opérations que cette écriture a nommées.
+ */
 api.post("/transactions/:id/name-debit", async (req, res) => {
   const b = z
     .object({
@@ -464,27 +465,16 @@ api.post("/transactions/:id/name-debit", async (req, res) => {
       groupName: z.string().max(80).nullable().optional(),
     })
     .parse(req.body);
-  const tx = await one<{ label: string; amount: number; category_id: string | null }>(
-    `SELECT t.label, t.amount, t.category_id FROM transactions t JOIN ${userAccounts(req)} a ON a.id = t.account_id WHERE t.id = ?`,
-    [req.params.id],
-  );
-  if (!tx) throw new ActionError(404, tr("Opération introuvable"));
-  const regex = shapeRegex(labelShape(tx.label));
-  if (b.commitmentId) await saveCommitment(req.user!.id, b.commitmentId, { labelRegex: regex });
-  else {
-    if (!b.label) throw new ActionError(400, tr("Nom requis"));
-    await saveCommitment(req.user!.id, null, {
-      label: b.label,
-      type: b.type ?? "abonnement",
-      status: "actif",
-      monthly: Math.abs(Number(tx.amount)),
-      categoryId: tx.category_id,
-      labelRegex: regex,
-      groupName: b.groupName ?? null,
-    });
+  const id = String(req.params.id);
+  if (b.commitmentId) {
+    const r = await linkDebit(req.user!.id, id, b.commitmentId);
+    if (!r.ok) throw refusal(r);
+    res.json({ ok: true, named: r.written, regex: r.regex });
+    return;
   }
-  const named = await nameDebits();
-  res.json({ ok: true, named, regex });
+  if (!b.label) throw new ActionError(400, tr("Nom requis"));
+  const made = await commitmentFromDebit(req.user!.id, id, { label: b.label, type: b.type ?? "abonnement", groupName: b.groupName ?? null });
+  res.json({ ok: true, named: made.named, regex: made.regex });
 });
 
 /** Catégories proposées pour une opération (fiche, mode tri, gestes). */

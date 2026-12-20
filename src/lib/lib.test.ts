@@ -5,8 +5,8 @@ import { formatDuration, monthsBetween, summarizeLoan, type ScheduleRow } from "
 
 describe("labelKey", () => {
   it("retire dates, numéros de carte et références", () => {
-    expect(labelKey("Carte 11 10 26 Mcdonald S Cb 3361")).toBe("mcdonald s");
-    expect(labelKey("Prlv Sepa Orange Sa Orange")).toBe("orange sa orange");
+    expect(labelKey("Carte 11 10 26 Mcdonald S Cb 1234")).toBe("mcdonald s");
+    expect(labelKey("Prlv Sepa Ouest Telecom Ouest")).toBe("ouest telecom ouest");
     expect(labelKey("Carte 01 02 26 Petitsculottes", "Petitsculottes")).toBe("petitsculottes");
   });
   it("donne la même clé pour deux mois différents", () => {
@@ -58,9 +58,9 @@ describe("prêts", () => {
 
 describe("displayLabel", () => {
   it("allège les libellés de carte", () => {
-    expect(displayLabel("Carte 11 10 26 Mcdonald S Cb 3361")).toBe("Mcdonald S");
-    expect(displayLabel("Prlv Sepa Orange Sa Orange")).toBe("Orange Sa Orange");
-    expect(displayLabel("2627885 Od0000020 Cdr20261012")).toBe("2627885 Od0000020 Cdr20261012");
+    expect(displayLabel("Carte 11 10 26 Mcdonald S Cb 1234")).toBe("Mcdonald S");
+    expect(displayLabel("Prlv Sepa Ouest Telecom Ouest")).toBe("Ouest Telecom Ouest");
+    expect(displayLabel("4410901 Ech0000020 Prt20261012")).toBe("4410901 Ech0000020 Prt20261012");
   });
 });
 
@@ -113,16 +113,16 @@ describe("rapprochement des factures", () => {
 
 describe("txTitle", () => {
   it("reconnaît les libellés purement codés", () => {
-    expect(isCodeLabel("04170 N2200000000000001")).toBe(true);
-    expect(isCodeLabel("Prlv Sepa 03640 Od2026 Cdr")).toBe(true);
-    expect(isCodeLabel("Carte 17 02 26 Amazon Payments Cb 3361")).toBe(false);
+    expect(isCodeLabel("05210 N2200000000000001")).toBe(true);
+    expect(isCodeLabel("Prlv Sepa 06130 Ech2026 Prt")).toBe(true);
+    expect(isCodeLabel("Carte 17 02 26 Amazon Payments Cb 1234")).toBe(false);
     expect(isCodeLabel("Vir Inst M Martin Alex")).toBe(false);
   });
   it("préfère le marchand, puis le libellé nettoyé, puis la catégorie pour un code", () => {
     expect(txTitle({ merchant: "Amazon", label: "Carte 17 02 26 Amzn Mktp", category_name: null })).toBe("Amazon");
-    expect(txTitle({ merchant: null, label: "Carte 17 02 26 Boulanger Cb 3361", category_name: null })).toBe("Boulanger");
-    expect(txTitle({ merchant: null, label: "04170 N2200000000000001", category_name: "Loyer / Crédit immobilier" })).toBe("Loyer / Crédit immobilier · 04170");
-    expect(txTitle({ merchant: null, label: "04170 N2200000000000001", category_name: null })).toBe("Opération n° 04170");
+    expect(txTitle({ merchant: null, label: "Carte 17 02 26 Boulanger Cb 1234", category_name: null })).toBe("Boulanger");
+    expect(txTitle({ merchant: null, label: "05210 N2200000000000001", category_name: "Loyer / Crédit immobilier" })).toBe("Loyer / Crédit immobilier · 05210");
+    expect(txTitle({ merchant: null, label: "05210 N2200000000000001", category_name: null })).toBe("Opération n° 05210");
     expect(txTitle({ merchant: null, label: "Identif0012026 0300000001", category_name: null })).toBe("Opération Identif0012026");
   });
 });

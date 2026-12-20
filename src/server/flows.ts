@@ -161,7 +161,7 @@ function seriesName(title: string): string {
   const words = title.split(/\s+/);
   const cut = words.findIndex((w, i) => i > 0 && (w.match(/\d/g) ?? []).length >= 2);
   const kept = (cut > 0 ? words.slice(0, cut) : words).join(" ").replace(/[\s·,;:/(-]+$/, "");
-  // « Opération n° 2615685 » : le numéro est tout ce qui la nomme.
+  // « Opération n° 4410873 » : le numéro est tout ce qui la nomme.
   return /\p{L}{3}/u.test(kept.replace(/^Opération\b/i, "")) ? kept : title;
 }
 

@@ -3,6 +3,49 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.139.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **L'assistant sait relier un prélèvement à un engagement du budget** — le geste « Nommer ce prélèvement » de la
+  fiche d'une opération, « Engagement existant ». Dis-lui quel prélèvement relier à quel engagement : il montre la
+  forme que l'engagement va apprendre, combien de prélèvements prendront son nom, sur quelle période et pour quel
+  total, le nom de la banque qui sera remplacé, et tu confirmes. C'est le geste qui manquait quand un engagement ne
+  retrouve plus ses prélèvements — son « Dernier prélèvement » ne bouge plus alors qu'il est passé, parce que le
+  créancier ou la banque l'écrit autrement.
+- **Relier tient maintenant quand deux engagements se ressemblent.** Deux prêts dans la même banque portent le même
+  intitulé (« Prlv Sepa Banque Du Ponant ») et ne se distinguent que par leur référence. Relié depuis sa fiche, le
+  second prêt apprenait la forme de l'intitulé : le premier, reconnu par la référence, gardait tous les
+  prélèvements, et rien n'était nommé. L'engagement qu'on relie prend maintenant la forme de la référence, comme
+  son voisin, et le montant le plus proche dit auquel revient chaque prélèvement. « Nouvel engagement », dans la
+  même fiche, fait de même.
+- **Un prélèvement que la banque a déjà nommé prend le nom de l'engagement auquel tu le relies**, avec ceux de même
+  forme qui portaient ce nom : tu viens de dire à qui ils sont. Les autres noms donnés par la banque restent.
+- **Pécule ne relie rien quand la liaison ne tiendrait pas**, et dit pourquoi : le prélèvement reviendrait à un autre
+  engagement de même forme, dont le montant est plus proche — il le nomme, et il suffit de corriger le montant de
+  l'un des deux, puis de relier de nouveau. Avant, la fiche répondait « 0 prélèvement nommé » sans un mot de plus.
+  Un prélèvement déjà relié à cet engagement est dit tel.
+- **Le message qui suit le geste compte juste** : « 3 prélèvements nommés » dit ce que la liaison vient de nommer.
+  Il disait le plus souvent zéro, la reconnaissance étant rejouée une seconde fois avant de compter.
+
+À savoir :
+
+- Un outil de plus pour l'assistant et le serveur MCP : `link_debit` (un prélèvement, un engagement). Dans l'appli,
+  rien n'est écrit avant « Confirmer » ; par le serveur MCP, il écrit aussitôt, comme ses autres actions. Une
+  opération ou un engagement que le membre ne voit pas reçoit le refus d'un inconnu ; la confirmation ne compte que
+  les prélèvements des comptes que le membre n'a pas masqués, et un engagement privé d'un autre membre qui
+  l'emporterait n'est pas nommé. Un assistant déjà relié par MCP ne le voit qu'après avoir relu la liste des outils.
+- Un engagement ne garde qu'une forme : celle qu'il portait est remplacée, et ce qu'elle avait nommé garde son nom —
+  donc reste compté à l'engagement, qui retrouve ses opérations par ce nom. Un engagement qui n'avait qu'un « Motif
+  du libellé bancaire » retrouve ensuite ses opérations par ce nom, plus par son motif ; la confirmation le dit.
+- Seul un prélèvement se relie par ce geste : un achat par carte ou un virement se retrouve par le motif de libellé
+  de l'engagement, comme avant.
+- `POST /api/transactions/:id/name-debit` répond 400 pour une opération qui n'est pas un prélèvement, et 409, sans
+  rien écrire, pour un prélèvement déjà relié à cet engagement, dont la forme ne se lit pas, ou qui reviendrait à un
+  autre engagement ; `named` est le nombre d'opérations que la liaison a nommées.
+- Les exemples de libellés, de références et de montants des essais et des commentaires du code sont des exemples
+  fictifs, comme celui du champ « Forme du prélèvement SEPA ».
+
 ## 1.138.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.
@@ -72,8 +115,8 @@ Aucune migration, aucun réglage nouveau pour qui héberge.
   rapprochement de ce qui revient chaque mois. Une série que le motif d'une ligne désigne appartient à cette
   ligne, quel que soit son montant, et une ligne peut en porter plusieurs. Les séries qu'aucun motif ne désigne se
   rapprochent au montant, comme avant.
-- **L'assistant dit l'écart au lieu de conclure « hors budget ».** Une ligne inscrite à 42 € dont les paiements
-  font 95,52 € par mois : il lit que la ligne existe, que son montant est à revoir, et propose de la corriger —
+- **L'assistant dit l'écart au lieu de conclure « hors budget ».** Une ligne inscrite à 40 € dont les paiements
+  font 87,40 € par mois : il lit que la ligne existe, que son montant est à revoir, et propose de la corriger —
   jamais d'en créer une seconde. Dans l'appli, rien n'est corrigé sans « Confirmer » : un montant peut être arrondi
   exprès, ou porter une régularisation annuelle que les mensualités ne disent pas.
 

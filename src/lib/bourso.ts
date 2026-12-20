@@ -2,7 +2,7 @@ import { labelKey } from "./labels.ts";
 
 /*
  * Libellés de la banque. Finta (GoCardless) ne transmet souvent qu'une référence pour les
- * prélèvements et les virements SEPA (« 04170 N2200000000000000 ») ; l'export « Exporter les
+ * prélèvements et les virements SEPA (« 05210 N2200000000000000 ») ; l'export « Exporter les
  * opérations » de BoursoBank porte, lui, le nom du créancier (« PRLV SEPA TOTALENERGIES… »).
  * Ici : lecture de l'export, rapprochement avec les opérations de Pécule, nom à afficher.
  */
@@ -228,7 +228,7 @@ export function matchBankRows(txs: BankTx[], rows: BankRow[]): { matches: { txId
 
 /**
  * Une forme de libellé (`labelShape`) assez précise pour désigner un seul émetteur : elle garde
- * un code court ou un mot (« 04170 n9 », « identif9 9 9 »). Une simple suite de chiffres (« #11 »)
+ * un code court ou un mot (« 05210 n9 », « identif9 9 9 »). Une simple suite de chiffres (« #11 »)
  * ne l'est pas : plusieurs créanciers envoient un numéro de même longueur.
  */
 export function shapeIsSpecific(shape: string): boolean {

@@ -42,7 +42,7 @@ describe("historyLabel", () => {
   it("écrit le libellé de la banque comme Finta l'écrit", () => {
     expect(historyLabel("CARTE 14/04/26 EU.BOUTIQUE.EXEMPLE.COM")).toBe("Carte 14 04 26 Eu Boutique Exemple Com");
     expect(historyLabel("CARTE 04/05/26 ABC*CAFE DU COIN")).toBe("Carte 04 05 26 Abc Cafe Du Coin");
-    expect(historyLabel("Relevé différé Carte 4810********0000")).toBe("Relevé Différé Carte 4810 0000");
+    expect(historyLabel("Relevé différé Carte 4000********0000")).toBe("Relevé Différé Carte 4000 0000");
     expect(historyLabel("PRLV SEPA Fournisseur d'Énergie")).toBe("Prlv Sepa Fournisseur D Énergie");
     expect(historyLabel(" *** ")).toBe("(sans libellé)");
   });
@@ -95,20 +95,20 @@ describe("reconcileHistory", () => {
     row("C", "2026-03-13", "CARTE 12/03/26 CAFE", -0.4, true),
     row("C", "2026-03-13", "CARTE 12/03/26 CAFE", -0.4, true),
     row("C", "2026-03-13", "CARTE 12/03/26 CAFE", -0.4, true),
-    row("C", "2026-03-16", "59,99 PLN 1 EURO = 4,2 PLN", -14.28, true),
-    row("C", "2026-03-18", "CARTE 17/03/26 EDITEUR ETRANGER", -13.94, true),
+    row("C", "2026-03-16", "45,00 PLN 1 EURO = 4,2 PLN", -10.71, true),
+    row("C", "2026-03-18", "CARTE 17/03/26 EDITEUR ETRANGER", -10.38, true),
     row("C", "2025-10-14", "CARTE 13/10/25 EPICERIE DU COIN", -9.9, true),
   ];
   const txs = [
-    tx("t1", "compte", "2026-03-05", "04170 N2200000000000001", -34),
+    tx("t1", "compte", "2026-03-05", "05210 N2200000000000001", -34),
     tx("t2", "compte", "2026-03-06", "Réf Abcd", 2150),
-    tx("t3", "compte", "2026-02-05", "04170 N2200000000000002", -33),
+    tx("t3", "compte", "2026-02-05", "05210 N2200000000000002", -33),
     tx("t4", "carte", "2026-04-01", "Carte 09 03 26 Epicerie Du Coin", -12.4),
     tx("t5", "carte", "2026-04-01", "Carte 11 03 26 Librairie", -18.9),
     tx("t6", "carte", "2026-04-01", "Carte 12 03 26 Cafe", -0.4),
     tx("t7", "carte", "2026-04-01", "Carte 12 03 26 Cafe", -0.4),
-    tx("t8", "carte", "2026-04-01", "59 99 Pln 1 Euro 4 2 Pln", -14.28),
-    tx("t9", "carte", "2026-04-01", "59 99 Pln 1 Euro 4 300000001", -13.94),
+    tx("t8", "carte", "2026-04-01", "45 00 Pln 1 Euro 4 2 Pln", -10.71),
+    tx("t9", "carte", "2026-04-01", "45 00 Pln 1 Euro 4 300000001", -10.38),
   ];
 
   it("apprend les comptes et ne laisse en manque que les lignes sans opération, une pour une", () => {
@@ -123,7 +123,7 @@ describe("reconcileHistory", () => {
 
   it("retrouve une ligne de carte sans jour d'achat à la date du prélèvement", () => {
     const rec = reconcileHistory(txs, rows);
-    expect(rec.pairs.find((p) => p.txId === "t8")?.row.label).toBe("59,99 PLN 1 EURO = 4,2 PLN");
+    expect(rec.pairs.find((p) => p.txId === "t8")?.row.label).toBe("45,00 PLN 1 EURO = 4,2 PLN");
     // Finta n'a gardé que le cours de la devise ; la banque, elle, nomme le marchand.
     expect(rec.pairs.find((p) => p.txId === "t9")?.row.label).toBe("CARTE 17/03/26 EDITEUR ETRANGER");
   });

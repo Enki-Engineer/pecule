@@ -365,7 +365,12 @@ export async function visibleCommitment(userId: number, id: number) {
   return c;
 }
 
-export async function saveCommitment(userId: number, id: number | null, b: CommitmentPatch & { source?: string; sourceRef?: string | null }) {
+/**
+ * Écrit un engagement — créé (`id` nul) ou corrigé — et rend, avec son identifiant, le nombre de prélèvements que
+ * l'écriture a nommés. `given` : le nom que portait le prélèvement d'où vient sa forme (`linkDebit`,
+ * src/server/debit-link.ts) — ce nom-là ne retient plus les prélèvements que l'engagement reconnaît.
+ */
+export async function writeCommitment(userId: number, id: number | null, b: CommitmentPatch & { source?: string; sourceRef?: string | null }, given?: { merchant: string | null }): Promise<{ id: number; named: number }> {
   const cols = Object.entries(COMMITMENT_COLS)
     .filter(([k]) => (b as Record<string, unknown>)[k] !== undefined)
     .map(([k, col]) => [col, (b as Record<string, unknown>)[k]] as const);
@@ -389,16 +394,20 @@ export async function saveCommitment(userId: number, id: number | null, b: Commi
     );
     // Créé avec la forme de ses prélèvements, il les nomme aussitôt : sans cela, ni nom ni « dernier prélèvement »
     // avant la synchronisation suivante.
-    if (b.labelRegex) await nameDebits();
-    return r.insertId;
+    const named = b.labelRegex ? await nameDebits([], given && { commitmentId: r.insertId, merchant: given.merchant }) : 0;
+    return { id: r.insertId, named };
   }
   const before = await visibleCommitment(userId, id);
   if (cols.length) await exec(`UPDATE commitments SET ${cols.map(([c]) => `${c} = ?`).join(", ")} WHERE id = ?`, [...cols.map(([, v]) => v), id]);
   // Nouveau motif de libellé ou nouveau nom : les prélèvements concernés sont renommés — ceux qui portent le nom
   // d'avant compris, que rien ne distinguerait sinon d'un nom venu de la banque.
-  if (b.labelRegex !== undefined || b.label !== undefined) await nameDebits(b.label !== undefined && b.label !== before.label ? [before.label] : []);
-  return id;
+  const renames = b.labelRegex !== undefined || b.label !== undefined;
+  const named = renames ? await nameDebits(b.label !== undefined && b.label !== before.label ? [before.label] : [], given && { commitmentId: id, merchant: given.merchant }) : 0;
+  return { id, named };
 }
+
+/** Écrit un engagement et rend son identifiant (`writeCommitment`). */
+export const saveCommitment = async (userId: number, id: number | null, b: CommitmentPatch & { source?: string; sourceRef?: string | null }) => (await writeCommitment(userId, id, b)).id;
 
 /**
  * Retire un engagement du budget — la seule écriture, pour l'écran, l'assistant et le serveur MCP. Ses opérations ne

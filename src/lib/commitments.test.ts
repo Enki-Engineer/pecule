@@ -79,8 +79,8 @@ describe("les opérations d'un engagement", () => {
   });
 
   it("désigne par son nom, à la place du motif, une fois reconnu dans les prélèvements", () => {
-    expect(designates(named, op("0417012 od123", "Prêt du studio"))).toBe(true);
-    expect(designates(named, op("0417012 od123", "pret du studio "))).toBe(true);
+    expect(designates(named, op("0521012 ech123", "Prêt du studio"))).toBe(true);
+    expect(designates(named, op("0521012 ech123", "pret du studio "))).toBe(true);
     // Son motif ne compte plus : seules les opérations qui portent son nom sont les siennes.
     expect(designates(named, op("prlv banque du port", "Banque du port"))).toBe(false);
     expect(designates(named, op("prlv banque du port"))).toBe(false);
@@ -106,7 +106,7 @@ describe("les opérations d'un engagement", () => {
     // Dans l'ordre où la base les rend, quel qu'il soit : le même jour, « le dernier » est le plus gros.
     expect(lastSeen([...rows].reverse(), "2026-09-21")).toEqual({ date: "2026-12-09", amount: -70, total: -130, count: 2 });
     expect(lastSeen([rows[1], rows[0]], "2026-09-21")).toMatchObject({ amount: -70, count: 2 });
-    expect(lastSeen([{ date: "2026-12-01", amount: -95.52 }], "2026-09-21")).toEqual({ date: "2026-12-01", amount: -95.52, total: -95.52, count: 1 });
+    expect(lastSeen([{ date: "2026-12-01", amount: -87.4 }], "2026-09-21")).toEqual({ date: "2026-12-01", amount: -87.4, total: -87.4, count: 1 });
   });
 
   it("ne rend rien de plus ancien que la borne, mais compte le mois du dernier en entier", () => {

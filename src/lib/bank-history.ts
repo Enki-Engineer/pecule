@@ -89,7 +89,7 @@ const gap = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 
 /** Cette opération peut-elle être cette ligne ? Comme pour les libellés, plus le cas d'une ligne de carte sans jour d'achat. */
 function fits(t: BankTx, r: HistoryRow): boolean {
   if (couldBe(t, r)) return true;
-  // Achat en devise, commission : Finta n'en garde que le cours (« 59 99 Pln 1 Euro 4 … »), sans jour d'achat ;
+  // Achat en devise, commission : Finta n'en garde que le cours (« 45 00 Pln 1 Euro 4 … »), sans jour d'achat ;
   // l'opération porte la date du prélèvement de la ligne.
   return r.card && !cardDay(t.label) && t.date === debitDay(r.date);
 }

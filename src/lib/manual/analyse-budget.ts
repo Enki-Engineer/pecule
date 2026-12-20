@@ -239,6 +239,7 @@ export const analyseBudget: ManualTheme = {
             tk("[[Par type]] répond à « combien me coûtent toutes mes assurances ? » : habitation, voiture, mutuelle, téléphone y sont réunies, quel que soit leur groupe. Le rangement choisi est gardé par l'appareil."),
             tk("Touche un engagement pour le modifier ou le supprimer. Un engagement au statut [[Résilié]] ou [[Non compté]] reste dans la liste, barré, sans compter dans les charges fixes."),
             tk("Quand Pécule reconnaît le prélèvement dans tes opérations, l'engagement affiche la date et le montant du dernier."),
+            tk("Si ce dernier prélèvement ne bouge plus alors qu'il est passé, relie l'engagement à son prélèvement le plus récent, depuis la fiche de l'opération ou en le demandant à l'assistant : voir [Nommer un prélèvement](/manuel/nommer-un-prelevement)."),
             tk("Un contrat prélevé en plusieurs fois le même mois — l'électricité et le gaz d'un même fournisseur, par exemple — reste un seul engagement : il affiche alors le total du mois et le nombre de prélèvements. Ce qui désigne ses opérations est son [[Motif du libellé bancaire (pour le retrouver)]], quel que soit leur montant."),
             tk("Un renouvellement et son préavis apparaissent dans l'échéancier."),
             tk("L'assistant sait retirer un engagement saisi deux fois ou créé par erreur : il dit lequel, et tu confirmes. Ses opérations gardent leur nom et leur catégorie. Pour un contrat qui s'arrête, choisis plutôt le statut [[Résilié]] : la ligne garde son historique."),

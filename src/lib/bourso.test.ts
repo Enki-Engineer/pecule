@@ -54,7 +54,7 @@ describe("bankCounterparty", () => {
 
 describe("nameAddsInfo", () => {
   it("oui pour une référence, non quand le libellé de Pécule dit déjà le nom", () => {
-    expect(nameAddsInfo("04170 N9900000000000001", "Fournisseur Energie")).toBe(true);
+    expect(nameAddsInfo("05210 N9900000000000001", "Fournisseur Energie")).toBe(true);
     expect(nameAddsInfo("Identif0019999 03 02", "Employeur Sa")).toBe(true);
     expect(nameAddsInfo("Vir Inst Camille Martin", "Camille Martin")).toBe(false);
     expect(nameAddsInfo("Prlv Sepa Regie Des Eaux", "Regie des eaux")).toBe(false);
@@ -79,11 +79,11 @@ describe("matchBankRows", () => {
     row("2026-03-20", "PRLV SEPA MUTUELLE EXEMPLE", -25, "P"),
   ];
   const txs = [
-    tx("a", "joint", "2026-03-05", -61.5, "04170 N9900000000000001"),
-    tx("b", "joint", "2026-03-06", -34, "Comd98 Zg00000001 Mev"),
-    tx("c", "joint", "2026-03-09", -29.99, "737005 9900000000000000000000001"),
+    tx("a", "joint", "2026-03-05", -61.5, "05210 N9900000000000001"),
+    tx("b", "joint", "2026-03-06", -34, "Trsr98 Zg00000001 Fin"),
+    tx("c", "joint", "2026-03-09", -29.99, "512340 9900000000000000000000001"),
     tx("d", "perso", "2026-03-02", 2150, "Identif0019999 03 02"),
-    tx("e", "perso", "2026-03-10", -18.4, "Eusepadr 0072 T9 Xxxxxx"),
+    tx("e", "perso", "2026-03-10", -18.4, "Mandsepa 0041 K7 Xxxxxx"),
     tx("f", "perso", "2026-03-12", -40, "Vir Inst Camille Martin"),
     // Achat différé : daté du prélèvement de la carte, le jour d'achat est dans le libellé.
     tx("g", "perso", "2026-04-01", -3.2, "Carte 04 03 26 Boulangerie Du Coin"),
@@ -126,7 +126,7 @@ describe("matchBankRows", () => {
 
 describe("shapeIsSpecific", () => {
   it("accepte une forme qui garde un code court ou un mot, refuse une simple suite de chiffres", () => {
-    expect(shapeIsSpecific(labelShape("04170 N9900000000000001"))).toBe(true);
+    expect(shapeIsSpecific(labelShape("05210 N9900000000000001"))).toBe(true);
     expect(shapeIsSpecific(labelShape("Identif0019999 03 02"))).toBe(true);
     expect(shapeIsSpecific(labelShape("Ch3 W99999 M999999"))).toBe(true);
     expect(shapeIsSpecific(labelShape("99000000001"))).toBe(false);

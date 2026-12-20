@@ -310,6 +310,20 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   aussitôt, renommé ou retiré il rend ses noms (`former`). Retirer un engagement ou un document n'a qu'une écriture
   chacun (`deleteCommitment`, `src/server/situation.ts` ; `deleteDocument`, `src/server/documents.ts`), que prennent
   l'écran, l'assistant et le serveur MCP (`delete_commitment`, `delete_document`).
+- **Relier un prélèvement à un engagement** — « Nommer ce prélèvement », dans la fiche d'une opération, et l'outil
+  `link_debit` de l'assistant et du serveur MCP : une seule écriture (`linkDebit`, `src/server/debit-link.ts`).
+  L'engagement apprend une forme, et c'est une règle pure qui dit laquelle (`formToLearn`,
+  `src/lib/debit-forms.ts`) : la sienne s'il reconnaît déjà le prélèvement ; sinon celle d'un autre engagement qui
+  se lit dans la référence du prélèvement — deux prêts dans la même banque : sous une forme moins précise, celle de
+  l'intitulé, il ne passerait jamais devant son voisin — ; sinon celle du libellé. Ce que la liaison ferait se
+  calcule avant d'écrire, par la reconnaissance elle-même jouée à blanc (`debitNaming`, avec la forme à l'essai,
+  `trial` ; `nameDebits` n'en est que l'application) : c'est ce que la confirmation de l'assistant montre
+  (`linkPlan`), et la liaison est refusée sans rien écrire quand elle ne tiendrait pas — le prélèvement reviendrait
+  à un autre engagement de même forme, au montant plus proche (`recognizer`). Le prélèvement désigné lève ce qui
+  retenait son nom (`given`) : le nom que la banque lui avait donné est remplacé, sur lui et sur ceux que
+  l'engagement reconnaît sous ce même nom. « Nouvel engagement » passe par les mêmes fonctions
+  (`commitmentFromDebit`). Le refus a deux écritures d'un même fait : dans les mots de l'écran (`refusal`), en
+  français pour l'IA (`linkRefused`) — aucune ne nomme l'engagement qu'un autre membre garde pour lui.
 - **Revenus et impôts du foyer** — Foyer / Moi (`scopeKind`, `src/lib/scope.ts`) vaut aussi pour Revenus et Impôts,
   où il compte les membres. Une déclaration (`tax_returns`) est commune (`owner_user_id` = 0) ou celle d'un membre,
   plusieurs par année de revenus ; les totaux par année viennent de `taxYears` (`src/lib/taxes.ts`), ceux des

@@ -1,7 +1,7 @@
 import { exec, one, q } from "./db.ts";
 import { userAccountsSql } from "./actions.ts";
 import { headlineNames } from "./bank-labels.ts";
-import { anchoredForm, finder, groupByForm, reading, strongest, type Formed, type Found } from "../lib/debit-forms.ts";
+import { amountGap, anchoredForm, closest, finder, groupByForm, plainForm, reading, recognizer, type Formed, type Found, type Hit } from "../lib/debit-forms.ts";
 import { labelKey } from "../lib/labels.ts";
 import { labelShape, natureSql } from "../lib/nature.ts";
 
@@ -76,7 +76,10 @@ export async function debitSeries(userId: number): Promise<DebitSeries[]> {
       const categoryId = [...cats.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
       const shape = labelShape(last.label);
       const avg = amounts.reduce((s, a) => s + a, 0) / amounts.length;
-      const linked = pickCommitment(commitments.filter((c) => c.label_regex === regex), avg);
+      const linked = closest(
+        commitments.filter((c) => c.label_regex === regex),
+        avg,
+      );
       out.push({
         // La forme, pas celle du dernier libellé : deux séries d'un même créancier peuvent finir sur le même intitulé.
         key: `${regex}|${Math.round(median(amounts))}`,
@@ -97,22 +100,10 @@ export async function debitSeries(userId: number): Promise<DebitSeries[]> {
   return out.sort((a, b) => b.avgAmount * b.count - a.avgAmount * a.count);
 }
 
-/** Parmi des engagements de même motif, celui dont le montant (mensuel ou annuel) est le plus proche (deux prêts au même format de libellé). */
-function pickCommitment<T extends { monthly: number | null; annual: number | null }>(list: T[], amount: number): T | undefined {
-  if (list.length <= 1) return list[0];
-  return [...list].sort((a, b) => amountGap(a, amount) - amountGap(b, amount))[0];
-}
-
-/** Écart relatif entre un débit et un engagement (le plus petit, au mois ou à l'année). */
-function amountGap(c: { monthly: number | null; annual: number | null }, amount: number): number {
-  const gaps = [c.monthly, c.annual].filter((v): v is number => v != null && Number(v) > 0).map((v) => Math.abs(Number(v) - amount) / Number(v));
-  return gaps.length ? Math.min(...gaps) : Infinity;
-}
-
 /**
  * Relie automatiquement les séries de prélèvements aux engagements sans motif : catégorie compatible
  * et montant proche du mensuel ou de l'annuel. Attribution globale, l'écart le plus faible d'abord
- * (un 10,99 € exact passe avant un 12 €). Série récurrente : écart ≤ 15 % ; prélèvement annuel vu
+ * (un 9,90 € exact passe avant un 11 €). Série récurrente : écart ≤ 15 % ; prélèvement annuel vu
  * une seule fois : écart ≤ 2 %. Ne touche jamais un motif déjà posé.
  */
 export async function autoLinkCommitments(userId: number): Promise<number> {
@@ -143,37 +134,63 @@ export async function autoLinkCommitments(userId: number): Promise<number> {
   return linked;
 }
 
-type Named = { id: string; label: string; bank_label: string | null; amount: number; merchant: string | null; category_id: string | null };
+type Named = { id: string; date: string; account_id: string; label: string; bank_label: string | null; amount: number; merchant: string | null; category_id: string | null };
 type Linked = { id: number; label: string; label_regex: string; category_id: string | null; monthly: number | null; annual: number | null };
 
+/** Ce qu'on dit à la reconnaissance, en plus des engagements tels qu'ils sont écrits. */
+export type NamingOptions = {
+  /** Les noms qu'un engagement vient de quitter (renommé, retiré) : ses opérations les portent encore. */
+  former?: readonly string[];
+  /**
+   * Le prélèvement que le membre vient de relier à un engagement : le nom qu'il portait, même donné par la banque,
+   * ne retient plus les opérations que cet engagement reconnaît — le membre vient de dire à qui elles sont.
+   */
+  given?: { commitmentId: number; merchant: string | null };
+  /** Une forme essayée sans être écrite : l'engagement est lu comme s'il la portait (l'aperçu d'une liaison). */
+  trial?: { commitmentId: number; regex: string };
+};
+
+export type Naming = {
+  /** Les opérations qui changent de nom (ou reçoivent la catégorie qui leur manque), et l'engagement qui les leur donne. */
+  renamed: { t: Named; c: Linked }[];
+  /** L'engagement qui reconnaît chaque opération où une forme se lit, qu'elle change de nom ou non. */
+  picks: Map<string, Linked>;
+};
+
 /**
- * Nomme les opérations d'après les engagements : nom affiché, clé de libellé recalculée, et catégorie de l'engagement
- * si l'opération n'en a pas. La forme d'un engagement se cherche dans le libellé de l'opération — par la base, pour
- * tout débit — et dans les lignes du libellé entier de la banque, pour un prélèvement : la référence du créancier y
- * reste quand la source n'en fait plus son libellé. Entre plusieurs engagements qui s'y lisent, la référence passe
- * devant l'intitulé de la banque (`strongest`), puis le montant le plus proche.
+ * Ce que la reconnaissance ferait, sans rien écrire : pour chaque opération où la forme d'un engagement se lit,
+ * l'engagement qui la reconnaît, et celles qui changeraient de nom. La forme d'un engagement se cherche dans le
+ * libellé de l'opération — par la base, pour tout débit — et dans les lignes du libellé entier de la banque, pour un
+ * prélèvement : la référence du créancier y reste quand la source n'en fait plus son libellé. Entre plusieurs
+ * engagements qui s'y lisent, la référence passe devant l'intitulé de la banque, puis le montant le plus proche
+ * (`recognizer`).
  *
- * Ne remplace jamais un nom de marchand venu de la banque — sauf celui qui n'est que le créancier de son intitulé
- * (`headlineNames`) : il ne dit rien de plus que le libellé, et le garder laissait l'engagement sans ses prélèvements.
- * `former` : les noms qu'un engagement vient de quitter (renommé, retiré) — ses opérations les portent encore, et
- * passent à l'engagement qui les reconnaît.
+ * Un nom de marchand venu de la banque n'est jamais remplacé — sauf celui qui n'est que le créancier de son intitulé
+ * (`headlineNames`) : il ne dit rien de plus que le libellé, et le garder laissait l'engagement sans ses
+ * prélèvements —, et sauf celui du prélèvement que le membre relie lui-même (`given`).
  */
-export async function nameDebits(former: readonly string[] = []): Promise<number> {
-  const commitments = await q<Linked>("SELECT id, label, label_regex, category_id, monthly, annual FROM commitments WHERE label_regex IS NOT NULL");
-  if (!commitments.length) return 0;
-  const ours = new Set([...commitments.map((c) => c.label), ...former]);
+export async function debitNaming(o: NamingOptions = {}): Promise<Naming> {
+  const rows = await q<Omit<Linked, "label_regex"> & { label_regex: string | null }>(
+    "SELECT id, label, label_regex, category_id, monthly, annual FROM commitments WHERE label_regex IS NOT NULL OR id = ?",
+    [o.trial?.commitmentId ?? 0],
+  );
+  const commitments = rows.map((c) => (c.id === o.trial?.commitmentId ? { ...c, label_regex: o.trial.regex } : c)).filter((c): c is Linked => !!c.label_regex);
+  const out: Naming = { renamed: [], picks: new Map() };
+  if (!commitments.length) return out;
+  const ours = new Set([...commitments.map((c) => c.label), ...(o.former ?? [])]);
   const byRegex = new Map<string, Linked[]>();
   for (const c of commitments) byRegex.set(c.label_regex, [...(byRegex.get(c.label_regex) ?? []), c]);
-  const seen = new Map<string, { t: Named; hits: Map<number, { c: Linked; found: Found }> }>();
+  const seen = new Map<string, { t: Named; hits: Map<number, Hit<Linked>> }>();
   const note = (t: Named, list: Linked[], found: Found) => {
-    const entry = seen.get(t.id) ?? { t, hits: new Map<number, { c: Linked; found: Found }>() };
+    const entry = seen.get(t.id) ?? { t, hits: new Map<number, Hit<Linked>>() };
     // Une forme déjà lue dans le libellé n'est pas notée une seconde fois pour ses lignes.
     for (const c of list) if (!entry.hits.has(c.id)) entry.hits.set(c.id, { c, found });
     seen.set(t.id, entry);
   };
+  const columns = "t.id, t.date, t.account_id, t.label, t.bank_label, t.amount, t.merchant, t.category_id";
   for (const [regex, list] of byRegex) {
     // Un motif que la base refuse (admis à la saisie par une ancienne version) n'empêche pas de nommer les autres.
-    const txs = await q<Named>("SELECT id, label, bank_label, amount, merchant, category_id FROM transactions WHERE amount < 0 AND LOWER(TRIM(label)) REGEXP ?", [regex]).catch((e) => {
+    const txs = await q<Named>(`SELECT ${columns} FROM transactions t WHERE t.amount < 0 AND LOWER(TRIM(t.label)) REGEXP ?`, [regex]).catch((e) => {
       console.error("[prélèvements] motif de libellé refusé par la base", e);
       return [];
     });
@@ -181,10 +198,7 @@ export async function nameDebits(former: readonly string[] = []): Promise<number
   }
   const inLines = [...byRegex].filter(([regex]) => anchoredForm(regex)).map(([regex, list]) => ({ list, find: finder(regex) }));
   if (inLines.length) {
-    const lined = await q<Named>(
-      `SELECT t.id, t.label, t.bank_label, t.amount, t.merchant, t.category_id FROM transactions t
-       WHERE t.amount < 0 AND t.bank_label IS NOT NULL AND ${natureSql("t")} = 'prelevement'`,
-    );
+    const lined = await q<Named>(`SELECT ${columns} FROM transactions t WHERE t.amount < 0 AND t.bank_label IS NOT NULL AND ${natureSql("t")} = 'prelevement'`);
     for (const t of lined) {
       const r = reading(t);
       for (const f of inLines) {
@@ -193,16 +207,49 @@ export async function nameDebits(former: readonly string[] = []): Promise<number
       }
     }
   }
-  let named = 0;
   for (const { t, hits } of seen.values()) {
-    if (t.merchant && !ours.has(t.merchant) && !headlineNames(t.bank_label).includes(t.merchant)) continue;
-    const c = pickCommitment(strongest([...hits.values()]).map((h) => h.c), -t.amount)!;
+    const c = recognizer([...hits.values()], -t.amount)!;
+    out.picks.set(t.id, c);
+    const said = !!o.given && c.id === o.given.commitmentId && t.merchant === o.given.merchant;
+    if (t.merchant && !said && !ours.has(t.merchant) && !headlineNames(t.bank_label).includes(t.merchant)) continue;
     if (t.merchant === c.label && (t.category_id || !c.category_id)) continue;
+    out.renamed.push({ t, c });
+  }
+  return out;
+}
+
+/**
+ * Nomme les opérations d'après les engagements (`debitNaming`) : nom affiché, clé de libellé recalculée, et catégorie
+ * de l'engagement si l'opération n'en a pas. `former` : les noms qu'un engagement vient de quitter (renommé, retiré)
+ * — ses opérations les portent encore, et passent à l'engagement qui les reconnaît. `given` : le prélèvement que le
+ * membre vient de relier lui-même.
+ */
+export async function nameDebits(former: readonly string[] = [], given?: NamingOptions["given"]): Promise<number> {
+  const { renamed } = await debitNaming({ former, given });
+  for (const { t, c } of renamed) {
     await exec("UPDATE transactions SET merchant = ?, label_key = ? WHERE id = ?", [c.label, labelKey(t.label, c.label), t.id]);
     if (!t.category_id && c.category_id) await exec("UPDATE transactions SET category_id = ?, category_source = 'regle' WHERE id = ? AND category_id IS NULL", [c.category_id, t.id]);
-    named++;
   }
-  return named;
+  return renamed.length;
+}
+
+/**
+ * Où la forme de chaque engagement se lit dans un débit. Une forme écrite à la main, hors de la famille que le serveur
+ * joue lui-même (`plainForm`), est demandée à la base, qui borne son temps : elle ne se lit alors que dans le libellé.
+ */
+export async function formHits<T extends { label_regex: string | null }>(tx: Formed, commitments: readonly T[]): Promise<Hit<T>[]> {
+  const r = reading(tx);
+  const out: Hit<T>[] = [];
+  for (const c of commitments) {
+    if (!c.label_regex) continue;
+    let found = finder(c.label_regex)(r);
+    if (!found && !plainForm(c.label_regex)) {
+      const read = await one<{ m: number | null }>("SELECT LOWER(TRIM(?)) REGEXP ? AS m", [tx.label, c.label_regex]).catch(() => null);
+      if (read?.m) found = r.headline ? "intitule" : "reference";
+    }
+    out.push({ c, found });
+  }
+  return out;
 }
 
 /**
@@ -214,9 +261,7 @@ export async function debitCommitment(userId: number, tx: Formed & { amount: num
     "SELECT id, label, label_regex, monthly, annual FROM commitments WHERE label_regex IS NOT NULL AND (owner_user_id IS NULL OR owner_user_id = ?)",
     [userId],
   );
-  const r = reading(tx);
-  const hits = strongest(commitments.map((c) => ({ c, found: finder(c.label_regex)(r) })));
-  const c = pickCommitment(hits.map((h) => h.c), Math.abs(Number(tx.amount)));
+  const c = recognizer(await formHits(tx, commitments), Math.abs(Number(tx.amount)));
   return c ? { id: c.id, label: c.label } : null;
 }
 

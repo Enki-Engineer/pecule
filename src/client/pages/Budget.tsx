@@ -417,7 +417,7 @@ function CommitmentSheet({ c, onClose }: { c: Commitment | null; onClose: () => 
           <Field label={t("Annuel ({devise})", { devise: moneySymbol() })} value={annual} onChange={setAnnual} />
         </div>
         <Field label={t("Motif du libellé bancaire (pour le retrouver)")} value={pattern} onChange={setPattern} text placeholder={t("ex. ornikar")} />
-        <Field label={t("Forme du prélèvement SEPA (reconnue automatiquement)")} value={regex} onChange={setRegex} text placeholder={t("ex. ^[0-9]+ loansn$")} />
+        <Field label={t("Forme du prélèvement SEPA (reconnue automatiquement)")} value={regex} onChange={setRegex} text placeholder={t("ex. ^[0-9]+ pretlog$")} />
         <div className="grid grid-cols-3 gap-2">
           <label className="card block px-3 py-3">
             <span className="block text-xs text-muted">{t("Fin")}</span>

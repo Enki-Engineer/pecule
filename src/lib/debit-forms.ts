@@ -20,6 +20,11 @@
  * - **le serveur ne cherche lui-même que les formes de la famille que Pécule écrit** (`plainForm`). La base borne le
  *   temps qu'elle passe sur une expression, JavaScript non : une expression écrite à la main — un choix, un joker, un
  *   groupe répété — reste cherchée dans le libellé, par la base, comme avant, et nulle part ailleurs.
+ *
+ * Relier un prélèvement à un engagement, c'est lui faire apprendre une forme (`formToLearn`) : celle du libellé du
+ * prélèvement, le plus souvent. Mais quand un autre engagement lit déjà sa forme dans la référence de ce prélèvement
+ * — deux prêts dans la même banque, écrits de la même façon —, l'engagement relié prend cette forme-là : sous une
+ * forme moins précise il ne passerait jamais devant, sous la même c'est le montant qui départage (`recognizer`).
  */
 
 import { bankHeadline } from "./labels.ts";
@@ -142,8 +147,57 @@ export function strongest<T extends { found: Found }>(hits: T[]): T[] {
   return refs.length ? refs : hits.filter((h) => h.found === "intitule");
 }
 
+/** Ce qu'un engagement dit de son montant : par mois, par an. */
+export type Priced = { monthly: number | null; annual: number | null };
+
+/** Écart relatif entre un débit et un engagement (le plus petit, au mois ou à l'année) ; sans montant, l'infini. */
+export function amountGap(c: Priced, amount: number): number {
+  const gaps = [c.monthly, c.annual].filter((v): v is number => v != null && Number(v) > 0).map((v) => Math.abs(Number(v) - amount) / Number(v));
+  return gaps.length ? Math.min(...gaps) : Infinity;
+}
+
+/** Parmi des engagements qui se disputent un débit, celui dont le montant est le plus proche ; à égalité, le premier. */
+export function closest<T extends Priced>(list: readonly T[], amount: number): T | undefined {
+  if (list.length <= 1) return list[0];
+  return [...list].sort((a, b) => amountGap(a, amount) - amountGap(b, amount))[0];
+}
+
+/** Un engagement, et où sa forme se lit dans un débit. */
+export type Hit<T> = { c: T; found: Found };
+
+/** L'engagement qui reconnaît un débit : la référence avant l'intitulé, puis le montant le plus proche. */
+export const recognizer = <T extends Priced>(hits: readonly Hit<T>[], amount: number): T | undefined =>
+  closest(
+    strongest([...hits]).map((h) => h.c),
+    amount,
+  );
+
 /** La forme du libellé d'une opération, en expression. */
 export const ownForm = (label: string) => shapeRegex(labelShape(label));
+
+/** Un engagement tel que la liaison le lit : sa forme, s'il en a une, et son montant. */
+export type Linkable = Priced & { id: number; label_regex: string | null };
+
+/**
+ * D'où vient la forme qu'un engagement apprend : il reconnaît déjà le prélèvement (`deja` : elle ne change pas),
+ * elle est celle d'un autre engagement qui s'y lit dans la référence (`voisin`), ou celle du libellé (`libelle`).
+ */
+export type Learned<T> = { regex: string; from: "deja" } | { regex: string; from: "voisin"; neighbour: T } | { regex: string; from: "libelle" };
+
+/**
+ * La forme qu'un engagement apprend du prélèvement qu'on lui relie. `hits` : chaque engagement qui porte une forme —
+ * celui qu'on relie compris —, et où elle se lit dans ce prélèvement.
+ */
+export function formToLearn<T extends Linkable>(tx: { label: string; amount: number }, target: { id: number; label_regex: string | null }, hits: readonly Hit<T>[]): Learned<T> {
+  const amount = Math.abs(Number(tx.amount));
+  if (target.label_regex && recognizer(hits, amount)?.id === target.id) return { regex: target.label_regex, from: "deja" };
+  const neighbour = closest(
+    hits.filter((h) => h.c.id !== target.id && h.found === "reference" && h.c.label_regex).map((h) => h.c),
+    amount,
+  );
+  if (neighbour) return { regex: neighbour.label_regex!, from: "voisin", neighbour };
+  return { regex: ownForm(tx.label), from: "libelle" };
+}
 
 /**
  * Range des débits par forme, la même d'une source à l'autre. Un débit va, dans l'ordre :

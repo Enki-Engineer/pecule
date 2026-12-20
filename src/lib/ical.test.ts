@@ -127,21 +127,21 @@ describe("expectedUid", () => {
 });
 
 describe("withoutInstallments", () => {
-  const debit = { month: "2027-01", day: 5, amount: -384.58, key: "-|fixe:38458" };
+  const debit = { month: "2027-01", day: 5, amount: -402.75, key: "-|fixe:40275" };
   const power = { month: "2027-01", day: 9, amount: -70, key: "-|nom:energie" };
-  const pay = { month: "2027-01", day: 28, amount: 384.58, key: "+|nom:salaire" };
+  const pay = { month: "2027-01", day: 28, amount: 402.75, key: "+|nom:salaire" };
 
   it("retire le prélèvement que la mensualité d'un crédit dit déjà", () => {
-    expect(withoutInstallments([debit, power, pay], [{ date: "2027-01-05", amount: -384.58 }])).toEqual([power, pay]);
+    expect(withoutInstallments([debit, power, pay], [{ date: "2027-01-05", amount: -402.75 }])).toEqual([power, pay]);
   });
 
   it("le garde un autre mois, ou pour un autre montant", () => {
-    expect(withoutInstallments([debit], [{ date: "2027-02-05", amount: -384.58 }])).toEqual([debit]);
+    expect(withoutInstallments([debit], [{ date: "2027-02-05", amount: -402.75 }])).toEqual([debit]);
     expect(withoutInstallments([debit], [{ date: "2027-01-05", amount: -398.2 }])).toEqual([debit]);
   });
 
   it("ne retire jamais une entrée, ni rien quand la mensualité n'a pas de montant", () => {
-    expect(withoutInstallments([pay], [{ date: "2027-01-05", amount: -384.58 }])).toEqual([pay]);
+    expect(withoutInstallments([pay], [{ date: "2027-01-05", amount: -402.75 }])).toEqual([pay]);
     expect(withoutInstallments([debit], [{ date: "2027-01-05", amount: null }])).toEqual([debit]);
   });
 

@@ -9,7 +9,7 @@ describe("purchaseDay", () => {
     expect(purchaseDay("Carte 05 11 26 Boulangerie Du Port Cb 1234")).toBe("2026-11-05");
     expect(purchaseDay("Avoir 28 02 2026 Librairie")).toBe("2026-02-28");
     expect(purchaseDay("PRLV SEPA SALLE DE SPORT")).toBeNull();
-    expect(purchaseDay("59 99 Pln 1 Euro 4 28")).toBeNull();
+    expect(purchaseDay("45 00 Pln 1 Euro 4 28")).toBeNull();
     expect(purchaseDay("Carte 31 02 26 Impossible")).toBeNull();
   });
 });
@@ -18,7 +18,7 @@ describe("reconcile", () => {
   it("apparie une opération pour une opération, même répétée le même jour", () => {
     const r = reconcile(
       [tx("b1", "2026-11-03", -2.1, "CARTE 03/11/26 TRAMWAY"), tx("b2", "2026-11-03", -2.1, "CARTE 03/11/26 TRAMWAY"), tx("b3", "2026-11-04", -40, "PRLV SEPA EAU")],
-      [tx("p1", "2026-11-03", -2.1, "Carte 03 11 26 Tramway"), tx("p2", "2026-11-04", -40, "Prlv Sepa 04170")],
+      [tx("p1", "2026-11-03", -2.1, "Carte 03 11 26 Tramway"), tx("p2", "2026-11-04", -40, "Prlv Sepa 05210")],
     );
     expect(r.pairs.map((p) => [p.incoming.id, p.existing.id, p.how])).toEqual([
       ["b1", "p1", "achat"],

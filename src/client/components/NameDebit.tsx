@@ -10,9 +10,10 @@ import { cn } from "../cn.ts";
 import { t as tr, tn } from "../../lib/i18n.ts";
 
 /*
- * Nommer un prélèvement depuis sa fiche : sa forme de libellé (code du créancier, longueur des
- * numéros) est reliée à un engagement du budget, existant ou créé ; tous les prélèvements de même
- * forme prennent ce nom, et sa catégorie s'ils n'en ont pas.
+ * Nommer un prélèvement depuis sa fiche : il est relié à un engagement du budget, existant ou créé, qui apprend sa
+ * forme (code du créancier, longueur des numéros) ; tous les prélèvements de même forme prennent ce nom, et sa
+ * catégorie s'ils n'en ont pas. C'est le serveur qui dit quelle forme (`linkDebit`, src/server/debit-link.ts — la
+ * même écriture que l'assistant) et qui refuse une liaison qui ne tiendrait pas : son message est montré tel quel.
  */
 
 export function NameDebit({ t }: { t: Transaction }) {

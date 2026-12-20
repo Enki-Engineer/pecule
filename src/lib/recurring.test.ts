@@ -35,14 +35,14 @@ describe("recurringSeries : paiements au montant fixe", () => {
 
   it("retrouve une mensualité dont le libellé a changé avec la source", () => {
     const rows = [
-      ...["2026-07", "2026-08", "2026-09"].map((m) => debit(`${m}-05`, -384.58, "nom:pret studio angers", "Prêt du studio")),
-      ...["2026-10", "2026-11"].map((m) => debit(`${m}-05`, -384.58, "forme:04170 n9", "Crédit immobilier · 04170")),
+      ...["2026-07", "2026-08", "2026-09"].map((m) => debit(`${m}-05`, -402.75, "nom:pret studio angers", "Prêt du studio")),
+      ...["2026-10", "2026-11"].map((m) => debit(`${m}-05`, -402.75, "forme:05210 n9", "Crédit immobilier · 05210")),
     ];
     const s = recurringSeries(rows, "2026-11");
     expect(s).toHaveLength(1);
-    expect(s[0]).toMatchObject({ name: "Crédit immobilier · 04170", amount: -384.58, day: 5, lastMonth: "2026-11", months: 5, nature: "prelevement" });
+    expect(s[0]).toMatchObject({ name: "Crédit immobilier · 05210", amount: -402.75, day: 5, lastMonth: "2026-11", months: 5, nature: "prelevement" });
     // Passée en novembre sous son nouveau libellé : attendue seulement en décembre.
-    expect(expectedIn(s, rows, ["2026-11", "2026-12"]).map((e) => `${e.month} ${e.amount}`)).toEqual(["2026-12 -384.58"]);
+    expect(expectedIn(s, rows, ["2026-11", "2026-12"]).map((e) => `${e.month} ${e.amount}`)).toEqual(["2026-12 -402.75"]);
   });
 
   it("sépare deux contrats du même créancier", () => {
@@ -203,15 +203,15 @@ describe("matchBudget : le motif de libellé d'abord", () => {
   });
 
   it("rattache à sa ligne une série dont le montant n'est plus celui du budget, et dit l'écart", () => {
-    const rows = MONTHS.map((m) => debit(`${m}-01`, -95.52, "carte croquettes du port", "Croquettes du port", "Animaux"));
+    const rows = MONTHS.map((m) => debit(`${m}-01`, -87.4, "carte croquettes du port", "Croquettes du port", "Animaux"));
     const s = recurringSeries(rows, "2026-12");
-    const m = matchBudget(s, [line(1, 42, "croquettes du port", "Animaux")]);
+    const m = matchBudget(s, [line(1, 40, "croquettes du port", "Animaux")]);
     expect(m.get(s[0].key)).toMatchObject({ line: { id: 1 }, by: "motif" });
     const [load] = lineLoads(s, m);
-    expect(load).toMatchObject({ total: 95.52, gap: 53.52 });
+    expect(load).toMatchObject({ total: 87.4, gap: 47.4 });
     expect(offBudget(load)).toBe(true);
     // Au montant seul, elle passait pour absente du budget.
-    expect(matchBudget(s, [line(1, 42, null, "Animaux")]).size).toBe(0);
+    expect(matchBudget(s, [line(1, 40, null, "Animaux")]).size).toBe(0);
   });
 
   it("entre deux lignes au même motif, donne la série à celle dont le montant est le plus proche", () => {
@@ -230,12 +230,12 @@ describe("matchBudget : le motif de libellé d'abord", () => {
   });
 
   it("reconnaît les opérations qui portent le nom d'un engagement reconnu dans les prélèvements", () => {
-    const rows = MONTHS.map((m) => debit(`${m}-10`, -384.58, "0417012 od123 cdr456", "Prêt du studio", "Crédit immobilier", "Prêt du studio"));
+    const rows = MONTHS.map((m) => debit(`${m}-10`, -402.75, "0521012 ech123 prt456", "Prêt du studio", "Crédit immobilier", "Prêt du studio"));
     const s = recurringSeries(rows, "2026-12");
-    const named: BudgetLine = { id: 7, label: "Prêt du studio", kind: "depense", monthly: 400, category: "Logement", motif: { label: "Prêt du studio", label_regex: "^[0-9]{7} +od[0-9]+ +cdr[0-9]+$", match_pattern: "pret" } };
+    const named: BudgetLine = { id: 7, label: "Prêt du studio", kind: "depense", monthly: 420, category: "Logement", motif: { label: "Prêt du studio", label_regex: "^[0-9]{7} +ech[0-9]+ +prt[0-9]+$", match_pattern: "pret" } };
     expect(matchBudget(s, [named]).get(s[0].key)).toMatchObject({ line: { id: 7 }, by: "motif" });
     // Le même engagement, ses opérations nommées autrement : son nom ne les désigne plus, et 4 % d'écart entre deux catégories ne suffit pas.
-    const renamed = recurringSeries(MONTHS.map((m) => debit(`${m}-10`, -384.58, "prlv sepa pret du studio", "Prêt", "Crédit immobilier", "Banque du port")), "2026-12");
+    const renamed = recurringSeries(MONTHS.map((m) => debit(`${m}-10`, -402.75, "prlv sepa pret du studio", "Prêt", "Crédit immobilier", "Banque du port")), "2026-12");
     expect(matchBudget(renamed, [named]).size).toBe(0);
   });
 
@@ -263,7 +263,7 @@ describe("matchBudget : le motif de libellé d'abord", () => {
     expect(offBudget(load(75, 70))).toBe(false);
     // Sous un euro, même loin en proportion : rien à dire.
     expect(offBudget(load(1.5, 0.79))).toBe(false);
-    expect(offBudget(load(42, 95.52))).toBe(true);
+    expect(offBudget(load(40, 87.4))).toBe(true);
     expect(offBudget(load(130, 70))).toBe(true);
   });
 });

@@ -27,7 +27,7 @@ export const NATURE_LABELS: Record<Nature, string> = labels({
 const DEBIT_RULES: [string, Nature][] = [
   ["^relev[eé] diff[eé]r[eé] carte", "interne"],
   ["^carte ", "carte"],
-  // Achat en devise : « 59 99 Pln 1 Euro 4 … », « 200 00 Usd 1 Euro 1 … ».
+  // Achat en devise : « 45 00 Pln 1 Euro 4 … », « 200 00 Usd 1 Euro 1 … ».
   ["^[0-9]+ [0-9]+ [a-z]{3} [0-9]+ euro", "carte"],
   ["^(retrait|ret dab|retrait dab)", "retrait"],
   ["^(vir |vir$|virement|réf sct|ref sct)", "virement"],
@@ -64,10 +64,10 @@ export function natureSql(alias = "t"): string {
 
 /**
  * Forme d'un libellé de prélèvement : les mots restent, les codes courts (≤ 6 chiffres, souvent le
- * code du créancier : « 030181 » la crèche, « 737005 » Free) restent tels quels, les numéros longs
+ * code du créancier : « 640220 » une crèche, « 512340 » un opérateur) restent tels quels, les numéros longs
  * deviennent « #longueur », les chiffres mêlés de lettres « 9 ». Deux prélèvements d'un même
  * créancier ont la même forme ; deux créanciers différents, presque jamais.
- *   « 2615685 Od0000027 Cdr20260612 » → « #7 od9 cdr9 »  ·  « 030181 2610009464… » → « 030181 #26 »
+ *   « 4410873 Ech0000027 Prt20260612 » → « #7 ech9 prt9 »  ·  « 640220 46000000… » (vingt-six chiffres) → « 640220 #26 »
  */
 export function labelShape(label: string): string {
   return label

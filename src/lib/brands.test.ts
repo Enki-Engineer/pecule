@@ -62,7 +62,7 @@ describe("brandOf", () => {
     expect(d("Boulangerie/café")).toBeNull();
     expect(d("Boulanger De Neuvil")).toBeNull();
     expect(d("M Martin Alex Ou Mme Durand")).toBeNull();
-    expect(d("Relevé Différé Carte 4810 6696")).toBeNull();
+    expect(d("Relevé Différé Carte 4000 0000")).toBeNull();
   });
 });
 

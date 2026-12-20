@@ -35,6 +35,8 @@ import { recurringNow } from "../flows.ts";
 import { lineLoads, matchBudget, offBudget, type BudgetLine, type RecurringSeries } from "../../lib/recurring.ts";
 import { inFrench } from "../../lib/transfers.ts";
 import { hasMotif, isCounted } from "../../lib/commitments.ts";
+import { linkDebit, linkPlan, type LinkRefusal } from "../debit-link.ts";
+import { displayLabel } from "../../lib/labels.ts";
 
 /* Situation du foyer : immobilier, budget, impôts, retraite, projections. */
 
@@ -222,6 +224,52 @@ const deleteCommitmentTool = writeTool({
   async run({ userId }, i) {
     const c = await deleteCommitment(userId, i.commitment_id);
     return `Fait : engagement n° ${c.id} (« ${c.label} ») retiré du budget. Ses opérations ne sont pas touchées.`;
+  },
+});
+
+/** Le refus d'une liaison, dit à l'IA : en français, et sans nommer l'engagement que le membre ne voit pas. */
+function linkRefused(r: LinkRefusal): ToolError {
+  if (r.why === "operation") return new ToolError("Opération introuvable");
+  if (r.why === "engagement") return new ToolError("Engagement introuvable");
+  if (r.why === "nature") return new ToolError("Seul un prélèvement se relie à un engagement. Un achat par carte ou un virement se retrouve par le motif de libellé de l'engagement (update_commitment, match_pattern).");
+  if (r.why === "deja") return new ToolError("Ce prélèvement est déjà relié à cet engagement : rien à faire.");
+  if (r.why === "forme") return new ToolError("La forme de ce prélèvement ne se lit pas : il ne peut pas être relié.");
+  const other = r.other == null ? "un autre engagement du foyer" : `l'engagement « ${r.other} »`;
+  return new ToolError(`Rien n'est relié : ce prélèvement revient à ${other}, de même forme et d'un montant plus proche. Si c'est une erreur, corriger d'abord le montant de l'un des deux (update_commitment), puis relier de nouveau ; si les deux sont le même contrat, l'un est un doublon.`);
+}
+
+const linkDebitTool = writeTool({
+  name: "link_debit",
+  description:
+    "Relie un prélèvement à un engagement du budget (transaction_id = id de search_transactions, commitment_id = id de get_budget) — le geste « Nommer ce prélèvement » de l'écran. " +
+    "L'engagement apprend la forme de ce prélèvement : tous les prélèvements de même forme prennent son nom, et sa catégorie s'ils n'en ont pas, ce qui remet à jour son dernier prélèvement (last_seen de get_budget) et ce qu'il a coûté. " +
+    "À utiliser quand un engagement ne retrouve plus ses prélèvements — last_seen vide ou ancien alors que le prélèvement est passé, parce que la banque ou le créancier l'écrit autrement —, en désignant le prélèvement le plus récent. " +
+    "Seulement pour un prélèvement (nature « prelevement ») et un engagement qui existe (add_commitment sinon) ; la forme qu'il portait est remplacée, et ce qu'elle avait nommé garde son nom. Une fois relié, l'engagement retrouve ses opérations par ce nom, plus par son motif de libellé. " +
+    "Si un autre engagement de même forme a un montant plus proche, rien n'est écrit : l'outil le dit.",
+  input: z.object({ transaction_id: z.string().min(1).max(160), commitment_id: z.number().int() }),
+  async describe({ userId }, i) {
+    const plan = await linkPlan(userId, i.transaction_id, i.commitment_id);
+    if (!plan.ok) throw linkRefused(plan);
+    const { tx, commitment: c, named } = plan;
+    const details = [field(tr("Prélèvement"), `${longDate(tx.date)} · ${tx.merchant || displayLabel(tx.label)} · ${money(Number(tx.amount))}`)];
+    if (plan.before === plan.regex) details.push(field(tr("Forme reconnue (inchangée)"), plan.regex));
+    else if (plan.before) details.push(change(tr("Forme reconnue"), plan.before, plan.regex), tr("Ce que l'ancienne forme avait nommé garde son nom"));
+    else details.push(field(tr("Forme reconnue"), plan.regex));
+    if (plan.from === "voisin")
+      details.push(plan.neighbour ? tr("La même forme que l'engagement « {nom} » : entre les deux, le montant le plus proche décide", { nom: plan.neighbour }) : tr("La même forme qu'un autre engagement du foyer : entre les deux, le montant le plus proche décide"));
+    if (!named.count) details.push(tr("Aucun prélèvement de tes comptes ne change de nom"));
+    else if (named.count === 1) details.push(tr("1 prélèvement prend son nom ({total})", { total: money(named.total) }));
+    else details.push(tr("{n} prélèvements prennent son nom, du {debut} au {fin} ({total})", { n: named.count, debut: longDate(named.first!), fin: longDate(named.last!), total: money(named.total) }));
+    if (tx.merchant && tx.merchant !== c.label) details.push(tr("Le nom « {nom} » est remplacé", { nom: tx.merchant }));
+    if (c.category_id) details.push(tr("Ceux qui n'ont pas de catégorie prennent celle de l'engagement"));
+    if (!plan.before && c.match_pattern) details.push(tr("L'engagement retrouvera ses opérations par ce nom, plus par son motif de libellé"));
+    return { label: tr("Relier le prélèvement du {date} à l'engagement « {nom} »", { date: longDate(tx.date), nom: c.label }), details };
+  },
+  async run({ userId }, i) {
+    const r = await linkDebit(userId, i.transaction_id, i.commitment_id);
+    if (!r.ok) throw linkRefused(r);
+    const form = r.before === r.regex ? "sa forme ne change pas" : `forme apprise : ${r.regex}`;
+    return `Fait : prélèvement du ${String(r.tx.date).slice(0, 10)} relié à l'engagement n° ${r.commitment.id} (« ${r.commitment.label} ») ; ${r.written} opération(s) nommée(s) ; ${form}. get_budget donne son dernier prélèvement.`;
   },
 });
 
@@ -859,4 +907,4 @@ const savePayslipTool = writeTool({
   },
 });
 
-export const situationTools = [getPayslips, getProperty, getBudget, getRecurring, getTaxes, updateTaxReturn, saveTaxReturnTool, savePayslipTool, getRetirement, getProjections, updateCommitment, deleteCommitmentTool, setProjection, deleteProjection, saveRetirementTool, updateRetirementScenario, deleteRetirementScenario, deleteCareerPeriodTool, estimateRetirement, saveRetirementEstimate];
+export const situationTools = [getPayslips, getProperty, getBudget, getRecurring, getTaxes, updateTaxReturn, saveTaxReturnTool, savePayslipTool, getRetirement, getProjections, updateCommitment, deleteCommitmentTool, linkDebitTool, setProjection, deleteProjection, saveRetirementTool, updateRetirementScenario, deleteRetirementScenario, deleteCareerPeriodTool, estimateRetirement, saveRetirementEstimate];

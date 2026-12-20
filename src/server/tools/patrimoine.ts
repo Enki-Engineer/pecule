@@ -11,7 +11,8 @@ import { saveLoan } from "../loans.ts";
 import { loanShareSql, namedSplit, splitOf } from "../member-shares.ts";
 import { saveProperty } from "../properties.ts";
 import { rightDetails, rightFields, rightInputs } from "./droits.ts";
-import { countedAfter, memberSharesInput, mineIn, splitAsked, splitDetails } from "./parts.ts";
+import { countedAfter, memberSharesInput, mineIn, splitAsked, splitDetails, taxAfter, taxPayerGiven, taxPayerInput } from "./parts.ts";
+import { TAX_PAYER_LABELS } from "../../lib/property-tax.ts";
 import { ToolError, change, day, longDate, money, field, r2, readTool, today, writeTool } from "./registry.ts";
 import { locale, t as tr, tk } from "../../lib/i18n.ts";
 
@@ -251,7 +252,7 @@ const pct = sharePercent;
 const addProperty = writeTool({
   name: "add_property",
   description:
-    "Ajoute un bien immobilier SAISI À LA MAIN (résidence, bien loué) : sa fiche dans Immobilier et sa valeur dans le patrimoine, comptée pour la part donnée. Un bien en indivision avec des personnes qui ne sont pas du foyer : share = la quote-part du membre (0.3333 pour un tiers), sans shared ; value et rent_monthly restent ceux du bien entier, la fiche en tire sa part. Un bien dont le membre n'a que la nue-propriété ou l'usufruit (donation avec réserve d'usufruit, succession) : right, avec usufruct_birth, usufruct_end ou right_share — le patrimoine compte alors ce que vaut ce droit, pas le bien entier ; cela se combine avec share (un tiers en nue-propriété). Un bien commun au foyer que les membres ne détiennent pas pour la même part (un achat à 60 et 40, ou un bien qui n'est qu'à l'un d'eux mais que tous voient) : shared true et member_shares, la part de chacun par son prénom, à la place de share. loan_ids rattache des crédits déjà enregistrés (loan_id de get_wealth). À utiliser quand l'utilisateur décrit son bien de vive voix ; s'il a son acte ou son bail, il peut aussi le déposer au coffre. Pour le corriger ensuite : update_property.",
+    "Ajoute un bien immobilier SAISI À LA MAIN (résidence, bien loué) : sa fiche dans Immobilier et sa valeur dans le patrimoine, comptée pour la part donnée. Un bien en indivision avec des personnes qui ne sont pas du foyer : share = la quote-part du membre (0.3333 pour un tiers), sans shared ; value et rent_monthly restent ceux du bien entier, la fiche en tire sa part. Un bien dont le membre n'a que la nue-propriété ou l'usufruit (donation avec réserve d'usufruit, succession) : right, avec usufruct_birth, usufruct_end ou right_share — le patrimoine compte alors ce que vaut ce droit, pas le bien entier ; cela se combine avec share (un tiers en nue-propriété). Un bien commun au foyer que les membres ne détiennent pas pour la même part (un achat à 60 et 40, ou un bien qui n'est qu'à l'un d'eux mais que tous voient) : shared true et member_shares, la part de chacun par son prénom, à la place de share. loan_ids rattache des crédits déjà enregistrés (loan_id de get_wealth). tax_payer dit qui paie la taxe foncière quand ce n'est pas la règle (rien pour un nu-propriétaire, la quote-part sinon). À utiliser quand l'utilisateur décrit son bien de vive voix ; s'il a son acte ou son bail, il peut aussi le déposer au coffre. Pour le corriger ensuite : update_property.",
   input: z.object({
     name: z.string().trim().min(2).max(160).describe("Nom affiché (ex. « Appartement de Nantes »)"),
     kind: z.enum(PROPERTY_KIND_IDS).describe("locatif pour un bien loué : il ouvre le loyer, le rendement et ce qu'il laisse chaque mois ; sci pour un bien détenu par une SCI (value = valeur du bien entier, share = la part des parts de l'utilisateur) ; scpi, opci, crowdfunding, groupement (groupement foncier, forestier ou viticole) pour des parts d'un fonds (value = ce que valent les parts de l'utilisateur, rent_monthly = les revenus distribués, ramenés au mois) ; local, parking, terrain pour un autre bien détenu en direct"),
@@ -271,6 +272,7 @@ const addProperty = writeTool({
     surface: z.number().min(0).nullable().optional(),
     rooms: z.number().int().min(0).nullable().optional(),
     loan_ids: z.array(z.string().max(32)).max(7).optional(),
+    tax_payer: taxPayerInput,
   }),
   async describe({ userId }, i) {
     if (await one("SELECT id FROM properties WHERE name = ? AND (owner_user_id IS NULL OR owner_user_id = ?)", [i.name, userId])) throw new ToolError(`Un bien « ${i.name} » existe déjà : utilise update_property pour le corriger`);
@@ -300,6 +302,7 @@ const addProperty = writeTool({
         i.charges_monthly != null ? field(tr("Charges mensuelles"), money(i.charges_monthly)) : null,
         i.acquisition_price != null ? field(tr("Prix d'acquisition"), money(i.acquisition_price)) : null,
         loans.length ? field(tr("Crédits"), loans.join(", ")) : null,
+        i.tax_payer && i.tax_payer !== "regle" ? field(tr("Taxe foncière payée"), tr(TAX_PAYER_LABELS[i.tax_payer])) : null,
       ].filter((x): x is string => !!x),
     };
   },
@@ -308,6 +311,7 @@ const addProperty = writeTool({
     const id = await saveProperty(userId, null, {
       name: i.name,
       kind: i.kind,
+      taxPayer: taxPayerGiven(i.tax_payer) ?? undefined,
       value: i.value,
       city: i.city ?? null,
       ...(split ? { memberShares: split } : { share: i.share ?? 1 }),
@@ -324,7 +328,7 @@ const addProperty = writeTool({
       manager: i.manager ?? undefined,
       units: i.units ?? undefined,
     });
-    return `Fait : bien ajouté (property_id ${id}). ${await countedAfter(userId, id)}`.trim();
+    return `Fait : bien ajouté (property_id ${id}). ${await countedAfter(userId, id)} ${await taxAfter(userId, id)}`.replace(/\s+/g, " ").trim();
   },
 });
 

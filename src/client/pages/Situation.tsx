@@ -18,6 +18,8 @@ import { includesHome, netWithHomeDebtShare } from "../../lib/projections.ts";
 import { ProjectionsDesktop, RetirementDesktop, TaxesDesktop } from "./SituationDesktop.tsx";
 import { ScopeSwitch, SharingNote } from "../components/ScopeSwitch.tsx";
 import { TaxOwner, ownerLabel } from "../components/TaxOwner.tsx";
+import { ChargeCell } from "../components/TaxCharge.tsx";
+import { anyCharge } from "../propertyTax.ts";
 import { payslipMonths } from "../../lib/payslips.ts";
 import { taxYears } from "../../lib/taxes.ts";
 import { isScenario, retirementHeadline, scenarioNames, scenarioNote, scenarioOf } from "../../lib/retirement.ts";
@@ -46,6 +48,8 @@ export function Taxes() {
   // Une taxe foncière se rattache à un bien : elle ne se propose que si le foyer en a un.
   const hasProperty = (useProperties().data?.properties.length ?? 0) > 0;
   const [sheet, setSheet] = useState<TaxSheet>(null);
+  // « À ta charge » n'a sa colonne que si une taxe ne revient pas en entier au membre : un bien à plusieurs, démembré, ou ce que dit sa fiche.
+  const charged = anyCharge(d?.propertyTaxes ?? []);
   const add = () => setSheet(hasProperty ? { kind: "choix" } : { kind: "declaration" });
   const close = () => setSheet(null);
   const toChoice = () => setSheet({ kind: "choix" });
@@ -166,8 +170,8 @@ export function Taxes() {
               <SectionTitle>{t("Taxes foncières")}</SectionTitle>
               <PropertyTaxChart rows={d.propertyTaxes} />
               <Table
-                head={[t("Année"), t("Bien"), t("Cotisations"), t("dont TEOM"), t("Total"), t("Avis##impot")]}
-                align={["left", "left", "right", "right", "right", "right"]}
+                head={[t("Année"), t("Bien"), t("Cotisations"), t("dont TEOM"), t("Total"), ...(charged ? [t("À ta charge")] : []), t("Avis##impot")]}
+                align={["left", "left", "right", "right", "right", ...(charged ? ["right" as const] : []), "right"]}
                 edit={(i) => () => setSheet({ kind: "fonciere", tax: d.propertyTaxes[i] })}
                 rows={d.propertyTaxes.map((p) => [
                   p.year,
@@ -177,6 +181,7 @@ export function Taxes() {
                   money(p.contributions),
                   money(p.teom),
                   <strong key="t">{money(p.total)}</strong>,
+                  ...(charged ? [<ChargeCell key="c" tax={p} />] : []),
                   docLink(p.document_id, "PDF"),
                 ])}
               />

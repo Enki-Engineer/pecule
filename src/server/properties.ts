@@ -9,6 +9,7 @@ import { region, today } from "./region.ts";
 import { isFrance } from "../lib/countries.ts";
 import { PROPERTY_KIND_IDS, SHARES_FACTS, exactShare, isShares } from "../lib/properties.ts";
 import { RIGHT_PROBLEMS, rightProblem, type RightTerms } from "../lib/property-rights.ts";
+import { TAX_PAYERS } from "../lib/property-tax.ts";
 import { slug } from "../lib/slug.ts";
 import { t as tr } from "../lib/i18n.ts";
 
@@ -42,6 +43,8 @@ export type PropertyInput = Partial<{
   leaseStart: string | null;
   nextRentRevision: string | null;
   taxRegime: string | null;
+  /** Qui paie la taxe foncière, quand ce n'est pas la règle (`TAX_PAYERS`, src/lib/property-tax.ts) ; null rend la règle. */
+  taxPayer: string | null;
   /** Valeur estimée du bien entier (pas la part). */
   value: number;
   /** Commun au foyer, ou au seul membre qui le saisit. */
@@ -87,6 +90,7 @@ const COLUMNS: Record<string, string> = {
   leaseStart: "lease_start",
   nextRentRevision: "next_rent_revision",
   taxRegime: "tax_regime",
+  taxPayer: "tax_payer",
 };
 
 const visibleProperty = (userId: number, id: string) => one<PropertyRow>(`SELECT id, owner_user_id, name, kind, asset_id, loan_ids FROM properties WHERE id = ? AND ${own}`, [id, userId]);
@@ -96,6 +100,7 @@ function check(b: PropertyInput) {
   if (b.kind !== undefined && !(PROPERTY_KIND_IDS as readonly string[]).includes(b.kind)) throw new ActionError(400, tr("Type de bien inconnu"));
   if (b.share !== undefined && !(b.share > 0 && b.share <= 1)) throw new ActionError(400, tr("La part se donne entre 1 et 100 %."));
   if (b.value !== undefined && !(b.value >= 0)) throw new ActionError(400, tr("Montant invalide"));
+  if (b.taxPayer != null && !(TAX_PAYERS as readonly string[]).includes(b.taxPayer)) throw new ActionError(400, tr("Choix inconnu pour la taxe foncière"));
 }
 
 /**

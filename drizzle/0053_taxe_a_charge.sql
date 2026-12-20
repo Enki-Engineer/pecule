@@ -1,0 +1,1 @@
+ALTER TABLE `properties` ADD `tax_payer` varchar(8);

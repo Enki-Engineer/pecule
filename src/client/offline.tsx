@@ -80,12 +80,16 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     <PersistQueryClientProvider
       client={queryClient}
       persistOptions={{ persister, maxAge: MAX_AGE, buster: "v1", dehydrateOptions: { shouldDehydrateQuery: keep } }}
-      // Données restaurées : l'identité est revérifiée une fois (session expirée → page de connexion).
       onSuccess={() => {
         // Données restaurées d'un autre membre (même navigateur, pas de déconnexion entre les deux) : tout est oublié.
         const kept = (queryClient.getQueryData(["me"]) as { user?: { id?: number } | null } | undefined)?.user?.id;
         if (kept != null && localStorage.getItem(OWNER_KEY) !== String(kept)) queryClient.clear();
-        void queryClient.invalidateQueries({ queryKey: ["me"] });
+        // Ce que l'appareil rend est montré tout de suite, puis relu : chaque réponse rendue est marquée à relire, si
+        // récente soit-elle — l'identité comprise (session expirée → page de connexion). L'appareil n'écrit ce qu'il
+        // garde que deux secondes après un changement (`throttleTime`) : une page rechargée avant rouvrait la réponse
+        // d'avant la correction, datée de l'instant, et s'y fiait une minute — la liste des biens d'avant, sous la
+        // feuille qu'on venait d'enregistrer. Sans réseau, rien n'est relu et ces réponses restent à l'écran.
+        void queryClient.invalidateQueries();
       }}
     >
       {children}

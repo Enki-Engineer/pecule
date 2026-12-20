@@ -29,6 +29,8 @@ export const properties = mysqlTable("properties", {
   leaseStart: date("lease_start", { mode: "string" }),
   nextRentRevision: date("next_rent_revision", { mode: "string" }),
   taxRegime: varchar("tax_regime", { length: 40 }),
+  /** Qui paie la taxe foncière, quand ce n'est pas la règle (`TAX_PAYERS`, src/lib/property-tax.ts) : tout | part | rien ; NULL : la règle. */
+  taxPayer: varchar("tax_payer", { length: 8 }),
   assetId: int("asset_id"),
   loanIds: varchar("loan_ids", { length: 255 }),
   sortOrder: int("sort_order").notNull().default(0),

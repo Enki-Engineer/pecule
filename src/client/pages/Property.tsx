@@ -10,6 +10,8 @@ import { dateFr, money } from "../format.ts";
 import { useMe } from "../api.ts";
 import { COMMITMENT_STATUS, PROPERTY_KINDS, useProperties, useProperty } from "../api-situation.ts";
 import { hasPart, partLines, partNote, partOf } from "../propertyPart.ts";
+import { shownCharge } from "../propertyTax.ts";
+import { ChargeRow } from "../components/TaxCharge.tsx";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { useCrumb } from "../shell.ts";
 import { useRoomy } from "../useRoomy.ts";
@@ -151,6 +153,8 @@ export function PropertyDetail() {
   const rental = earns(p.kind, p.rent_monthly);
   // Les tuiles disent le bien entier ; ce qui en revient au membre se lit dessous, dès qu'il n'est pas compté en entier.
   const apart = hasPart(f);
+  // La taxe foncière est celle du bien entier ; ce qui en est à la charge du membre se dit en tête, dès que ce n'est pas tout.
+  const charge = shares ? null : shownCharge(f.tax);
   return (
     <>
       <PageHeader
@@ -255,10 +259,11 @@ export function PropertyDetail() {
       <DocList docs={d.documents} empty={t("Aucun document rattaché à ce bien.")} />
       </div>
       <div className="page-lg:col-span-5 page-2xl:col-span-4">
-      {d.taxes.length > 0 && (
+      {(d.taxes.length > 0 || charge) && (
         <>
           <SectionTitle right={<Link to="/impots" className="text-sm text-accent">{t("Impôts →")}</Link>}>{t("Taxe foncière")}</SectionTitle>
           <Card className="divide-y divide-line">
+            {charge && <ChargeRow charge={charge} last={d.taxes[0]} className="px-4 py-2.5 text-sm" />}
             {d.taxes.map((tax, i) => {
               const prev = d.taxes.find((x) => Number(x.year) === Number(tax.year) - 1);
               const max = Math.max(...d.taxes.map((x) => Number(x.total) || 0), 1);

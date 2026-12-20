@@ -8,6 +8,8 @@ import { Card, PageHeader } from "../components/ui.tsx";
 import { DocList, Progress, Stat, StatGrid, factValue } from "../components/blocks.tsx";
 import { dateFr, kMoney, money, sharePct } from "../format.ts";
 import { hasPart, partLines, partNote, partOf } from "../propertyPart.ts";
+import { shownCharge } from "../propertyTax.ts";
+import { ChargeRow } from "../components/TaxCharge.tsx";
 import { cn } from "../cn.ts";
 import { COMMITMENT_STATUS, PROPERTY_KINDS, type Property, type PropertyDetail } from "../api-situation.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
@@ -186,6 +188,8 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
     p.tax_regime && { label: t("Régime fiscal"), value: p.tax_regime },
   ].filter((x): x is { label: string; value: string } => !!x);
   const taxMax = Math.max(...d.taxes.map((x) => Number(x.total) || 0), 1);
+  // La taxe foncière est celle du bien entier ; ce qui en est à la charge du membre se dit en tête, dès que ce n'est pas tout.
+  const charge = shares ? null : shownCharge(f.tax);
   return (
     <>
       <PageHeader
@@ -370,8 +374,9 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
               ))}
             </Panel>
           )}
-          {d.taxes.length > 0 && (
+          {(d.taxes.length > 0 || charge) && (
             <Panel title={t("Taxe foncière")} right={<Link to="/impots" className="text-accent hover:underline">{t("Impôts →")}</Link>} flush>
+              {charge && <ChargeRow charge={charge} last={d.taxes[0]} className="border-t border-line px-4 py-2.5 text-[13px]" />}
               {d.taxes.map((tax, i) => {
                 const prev = d.taxes.find((x) => Number(x.year) === Number(tax.year) - 1);
                 return (

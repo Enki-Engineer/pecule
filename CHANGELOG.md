@@ -3,6 +3,45 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.135.0
+
+Une migration (`0053_taxe_a_charge` : une colonne de plus sur les biens, vide d'origine — rien ne change pour un
+bien qu'on ne touche pas). Aucun réglage nouveau pour qui héberge.
+
+- **La taxe foncière « à ta charge ».** L'avis de taxe foncière porte le montant du bien entier, et c'est lui que
+  Pécule garde. Mais pour un bien détenu à plusieurs, ou dont on n'a que la nue-propriété, ce n'est pas ce qu'on
+  paie. La fiche d'un bien dit maintenant, en tête de sa taxe foncière, ce qui en est à ta charge : ta quote-part
+  d'un bien en indivision (« 400 € — 33,33 % de l'avis de 2026 »), rien pour un bien dont tu n'as que la
+  nue-propriété — c'est l'usufruitier qui la doit —, la part dont tu as l'usufruit sinon. L'écran Impôts a la même
+  colonne, à côté du total de chaque avis, et son chiffre « Taxes foncières » dit ce qui t'en revient. Un bien à
+  toi en entier ne change pas : rien ne s'y ajoute.
+- **Une bulle l'explique, sans jargon.** À côté de « À ta charge », la pastille « i » dit en quelques phrases ce
+  qu'est un nu-propriétaire, un usufruitier ou une quote-part, ce que Pécule en retient, et où dire autrement.
+- **« Qui paie la taxe foncière ? »** Quand la règle n'est pas ce qui se fait chez toi — un parent usufruitier qui
+  laisse la taxe à ses enfants, un frère qui la paie pour tous, un nu-propriétaire qui la règle quand même —, la
+  feuille du bien (« Modifier ») laisse le dire : en entier, pour sa quote-part, ou quelqu'un d'autre. Elle ne pose
+  la question que pour un bien qui n'est pas à toi en entier, ne propose que les choix qui changent quelque chose,
+  et dit sous le choix ce qu'il compte. Pour un bien commun, le choix vaut pour le foyer, et ce qui en revient à
+  chacun suit ses parts.
+- **La feuille d'une taxe foncière rappelle quoi saisir** : le montant de l'avis, pour le bien entier — Pécule en
+  retient ce qui est à ta charge.
+- **L'assistant le sait aussi.** Il dit ce qu'une taxe foncière te coûte et pourquoi, et note qui la paie : « la
+  taxe foncière de la maison de Nantes, c'est ma sœur qui la paie ». Rien n'est écrit avant « Confirmer ». Le
+  serveur MCP a le même champ (`tax_payer`, sur `add_property` et `update_property`).
+- **Corrigé : un centime d'écart entre la fiche d'un bien et le patrimoine.** La dette d'un bien financé par
+  plusieurs crédits comptés pour une part était, sur sa fiche, l'arrondi de leur somme, et dans le patrimoine la
+  somme de leurs arrondis. La fiche dit maintenant la dette que le patrimoine compte.
+- **Corrigé : une page rechargée aussitôt après une correction montrait les chiffres d'avant.** Pour s'ouvrir sans
+  attendre, l'appli garde sur l'appareil ses dernières listes, et ne les y écrit que deux secondes après un
+  changement : une page rechargée avant rouvrait la liste d'avant la correction — les biens, le patrimoine, les
+  comptes — et s'y fiait jusqu'à une minute. Ce que l'appareil rend est maintenant montré, puis toujours relu.
+- Dans une infobulle, un guillemet, un « ? » ou un « % » ne reste plus seul au bout ou au début d'une ligne.
+- À savoir : la règle est celle de la France — l'usufruitier doit la taxe foncière, et en indivision chacun la doit
+  pour sa part — ; ailleurs, l'écran la dit comme un usage (« le plus souvent »), et le choix de la fiche fait foi.
+  « À ta charge » est ce qui te revient à toi, dans la vue « Foyer » comme dans la vue « Moi ». C'est une lecture :
+  ni le budget ni le patrimoine n'en sont changés. Les loyers ne changent pas non plus : ta fiche compte toujours
+  ta quote-part du loyer — un loyer qu'un autre propriétaire garde pour lui ne se dit pas encore.
+
 ## 1.134.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

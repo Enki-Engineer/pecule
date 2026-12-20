@@ -239,7 +239,13 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   plusieurs. Un crédit se corrige par l'assistant (`update_loan`, `src/server/tools/patrimoine.ts`), par l'écriture
   de l'écran (`saveLoan`) : son nom, sa banque, le bien financé, sa visibilité et sa part toujours ; ses
   conditions seulement s'il est saisi à la main — l'échéancier venu du tableau de la banque se remplace par un
-  nouveau tableau. Un écran qui n'a rien à montrer le dit par
+  nouveau tableau. **La taxe foncière d'un bien est celle du bien entier ; ce qui en est à la charge du membre se
+  calcule** (`taxCharge`, `src/lib/property-tax.ts`) : rien pour un nu-propriétaire — l'usufruitier la doit —, la
+  quote-part sinon, à moins que la fiche du bien ne dise autrement (`properties.tax_payer` : le foyer la paie en
+  entier, pour sa quote-part, ou pas du tout — un choix du bien, d'où se déduit ce qui revient à chaque membre).
+  Le serveur rend la part avec le bien (`figures.tax`) et le montant avec chaque taxe (`mine`) ; la fiche et
+  l'écran Impôts le montrent sous « À ta charge », avec une bulle écrite pour qui n'est pas du métier
+  (`src/client/propertyTax.ts`), et l'assistant le lit et l'écrit par les mêmes champs. Un écran qui n'a rien à montrer le dit par
   `components/EmptyState.tsx` : le geste pour le remplir à la main, et le document que Pécule sait lire à la
   place, proposé seulement si le foyer a une IA. « Déposer un document » est mis en avant partout de la même façon
   (`.doc-feature`, `src/styles/index.css`) : en tête du choix d'« Ajouter » (`DocumentChoice`), où la carte reste

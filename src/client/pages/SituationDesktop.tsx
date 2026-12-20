@@ -13,6 +13,8 @@ import { dateFr, money } from "../format.ts";
 import { cn } from "../cn.ts";
 import { SharingNote } from "../components/ScopeSwitch.tsx";
 import { TaxOwner, ownerLabel } from "../components/TaxOwner.tsx";
+import { ChargeCell } from "../components/TaxCharge.tsx";
+import { anyCharge, chargeGuide, mineOf, shownCharge } from "../propertyTax.ts";
 import { taxYears } from "../../lib/taxes.ts";
 import { retirementHeadline, seriesOf } from "../../lib/retirement.ts";
 import { multipleOfToday } from "../../lib/projections.ts";
@@ -123,6 +125,9 @@ export function TaxesDesktop({ d, onAdd, editReturn, editTax }: { d: Taxes; onAd
   ];
 
   type PT = Taxes["propertyTaxes"][number];
+  // « À ta charge » n'a sa colonne que si une taxe ne revient pas en entier au membre : un bien à plusieurs, démembré, ou ce que dit sa fiche.
+  const charged = anyCharge(d.propertyTaxes);
+  const lastTaxes = d.propertyTaxes.filter((p) => p.year === propertyYears.at(-1));
   const ptColumns: Column<PT>[] = [
     { key: "year", header: t("Année"), sort: (p) => p.year, cell: (p) => <span className="font-medium">{p.year}</span>, width: "80px" },
     { key: "bien", header: t("Bien"), sort: (p) => p.property_name ?? "", cell: (p) => cleanName(p.property_name ?? p.property_id) },
@@ -131,6 +136,7 @@ export function TaxesDesktop({ d, onAdd, editReturn, editTax }: { d: Taxes; onAd
     { key: "teom", header: t("dont TEOM"), align: "right", sort: (p) => n(p.teom), cell: (p) => money(p.teom), hideBelow: "lg" },
     { key: "fees", header: t("Frais"), align: "right", sort: (p) => n(p.fees), cell: (p) => money(p.fees), hideBelow: "xl" },
     { key: "total", header: t("Total"), align: "right", sort: (p) => n(p.total), cell: (p) => <span className="font-semibold">{money(p.total)}</span> },
+    ...(charged ? [{ key: "mine", header: t("À ta charge"), align: "right", sort: (p) => n(mineOf(p)), cell: (p) => <ChargeCell tax={p} /> } satisfies Column<PT>] : []),
     {
       key: "doc",
       header: t("Avis##impot"),
@@ -166,7 +172,16 @@ export function TaxesDesktop({ d, onAdd, editReturn, editTax }: { d: Taxes; onAd
           />
           <Stat label={t("Revenu imposable")} value={money(last.taxable_income, true)} hint={last.rfr != null ? t("RFR {montant}", { montant: money(last.rfr, true) }) : undefined} />
           <Stat label={t("Tranche marginale")} value={pct(last.tmi, 0)} hint={t("taux moyen {taux}", { taux: pct(last.avg_rate) })} />
-          <Stat label={t("Taxes foncières")} value={money(d.propertyTaxes.filter((p) => p.year === propertyYears.at(-1)).reduce((s, p) => s + (n(p.total) ?? 0), 0), true)} hint={propertyYears.length ? `${propertyYears.at(-1)}, ${tn("{n} bien", "{n} biens", propertyIds.length)}` : undefined} />
+          <Stat
+            label={t("Taxes foncières")}
+            info={charged ? chargeGuide() : undefined}
+            value={money(lastTaxes.reduce((s, p) => s + (n(p.total) ?? 0), 0), true)}
+            hint={
+              propertyYears.length
+                ? [`${propertyYears.at(-1)}, ${tn("{n} bien", "{n} biens", propertyIds.length)}`, charged && t("à ta charge {montant}", { montant: money(lastTaxes.reduce((s, p) => s + (n(mineOf(p)) ?? 0), 0), true) })].filter(Boolean).join(" · ")
+                : undefined
+            }
+          />
         </StatGrid>
       )}
 
@@ -293,6 +308,12 @@ export function TaxesDesktop({ d, onAdd, editReturn, editTax }: { d: Taxes; onAd
                             {delta != null && <span className="ml-1.5 text-[11px] font-normal text-muted">{delta >= 0 ? "+" : ""}{pct(delta * 100, 1)}</span>}
                           </span>
                         </div>
+                        {shownCharge(p.charge) && (
+                          <div className="mt-1 flex items-center justify-between gap-3 text-[12px] text-muted">
+                            <span>{t("À ta charge")}</span>
+                            <ChargeCell tax={p} />
+                          </div>
+                        )}
                         {p.notes && <p className="mt-1 text-[12px] leading-relaxed text-muted">{p.notes}</p>}
                       </div>
                     );

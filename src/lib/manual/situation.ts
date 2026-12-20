@@ -55,7 +55,7 @@ export const situation: ManualTheme = {
         {
           list: [
             tk("À la main : [[Ajouter]], en haut de l'écran, puis [[Une année d'impôt sur le revenu]]. Donne l'année des revenus et recopie ce que porte ton avis — revenu imposable, revenu fiscal de référence, impôt net, prélèvements sociaux, nombre de parts, tranche marginale. Le revenu imposable ou l'impôt suffit ; le total et le taux moyen se calculent seuls."),
-            tk("[[Une taxe foncière]] : le bien, l'année et le montant payé. Elle se propose dès que le foyer a un bien dans [[Immobilier]]."),
+            tk("[[Une taxe foncière]] : le bien, l'année et le montant de l'avis, pour le bien entier — même si tu n'en paies qu'une part. Elle se propose dès que le foyer a un bien dans [[Immobilier]]."),
             tk("Par tes documents, si ton foyer a une IA : dépose dans le coffre l'avis d'impôt sur le revenu et les avis de taxe foncière. Pécule les lit et te propose leurs chiffres à valider."),
             tk("Corriger : le crayon d'une ligne sur téléphone, [[Modifier ces chiffres]] dans le détail de l'année sur ordinateur. [[Retirer cette année]] retire les chiffres d'une déclaration ; son avis, s'il est au coffre, y reste."),
           ],
@@ -63,7 +63,7 @@ export const situation: ManualTheme = {
         {
           list: [
             tk("Impôt sur le revenu : revenu imposable, revenu fiscal de référence, impôt net, prélèvements sociaux, taux moyen et tranche marginale, pour chaque année."),
-            tk("Taxes foncières : le total par bien et par année, et sa variation."),
+            tk("Taxes foncières : le total par bien et par année, et sa variation. Quand un bien n'est pas à toi en entier — à plusieurs, en nue-propriété —, la colonne [[À ta charge]] dit ce que tu en paies, et sa bulle « i » dit pourquoi. Qui paie se règle sur la fiche du bien : voir [Suivre un bien immobilier](/manuel/immobilier)."),
             tk("Sur ordinateur, un clic sur une année ouvre son détail."),
           ],
         },

@@ -5,7 +5,9 @@ import { isExpense, peerOwner, STAT_SCOPE } from "./stats.ts";
 import { transferName } from "../lib/transfers.ts";
 import { summarizeLoan, type ScheduleRow } from "../lib/loans.ts";
 import { memberPart } from "../lib/properties.ts";
-import { rightValue } from "../lib/property-rights.ts";
+import { rightValue, type Right } from "../lib/property-rights.ts";
+import { borne, taxCharge, type TaxCharge } from "../lib/property-tax.ts";
+import type { NamedShare } from "../lib/member-shares.ts";
 import { assetShareSql, loanShareSql, splitOf } from "./member-shares.ts";
 import type { FactPlan } from "../lib/facts.ts";
 import { documentVisible } from "./documents.ts";
@@ -83,6 +85,7 @@ type PropertyRow = {
   lease_start: string | null;
   next_rent_revision: string | null;
   tax_regime: string | null;
+  tax_payer: string | null;
   asset_id: number | null;
   loan_ids: string | null;
 };
@@ -113,12 +116,18 @@ async function loanSummaries(userId: number, ids: string[]) {
  * entier, en pleine propriété ; `mine` : ce qui en revient au membre, par la règle du patrimoine (`memberPart`) — sa
  * quote-part, et ce que vaut son droit quand il n'a que la nue-propriété ou l'usufruit.
  */
-async function propertyFigures(userId: number, p: PropertyRow) {
+type HeldAsset = { value: number | null; owner_user_id: number | null; share: number; value_date: string | null; right_kind: string; right_share: number | null; usufruct_birth: string | null; usufruct_end: string | null };
+
+/**
+ * Ce que le membre détient d'un bien, lu dans le placement qui porte sa valeur : sa quote-part, la répartition entre
+ * les membres, le droit détenu et ce qu'il vaut ce jour. Sans placement lié, le bien est tenu pour le sien en entier.
+ */
+async function heldOf(userId: number, p: Pick<PropertyRow, "asset_id" | "owner_user_id">) {
   // Placement commun ou à ce membre : la valeur du placement privé d'un autre, rattaché à un bien commun, ne lui est pas montrée.
   const asset = p.asset_id
-    ? await one<{ value: number | null; share: number; value_date: string | null; right_kind: string; right_share: number | null; usufruct_birth: string | null; usufruct_end: string | null }>(
+    ? await one<HeldAsset>(
         // `share` : la part qui revient à ce membre — la sienne quand le bien est réparti membre par membre.
-        `SELECT a.value, ${assetShareSql("a")} AS share, a.value_date, a.right_kind, a.right_share, a.usufruct_birth, a.usufruct_end FROM assets a WHERE a.id = ? AND (a.owner_user_id IS NULL OR a.owner_user_id = ?)`,
+        `SELECT a.value, a.owner_user_id, ${assetShareSql("a")} AS share, a.value_date, a.right_kind, a.right_share, a.usufruct_birth, a.usufruct_end FROM assets a WHERE a.id = ? AND (a.owner_user_id IS NULL OR a.owner_user_id = ?)`,
         [userId, p.asset_id, userId],
       )
     : undefined;
@@ -126,7 +135,24 @@ async function propertyFigures(userId: number, p: PropertyRow) {
   const memberShares = asset && p.asset_id ? await splitOf("asset", p.asset_id) : null;
   // Le droit détenu — pleine propriété, nue-propriété, usufruit — et ce qu'il vaut ce jour : le compte du patrimoine.
   const terms = { kind: asset?.right_kind, manual: asset?.right_share == null ? null : Number(asset.right_share), birth: asset?.usufruct_birth ?? null, end: asset?.usufruct_end ?? null };
-  const right = rightValue(terms, today());
+  return { asset, memberShares, terms, right: rightValue(terms, today()), share: asset ? Number(asset.share) : 1, common: (asset ? asset.owner_user_id : p.owner_user_id) == null };
+}
+
+/**
+ * Ce qui est à la charge du membre dans la taxe foncière d'un bien (`taxCharge`, src/lib/property-tax.ts). Ce que les
+ * membres du foyer en détiennent à eux tous ne se demande que si le foyer dit la payer en entier : la taxe d'un bien
+ * commun se répartit alors entre eux — d'après leurs parts, ou à parts égales quand la même vaut pour chacun.
+ */
+async function taxChargeOf(p: Pick<PropertyRow, "tax_payer">, h: { share: number; right: { kind: Right }; common: boolean; memberShares: NamedShare[] | null }): Promise<TaxCharge> {
+  let held = h.share;
+  if (p.tax_payer === "tout" && h.common)
+    held = h.memberShares ? h.memberShares.reduce((s, m) => s + m.share, 0) : h.share * Number((await one<{ n: number }>("SELECT COUNT(*) AS n FROM users"))?.n ?? 1);
+  return taxCharge({ payer: p.tax_payer, share: h.share, right: h.right.kind, held });
+}
+
+async function propertyFigures(userId: number, p: PropertyRow) {
+  const held = await heldOf(userId, p);
+  const { asset, memberShares, terms, right } = held;
   const loans = await loanSummaries(userId, (p.loan_ids ?? "").split(",").map((s) => s.trim()).filter(Boolean));
   const value = n(asset?.value);
   const debt = r2(loans.reduce((s, l) => s + l.remaining, 0));
@@ -143,6 +169,8 @@ async function propertyFigures(userId: number, p: PropertyRow) {
     // `right` : le droit et sa part de la pleine propriété (`rate`), d'où elle vient (`basis`), et ce que le membre en a dit.
     right: { ...right, manual: terms.manual, birth: terms.birth, end: terms.end },
     mine: memberPart({ value, share, rent, charges: n(p.charges_monthly), loans, right }),
+    // `tax` : la part de la taxe foncière qui est à la charge du membre, et d'où elle vient (la règle, ou le choix du foyer).
+    tax: await taxChargeOf(p, held),
     debt,
     equity: value == null ? null : r2(value - debt),
     monthlyLoans,
@@ -175,7 +203,7 @@ export async function propertyDetail(userId: number, id: string) {
        ORDER BY d.kind = 'fiche' DESC, d.doc_date DESC`,
       [id],
     ),
-    q("SELECT year, total, teom, notes FROM property_taxes WHERE property_id = ? ORDER BY year DESC", [id]),
+    q<{ year: number; total: number | null; teom: number | null; notes: string | null }>("SELECT year, total, teom, notes FROM property_taxes WHERE property_id = ? ORDER BY year DESC", [id]),
     q(`SELECT c.id, c.label, c.type, c.status, c.monthly, c.annual FROM commitments c WHERE c.property_id = ? AND ${visible(userId, "c")} ORDER BY c.status, c.sort_order`, [id]),
     q(
       `SELECT a.id, a.kind, a.title, a.due_date, a.status FROM agenda_items a WHERE a.entity_type = 'property' AND a.entity_id = ? AND ${visible(userId, "a")}
@@ -183,7 +211,8 @@ export async function propertyDetail(userId: number, id: string) {
       [id],
     ),
   ]);
-  return { property: p, figures, facts, documents, taxes, commitments, tasks };
+  // `mine` : ce qui, de chaque taxe, est à la charge du membre.
+  return { property: p, figures, facts, documents, taxes: taxes.map((x) => ({ ...x, mine: borne(x.total, figures.tax) })), commitments, tasks };
 }
 
 /* ---------- Budget ---------- */
@@ -363,15 +392,32 @@ export type TaxReturnRow = ReturnFigures & {
   document_id: number | null;
 };
 
+type PropertyTaxRow = {
+  year: number;
+  property_id: string;
+  property_name: string | null;
+  base: number | null;
+  contributions: number | null;
+  teom: number | null;
+  fees: number | null;
+  total: number | null;
+  notes: string | null;
+  document_id: number | null;
+  asset_id: number | null;
+  tax_payer: string | null;
+  owner_user_id: number | null;
+};
+
 /**
  * Impôts lus par un membre. Vue « foyer » : la déclaration commune de chaque année, ses déclarations personnelles
  * et celles des membres qui partagent leurs revenus (src/server/sharing.ts). Vue « moi » : la commune et les
- * siennes. Les taxes foncières et les documents ne dépendent pas du périmètre.
+ * siennes. Les taxes foncières et les documents ne dépendent pas du périmètre : chaque taxe est celle du bien entier,
+ * avec ce qui en est à la charge du membre qui lit (`mine`, et `charge` : la part et d'où elle vient).
  */
 export async function taxes(userId: number, scope: Scope = "foyer") {
   const who = await audience(userId, scope);
   const owners = [JOINT, ...who.shown.map((m) => m.id)];
-  const [rows, keys, salaries, propertyTaxes, documents] = await Promise.all([
+  const [rows, keys, salaries, taxRows, documents] = await Promise.all([
     // L'avis n'est donné à ouvrir que si le membre peut le lire au coffre.
     q<TaxReturnRow & { doc_visible: number }>(
       `SELECT r.*, (d.id IS NOT NULL AND ${documentVisible(userId)}) AS doc_visible FROM tax_returns r LEFT JOIN documents d ON d.id = r.document_id
@@ -383,8 +429,8 @@ export async function taxes(userId: number, scope: Scope = "foyer") {
     q<{ income_year: number; user_id: number; name: string; amount: number }>(
       "SELECT s.income_year, s.user_id, u.name, s.amount FROM tax_return_salaries s JOIN users u ON u.id = s.user_id ORDER BY s.user_id",
     ),
-    q(
-      `SELECT t.year, t.property_id, p.name AS property_name, t.base, t.contributions, t.teom, t.fees, t.total, t.notes, t.document_id
+    q<PropertyTaxRow>(
+      `SELECT t.year, t.property_id, p.name AS property_name, t.base, t.contributions, t.teom, t.fees, t.total, t.notes, t.document_id, p.asset_id, p.tax_payer, p.owner_user_id
        FROM property_taxes t JOIN properties p ON p.id = t.property_id WHERE p.owner_user_id IS NULL OR p.owner_user_id = ? ORDER BY t.year DESC, t.property_id`,
       [userId],
     ),
@@ -392,6 +438,13 @@ export async function taxes(userId: number, scope: Scope = "foyer") {
       `SELECT d.id, d.title, d.kind, d.doc_date FROM documents d WHERE d.domain = 'impots' AND ${documentVisible(userId)} ORDER BY d.kind = 'fiche' DESC, d.doc_date DESC LIMIT 60`,
     ),
   ]);
+  // Ce qui est à la charge du membre se lit une fois par bien, puis se pose sur chacune de ses années.
+  const charges = new Map<string, TaxCharge>();
+  for (const t of taxRows) if (!charges.has(t.property_id)) charges.set(t.property_id, await taxChargeOf(t, await heldOf(userId, t)));
+  const propertyTaxes = taxRows.map(({ asset_id: _a, tax_payer: _p, owner_user_id: _o, ...t }) => {
+    const charge = charges.get(t.property_id)!;
+    return { ...t, mine: borne(t.total, charge), charge };
+  });
   const ownersOf = (year: number) => keys.filter((k) => k.income_year === year).map((k) => k.owner_user_id);
   const returns = rows.map(({ doc_visible, ...r }) => {
     const owner = r.owner_user_id === JOINT ? null : (who.shown.find((m) => m.id === r.owner_user_id) ?? null);

@@ -4,7 +4,8 @@ import { ActionError, updateAsset } from "../actions.ts";
 import { categoryUse, changes, createCategory, deleteCategory, previewCategory, previewCategoryChange, previewPosteRename, renamePosteTo, updateCategory } from "../categories.ts";
 import { saveProperty, type RightRow } from "../properties.ts";
 import { rightDetails, rightFields, rightGiven, rightInputs } from "./droits.ts";
-import { countedAfter, memberSharesInput, mineIn, splitAsked, splitDetails } from "./parts.ts";
+import { countedAfter, memberSharesInput, mineIn, splitAsked, splitDetails, taxAfter, taxPayerGiven, taxPayerInput } from "./parts.ts";
+import { TAX_PAYER_LABELS, taxPayerOf } from "../../lib/property-tax.ts";
 import { assetShareSql, namedSplit, splitOf } from "../member-shares.ts";
 import { splitText } from "../../lib/member-shares.ts";
 import { applyFactPlan, entityFacts, saveCommitment } from "../situation.ts";
@@ -28,7 +29,7 @@ const change = (label: string, before: unknown, after: unknown) => changeLine(la
 
 /* ---------- Biens immobiliers ---------- */
 
-type PropertyRow = { id: string; owner_user_id: number | null; name: string; asset_id: number | null; rent_monthly: number | null; charges_monthly: number | null; deposit: number | null; lease_kind: string | null; lease_start: string | null; next_rent_revision: string | null; tax_regime: string | null };
+type PropertyRow = { id: string; owner_user_id: number | null; name: string; asset_id: number | null; rent_monthly: number | null; charges_monthly: number | null; deposit: number | null; lease_kind: string | null; lease_start: string | null; next_rent_revision: string | null; tax_regime: string | null; tax_payer: string | null };
 
 /** Un bien n'a pas de notes : ce qu'on veut retenir de lui s'écrit dans ses faits clés, que sa fiche affiche. */
 const factInput = z.object({
@@ -42,7 +43,7 @@ const factInput = z.object({
 const updateProperty = writeTool({
   name: "update_property",
   description:
-    "Met à jour un bien immobilier (property_id = id donné par get_property) : valeur estimée (après une estimation ou une simulation ; met à jour le placement lié et le patrimoine), quote-part du membre (share : un bien en indivision, une part corrigée ; pour un bien commun au foyer que les membres ne détiennent pas pour la même part, member_shares : la part de chacun par son prénom, à la place de share — share seul rend la même part à chaque membre), droit détenu (right : pleine propriété, nue-propriété ou usufruit, avec usufruct_birth, usufruct_end ou right_share pour le chiffrer — après une donation, une succession, ou au décès de l'usufruitier, quand la nue-propriété redevient pleine), loyer et charges mensuels, dépôt de garantie, type et début du bail, prochaine révision du loyer, régime fiscal, et ses faits clés (facts : ce que la fiche retient du bien — diagnostic, assurance, copropriété, travaux… ; un fait se corrige, s'ajoute ou se retire).",
+    "Met à jour un bien immobilier (property_id = id donné par get_property) : valeur estimée (après une estimation ou une simulation ; met à jour le placement lié et le patrimoine), quote-part du membre (share : un bien en indivision, une part corrigée ; pour un bien commun au foyer que les membres ne détiennent pas pour la même part, member_shares : la part de chacun par son prénom, à la place de share — share seul rend la même part à chaque membre), droit détenu (right : pleine propriété, nue-propriété ou usufruit, avec usufruct_birth, usufruct_end ou right_share pour le chiffrer — après une donation, une succession, ou au décès de l'usufruitier, quand la nue-propriété redevient pleine), loyer et charges mensuels, dépôt de garantie, type et début du bail, prochaine révision du loyer, régime fiscal, qui paie sa taxe foncière (tax_payer, quand ce n'est pas la règle : un indivisaire qui la paie seul, un nu-propriétaire qui en paie sa part, un bien dont quelqu'un d'autre la règle), et ses faits clés (facts : ce que la fiche retient du bien — diagnostic, assurance, copropriété, travaux… ; un fait se corrige, s'ajoute ou se retire).",
   input: z.object({
     property_id: z.string().max(40),
     value: z.number().positive().optional().describe("Nouvelle valeur estimée du bien entier (pas la part)"),
@@ -56,6 +57,7 @@ const updateProperty = writeTool({
     lease_start: day.nullable().optional(),
     next_rent_revision: day.nullable().optional(),
     tax_regime: z.string().max(40).nullable().optional(),
+    tax_payer: taxPayerInput,
     facts: z.array(factInput).min(1).max(30).optional(),
   }),
   async describe({ userId }, i) {
@@ -98,6 +100,7 @@ const updateProperty = writeTool({
     if (i.lease_start !== undefined) d.push(change(tr("Début du bail"), p.lease_start, i.lease_start));
     if (i.next_rent_revision !== undefined) d.push(change(tr("Révision du loyer"), p.next_rent_revision, i.next_rent_revision));
     if (i.tax_regime !== undefined) d.push(change(tr("Régime fiscal"), p.tax_regime, i.tax_regime));
+    if (i.tax_payer !== undefined) d.push(changeLine(tr("Taxe foncière payée"), tr(TAX_PAYER_LABELS[taxPayerOf(p.tax_payer) ?? "regle"]), tr(TAX_PAYER_LABELS[i.tax_payer])));
     if (i.facts) {
       const plan = planFacts(await entityFacts(userId, "property", p.id), i.facts, today());
       if (plan.unknown.length) throw new ToolError(`Fait clé inconnu : ${plan.unknown.join(", ")} — pour l'ajouter, donne son libellé (label) ; les faits existants et leur fact_key sont dans get_property`);
@@ -118,13 +121,16 @@ const updateProperty = writeTool({
     }
     const cols = EDITED_COLUMNS.properties.filter((c) => i[c] !== undefined);
     if (cols.length) await exec(`UPDATE properties SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`, [...cols.map((c) => i[c]), p.id]);
+    if (i.tax_payer !== undefined) await exec("UPDATE properties SET tax_payer = ? WHERE id = ?", [taxPayerGiven(i.tax_payer), p.id]);
     if (i.facts) {
       const plan = planFacts(await entityFacts(userId, "property", p.id), i.facts, today());
       if (plan.unknown.length) throw new ToolError(`Fait clé inconnu : ${plan.unknown.join(", ")}`);
       // Un fait suit le bien : commun si le bien l'est, privé sinon.
       await applyFactPlan(p.owner_user_id, "property", p.id, plan);
     }
-    return `Fait : bien mis à jour (valeur, patrimoine et indicateurs recalculés). ${await countedAfter(userId, p.id)}`.trim();
+    // La taxe foncière n'est redite que si la demande y touche — le choix de qui la paie, la part ou le droit détenu.
+    const tax = i.tax_payer !== undefined || i.share !== undefined || i.member_shares || rightGiven(i) ? await taxAfter(userId, p.id) : "";
+    return `Fait : bien mis à jour (valeur, patrimoine et indicateurs recalculés). ${await countedAfter(userId, p.id)} ${tax}`.replace(/\s+/g, " ").trim();
   },
 });
 

@@ -40,6 +40,7 @@ import {
 } from "../situation-edit.ts";
 import { PROPERTY_KIND_IDS } from "../../lib/properties.ts";
 import { RIGHTS } from "../../lib/property-rights.ts";
+import { TAX_PAYERS } from "../../lib/property-tax.ts";
 import { addCryptoEvent, cryptoEvents, cryptoTotals, deleteCryptoEvent, updateCryptoEvent } from "../crypto-events.ts";
 import { EVENT_KINDS, EVENT_STATUSES, kindOf } from "../../lib/crypto-events.ts";
 import { cryptoProposals, dismissProposals, noteProposal, sourceMoves } from "../crypto-proposals.ts";
@@ -85,6 +86,8 @@ const propertyBody = z.object({
   leaseStart: day.nullable().optional(),
   nextRentRevision: day.nullable().optional(),
   taxRegime: z.string().trim().max(40).nullable().optional(),
+  // Qui paie la taxe foncière, quand ce n'est pas la règle ; null rend la règle (src/lib/property-tax.ts).
+  taxPayer: z.enum(TAX_PAYERS).nullable().optional(),
   value: z.number().min(0).optional(),
   shared: z.boolean().optional(),
   share: z.number().gt(0).max(1).optional(),

@@ -6,6 +6,7 @@ import type { PayslipYear } from "../lib/payslips.ts";
 import { PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, type MemberPart } from "../lib/properties.ts";
 import type { RightValue } from "../lib/property-rights.ts";
 import type { NamedShare } from "../lib/member-shares.ts";
+import type { TaxCharge } from "../lib/property-tax.ts";
 
 /* Situation du foyer : types et requêtes des écrans. */
 
@@ -31,6 +32,11 @@ export type PropertyFigures = {
    * l'appareil avant que le serveur ne le rende : c'est alors la pleine propriété.
    */
   right?: HeldRight;
+  /**
+   * La part de la taxe foncière qui est à la charge du membre, et d'où elle vient — la règle, ou le choix de la
+   * fiche ; absente d'une réponse gardée par l'appareil avant que le serveur ne la rende (`chargeOf` la recalcule).
+   */
+  tax?: TaxCharge;
   debt: number;
   equity: number | null;
   monthlyLoans: number;
@@ -57,6 +63,8 @@ export type Property = {
   lease_start: string | null;
   next_rent_revision: string | null;
   tax_regime: string | null;
+  /** Qui paie la taxe foncière, quand ce n'est pas la règle (« tout », « part », « rien ») ; null, ou absent d'une réponse gardée par l'appareil : la règle. */
+  tax_payer?: string | null;
   asset_id: number | null;
   figures: PropertyFigures;
 };
@@ -67,7 +75,8 @@ export type PropertyDetail = {
   figures: PropertyFigures;
   facts: Fact[];
   documents: DocLine[];
-  taxes: { year: number; total: number | null; teom: number | null; notes: string | null }[];
+  /** `mine` : ce qui en est à la charge du membre ; absent d'une réponse gardée par l'appareil avant que le serveur ne le rende. */
+  taxes: { year: number; total: number | null; teom: number | null; notes: string | null; mine?: number | null }[];
   commitments: { id: number; label: string; type: string; status: string; monthly: number | null; annual: number | null }[];
   tasks: { id: number; kind: string; title: string; due_date: string | null; status: string }[];
 };
@@ -140,7 +149,8 @@ export type Taxes = {
   /** Vue du foyer : membres dont les déclarations personnelles ne sont pas comptées, faute de partage. */
   withheld: string[];
   returns: TaxReturn[];
-  propertyTaxes: { year: number; property_id: string; property_name: string | null; base: number | null; contributions: number | null; teom: number | null; fees: number | null; total: number | null; notes: string | null; document_id: number | null }[];
+  /** `mine`, `charge` : ce qui en est à la charge du membre, et pourquoi ; absents d'une réponse gardée par l'appareil avant que le serveur ne les rende — la taxe y vaut alors pour son montant entier. */
+  propertyTaxes: { year: number; property_id: string; property_name: string | null; base: number | null; contributions: number | null; teom: number | null; fees: number | null; total: number | null; notes: string | null; document_id: number | null; mine?: number | null; charge?: TaxCharge }[];
   documents: DocLine[];
 };
 

@@ -21,6 +21,8 @@ import { isFrance } from "../../lib/countries.ts";
 import { householdDay, region } from "../region.ts";
 import { t } from "../../lib/i18n.ts";
 import { RIGHTS, RIGHT_LABELS, formBody, formChanged, formTerms, rightForm, rightProblem, rightText, rightValue, type RightForm } from "../../lib/property-rights.ts";
+import { payerChoices, taxCharge, taxPayerOf, type TaxPayer } from "../../lib/property-tax.ts";
+import { chargeWhy } from "../propertyTax.ts";
 import { SPLIT_PROBLEMS, memberShareFromText, sameSplit, shareIn, splitForm, splitFromForm, splitProblem, splitText, type MemberShare, type NamedShare, type SplitForm, type SplitProblem } from "../../lib/member-shares.ts";
 
 /*
@@ -510,6 +512,10 @@ function RightFields({ form, onChange, full }: { form: RightForm; onChange: (f: 
 
 /* ---------- Un bien immobilier ---------- */
 
+/** Le nom d'un choix de « Qui paie la taxe foncière ? » ; `ours` : un bien commun à un foyer de plusieurs membres. */
+const payerLabel = (x: TaxPayer | null, ours: boolean): string =>
+  x == null ? t("Selon la règle habituelle") : x === "tout" ? (ours ? t("Notre foyer, en entier") : t("Moi, en entier")) : x === "part" ? (ours ? t("Chacun de nous, pour sa quote-part") : t("Moi, pour ma quote-part")) : t("Quelqu'un d'autre");
+
 /** Ajouter un bien, ou corriger sa fiche (`detail`). */
 export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?: PropertyDetail | null; onClose: () => void; /** La feuille vient d'un choix : la flèche de son titre y ramène. */ onBack?: () => void; onRemoved?: () => void }) {
   const qc = useQueryClient();
@@ -540,6 +546,8 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
   const [linked, setLinked] = useState<string[]>(f?.loans.map((l) => l.id) ?? []);
   const [rent, setRent] = useState(str(p?.rent_monthly));
   const [charges, setCharges] = useState(str(p?.charges_monthly));
+  // Qui paie la taxe foncière, quand ce n'est pas la règle ; null : la règle.
+  const [payer, setPayer] = useState<TaxPayer | null>(taxPayerOf(p?.tax_payer));
   const [bought, setBought] = useState(p?.acquisition_date?.slice(0, 10) ?? "");
   const [price, setPrice] = useState(str(p?.acquisition_price));
   const [costs, setCosts] = useState(str(p?.acquisition_costs));
@@ -562,6 +570,14 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
   const valid = !!name.trim() && filled(v) && v >= 0 && part != null && !split.problem && rightOk && (count == null || (!Number.isNaN(count) && count >= 0)) && Object.values(numbers).every((n) => n == null || (!Number.isNaN(n) && n >= 0));
   // Seul, des parts sont à soi en entier : la part ne se demande que si elle a déjà été dite autrement.
   const askShare = !shares || several || share !== "100";
+  // La taxe foncière : ce que la règle compte au membre, d'après sa part et son droit, et ce que chaque choix y change.
+  // `held` : ce que les membres du foyer détiennent ensemble — payée « en entier », la taxe se répartit entre eux.
+  const ours = shared && several;
+  const mine = part ?? 0;
+  const held = !ours ? mine : split.on ? (split.rows?.reduce((sum, r) => sum + r.share, 0) ?? 0) : mine * Math.max(1, split.members.length);
+  const taxOf = { share: mine, right: right.kind, held };
+  // La question ne se pose que là où la taxe ne revient pas d'office au membre en entier, ou si la fiche en dit déjà quelque chose.
+  const askPayer = !shares && (payer != null || mine < 1 || right.kind !== "pleine");
 
   function adopt(id: number | null) {
     setAssetId(id);
@@ -589,6 +605,8 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
       if (!p || !sameSplit(split.rows, f?.memberShares)) body.memberShares = split.rows;
     } else if (!p || part !== f?.share || f?.memberShares) body.share = part;
     if (rightChanged) Object.assign(body, formBody(right, scale));
+    // Le choix n'est renvoyé que s'il change : une fiche corrigée ailleurs garde le sien.
+    if (!shares && (p ? payer !== taxPayerOf(p.tax_payer) : payer != null)) body.taxPayer = payer;
     if (!p || (several && shared !== (p.owner_user_id == null))) body.shared = shared;
     if (!p && assetId != null) body.assetId = assetId;
     setBusy(true);
@@ -692,6 +710,21 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
         {income && shares && <Hint>{t("Ce que les parts te versent, ramené au mois : un trimestre divisé par trois. La fiche en tire le rendement.")}</Hint>}
         {income && !shares && part != null && part < 1 && <Hint>{t("Le loyer et les charges du bien entier : sa fiche en tire ta part.")}</Hint>}
         {income && right.kind === "nue" && <Hint>{shares ? t("En nue-propriété, les revenus reviennent à l'usufruitier : ta fiche ne t'en compte pas.") : t("En nue-propriété, le loyer revient à l'usufruitier : ta fiche ne t'en compte pas.")}</Hint>}
+        {askPayer && (
+          <>
+            <label className="card block px-4 py-3">
+              <span className="block text-xs text-muted">{t("Qui paie la taxe foncière ?")}</span>
+              <select value={payer ?? ""} onChange={(e) => setPayer(taxPayerOf(e.target.value))} className="w-full bg-transparent text-[16px] font-medium outline-none" data-tax-payer>
+                {payerChoices({ ...taxOf, current: payer }).map((x) => (
+                  <option key={x ?? "regle"} value={x ?? ""}>
+                    {payerLabel(x, ours)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Hint>{chargeWhy(taxCharge({ ...taxOf, payer }))}</Hint>
+          </>
+        )}
         {loans.length > 0 && (
           <div className="card px-4 py-3" role="group" aria-label={t("Crédits qui le financent")}>
             <div className="mb-1 text-xs text-muted">{t("Crédits qui le financent")}</div>

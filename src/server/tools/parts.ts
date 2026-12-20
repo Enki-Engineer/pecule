@@ -4,6 +4,8 @@ import { propertyFiguresOf } from "../situation.ts";
 import { outsideShare, shareIn, type MemberShare } from "../../lib/member-shares.ts";
 import { sharePercent } from "../../lib/properties.ts";
 import { heavierNote, propertyCounted, type ReadFigures } from "../../lib/property-reading.ts";
+import { TAX_PAYERS, borne, chargeReading, chargeShown, type TaxCharge } from "../../lib/property-tax.ts";
+import { one } from "../db.ts";
 import { money } from "./registry.ts";
 import { t as tr } from "../../lib/i18n.ts";
 
@@ -48,6 +50,37 @@ export async function splitDetails(split: MemberShare[], value?: number | null):
   );
   const outside = outsideShare(split);
   return outside > 0 ? [...lines, tr("Hors du foyer : {pct} %", { pct: sharePercent(outside) })] : lines;
+}
+
+/**
+ * Qui paie la taxe foncière d'un bien, dit par l'assistant : l'entrée que partagent add_property et update_property.
+ * « regle » rend la règle (rien n'est gardé) ; les trois autres sont le choix du foyer (`TAX_PAYERS`).
+ */
+export const taxPayerInput = z
+  .enum(["regle", ...TAX_PAYERS])
+  .optional()
+  .describe(
+    "Qui paie la taxe foncière du bien, quand le membre le dit : regle (défaut — rien pour un nu-propriétaire, c'est l'usufruitier qui la doit ; sa quote-part sinon), tout (le foyer la paie en entier, même s'il ne détient qu'une part du bien), part (sa quote-part, même en nue-propriété), rien (quelqu'un d'autre la paie). Ne change ni la part ni le droit détenu : seulement ce que get_taxes et la fiche comptent à sa charge",
+  );
+
+/** Ce choix, tel que la base le garde : null pour la règle ; undefined quand l'assistant n'en dit rien. */
+export const taxPayerGiven = (v: "regle" | (typeof TAX_PAYERS)[number] | undefined): (typeof TAX_PAYERS)[number] | null | undefined => (v === undefined ? undefined : v === "regle" ? null : v);
+
+/**
+ * La taxe foncière à la charge du membre, avec sa phrase pour l'assistant (`chargeReading`) ; `last` : la dernière
+ * taxe connue du bien, celle que la phrase chiffre.
+ */
+export const taxRead = (tax: TaxCharge, last?: { year: number; total: number | string | null } | null): TaxCharge & { reading: string } => {
+  const mine = last ? borne(last.total, tax) : null;
+  return { ...tax, reading: chargeReading(tax, last && mine != null ? { year: Number(last.year), total: money(Number(last.total)), mine: money(mine) } : null) };
+};
+
+/** La même phrase, pour un bien qui vient d'être écrit : ce que sa taxe foncière coûte au membre ; vide quand elle est simplement la sienne. */
+export async function taxAfter(userId: number, propertyId: string): Promise<string> {
+  const d = await propertyFiguresOf(userId, propertyId);
+  if (!d || !chargeShown(d.figures.tax)) return "";
+  const last = await one<{ year: number; total: number | null }>("SELECT year, total FROM property_taxes WHERE property_id = ? ORDER BY year DESC LIMIT 1", [propertyId]);
+  return taxRead(d.figures.tax, last).reading;
 }
 
 /** La part qui revient au membre dans la répartition demandée. */

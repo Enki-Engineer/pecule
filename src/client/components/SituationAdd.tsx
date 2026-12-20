@@ -9,6 +9,7 @@ import { ask } from "./Ask.tsx";
 import { Field, Segmented, Sheet, SheetActions, sheetSubmit } from "./ui.tsx";
 import { Choice, DateField, DocumentChoice, Hint, amount, filled, remove, str } from "./WealthAdd.tsx";
 import { money, moneySymbol } from "../format.ts";
+import { chargeWord, shownCharge } from "../propertyTax.ts";
 import { JOINT, returnTotals } from "../../lib/taxes.ts";
 import { withholdingRate } from "../../lib/payslips.ts";
 import { FACT_INFO, ageParts, careerYears, isScenario, maxQuarters, renamedLabel, scenarioLabel, scenarioName, scenarioNote, scenarioOf, situationOf, type SituationInput } from "../../lib/retirement.ts";
@@ -175,6 +176,8 @@ export function PropertyTaxSheet({ tax, onClose, onBack }: { tax?: PropertyTax |
   const y = Number(year);
   const v = { total: amount(total), teom: amount(teom) };
   const valid = Number.isInteger(y) && y >= 1990 && y <= new Date().getFullYear() + 1 && !!chosen && filled(v.total) && v.total >= 0 && optional(v.teom) && (v.teom == null || v.teom <= v.total);
+  // Le montant à saisir est celui de l'avis, pour le bien entier : là où il ne revient pas tout au membre, la feuille le rappelle.
+  const charge = shownCharge(tax?.charge ?? properties.find((p) => p.id === chosen)?.figures.tax);
 
   const save = () => {
     if (valid) void run(() => api("/taxes/property", { method: "POST", json: { year: y, propertyId: chosen, total: v.total, teom: v.teom } }), tax ? t("Enregistré") : t("Taxe foncière ajoutée"));
@@ -210,6 +213,7 @@ export function PropertyTaxSheet({ tax, onClose, onBack }: { tax?: PropertyTax |
           </>
         )}
         <Field label={t("Montant de la taxe ({devise})", { devise: moneySymbol() })} value={total} onChange={setTotal} />
+        {charge && <Hint>{t("Saisis le montant de l'avis, pour le bien entier. Pécule en retient ce qui est à ta charge : {part}.", { part: chargeWord(charge) })}</Hint>}
         <Field label={t("dont ordures ménagères (facultatif)")} value={teom} onChange={setTeom} />
         <SheetActions>
           <button type="submit" disabled={!valid || busy} className={sheetSubmit}>

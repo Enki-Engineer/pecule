@@ -18,7 +18,7 @@ import {
   visibleCommitment,
 } from "../situation.ts";
 import { ToolError, change, day, money, month, field, longDate, r2, readTool, today, writeTool } from "./registry.ts";
-import { figuresRead } from "./parts.ts";
+import { figuresRead, taxRead } from "./parts.ts";
 import { propertyReading } from "../../lib/property-reading.ts";
 import { locale, t as tr, tk, tn } from "../../lib/i18n.ts";
 import { JOINT, returnTotals, taxYears } from "../../lib/taxes.ts";
@@ -49,13 +49,14 @@ const getProperty = readTool({
   name: "get_property",
   progress: tk("Lecture de la fiche du bien…"),
   description:
-    "Biens immobiliers du foyer (résidence principale, biens loués, parts de SCI) : sans property_id, la liste avec valeur, capital restant dû, équité, loyer, rendement brut et cash-flow — ceux du bien entier ; figures.share est la quote-part du membre (moins de 1 : bien commun au foyer ou en indivision ; 0 : un bien commun dont il ne détient rien), figures.memberShares la part de chaque membre quand un bien commun n'est pas détenu pour la même part par chacun (null sinon : figures.share vaut alors pour chaque membre), et figures.mine ce qui lui en revient, ce que compte son patrimoine (sa part de la valeur, du loyer, et de chaque crédit la part que ce crédit porte) ; figures.right est le droit qu'il détient (kind : pleine, nue ou usufruit) et, pour un bien démembré, ce que vaut ce droit en part de la pleine propriété (rate) et d'où vient ce chiffre (basis : main, viager ou duree pour le barème fiscal, eteint) — figures.mine.value le compte, figures.mine.full est la même part en pleine propriété, et un nu-propriétaire ne touche pas le loyer ; figures.reading, quand il est là, dit en clair ce que le patrimoine du membre compte de ce bien et ce qui reste à vérifier avec lui (un crédit compté pour une part plus grande que le bien) : s'y fier, et ne jamais lui attribuer les chiffres du bien entier ; avec property_id, la fiche complète (faits clés, bail, crédits, documents, taxes foncières, engagements, tâches).",
+    "Biens immobiliers du foyer (résidence principale, biens loués, parts de SCI) : sans property_id, la liste avec valeur, capital restant dû, équité, loyer, rendement brut et cash-flow — ceux du bien entier ; figures.share est la quote-part du membre (moins de 1 : bien commun au foyer ou en indivision ; 0 : un bien commun dont il ne détient rien), figures.memberShares la part de chaque membre quand un bien commun n'est pas détenu pour la même part par chacun (null sinon : figures.share vaut alors pour chaque membre), et figures.mine ce qui lui en revient, ce que compte son patrimoine (sa part de la valeur, du loyer, et de chaque crédit la part que ce crédit porte) ; figures.right est le droit qu'il détient (kind : pleine, nue ou usufruit) et, pour un bien démembré, ce que vaut ce droit en part de la pleine propriété (rate) et d'où vient ce chiffre (basis : main, viager ou duree pour le barème fiscal, eteint) — figures.mine.value le compte, figures.mine.full est la même part en pleine propriété, et un nu-propriétaire ne touche pas le loyer ; figures.reading, quand il est là, dit en clair ce que le patrimoine du membre compte de ce bien et ce qui reste à vérifier avec lui (un crédit compté pour une part plus grande que le bien) : s'y fier, et ne jamais lui attribuer les chiffres du bien entier ; figures.tax dit ce qui est à sa charge dans la taxe foncière du bien (rate : la part, de 0 à 1 ; basis : entier, part = sa quote-part, nue = nu-propriétaire, c'est l'usufruitier qui la doit, usufruit, choix-tout / choix-part / choix-rien = ce que la fiche dit de qui la paie ; payer : ce choix, null pour la règle ; reading : la même chose en clair) ; avec property_id, la fiche complète (faits clés, bail, crédits, documents, taxes foncières — total est celui du bien entier, mine ce qui en est à la charge du membre —, engagements, tâches).",
   input: z.object({ property_id: z.string().max(32).optional() }),
   async run({ userId }, { property_id }) {
-    if (!property_id) return { properties: (await listProperties(userId)).map((p) => ({ ...p, figures: read(p, p.figures) })) };
+    if (!property_id) return { properties: (await listProperties(userId)).map((p) => ({ ...p, figures: { ...read(p, p.figures), tax: taxRead(p.figures.tax) } })) };
     const d = await propertyDetail(userId, property_id);
     if (!d) throw new ToolError("Bien introuvable");
-    return { ...d, figures: read(d.property, d.figures) };
+    // `d.taxes` est rangé de la plus récente à la plus ancienne : la première est celle que la phrase chiffre.
+    return { ...d, figures: { ...read(d.property, d.figures), tax: taxRead(d.figures.tax, d.taxes[0]) } };
   },
 });
 
@@ -175,6 +176,7 @@ const getTaxes = readTool({
   progress: tk("Lecture des impôts…"),
   description:
     "Impôts du foyer : impôt sur le revenu par déclaration (revenu imposable, RFR, impôt net, prélèvements sociaux, TMI, taux moyen, parts, crédits), taxes foncières par année et par bien, et documents fiscaux du coffre (avis, fiches d'analyse). " +
+    "Une taxe foncière est celle du bien entier, telle que l'avis la porte (`total`) ; `mine` est ce qui en est à la charge de l'utilisateur, et `charge` dit pourquoi (rate : la part, de 0 à 1 ; basis : entier, part = sa quote-part d'un bien détenu à plusieurs, nue = nu-propriétaire, c'est l'usufruitier qui la doit, usufruit, choix-tout / choix-part / choix-rien = ce que la fiche du bien dit de qui la paie) : ne jamais lui attribuer le total d'une taxe qu'il ne paie pas en entier. Dire autrement qui la paie : update_property (tax_payer). " +
     "Une déclaration est commune (`declaration` = « commune » : imposition commune du foyer) ou personnelle (`declaration` = prénom du membre : imposition séparée, avant la vie commune ou dans un couple ni marié ni pacsé) ; une année peut en compter plusieurs. `years` donne le total de chaque année de revenus, toutes déclarations lues confondues. " +
     "`perimetre` : « foyer » (défaut) = la déclaration commune, celles de l'utilisateur et celles des membres qui partagent leurs revenus ; « moi » = la commune et les siennes. `not_shared` nomme les membres dont les déclarations personnelles ne sont pas lues, faute de partage : le dire plutôt que de présenter un total du foyer comme complet. Changer le déclarant d'une déclaration : update_tax_return.",
   input: z.object({ perimetre: perimetre.describe("foyer (défaut) ou moi") }),

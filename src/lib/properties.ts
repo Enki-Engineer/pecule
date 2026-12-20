@@ -220,7 +220,10 @@ export function memberPart(o: { value: number | null; share: number; rent: numbe
   const full = o.value == null ? null : cents(o.value * o.share);
   // Comme le patrimoine : la part d'abord, arrondie, puis ce que vaut le droit — le même centime des deux côtés.
   const value = full == null ? null : cents(full * (o.right?.rate ?? 1));
-  const debt = cents(o.loans.reduce((s, l) => s + l.remaining * of(l), 0));
+  // La part de chaque crédit est arrondie avant d'être ajoutée : c'est le compte du patrimoine (`computeWealth`), dont la
+  // fiche d'un bien à plusieurs crédits s'écartait d'un centime. Les mensualités, elles, s'ajoutent puis s'arrondissent,
+  // comme l'écran du patrimoine les ajoute.
+  const debt = cents(o.loans.reduce((s, l) => s + cents(l.remaining * of(l)), 0));
   const monthlyLoans = cents(o.loans.reduce((s, l) => s + (l.monthly ?? 0) * of(l), 0));
   const earned = o.right?.kind === "nue" ? null : o.rent;
   return {

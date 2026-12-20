@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { splitShortcut } from "../../lib/shortcut.ts";
+import { tiedMarks } from "../../lib/tip-text.ts";
 
 /*
  * Infobulles : une seule bulle pour toute l'appli, posée à la racine. Elle s'affiche au survol (après un court
  * arrêt) ou au focus du clavier de tout élément qui porte `data-tip` ou un `title` — le `title` est mis de côté
  * le temps du survol, pour que la bulle grise du navigateur ne s'y ajoute pas, puis remis en place. Un raccourci
  * écrit entre parenthèses à la fin du texte (« Rechercher (⌘K) », « Rechercher (Ctrl+K) ») est rendu comme une touche. Sur le téléphone,
- * une pastille d'aide (`<span data-tip tabIndex={0}>`) s'ouvre au toucher.
+ * une pastille d'aide (`<span data-tip tabIndex={0}>`) s'ouvre au toucher. La bulle est étroite : un guillemet, un
+ * « ? » ou un « % » n'y est pas séparé de son mot par un retour à la ligne (`tiedMarks`, `src/lib/tip-text.ts`).
  */
 
 const DELAY = 350;
@@ -125,11 +127,11 @@ export function TooltipLayer() {
     >
       {m ? (
         <span className="flex items-center gap-2">
-          {m.label}
+          {tiedMarks(m.label)}
           <kbd className="whitespace-nowrap rounded-[5px] bg-card/20 px-1.5 py-px font-sans text-[11.5px]">{m.keys}</kbd>
         </span>
       ) : (
-        tip.text
+        tiedMarks(tip.text)
       )}
     </div>
   );

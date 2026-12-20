@@ -1,5 +1,5 @@
 -- Pécule — schéma de départ d'une installation neuve. Écrit par `pnpm db:initial`, ne pas modifier à la main.
--- inclut-jusqu-a: drizzle/0053_taxe_a_charge.sql
+-- inclut-jusqu-a: drizzle/0054_logements.sql
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 SET UNIQUE_CHECKS = 0;
@@ -945,6 +945,23 @@ CREATE TABLE `push_subscriptions` (
   UNIQUE KEY `uq_push_endpoint` (`endpoint_hash`),
   KEY `fk_push_user` (`user_id`),
   CONSTRAINT `fk_push_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- § table rental_units
+CREATE TABLE `rental_units` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `property_id` varchar(32) NOT NULL,
+  `name` varchar(120) NOT NULL,
+  `surface` decimal(8,2) DEFAULT NULL,
+  `rent_monthly` decimal(12,2) DEFAULT NULL,
+  `deposit` decimal(12,2) DEFAULT NULL,
+  `lease_kind` varchar(24) DEFAULT NULL,
+  `lease_start` date DEFAULT NULL,
+  `next_rent_revision` date DEFAULT NULL,
+  `vacant` tinyint(4) NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_rental_units_property` (`property_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 -- § table retirement_simulations
 CREATE TABLE `retirement_simulations` (

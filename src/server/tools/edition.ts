@@ -3,6 +3,8 @@ import { exec, one, q } from "../db.ts";
 import { ActionError, updateAsset } from "../actions.ts";
 import { categoryUse, changes, createCategory, deleteCategory, previewCategory, previewCategoryChange, previewPosteRename, renamePosteTo, updateCategory } from "../categories.ts";
 import { saveProperty, type RightRow } from "../properties.ts";
+import { leaseLocked, rentalUnits } from "../rental-units.ts";
+import { carried, leaseTouched, type Lease } from "../../lib/rental-units.ts";
 import { rightDetails, rightFields, rightGiven, rightInputs } from "./droits.ts";
 import { countedAfter, memberSharesInput, mineIn, splitAsked, splitDetails, taxAfter, taxPayerGiven, taxPayerInput } from "./parts.ts";
 import { TAX_PAYER_LABELS, taxPayerOf } from "../../lib/property-tax.ts";
@@ -40,10 +42,15 @@ const factInput = z.object({
   as_of: day.optional().describe("Date à laquelle la valeur a été relevée (défaut : aujourd'hui)"),
 });
 
+const LEASE_COLUMNS: readonly string[] = ["rent_monthly", "deposit", "lease_kind", "lease_start", "next_rent_revision"];
+const BY_UNITS = "Ce bien se loue par logements : son loyer, son dépôt de garantie et son bail se corrigent logement par logement (update_rental_unit ; les logements du bien et leur id sont dans get_property, sous rentals), jamais sur le bien — son loyer est la somme de ceux qui sont loués. Ses charges, son régime fiscal et sa valeur se corrigent ici.";
+/** Ce que la demande dit du loyer et du bail du bien. */
+const leaseAsked = (i: Partial<Lease>): Partial<Lease> => ({ rent_monthly: i.rent_monthly, deposit: i.deposit, lease_kind: i.lease_kind, lease_start: i.lease_start, next_rent_revision: i.next_rent_revision });
+
 const updateProperty = writeTool({
   name: "update_property",
   description:
-    "Met à jour un bien immobilier (property_id = id donné par get_property) : valeur estimée (après une estimation ou une simulation ; met à jour le placement lié et le patrimoine), quote-part du membre (share : un bien en indivision, une part corrigée ; pour un bien commun au foyer que les membres ne détiennent pas pour la même part, member_shares : la part de chacun par son prénom, à la place de share — share seul rend la même part à chaque membre), droit détenu (right : pleine propriété, nue-propriété ou usufruit, avec usufruct_birth, usufruct_end ou right_share pour le chiffrer — après une donation, une succession, ou au décès de l'usufruitier, quand la nue-propriété redevient pleine), loyer et charges mensuels, dépôt de garantie, type et début du bail, prochaine révision du loyer, régime fiscal, qui paie sa taxe foncière (tax_payer, quand ce n'est pas la règle : un indivisaire qui la paie seul, un nu-propriétaire qui en paie sa part, un bien dont quelqu'un d'autre la règle), et ses faits clés (facts : ce que la fiche retient du bien — diagnostic, assurance, copropriété, travaux… ; un fait se corrige, s'ajoute ou se retire).",
+    "Met à jour un bien immobilier (property_id = id donné par get_property) : valeur estimée (après une estimation ou une simulation ; met à jour le placement lié et le patrimoine), quote-part du membre (share : un bien en indivision, une part corrigée ; pour un bien commun au foyer que les membres ne détiennent pas pour la même part, member_shares : la part de chacun par son prénom, à la place de share — share seul rend la même part à chaque membre), droit détenu (right : pleine propriété, nue-propriété ou usufruit, avec usufruct_birth, usufruct_end ou right_share pour le chiffrer — après une donation, une succession, ou au décès de l'usufruitier, quand la nue-propriété redevient pleine), loyer et charges mensuels, dépôt de garantie, type et début du bail, prochaine révision du loyer (pour un bien à un seul bail : un bien loué par logements — rentals dans get_property — les corrige logement par logement, par update_rental_unit), régime fiscal, qui paie sa taxe foncière (tax_payer, quand ce n'est pas la règle : un indivisaire qui la paie seul, un nu-propriétaire qui en paie sa part, un bien dont quelqu'un d'autre la règle), et ses faits clés (facts : ce que la fiche retient du bien — diagnostic, assurance, copropriété, travaux… ; un fait se corrige, s'ajoute ou se retire).",
   input: z.object({
     property_id: z.string().max(40),
     value: z.number().positive().optional().describe("Nouvelle valeur estimée du bien entier (pas la part)"),
@@ -53,7 +60,7 @@ const updateProperty = writeTool({
     rent_monthly: z.number().min(0).nullable().optional().describe("Loyer du bien entier, hors charges : la fiche en tire la part du membre"),
     charges_monthly: z.number().min(0).nullable().optional(),
     deposit: z.number().min(0).nullable().optional(),
-    lease_kind: z.string().max(60).nullable().optional(),
+    lease_kind: z.string().max(24).nullable().optional(),
     lease_start: day.nullable().optional(),
     next_rent_revision: day.nullable().optional(),
     tax_regime: z.string().max(40).nullable().optional(),
@@ -93,6 +100,9 @@ const updateProperty = writeTool({
       // nue-propriété ou un usufruit, ce que le patrimoine comptera une fois la valeur ou la quote-part corrigée.
       d.push(...rightDetails(i, { before: a, value, share }));
     }
+    // Un bien loué par logements tire d'eux son loyer et son bail : refusé ici, avec l'outil qui les corrige.
+    const units = await rentalUnits(p.id);
+    if (units.length && leaseTouched(carried(units), leaseAsked(i))) throw new ToolError(BY_UNITS);
     if (i.rent_monthly !== undefined) d.push(change(tr("Loyer mensuel"), p.rent_monthly != null ? Number(p.rent_monthly) : null, i.rent_monthly));
     if (i.charges_monthly !== undefined) d.push(change(tr("Charges mensuelles"), p.charges_monthly != null ? Number(p.charges_monthly) : null, i.charges_monthly));
     if (i.deposit !== undefined) d.push(change(tr("Dépôt de garantie"), p.deposit != null ? Number(p.deposit) : null, i.deposit));
@@ -119,7 +129,10 @@ const updateProperty = writeTool({
       const split = await splitAsked(i, p.owner_user_id);
       await saveProperty(userId, p.id, { ...(split ? { memberShares: split } : i.share !== undefined && { share: i.share }), ...rightFields(i) });
     }
-    const cols = EDITED_COLUMNS.properties.filter((c) => i[c] !== undefined);
+    // Le loyer et le bail d'un bien loué par logements ne s'écrivent pas ici : `leaseLocked` refuse ce qui les
+    // changerait, et ce qui ne fait que les redire n'est pas écrit.
+    const byUnits = await leaseLocked(p.id, leaseAsked(i));
+    const cols = EDITED_COLUMNS.properties.filter((c) => i[c] !== undefined && !(byUnits && LEASE_COLUMNS.includes(c)));
     if (cols.length) await exec(`UPDATE properties SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`, [...cols.map((c) => i[c]), p.id]);
     if (i.tax_payer !== undefined) await exec("UPDATE properties SET tax_payer = ? WHERE id = ?", [taxPayerGiven(i.tax_payer), p.id]);
     if (i.facts) {

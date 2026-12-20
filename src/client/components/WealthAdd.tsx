@@ -559,6 +559,8 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
   // parts, et des revenus distribués à la place d'un loyer.
   const shares = isShares(kind);
   const income = canEarn(kind);
+  // Des logements ou des chambres loués à part : le loyer du bien est leur somme, et ne se saisit plus ici.
+  const byUnits = (detail?.rentals?.length ?? 0) > 0;
   const v = amount(value);
   // La part du membre qui saisit : la sienne dans la répartition, ou celle qui vaut pour chacun.
   const part = split.on ? split.mine : shareFromPercent(share);
@@ -590,7 +592,9 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
 
   async function save() {
     if (!valid || busy) return;
-    const { surface: area, rooms: pieces, ...amounts } = numbers;
+    const { surface: area, rooms: pieces, rentMonthly, ...kept } = numbers;
+    // Le loyer d'un bien loué par logements n'est pas renvoyé : ce sont eux qui le portent.
+    const amounts = byUnits ? kept : { ...kept, rentMonthly };
     const body: Record<string, unknown> = { name: name.trim(), ...amounts, acquisitionDate: bought || null, loanIds: linked };
     // Ce qui ne se demande pas pour ce genre n'est pas renvoyé : une fiche qui change de genre garde ce qu'elle savait.
     if (shares) {
@@ -702,10 +706,18 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
           (shares ? (
             <Field label={t("Revenus distribués par mois (facultatif)")} value={rent} onChange={setRent} />
           ) : (
-            <div className="grid grid-cols-2 gap-2">
-              <Field label={t("Loyer par mois, hors charges")} value={rent} onChange={setRent} />
-              <Field label={t("Charges par mois")} value={charges} onChange={setCharges} />
-            </div>
+            // Loué par logements, le loyer est leur somme : il se corrige sur chacun, depuis la fiche du bien.
+            <>
+              {byUnits ? (
+                <Field label={t("Charges par mois")} value={charges} onChange={setCharges} />
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label={t("Loyer par mois, hors charges")} value={rent} onChange={setRent} />
+                  <Field label={t("Charges par mois")} value={charges} onChange={setCharges} />
+                </div>
+              )}
+              {byUnits && <Hint>{t("Ce bien se loue par logements : son loyer ({montant} par mois) est la somme de leurs loyers, et se corrige sur chacun, depuis la fiche du bien.", { montant: money(p?.rent_monthly ?? 0) })}</Hint>}
+            </>
           ))}
         {income && shares && <Hint>{t("Ce que les parts te versent, ramené au mois : un trimestre divisé par trois. La fiche en tire le rendement.")}</Hint>}
         {income && !shares && part != null && part < 1 && <Hint>{t("Le loyer et les charges du bien entier : sa fiche en tire ta part.")}</Hint>}

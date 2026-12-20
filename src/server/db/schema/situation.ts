@@ -1,4 +1,4 @@
-import { date, decimal, foreignKey, index, int, mysqlTable, primaryKey, text, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
+import { date, decimal, foreignKey, index, int, mysqlTable, primaryKey, text, tinyint, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
 import { createdAt, updatedAt } from "./common.ts";
 import { users } from "./auth.ts";
 
@@ -37,6 +37,33 @@ export const properties = mysqlTable("properties", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/**
+ * Les logements et les chambres loués à part sous un bien : un immeuble de plusieurs logements, une colocation à un
+ * bail par chambre. Un bien qui en porte tire d'eux son loyer et son dépôt de garantie — `rent_monthly` et `deposit`
+ * du bien sont alors la somme de ceux qui sont loués, écrite par `syncRentals` (src/server/rental-units.ts), et ses
+ * champs de bail restent vides : chaque logement a le sien. Rien n'y désigne un locataire. Pas de clé étrangère :
+ * les lignes partent avec le bien, par `deleteProperty`, comme ses taxes foncières.
+ */
+export const rentalUnits = mysqlTable(
+  "rental_units",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    propertyId: varchar("property_id", { length: 32 }).notNull(),
+    name: varchar("name", { length: 120 }).notNull(),
+    surface: decimal("surface", { precision: 8, scale: 2, mode: "number" }),
+    rentMonthly: decimal("rent_monthly", { precision: 12, scale: 2, mode: "number" }),
+    deposit: decimal("deposit", { precision: 12, scale: 2, mode: "number" }),
+    leaseKind: varchar("lease_kind", { length: 24 }),
+    leaseStart: date("lease_start", { mode: "string" }),
+    nextRentRevision: date("next_rent_revision", { mode: "string" }),
+    /** 1 : personne ne le loue en ce moment — son loyer n'est pas compté dans celui du bien. */
+    vacant: tinyint("vacant").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("idx_rental_units_property").on(t.propertyId)],
+);
 
 /**
  * Engagements récurrents (frais fixes, contrats, assurances, abonnements, taxes, garde, budgets

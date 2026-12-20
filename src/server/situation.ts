@@ -9,6 +9,7 @@ import { rightValue, type Right } from "../lib/property-rights.ts";
 import { borne, taxCharge, type TaxCharge } from "../lib/property-tax.ts";
 import type { NamedShare } from "../lib/member-shares.ts";
 import { assetShareSql, loanShareSql, splitOf } from "./member-shares.ts";
+import { rentalUnits, rentalsOf } from "./rental-units.ts";
 import type { FactPlan } from "../lib/facts.ts";
 import { documentVisible } from "./documents.ts";
 import { nameDebits } from "./debits.ts";
@@ -187,16 +188,19 @@ export async function propertyFiguresOf(userId: number, id: string) {
   return p ? { property: p, figures: await propertyFigures(userId, p) } : null;
 }
 
+/** `rentals` : les logements et les chambres loués à part sous le bien, quand il en a — son loyer est alors leur somme. */
 export async function listProperties(userId: number) {
   const rows = await q<PropertyRow>(`SELECT p.* FROM properties p WHERE ${visible(userId, "p")} ORDER BY p.sort_order, p.name`);
-  return Promise.all(rows.map(async (p) => ({ ...p, figures: await propertyFigures(userId, p) })));
+  const rentals = await rentalsOf(rows.map((p) => p.id));
+  return Promise.all(rows.map(async (p) => ({ ...p, figures: await propertyFigures(userId, p), rentals: rentals.get(p.id) ?? [] })));
 }
 
 export async function propertyDetail(userId: number, id: string) {
   const p = await one<PropertyRow>(`SELECT p.* FROM properties p WHERE p.id = ? AND ${visible(userId, "p")}`, [id]);
   if (!p) return null;
-  const [figures, facts, documents, taxes, commitments, tasks] = await Promise.all([
+  const [figures, rentals, facts, documents, taxes, commitments, tasks] = await Promise.all([
     propertyFigures(userId, p),
+    rentalUnits(id),
     entityFacts(userId, "property", id),
     q(
       `SELECT d.id, d.title, d.kind, d.doc_date, d.expires_at, d.file_mime FROM documents d WHERE d.entity_type = 'property' AND d.entity_id = ? AND ${documentVisible(userId)}
@@ -212,7 +216,7 @@ export async function propertyDetail(userId: number, id: string) {
     ),
   ]);
   // `mine` : ce qui, de chaque taxe, est à la charge du membre.
-  return { property: p, figures, facts, documents, taxes: taxes.map((x) => ({ ...x, mine: borne(x.total, figures.tax) })), commitments, tasks };
+  return { property: p, figures, rentals, facts, documents, taxes: taxes.map((x) => ({ ...x, mine: borne(x.total, figures.tax) })), commitments, tasks };
 }
 
 /* ---------- Budget ---------- */

@@ -245,7 +245,17 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   entier, pour sa quote-part, ou pas du tout — un choix du bien, d'où se déduit ce qui revient à chaque membre).
   Le serveur rend la part avec le bien (`figures.tax`) et le montant avec chaque taxe (`mine`) ; la fiche et
   l'écran Impôts le montrent sous « À ta charge », avec une bulle écrite pour qui n'est pas du métier
-  (`src/client/propertyTax.ts`), et l'assistant le lit et l'écrit par les mêmes champs. Un écran qui n'a rien à montrer le dit par
+  (`src/client/propertyTax.ts`), et l'assistant le lit et l'écrit par les mêmes champs. **Un bien loué à plusieurs
+  porte ses logements, et tire d'eux son loyer** (`rental_units` ; règles pures `src/lib/rental-units.ts`, écritures
+  `src/server/rental-units.ts`) : un immeuble, une maison divisée en appartements, une colocation à un bail par
+  chambre — chaque logement a son nom, son loyer, son dépôt de garantie, son bail et sa révision, et peut être
+  vacant. Le loyer et le dépôt du bien sont la somme de ceux qui sont loués (`syncRentals`, refait à chaque
+  écriture d'un logement), si bien que tout ce qui lisait le loyer d'un bien — rendement, part du membre,
+  patrimoine, outils — n'a pas changé ; le premier logement reprend la location que le bien portait, le dernier
+  retiré la lui rend, et tant qu'un bien a des logements son loyer et son bail ne s'écrivent que par eux
+  (`leaseLocked` : la feuille du bien, l'assistant, un document relu). Ils se lisent et s'écrivent par la vue du
+  membre sur le bien, ne gardent rien du locataire, et l'assistant a ses trois outils (`add_rental_unit`,
+  `update_rental_unit`, `delete_rental_unit`). Les charges restent celles du bien. Un écran qui n'a rien à montrer le dit par
   `components/EmptyState.tsx` : le geste pour le remplir à la main, et le document que Pécule sait lire à la
   place, proposé seulement si le foyer a une IA. « Déposer un document » est mis en avant partout de la même façon
   (`.doc-feature`, `src/styles/index.css`) : en tête du choix d'« Ajouter » (`DocumentChoice`), où la carte reste

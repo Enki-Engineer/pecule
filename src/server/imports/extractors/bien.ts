@@ -4,6 +4,7 @@ import { one, q } from "../../db.ts";
 import { t, tk } from "../../../lib/i18n.ts";
 import { slug } from "../../../lib/slug.ts";
 import { day, diffs, num, str, type Extractor } from "../registry.ts";
+import { rentalUnits } from "../../rental-units.ts";
 
 /* Acte de vente, compromis, bail → fiche du bien (`properties`) et ses faits clés (écran Immobilier). Clé : le bien. */
 
@@ -43,6 +44,10 @@ const LABELS = {
   lease_start: tk("Début du bail"),
   next_rent_revision: tk("Prochaine révision du loyer"),
 };
+/** Ce qu'un bien porte de sa location : pas reporté sur un bien loué par logements, qui le tire d'eux (src/server/rental-units.ts). */
+const LEASE_KEYS = ["rent_monthly", "deposit", "lease_kind", "lease_start", "next_rent_revision"];
+const withoutLease = <T extends Record<string, unknown>>(values: T): Partial<T> => Object.fromEntries(Object.entries(values).filter(([k]) => !LEASE_KEYS.includes(k))) as Partial<T>;
+
 const TYPES: Record<string, "texte" | "montant" | "nombre" | "date"> = { city: "texte", surface: "nombre", rooms: "nombre", lease_kind: "texte", acquisition_date: "date", lease_start: "date", next_rent_revision: "date" };
 
 const properties = (userId: number) => q<{ id: string; name: string; city: string | null }>("SELECT id, name, city FROM properties WHERE owner_user_id IS NULL OR owner_user_id = ? ORDER BY sort_order, id", [userId]);
@@ -110,6 +115,9 @@ export const bien: Extractor<Deed> = {
     if (!d.property_id || d.property_id === NEW) return null;
     const row = await one<Record<string, unknown>>("SELECT * FROM properties WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = ?)", [d.property_id, ctx.userId]);
     if (!row) return null;
+    // Un bien loué par logements : le loyer et le bail lus ne changent pas sa fiche — rien n'en est annoncé.
+    if ((await rentalUnits(String(row.id))).length)
+      return { summary: t("Ce bien se loue par logements : ce document complète sa fiche, mais le loyer et le bail qu'il porte se saisissent sur le logement concerné."), diffs: diffs(row, d, withoutLease(LABELS)) };
     return { summary: t("Ce bien a déjà sa fiche : ce document la complète."), diffs: diffs(row, d, LABELS) };
   },
   async apply(d, ctx, track) {
@@ -124,13 +132,17 @@ export const bien: Extractor<Deed> = {
       await track.upsert("properties", { id }, { name: name.slice(0, 160), kind: (d.kind ?? "appartement").slice(0, 24), sort_order: Number((await one<{ n: number }>("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM properties"))?.n ?? 1) });
     }
     const { doc_type: _, property_id: __, name: ___, kind: ____, facts, ...values } = d;
-    await track.upsert("properties", { id }, { ...values, lease_kind: values.lease_kind?.slice(0, 24) ?? null, city: values.city?.slice(0, 120) ?? null });
+    // Un bien loué par logements tire d'eux son loyer et son bail : ce que le document en dit n'est pas reporté sur
+    // le bien — on ne sait pas de quel logement il parle, et le loyer du bien est leur somme.
+    const byUnits = !!known && (await rentalUnits(known.id)).length > 0;
+    await track.upsert("properties", { id }, byUnits ? { ...withoutLease(values), city: values.city?.slice(0, 120) ?? null } : { ...values, lease_kind: values.lease_kind?.slice(0, 24) ?? null, city: values.city?.slice(0, 120) ?? null });
     let n = 0;
     for (const f of facts.slice(0, 10)) {
       const key = slug(f.label).slice(0, 60);
       if (key) await track.upsert("facts", { entity_type: "property", entity_id: id, fact_key: key }, { label: f.label.slice(0, 160), value: f.value.slice(0, 500), as_of: d.acquisition_date ?? d.lease_start, sort_order: 50 + n++ });
     }
     if (ctx.documentId) await track.upsert("documents", { id: ctx.documentId }, { entity_type: "property", entity_id: id });
+    if (byUnits) return t("Fiche du bien complétée. Le loyer et le bail se saisissent sur le logement concerné.");
     return known ? t("Fiche du bien complétée.") : t("Bien ajouté à l'immobilier.");
   },
 };

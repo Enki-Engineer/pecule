@@ -7,6 +7,7 @@ import { PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, type MemberPart } from "../lib/p
 import type { RightValue } from "../lib/property-rights.ts";
 import type { NamedShare } from "../lib/member-shares.ts";
 import type { TaxCharge } from "../lib/property-tax.ts";
+import type { RentalUnit } from "../lib/rental-units.ts";
 
 /* Situation du foyer : types et requêtes des écrans. */
 
@@ -67,12 +68,16 @@ export type Property = {
   tax_payer?: string | null;
   asset_id: number | null;
   figures: PropertyFigures;
+  /** Les logements ou les chambres loués à part sous ce bien ; absent d'une réponse gardée par l'appareil avant que le serveur ne les rende. */
+  rentals?: RentalUnit[];
 };
 export type Fact = { fact_key: string; label: string; value: string; unit: string | null; as_of: string | null };
 export type DocLine = { id: number; title: string; kind: string; doc_date: string | null; expires_at?: string | null; file_mime?: string | null };
 export type PropertyDetail = {
-  property: Omit<Property, "figures">;
+  property: Omit<Property, "figures" | "rentals">;
   figures: PropertyFigures;
+  /** Les logements ou les chambres loués à part sous ce bien — son loyer est alors la somme de ceux qui sont loués ; absent d'une réponse gardée par l'appareil avant que le serveur ne les rende. */
+  rentals?: RentalUnit[];
   facts: Fact[];
   documents: DocLine[];
   /** `mine` : ce qui en est à la charge du membre ; absent d'une réponse gardée par l'appareil avant que le serveur ne le rende. */

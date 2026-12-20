@@ -1,4 +1,5 @@
 import { exec, q } from "../db.ts";
+import { settleRentals } from "../rental-units.ts";
 
 /*
  * Écritures d'une validation, gardées pour pouvoir l'annuler : chaque ligne créée ou modifiée est notée avec
@@ -77,4 +78,8 @@ export async function undo(log: Written[]) {
     } else if (!w.before) await exec(`DELETE FROM \`${w.table}\` WHERE ${whereOf(w.key)}`, Object.values(w.key));
     else await exec(`UPDATE \`${w.table}\` SET ${cols(w.before).map((c) => `\`${c}\` = ?`).join(", ")} WHERE ${whereOf(w.key)}`, [...Object.values(w.before), ...Object.values(w.key)]);
   }
+  // Un bien loué par logements tire d'eux son loyer : ce que l'annulation lui a rendu d'avant eux est refait, et les
+  // logements d'un bien que la validation avait créé partent avec lui.
+  const properties = new Set(log.flatMap((w) => (w.op === "upsert" && w.table === "properties" && w.key.id != null ? [String(w.key.id)] : [])));
+  for (const id of properties) await settleRentals(id);
 }

@@ -10,6 +10,8 @@ import { isFrance } from "../lib/countries.ts";
 import { PROPERTY_KIND_IDS, SHARES_FACTS, exactShare, isShares } from "../lib/properties.ts";
 import { RIGHT_PROBLEMS, rightProblem, type RightTerms } from "../lib/property-rights.ts";
 import { TAX_PAYERS } from "../lib/property-tax.ts";
+import { takesUnits } from "../lib/rental-units.ts";
+import { leaseLocked } from "./rental-units.ts";
 import { slug } from "../lib/slug.ts";
 import { t as tr } from "../lib/i18n.ts";
 
@@ -92,6 +94,9 @@ const COLUMNS: Record<string, string> = {
   taxRegime: "tax_regime",
   taxPayer: "tax_payer",
 };
+
+/** Ce qu'un bien porte de sa location : ses logements, quand il en a, sont seuls à l'écrire (src/server/rental-units.ts). */
+const LEASE_COLUMNS = ["rent_monthly", "deposit", "lease_kind", "lease_start", "next_rent_revision"];
 
 const visibleProperty = (userId: number, id: string) => one<PropertyRow>(`SELECT id, owner_user_id, name, kind, asset_id, loan_ids FROM properties WHERE id = ? AND ${own}`, [id, userId]);
 const linkedTo = (assetId: number, except?: string) => one<{ name: string }>("SELECT name FROM properties WHERE asset_id = ? AND id <> ?", [assetId, except ?? ""]);
@@ -243,6 +248,11 @@ export async function saveProperty(userId: number, id: string | null, input: Pro
   if (!p) throw new ActionError(404, tr("Bien introuvable"));
   const name = b.name !== undefined ? b.name.trim().slice(0, 160) : p.name;
   if (!name) throw new ActionError(400, tr("Donne un nom au nouveau bien."));
+  // Un bien loué par logements tire d'eux son loyer et son bail : une saisie du bien ne les change pas — refusée si
+  // elle dit autre chose que ce qui est, et jamais écrite : `syncRentals` reste seul à écrire ces colonnes.
+  const byUnits = await leaseLocked(id, { rent_monthly: b.rentMonthly, deposit: b.deposit, lease_kind: b.leaseKind, lease_start: b.leaseStart, next_rent_revision: b.nextRentRevision });
+  if (byUnits && b.kind !== undefined && !takesUnits(b.kind)) throw new ActionError(409, tr("Ce bien se loue par logements : retire-les avant de lui donner un genre qui ne se loue pas."));
+  const written = byUnits ? cols.filter(([c]) => !LEASE_COLUMNS.includes(c)) : cols;
   const owner = b.shared === undefined ? p.owner_user_id : b.shared ? null : userId;
   const renamed = name !== p.name;
   const moved = owner !== p.owner_user_id;
@@ -266,7 +276,7 @@ export async function saveProperty(userId: number, id: string | null, input: Pro
     ? p.asset_id
     : await writeAsset({ name, owner, assetId: p.asset_id, loanIds: ids(p.loan_ids) }, { value: b.value, share: b.share, rename: renamed, owner: moved, right });
   const resplit = !hidden && assetId != null && (await applySplit("asset", assetId, { split, owner, uniform: b.share !== undefined, mine }));
-  const sets = [...cols];
+  const sets = [...written];
   if (renamed) sets.push(["name", name] as const);
   if (moved) sets.push(["owner_user_id", owner] as const);
   if (assetId !== p.asset_id) sets.push(["asset_id", assetId] as const);
@@ -286,7 +296,7 @@ export async function saveProperty(userId: number, id: string | null, input: Pro
 }
 
 /**
- * Retire un bien : sa fiche, ses faits clés, ses taxes foncières et le placement qui portait sa valeur. Ses crédits
+ * Retire un bien : sa fiche, ses faits clés, ses taxes foncières, ses logements et le placement qui portait sa valeur. Ses crédits
  * restent (ils sont toujours dus), ses documents, ses engagements et ses échéances aussi, détachés du bien.
  */
 export async function deleteProperty(userId: number, id: string) {
@@ -295,6 +305,7 @@ export async function deleteProperty(userId: number, id: string) {
   for (const l of ids(p.loan_ids)) await exec("UPDATE loans SET property = '' WHERE id = ?", [l]);
   await exec("DELETE FROM facts WHERE entity_type = 'property' AND entity_id = ?", [id]);
   await exec("DELETE FROM property_taxes WHERE property_id = ?", [id]);
+  await exec("DELETE FROM rental_units WHERE property_id = ?", [id]);
   await exec("UPDATE commitments SET property_id = NULL WHERE property_id = ?", [id]);
   await exec("UPDATE documents SET entity_type = NULL, entity_id = NULL WHERE entity_type = 'property' AND entity_id = ?", [id]);
   await exec("UPDATE agenda_items SET entity_type = NULL, entity_id = NULL WHERE entity_type = 'property' AND entity_id = ?", [id]);

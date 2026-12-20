@@ -3,6 +3,35 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.136.0
+
+Une migration (`0054_logements` : une table de plus, vide — aucun bien ne change par elle). Aucun réglage nouveau
+pour qui héberge.
+
+- **Un bien loué à plusieurs se saisit logement par logement.** Un immeuble de plusieurs logements, une maison
+  divisée en appartements, une colocation où chaque chambre a son bail : jusqu'ici un bien n'avait qu'un loyer et
+  qu'un bail, et tout s'y écrivait en un total. Sur la fiche d'un bien qui se loue, « Loué en plusieurs logements
+  ou chambres ? » ouvre la feuille du premier — elle reprend le loyer et le bail déjà saisis sur le bien, rien
+  n'est perdu ni compté deux fois —, puis « Ajouter un logement ou une chambre » ajoute les suivants. Chacun a son
+  nom, son loyer, son type de bail, sa date de début, sa prochaine révision, son dépôt de garantie et sa surface.
+- **Le loyer du bien devient la somme de ses logements loués.** Il ne se saisit plus sur le bien — la feuille du
+  bien ne le demande plus, et dit où il se corrige —, et tout ce qui le lisait le suit sans rien changer : le
+  rendement, ce que le bien laisse chaque mois, « Ta part », le patrimoine. La feuille d'un logement dit, avant
+  d'enregistrer, ce que le loyer du bien deviendra.
+- **Un logement vide se note « Vacant en ce moment »** plutôt que de se retirer : son loyer sort de celui du bien,
+  et la fiche dit à côté ce que le bien rapporterait tout loué. « Retirer ce logement » est pour une saisie faite
+  par erreur ; le dernier logement retiré rend au bien son loyer et son bail.
+- **L'assistant tient aussi les logements** : « la maison d'Angers est louée en deux appartements, 620 au
+  rez-de-chaussée et 580 à l'étage », « le locataire de la chambre 2 est parti ». Rien n'est écrit avant
+  « Confirmer », qui dit le logement, ce qui change et le loyer du bien avant et après. Le serveur MCP a trois
+  outils de plus (`add_rental_unit`, `update_rental_unit`, `delete_rental_unit`), et `get_property` rend les
+  logements d'un bien.
+- À savoir : les charges restent celles du bien, en une ligne — ce que tu paies pour lui. Pécule ne garde rien du
+  locataire : un logement se nomme par ce qu'il est (« Rez-de-chaussée », « Chambre 2 »). Un bail déposé au
+  coffre, lu par l'IA, complète toujours la fiche du bien, mais pour un bien loué par logements son loyer et son
+  bail se saisissent sur le logement concerné : le document ne dit pas duquel il parle. Un bien porte quarante
+  logements au plus. Des parts de SCI ou de SCPI ne se louent pas par logements.
+
 ## 1.135.0
 
 Une migration (`0053_taxe_a_charge` : une colonne de plus sur les biens, vide d'origine — rien ne change pour un

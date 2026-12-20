@@ -10,6 +10,7 @@ import { dateFr, kMoney, money, sharePct } from "../format.ts";
 import { hasPart, partLines, partNote, partOf } from "../propertyPart.ts";
 import { shownCharge } from "../propertyTax.ts";
 import { ChargeRow } from "../components/TaxCharge.tsx";
+import { RentalUnits } from "../components/RentalUnits.tsx";
 import { cn } from "../cn.ts";
 import { COMMITMENT_STATUS, PROPERTY_KINDS, type Property, type PropertyDetail } from "../api-situation.ts";
 import { locale, t, tn } from "../../lib/i18n.ts";
@@ -100,7 +101,9 @@ export function PropertiesDesktop({ rows }: { rows: Property[] }) {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="truncate text-[16px] font-semibold">{p.name}</div>
-                    <div className="text-[13px] text-muted">{[PROPERTY_KINDS[p.kind] ?? p.kind, p.city, p.surface && `${p.surface} m²`].filter(Boolean).join(" · ")}</div>
+                    <div className="text-[13px] text-muted">
+                      {[PROPERTY_KINDS[p.kind] ?? p.kind, p.city, p.surface && `${p.surface} m²`, (p.rentals?.length ?? 0) > 0 && tn("{n} logement", "{n} logements", p.rentals!.length)].filter(Boolean).join(" · ")}
+                    </div>
                     {partNote(p, f, several) && (
                       <div className="text-[12px] text-muted" data-part-note>
                         {partNote(p, f, several)}
@@ -190,6 +193,8 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
   const taxMax = Math.max(...d.taxes.map((x) => Number(x.total) || 0), 1);
   // La taxe foncière est celle du bien entier ; ce qui en est à la charge du membre se dit en tête, dès que ce n'est pas tout.
   const charge = shares ? null : shownCharge(f.tax);
+  // Des logements ou des chambres loués à part : le loyer du bien est leur somme.
+  const byUnits = (d.rentals?.length ?? 0) > 0;
   return (
     <>
       <PageHeader
@@ -334,6 +339,8 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
               </Panel>
             </div>
           )}
+          {/* Loué à plusieurs : chaque logement d'abord, puis ce que le bien en porte ; sinon, de quoi le dire. */}
+          {byUnits && <RentalUnits d={d} look="desktop" />}
           {lease.length > 0 && (
             <Panel title={shares ? t("Revenus distribués") : rental ? t("Location") : t("Charges")} flush>
               {lease.map((x) => (
@@ -341,6 +348,7 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
               ))}
             </Panel>
           )}
+          {!byUnits && <RentalUnits d={d} look="desktop" />}
           {d.facts.length > 0 && (
             <Panel title={t("Faits clés")} flush>
               {d.facts.map((x) => (

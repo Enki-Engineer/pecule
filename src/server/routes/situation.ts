@@ -19,6 +19,7 @@ import {
   upsertFacts,
 } from "../situation.ts";
 import { deleteProperty, looseEstateAssets, saveProperty } from "../properties.ts";
+import { deleteRentalUnit, saveRentalUnit, syncRentals } from "../rental-units.ts";
 import { memberSharesBody } from "../member-shares.ts";
 import {
   deleteCareerPeriod,
@@ -116,6 +117,36 @@ situationApi.patch("/properties/:id", async (req, res) => {
 
 situationApi.delete("/properties/:id", async (req, res) => {
   await deleteProperty(req.user!.id, z.string().max(32).parse(req.params.id));
+  res.json({ ok: true });
+});
+
+/**
+ * Un logement ou une chambre loués à part sous un bien (src/server/rental-units.ts) : son nom, son loyer, son bail.
+ * Le loyer du bien est refait à chaque écriture — la somme de ceux qui sont loués.
+ */
+const rentalBody = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  surface: z.number().min(0).max(100_000).nullable().optional(),
+  rentMonthly: z.number().min(0).nullable().optional(),
+  deposit: z.number().min(0).nullable().optional(),
+  leaseKind: z.string().trim().max(24).nullable().optional(),
+  leaseStart: day.nullable().optional(),
+  nextRentRevision: day.nullable().optional(),
+  vacant: z.boolean().optional(),
+});
+const unitId = z.coerce.number().int().positive();
+
+situationApi.post("/properties/:id/rentals", async (req, res) => {
+  res.json({ id: await saveRentalUnit(req.user!.id, z.string().max(32).parse(req.params.id), null, rentalBody.parse(req.body)) });
+});
+
+situationApi.patch("/properties/:id/rentals/:unit", async (req, res) => {
+  await saveRentalUnit(req.user!.id, z.string().max(32).parse(req.params.id), unitId.parse(req.params.unit), rentalBody.parse(req.body));
+  res.json({ ok: true });
+});
+
+situationApi.delete("/properties/:id/rentals/:unit", async (req, res) => {
+  await deleteRentalUnit(req.user!.id, z.string().max(32).parse(req.params.id), unitId.parse(req.params.unit));
   res.json({ ok: true });
 });
 
@@ -502,6 +533,8 @@ situationAdmin.post("/import/properties", async (req, res) => {
          loan_ids = VALUES(loan_ids), sort_order = VALUES(sort_order)`,
       vals,
     );
+    // Un bien loué par logements garde le loyer qu'ils lui font : la reprise ne l'écrase pas.
+    await syncRentals(p.id);
     if (p.facts?.length) await upsertFacts(owner, "property", p.id, p.facts);
   }
   res.json({ imported: list.length });

@@ -20,6 +20,7 @@ import {
 import { ToolError, change, day, money, month, field, longDate, r2, readTool, today, writeTool } from "./registry.ts";
 import { figuresRead, taxRead } from "./parts.ts";
 import { propertyReading } from "../../lib/property-reading.ts";
+import { rentalsReading, type RentalUnit } from "../../lib/rental-units.ts";
 import { locale, t as tr, tk, tn } from "../../lib/i18n.ts";
 import { JOINT, returnTotals, taxYears } from "../../lib/taxes.ts";
 import { withholdingRate } from "../../lib/payslips.ts";
@@ -45,18 +46,24 @@ function read<F extends Parameters<typeof figuresRead>[1]>(property: { rent_mont
   return reading ? { ...figures, reading } : figures;
 }
 
+/** Ce qu'un bien loué par logements en dit à l'assistant, en clair ; rien pour un bien à un seul bail. */
+function rentalsRead(units: RentalUnit[]): { rentals_reading?: string } {
+  const reading = rentalsReading(units, money);
+  return reading ? { rentals_reading: reading } : {};
+}
+
 const getProperty = readTool({
   name: "get_property",
   progress: tk("Lecture de la fiche du bien…"),
   description:
-    "Biens immobiliers du foyer (résidence principale, biens loués, parts de SCI) : sans property_id, la liste avec valeur, capital restant dû, équité, loyer, rendement brut et cash-flow — ceux du bien entier ; figures.share est la quote-part du membre (moins de 1 : bien commun au foyer ou en indivision ; 0 : un bien commun dont il ne détient rien), figures.memberShares la part de chaque membre quand un bien commun n'est pas détenu pour la même part par chacun (null sinon : figures.share vaut alors pour chaque membre), et figures.mine ce qui lui en revient, ce que compte son patrimoine (sa part de la valeur, du loyer, et de chaque crédit la part que ce crédit porte) ; figures.right est le droit qu'il détient (kind : pleine, nue ou usufruit) et, pour un bien démembré, ce que vaut ce droit en part de la pleine propriété (rate) et d'où vient ce chiffre (basis : main, viager ou duree pour le barème fiscal, eteint) — figures.mine.value le compte, figures.mine.full est la même part en pleine propriété, et un nu-propriétaire ne touche pas le loyer ; figures.reading, quand il est là, dit en clair ce que le patrimoine du membre compte de ce bien et ce qui reste à vérifier avec lui (un crédit compté pour une part plus grande que le bien) : s'y fier, et ne jamais lui attribuer les chiffres du bien entier ; figures.tax dit ce qui est à sa charge dans la taxe foncière du bien (rate : la part, de 0 à 1 ; basis : entier, part = sa quote-part, nue = nu-propriétaire, c'est l'usufruitier qui la doit, usufruit, choix-tout / choix-part / choix-rien = ce que la fiche dit de qui la paie ; payer : ce choix, null pour la règle ; reading : la même chose en clair) ; avec property_id, la fiche complète (faits clés, bail, crédits, documents, taxes foncières — total est celui du bien entier, mine ce qui en est à la charge du membre —, engagements, tâches).",
+    "Biens immobiliers du foyer (résidence principale, biens loués, parts de SCI) : sans property_id, la liste avec valeur, capital restant dû, équité, loyer, rendement brut et cash-flow — ceux du bien entier ; figures.share est la quote-part du membre (moins de 1 : bien commun au foyer ou en indivision ; 0 : un bien commun dont il ne détient rien), figures.memberShares la part de chaque membre quand un bien commun n'est pas détenu pour la même part par chacun (null sinon : figures.share vaut alors pour chaque membre), et figures.mine ce qui lui en revient, ce que compte son patrimoine (sa part de la valeur, du loyer, et de chaque crédit la part que ce crédit porte) ; figures.right est le droit qu'il détient (kind : pleine, nue ou usufruit) et, pour un bien démembré, ce que vaut ce droit en part de la pleine propriété (rate) et d'où vient ce chiffre (basis : main, viager ou duree pour le barème fiscal, eteint) — figures.mine.value le compte, figures.mine.full est la même part en pleine propriété, et un nu-propriétaire ne touche pas le loyer ; figures.reading, quand il est là, dit en clair ce que le patrimoine du membre compte de ce bien et ce qui reste à vérifier avec lui (un crédit compté pour une part plus grande que le bien) : s'y fier, et ne jamais lui attribuer les chiffres du bien entier ; figures.tax dit ce qui est à sa charge dans la taxe foncière du bien (rate : la part, de 0 à 1 ; basis : entier, part = sa quote-part, nue = nu-propriétaire, c'est l'usufruitier qui la doit, usufruit, choix-tout / choix-part / choix-rien = ce que la fiche dit de qui la paie ; payer : ce choix, null pour la règle ; reading : la même chose en clair) ; rentals : les logements ou les chambres loués à part sous le bien — un immeuble, une maison divisée en appartements, une colocation —, chacun avec son id, son loyer, son dépôt de garantie, son bail, et vacant s'il est vide en ce moment ; le loyer du bien (rent_monthly) est alors la somme de ceux qui sont loués, rentals_reading le dit en clair, et il se corrige logement par logement (add_rental_unit, update_rental_unit, delete_rental_unit), jamais sur le bien ; une liste vide : le bien n'a qu'un bail, le sien ; avec property_id, la fiche complète (faits clés, bail, crédits, documents, taxes foncières — total est celui du bien entier, mine ce qui en est à la charge du membre —, engagements, tâches).",
   input: z.object({ property_id: z.string().max(32).optional() }),
   async run({ userId }, { property_id }) {
-    if (!property_id) return { properties: (await listProperties(userId)).map((p) => ({ ...p, figures: { ...read(p, p.figures), tax: taxRead(p.figures.tax) } })) };
+    if (!property_id) return { properties: (await listProperties(userId)).map((p) => ({ ...p, ...rentalsRead(p.rentals), figures: { ...read(p, p.figures), tax: taxRead(p.figures.tax) } })) };
     const d = await propertyDetail(userId, property_id);
     if (!d) throw new ToolError("Bien introuvable");
     // `d.taxes` est rangé de la plus récente à la plus ancienne : la première est celle que la phrase chiffre.
-    return { ...d, figures: { ...read(d.property, d.figures), tax: taxRead(d.figures.tax, d.taxes[0]) } };
+    return { ...d, ...rentalsRead(d.rentals), figures: { ...read(d.property, d.figures), tax: taxRead(d.figures.tax, d.taxes[0]) } };
   },
 });
 

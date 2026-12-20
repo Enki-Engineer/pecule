@@ -12,11 +12,12 @@ import { COMMITMENT_STATUS, PROPERTY_KINDS, useProperties, useProperty } from ".
 import { hasPart, partLines, partNote, partOf } from "../propertyPart.ts";
 import { shownCharge } from "../propertyTax.ts";
 import { ChargeRow } from "../components/TaxCharge.tsx";
+import { RentalUnits } from "../components/RentalUnits.tsx";
 import { useAssistantEntity } from "../assistantContext.ts";
 import { useCrumb } from "../shell.ts";
 import { useRoomy } from "../useRoomy.ts";
 import { EquityBar, PropertiesDesktop, PropertyDesktop } from "./PropertyDesktop.tsx";
-import { locale, t } from "../../lib/i18n.ts";
+import { locale, t, tn } from "../../lib/i18n.ts";
 import { earns, isShares } from "../../lib/properties.ts";
 
 /*
@@ -91,6 +92,7 @@ export function Properties() {
                       {PROPERTY_KINDS[p.kind] ?? p.kind}
                       {p.city && ` · ${p.city}`}
                       {p.surface && ` · ${p.surface} m²`}
+                      {(p.rentals?.length ?? 0) > 0 && ` · ${tn("{n} logement", "{n} logements", p.rentals!.length)}`}
                     </div>
                     {partNote(p, p.figures, several) && (
                       <div className="text-xs text-muted" data-part-note>
@@ -155,6 +157,8 @@ export function PropertyDetail() {
   const apart = hasPart(f);
   // La taxe foncière est celle du bien entier ; ce qui en est à la charge du membre se dit en tête, dès que ce n'est pas tout.
   const charge = shares ? null : shownCharge(f.tax);
+  // Des logements ou des chambres loués à part : le loyer du bien est leur somme.
+  const byUnits = (d.rentals?.length ?? 0) > 0;
   return (
     <>
       <PageHeader
@@ -231,6 +235,8 @@ export function PropertyDetail() {
         </>
       )}
 
+      {/* Loué à plusieurs : chaque logement d'abord, puis ce que le bien en porte. */}
+      {byUnits && <RentalUnits d={d} look="phone" />}
       {(p.rent_monthly != null || p.lease_kind) && (
         <>
           <SectionTitle>{shares ? t("Revenus distribués") : t("Location")}</SectionTitle>
@@ -247,6 +253,8 @@ export function PropertyDetail() {
           />
         </>
       )}
+
+      {!byUnits && <RentalUnits d={d} look="phone" />}
 
       {d.facts.length > 0 && (
         <>

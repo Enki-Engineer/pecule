@@ -5397,7 +5397,6 @@ export const en: Dict = {
   "Le bien est à toi en entier : sa taxe foncière aussi.": "The property is entirely yours: so is its property tax.",
   "C'est ce que dit la fiche du bien. Pour le changer : « {modifier} », puis « {question} ».": "That is what the property's record says. To change it: “{modifier}”, then “{question}”.",
   "Si vous faites autrement, dis-le dans la fiche du bien : « {modifier} », puis « {question} ».": "If you do it differently, say so in the property's record: “{modifier}”, then “{question}”.",
-  "L'avis de taxe foncière porte le montant du bien entier. « À ta charge » en retient ce qui te revient : ta quote-part si le bien est à plusieurs, rien si tu n'en as que la nue-propriété, tout sinon. La fiche de chaque bien dit pourquoi, et te laisse dire autrement.": "The property tax notice shows the amount for the whole property. “Yours to pay” keeps your part of it: your share if the property has several owners, nothing if you only hold the bare ownership, all of it otherwise. Each property's record says why, and lets you say otherwise.",
   "Selon la règle": "By the rule",
   "Pour sa quote-part": "For their share",
   "Par quelqu'un d'autre": "By someone else",
@@ -5445,4 +5444,7 @@ export const en: Dict = {
   "Retirer le logement « {logement} » de « {nom} »": "Remove the unit “{logement}” from “{nom}”",
   "{n} logement": ["{n} unit", "{n} units"],
   "{n} vacant": ["{n} vacant", "{n} vacant"],
+  "la société la paie": "the company pays it",
+  "Ce bien n'est pas à toi directement : il appartient à une société dont tu as des parts, et c'est elle qui paie sa taxe foncière. Pécule ne t'en compte rien.": "This property is not yours directly: it belongs to a company you hold shares in, and the company pays its property tax. Pécule counts none of it for you.",
+  "L'avis de taxe foncière porte le montant du bien entier. « À ta charge » en retient ce qui te revient : ta quote-part si le bien est à plusieurs, rien si tu n'en as que la nue-propriété ou si une société le détient, tout sinon. La fiche de chaque bien dit pourquoi, et te laisse dire autrement.": "The property tax notice shows the amount for the whole property. “Yours to pay” keeps your part of it: your share if the property has several owners, nothing if you only hold the bare ownership or if a company holds it, all of it otherwise. Each property's record says why, and lets you say otherwise.",
 };

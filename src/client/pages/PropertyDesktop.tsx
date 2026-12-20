@@ -192,7 +192,8 @@ export function PropertyDesktop({ d, onEdit }: { d: PropertyDetail; onEdit: () =
   ].filter((x): x is { label: string; value: string } => !!x);
   const taxMax = Math.max(...d.taxes.map((x) => Number(x.total) || 0), 1);
   // La taxe foncière est celle du bien entier ; ce qui en est à la charge du membre se dit en tête, dès que ce n'est pas tout.
-  const charge = shares ? null : shownCharge(f.tax);
+  // Des parts d'un fonds n'ont pas de taxe foncière à dire, sauf si l'on en a rangé une sous elles.
+  const charge = shares && d.taxes.length === 0 ? null : shownCharge(f.tax);
   // Des logements ou des chambres loués à part : le loyer du bien est leur somme.
   const byUnits = (d.rentals?.length ?? 0) > 0;
   return (

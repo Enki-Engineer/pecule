@@ -5397,7 +5397,6 @@ export const de: Dict = {
   "Le bien est à toi en entier : sa taxe foncière aussi.": "Die Immobilie gehört dir ganz: ihre Grundsteuer auch.",
   "C'est ce que dit la fiche du bien. Pour le changer : « {modifier} », puis « {question} ».": "So steht es im Datenblatt der Immobilie. Zum Ändern: „{modifier}“, dann „{question}“.",
   "Si vous faites autrement, dis-le dans la fiche du bien : « {modifier} », puis « {question} ».": "Macht ihr es anders, trag es im Datenblatt der Immobilie ein: „{modifier}“, dann „{question}“.",
-  "L'avis de taxe foncière porte le montant du bien entier. « À ta charge » en retient ce qui te revient : ta quote-part si le bien est à plusieurs, rien si tu n'en as que la nue-propriété, tout sinon. La fiche de chaque bien dit pourquoi, et te laisse dire autrement.": "Der Grundsteuerbescheid nennt den Betrag für die ganze Immobilie. „Dein Anteil daran“ behält, was auf dich entfällt: deinen Anteil, wenn die Immobilie mehreren gehört, nichts, wenn du nur das nackte Eigentum hast, sonst alles. Das Datenblatt jeder Immobilie sagt, warum, und lässt dich etwas anderes angeben.",
   "Selon la règle": "Nach der Regel",
   "Pour sa quote-part": "Für den eigenen Anteil",
   "Par quelqu'un d'autre": "Von jemand anderem",
@@ -5445,4 +5444,7 @@ export const de: Dict = {
   "Retirer le logement « {logement} » de « {nom} »": "Wohnung „{logement}“ aus „{nom}“ entfernen",
   "{n} logement": ["{n} Wohneinheit", "{n} Wohneinheiten"],
   "{n} vacant": ["{n} leer", "{n} leer"],
+  "la société la paie": "die Gesellschaft zahlt sie",
+  "Ce bien n'est pas à toi directement : il appartient à une société dont tu as des parts, et c'est elle qui paie sa taxe foncière. Pécule ne t'en compte rien.": "Diese Immobilie gehört dir nicht direkt: Sie gehört einer Gesellschaft, an der du Anteile hältst, und die Gesellschaft zahlt ihre Grundsteuer. Pécule rechnet dir nichts davon an.",
+  "L'avis de taxe foncière porte le montant du bien entier. « À ta charge » en retient ce qui te revient : ta quote-part si le bien est à plusieurs, rien si tu n'en as que la nue-propriété ou si une société le détient, tout sinon. La fiche de chaque bien dit pourquoi, et te laisse dire autrement.": "Der Grundsteuerbescheid nennt den Betrag für die ganze Immobilie. „Dein Anteil daran“ behält, was auf dich entfällt: deinen Anteil, wenn die Immobilie mehreren gehört, nichts, wenn du nur das nackte Eigentum hast oder eine Gesellschaft sie hält, sonst alles. Das Datenblatt jeder Immobilie sagt, warum, und lässt dich etwas anderes angeben.",
 };

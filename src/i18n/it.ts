@@ -5397,7 +5397,6 @@ export const it: Dict = {
   "Le bien est à toi en entier : sa taxe foncière aussi.": "L'immobile è tuo per intero: anche la sua imposta fondiaria.",
   "C'est ce que dit la fiche du bien. Pour le changer : « {modifier} », puis « {question} ».": "È ciò che dice la scheda dell'immobile. Per cambiarlo: «{modifier}», poi «{question}».",
   "Si vous faites autrement, dis-le dans la fiche du bien : « {modifier} », puis « {question} ».": "Se fate diversamente, indicalo nella scheda dell'immobile: «{modifier}», poi «{question}».",
-  "L'avis de taxe foncière porte le montant du bien entier. « À ta charge » en retient ce qui te revient : ta quote-part si le bien est à plusieurs, rien si tu n'en as que la nue-propriété, tout sinon. La fiche de chaque bien dit pourquoi, et te laisse dire autrement.": "L'avviso dell'imposta fondiaria riporta l'importo dell'intero immobile. «A tuo carico» ne tiene ciò che ti spetta: la tua quota se l'immobile è di più persone, niente se ne hai solo la nuda proprietà, tutto altrimenti. La scheda di ogni immobile dice perché, e ti lascia indicare altro.",
   "Selon la règle": "Secondo la regola",
   "Pour sa quote-part": "Per la propria quota",
   "Par quelqu'un d'autre": "Da qualcun altro",
@@ -5445,4 +5444,7 @@ export const it: Dict = {
   "Retirer le logement « {logement} » de « {nom} »": "Togli l'alloggio «{logement}» da «{nom}»",
   "{n} logement": ["{n} alloggio", "{n} alloggi"],
   "{n} vacant": ["{n} sfitto", "{n} sfitti"],
+  "la société la paie": "la paga la società",
+  "Ce bien n'est pas à toi directement : il appartient à une société dont tu as des parts, et c'est elle qui paie sa taxe foncière. Pécule ne t'en compte rien.": "Questo immobile non è tuo direttamente: appartiene a una società di cui hai delle quote, ed è lei a pagarne l'imposta fondiaria. Pécule non te ne conta niente.",
+  "L'avis de taxe foncière porte le montant du bien entier. « À ta charge » en retient ce qui te revient : ta quote-part si le bien est à plusieurs, rien si tu n'en as que la nue-propriété ou si une société le détient, tout sinon. La fiche de chaque bien dit pourquoi, et te laisse dire autrement.": "L'avviso dell'imposta fondiaria riporta l'importo dell'intero immobile. «A tuo carico» ne tiene ciò che ti spetta: la tua quota se l'immobile è di più persone, niente se ne hai solo la nuda proprietà o se lo detiene una società, tutto altrimenti. La scheda di ogni immobile dice perché, e ti lascia indicare altro.",
 };

@@ -4,7 +4,7 @@ import { ActionError, userAccountsSql } from "./actions.ts";
 import { isExpense, peerOwner, STAT_SCOPE } from "./stats.ts";
 import { transferName } from "../lib/transfers.ts";
 import { summarizeLoan, type ScheduleRow } from "../lib/loans.ts";
-import { memberPart } from "../lib/properties.ts";
+import { heldByCompany, memberPart } from "../lib/properties.ts";
 import { rightValue, type Right } from "../lib/property-rights.ts";
 import { borne, taxCharge, type TaxCharge } from "../lib/property-tax.ts";
 import type { NamedShare } from "../lib/member-shares.ts";
@@ -142,13 +142,14 @@ async function heldOf(userId: number, p: Pick<PropertyRow, "asset_id" | "owner_u
 /**
  * Ce qui est à la charge du membre dans la taxe foncière d'un bien (`taxCharge`, src/lib/property-tax.ts). Ce que les
  * membres du foyer en détiennent à eux tous ne se demande que si le foyer dit la payer en entier : la taxe d'un bien
- * commun se répartit alors entre eux — d'après leurs parts, ou à parts égales quand la même vaut pour chacun.
+ * commun se répartit alors entre eux — d'après leurs parts, ou à parts égales quand la même vaut pour chacun. Le genre
+ * du bien dit s'il est à une société (`heldByCompany`) : sans choix du foyer, rien n'est alors à la charge du membre.
  */
-async function taxChargeOf(p: Pick<PropertyRow, "tax_payer">, h: { share: number; right: { kind: Right }; common: boolean; memberShares: NamedShare[] | null }): Promise<TaxCharge> {
+async function taxChargeOf(p: Pick<PropertyRow, "tax_payer" | "kind">, h: { share: number; right: { kind: Right }; common: boolean; memberShares: NamedShare[] | null }): Promise<TaxCharge> {
   let held = h.share;
   if (p.tax_payer === "tout" && h.common)
     held = h.memberShares ? h.memberShares.reduce((s, m) => s + m.share, 0) : h.share * Number((await one<{ n: number }>("SELECT COUNT(*) AS n FROM users"))?.n ?? 1);
-  return taxCharge({ payer: p.tax_payer, share: h.share, right: h.right.kind, held });
+  return taxCharge({ payer: p.tax_payer, share: h.share, right: h.right.kind, held, company: heldByCompany(p.kind) });
 }
 
 async function propertyFigures(userId: number, p: PropertyRow) {
@@ -409,6 +410,7 @@ type PropertyTaxRow = {
   document_id: number | null;
   asset_id: number | null;
   tax_payer: string | null;
+  kind: string;
   owner_user_id: number | null;
 };
 
@@ -434,7 +436,7 @@ export async function taxes(userId: number, scope: Scope = "foyer") {
       "SELECT s.income_year, s.user_id, u.name, s.amount FROM tax_return_salaries s JOIN users u ON u.id = s.user_id ORDER BY s.user_id",
     ),
     q<PropertyTaxRow>(
-      `SELECT t.year, t.property_id, p.name AS property_name, t.base, t.contributions, t.teom, t.fees, t.total, t.notes, t.document_id, p.asset_id, p.tax_payer, p.owner_user_id
+      `SELECT t.year, t.property_id, p.name AS property_name, t.base, t.contributions, t.teom, t.fees, t.total, t.notes, t.document_id, p.asset_id, p.tax_payer, p.kind, p.owner_user_id
        FROM property_taxes t JOIN properties p ON p.id = t.property_id WHERE p.owner_user_id IS NULL OR p.owner_user_id = ? ORDER BY t.year DESC, t.property_id`,
       [userId],
     ),
@@ -445,7 +447,7 @@ export async function taxes(userId: number, scope: Scope = "foyer") {
   // Ce qui est à la charge du membre se lit une fois par bien, puis se pose sur chacune de ses années.
   const charges = new Map<string, TaxCharge>();
   for (const t of taxRows) if (!charges.has(t.property_id)) charges.set(t.property_id, await taxChargeOf(t, await heldOf(userId, t)));
-  const propertyTaxes = taxRows.map(({ asset_id: _a, tax_payer: _p, owner_user_id: _o, ...t }) => {
+  const propertyTaxes = taxRows.map(({ asset_id: _a, tax_payer: _p, kind: _k, owner_user_id: _o, ...t }) => {
     const charge = charges.get(t.property_id)!;
     return { ...t, mine: borne(t.total, charge), charge };
   });

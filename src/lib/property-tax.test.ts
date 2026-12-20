@@ -81,4 +81,34 @@ describe("taxe foncière à la charge du membre", () => {
     expect(payerChoices({ current: "part", share: 0.5, right: "pleine", held: 0.5 })).toEqual([null, "tout", "part", "rien"]);
     expect(payerChoices({ current: "ailleurs", share: 1, right: "pleine", held: 1 })).toEqual([null, "rien"]);
   });
+
+  it("un bien qu'une société détient : c'est elle qui paie, quelle que soit la part qu'on a d'elle", () => {
+    // Toutes les parts d'une SCI, ou un quart : rien à la charge du membre — la 1.135.0 lui comptait sa part.
+    expect(taxCharge({ payer: null, share: 1, right: "pleine", held: 1, company: true })).toEqual({ payer: null, rate: 0, basis: "societe" });
+    expect(taxCharge({ payer: null, share: 0.25, right: "pleine", held: 0.25, company: true })).toEqual({ payer: null, rate: 0, basis: "societe" });
+    // Des parts démembrées : la société paie toujours.
+    expect(taxCharge({ payer: null, share: 0.25, right: "usufruit", held: 0.25, company: true }).basis).toBe("societe");
+    expect(taxCharge({ payer: null, share: 0.25, right: "nue", held: 0.25, company: true }).basis).toBe("societe");
+    // Le choix du foyer l'emporte, comme ailleurs.
+    expect(taxCharge({ payer: "part", share: 0.25, right: "pleine", held: 0.25, company: true })).toEqual({ payer: "part", rate: 0.25, basis: "choix-part" });
+    expect(taxCharge({ payer: "tout", share: 0.25, right: "pleine", held: 0.25, company: true })).toEqual({ payer: "tout", rate: 1, basis: "choix-tout" });
+    expect(taxCharge({ payer: "rien", share: 1, right: "pleine", held: 1, company: true }).basis).toBe("choix-rien");
+    // Sans société, rien ne change.
+    expect(taxCharge({ payer: null, share: 0.25, right: "pleine", held: 0.25, company: false })).toEqual({ payer: null, rate: 0.25, basis: "part" });
+  });
+
+  it("ce bien-là se dit, se lit et se choisit : même détenu « en entier », la taxe n'est pas celle du membre", () => {
+    const whole = taxCharge({ payer: null, share: 1, right: "pleine", held: 1, company: true });
+    expect(chargeShown(whole)).toBe(true);
+    expect(borne(1480, whole)).toBe(0);
+    const read = chargeReading(whole, { year: 2026, total: "1 480,00 €", mine: "0,00 €" });
+    expect(read).toContain("société");
+    expect(read).toContain("rien n'est à sa charge");
+    expect(read).not.toContain("à lui en entier");
+    expect(read).toContain("update_property");
+    // « Quelqu'un d'autre » ne dirait rien de plus que la règle ; les deux autres choix comptent quelque chose.
+    expect(payerChoices({ current: null, share: 1, right: "pleine", held: 1, company: true })).toEqual([null, "tout", "part"]);
+    expect(payerChoices({ current: null, share: 0.25, right: "pleine", held: 0.25, company: true })).toEqual([null, "tout", "part"]);
+    expect(payerChoices({ current: "rien", share: 0.25, right: "pleine", held: 0.25, company: true })).toEqual([null, "tout", "part", "rien"]);
+  });
 });

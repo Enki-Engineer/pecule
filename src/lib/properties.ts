@@ -46,6 +46,13 @@ const info = (kind: string): PropertyKindInfo | undefined => PROPERTY_KIND_INFO[
 /** Des parts d'un fonds (SCPI, OPCI, financement participatif, groupement foncier) plutôt qu'un bien que l'on désigne. */
 export const isShares = (kind: string): boolean => info(kind)?.group === "parts";
 
+/**
+ * Le bien n'est pas au membre lui-même : une société le détient, dont il a des parts — le bien d'une SCI, les parts
+ * d'un fonds. C'est elle la propriétaire : on n'y parle pas d'indivision (`holding`), et ce qu'un propriétaire doit en
+ * son nom — la taxe foncière — est dû par elle (`taxCharge`, src/lib/property-tax.ts).
+ */
+export const heldByCompany = (kind: string | null | undefined): boolean => kind === "sci" || isShares(kind ?? "");
+
 /** Le genre peut rapporter un revenu régulier : la saisie le propose. */
 export const canEarn = (kind: string): boolean => info(kind)?.income === true;
 
@@ -185,7 +192,7 @@ export type Holding = "entier" | "commun" | "indivision" | "partie";
 export function holding(o: { shared: boolean; share: number; estate: boolean; kind?: string | null }): Holding {
   if (o.share >= 1) return "entier";
   if (o.shared) return "commun";
-  return o.estate && o.kind !== "sci" && !isShares(o.kind ?? "") ? "indivision" : "partie";
+  return o.estate && !heldByCompany(o.kind) ? "indivision" : "partie";
 }
 
 /** Leur nom, à traduire au moment de l'afficher (`t(…)`) ; « partie » n'en a pas : l'écran ne dit alors que la part. */

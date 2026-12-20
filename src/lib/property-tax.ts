@@ -13,6 +13,14 @@ import type { Right } from "./property-rights.ts";
  * Ailleurs, c'est l'usage le plus courant, et l'écran ne le dit pas comme une loi. Le foyer peut dire autrement, sur
  * la fiche du bien (`TAX_PAYERS`) : il la paie en entier, pour sa quote-part même en nue-propriété, ou pas du tout.
  *
+ * Un bien qu'une société détient — le bien d'une SCI, les parts d'un fonds (`heldByCompany`) — n'est pas au membre :
+ * rien n'est à sa charge, quelle que soit la part qu'il a de la société. La taxe est établie au nom du propriétaire
+ * (fiche F59 de service-public.gouv.fr, vérifiée le 25/09/2026, lue le 20/12/2026 : « La taxe foncière est établie
+ * au nom de celui qui est propriétaire au 1er janvier ») ; que ce propriétaire soit ici la société est une déduction,
+ * pas une citation. La 1.135.0 comptait à l'associé sa quote-part — tout, pour qui tient le bien « en entier » —, et
+ * l'assistant lisait « la taxe foncière est à sa charge » d'un bien dont la société paie l'avis (relevé le 20/12/2026
+ * sur une vraie installation). Le foyer peut là aussi dire autrement : un associé qui tient à compter sa part.
+ *
  * Le choix est celui du bien, pas d'un membre : il dit l'arrangement entre ceux qui le détiennent dans Pécule et les
  * autres propriétaires. Ce qui en revient à chaque membre s'en déduit (`taxCharge`) — un bien commun payé « en
  * entier » se répartit entre les membres d'après leurs parts.
@@ -34,10 +42,10 @@ export const TAX_PAYER_LABELS: Record<TaxPayer | "regle", string> = {
 };
 
 /**
- * D'où vient la part comptée : la règle — un bien entier à soi, une quote-part, une nue-propriété, un usufruit —, ou
- * le choix du foyer.
+ * D'où vient la part comptée : la règle — un bien entier à soi, une quote-part, une nue-propriété, un usufruit, un
+ * bien qu'une société détient —, ou le choix du foyer.
  */
-export type TaxBasis = "entier" | "part" | "nue" | "usufruit" | "choix-tout" | "choix-part" | "choix-rien";
+export type TaxBasis = "entier" | "part" | "nue" | "usufruit" | "societe" | "choix-tout" | "choix-part" | "choix-rien";
 
 /** Ce qui est à la charge du membre : la part de la taxe (`rate`, de 0 à 1), d'où elle vient, et le choix du foyer. */
 export type TaxCharge = { payer: TaxPayer | null; rate: number; basis: TaxBasis };
@@ -48,14 +56,16 @@ const cents = (v: number) => Math.round(v * 100) / 100;
 /**
  * La part de la taxe foncière d'un bien qui est à la charge du membre. `share` : sa quote-part du bien ; `right` : le
  * droit détenu ; `held` : la somme des quotes-parts des membres du foyer qui le détiennent — la sienne seule pour un
- * bien qui n'est qu'à lui. Payée « en entier », la taxe se répartit entre eux d'après ces parts.
+ * bien qui n'est qu'à lui. Payée « en entier », la taxe se répartit entre eux d'après ces parts. `company` : une
+ * société détient le bien (`heldByCompany`) — sans choix du foyer, c'est elle qui paie.
  */
-export function taxCharge(o: { payer: string | null | undefined; share: number; right: Right; held: number }): TaxCharge {
+export function taxCharge(o: { payer: string | null | undefined; share: number; right: Right; held: number; company?: boolean }): TaxCharge {
   const payer = taxPayerOf(o.payer);
   const share = clamp(o.share);
   if (payer === "rien") return { payer, rate: 0, basis: "choix-rien" };
   if (payer === "part") return { payer, rate: share, basis: "choix-part" };
   if (payer === "tout") return { payer, rate: share > 0 && o.held > 0 ? clamp(share / o.held) : 0, basis: "choix-tout" };
+  if (o.company) return { payer, rate: 0, basis: "societe" };
   if (o.right === "nue") return { payer, rate: 0, basis: "nue" };
   if (o.right === "usufruit") return { payer, rate: share, basis: "usufruit" };
   return { payer, rate: share, basis: share >= 1 ? "entier" : "part" };
@@ -66,7 +76,7 @@ export function taxCharge(o: { payer: string | null | undefined; share: number; 
  * membre — proposer « pour ma quote-part » à qui la règle la compte déjà ne ferait que deux lignes pour une même
  * chose —, et celui que la fiche porte déjà, pour qu'il reste choisi.
  */
-export function payerChoices(o: { current: string | null | undefined; share: number; right: Right; held: number }): (TaxPayer | null)[] {
+export function payerChoices(o: { current: string | null | undefined; share: number; right: Right; held: number; company?: boolean }): (TaxPayer | null)[] {
   const current = taxPayerOf(o.current);
   const rule = taxCharge({ ...o, payer: null }).rate;
   return [null, ...TAX_PAYERS.filter((p) => p === current || taxCharge({ ...o, payer: p }).rate !== rule)];
@@ -88,6 +98,7 @@ export function chargeReading(c: TaxCharge, last?: { year: number; total: string
     entier: "le bien est à lui en entier : la taxe foncière est à sa charge",
     part: `la taxe foncière est à sa charge pour sa quote-part, ${pct}`,
     nue: "nu-propriétaire, il ne doit pas la taxe foncière : elle est à la charge de l'usufruitier",
+    societe: "le bien est détenu par une société (une SCI, un fonds) dont il a des parts : c'est elle, la propriétaire, qui paie la taxe foncière, et rien n'est à sa charge",
     usufruit: c.rate >= 1 ? "usufruitier, il doit la taxe foncière en entier" : `usufruitier, il doit la taxe foncière pour la part dont il a l'usufruit, ${pct}`,
     "choix-tout": c.rate >= 1 ? "la fiche dit qu'il paie la taxe foncière en entier" : `la fiche dit que le foyer paie la taxe foncière en entier : ${pct} lui en reviennent, d'après les parts des membres`,
     "choix-part": `la fiche dit qu'il paie la taxe foncière pour sa quote-part, ${pct}`,

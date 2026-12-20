@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { COMMON_SHARES, EXACT_DENOMINATORS, HOLDING_LABELS, PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, SHARE_DECIMALS, canEarn, defaultShare, earns, exactShare, fractionOf, holding, isShares, memberPart, partShown, roundedShares, shareField, shareFromPercent, sharePercent } from "./properties.ts";
+import { canEarn, COMMON_SHARES, defaultShare, earns, EXACT_DENOMINATORS, exactShare, fractionOf, heldByCompany, holding, HOLDING_LABELS, isShares, memberPart, partShown, PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, roundedShares, SHARE_DECIMALS, shareField, shareFromPercent, sharePercent } from "./properties.ts";
 
 describe("part d'un bien ou d'un crédit", () => {
   it("se saisit en pourcentage et se garde entre 0 et 1", () => {
@@ -234,6 +234,13 @@ describe("comment un bien est détenu", () => {
     expect(holding({ estate: false, shared: false, share: 0.5 })).toBe("partie");
     // Commun au foyer, des parts restent communes.
     expect(holding({ estate: true, shared: true, share: 0.5, kind: "sci" })).toBe("commun");
+  });
+
+  it("un bien qu'une société détient : celui d'une SCI, les parts d'un fonds — et aucun autre", () => {
+    for (const kind of PROPERTY_KIND_IDS) expect(heldByCompany(kind)).toBe(kind === "sci" || isShares(kind));
+    expect(PROPERTY_KIND_IDS.filter(heldByCompany)).toEqual(["sci", "scpi", "opci", "crowdfunding", "groupement"]);
+    expect(heldByCompany(null)).toBe(false);
+    expect(heldByCompany("ailleurs")).toBe(false);
   });
 
   it("chaque détention que l'écran nomme a son nom", () => {

@@ -7,15 +7,17 @@ import { chargeShown, type TaxCharge } from "../lib/property-tax.ts";
 /*
  * La taxe foncière « à ta charge » : ce que la fiche d'un bien et l'écran Impôts en disent, sur téléphone comme sur
  * ordinateur. L'avis porte le montant du bien entier ; ce que le membre en paie tient à sa part et à son droit
- * (`taxCharge`, `src/lib/property-tax.ts`). Les mots sont pour qui n'a jamais entendu « nue-propriété » ni
- * « indivision » : la bulle dit ce que c'est avant de dire ce que Pécule en fait, et comment dire autrement.
+ * (`taxCharge`, `src/lib/property-tax.ts`) — rien quand c'est une société qui détient le bien. Les mots sont pour qui
+ * n'a jamais entendu « nue-propriété » ni « indivision » : la bulle dit ce que c'est avant de dire ce que Pécule en
+ * fait, et comment dire autrement.
  */
 
 /** Une réponse gardée par l'appareil avant que le serveur ne rende `tax` : il n'y a alors rien à dire. */
 export const shownCharge = (c: TaxCharge | null | undefined): TaxCharge | null => (chargeShown(c) ? c : null);
 
 /** Pourquoi rien n'est à la charge du membre, en quelques mots. */
-const nothing = (c: TaxCharge): string => (c.basis === "nue" ? t("l'usufruitier la paie") : c.basis === "choix-rien" ? t("quelqu'un d'autre la paie") : t("aucune part à ton nom"));
+const nothing = (c: TaxCharge): string =>
+  c.basis === "nue" ? t("l'usufruitier la paie") : c.basis === "societe" ? t("la société la paie") : c.basis === "choix-rien" ? t("quelqu'un d'autre la paie") : t("aucune part à ton nom");
 
 /**
  * « À ta charge », en deux temps : le chiffre — celui de la dernière taxe connue, `last`, à défaut la part —, puis
@@ -53,6 +55,7 @@ export function chargeWhy(c: TaxCharge): string {
       : c.rate > 0
         ? t("Votre foyer paie la taxe foncière en entier. Pécule la répartit entre vous d'après vos parts du bien : {part} pour toi.", { part })
         : t("Votre foyer paie la taxe foncière en entier, mais aucune part du bien n'est à ton nom : Pécule ne t'en compte rien.");
+  if (c.basis === "societe") return t("Ce bien n'est pas à toi directement : il appartient à une société dont tu as des parts, et c'est elle qui paie sa taxe foncière. Pécule ne t'en compte rien.");
   if (c.basis === "nue")
     return france
       ? t("Tu es nu-propriétaire : le bien est à toi, mais une autre personne, l'usufruitier, a le droit de l'habiter ou d'en toucher les loyers. En France, c'est elle qui doit la taxe foncière, pas toi : Pécule ne t'en compte rien.")
@@ -80,7 +83,7 @@ export function chargeTip(c: TaxCharge): string {
 
 /** La bulle de la colonne « À ta charge », sur l'écran Impôts : la règle en général, pour des biens tenus de plusieurs façons. */
 export const chargeGuide = (): string =>
-  t("L'avis de taxe foncière porte le montant du bien entier. « À ta charge » en retient ce qui te revient : ta quote-part si le bien est à plusieurs, rien si tu n'en as que la nue-propriété, tout sinon. La fiche de chaque bien dit pourquoi, et te laisse dire autrement.");
+  t("L'avis de taxe foncière porte le montant du bien entier. « À ta charge » en retient ce qui te revient : ta quote-part si le bien est à plusieurs, rien si tu n'en as que la nue-propriété ou si une société le détient, tout sinon. La fiche de chaque bien dit pourquoi, et te laisse dire autrement.");
 
 /** Ce qu'une ligne de taxe coûte au membre : sa part quand le serveur la rend, le montant entier sinon. */
 export const mineOf = (p: { total: number | null; mine?: number | null; charge?: TaxCharge }): number | null => (p.charge ? (p.mine ?? null) : p.total);

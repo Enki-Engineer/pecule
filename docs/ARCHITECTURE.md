@@ -240,8 +240,9 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   de l'écran (`saveLoan`) : son nom, sa banque, le bien financé, sa visibilité et sa part toujours ; ses
   conditions seulement s'il est saisi à la main — l'échéancier venu du tableau de la banque se remplace par un
   nouveau tableau. **La taxe foncière d'un bien est celle du bien entier ; ce qui en est à la charge du membre se
-  calcule** (`taxCharge`, `src/lib/property-tax.ts`) : rien pour un nu-propriétaire — l'usufruitier la doit —, la
-  quote-part sinon, à moins que la fiche du bien ne dise autrement (`properties.tax_payer` : le foyer la paie en
+  calcule** (`taxCharge`, `src/lib/property-tax.ts`) : rien pour un nu-propriétaire — l'usufruitier la doit —, rien
+  pour un bien qu'une société détient, celui d'une SCI ou les parts d'un fonds (`heldByCompany` : c'est elle la
+  propriétaire, elle paie), la quote-part sinon, à moins que la fiche du bien ne dise autrement (`properties.tax_payer` : le foyer la paie en
   entier, pour sa quote-part, ou pas du tout — un choix du bien, d'où se déduit ce qui revient à chaque membre).
   Le serveur rend la part avec le bien (`figures.tax`) et le montant avec chaque taxe (`mine`) ; la fiche et
   l'écran Impôts le montrent sous « À ta charge », avec une bulle écrite pour qui n'est pas du métier

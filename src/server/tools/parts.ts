@@ -60,7 +60,7 @@ export const taxPayerInput = z
   .enum(["regle", ...TAX_PAYERS])
   .optional()
   .describe(
-    "Qui paie la taxe foncière du bien, quand le membre le dit : regle (défaut — rien pour un nu-propriétaire, c'est l'usufruitier qui la doit ; sa quote-part sinon), tout (le foyer la paie en entier, même s'il ne détient qu'une part du bien), part (sa quote-part, même en nue-propriété), rien (quelqu'un d'autre la paie). Ne change ni la part ni le droit détenu : seulement ce que get_taxes et la fiche comptent à sa charge",
+    "Qui paie la taxe foncière du bien, quand le membre le dit : regle (défaut — rien pour un nu-propriétaire, c'est l'usufruitier qui la doit ; rien pour un bien qu'une société détient, celui d'une SCI ou les parts d'un fonds, c'est elle qui la paie ; sa quote-part sinon), tout (le foyer la paie en entier, même s'il ne détient qu'une part du bien), part (sa quote-part, même en nue-propriété ou pour un bien détenu en société), rien (quelqu'un d'autre la paie). Ne change ni la part ni le droit détenu : seulement ce que get_taxes et la fiche comptent à sa charge",
   );
 
 /** Ce choix, tel que la base le garde : null pour la règle ; undefined quand l'assistant n'en dit rien. */

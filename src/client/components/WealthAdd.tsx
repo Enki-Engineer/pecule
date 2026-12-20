@@ -15,7 +15,7 @@ import { useMembers, type Member } from "../owners.ts";
 import { CATEGORY } from "../wealth.ts";
 import { pathEnabled } from "../../lib/modules.ts";
 import { LOAN_LIMITS, addMonths, formatDuration, monthlyPayment } from "../../lib/loans.ts";
-import { COMMON_SHARES, PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, SHARES_FACTS, canEarn, defaultShare, isShares, shareField, shareFromPercent, type PropertyKind } from "../../lib/properties.ts";
+import { COMMON_SHARES, PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, SHARES_FACTS, canEarn, defaultShare, heldByCompany, isShares, shareField, shareFromPercent, type PropertyKind } from "../../lib/properties.ts";
 import { ASSET_KIND_INFO, assetKindGroups, assetKindsFor, isAssetKind, type AssetKind } from "../../lib/assets.ts";
 import { isFrance } from "../../lib/countries.ts";
 import { householdDay, region } from "../region.ts";
@@ -577,9 +577,12 @@ export function PropertySheet({ detail, onClose, onBack, onRemoved }: { detail?:
   const ours = shared && several;
   const mine = part ?? 0;
   const held = !ours ? mine : split.on ? (split.rows?.reduce((sum, r) => sum + r.share, 0) ?? 0) : mine * Math.max(1, split.members.length);
-  const taxOf = { share: mine, right: right.kind, held };
-  // La question ne se pose que là où la taxe ne revient pas d'office au membre en entier, ou si la fiche en dit déjà quelque chose.
-  const askPayer = !shares && (payer != null || mine < 1 || right.kind !== "pleine");
+  // `company` : une société détient le bien — celui d'une SCI, les parts d'un fonds —, et c'est elle qui paie.
+  const company = heldByCompany(kind);
+  const taxOf = { share: mine, right: right.kind, held, company };
+  // La question ne se pose que là où la taxe ne revient pas d'office au membre en entier, ou si la fiche en dit déjà
+  // quelque chose ; pour des parts d'un fonds, seulement si une taxe foncière y a été rangée — sa ligne y renvoie.
+  const askPayer = shares ? payer != null || (detail?.taxes.length ?? 0) > 0 : payer != null || mine < 1 || right.kind !== "pleine" || company;
 
   function adopt(id: number | null) {
     setAssetId(id);

@@ -3,6 +3,27 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.136.1
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Corrigé : la taxe foncière d'un bien détenu en SCI n'est plus comptée « à ta charge ».** Depuis la 1.135.0, la
+  fiche d'un bien et l'écran Impôts disent ce qu'une taxe foncière te coûte, d'après ta part du bien. Mais un
+  « Bien détenu en SCI » n'est pas à toi directement : c'est la société qui en est propriétaire, et c'est elle qui
+  paie l'avis. Pécule te comptait pourtant ta part des parts — toute la taxe, pour qui tient la SCI en entier —, et
+  l'assistant lisait « la taxe foncière est à sa charge ». Pour un bien détenu en SCI, comme pour des parts de
+  SCPI, d'OPCI, de financement participatif ou de groupement foncier, « À ta charge » dit maintenant « Rien — la
+  société la paie », et la bulle l'explique.
+- **Tu préfères compter ta part ?** La feuille d'un bien détenu en SCI (« Modifier ») pose la question « Qui paie
+  la taxe foncière ? » : « Moi, pour ma quote-part » compte ta part de l'avis, « Moi, en entier » tout l'avis.
+  Un choix déjà fait sur la fiche reste tel quel.
+- **L'assistant et le serveur MCP lisent la même chose** : `get_property` et `get_taxes` disent que la société
+  paie (`charge.basis` : `societe`), et `tax_payer` le change comme ailleurs.
+
+À savoir : le chiffre « Taxes foncières » de l'écran Impôts baisse pour un foyer qui avait rangé une taxe foncière
+sous un bien détenu en SCI sans dire qui la paie — elle n'y est plus comptée à sa charge. Le montant de l'avis,
+lui, ne change pas.
+
 ## 1.136.0
 
 Une migration (`0054_logements` : une table de plus, vide — aucun bien ne change par elle). Aucun réglage nouveau

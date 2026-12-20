@@ -5397,7 +5397,6 @@ export const es: Dict = {
   "Le bien est à toi en entier : sa taxe foncière aussi.": "El inmueble es tuyo por completo: su impuesto también.",
   "C'est ce que dit la fiche du bien. Pour le changer : « {modifier} », puis « {question} ».": "Es lo que dice la ficha del inmueble. Para cambiarlo: «{modifier}» y luego «{question}».",
   "Si vous faites autrement, dis-le dans la fiche du bien : « {modifier} », puis « {question} ».": "Si lo hacéis de otra manera, indícalo en la ficha del inmueble: «{modifier}» y luego «{question}».",
-  "L'avis de taxe foncière porte le montant du bien entier. « À ta charge » en retient ce qui te revient : ta quote-part si le bien est à plusieurs, rien si tu n'en as que la nue-propriété, tout sinon. La fiche de chaque bien dit pourquoi, et te laisse dire autrement.": "La notificación del impuesto indica el importe del inmueble entero. «A tu cargo» se queda con lo que te corresponde: tu cuota si el inmueble es de varios, nada si solo tienes la nuda propiedad, todo en los demás casos. La ficha de cada inmueble dice por qué y te deja indicar otra cosa.",
   "Selon la règle": "Según la regla",
   "Pour sa quote-part": "Por su cuota",
   "Par quelqu'un d'autre": "Por otra persona",
@@ -5445,4 +5444,7 @@ export const es: Dict = {
   "Retirer le logement « {logement} » de « {nom} »": "Quitar la vivienda «{logement}» de «{nom}»",
   "{n} logement": ["{n} vivienda", "{n} viviendas"],
   "{n} vacant": ["{n} vacía", "{n} vacías"],
+  "la société la paie": "lo paga la sociedad",
+  "Ce bien n'est pas à toi directement : il appartient à une société dont tu as des parts, et c'est elle qui paie sa taxe foncière. Pécule ne t'en compte rien.": "Este inmueble no es tuyo directamente: pertenece a una sociedad de la que tienes participaciones, y es ella quien paga su impuesto. Pécule no te cuenta nada.",
+  "L'avis de taxe foncière porte le montant du bien entier. « À ta charge » en retient ce qui te revient : ta quote-part si le bien est à plusieurs, rien si tu n'en as que la nue-propriété ou si une société le détient, tout sinon. La fiche de chaque bien dit pourquoi, et te laisse dire autrement.": "La notificación del impuesto indica el importe del inmueble entero. «A tu cargo» se queda con lo que te corresponde: tu cuota si el inmueble es de varios, nada si solo tienes la nuda propiedad o si lo tiene una sociedad, todo en los demás casos. La ficha de cada inmueble dice por qué y te deja indicar otra cosa.",
 };

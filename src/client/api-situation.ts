@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "./api.ts";
 import { currentScopeKey } from "./shell.ts";
 import { t } from "../lib/i18n.ts";
+import { COMMITMENT_TYPE_IDS, COMMITMENT_TYPE_LABELS } from "../lib/commitments.ts";
 import type { PayslipYear } from "../lib/payslips.ts";
 import { PROPERTY_KIND_IDS, PROPERTY_KIND_INFO, type MemberPart } from "../lib/properties.ts";
 import type { RightValue } from "../lib/property-rights.ts";
@@ -241,7 +242,8 @@ export const useCryptoSourceMoves = (portfolioId: string, limit: number) =>
   });
 export const useCryptoEvents = () => useQuery({ queryKey: ["crypto-events"], queryFn: () => api<CryptoJournal>("/crypto/events") });
 
-export const COMMITMENT_TYPES: Record<string, string> = { credit: t("Crédit"), assurance: t("Assurance"), abonnement: t("Contrat & abonnement"), taxe: t("Taxe & impôt"), garde: t("Garde & école"), budget: t("Budget courant") };
+/** Le nom de chaque nature d'engagement (`src/lib/commitments.ts`), dans la langue du membre. */
+export const COMMITMENT_TYPES: Record<string, string> = Object.fromEntries(COMMITMENT_TYPE_IDS.map((k) => [k, t(COMMITMENT_TYPE_LABELS[k])]));
 export const COMMITMENT_STATUS: Record<string, string> = { actif: t("Actif##engagement"), a_verifier: t("À vérifier"), a_completer: t("À compléter"), resilie: t("Résilié"), non_compte: t("Non compté") };
 /** Le nom de chaque genre de bien (`src/lib/properties.ts`), dans la langue du membre. */
 export const PROPERTY_KINDS: Record<string, string> = Object.fromEntries(PROPERTY_KIND_IDS.map((k) => [k, t(PROPERTY_KIND_INFO[k].label)]));

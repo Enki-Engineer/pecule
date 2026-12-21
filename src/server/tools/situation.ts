@@ -22,19 +22,19 @@ import { ToolError, change, day, money, month, field, longDate, r2, readTool, to
 import { figuresRead, taxRead } from "./parts.ts";
 import { propertyReading } from "../../lib/property-reading.ts";
 import { rentalsReading, type RentalUnit } from "../../lib/rental-units.ts";
-import { locale, t as tr, tk, tn } from "../../lib/i18n.ts";
+import { locale, t as tr, td, tk, tn } from "../../lib/i18n.ts";
 import { JOINT, returnTotals, taxYears } from "../../lib/taxes.ts";
 import { withholdingRate } from "../../lib/payslips.ts";
 import { careerPeriodOfMember, deleteCareerPeriod, deleteScenario, estimatedPension, estimatedScenarioPlan, saveEstimatedScenario, savePayslip, saveTaxReturn, scenarioOfMember, updateScenario, type CareerRow, type EstimateInput } from "../situation-edit.ts";
 import { LEVIES, LEVY_LABELS, PENSION_SCALES, adjustmentText, birthOf } from "../../lib/pension.ts";
 import { ageParts, labelStem, sameFactKey, scenarioName, scenarioNote } from "../../lib/retirement.ts";
 import { factText, planFacts } from "../../lib/facts.ts";
-import { q } from "../db.ts";
+import { one, q } from "../db.ts";
 import { userAccountsSql } from "../actions.ts";
 import { recurringNow } from "../flows.ts";
 import { lineLoads, matchBudget, offBudget, type BudgetLine, type RecurringSeries } from "../../lib/recurring.ts";
 import { inFrench } from "../../lib/transfers.ts";
-import { hasMotif, isCounted } from "../../lib/commitments.ts";
+import { COMMITMENT_TYPE_IDS, GROUP_NAME_MAX, hasMotif, identityPatch, isCounted, typeLabelOf } from "../../lib/commitments.ts";
 import { linkDebit, linkPlan, type LinkRefusal } from "../debit-link.ts";
 import { displayLabel } from "../../lib/labels.ts";
 
@@ -159,13 +159,32 @@ const getRecurring = readTool({
 /** Statut d'un engagement dans un texte de confirmation : l'identifiant reste la valeur, on ne traduit qu'à l'affichage. */
 const STATUS_LABELS: Record<string, string> = { actif: tk("actif##statut"), a_verifier: tk("a_verifier"), a_completer: tk("a_completer"), resilie: tk("resilie"), non_compte: tk("non_compte") };
 const statusLabel = (s: string) => tr(STATUS_LABELS[s] ?? s);
+/** Nature d'un engagement dans un texte de confirmation, sous le nom que l'écran Budget lui donne. */
+const typeLabel = (s: string) => tr(typeLabelOf(s));
+/** Une catégorie dans un texte de confirmation : son nom dans la langue du membre, et son code. */
+const categoryText = async (id: string | null) => {
+  if (!id) return "—";
+  const c = await one<{ name: string }>("SELECT name FROM categories WHERE id = ?", [id]);
+  return c ? `${td(c.name)} (${id})` : id;
+};
 
 const updateCommitment = writeTool({
   name: "update_commitment",
   description:
-    "Met à jour un engagement récurrent du budget (id = champ id de get_budget) : statut (actif, a_verifier, a_completer, resilie, non_compte), montant mensuel ou annuel, date de fin, date de renouvellement, préavis en jours, motif de libellé bancaire (minuscules sans chiffres), notes.",
+    "Met à jour un engagement récurrent du budget (id = champ id de get_budget) : statut (actif, a_verifier, a_completer, resilie, non_compte), montant mensuel ou annuel, date de fin, date de renouvellement, préavis en jours, motif de libellé bancaire (minuscules sans chiffres), notes — et ce qui dit ce qu'il est : intitulé, nature (type), groupe d'affichage, catégorie, fournisseur, date de début. " +
+    "Une ligne rangée sous la mauvaise nature se corrige ici, par type : des achats ponctuels notés comme un abonnement deviennent un budget courant (« budget »). Ne pas la retirer pour la recréer : elle garde ainsi son motif, sa forme, ses notes et ses prélèvements. " +
+    "Seuls les champs donnés changent. Renommer un engagement relié à ses prélèvements renomme ceux qui portaient son ancien nom.",
   input: z.object({
     commitment_id: z.number().int(),
+    label: z.string().trim().min(2).max(160).optional().describe("Nouvel intitulé de la ligne"),
+    type: z
+      .enum(COMMITMENT_TYPE_IDS)
+      .optional()
+      .describe("Nature : credit, assurance, abonnement (un contrat ou un abonnement, qui a une échéance), taxe, garde, budget (un budget courant : des achats qui reviennent sans contrat ni échéance — courses, achats ponctuels chez un même marchand)"),
+    group_name: z.string().max(GROUP_NAME_MAX).nullable().optional().describe("Groupe d'affichage de l'écran Budget : reprendre tel quel le group_name d'une autre ligne de get_budget pour la ranger avec elle, ou en donner un nouveau ; null : sans groupe"),
+    category_id: z.string().max(16).nullable().optional().describe("Code de la catégorie (list_categories) que prennent les prélèvements nommés d'après l'engagement ; null : aucune"),
+    provider: z.string().max(120).nullable().optional().describe("Fournisseur ; null : aucun"),
+    start_date: day.nullable().optional().describe("Date de début ; null : inconnue"),
     status: z.enum(["actif", "a_verifier", "a_completer", "resilie", "non_compte"]).optional(),
     monthly: z.number().nullable().optional(),
     annual: z.number().nullable().optional(),
@@ -179,6 +198,16 @@ const updateCommitment = writeTool({
     const c = await visibleCommitment(userId, i.commitment_id).catch(() => null);
     if (!c) throw new ToolError("Engagement introuvable");
     const d: string[] = [];
+    // Ce qui dit ce qu'est l'engagement : montré tel qu'il sera écrit (`identityPatch`), avant → après.
+    const id = identityPatch(i);
+    if (id.categoryId && !(await one("SELECT id FROM categories WHERE id = ?", [id.categoryId]))) throw new ToolError(`Catégorie inconnue : ${id.categoryId}`);
+    if (id.label !== undefined) d.push(change(tr("Intitulé"), c.label, id.label));
+    if (id.type !== undefined) d.push(change(tr("Type"), typeLabel(c.type), typeLabel(id.type)));
+    if (id.groupName !== undefined) d.push(change(tr("Groupe"), c.group_name ? td(c.group_name) : "—", id.groupName ? td(id.groupName) : "—"));
+    if (id.categoryId !== undefined) d.push(change(tr("Catégorie"), await categoryText(c.category_id), await categoryText(id.categoryId)));
+    if (id.provider !== undefined) d.push(change(tr("Fournisseur"), c.provider ?? "—", id.provider ?? "—"));
+    if (id.startDate !== undefined) d.push(change(tr("Date de début"), c.start_date ?? "—", id.startDate ?? "—"));
+    if (id.label !== undefined && id.label !== c.label && c.label_regex) d.push(tr("Les prélèvements nommés d'après lui prennent ce nouveau nom"));
     if (i.status !== undefined) d.push(change(tr("Statut"), statusLabel(c.status), statusLabel(i.status)));
     if (i.monthly !== undefined) d.push(change(tr("Mensuel"), c.monthly != null ? money(Number(c.monthly)) : "—", i.monthly != null ? money(i.monthly) : "—"));
     if (i.annual !== undefined) d.push(change(tr("Annuel"), c.annual != null ? money(Number(c.annual)) : "—", i.annual != null ? money(i.annual) : "—"));
@@ -192,6 +221,7 @@ const updateCommitment = writeTool({
   },
   async run({ userId }, i) {
     await saveCommitment(userId, i.commitment_id, {
+      ...identityPatch(i),
       status: i.status,
       monthly: i.monthly,
       annual: i.annual,

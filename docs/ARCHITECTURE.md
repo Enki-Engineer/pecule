@@ -310,6 +310,14 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   aussitôt, renommé ou retiré il rend ses noms (`former`). Retirer un engagement ou un document n'a qu'une écriture
   chacun (`deleteCommitment`, `src/server/situation.ts` ; `deleteDocument`, `src/server/documents.ts`), que prennent
   l'écran, l'assistant et le serveur MCP (`delete_commitment`, `delete_document`).
+- **Corriger un engagement** — la fiche de l'écran Budget et l'outil `update_commitment` de l'assistant et du serveur
+  MCP passent par la même écriture (`saveCommitment`, `src/server/situation.ts`). L'outil corrige ce que la fiche
+  corrige de ce qu'un engagement dit de lui-même — son intitulé, sa nature, son groupe — et ce que seul
+  `add_commitment` posait : sa catégorie, son fournisseur, son début. Ce qui est écrit est une règle pure
+  (`identityPatch`, `src/lib/commitments.ts` : les seuls champs donnés, un texte vide valant « rien »), et c'est elle
+  que la confirmation montre, avant et après. Les natures n'ont qu'une liste (`COMMITMENT_TYPE_IDS`,
+  `COMMITMENT_TYPE_LABELS`), pour l'écran, sa route et les deux outils ; le nom d'un groupe tient dans sa colonne
+  (`GROUP_NAME_MAX`).
 - **Relier un prélèvement à un engagement** — « Nommer ce prélèvement », dans la fiche d'une opération, et l'outil
   `link_debit` de l'assistant et du serveur MCP : une seule écriture (`linkDebit`, `src/server/debit-link.ts`).
   L'engagement apprend une forme, et c'est une règle pure qui dit laquelle (`formToLearn`,

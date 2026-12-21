@@ -5470,4 +5470,5 @@ export const de: Dict = {
   "Ceux qui n'ont pas de catégorie prennent celle de l'engagement": "Lastschriften ohne Kategorie erhalten die der Verpflichtung",
   "L'engagement retrouvera ses opérations par ce nom, plus par son motif de libellé": "Die Verpflichtung findet ihre Buchungen künftig über diesen Namen, nicht mehr über ihr Muster der Bezeichnung",
   "Relier le prélèvement du {date} à l'engagement « {nom} »": "Lastschrift vom {date} mit der Verpflichtung „{nom}“ verknüpfen",
+  "Les prélèvements nommés d'après lui prennent ce nouveau nom": "Die nach ihr benannten Lastschriften erhalten diesen neuen Namen",
 };

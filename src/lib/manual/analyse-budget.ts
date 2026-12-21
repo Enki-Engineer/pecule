@@ -243,6 +243,7 @@ export const analyseBudget: ManualTheme = {
             tk("Un contrat prélevé en plusieurs fois le même mois — l'électricité et le gaz d'un même fournisseur, par exemple — reste un seul engagement : il affiche alors le total du mois et le nombre de prélèvements. Ce qui désigne ses opérations est son [[Motif du libellé bancaire (pour le retrouver)]], quel que soit leur montant."),
             tk("Un renouvellement et son préavis apparaissent dans l'échéancier."),
             tk("L'assistant sait retirer un engagement saisi deux fois ou créé par erreur : il dit lequel, et tu confirmes. Ses opérations gardent leur nom et leur catégorie. Pour un contrat qui s'arrête, choisis plutôt le statut [[Résilié]] : la ligne garde son historique."),
+            tk("Il sait aussi corriger ce qu'une ligne dit d'elle-même — son intitulé, son type, son groupe, sa catégorie : « les livres numériques ne sont pas un abonnement, range-les en budget courant ». Il montre ce qui change, et tu confirmes ; la ligne garde ses notes et ses prélèvements."),
             tk("[[Comparer à une offre]], sur une assurance, un abonnement ou un crédit, demande à l'assistant de comparer un devis à ce contrat."),
           ],
         },

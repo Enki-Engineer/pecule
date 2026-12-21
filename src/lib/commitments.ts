@@ -20,6 +20,49 @@ export const asCommitmentAxis = (v: unknown): CommitmentAxis => (v === "type" ? 
 /** Nom du groupe de ceux qui n'en ont pas (traduit à l'affichage). */
 export const NO_GROUP = tk("Autres");
 
+/**
+ * Les natures d'un engagement et leur nom (traduit à l'affichage) : la seule liste, pour l'écran Budget, sa route et
+ * les outils de l'assistant. « budget » est un budget courant : des achats qui reviennent sans contrat ni échéance —
+ * les courses, des achats ponctuels chez un même marchand —, à ne pas ranger parmi les abonnements.
+ */
+export const COMMITMENT_TYPE_IDS = ["credit", "assurance", "abonnement", "taxe", "garde", "budget"] as const;
+export type CommitmentType = (typeof COMMITMENT_TYPE_IDS)[number];
+export const COMMITMENT_TYPE_LABELS: Record<CommitmentType, string> = {
+  credit: tk("Crédit"),
+  assurance: tk("Assurance"),
+  abonnement: tk("Contrat & abonnement"),
+  taxe: tk("Taxe & impôt"),
+  garde: tk("Garde & école"),
+  budget: tk("Budget courant"),
+};
+/** Le nom d'une nature, à traduire à l'affichage ; une nature inconnue se montre telle quelle. */
+export const typeLabelOf = (type: string): string => (COMMITMENT_TYPE_LABELS as Record<string, string>)[type] ?? type;
+
+/** Longueur du nom d'un groupe : celle de sa colonne (`commitments.group_name`). */
+export const GROUP_NAME_MAX = 60;
+
+/** Ce qui dit ce qu'est un engagement, tel qu'une correction le reçoit : son intitulé, sa nature, son rangement. */
+export type CommitmentIdentity = { label?: string; type?: CommitmentType; group_name?: string | null; category_id?: string | null; provider?: string | null; start_date?: string | null };
+export type IdentityPatch = { label?: string; type?: CommitmentType; groupName?: string | null; categoryId?: string | null; provider?: string | null; startDate?: string | null };
+
+const orNothing = (s: string | null): string | null => (s == null ? null : s.trim() || null);
+
+/**
+ * Ce qu'une correction écrit de l'identité d'un engagement : les seuls champs donnés — un champ absent n'est pas
+ * touché —, un texte vide ou fait d'espaces valant « rien ». La confirmation montre ces valeurs-là, et ce sont
+ * elles qui sont écrites.
+ */
+export function identityPatch(e: CommitmentIdentity): IdentityPatch {
+  const p: IdentityPatch = {};
+  if (e.label !== undefined) p.label = e.label.trim();
+  if (e.type !== undefined) p.type = e.type;
+  if (e.group_name !== undefined) p.groupName = orNothing(e.group_name);
+  if (e.category_id !== undefined) p.categoryId = orNothing(e.category_id);
+  if (e.provider !== undefined) p.provider = orNothing(e.provider);
+  if (e.start_date !== undefined) p.startDate = e.start_date;
+  return p;
+}
+
 type Sortable = { type: string; status: string; group_name: string | null; monthly: number | string | null; annual: number | string | null };
 
 /** Section d'un engagement sur un axe : son groupe (`NO_GROUP` s'il n'en a pas) ou son type. */

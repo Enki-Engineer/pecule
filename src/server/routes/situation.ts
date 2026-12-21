@@ -40,6 +40,7 @@ import {
   updateScenario,
 } from "../situation-edit.ts";
 import { PROPERTY_KIND_IDS } from "../../lib/properties.ts";
+import { COMMITMENT_TYPE_IDS, GROUP_NAME_MAX } from "../../lib/commitments.ts";
 import { RIGHTS } from "../../lib/property-rights.ts";
 import { TAX_PAYERS } from "../../lib/property-tax.ts";
 import { addCryptoEvent, cryptoEvents, cryptoTotals, deleteCryptoEvent, updateCryptoEvent } from "../crypto-events.ts";
@@ -156,8 +157,8 @@ situationApi.get("/budget", async (req, res) => {
 
 export const commitmentBody = z.object({
   label: z.string().min(1).max(160).optional(),
-  groupName: z.string().max(60).nullable().optional(),
-  type: z.enum(["credit", "assurance", "abonnement", "taxe", "garde", "budget"]).optional(),
+  groupName: z.string().max(GROUP_NAME_MAX).nullable().optional(),
+  type: z.enum(COMMITMENT_TYPE_IDS).optional(),
   status: z.enum(["actif", "a_verifier", "a_completer", "resilie", "non_compte"]).optional(),
   monthly: money,
   annual: money,

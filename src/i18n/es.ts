@@ -5470,4 +5470,5 @@ export const es: Dict = {
   "Ceux qui n'ont pas de catégorie prennent celle de l'engagement": "Las que no tienen categoría toman la del compromiso",
   "L'engagement retrouvera ses opérations par ce nom, plus par son motif de libellé": "El compromiso encontrará sus operaciones por este nombre, ya no por su patrón del concepto",
   "Relier le prélèvement du {date} à l'engagement « {nom} »": "Vincular la domiciliación del {date} al compromiso «{nom}»",
+  "Les prélèvements nommés d'après lui prennent ce nouveau nom": "Las domiciliaciones que llevan su nombre toman este nuevo nombre",
 };

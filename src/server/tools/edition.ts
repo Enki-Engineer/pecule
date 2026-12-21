@@ -14,6 +14,7 @@ import { applyFactPlan, entityFacts, saveCommitment } from "../situation.ts";
 import { today } from "../region.ts";
 import { CATEGORY_KIND_INFO, CATEGORY_KINDS, isCategoryKind, removable } from "../../lib/categories.ts";
 import { factText, planFacts } from "../../lib/facts.ts";
+import { COMMITMENT_TYPE_IDS, GROUP_NAME_MAX } from "../../lib/commitments.ts";
 import { exactShare, sharePercent } from "../../lib/properties.ts";
 import { EDITED_COLUMNS } from "./edition-columns.ts";
 import { ToolError, change as changeLine, day, money, field, writeTool, type Tool } from "./registry.ts";
@@ -223,8 +224,8 @@ const addCommitment = writeTool({
     "Ajoute un engagement récurrent au budget (abonnement, assurance, crédit, taxe, garde, budget courant) : intitulé, type, montant mensuel ou annuel, catégorie, fournisseur, dates.",
   input: z.object({
     label: z.string().min(2).max(160),
-    type: z.enum(["credit", "assurance", "abonnement", "taxe", "garde", "budget"]),
-    group_name: z.string().max(80).nullable().optional().describe("Groupe d'affichage (ex. « Logement », « Abonnements »)"),
+    type: z.enum(COMMITMENT_TYPE_IDS),
+    group_name: z.string().max(GROUP_NAME_MAX).nullable().optional().describe("Groupe d'affichage (ex. « Logement », « Abonnements »)"),
     monthly: z.number().min(0).nullable().optional(),
     annual: z.number().min(0).nullable().optional(),
     category_id: z.string().max(16).nullable().optional(),

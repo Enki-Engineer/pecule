@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_GROUP, asCommitmentAxis, commitmentSections, designates, hasMotif, isCounted, lastSeen, monthlyOf, sectionKey } from "./commitments.ts";
+import { COMMITMENT_TYPE_IDS, COMMITMENT_TYPE_LABELS, GROUP_NAME_MAX, NO_GROUP, asCommitmentAxis, commitmentSections, designates, hasMotif, identityPatch, isCounted, lastSeen, monthlyOf, sectionKey, typeLabelOf } from "./commitments.ts";
 
 const c = (label: string, type: string, group_name: string | null, amount: { monthly?: number; annual?: number }, status = "actif") => ({ label, type, group_name, status, monthly: amount.monthly ?? null, annual: amount.annual ?? null });
 
@@ -118,5 +118,46 @@ describe("les opérations d'un engagement", () => {
       { date: "2026-09-02", amount: -30.1 },
     ];
     expect(lastSeen(rows, "2026-09-21")).toEqual({ date: "2026-09-25", amount: -12.4, total: -42.5, count: 2 });
+  });
+});
+
+describe("natures d'un engagement", () => {
+  it("donne un nom à chaque nature, et montre telle quelle une nature inconnue", () => {
+    for (const id of COMMITMENT_TYPE_IDS) expect(COMMITMENT_TYPE_LABELS[id]).toBeTruthy();
+    expect(new Set(Object.values(COMMITMENT_TYPE_LABELS)).size).toBe(COMMITMENT_TYPE_IDS.length);
+    expect(typeLabelOf("budget")).toBe("Budget courant");
+    expect(typeLabelOf("autre chose")).toBe("autre chose");
+  });
+
+  it("tient le nom d'un groupe dans sa colonne", () => {
+    expect(GROUP_NAME_MAX).toBe(60);
+  });
+});
+
+describe("identityPatch", () => {
+  it("n'écrit que les champs donnés", () => {
+    expect(identityPatch({})).toEqual({});
+    expect(identityPatch({ type: "budget" })).toEqual({ type: "budget" });
+    expect(Object.keys(identityPatch({ label: "Livres numériques", group_name: "Loisirs" }))).toEqual(["label", "groupName"]);
+  });
+
+  it("rend chaque champ sous le nom que l'écriture attend", () => {
+    expect(identityPatch({ label: "Livres numériques", type: "budget", group_name: "Loisirs", category_id: "B9-01", provider: "Librairie en ligne", start_date: "2026-03-01" })).toEqual({
+      label: "Livres numériques",
+      type: "budget",
+      groupName: "Loisirs",
+      categoryId: "B9-01",
+      provider: "Librairie en ligne",
+      startDate: "2026-03-01",
+    });
+  });
+
+  it("tient un texte vide ou fait d'espaces pour « rien », et retire les espaces du bord", () => {
+    expect(identityPatch({ group_name: "", category_id: "  ", provider: " " })).toEqual({ groupName: null, categoryId: null, provider: null });
+    expect(identityPatch({ label: "  Livres numériques ", group_name: " Loisirs " })).toEqual({ label: "Livres numériques", groupName: "Loisirs" });
+  });
+
+  it("garde un champ vidé à dessein", () => {
+    expect(identityPatch({ group_name: null, category_id: null, provider: null, start_date: null })).toEqual({ groupName: null, categoryId: null, provider: null, startDate: null });
   });
 });

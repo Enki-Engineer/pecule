@@ -5470,4 +5470,5 @@ export const it: Dict = {
   "Ceux qui n'ont pas de catégorie prennent celle de l'engagement": "Quelli senza categoria prendono quella dell'impegno",
   "L'engagement retrouvera ses opérations par ce nom, plus par son motif de libellé": "L'impegno ritroverà le sue operazioni con questo nome, non più con il suo schema della descrizione",
   "Relier le prélèvement du {date} à l'engagement « {nom} »": "Collegare l'addebito del {date} all'impegno «{nom}»",
+  "Les prélèvements nommés d'après lui prennent ce nouveau nom": "Gli addebiti diretti che portano il suo nome prendono questo nuovo nome",
 };

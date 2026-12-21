@@ -5470,4 +5470,5 @@ export const en: Dict = {
   "Ceux qui n'ont pas de catégorie prennent celle de l'engagement": "Those without a category take the commitment's",
   "L'engagement retrouvera ses opérations par ce nom, plus par son motif de libellé": "The commitment will find its transactions by this name, no longer by its label pattern",
   "Relier le prélèvement du {date} à l'engagement « {nom} »": "Link the direct debit of {date} to the commitment “{nom}”",
+  "Les prélèvements nommés d'après lui prennent ce nouveau nom": "The direct debits named after it take this new name",
 };

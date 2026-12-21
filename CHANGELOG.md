@@ -3,6 +3,36 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.140.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **L'assistant sait corriger ce qu'une ligne du budget dit d'elle-même** : son intitulé, son type, son groupe — ce
+  que la fiche d'un engagement corrige déjà à l'écran —, et sa catégorie, son fournisseur, sa date de début, que
+  rien ne permettait de corriger une fois l'engagement créé. « Les livres numériques ne sont pas un abonnement,
+  range-les en budget courant » : il montre chaque champ, avant et après, sous les noms de l'écran, et tu confirmes.
+  Jusqu'ici il ne savait changer que le statut, le montant, les dates, le motif et les notes : une ligne rangée sous
+  le mauvais type ne se corrigeait par lui qu'en la retirant pour la recréer, ce qui lui faisait perdre sa forme et
+  ses prélèvements.
+- **Seuls les champs donnés changent**, et la ligne garde le reste : son statut, son montant, son motif, sa forme,
+  ses notes, ses prélèvements. Un texte vide vide le champ. Une catégorie inconnue est refusée avant toute écriture.
+- **Renommer un engagement relié à ses prélèvements le dit** : la confirmation annonce que les prélèvements nommés
+  d'après lui prendront le nouveau nom — ce que l'écran faisait déjà sans le dire.
+- **Corrigé : `add_commitment` répondait « Erreur interne » à un nom de groupe de 61 à 80 signes.** L'outil en
+  admettait quatre-vingts pour une colonne de soixante. Il refuse maintenant au-delà de soixante, par un message
+  lisible, comme la fiche de l'écran.
+
+À savoir :
+
+- Aucun outil nouveau : `update_commitment` reçoit six champs de plus, tous facultatifs — `label`, `type`,
+  `group_name`, `category_id`, `provider`, `start_date` — ; sa description change. Un assistant déjà relié par MCP
+  les voit après avoir relu la liste des outils.
+- Les natures d'un engagement (crédit, assurance, contrat et abonnement, taxe et impôt, garde et école, budget
+  courant) ont désormais une seule liste, que l'écran, sa route et les deux outils lisent : rien ne change à
+  l'écran.
+- Ce qui ne se corrige toujours pas par l'assistant : le bien auquel un engagement est rattaché, et sa visibilité
+  (commun ou privé).
+
 ## 1.139.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

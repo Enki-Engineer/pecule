@@ -13,15 +13,18 @@ import { DataTable, type Column } from "../components/DataTable.tsx";
 import { useRoomy } from "../useRoomy.ts";
 import { BrandLogo, commitmentIcon } from "../components/Logo.tsx";
 import { EnvelopesSection } from "../components/Planning.tsx";
+import { RemainderCard, periodWords, remainderHint } from "../components/RealRemainder.tsx";
 import { t, td, tn } from "../../lib/i18n.ts";
 import { ask } from "../components/Ask.tsx";
 import { askAssistant } from "../assistantBus.ts";
 import { COMPARABLE_COMMITMENTS } from "../../lib/contracts.ts";
 import { COUNTED_STATUS, NO_GROUP, asCommitmentAxis, commitmentSections, sectionKey, type CommitmentAxis, type CommitmentSection } from "../../lib/commitments.ts";
+import { tablePeriod } from "../../lib/real-remainder.ts";
 
 /*
  * Budget du foyer : engagements récurrents (frais fixes, contrats, abonnements, taxes, garde,
- * budgets courants) et revenus ; reste à vivre recalculé, comparé aux dépenses réelles. Les engagements se rangent
+ * budgets courants) et revenus ; reste à vivre recalculé, comparé aux dépenses réelles — le « Reste réel », sur la
+ * période et avec les revenus que le membre choisit (components/RealRemainder.tsx). Les engagements se rangent
  * par groupe ou par type, chaque section avec son total par mois et par an (src/lib/commitments.ts).
  */
 
@@ -133,6 +136,14 @@ export function Budget() {
     setAxis(a);
   };
 
+  // Le reste réel sous la comparaison du membre ; une réponse gardée par l'appareil avant ce choix n'en porte pas :
+  // l'écran montre alors les totaux qu'elle donne, calculés sur trois mois.
+  const rem = d?.remainder;
+  const figure = rem?.figures[rem.choice.period][rem.choice.income];
+  const remaining = figure ? figure.remaining : (d?.totals.remainingAfterActual ?? null);
+  const table = rem ? rem.figures[tablePeriod(rem.choice.period)].saisis : null;
+  const tableWords = table && rem ? periodWords(table, tablePeriod(rem.choice.period)) : t("3 derniers mois");
+
   // Les engagements montrés, rangés par groupe ou par type, chaque section avec ses totaux.
   const sections = useMemo(() => commitmentSections((d?.commitments ?? []).filter((c) => show === "tous" || COUNTED.has(c.status)), axis), [d, show, axis]);
   const columns = useMemo(() => commitmentColumns(axis), [axis]);
@@ -159,12 +170,14 @@ export function Budget() {
             <Stat label={t("Reste après charges fixes")} info={t("Revenus du foyer moins charges fixes : ce qu'il reste chaque mois pour tout le reste.")} value={money(d.totals.remainingAfterFixed, true)} tone={d.totals.remainingAfterFixed >= 0 ? "pos" : "neg"} />
             <Stat
               label={t("Reste réel")}
-              info={t("Revenus du foyer moins ce que tu dépenses vraiment par mois, en moyenne sur les trois derniers mois complets.")}
-              value={money(d.totals.remainingAfterActual, true)}
-              tone={d.totals.remainingAfterActual >= 0 ? "pos" : "neg"}
-              hint={t("dépenses réelles {montant}/mois (moy. 3 mois)", { montant: money(d.totals.actualMonthly, true) })}
+              info={t("Revenus du foyer moins ce que tu dépenses vraiment par mois. Juste en dessous, tu choisis sur quelle période le calculer et avec quels revenus.")}
+              value={money(remaining, true)}
+              tone={remaining == null ? undefined : remaining >= 0 ? "pos" : "neg"}
+              hint={figure && rem ? remainderHint(figure, rem.choice) : t("dépenses réelles {montant}/mois ({periode})", { montant: money(d.totals.actualMonthly, true), periode: t("3 derniers mois") })}
             />
           </StatGrid>
+
+          {rem && <RemainderCard remainder={rem} declared={d.totals.incomeMonthly} />}
 
           <EnvelopesSection />
 
@@ -302,14 +315,19 @@ export function Budget() {
 
           <SectionTitle>{t("Dépenses réelles par poste")}</SectionTitle>
           <Card className="divide-y divide-line">
-            {d.actualByPoste.map((a) => (
+            {(rem ? rem.byPoste[tablePeriod(rem.choice.period)] : d.actualByPoste).map((a) => (
               <div key={a.poste} className="flex justify-between px-4 py-2 text-sm">
                 <span>{td(a.poste)}</span>
                 <span className="tnum font-medium">{t("{montant}/mois", { montant: money(a.monthly) })}</span>
               </div>
             ))}
           </Card>
-          <p className="mt-2 px-1 text-xs text-muted">{t("Moyenne des 3 derniers mois complets, même définition que l'écran Analyse. « Vu le » : dernier prélèvement retrouvé grâce au motif de libellé de l'engagement.")}</p>
+          <p className="mt-2 px-1 text-xs text-muted" data-poste-note>
+            {rem?.choice.period === "type"
+              ? t("Le mois type ne se découpe pas par poste : moyenne par mois ({periode}), même définition que l'écran Analyse.", { periode: tableWords })
+              : t("Moyenne par mois ({periode}), même définition que l'écran Analyse.", { periode: tableWords })}{" "}
+            {t("« Vu le » : dernier prélèvement retrouvé grâce au motif de libellé de l'engagement.")}
+          </p>
         </>
       )}
       {editing && <CommitmentSheet c={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}

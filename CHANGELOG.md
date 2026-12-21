@@ -3,6 +3,52 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.141.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge.
+
+- **Le « Reste réel » du budget se compare à ce que tu choisis.** Il était calculé sur les trois derniers mois
+  complets : un seul gros paiement — une taxe, des travaux — y pesait pour un tiers, et le chiffre pouvait changer
+  de signe d'un mois à l'autre sans que rien n'ait changé dans la vie du foyer. Sous les chiffres clés de l'écran
+  Budget, la carte « Reste réel, mois par mois » propose quatre périodes : « 3 mois », « 12 mois », « Depuis
+  janvier » et « Mois type » — le mois médian des douze derniers, qu'un mois exceptionnel ne déplace pas. **Douze
+  mois au départ.**
+- **Revenus saisis ou revenus réels** : le reste se calcule avec les revenus que tu as renseignés dans le budget,
+  ou avec ce qui est vraiment entré sur les mêmes mois — primes, remboursements et apports d'un autre compte
+  compris.
+- **Les douze derniers mois, un à un, sous le chiffre** : une barre par mois — ce qui est resté, ou ce qui a
+  manqué —, le trait du chiffre retenu en travers, les mois hors de la période estompés. Une ligne dit ce que
+  valait le même calcul un an plus tôt, sur les mêmes mois, et l'écart.
+- **Rien n'est écarté du calcul** : une dépense exceptionnelle reste comptée, c'est la période choisie qui la
+  pondère.
+- **Le tableau « Dépenses réelles par poste » suit la période choisie**, et sa note le dit ; sous « Mois type »,
+  qui ne se découpe pas par poste, il garde la moyenne des douze mois.
+- **Un mois ne compte que si l'historique le couvre** — la première opération connue date du 5 du mois au plus
+  tard. Un foyer qui a moins de mois que la période n'en demande lit « 4 mois d'historique » sous son chiffre, au
+  lieu d'une moyenne flattée par des mois vides ; et la comparaison à l'an dernier ne se dit que si les mêmes mois
+  de l'an d'avant sont tous couverts.
+- **Le choix est le tien** : gardé avec ton compte, il te suit d'un appareil à l'autre, et chaque membre a le
+  sien.
+- **L'assistant lit la même chose** : `get_budget` rend le reste réel sous ta comparaison et sous toutes les
+  autres, les douze mois un à un et le tableau par poste de chaque période ; il cite la période quand il donne le
+  chiffre.
+
+À savoir :
+
+- `GET /api/budget` rend `remainder` (`choice`, `first`, `bars`, `figures`, `byPoste`).
+  `totals.actualMonthly`, `totals.remainingAfterActual` et `actualByPoste` suivent désormais la comparaison du
+  membre : douze mois et revenus saisis tant qu'il n'a rien choisi, au lieu de trois mois. `PUT
+  /api/budget/remainder` garde son choix (`period`, `income`).
+- Une clé de plus dans `app_kv` par membre qui choisit (« reste:<membre> ») ; elle part avec un membre retiré du
+  foyer.
+- Aucun outil nouveau : la description de `get_budget` change. L'assistant lit toutes les comparaisons, il ne
+  change pas celle du membre.
+- La lecture du budget porte sur vingt-quatre mois d'opérations au lieu de trois, en une requête groupée par mois.
+- Avec les revenus saisis, le reste d'« il y a un an » garde les revenus d'aujourd'hui : l'écart est celui des
+  dépenses.
+- Avec les revenus réels, le « Mois type » est le solde médian des mois, pas la différence entre le revenu médian
+  et la dépense médiane : un mois de grosses rentrées est souvent un mois de grosses dépenses.
+
 ## 1.140.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

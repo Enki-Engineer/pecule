@@ -13,6 +13,7 @@ import {
   retirement,
   saveCommitment,
   saveProjections,
+  saveRemainderChoice,
   saveRetirement,
   setReturnOwner,
   taxes,
@@ -41,6 +42,7 @@ import {
 } from "../situation-edit.ts";
 import { PROPERTY_KIND_IDS } from "../../lib/properties.ts";
 import { COMMITMENT_TYPE_IDS, GROUP_NAME_MAX } from "../../lib/commitments.ts";
+import { REMAINDER_INCOMES, REMAINDER_PERIODS } from "../../lib/real-remainder.ts";
 import { RIGHTS } from "../../lib/property-rights.ts";
 import { TAX_PAYERS } from "../../lib/property-tax.ts";
 import { addCryptoEvent, cryptoEvents, cryptoTotals, deleteCryptoEvent, updateCryptoEvent } from "../crypto-events.ts";
@@ -152,6 +154,18 @@ situationApi.delete("/properties/:id/rentals/:unit", async (req, res) => {
 });
 
 situationApi.get("/budget", async (req, res) => {
+  res.json(await budget(req.user!.id));
+});
+
+/**
+ * Avec quoi le membre compare son « Reste réel » : la période, les revenus (src/lib/real-remainder.ts). Un réglage
+ * d'affichage, gardé par membre pour que tous ses appareils et l'assistant lisent le même chiffre ; ce qui n'est pas
+ * donné garde sa valeur. Rend le budget tel qu'il se lit sous ce choix.
+ */
+const remainderBody = z.object({ period: z.enum(REMAINDER_PERIODS).optional(), income: z.enum(REMAINDER_INCOMES).optional() }).strict();
+
+situationApi.put("/budget/remainder", async (req, res) => {
+  await saveRemainderChoice(req.user!.id, remainderBody.parse(req.body));
   res.json(await budget(req.user!.id));
 });
 

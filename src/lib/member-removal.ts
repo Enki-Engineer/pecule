@@ -89,7 +89,7 @@ export const columnsOf = (...fates: Fate[]): { table: string; column: string }[]
  * l'identifiant du membre. Un test lit le code du serveur : un réglage de plus gardé sous l'identifiant d'un membre
  * s'inscrit ici.
  */
-export const MEMBER_KEYS = ["attention:", "bienvenue:", "bilan:", "dash:", "fun:", "ical:", "partage:revenus:", "solde:regle:", "weekly:"] as const;
+export const MEMBER_KEYS = ["attention:", "bienvenue:", "bilan:", "dash:", "fun:", "ical:", "partage:revenus:", "reste:", "solde:regle:", "weekly:"] as const;
 
 /** Les clés de `app_kv` d'un membre. */
 export const memberKeys = (userId: number): string[] => MEMBER_KEYS.map((prefix) => `${prefix}${Number(userId)}`);

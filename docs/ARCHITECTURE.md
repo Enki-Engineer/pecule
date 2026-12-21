@@ -318,6 +318,18 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   que la confirmation montre, avant et après. Les natures n'ont qu'une liste (`COMMITMENT_TYPE_IDS`,
   `COMMITMENT_TYPE_LABELS`), pour l'écran, sa route et les deux outils ; le nom d'un groupe tient dans sa colonne
   (`GROUP_NAME_MAX`).
+- **Le reste réel du budget** — ce qu'il reste par mois une fois retranché ce que le foyer dépense vraiment se
+  compare à ce que le membre choisit (règles pures : `src/lib/real-remainder.ts`) : une période — trois mois, douze
+  mois, depuis janvier, le mois type (la médiane des douze derniers) — et des revenus — saisis dans le budget, ou
+  réels. `budget()` (`src/server/situation.ts`) lit une fois vingt-quatre mois complets de `tx_lines`, par mois,
+  nature (`lineKind`) et poste, et rend toutes les comparaisons (`remainder.figures`), les douze mois un à un
+  (`bars`) et le tableau par poste de chaque période (`byPoste`) : l'écran passe de l'une à l'autre sans rien
+  redemander, l'assistant les lit toutes. Un mois ne compte que si l'historique le couvre (`covered`), et « un an
+  plus tôt » ne se dit que si les mêmes mois de l'an d'avant le sont tous. Le choix est un réglage du membre
+  (`app_kv`, « reste:<membre> » ; `PUT /api/budget/remainder`), douze mois et revenus saisis d'origine ; les totaux
+  du budget et `actualByPoste` le suivent. Rien n'est écarté du calcul : c'est la période qui pondère une dépense
+  exceptionnelle. À l'écran : la tuile, la carte `RemainderCard` (`components/RealRemainder.tsx`) et le tableau par
+  poste lisent le même choix.
 - **Relier un prélèvement à un engagement** — « Nommer ce prélèvement », dans la fiche d'une opération, et l'outil
   `link_debit` de l'assistant et du serveur MCP : une seule écriture (`linkDebit`, `src/server/debit-link.ts`).
   L'engagement apprend une forme, et c'est une règle pure qui dit laquelle (`formToLearn`,

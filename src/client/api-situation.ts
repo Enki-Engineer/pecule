@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api.ts";
 import { currentScopeKey } from "./shell.ts";
 import { t } from "../lib/i18n.ts";
@@ -9,6 +9,7 @@ import type { RightValue } from "../lib/property-rights.ts";
 import type { NamedShare } from "../lib/member-shares.ts";
 import type { TaxCharge } from "../lib/property-tax.ts";
 import type { RentalUnit } from "../lib/rental-units.ts";
+import type { Comparisons, MonthFlow, RemainderChoice } from "../lib/real-remainder.ts";
 
 /* Situation du foyer : types et requêtes des écrans. */
 
@@ -117,7 +118,14 @@ export type Budget = {
   /** Charges fixes par type d'engagement, lues par l'assistant ; absentes d'une réponse gardée par l'appareil avant que le serveur ne les rende (l'écran calcule ses sections lui-même, par la même règle). */
   fixedByType?: { type: string; count: number; monthly: number; annual: number }[];
   totals: { fixedMonthly: number; incomeMonthly: number; remainingAfterFixed: number; actualMonthly: number; remainingAfterActual: number };
+  /**
+   * Avec quoi le membre compare son reste réel (`choice`), ce qu'il vaut sous chaque comparaison, les douze derniers
+   * mois un à un et le tableau par poste de chaque période (src/lib/real-remainder.ts). Absent d'une réponse gardée
+   * par l'appareil avant que le serveur ne le rende : l'écran montre alors les totaux d'avant, sans le choix.
+   */
+  remainder?: BudgetRemainder;
 };
+export type BudgetRemainder = { choice: RemainderChoice; first: string | null; bars: MonthFlow[]; figures: Comparisons; byPoste: Record<"3m" | "12m" | "annee", { poste: string; monthly: number }[]> };
 
 export type TaxReturn = {
   income_year: number;
@@ -228,6 +236,34 @@ export type LooseAsset = { id: number; name: string; value: number | null; share
 export const useProperties = () => useQuery({ queryKey: ["properties"], queryFn: () => api<{ properties: Property[]; looseAssets?: LooseAsset[] }>("/properties") });
 export const useProperty = (id: string) => useQuery({ queryKey: ["property", id], queryFn: () => api<PropertyDetail>(`/properties/${encodeURIComponent(id)}`) });
 export const useBudget = () => useQuery({ queryKey: ["budget"], queryFn: () => api<Budget>("/budget") });
+
+const REMAINDER_KEY = ["budget", "remainder"];
+
+/**
+ * Change avec quoi le reste réel se compare. L'écran suit aussitôt — toutes les comparaisons sont déjà dans la
+ * réponse —, et le serveur garde le choix pour le membre : son autre appareil et l'assistant lisent le même chiffre.
+ * Un choix que le serveur n'a pas pu garder est repris.
+ */
+export function useRemainderChoice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: REMAINDER_KEY,
+    mutationFn: (patch: Partial<RemainderChoice>) => api<Budget>("/budget/remainder", { method: "PUT", json: patch }),
+    onMutate: async (patch) => {
+      await qc.cancelQueries({ queryKey: ["budget"], exact: true });
+      const before = qc.getQueryData<Budget>(["budget"]);
+      qc.setQueryData<Budget>(["budget"], (b) => (b?.remainder ? { ...b, remainder: { ...b.remainder, choice: { ...b.remainder.choice, ...patch } } } : b));
+      return { before };
+    },
+    onError: (_error, _patch, context) => {
+      if (context?.before) qc.setQueryData(["budget"], context.before);
+    },
+    // Deux choix faits coup sur coup : seule la réponse du dernier fait foi, sans quoi l'écran reviendrait un instant au premier.
+    onSuccess: (data) => {
+      if (qc.isMutating({ mutationKey: REMAINDER_KEY }) === 1) qc.setQueryData(["budget"], data);
+    },
+  });
+}
 // Revenus et impôts dépendent du périmètre Foyer / Moi : la clé le porte, et l'écran garde ses chiffres pendant la bascule.
 export const useTaxes = () => useQuery({ placeholderData: keepPreviousData, queryKey: ["taxes", currentScopeKey()], queryFn: () => api<Taxes>("/taxes") });
 export const useRetirement = () => useQuery({ queryKey: ["retirement"], queryFn: () => api<Retirement>("/retirement") });

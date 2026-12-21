@@ -1,7 +1,7 @@
 import { today } from "./region.ts";
 import { exec, one, q } from "./db.ts";
 import { ActionError, userAccountsSql } from "./actions.ts";
-import { isExpense, peerOwner, STAT_DATE_JOIN, STAT_SCOPE, statDate } from "./stats.ts";
+import { lineKind, peerOwner, STAT_DATE_JOIN, STAT_SCOPE, statDate } from "./stats.ts";
 import { transferName } from "../lib/transfers.ts";
 import { summarizeLoan, type ScheduleRow } from "../lib/loans.ts";
 import { heldByCompany, memberPart } from "../lib/properties.ts";
@@ -18,6 +18,8 @@ import { JOINT, salaryReturn, type ReturnFigures } from "../lib/taxes.ts";
 import { audience, type Scope } from "./sharing.ts";
 import { COUNTED_STATUS, commitmentSections, hasMotif, lastSeen, monthlyOf, type Motif, type Seen } from "../lib/commitments.ts";
 import { shiftDays } from "../lib/contracts.ts";
+import { addMonths } from "../lib/periods.ts";
+import { barMonths, comparisons, HISTORY_MONTHS, lastComplete, posteMeans, askedMonths, covered, remainderChoice, tablePeriod, type IncomeRow, type PosteRow, type RemainderChoice } from "../lib/real-remainder.ts";
 import { labelStem, scenarioLabel, scenarioName, scenarioOf, type SimKind } from "../lib/retirement.ts";
 
 /*
@@ -262,9 +264,31 @@ export function motifSql(c: Motif, alias: string): { sql: string; param: string 
 /** Jusqu'où un paiement compte encore comme « le dernier » d'un engagement. */
 const SEEN_DAYS = 90;
 
+/** Avec quoi le « Reste réel » d'un membre se compare : `app_kv`, « reste:<membre> » (règles : src/lib/real-remainder.ts). */
+const remainderKey = (userId: number) => `reste:${Number(userId)}`;
+
+/** Le choix du membre — la période et les revenus ; celui d'origine tant qu'il n'a rien choisi. */
+export async function remainderChoiceOf(userId: number): Promise<RemainderChoice> {
+  const row = await one<{ value: string }>("SELECT value FROM app_kv WHERE `key` = ?", [remainderKey(userId)]);
+  if (!row) return remainderChoice(null);
+  try {
+    return remainderChoice(JSON.parse(row.value));
+  } catch {
+    return remainderChoice(null);
+  }
+}
+
+/** Change le choix du membre : ce qui n'est pas donné garde sa valeur. C'est un réglage d'affichage, rien du foyer n'est modifié. */
+export async function saveRemainderChoice(userId: number, patch: Partial<RemainderChoice>): Promise<RemainderChoice> {
+  const next = remainderChoice(patch, await remainderChoiceOf(userId));
+  await exec("INSERT INTO app_kv (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [remainderKey(userId), JSON.stringify(next)]);
+  return next;
+}
+
 /**
  * Budget du foyer : engagements récurrents (frais fixes, contrats, abonnements) et revenus,
- * reste à vivre recalculé, dépenses réelles des 3 derniers mois complets par poste pour comparer,
+ * reste à vivre recalculé, dépenses et revenus réels des mois complets pour comparer — le « Reste réel », sous la
+ * comparaison que le membre a choisie et sous toutes les autres (`remainder`, règles : src/lib/real-remainder.ts) —,
  * et dernier prélèvement retrouvé pour chaque engagement qui a un motif de libellé — avec ce que son mois a porté
  * en tout, pour un contrat prélevé en plusieurs fois (`lastSeen`).
  */
@@ -293,21 +317,39 @@ export async function budget(userId: number) {
     );
     if (last) seen.set(c.id, last);
   }
-  // Dépenses réelles : moyenne mensuelle des 3 derniers mois complets, par poste.
-  // Un versement vers un compte hors de la vue du membre fait son propre poste (src/lib/transfers.ts).
-  const actual = await q<{ poste: string | null; peer: string | null; total: number }>(
-    `SELECT c.poste, ${peerOwner(A)} AS peer, ROUND(-SUM(t.amount) / 3, 2) AS total FROM tx_lines t JOIN ${A} a ON a.id = t.account_id LEFT JOIN categories c ON c.id = t.category_id
-     WHERE ${STAT_SCOPE} AND ${isExpense(A)} AND t.date >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 3 MONTH) AND t.date < DATE_FORMAT(CURDATE(), '%Y-%m-01')
-     GROUP BY c.poste, peer ORDER BY total DESC`,
+  // Dépenses et revenus réels des vingt-quatre derniers mois complets, mois par mois : les dépenses par poste — un
+  // versement vers un compte hors de la vue du membre fait son propre poste (src/lib/transfers.ts) —, les revenus
+  // en un total. Une seule lecture pour toutes les comparaisons : ce que le membre choisit ne change pas la requête.
+  const day = today();
+  const last = lastComplete(day);
+  const flows = await q<{ ym: string; line_kind: string; poste: string | null; peer: string | null; total: number }>(
+    `SELECT DATE_FORMAT(t.date, '%Y-%m') AS ym, ${lineKind(A)} AS line_kind, c.poste, ${peerOwner(A)} AS peer, ROUND(SUM(t.amount), 2) AS total
+     FROM tx_lines t JOIN ${A} a ON a.id = t.account_id LEFT JOIN categories c ON c.id = t.category_id
+     WHERE ${STAT_SCOPE} AND t.date >= ? AND t.date < ?
+     GROUP BY 1, 2, 3, 4`,
+    [`${addMonths(last, 1 - HISTORY_MONTHS)}-01`, `${addMonths(last, 1)}-01`],
   );
+  // Le jour où l'historique du membre commence : un mois qu'il ne couvre pas ne compte dans aucune moyenne.
+  const first = (await one<{ first: string | null }>(`SELECT DATE_FORMAT(MIN(t.date), '%Y-%m-%d') AS first FROM tx_lines t JOIN ${A} a ON a.id = t.account_id WHERE ${STAT_SCOPE}`))?.first ?? null;
+  const postes: PosteRow[] = flows.filter((r) => r.line_kind === "depense").map((r) => ({ month: r.ym, poste: r.peer ? transferName("verse", r.peer, tr) : (r.poste ?? tk("À classer")), total: -Number(r.total) }));
+  const incomes: IncomeRow[] = flows.filter((r) => r.line_kind === "revenu").map((r) => ({ month: r.ym, total: Number(r.total) }));
+  const data = { postes, incomes };
   const counted = commitments.filter((c) => COUNTED.has(c.status));
   const fixedMonthly = r2(counted.reduce((s, c) => s + monthlyOf(c), 0));
   const incomeMonthly = r2(income.reduce((s, i) => s + (i.monthly != null ? Number(i.monthly) : 0), 0));
-  const actualMonthly = r2(actual.reduce((s, a) => s + Number(a.total), 0));
+  // Le reste réel : sous chaque comparaison, et sous celle du membre pour ce qui en est tiré (totaux, tableau par poste).
+  const choice = await remainderChoiceOf(userId);
+  const figures = comparisons(data, incomeMonthly, day, first);
+  const chosen = figures[choice.period][choice.income];
+  const tableOf = (period: "3m" | "12m" | "annee") => posteMeans(postes, askedMonths(period, day).filter((m) => covered(m, first)));
+  const byPoste = { "3m": tableOf("3m"), "12m": tableOf("12m"), annee: tableOf("annee") };
+  const actualMonthly = chosen.spending ?? 0;
   return {
     commitments: commitments.map((c) => ({ ...c, monthly_equiv: r2(monthlyOf(c)), last_seen: seen.get(c.id) ?? null })),
     income,
-    actualByPoste: actual.map((a) => ({ poste: a.peer ? transferName("verse", a.peer, tr) : (a.poste ?? tk("À classer")), monthly: Number(a.total) })),
+    actualByPoste: byPoste[tablePeriod(choice.period)],
+    // Avec quoi le membre se compare, les douze derniers mois un à un, chaque comparaison et le tableau par poste de chaque période.
+    remainder: { choice, first, bars: barMonths(data, day, first), figures, byPoste },
     // Charges fixes par type d'engagement (crédit, assurance, contrat…) : le total de toutes les assurances, où qu'elles soient rangées.
     fixedByType: commitmentSections(commitments, "type").map((x) => ({ type: x.key, count: x.count, monthly: x.monthly, annual: x.annual })),
     totals: {
@@ -315,7 +357,7 @@ export async function budget(userId: number) {
       incomeMonthly,
       remainingAfterFixed: r2(incomeMonthly - fixedMonthly),
       actualMonthly,
-      remainingAfterActual: r2(incomeMonthly - actualMonthly),
+      remainingAfterActual: chosen.remaining ?? incomeMonthly,
     },
   };
 }

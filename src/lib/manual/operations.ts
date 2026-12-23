@@ -175,6 +175,34 @@ export const operations: ManualTheme = {
       words: tk("ventiler diviser séparer partager split plusieurs catégories ticket de caisse articles"),
     },
     {
+      id: "nommer-une-operation",
+      title: tk("Nommer une opération"),
+      summary: tk("Donner toi-même son nom à une opération que rien ne nomme, ou dont le nom est imprécis, et revenir au nom d'origine."),
+      body: [
+        tk("Le titre d'une opération vient de ce que la banque écrit : le marchand, le créancier, parfois une suite de codes. Quand il ne dit rien — un achat payé dans une autre devise dont il ne reste que le cours, un libellé fait de références — ou qu'il est imprécis, donne-lui son nom toi-même."),
+        {
+          steps: [
+            tk("Ouvre la fiche de l'opération depuis [[Opérations]]."),
+            tk("Touche le crayon [[Renommer]], à côté de son titre."),
+            tk("Écris le nom du marchand, puis touche [[Enregistrer]]."),
+          ],
+        },
+        {
+          list: [
+            tk("Ce nom devient le titre de l'opération sur tous les écrans, et la recherche la retrouve par lui. Le libellé de la banque reste dans la fiche, tel quel."),
+            tk("Il reste : ni une lecture de la banque, ni l'import de son export, ni un engagement du budget ne le remplacent."),
+            tk("Une opération encore à classer prend la catégorie des opérations qui portent déjà ce nom ; une catégorie déjà choisie ne change pas."),
+            tk("Juste après, un bandeau propose [[Annuler##retour en arrière]] pendant quelques secondes. Plus tard, rouvre le crayon : [[Reprendre le nom d'origine]] rend à l'opération le nom qu'elle portait avant."),
+          ],
+        },
+        tk("Ce nom ne vaut que pour cette opération. Pour un prélèvement qui revient chaque mois, [[Nommer ce prélèvement]] nomme aussi les suivants : voir [Nommer un prélèvement](/manuel/nommer-un-prelevement)."),
+        { warning: tk("Un prélèvement qui porte le nom de son engagement du budget se renomme en renommant l'engagement. Renommé depuis sa fiche, l'engagement ne le retrouve plus : son dernier prélèvement et ce qu'il a coûté ne le comptent plus.") },
+        tk("L'assistant sait faire ce geste : dis-lui quelles opérations nommer, et comment. Il montre le titre de chacune avant et après, la catégorie qu'elles prendraient et les lignes du budget que ce nom touche, et tu confirmes."),
+      ],
+      links: [{ to: "/operations", label: ["Opérations"] }],
+      words: tk("renommer nom marchand titre libellé inconnu devise étrangère change cours crayon corriger nom d'origine"),
+    },
+    {
       id: "nommer-un-prelevement",
       title: tk("Nommer un prélèvement"),
       summary: tk("Donner un nom clair à un prélèvement et le relier à un engagement du budget."),
@@ -192,6 +220,7 @@ export const operations: ManualTheme = {
         tk("Quand deux engagements se reconnaissent à la même forme — deux prêts dans la même banque —, c'est le montant le plus proche qui dit auquel revient un prélèvement. Si celui que tu relies reviendrait à l'autre, Pécule ne relie rien et te dit lequel : corrige d'abord le montant de l'un des deux."),
         tk("L'assistant sait faire ce geste : dis-lui quel prélèvement relier à quel engagement. Il montre la forme apprise et les prélèvements qui prendront le nom de l'engagement, et tu confirmes."),
         tk("Pécule cherche cette forme dans le libellé de l'opération et dans chaque ligne du libellé de la banque, que la fiche de l'opération montre en entier. Si ta banque, ou la connexion qui la lit, se met à écrire le nom du créancier là où elle écrivait sa référence, l'engagement garde ses prélèvements : la référence est toujours dans une de ces lignes."),
+        tk("Pour nommer une seule opération, sans rien relier au budget : voir [Nommer une opération](/manuel/nommer-une-operation)."),
         { tip: tk("Si ta banque fournit un export qui porte le nom des créanciers, voir [Retrouver le nom des créanciers](/manuel/libelles-banque).") },
       ],
       links: [

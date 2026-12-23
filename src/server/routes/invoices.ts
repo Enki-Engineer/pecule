@@ -4,6 +4,7 @@ import { z } from "zod";
 import { exec, one, q } from "../db.ts";
 import { memberByName } from "../members.ts";
 import { ActionError, userAccountsSql } from "../actions.ts";
+import { nameState } from "../tx-names.ts";
 import { statementInfo } from "../card-statements.ts";
 import { t as tr } from "../../lib/i18n.ts";
 import { hourly } from "../limits.ts";
@@ -217,8 +218,16 @@ invoicesApi.delete("/invoices/:id", async (req, res) => {
 
 /** Factures, articles et ventilation d'une opération (feuille de détail). */
 invoicesApi.get("/transactions/:id/details", async (req, res) => {
-  const tx = await one(`SELECT t.id FROM transactions t JOIN ${userAccounts(req)} a ON a.id = t.account_id WHERE t.id = ?`, [req.params.id]);
+  const tx = await one<{ id: string; amount: number; merchant: string | null; merchant_source: string | null; merchant_before: string | null }>(
+    `SELECT t.id, t.amount, t.merchant, t.merchant_source, t.merchant_before FROM transactions t JOIN ${userAccounts(req)} a ON a.id = t.account_id WHERE t.id = ?`,
+    [req.params.id],
+  );
   if (!tx) throw new ActionError(404, tr("Opération introuvable"));
+  // Le nom de l'opération : donné à la main ou non, et s'il est celui que lui donne un engagement du budget — le
+  // renommer ici le détacherait de cet engagement, ce que la fiche dit avant le geste.
+  const name = nameState(tx);
+  const budget =
+    !name.byHand && !!tx.merchant && Number(tx.amount) < 0 && !!(await one("SELECT id FROM commitments WHERE label_regex IS NOT NULL AND label = ? LIMIT 1", [tx.merchant]));
   const invoices = await q<{ id: number }>(
     `SELECT i.id, i.merchant, i.title, i.invoice_date, i.total, i.currency, i.file_mime, i.warranty_until, it.source AS link_source
      FROM invoice_transactions it JOIN invoices i ON i.id = it.invoice_id
@@ -242,7 +251,7 @@ invoicesApi.get("/transactions/:id/details", async (req, res) => {
   // foyer), les libellés d'articles ne sont pas servis.
   const hidden = await one(`SELECT i.id FROM invoice_transactions it JOIN invoices i ON i.id = it.invoice_id WHERE it.transaction_id = ? AND NOT ${invoiceVisible(req.user!.id)} LIMIT 1`, [req.params.id]);
   // Le relevé d'une carte à débit différé dit ce qu'il prélève ; un achat par carte, avec quel relevé il est parti.
-  res.json({ invoices, items, splits: hidden ? (splits as { label: string | null }[]).map((s) => ({ ...s, label: null })) : splits, ...(await statementInfo(userAccounts(req), String(req.params.id))) });
+  res.json({ invoices, items, splits: hidden ? (splits as { label: string | null }[]).map((s) => ({ ...s, label: null })) : splits, name: { ...name, budget }, ...(await statementInfo(userAccounts(req), String(req.params.id))) });
 });
 
 /* ---------- Administration (jeton d'API) : imports des collecteurs ---------- */

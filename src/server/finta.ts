@@ -3,6 +3,7 @@ import { env } from "./env.ts";
 import { exec, one, q, withLock } from "./db.ts";
 import { fxOnly } from "../lib/fx-label.ts";
 import { classifyAccount, labelKey, noName } from "../lib/labels.ts";
+import { BY_HAND } from "../lib/tx-name.ts";
 import { accountHousehold } from "./household.ts";
 import { ebAdoptedAccounts } from "./enable-banking.ts";
 import { guessCategory } from "./guess.ts";
@@ -226,9 +227,12 @@ export async function syncFromFinta(source: string): Promise<SyncResult | null> 
              -- Compte en devise : la conversion déjà gardée reste tant que le montant d'origine n'a pas changé (elle ne suit pas le cours du jour).
              amount = IF(VALUES(original_currency) IS NOT NULL AND original_amount <=> VALUES(original_amount) AND original_currency <=> VALUES(original_currency), amount, VALUES(amount)),
              original_amount = VALUES(original_amount), original_currency = VALUES(original_currency),
-             label = IF(?, label, VALUES(label)), merchant = COALESCE(VALUES(merchant), merchant), status = VALUES(status),
-             -- Une opération nommée depuis (engagement, libellé de la banque) garde la clé de ce nom ; un achat en devise, celle de son libellé réparé.
-             label_key = IF(VALUES(merchant) IS NULL AND (merchant IS NOT NULL OR ?), label_key, VALUES(label_key))`,
+             label = IF(?, label, VALUES(label)),
+             -- Un nom donné à la main reste (src/server/tx-names.ts) : ce que la source nomme devient son nom d'origine, que « Reprendre le nom d'origine » rendra.
+             merchant_before = IF(merchant_source <=> '${BY_HAND}', COALESCE(VALUES(merchant), merchant_before), merchant_before),
+             merchant = IF(merchant_source <=> '${BY_HAND}', merchant, COALESCE(VALUES(merchant), merchant)), status = VALUES(status),
+             -- Une opération nommée depuis (à la main, engagement, libellé de la banque) garde la clé de ce nom ; un achat en devise, celle de son libellé réparé.
+             label_key = IF(merchant_source <=> '${BY_HAND}' OR (VALUES(merchant) IS NULL AND (merchant IS NOT NULL OR ?)), label_key, VALUES(label_key))`,
           [id, t.id, accountId, date, money.amount, money.originalAmount, money.originalCurrency, label, name, key, t.status, bare, bare],
         );
         if (!known.has(id)) {

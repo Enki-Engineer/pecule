@@ -1,5 +1,5 @@
 -- Pécule — schéma de départ d'une installation neuve. Écrit par `pnpm db:initial`, ne pas modifier à la main.
--- inclut-jusqu-a: drizzle/0054_logements.sql
+-- inclut-jusqu-a: drizzle/0055_nom_a_la_main.sql
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 SET UNIQUE_CHECKS = 0;
@@ -1076,6 +1076,8 @@ CREATE TABLE `transactions` (
   `original_amount` decimal(14,2) DEFAULT NULL,
   `original_currency` char(3) DEFAULT NULL,
   `purchase_date` date DEFAULT NULL,
+  `merchant_source` varchar(16) DEFAULT NULL,
+  `merchant_before` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_tx_finta` (`finta_id`),
   UNIQUE KEY `uq_tx_bank_ref` (`bank_ref`),

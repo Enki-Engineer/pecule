@@ -140,7 +140,8 @@ export async function nameFromBankHeadlines(): Promise<{ named: number; categori
  */
 export async function nameFromBankLabels(): Promise<{ named: number; categorized: number }> {
   const known = await q<{ account_id: string; label: string; amount: number; merchant: string }>(
-    `SELECT account_id, label, amount, merchant FROM transactions WHERE bank_label IS NOT NULL AND NOT ${NAMELESS} AND status <> 'deleted'`,
+    // Un nom donné à la main est celui de son opération, pas un nom à prêter aux autres : il ne compte pas ici.
+    `SELECT account_id, label, amount, merchant FROM transactions WHERE bank_label IS NOT NULL AND NOT ${NAMELESS} AND merchant_source IS NULL AND status <> 'deleted'`,
   );
   const keyOf = (t: { account_id: string; label: string; amount: number }, shape: string) => `${t.account_id}|${Number(t.amount) < 0 ? "-" : "+"}|${shape}`;
   // Les achats par carte ont déjà un libellé lisible : on ne leur prête pas de nom.

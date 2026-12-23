@@ -136,7 +136,17 @@ export function Onboarding() {
     // Pas en démo : la présentation n'y existe pas, l'écran repart vers l'accueil sans toucher à l'adresse.
     if (userId == null || !real) return;
     keepStep(userId, step);
-    if (params.get("etape") !== step) setParams({ etape: step }, { replace: true, state: location.state });
+    if (params.get("etape") === step) return;
+    // Le navigateur peut refuser d'écrire l'adresse : il limite le nombre de changements qu'une page fait sans se
+    // recharger, et lève alors une erreur. Levée dans cet effet, elle démontait la présentation entière — l'écran
+    // d'erreur à sa place, plus de bouton pour en sortir (relevé le 23/12/2026 dans la fenêtre de l'appli pour Linux,
+    // sous Wayland : l'essai venait d'épuiser cette limite quand l'effet est passé). L'étape est gardée sur
+    // l'appareil : une adresse qui ne la dit pas ne perd rien.
+    try {
+      setParams({ etape: step }, { replace: true, state: location.state });
+    } catch {
+      /* L'adresse reste celle d'avant. */
+    }
   }, [step, userId, real]);
 
   /** Passe à une étape : celle qu'on quitte s'efface, la suivante arrive du côté où l'on va. */

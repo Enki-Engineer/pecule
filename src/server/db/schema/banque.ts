@@ -83,6 +83,13 @@ export const transactions = mysqlTable(
     originalCurrency: char("original_currency", { length: 3 }),
     label: varchar("label", { length: 512 }).notNull(),
     merchant: varchar("merchant", { length: 255 }),
+    /**
+     * D'où vient le nom : « manuel » quand un membre l'a donné lui-même (`src/server/tx-names.ts`) — aucune source,
+     * aucun engagement ni la réparation des libellés ne le remplace alors ; NULL pour tout nom posé par Pécule.
+     */
+    merchantSource: varchar("merchant_source", { length: 16 }),
+    /** Le nom que l'opération portait avant d'être nommée à la main (NULL : aucun) : « Reprendre le nom d'origine » le lui rend. */
+    merchantBefore: varchar("merchant_before", { length: 255 }),
     /** Libellé de la banque (export BoursoBank) : le nom du créancier que Finta ne transmet pas. */
     bankLabel: varchar("bank_label", { length: 255 }),
     labelKey: varchar("label_key", { length: 255 }).notNull().default(""),

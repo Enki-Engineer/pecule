@@ -3,6 +3,57 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.143.0
+
+Une migration, appliquée seule au démarrage : deux colonnes de plus sur les opérations, vides au départ. Aucun
+réglage nouveau pour qui héberge.
+
+- **Une opération se nomme à la main.** Dans la fiche d'une opération, le crayon « Renommer », à côté du titre,
+  ouvre un champ : le nom que tu écris devient le titre de l'opération partout — la liste, la recherche, le tableau
+  de bord, le budget, ce que lit l'assistant. C'est fait pour ce que ni la source ni la banque ne nomment — un
+  achat payé dans une autre devise dont il ne reste que la ligne de change, un libellé fait de codes — et pour un
+  nom imprécis. Un champ vide ne s'enregistre pas ; un faux nom (« Inconnu ») non plus, et l'écran dit pourquoi.
+- **Ce nom reste.** Ni une lecture de la banque, ni la réparation des libellés, ni un engagement du budget, ni un
+  nom appris d'un libellé de banque de même forme ne le remplacent ensuite. Seul le prélèvement que tu relies
+  toi-même à un engagement (« Nommer ce prélèvement ») prend le nom de cet engagement : tu viens de dire à qui il
+  est.
+- **« Reprendre le nom d'origine »** le défait : l'opération retrouve le nom qu'elle portait avant — celui de la
+  source, s'il y en avait un —, et ce qui nomme d'office rejoue pour elle. Le bandeau qui suit chaque geste
+  propose « Annuler ».
+- **Le nom classe, comme tout nom.** Une opération encore sans catégorie prend celle des opérations de ce nom —
+  une règle, sinon le précédent le plus récent. Une catégorie déjà posée ne change pas.
+- **L'écran dit ce que le nom change pour le budget.** Renommer un prélèvement qui porte le nom de son engagement
+  le détache de cet engagement : le champ le dit avant le geste, et renvoie au budget pour changer ce nom partout.
+  Quand le motif d'une ligne du budget ne retrouve plus l'opération sous son nouveau nom, le bandeau le dit et
+  nomme la ligne — sans nommer celle qu'un autre membre garde pour lui.
+- **L'assistant sait le faire.** Un outil de plus pour lui et pour le serveur MCP, `set_transaction_name` : une à
+  cinquante opérations reçoivent le même nom, ou reprennent leur nom d'origine. Dans l'appli rien n'est écrit avant
+  « Confirmer », qui dit chaque opération avant et après, celles qui seront classées et dans quelle catégorie, et
+  les lignes du budget qui les perdent ou les retrouvent. Une seule opération inconnue, et rien n'est écrit pour
+  aucune. La recherche et le détail d'une opération disent quand son nom a été donné à la main (`named_by_hand`,
+  `name_before`).
+- **Les confirmations de l'assistant nomment une opération comme l'écran.** Classer ou annoter un achat en devise
+  que rien ne nomme disait encore les chiffres de son cours : elles disent « Achat en devise », ou le marchand que
+  nomme le libellé de la banque.
+- **La présentation de bienvenue tient quand le navigateur refuse d'écrire son adresse.** Un navigateur limite le
+  nombre de changements d'adresse qu'une page fait sans se recharger. Refusée au moment où la présentation notait
+  son étape dans l'adresse, l'écriture démontait l'écran entier : « Cet écran n'a pas pu s'afficher », sans bouton
+  pour en sortir. Vu une fois, dans la fenêtre de l'appli pour Linux, par un essai qui épuise cette limite exprès ;
+  l'étape est gardée sur l'appareil, l'adresse reste alors celle d'avant.
+
+À savoir :
+
+- La migration `0055_nom_a_la_main` ajoute `merchant_source` (« manuel » quand un membre a donné le nom) et
+  `merchant_before` (le nom d'avant) à `transactions`. Aucune opération n'est récrite.
+- Le nom donné s'écrit dans `merchant`, et fait la clé de libellé (`label_key`) : les règles, le classement
+  d'office, le motif d'un engagement et ce qui revient chaque mois le lisent comme tout nom.
+- `PUT /api/transactions/:id/name` (`{ "name": "…" }`, ou `null` pour reprendre le nom d'origine) ;
+  `GET /api/transactions/:id/details` rend `name` (le nom, s'il a été donné à la main, celui d'avant).
+- Un outil de plus, que sa description et les consignes nomment : un assistant déjà relié par MCP ne le voit
+  qu'après avoir relu la liste des outils.
+- Ce qui n'est pas fait : le nom vaut pour l'opération nommée, pas pour les suivantes de même libellé — un
+  prélèvement qui revient se nomme par « Nommer ce prélèvement », un achat qui revient par une règle de classement.
+
 ## 1.142.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge. Au démarrage qui suit la mise à jour, Pécule relit ses

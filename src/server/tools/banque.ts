@@ -7,7 +7,9 @@ import { syncBanks } from "../bank-sync.ts";
 import { invoiceVisible } from "../invoices.ts";
 import { statementInfo, statementPurchases } from "../card-statements.ts";
 import { monthDebits, monthFlows, monthMerchants } from "../flows.ts";
-import { displayLabel } from "../../lib/labels.ts";
+import { txTitle } from "../../lib/labels.ts";
+import { BY_HAND, NAME_MAX, type NameProblem } from "../../lib/tx-name.ts";
+import { applyNames, namePlan, type BudgetLine } from "../tx-names.ts";
 import { natureSql } from "../../lib/nature.ts";
 import { ToolError, money, month, day, r2, readTool, shortDate, today, writeTool } from "./registry.ts";
 import { t as tr, td, tk, tn } from "../../lib/i18n.ts";
@@ -15,8 +17,8 @@ import { t as tr, td, tk, tn } from "../../lib/i18n.ts";
 /* Banque : comptes, opérations, catégories, synchronisation. */
 
 const SCOPE = "t.status IN ('posted', 'pending') AND a.excluded = 0";
-/** Ligne d'une opération dans un texte de confirmation : jour, marchand ou libellé, montant. */
-const txLine = (r: { date: string; amount: number; label: string; merchant: string | null }) => `${shortDate(r.date)} · ${r.merchant || displayLabel(r.label)} · ${money(Number(r.amount))}`;
+/** Ligne d'une opération dans un texte de confirmation : jour, titre — celui de l'écran —, montant. */
+const txLine = (r: { date: string; amount: number; label: string; merchant: string | null; bank_label?: string | null }) => `${shortDate(r.date)} · ${txTitle(r)} · ${money(Number(r.amount))}`;
 
 const getOverview = readTool({
   name: "get_overview",
@@ -83,7 +85,8 @@ const searchTransactions = readTool({
     "total_matching et sum_matching = nombre et somme de TOUTES les opérations qui correspondent (pas seulement celles renvoyées). " +
     "nature = carte, prelevement, virement, retrait, frais, interne, remboursement ou entree. " +
     "counted_as (« Apports de … », « Versements à … ») : ce virement entre comptes du foyer franchit la vue de l'utilisateur et compte dans ses totaux, en revenu ou en dépense, bien que sa catégorie soit un mouvement interne. " +
-    "invoices = factures reliées avec leurs articles : c'est ce qui a été acheté (Amazon, Cdiscount…), à lire avant de dire qu'on ne sait pas ce qu'est un achat.",
+    "invoices = factures reliées avec leurs articles : c'est ce qui a été acheté (Amazon, Cdiscount…), à lire avant de dire qu'on ne sait pas ce qu'est un achat. " +
+    "merchant = le nom de l'opération, quand elle en a un ; named_by_hand: true = un membre l'a donné lui-même (set_transaction_name), aucune lecture de la banque ne le remplace.",
   input: z.object({
     query: z.string().max(100).optional().describe("Texte cherché dans le libellé, le marchand ou la note"),
     month: month.optional().describe("Mois AAAA-MM"),
@@ -121,7 +124,7 @@ const searchTransactions = readTool({
     );
     const order = { date_desc: `${day} DESC, t.id`, date_asc: `${day}, t.id`, amount_asc: `t.amount, ${day} DESC, t.id`, amount_desc: `t.amount DESC, ${day} DESC, t.id` }[f.sort ?? "date_desc"];
     const rows = await q<{ id: string; invoice_count: number } & Record<string, unknown>>(
-      `SELECT t.id, ${day} AS date, IF(t.date <> ${day}, t.date, NULL) AS debit_date, t.amount, t.label, t.merchant, t.bank_label, t.category_id, c.name AS category, ${natureSql("t")} AS nature,
+      `SELECT t.id, ${day} AS date, IF(t.date <> ${day}, t.date, NULL) AS debit_date, t.amount, t.label, t.merchant, t.merchant_source, t.bank_label, t.category_id, c.name AS category, ${natureSql("t")} AS nature,
               COALESCE(a.display_name, a.name) AS account, t.note, IF(a.excluded = 0, ${transferKey(A)}, NULL) AS transfer,
               (SELECT COUNT(*) FROM invoice_transactions it WHERE it.transaction_id = t.id) AS invoice_count
        FROM transactions t JOIN ${A} a ON a.id = t.account_id LEFT JOIN categories c ON c.id = t.category_id ${STAT_DATE_JOIN}
@@ -150,9 +153,9 @@ const searchTransactions = readTool({
       sum_matching: r2(Number(total?.s ?? 0)),
       returned: rows.length,
       // Un virement qui franchit la vue du membre : `counted_as` dit sous quel nom il compte (revenu ou dépense).
-      transactions: rows.map(({ transfer, ...r }) => {
+      transactions: rows.map(({ transfer, merchant_source, ...r }) => {
         const way = parseTransferId(typeof transfer === "string" ? transfer : null);
-        return { ...r, ...(way ? { counted_as: transferName(way.way, way.owner, inFrench) } : {}), ...(byTx.has(r.id) ? { invoices: byTx.get(r.id) } : {}) };
+        return { ...r, ...(merchant_source === BY_HAND ? { named_by_hand: true } : {}), ...(way ? { counted_as: transferName(way.way, way.owner, inFrench) } : {}), ...(byTx.has(r.id) ? { invoices: byTx.get(r.id) } : {}) };
       }),
     };
   },
@@ -165,13 +168,16 @@ const getTransaction = readTool({
     "Détail d'une opération : catégorie, note, factures reliées (avec leurs articles) et ventilation éventuelle. Pour le relevé d'une carte à débit différé (la ligne mensuelle écrite sur le compte prélevé, « Relevé différé … ») : card_statement donne la carte, ce qu'elle a fait prélever, les achats qui le composent (purchases, avec leur jour d'achat et leur catégorie), leur répartition par catégorie et gap = ce qui manque aux achats connus pour égaler le relevé (0 : le compte y est). Ces achats sont déjà comptés un par un dans les dépenses : le relevé est un mouvement interne, il ne compte pas une seconde fois. not_in_statement = achats datés du jour du relevé et qu'il ne compte pas (faits la veille de l'arrêté de la carte, ils partent avec le suivant ; un état de passage du jour du prélèvement, que la lecture suivante de la banque corrige). Pour un achat par carte : in_card_statement dit avec quel relevé il a été prélevé.",
   input: z.object({ transaction_id: z.string().max(160) }),
   async run({ userId }, { transaction_id }) {
-    const tx = await one(
-      `SELECT t.id, t.date, t.amount, t.original_amount, t.original_currency, t.label, t.merchant, t.bank_label, t.status, t.category_id, c.name AS category, t.category_source, t.note,
+    const read = await one<Record<string, unknown> & { merchant_source: string | null; merchant_before: string | null }>(
+      `SELECT t.id, t.date, t.amount, t.original_amount, t.original_currency, t.label, t.merchant, t.merchant_source, t.merchant_before, t.bank_label, t.status, t.category_id, c.name AS category, t.category_source, t.note,
               COALESCE(a.display_name, a.name) AS account
        FROM transactions t JOIN ${userAccountsSql(userId)} a ON a.id = t.account_id LEFT JOIN categories c ON c.id = t.category_id WHERE t.id = ?`,
       [transaction_id],
     );
-    if (!tx) throw new ToolError("Opération introuvable");
+    if (!read) throw new ToolError("Opération introuvable");
+    // Un nom donné à la main se dit tel quel, avec celui d'avant : set_transaction_name (name: null) le rendrait.
+    const { merchant_source, merchant_before, ...plain } = read;
+    const tx = merchant_source === BY_HAND ? { ...plain, named_by_hand: true, name_before: merchant_before } : plain;
     const invoices = await q<{ id: number }>(
       `SELECT i.id, i.merchant, i.title, i.invoice_date, i.total, i.warranty_until, it.source AS link_source
        FROM invoice_transactions it JOIN invoices i ON i.id = it.invoice_id WHERE it.transaction_id = ? AND ${invoiceVisible(userId)}`,
@@ -298,8 +304,8 @@ const categorize = writeTool({
   async describe({ userId }, i) {
     const cat = await one<{ name: string }>("SELECT name FROM categories WHERE id = ?", [i.category_id]);
     if (!cat) throw new ToolError(`Catégorie inconnue : ${i.category_id}`);
-    const rows = await q<{ date: string; amount: number; label: string; merchant: string | null }>(
-      `SELECT t.date, t.amount, t.label, t.merchant FROM transactions t JOIN ${userAccountsSql(userId)} a ON a.id = t.account_id
+    const rows = await q<{ date: string; amount: number; label: string; merchant: string | null; bank_label: string | null }>(
+      `SELECT t.date, t.amount, t.label, t.merchant, t.bank_label FROM transactions t JOIN ${userAccountsSql(userId)} a ON a.id = t.account_id
        WHERE t.id IN (${i.transaction_ids.map(() => "?").join(",")})`,
       i.transaction_ids,
     );
@@ -338,8 +344,8 @@ const setNote = writeTool({
     note: z.string().max(500).describe("Texte de la note ; chaîne vide pour l'effacer"),
   }),
   async describe({ userId }, i) {
-    const rows = await q<{ date: string; amount: number; label: string; merchant: string | null }>(
-      `SELECT t.date, t.amount, t.label, t.merchant FROM transactions t JOIN ${userAccountsSql(userId)} a ON a.id = t.account_id
+    const rows = await q<{ date: string; amount: number; label: string; merchant: string | null; bank_label: string | null }>(
+      `SELECT t.date, t.amount, t.label, t.merchant, t.bank_label FROM transactions t JOIN ${userAccountsSql(userId)} a ON a.id = t.account_id
        WHERE t.id IN (${i.transaction_ids.map(() => "?").join(",")})`,
       i.transaction_ids,
     );
@@ -361,6 +367,83 @@ const setNote = writeTool({
   },
 });
 
+/** Le refus d'un nom, en français pour l'IA (dans les mots de l'écran : `nameRefusal`, src/server/tx-names.ts). */
+const NAME_REFUSED: Record<NameProblem | "introuvable", string> = {
+  introuvable: "Une au moins de ces opérations est inconnue : rien n'est écrit, pour aucune (search_transactions donne les identifiants).",
+  vide: "Nom vide : donne le nom du marchand, ou name: null pour reprendre le nom d'origine.",
+  long: `Nom trop long : ${NAME_MAX} signes au plus.`,
+  faux: "Ce n'est pas un nom (« Inconnu » ne nomme personne) : donne le nom du marchand, ou laisse l'opération comme elle est.",
+};
+
+const NOTHING_TO_NAME = (name: string | null) => (name === null ? "Aucune de ces opérations ne porte un nom donné à la main : il n'y a rien à reprendre." : "Ces opérations portent déjà ce nom, donné à la main : rien à écrire.");
+
+/** Les engagements du budget que des opérations quittent ou rejoignent, comptés par engagement. */
+function budgetCounts(lists: BudgetLine[][]): { line: BudgetLine; n: number }[] {
+  const out = new Map<number, { line: BudgetLine; n: number }>();
+  for (const line of lists.flat()) out.set(line.id, { line, n: (out.get(line.id)?.n ?? 0) + 1 });
+  return [...out.values()];
+}
+
+const setName = writeTool({
+  name: "set_transaction_name",
+  description:
+    "Donne un nom à une ou plusieurs opérations — le marchand ou le bénéficiaire, tel que le membre le dit —, ou reprend leur nom d'origine (name: null). Pour une opération que rien ne nomme (un achat payé en devise dont il ne reste que la ligne de change, un libellé fait de codes) ou dont le nom est imprécis. " +
+    "Le nom devient le titre de l'opération partout, et fait sa clé de libellé : une opération encore sans catégorie prend celle des opérations de ce nom, une catégorie déjà posée ne change pas. Il tient : aucune lecture de la banque ni aucun engagement ne le remplace ensuite. " +
+    "N'invente pas un nom : prends celui que le membre donne, ou ce que tu lis (une facture reliée, le libellé de la banque, une note). " +
+    "Un prélèvement qui doit porter le nom de son engagement du budget se relie par link_debit, il ne se renomme pas ici — renommé à la main, l'engagement ne le retrouve plus, et la confirmation le dit. Toutes les opérations de l'appel reçoivent le même nom ; une seule inconnue, et rien n'est écrit.",
+  input: z.object({
+    transaction_ids: z.array(z.string().max(160)).min(1).max(50).describe("Identifiants (champ id de search_transactions)"),
+    name: z.string().max(400).nullable().describe(`Le nom à donner (${NAME_MAX} signes au plus) ; null pour reprendre le nom d'origine`),
+  }),
+  async describe({ userId }, i) {
+    const plan = await namePlan(userId, i.transaction_ids, i.name);
+    if (!plan.ok) throw new ToolError(NAME_REFUSED[plan.reason]);
+    if (!plan.steps.length) throw new ToolError(NOTHING_TO_NAME(plan.name));
+    const n = plan.steps.length;
+    const nom = plan.name;
+    const details = plan.steps
+      .slice(0, 8)
+      .map((s) => `${shortDate(s.tx.date)} · ${txTitle(s.tx)} → ${nom ?? txTitle({ ...s.tx, merchant: s.write.merchant })} · ${money(s.tx.amount)}`)
+      .concat(n > 8 ? [tn("… et {n} autre", "… et {n} autres", n - 8)] : []);
+    if (plan.same.length)
+      details.push(
+        nom === null
+          ? tn("{n} opération ne porte pas de nom donné à la main : elle ne change pas", "{n} opérations ne portent pas de nom donné à la main : elles ne changent pas", plan.same.length)
+          : tn("{n} opération porte déjà ce nom : elle ne change pas", "{n} opérations portent déjà ce nom : elles ne changent pas", plan.same.length),
+      );
+    const classed = new Map<string, number>();
+    for (const s of plan.steps) if (s.category) classed.set(s.category.name, (classed.get(s.category.name) ?? 0) + 1);
+    for (const [name, count] of classed) details.push(tn("{n} opération sans catégorie est classée en « {categorie} »", "{n} opérations sans catégorie sont classées en « {categorie} »", count, { categorie: td(name) }));
+    for (const { line, n: count } of budgetCounts(plan.steps.map((s) => s.leaves)))
+      details.push(
+        line.label
+          ? tn("La ligne « {ligne} » du budget ne retrouvera plus {n} opération sous ce nom", "La ligne « {ligne} » du budget ne retrouvera plus {n} opérations sous ce nom", count, { ligne: line.label })
+          : tn("Une ligne du budget ne retrouvera plus {n} opération sous ce nom", "Une ligne du budget ne retrouvera plus {n} opérations sous ce nom", count),
+      );
+    for (const { line, n: count } of budgetCounts(plan.steps.map((s) => s.joins)))
+      details.push(
+        line.label
+          ? tn("La ligne « {ligne} » du budget retrouvera {n} opération par ce nom", "La ligne « {ligne} » du budget retrouvera {n} opérations par ce nom", count, { ligne: line.label })
+          : tn("Une ligne du budget retrouvera {n} opération par ce nom", "Une ligne du budget retrouvera {n} opérations par ce nom", count),
+      );
+    if (nom !== null) details.push(tr("Ce nom reste, quoi que la banque écrive ensuite"));
+    return {
+      label: nom === null ? tn("Reprendre le nom d'origine de {n} opération", "Reprendre le nom d'origine de {n} opérations", n) : tn("Nommer {n} opération « {nom} »", "Nommer {n} opérations « {nom} »", n, { nom }),
+      details,
+    };
+  },
+  async run({ userId }, i) {
+    const plan = await namePlan(userId, i.transaction_ids, i.name);
+    if (!plan.ok) throw new ToolError(NAME_REFUSED[plan.reason]);
+    if (!plan.steps.length) throw new ToolError(NOTHING_TO_NAME(plan.name));
+    const done = await applyNames(plan);
+    const lost = budgetCounts(plan.steps.map((s) => s.leaves));
+    const note = lost.length ? ` ${lost.map(({ line, n }) => (line.label ? `La ligne « ${line.label} » du budget` : "Une ligne du budget") + ` ne retrouve plus ${n} de ces opérations.`).join(" ")}` : "";
+    if (plan.name === null) return `Fait : nom d'origine repris pour ${done.written} opération(s).`;
+    return `Fait : ${done.written} opération(s) nommée(s) « ${plan.name} »${done.categorized ? `, dont ${done.categorized} classée(s) d'après ce nom` : ""}${plan.same.length ? ` ; ${plan.same.length} le portaient déjà` : ""}.${note}`;
+  },
+});
+
 const runSync = writeTool({
   name: "run_sync",
   description: "Lance une synchronisation des comptes bancaires (toutes les sources reliées).",
@@ -372,4 +455,4 @@ const runSync = writeTool({
   },
 });
 
-export const banqueTools = [getOverview, listAccounts, searchTransactions, getTransaction, monthBreakdown, getTrend, getFlows, listCategories, categorize, setNote, runSync];
+export const banqueTools = [getOverview, listAccounts, searchTransactions, getTransaction, monthBreakdown, getTrend, getFlows, listCategories, categorize, setNote, setName, runSync];

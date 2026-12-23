@@ -570,7 +570,36 @@ export type TransactionDetails = {
   statement?: CardStatement | null;
   /** Pour un achat par carte : le relevé avec lequel il est parti. `id` null : il est daté du jour d'un relevé qui ne le compte pas. */
   inStatement?: { id: string | null; date: string; total: number | null; card: string } | null;
+  /** Le nom de l'opération (absent d'une réponse gardée par l'appareil avant lui). */
+  name?: TxNameState | null;
 };
+
+/**
+ * Ce qu'une opération dit de son nom : celui qu'elle porte, s'il a été donné à la main, celui d'avant — que
+ * « Reprendre le nom d'origine » rend —, et `budget` : c'est le nom que lui donne un engagement du budget.
+ */
+export type TxNameState = { merchant: string | null; byHand: boolean; before: string | null; budget?: boolean };
+
+/** Ce que rend l'écriture d'un nom ; `leaves` : les engagements du budget qui ne retrouvent plus l'opération sous ce nom. */
+export type TxNameResult = { ok: boolean; written: number; categorized: number; name: TxNameState | null; leaves?: { id: number; label: string | null }[]; joins?: { id: number; label: string | null }[]; undoId?: string };
+
+/** Nomme une opération à la main ; `name` null : reprend son nom d'origine. Le titre d'une opération se lit sur tous les écrans : tout est relu. */
+export async function nameTransaction(id: string, name: string | null): Promise<TxNameResult> {
+  const r = await api<TxNameResult>(`/transactions/${encodeURIComponent(id)}/name`, { method: "PUT", json: { name } });
+  await queryClient.invalidateQueries();
+  return r;
+}
+
+/**
+ * Une opération relue seule, telle que la liste la rend : ce que sa fiche montre après un geste qui la change sans la
+ * fermer — son nom, et la catégorie qu'elle a pu prendre avec lui.
+ */
+export const useTransactionRow = (id: string | null, enabled: boolean) =>
+  useQuery({
+    queryKey: ["transactions", "row", id],
+    queryFn: async () => (await api<{ transactions: Transaction[] }>(`/transactions?id=${encodeURIComponent(id!)}&limit=1`)).transactions[0] ?? null,
+    enabled: !!id && enabled,
+  });
 
 /**
  * Une autorisation en cours (`GET /holds`) : un paiement que la banque a autorisé sans l'avoir encore écrit. Ce n'est

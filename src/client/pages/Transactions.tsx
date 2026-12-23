@@ -8,6 +8,7 @@ import { SwipeTxRow } from "../components/SwipeTxRow.tsx";
 import { OpsFilterBar } from "../components/OpsFilters.tsx";
 import { NATURE_ICONS, NATURE_SHORT } from "../natureIcons.ts";
 import { NameDebit } from "../components/NameDebit.tsx";
+import { RenameButton, TxNameForm } from "../components/TxName.tsx";
 import { NoAccounts } from "../components/NoAccounts.tsx";
 import { AddOperationButton, DeleteManualOperation } from "../components/ManualEntry.tsx";
 import { HoverPreview } from "../components/HoverPreview.tsx";
@@ -23,7 +24,7 @@ import { Link } from "react-router";
 import { transferLabel } from "../../lib/transfers.ts";
 import clsx from "clsx";
 import { toast } from "sonner";
-import { api, transactionListQuery, transactionMonthRowsQuery, transactionMonthsQuery, useAccounts, useCategories, useSuggestions, useTransactionDetails, useUpdateTransaction, type Category, type Transaction, type TxFilters, type TxMonth } from "../api.ts";
+import { api, transactionListQuery, transactionMonthRowsQuery, transactionMonthsQuery, useAccounts, useCategories, useSuggestions, useTransactionDetails, useTransactionRow, useUpdateTransaction, type Category, type Transaction, type TxFilters, type TxMonth } from "../api.ts";
 import { AddInvoiceButton, FileIcon } from "./Invoices.tsx";
 import { Amount, Card, Empty, ErrorBox, PageHeader, Sheet, Spinner, TxAmount } from "../components/ui.tsx";
 import { OpsTabs, useListSearch, useTabParams, useTabState } from "../components/OpsSection.tsx";
@@ -367,7 +368,17 @@ function TransactionSheet({ t: root, categories, onClose, onBack = null, panel =
   useEffect(() => {
     setTrail([]);
   }, [rootId]);
-  const t = trail.at(-1) ?? root;
+  const base = trail.at(-1) ?? root;
+  const baseId = base?.id ?? null;
+  // Renommée depuis cette fiche, l'opération y est relue : son titre, et la catégorie qu'elle a pu prendre avec son
+  // nom. La fiche reste ouverte — ce que la liste lui a remis à l'ouverture ne suffit plus.
+  const [renamed, setRenamed] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const reread = useTransactionRow(baseId, renamed === baseId);
+  const t = (renamed === baseId && reread.data) || base;
+  useEffect(() => {
+    setRenaming(false);
+  }, [baseId]);
   const depth = trail.length;
   const back = depth ? () => setTrail((list) => list.slice(0, -1)) : onBack;
   const done = back ?? onClose;
@@ -442,15 +453,32 @@ function TransactionSheet({ t: root, categories, onClose, onBack = null, panel =
       <div ref={start} />
       <Card className="mb-3 p-4">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 text-[15px] font-semibold">{txHeading(t, true)}</div>
-          <button
-            type="button"
-            onClick={ask}
-            title={tr("Demander à l'assistant")}
-            className="press -mr-1 -mt-0.5 flex shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-[12px] font-semibold text-accent"
-          >
-            <Sparkles size={13} /> {tr("Assistant")}
-          </button>
+          {renaming ? (
+            <TxNameForm
+              tx={t}
+              name={details.data?.name ?? null}
+              onDone={(changed) => {
+                setRenaming(false);
+                if (changed) setRenamed(t.id);
+              }}
+            />
+          ) : (
+            <>
+              <div className="flex min-w-0 items-start gap-1">
+                <div className="min-w-0 text-[15px] font-semibold">{txHeading(t, true)}</div>
+                {/* Le relevé d'une carte porte le nom de sa carte : il ne se renomme pas. */}
+                {!t.statement?.card && <RenameButton onClick={() => setRenaming(true)} />}
+              </div>
+              <button
+                type="button"
+                onClick={ask}
+                title={tr("Demander à l'assistant")}
+                className="press -mr-1 -mt-0.5 flex shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-[12px] font-semibold text-accent"
+              >
+                <Sparkles size={13} /> {tr("Assistant")}
+              </button>
+            </>
+          )}
         </div>
         {/* Libellé de la banque, ligne par ligne : son intitulé, puis ce que le créancier a écrit et ses références. */}
         {t.bank_label && t.bank_label.toLowerCase() !== t.label.toLowerCase() && (

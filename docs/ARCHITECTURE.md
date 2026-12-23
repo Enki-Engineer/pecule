@@ -62,6 +62,26 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   compte par la lecture directe — partout où un libellé de banque peut arriver après l'opération ; sur une base
   réparée, elle n'écrit rien. Une source qui relit une opération réparée sous sa seule ligne de change n'en récrit
   ni le libellé ni la clé (`syncFromFinta`).
+- **Le nom donné à la main** — ce que ni la source ni la banque ne nomment, le membre le dit (règles pures
+  `src/lib/tx-name.ts` ; l'écriture, `src/server/tx-names.ts`). Le nom s'écrit dans `merchant`, là où tout le monde
+  le lit déjà, avec sa marque (`merchant_source` : « manuel ») et le nom d'avant à côté (`merchant_before`, retenu
+  une fois : renommer une opération déjà nommée garde celui d'avant le premier nom) ; la clé de libellé suit le nom.
+  **Une seule écriture**, par où passent l'écran (`PUT /api/transactions/:id/name` ; le crayon de la fiche,
+  `components/TxName.tsx`), l'assistant et le serveur MCP (`set_transaction_name`) : ce qu'elle ferait se calcule
+  d'abord (`namePlan` — par les comptes du membre, tout ou rien ; la catégorie qu'une opération sans catégorie
+  prendra, d'une règle ou du précédent le plus récent, en base ou dans la même demande ; les engagements dont le
+  motif perd ou retrouve le débit, celui qu'un autre membre garde pour lui n'étant pas nommé), puis s'applique tel
+  quel (`applyNames`, opération par opération, seulement si elle est encore telle que le plan l'a lue ; elle rend de
+  quoi annuler). **La marque tient le nom** : une source qui relit l'opération n'en récrit ni le nom ni la clé, et
+  ce qu'elle nomme devient le nom d'origine (`syncFromFinta`) ; la reconnaissance des prélèvements passe son tour
+  (`debitNaming`) — sauf pour le prélèvement que le membre relie lui-même à un engagement, dont la marque s'en va
+  (`nameDebits`) — ; la remise à zéro des noms d'engagement ne le retire pas (`resetDebitNames`) ; un nom donné à
+  la main ne sert pas de modèle aux libellés de banque de même forme (`nameFromBankLabels`) ; la réparation des
+  libellés ne retire qu'un faux nom. « Reprendre le nom d'origine » (`nameRestored`) rend le nom d'avant, retire la
+  marque, et fait rejouer ce qui nomme d'office. La fiche d'une opération lit ce que le serveur dit de son nom
+  (`name` de `GET /transactions/:id/details` : donné à la main ou non, le nom d'avant, et s'il est celui d'un
+  engagement relié à ses prélèvements — le renommer là le détacherait, ce que le champ dit avant le geste) ;
+  renommée, elle se relit sans se fermer (`useTransactionRow`).
 - **Devises** — le foyer a un pays, une devise et un fuseau horaire (Réglages → Foyer ; `src/lib/countries.ts`,
   `src/server/region.ts`). Tous les montants gardés (`amount`, `balance`, historiques) sont dans la devise du foyer :
   aucune statistique ne convertit. Un compte tenu dans une autre devise est converti à l'arrivée, au cours de référence

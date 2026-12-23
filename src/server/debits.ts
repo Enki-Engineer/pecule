@@ -3,6 +3,7 @@ import { userAccountsSql } from "./actions.ts";
 import { headlineNames } from "./bank-labels.ts";
 import { amountGap, anchoredForm, closest, finder, groupByForm, plainForm, reading, recognizer, type Formed, type Found, type Hit } from "../lib/debit-forms.ts";
 import { labelKey } from "../lib/labels.ts";
+import { BY_HAND } from "../lib/tx-name.ts";
 import { labelShape, natureSql } from "../lib/nature.ts";
 
 /*
@@ -134,7 +135,7 @@ export async function autoLinkCommitments(userId: number): Promise<number> {
   return linked;
 }
 
-type Named = { id: string; date: string; account_id: string; label: string; bank_label: string | null; amount: number; merchant: string | null; category_id: string | null };
+type Named = { id: string; date: string; account_id: string; label: string; bank_label: string | null; amount: number; merchant: string | null; merchant_source: string | null; category_id: string | null };
 type Linked = { id: number; label: string; label_regex: string; category_id: string | null; monthly: number | null; annual: number | null };
 
 /** Ce qu'on dit à la reconnaissance, en plus des engagements tels qu'ils sont écrits. */
@@ -167,7 +168,8 @@ export type Naming = {
  *
  * Un nom de marchand venu de la banque n'est jamais remplacé — sauf celui qui n'est que le créancier de son intitulé
  * (`headlineNames`) : il ne dit rien de plus que le libellé, et le garder laissait l'engagement sans ses
- * prélèvements —, et sauf celui du prélèvement que le membre relie lui-même (`given`).
+ * prélèvements —, et sauf celui du prélèvement que le membre relie lui-même (`given`). Un nom que le membre a donné à
+ * la main ne se remplace pas non plus, hors ce même geste.
  */
 export async function debitNaming(o: NamingOptions = {}): Promise<Naming> {
   const rows = await q<Omit<Linked, "label_regex"> & { label_regex: string | null }>(
@@ -187,7 +189,7 @@ export async function debitNaming(o: NamingOptions = {}): Promise<Naming> {
     for (const c of list) if (!entry.hits.has(c.id)) entry.hits.set(c.id, { c, found });
     seen.set(t.id, entry);
   };
-  const columns = "t.id, t.date, t.account_id, t.label, t.bank_label, t.amount, t.merchant, t.category_id";
+  const columns = "t.id, t.date, t.account_id, t.label, t.bank_label, t.amount, t.merchant, t.merchant_source, t.category_id";
   for (const [regex, list] of byRegex) {
     // Un motif que la base refuse (admis à la saisie par une ancienne version) n'empêche pas de nommer les autres.
     const txs = await q<Named>(`SELECT ${columns} FROM transactions t WHERE t.amount < 0 AND LOWER(TRIM(t.label)) REGEXP ?`, [regex]).catch((e) => {
@@ -211,6 +213,9 @@ export async function debitNaming(o: NamingOptions = {}): Promise<Naming> {
     const c = recognizer([...hits.values()], -t.amount)!;
     out.picks.set(t.id, c);
     const said = !!o.given && c.id === o.given.commitmentId && t.merchant === o.given.merchant;
+    // Un nom donné à la main (src/server/tx-names.ts) ne se remplace pas, fût-il celui d'un engagement — sauf celui du
+    // prélèvement que le membre relie lui-même : il vient de dire à qui il est.
+    if (t.merchant_source === BY_HAND && !said) continue;
     if (t.merchant && !said && !ours.has(t.merchant) && !headlineNames(t.bank_label).includes(t.merchant)) continue;
     if (t.merchant === c.label && (t.category_id || !c.category_id)) continue;
     out.renamed.push({ t, c });
@@ -227,7 +232,8 @@ export async function debitNaming(o: NamingOptions = {}): Promise<Naming> {
 export async function nameDebits(former: readonly string[] = [], given?: NamingOptions["given"]): Promise<number> {
   const { renamed } = await debitNaming({ former, given });
   for (const { t, c } of renamed) {
-    await exec("UPDATE transactions SET merchant = ?, label_key = ? WHERE id = ?", [c.label, labelKey(t.label, c.label), t.id]);
+    // Le nom de l'engagement n'est pas un nom donné à la main : la marque du prélèvement que le membre a relié s'en va.
+    await exec("UPDATE transactions SET merchant = ?, merchant_source = NULL, merchant_before = NULL, label_key = ? WHERE id = ?", [c.label, labelKey(t.label, c.label), t.id]);
     if (!t.category_id && c.category_id) await exec("UPDATE transactions SET category_id = ?, category_source = 'regle' WHERE id = ? AND category_id IS NULL", [c.category_id, t.id]);
   }
   return renamed.length;
@@ -286,7 +292,8 @@ export async function resetDebitNames(): Promise<{ categories: number; names: nu
       const r = await exec("UPDATE transactions SET category_id = NULL, category_source = NULL WHERE merchant = ? AND category_source = 'regle' AND category_id = ?", [c.label, c.category_id]);
       categories += r.affectedRows;
     }
-    const txs = await q<{ id: string; label: string }>("SELECT id, label FROM transactions WHERE merchant = ?", [c.label]);
+    // Le nom qu'un membre a donné lui-même n'est pas posé d'après un engagement, même s'il s'écrit comme lui.
+    const txs = await q<{ id: string; label: string }>("SELECT id, label FROM transactions WHERE merchant = ? AND merchant_source IS NULL", [c.label]);
     for (const t of txs) {
       await exec("UPDATE transactions SET merchant = NULL, label_key = ? WHERE id = ?", [labelKey(t.label, null), t.id]);
       names++;

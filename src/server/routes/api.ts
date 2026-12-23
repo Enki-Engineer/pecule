@@ -59,6 +59,7 @@ import { day } from "../tools/registry.ts";
 import { coloredPostes, comparePeriods, comparisonSpan, forecast, listMonths, monthDebits, monthFlows, monthlyTrend, monthMerchants, monthTimeline, natureTrend, yearDebits } from "../flows.ts";
 import { debitCommitment, debitSeries, refreshDebitNames, resetDebitNames } from "../debits.ts";
 import { commitmentFromDebit, linkDebit, refusal } from "../debit-link.ts";
+import { applyNames, namePlan, nameRefusal, nameState } from "../tx-names.ts";
 import { importBankLabels } from "../bank-labels.ts";
 import { importBankHistory, removeBankHistory } from "../bank-history.ts";
 import { rateLimit } from "express-rate-limit";
@@ -502,6 +503,30 @@ api.patch("/transactions/:id", async (req, res) => {
   if (body.categoryId !== undefined) await setTransactionCategory(req.params.id, body.categoryId, body.remember);
   if (body.note !== undefined) await setTransactionNote(req.params.id, body.note);
   res.json({ ok: true, undoId: registerUndo(req.user!.id, "Classement", restore) });
+});
+
+/**
+ * Nomme une opération à la main, ou reprend son nom d'origine (`name` null) — la même écriture que l'assistant
+ * (src/server/tx-names.ts). Annulable cinq minutes. `leaves` et `joins` : les engagements du budget qui ne retrouvent
+ * plus ce débit sous son nouveau nom, et ceux qui le retrouvent.
+ */
+api.put("/transactions/:id/name", async (req, res) => {
+  const b = z.object({ name: z.string().max(400).nullable() }).strict().parse(req.body);
+  const id = String(req.params.id);
+  const plan = await namePlan(req.user!.id, [id], b.name);
+  if (!plan.ok) throw nameRefusal(plan.reason, b.name);
+  const done = await applyNames(plan);
+  const now = await one<{ merchant: string | null; merchant_source: string | null; merchant_before: string | null }>("SELECT merchant, merchant_source, merchant_before FROM transactions WHERE id = ?", [id]);
+  const step = done.written ? plan.steps[0] : null;
+  res.json({
+    ok: true,
+    written: done.written,
+    categorized: done.categorized,
+    name: now ? nameState(now) : null,
+    leaves: step?.leaves ?? [],
+    joins: step?.joins ?? [],
+    undoId: done.written ? registerUndo(req.user!.id, "Nom", done.undo) : undefined,
+  });
 });
 
 /* ---------- Statistiques d'une période (un mois ou une année) ---------- */

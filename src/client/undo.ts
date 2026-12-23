@@ -6,9 +6,10 @@ import { t } from "../lib/i18n.ts";
  * Bandeau de confirmation avec « Annuler » (6 s) : rejoue l'état d'avant côté serveur (catégorie,
  * note, ventilation, règle et opérations semblables), puis rafraîchit les écrans.
  */
-export function undoToast(message: string, undoId: string | undefined) {
-  if (!undoId) return void toast.success(message);
+export function undoToast(message: string, undoId: string | undefined, description?: string) {
+  if (!undoId) return void toast.success(message, { description });
   toast.success(message, {
+    description,
     duration: 6000,
     action: {
       label: t("Annuler##retour en arrière"),

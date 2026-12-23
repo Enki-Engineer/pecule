@@ -1,3 +1,4 @@
+import { withoutFx } from "./fx-label.ts";
 import { labelKey } from "./labels.ts";
 
 /*
@@ -130,9 +131,13 @@ export function nameAddsInfo(txLabel: string, name: string): boolean {
   return n.size > 0 && shared(n, words(txLabel)) === 0;
 }
 
-/** Jour d'achat écrit dans un libellé de carte (« Carte 17 02 26 … », « CARTE 17/02/26 … », « Avoir … »). */
+/**
+ * Jour d'achat écrit dans un libellé de carte (« Carte 17 02 26 … », « CARTE 17/02/26 … », « Avoir … »), même quand
+ * la ligne de change d'un achat en devise le précède : une ligne de la banque et l'opération qu'elle a donnée se
+ * retrouvent alors par ce jour, quelle que soit l'écriture de chacune.
+ */
 export const cardDay = (label: string): string | null => {
-  const m = /^(?:carte|avoir)\s+(\d{2})[\s/](\d{2})[\s/](\d{2})\b/i.exec(label.trim());
+  const m = /^(?:carte|avoir)\s+(\d{2})[\s/](\d{2})[\s/](\d{2})\b/i.exec(withoutFx(label).trim());
   return m ? `20${m[3]}-${m[2]}-${m[1]}` : null;
 };
 const dayGap = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400_000;

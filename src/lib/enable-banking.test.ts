@@ -186,3 +186,20 @@ describe("fichier de la clé d'une application", () => {
     expect(ebKeyFile("cle.pem", "-----BEGIN PRIVATE KEY-----\nMIIE").kind).toBe("inconnu");
   });
 });
+
+describe("intitulé d'un achat en devise", () => {
+  it("garde la ligne du marchand, que la ligne de change la suive ou la précède", () => {
+    expect(ebHeadline({ remittance_information: ["CARTE 03/05/26 Atelier Nord", "42,50 PLN / 1 euro = 4,250000000"] })).toBe("CARTE 03/05/26 Atelier Nord");
+    expect(ebHeadline({ remittance_information: ["42,50 PLN / 1 euro = 4,250000000", "CARTE 03/05/26 Atelier Nord"] })).toBe("CARTE 03/05/26 Atelier Nord");
+    // Rien d'autre que le change : la ligne telle quelle.
+    expect(ebHeadline({ remittance_information: ["42,50 PLN / 1 euro = 4,250000000"] })).toBe("42,50 PLN / 1 euro = 4,250000000");
+  });
+
+  it("donne à l'achat la clé de son marchand, la même qu'un achat en euros", () => {
+    const key = (lines: string[]) => labelKey(historyLabel(ebHeadline({ remittance_information: lines })));
+    expect(key(["CARTE 03/05/26 Atelier Nord", "42,50 PLN / 1 euro = 4,250000000"])).toBe("atelier nord");
+    expect(key(["CARTE 03/05/26 ATELIER NORD 30,00 USD / 1 euro = 1,100000000"])).toBe("atelier nord");
+    expect(key(["30,00 USD / 1 euro = 1,100000000 CARTE 03/05/26 ATELIER NORD"])).toBe("atelier nord");
+    expect(key(["CARTE 12/05/26 ATELIER NORD"])).toBe("atelier nord");
+  });
+});

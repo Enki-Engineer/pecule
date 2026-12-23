@@ -7,11 +7,16 @@
  * achat fait après l'arrêté de la carte). Le jour de l'achat, lui, est écrit dans le libellé des deux côtés.
  */
 
+import { withoutFx } from "./fx-label.ts";
+
 export type RecTx = { id: string; date: string; amount: number; label: string; status: string };
 
-/** Jour de l'achat lu dans un libellé de carte : « CARTE 05/11/26 … », « Carte 05 11 26 … », « Avoir 05 11 26 … ». */
+/**
+ * Jour de l'achat lu dans un libellé de carte : « CARTE 05/11/26 … », « Carte 05 11 26 … », « Avoir 05 11 26 … » —
+ * même quand la ligne de change d'un achat en devise le précède.
+ */
 export function purchaseDay(label: string): string | null {
-  const m = /^\s*(?:carte|avoir)\s+(\d{2})[/ .-](\d{2})[/ .-](\d{2}|\d{4})\b/i.exec(label);
+  const m = /^\s*(?:carte|avoir)\s+(\d{2})[/ .-](\d{2})[/ .-](\d{2}|\d{4})\b/i.exec(withoutFx(label));
   if (!m) return null;
   const year = m[3].length === 2 ? `20${m[3]}` : m[3];
   const day = `${year}-${m[2]}-${m[1]}`;

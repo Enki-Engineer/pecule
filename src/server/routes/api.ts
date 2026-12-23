@@ -16,7 +16,7 @@ import { acceptSourceValue, addExchange, addWallet, archiveManualLine, countOnce
 import { requireAdmin, requireApiToken, requireAuth, requireSyncAccess, createEnrollmentLink } from "../auth.ts";
 import { guessCategory, lastSyncRuns, markCardDuplicates, fintaConnections, fintaEnabled } from "../finta.ts";
 import { syncBanks } from "../bank-sync.ts";
-import { labelKey } from "../../lib/labels.ts";
+import { labelKey, noName } from "../../lib/labels.ts";
 import { locale, t as tr } from "../../lib/i18n.ts";
 import { labelShape, merchantName, natureSql, shapeRegex } from "../../lib/nature.ts";
 import { LOAN_LIMITS, summarizeLoan, type ScheduleRow } from "../../lib/loans.ts";
@@ -1078,14 +1078,16 @@ admin.post("/import/transactions", async (req, res) => {
   let inserted = 0;
   let categorized = 0;
   for (const t of list) {
-    const key = labelKey(t.label, t.merchant);
+    // Un faux nom (« Inconnu ») n'est pas un nom : il ne s'écrit pas.
+    const merchant = noName(t.merchant) ? null : t.merchant;
+    const key = labelKey(t.label, merchant);
     const r = await exec(
       `INSERT INTO transactions (id, account_id, date, amount, label, merchant, label_key, status, category_id, category_source, origin)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, 'reprise')
        ON DUPLICATE KEY UPDATE
          category_id = IF(category_source IS NULL OR category_source IN ('auto', 'regle'), COALESCE(VALUES(category_id), category_id), category_id),
          category_source = IF(category_source IS NULL OR category_source IN ('auto', 'regle'), IF(VALUES(category_id) IS NULL, category_source, 'reprise'), category_source)`,
-      [t.id, t.accountId, t.date, t.amount, t.label.slice(0, 512), t.merchant, key, t.categoryId, t.categoryId ? "reprise" : null],
+      [t.id, t.accountId, t.date, t.amount, t.label.slice(0, 512), merchant, key, t.categoryId, t.categoryId ? "reprise" : null],
     );
     if (r.affectedRows === 1) inserted++;
     if (t.categoryId) categorized++;

@@ -29,6 +29,7 @@ import { kick as kickImports, resumeImports } from "./imports/batches.ts";
 import { loadServiceKeys } from "./service-keys.ts";
 import { loadRegion } from "./region.ts";
 import { fillPurchaseDates } from "./stat-dates.ts";
+import { repairLabels } from "./label-repair.ts";
 import { fillDocumentTopics, remaskBatchDocuments } from "./documents.ts";
 import { FxError, refreshFx } from "./fx.ts";
 import { refreshWealth } from "./wealth.ts";
@@ -332,8 +333,13 @@ async function bootstrap(opts: { restored?: boolean } = {}): Promise<{ applied: 
     boot.phase = "pret";
     // Noms de catégories traduits : en mémoire dès l'ouverture (les textes écrits par le serveur s'en servent).
     void dataNames("fr").catch(() => {});
-    // Jour d'achat des opérations de carte déjà là (première ouverture après la migration 0028, puis sans effet).
-    void fillPurchaseDates()
+    // Libellés et noms déjà là : faux nom retiré, ligne de change d'un achat en devise remplacée par le marchand que
+    // nomme le libellé de la banque (première ouverture après la 1.142.0, puis sans effet). Le jour d'achat suit.
+    void repairLabels()
+      .then((r) => (r.names || r.labels || r.keys || r.rules) && console.log(`[libellés] ${r.names} faux nom(s) retiré(s), ${r.labels} libellé(s) réparé(s), ${r.keys} clé(s) refaite(s), ${r.categorized} opération(s) classée(s), ${r.rules} règle(s) retirée(s)`))
+      .catch((e) => console.error("[libellés] réparation", e))
+      // Jour d'achat des opérations de carte déjà là (première ouverture après la migration 0028, puis sans effet).
+      .then(() => fillPurchaseDates())
       .then((n) => n && console.log(`[jour d'achat] ${n} opération(s) complétée(s)`))
       .catch((e) => console.error("[jour d'achat]", e));
     // Nature des contrats déjà au coffre (première ouverture après la migration 0030, puis sans effet).

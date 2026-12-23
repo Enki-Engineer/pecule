@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expectedIn, lineLoads, matchBudget, offBudget, recurringKey, recurringSeries, type BudgetLine, type RecurringRow, type RecurringSeries } from "./recurring.ts";
+import { expectedIn, lineLoads, matchBudget, offBudget, recurringKey, recurringSeries, seriesKey, type BudgetLine, type RecurringRow, type RecurringSeries } from "./recurring.ts";
 
 const row = (date: string, amount: number, key: string, name = key, kind: "depense" | "revenu" = amount < 0 ? "depense" : "revenu"): RecurringRow => ({ date, amount, key, name, kind, category: null });
 
@@ -265,5 +265,39 @@ describe("matchBudget : le motif de libellé d'abord", () => {
     expect(offBudget(load(1.5, 0.79))).toBe(false);
     expect(offBudget(load(40, 87.4))).toBe(true);
     expect(offBudget(load(130, 70))).toBe(true);
+  });
+});
+
+// Données fictives : aucun marchand, montant ni cours réel.
+describe("seriesKey", () => {
+  const op = (label: string, merchant: string | null = null, label_key = "", amount = -14) => ({ label, merchant, label_key, amount });
+
+  it("garde la forme du libellé pour un prélèvement sans nom, la clé du marchand sinon", () => {
+    expect(seriesKey(op("05210 N2200000000000001"))).toBe("forme:05210 n9");
+    expect(seriesKey(op("Carte 03 05 26 Atelier Nord Cb 1234", null, "atelier nord"))).toBe("nom:atelier nord");
+    expect(seriesKey(op("Prlv Sepa Eau De La Ville", "Eau de la ville", "eau de la ville"))).toBe("nom:eau de la ville");
+  });
+
+  it("regroupe par son prix en devise l'achat que rien ne nomme", () => {
+    const june = seriesKey(op("42 50 Pln 1 Euro 4 250000000"));
+    expect(june).toBe("devise:PLN|42.50");
+    // Le cours change d'un mois à l'autre, pas le prix.
+    expect(seriesKey(op("42 50 Pln 1 Euro 4 310000000", null, "", -9.86))).toBe(june);
+    expect(seriesKey(op("42 50 Pln 1 Euro 4 250000000", "Inconnu", "inconnu"))).toBe(june);
+    // Un autre prix, une autre devise : une autre série — ce ne sont pas « les achats sans clé ».
+    expect(seriesKey(op("30 00 Usd 1 Euro 1 100000000"))).toBe("devise:USD|30.00");
+    expect(seriesKey(op("12 00 Usd 1 Euro 1 100000000"))).not.toBe(seriesKey(op("30 00 Usd 1 Euro 1 100000000")));
+  });
+
+  it("laisse au nom l'achat en devise qui en a un vrai, et au libellé celui que la banque a permis de réparer", () => {
+    expect(seriesKey(op("42 50 Pln 1 Euro 4 250000000", "Studio Lumen", "studio lumen"))).toBe("nom:studio lumen");
+    expect(seriesKey(op("Carte 05 05 26 Studio Lumen", null, "studio lumen"))).toBe("nom:studio lumen");
+  });
+
+  it("fait une série de trois mois d'un abonnement payé en devise, sans y mêler un autre achat sans clé", () => {
+    const row = (date: string, label: string, amount: number): RecurringRow => ({ date, amount, key: seriesKey({ label, merchant: null, label_key: "", amount }), name: "Achat en devise", kind: "depense", category: "Abonnements" });
+    const rows = [row("2026-03-09", "42 50 Pln 1 Euro 4 210000000", -10.1), row("2026-04-09", "42 50 Pln 1 Euro 4 250000000", -10), row("2026-05-11", "42 50 Pln 1 Euro 4 230000000", -10.05), row("2026-04-20", "30 00 Usd 1 Euro 1 100000000", -27.27)];
+    const series = recurringSeries(rows, "2026-06");
+    expect(series.map((s) => [s.key.replace(/^-\|/, ""), s.months])).toEqual([["devise:PLN|42.50", 3]]);
   });
 });

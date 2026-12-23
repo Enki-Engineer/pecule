@@ -2,6 +2,7 @@
  * Enable Banking : règles pures qui traduisent ce que renvoie l'API (comptes, soldes, opérations) dans les
  * termes de Pécule. Vérifiées sur l'API réelle (docs/connecteurs/enable-banking.md). Aucun appel réseau ici.
  */
+import { fxOnly } from "./fx-label.ts";
 import type { AccountKind } from "./labels.ts";
 
 export type EbAccount = {
@@ -93,10 +94,13 @@ export const ebBankLabel = (t: Pick<EbTransaction, "remittance_information">) =>
 /**
  * Intitulé de l'opération : la première ligne (« PRLV SEPA CRÉANCIER », « CARTE 05/11/26 ENSEIGNE »), la même d'un mois
  * à l'autre, sans les références qui changent. Un virement à l'intitulé générique de la banque (« VIR Virement depuis
- * … ») est complété par la ligne suivante, qui nomme l'autre partie.
+ * … ») est complété par la ligne suivante, qui nomme l'autre partie. La ligne de change d'un achat en devise n'est
+ * l'intitulé de rien : si la banque l'écrit d'abord, c'est la ligne d'après qui nomme le marchand.
  */
 export function ebHeadline(t: Pick<EbTransaction, "remittance_information">): string {
-  const [first = "", second] = ebLines(t);
+  const all = ebLines(t);
+  const said = all.filter((l) => !fxOnly(l));
+  const [first = "", second] = said.length ? said : all;
   const generic = /^VIR\s+Virement\s+(de|depuis|vers|pour)\b/i.test(first) && !!second && /\p{L}{2}/u.test(second) && !/\d{4}/.test(second);
   return (generic ? `${first} ${second}` : first).slice(0, 255);
 }

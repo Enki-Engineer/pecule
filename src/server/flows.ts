@@ -3,11 +3,11 @@ import { q } from "./db.ts";
 import { isExpense, lineKind, peerOwner, STAT_DATE_JOIN, STAT_SCOPE, statDate } from "./stats.ts";
 import { debitSeries } from "./debits.ts";
 import { finder, reading } from "../lib/debit-forms.ts";
-import { labelShape, merchantName, natureOf, natureSql } from "../lib/nature.ts";
+import { merchantName, natureOf, natureSql } from "../lib/nature.ts";
 import { txTitle } from "../lib/labels.ts";
 import type { TimelinePoint } from "../lib/timeline.ts";
 import { addMonths, FORECAST_MONTHS, periodRange } from "../lib/periods.ts";
-import { expectedIn, recurringKey, recurringSeries, type Expected, type RecurringRow, type RecurringSeries } from "../lib/recurring.ts";
+import { expectedIn, recurringSeries, seriesKey, type Expected, type RecurringRow, type RecurringSeries } from "../lib/recurring.ts";
 import { mergeDebitRows } from "../lib/debit-rows.ts";
 import { pickColored } from "../lib/breakdown.ts";
 import { t as translated, tk } from "../lib/i18n.ts";
@@ -145,7 +145,7 @@ export function recurringRow(r: { date: string; amount: number; label: string; m
   return {
     date: r.date,
     amount: r.amount,
-    key: nature === "prelevement" && !r.merchant ? `forme:${labelShape(r.label)}` : `nom:${recurringKey(r.label_key)}`,
+    key: seriesKey(r),
     name: seriesName(txTitle({ merchant: r.merchant, label: r.label, bank_label: r.bank_label, category_name: r.category })),
     kind: r.kind,
     category: r.category,

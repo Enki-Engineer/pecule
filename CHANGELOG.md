@@ -3,6 +3,45 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.142.0
+
+Aucune migration, aucun réglage nouveau pour qui héberge. Au démarrage qui suit la mise à jour, Pécule relit ses
+opérations et répare ce qui suit ; le journal du serveur dit combien.
+
+- **Un achat payé dans une autre devise porte le nom de son marchand.** Sur un compte tenu dans la devise du foyer,
+  la banque écrit à côté du marchand ce que l'achat a coûté dans sa devise et le cours appliqué (« 30,00 USD /
+  1 euro = 1,10 »). Une source ne transmettait que cette ligne : elle devenait le libellé de l'opération, son titre
+  à l'écran et sa clé de classement. Tous les achats d'une même devise passaient alors pour le même marchand,
+  prenaient d'office la catégorie du précédent, et le motif d'une ligne du budget ne les retrouvait pas. Cette
+  ligne n'est plus ni un libellé, ni un titre, ni une clé. Quand l'opération porte le libellé de la banque — lu en
+  direct, ou apporté par son export —, le marchand qu'il nomme prend la place de la ligne de change, et le jour
+  de l'achat est lu avec lui.
+- **Sans marchand connu, l'opération le dit** : « Achat en devise (USD) », au lieu des chiffres de son cours. Elle
+  n'est plus classée d'après les autres achats de la devise. Un abonnement payé en devise reste reconnu dans ce
+  qui revient chaque mois, par son prix dans sa devise.
+- **« Inconnu » n'est plus un nom.** Une source écrivait ce mot à la place du nom qu'elle ne connaissait pas : il
+  devenait le titre de l'opération, et toutes les opérations « inconnues » — un salaire, un remboursement, un
+  achat — partageaient une même clé, donc une même catégorie d'office. Il ne s'écrit plus, ne s'affiche plus et ne
+  classe plus rien.
+- **Ce qui est déjà là est réparé**, au démarrage puis après chaque lecture de la banque et chaque import de son
+  export : le faux nom est retiré, la ligne de change quitte le libellé, la clé de classement est refaite. Aucune
+  catégorie déjà posée ne change. Une opération restée sans catégorie prend celle du marchand qu'elle vient de
+  retrouver, comme à son arrivée. Une règle de classement dont le motif n'était que « inconnu » est retirée.
+- **La fiche d'une facture nomme l'opération reliée comme la liste des opérations**, au lieu de son libellé brut.
+
+À savoir :
+
+- Des opérations changent de libellé (`label`), de nom (`merchant`) et de clé (`label_key`) à ce démarrage. Le
+  journal l'écrit : « [libellés] N faux nom(s) retiré(s), N libellé(s) réparé(s), N clé(s) refaite(s), N
+  opération(s) classée(s), N règle(s) retirée(s) ». Rejouée, la réparation n'écrit rien.
+- Un achat réparé retrouve son jour d'achat (`purchase_date`) : dans un foyer qui compte ses achats par carte au
+  jour de l'achat, il passe du mois de son prélèvement au mois de l'achat.
+- Un achat en devise que ni la source ni la banque ne nomment garde sa ligne de change pour libellé, avec une clé
+  vide : il s'affiche « Achat en devise », n'est classé d'après aucun autre, et ne sert de précédent à aucun
+  autre. Le nommer à la main n'est pas encore possible.
+- Les règles dont le motif est « inconnu » ou « unknown » sont supprimées.
+- Relue par une source qui n'en donne que la ligne de change, une opération réparée garde son libellé et sa clé.
+
 ## 1.141.0
 
 Aucune migration, aucun réglage nouveau pour qui héberge.

@@ -1,7 +1,8 @@
 import { isDemo } from "./demo-context.ts";
 import { env } from "./env.ts";
 import { exec, one, q, withLock } from "./db.ts";
-import { classifyAccount, labelKey } from "../lib/labels.ts";
+import { fxOnly } from "../lib/fx-label.ts";
+import { classifyAccount, labelKey, noName } from "../lib/labels.ts";
 import { accountHousehold } from "./household.ts";
 import { ebAdoptedAccounts } from "./enable-banking.ts";
 import { guessCategory } from "./guess.ts";
@@ -211,7 +212,12 @@ export async function syncFromFinta(source: string): Promise<SyncResult | null> 
         seen++;
         const id = t.providerId ?? `finta:${t.id}`;
         const label = (t.summary ?? t.originalDescription ?? "").slice(0, 512) || "(sans libellé)";
-        const key = labelKey(label, t.merchantName);
+        // Un faux nom (« Inconnu ») n'est pas un nom : il ne s'écrit pas, et ne fait pas la clé.
+        const name = noName(t.merchantName) ? null : t.merchantName;
+        // Achat en devise : Finta n'en transmet que la ligne de change (relevé le 21/12/2026). Ce n'est pas un libellé à
+        // récrire sur celui que le libellé de la banque a permis de réparer, ni de quoi refaire sa clé.
+        const bare = fxOnly(label) ? 1 : 0;
+        const key = labelKey(label, name);
         const money = convert(t.amount, currencies.get(accountId) ?? home, date);
         await exec(
           `INSERT INTO transactions (id, finta_id, account_id, date, amount, original_amount, original_currency, label, merchant, label_key, status, origin)
@@ -220,10 +226,10 @@ export async function syncFromFinta(source: string): Promise<SyncResult | null> 
              -- Compte en devise : la conversion déjà gardée reste tant que le montant d'origine n'a pas changé (elle ne suit pas le cours du jour).
              amount = IF(VALUES(original_currency) IS NOT NULL AND original_amount <=> VALUES(original_amount) AND original_currency <=> VALUES(original_currency), amount, VALUES(amount)),
              original_amount = VALUES(original_amount), original_currency = VALUES(original_currency),
-             label = VALUES(label), merchant = COALESCE(VALUES(merchant), merchant), status = VALUES(status),
-             -- Une opération nommée depuis (engagement, libellé de la banque) garde la clé de ce nom.
-             label_key = IF(VALUES(merchant) IS NULL AND merchant IS NOT NULL, label_key, VALUES(label_key))`,
-          [id, t.id, accountId, date, money.amount, money.originalAmount, money.originalCurrency, label, t.merchantName, key, t.status],
+             label = IF(?, label, VALUES(label)), merchant = COALESCE(VALUES(merchant), merchant), status = VALUES(status),
+             -- Une opération nommée depuis (engagement, libellé de la banque) garde la clé de ce nom ; un achat en devise, celle de son libellé réparé.
+             label_key = IF(VALUES(merchant) IS NULL AND (merchant IS NOT NULL OR ?), label_key, VALUES(label_key))`,
+          [id, t.id, accountId, date, money.amount, money.originalAmount, money.originalCurrency, label, name, key, t.status, bare, bare],
         );
         if (!known.has(id)) {
           known.add(id); // même providerId vu par deux connexions : une seule insertion

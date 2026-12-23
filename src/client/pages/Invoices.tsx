@@ -23,7 +23,7 @@ import { Amount, Card, Empty, ErrorBox, Field, FilterChip, PageHeader, Sheet, Sp
 import { OpsTabs, useListSearch, useTabParams } from "../components/OpsSection.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { dateFr, moneyIn, moneySymbol } from "../format.ts";
-import { displayLabel } from "../../lib/labels.ts";
+import { displayLabel, txTitle } from "../../lib/labels.ts";
 import { DataTable, type Column } from "../components/DataTable.tsx";
 import { ContextMenu, useContextMenu } from "../components/ContextMenu.tsx";
 import { BrandLogo } from "../components/Logo.tsx";
@@ -525,7 +525,7 @@ function LinkedTransactions({
           {txs.map((tx) => (
             <div key={tx.id} className="flex items-center gap-3 px-4 py-3">
               <Link to={`/operations?q=${encodeURIComponent(displayLabel(tx.label))}`} className="min-w-0 flex-1">
-                <div className="truncate text-[14px] font-medium">{tx.merchant || displayLabel(tx.label)}</div>
+                <div className="truncate text-[14px] font-medium">{txTitle(tx)}</div>
                 <div className="truncate text-xs text-muted">
                   {dateFr(tx.date)} · {tx.account_name}
                 </div>
@@ -586,7 +586,7 @@ function PaymentRow({ tx, detail, onLink }: { tx: LinkedTransaction; detail: str
     <button type="button" onClick={() => onLink(tx.id)} className="press flex w-full items-center gap-3 px-4 py-3 text-left" data-payment={tx.id}>
       <Link2 size={16} className="shrink-0 text-accent" />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[14px] font-medium">{tx.merchant || displayLabel(tx.label)}</div>
+        <div className="truncate text-[14px] font-medium">{txTitle(tx)}</div>
         <div className="truncate text-xs text-muted">{detail}</div>
       </div>
       <Amount value={tx.amount} className="text-sm font-semibold" />

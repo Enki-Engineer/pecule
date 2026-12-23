@@ -3,10 +3,30 @@
  * (« Carte 11 10 26 Mcdonald S Cb 1234 » → « mcdonald s »). Sert à reconnaître une
  * opération déjà vue pour lui reprendre sa catégorie.
  */
+import { fxLine, fxOnly, withoutFx } from "./fx-label.ts";
 import { labels, t, td, tk } from "./i18n.ts";
 
+/**
+ * Faux noms : ce qu'une source écrit à la place du nom qu'elle ne connaît pas. Ce n'est le nom de personne — ni un
+ * titre à l'écran, ni de quoi faire une clé de libellé : toutes les opérations « inconnues » se ressembleraient, et
+ * chacune reprendrait la catégorie de la précédente (relevé le 21/12/2026 sur une vraie installation : un salaire, un
+ * remboursement et des achats par carte y portaient le même faux nom).
+ */
+export const NO_NAMES: readonly string[] = ["Inconnu", "Unknown"];
+
+/** Pas de nom : rien, ou un faux nom. */
+export function noName(name: string | null | undefined): boolean {
+  const n = (name ?? "").trim().toLowerCase();
+  return !n || NO_NAMES.some((p) => p.toLowerCase() === n);
+}
+
+/**
+ * La clé d'un libellé — ou du nom de l'opération, s'il en a un vrai. La ligne de change d'un achat en devise n'en fait
+ * pas partie : un libellé qui n'est que cette ligne n'a pas de clé (« 30 00 Usd 1 Euro 1 … » donnait « usd euro »,
+ * la même pour tous les achats en dollars), et l'opération n'est alors classée d'après aucune autre.
+ */
 export function labelKey(label: string, merchant?: string | null): string {
-  const base = (merchant && merchant.trim().length >= 3 ? merchant : label) ?? "";
+  const base = (merchant && !noName(merchant) && merchant.trim().length >= 3 ? merchant : withoutFx(label)) ?? "";
   // Borné d'emblée : un libellé démesuré (fichier hostile) ne doit pas coûter du calcul.
   return base
     .slice(0, 400)
@@ -90,7 +110,7 @@ export const OWNER_ORDER: readonly string[] = ["joint", "autre", "pro"];
 
 /** Libellé affiché : sans la date de carte (« Carte 11 10 26 »), le n° de carte ni les préfixes SEPA. */
 export function displayLabel(label: string): string {
-  const s = label
+  const s = (withoutFx(label) || label)
     .replace(/^(Carte|Avoir)\s+\d{2}\s\d{2}\s\d{2,4}\s+/i, "")
     .replace(/^Prlv Sepa\s+/i, "")
     // « Vir Virement depuis … » (intitulé générique de la banque) : un seul « Virement ».
@@ -108,13 +128,18 @@ export function isCodeLabel(label: string): boolean {
   return s.length > 0 && (/^\d{4,}/.test(s) || digits / s.length > 0.6);
 }
 
-/** Intitulé d'un libellé de banque : sa première ligne (les suivantes portent le texte du créancier et les références). */
-export const bankHeadline = (label: string): string => label.split("\n")[0].trim();
+/**
+ * Intitulé d'un libellé de banque : sa première ligne (les suivantes portent le texte du créancier et les références),
+ * sans la ligne de change d'un achat en devise — qu'elle suive le marchand, le précède ou tienne la ligne d'avant.
+ */
+export const bankHeadline = (label: string): string => withoutFx(label).split("\n")[0].trim() || label.split("\n")[0].trim();
 
 /** Libellé de la banque (en capitales) tel qu'on l'affiche : son intitulé, sans préfixe SEPA ni date de carte. */
 export function displayBankLabel(label: string): string {
   const s = bankHeadline(label)
-    .replace(/^(CARTE|AVOIR)\s+\d{2}\/\d{2}\/\d{2,4}\s+/i, "")
+    // « CARTE 05/11/26 … CB*1234 », ou la même ligne gardée ponctuation en espaces (« Carte 05 11 26 … Cb 1234 »).
+    .replace(/^(CARTE|AVOIR)\s+\d{2}[/ ]\d{2}[/ ]\d{2,4}\s+/i, "")
+    .replace(/\s+CB[* ]?\d{4}$/i, "")
     .replace(/^PRLV SEPA\s+/i, "")
     .replace(/^VIR\s+(?=Virement\s)/i, "")
     .replace(/^VIR(\s+INST|\s+SEPA)?\s+/i, "Virement ")
@@ -129,7 +154,8 @@ export function displayBankLabel(label: string): string {
  * contrat, identifiants), qui ne disent rien à la lecture. Null s'il ne reste aucun mot.
  */
 export function bankMotif(label: string | null | undefined): string | null {
-  const lines = (label ?? "")
+  // La ligne de change d'un achat en devise n'est pas un texte du créancier.
+  const lines = withoutFx(label)
     .split("\n")
     .slice(1)
     .map((l) => l.trim())
@@ -158,9 +184,18 @@ export function bankMotif(label: string | null | undefined): string | null {
   return cased.slice(0, 140);
 }
 
-/** Titre d'une opération : marchand, sinon libellé nettoyé ; pour un libellé codé, le libellé de la banque, sinon la catégorie ou le code. */
+/**
+ * Titre d'une opération : son nom, sinon son libellé nettoyé ; pour un libellé codé, le libellé de la banque, sinon la
+ * catégorie ou le code. Un faux nom n'est pas un titre. Un achat en devise dont la source n'a transmis que la ligne de
+ * change prend le marchand que nomme le libellé de la banque ; à défaut il est dit tel quel, avec sa devise — jamais
+ * par les chiffres de son cours.
+ */
 export function txTitle(tx: { merchant: string | null; label: string; bank_label?: string | null; category_name?: string | null }): string {
-  if (tx.merchant) return tx.merchant;
+  if (tx.merchant && !noName(tx.merchant)) return tx.merchant;
+  if (fxOnly(tx.label)) {
+    const head = tx.bank_label ? bankHeadline(tx.bank_label) : "";
+    return head && !fxOnly(head) ? displayBankLabel(tx.bank_label!) : t("Achat en devise ({devise})", { devise: fxLine(tx.label)!.currency });
+  }
   if (!isCodeLabel(tx.label)) return displayLabel(tx.label);
   if (tx.bank_label) return displayBankLabel(tx.bank_label);
   const code = displayLabel(tx.label).split(/\s+/)[0];

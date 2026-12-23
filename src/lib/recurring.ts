@@ -1,5 +1,8 @@
 import { addMonths } from "./periods.ts";
 import { designates, type Marked, type Motif } from "./commitments.ts";
+import { fxLine, fxOnly } from "./fx-label.ts";
+import { noName } from "./labels.ts";
+import { labelShape, natureOf } from "./nature.ts";
 
 /*
  * Récurrences : ce qui revient chaque mois (prélèvements, abonnements payés par carte, virements, salaire, loyers),
@@ -54,6 +57,18 @@ export const recurringKey = (labelKey: string): string =>
     .split(" ")
     .filter((w) => !MONTH_NAMES.has(w))
     .join(" ") || labelKey;
+
+/**
+ * Clé qui regroupe ce qui revient : la forme du libellé pour un prélèvement sans nom, la clé du marchand sinon.
+ * Un achat en devise que rien ne nomme — son libellé n'est que sa ligne de change — n'a pas de clé de libellé : ce qui
+ * le fait revenir d'un mois à l'autre est son prix dans sa devise, qu'un abonnement paie toujours le même. Sans cela,
+ * tous les achats sans clé formeraient une seule série.
+ */
+export function seriesKey(r: { label: string; merchant: string | null; label_key: string; amount: number }): string {
+  const fx = noName(r.merchant) && fxOnly(r.label) ? fxLine(r.label) : null;
+  if (fx) return `devise:${fx.currency}|${fx.amount.toFixed(2)}`;
+  return natureOf(r.label, r.amount) === "prelevement" && !r.merchant ? `forme:${labelShape(r.label)}` : `nom:${recurringKey(r.label_key)}`;
+}
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);

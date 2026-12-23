@@ -5,6 +5,7 @@ import { refreshDebitNames } from "./debits.ts";
 import { syncEnableBanking, type EbSyncResult } from "./enable-banking.ts";
 import { fintaEnabled, markCardDuplicates, syncFromFinta } from "./finta.ts";
 import { matchInvoices } from "./invoices.ts";
+import { repairLabels } from "./label-repair.ts";
 import { fillPurchaseDates } from "./stat-dates.ts";
 
 /*
@@ -17,6 +18,9 @@ export type BankSyncResult = { runId: number | null; seen: number; inserted: num
 
 /** Après toute arrivée d'opérations, quelle qu'en soit la source. */
 export async function afterBankSync(): Promise<void> {
+  // D'abord les libellés : un faux nom retiré, la ligne de change d'un achat en devise remplacée par le marchand que
+  // nomme le libellé de la banque. Tout ce qui suit — jour d'achat, noms, factures — lit le libellé réparé.
+  await repairLabels().catch((e) => console.error("[libellés] réparation", e));
   // Jour d'achat des opérations de carte, lu dans le libellé quand la source ne l'a pas donné.
   await fillPurchaseDates().catch((e) => console.error("[jour d'achat]", e));
   await markCardDuplicates();

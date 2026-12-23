@@ -9,6 +9,7 @@ import { ActionError } from "../actions.ts";
 import { requireAdmin } from "../auth.ts";
 import { isDemo } from "../demo-context.ts";
 import { listMembers } from "../members.ts";
+import { repairLabels } from "../label-repair.ts";
 import { ebAdopt, ebBanks, ebCards, ebCompare, ebForget, ebRemoveSession, ebSaveKey, ebStartAuth, ebStatus } from "../enable-banking.ts";
 import { readEnableBankingNow } from "../bank-sync.ts";
 import { cardsWithAccounts } from "../balance.ts";
@@ -66,6 +67,8 @@ bankApi.post("/bank/enable-banking/adopt", requireAdmin, async (req, res) => {
   // `map` : cible imposée pour un compte lu (« eb:… » → compte de Pécule), quand le comparatif ne peut pas la trouver.
   const { apply, map } = z.object({ apply: z.boolean().optional(), map: z.record(z.string().max(64), z.string().max(64)).optional() }).parse(req.body ?? {});
   const result = await ebAdopt({ apply, map });
+  // Les opérations déjà là viennent de recevoir le libellé de la banque : celles qui n'avaient qu'une ligne de change y trouvent leur marchand.
+  if (result.applied) await repairLabels().catch((e) => console.error("[libellés] réparation", e));
   if (result.applied) await logAudit("bascule Enable Banking", null, result.accounts.map((a) => ({ compte: a.target?.id, rattachees: a.attached, redatees: a.redated, retablies: a.restored, ajoutees: a.added })));
   res.json(result);
 });

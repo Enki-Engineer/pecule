@@ -214,10 +214,12 @@ export const comptes: ManualTheme = {
       body: [
         tk("Tous les totaux, les budgets et le patrimoine sont dans la devise du foyer. Un compte tenu dans une autre devise est converti au cours de référence de la Banque centrale européenne du jour de chaque opération."),
         tk("Le montant d'origine reste affiché sous le montant converti, sur l'opération comme sur le solde du compte."),
+        tk("Un achat payé en devise depuis un compte tenu dans la devise du foyer est autre chose : ta banque l'a déjà converti, et elle écrit à côté du marchand son prix en devise et le cours appliqué. Pécule garde le marchand pour libellé — c'est lui qui fait retrouver la catégorie d'un mois à l'autre — et laisse cette ligne de change dans le libellé de la banque, que la fiche de l'opération montre en entier."),
+        tk("Quand la source de tes opérations ne transmet que cette ligne de change, sans le marchand, l'opération s'intitule « Achat en devise », suivi de sa devise. Pécule ne devine pas le marchand : elle n'est classée d'après aucune autre, c'est à toi de dire sa catégorie. Si le libellé de la banque arrive ensuite — par la lecture directe de ta banque ou par son export —, le marchand prend sa place de lui-même."),
         tk("La devise du foyer se choisit dans [[Réglages]] → [[Foyer]] : voir [Pays, devise et fuseau horaire](/manuel/pays-devise)."),
       ],
       links: [{ to: "/reglages/foyer", label: ["Réglages", "Foyer"] }],
-      words: tk("monnaie dollar franc suisse livre conversion taux de change étranger euro"),
+      words: tk("monnaie dollar franc suisse livre conversion taux de change étranger euro achat en devise ligne de change cours marchand inconnu"),
     },
   ],
 };

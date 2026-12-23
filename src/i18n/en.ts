@@ -5504,4 +5504,5 @@ export const en: Dict = {
   "mois type sur {n} mois": ["typical month over {n} month", "typical month over {n} months"],
   "{n} mois d'historique": ["{n} month of history", "{n} months of history"],
   "solde médian de {n} mois, revenus réels": ["median balance of {n} month, actual income", "median balance of {n} months, actual income"],
+  "Achat en devise ({devise})": "Foreign-currency purchase ({devise})",
 };

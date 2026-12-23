@@ -54,3 +54,21 @@ describe("merchantName", () => {
     expect(merchantName("Carte 01 11 26 Amazon Payments", "Amazon")).toBe("Amazon");
   });
 });
+
+describe("merchantName, faux nom et ligne de change", () => {
+  it("ne prend pas un faux nom pour un marchand", () => {
+    expect(merchantName("Carte 03 05 26 Atelier Nord Cb 1234", "Inconnu")).toBe("Atelier Nord");
+    expect(merchantName("Carte 03 05 26 Atelier Nord Cb 1234", "Unknown")).toBe("Atelier Nord");
+    expect(merchantName("Carte 03 05 26 Atl Nrd", "Atelier Nord")).toBe("Atelier Nord");
+  });
+
+  it("ne garde pas la ligne de change dans le nom", () => {
+    expect(merchantName("30 00 Usd 1 Euro 1 100000000 Carte 03 05 26 Atelier Nord")).toBe("Atelier Nord");
+    expect(merchantName("Carte 03 05 26 Atelier Nord Cb 1234 30 00 Usd 1 Euro 1 100000000")).toBe("Atelier Nord");
+  });
+
+  it("garde la nature d'un achat par carte avant et après la réparation de son libellé", () => {
+    expect(natureOf("30 00 Usd 1 Euro 1 100000000", -27.27)).toBe("carte");
+    expect(natureOf("Carte 03 05 26 Atelier Nord", -27.27)).toBe("carte");
+  });
+});

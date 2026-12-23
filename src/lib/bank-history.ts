@@ -1,4 +1,5 @@
 import { cardDay, couldBe, learnAccounts, type BankRow, type BankTx } from "./bourso.ts";
+import { withoutFx } from "./fx-label.ts";
 
 /*
  * Historique de la banque. Finta ne garde qu'environ trois mois ; la banque (export « Exporter les
@@ -69,10 +70,13 @@ export function debitDay(opDate: string, early = false): string {
  * Libellé d'une ligne de la banque, écrit comme Finta l'écrit : ponctuation en espaces, une
  * majuscule par mot (« CARTE 14/04/26 EU.STORE.COM » → « Carte 14 04 26 Eu Store Com »). La nature
  * de l'opération, le nom du marchand et le jour d'achat se lisent ainsi comme pour le reste.
+ * La ligne de change d'un achat en devise n'en fait pas partie, où que la banque l'écrive
+ * (« 30,00 USD / 1 euro = 1,100000000 CARTE 03/05/26 ATELIER » → « Carte 03 05 26 Atelier ») : gardée, elle
+ * prenait la place du marchand en tête du libellé. Une ligne qui n'est que le change reste telle quelle.
  */
 export function historyLabel(label: string): string {
   return (
-    label
+    (withoutFx(label).replace(/\n/g, " ") || label)
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim()
       .toLowerCase()

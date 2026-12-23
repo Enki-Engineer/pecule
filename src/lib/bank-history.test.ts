@@ -166,3 +166,24 @@ describe("rowRanks et dominant", () => {
     expect(dominant(undefined, 0.7, 5)).toBeNull();
   });
 });
+
+describe("historyLabel, achat en devise", () => {
+  it("n'écrit pas la ligne de change dans le libellé, où que la banque la mette", () => {
+    expect(historyLabel("CARTE 03/05/26 ATELIER NORD 30,00 USD / 1 euro = 1,100000000")).toBe("Carte 03 05 26 Atelier Nord");
+    expect(historyLabel("30,00 USD / 1 euro = 1,100000000 CARTE 03/05/26 ATELIER NORD")).toBe("Carte 03 05 26 Atelier Nord");
+    expect(historyLabel("CARTE 03/05/26 ATELIER NORD CB*1234 42,50 PLN / 1 euro = 4,250000000")).toBe("Carte 03 05 26 Atelier Nord Cb 1234");
+  });
+
+  it("garde telle quelle une ligne qui n'est que le change : il n'y a rien d'autre à écrire", () => {
+    expect(historyLabel("30,00 USD / 1 euro = 1,100000000")).toBe("30 00 Usd 1 Euro 1 100000000");
+  });
+
+  it("retrouve l'opération d'une ligne dont le change précède le marchand", () => {
+    // La ligne de l'export met le change d'abord ; l'opération de Pécule est écrite marchand d'abord.
+    const rows = [row("C", "2026-05-04", "30,00 USD / 1 euro = 1,100000000 CARTE 03/05/26 ATELIER NORD", -27.27, true), row("C", "2026-05-06", "CARTE 05/05/26 EPICERIE", -12, true), row("C", "2026-05-07", "CARTE 06/05/26 PRIMEUR", -8, true)];
+    const txs = [tx("t1", "carte", "2026-06-01", "Carte 03 05 26 Atelier Nord", -27.27), tx("t2", "carte", "2026-06-01", "Carte 05 05 26 Epicerie", -12), tx("t3", "carte", "2026-06-01", "Carte 06 05 26 Primeur", -8)];
+    const r = reconcileHistory(txs, rows);
+    expect(r.missing).toEqual([]);
+    expect(r.pairs.map((p) => p.txId).sort()).toEqual(["t1", "t2", "t3"]);
+  });
+});

@@ -35,7 +35,7 @@ describe("reconcile", () => {
   });
 
   it("apparie par la date un achat en devise dont l'ancien libellé n'a pas de jour d'achat", () => {
-    const r = reconcile([tx("b", "2026-09-01", -173.04, "CARTE 18/08/26 LIBRAIRIE EN LIGNE 200,00 USD / 1 euro = 1,1558")], [tx("p", "2026-09-01", -173.04, "200 00 Usd 1 Euro 1 155802126")]);
+    const r = reconcile([tx("b", "2026-09-01", -160, "CARTE 18/08/26 LIBRAIRIE EN LIGNE 200,00 USD / 1 euro = 1,25")], [tx("p", "2026-09-01", -160, "200 00 Usd 1 Euro 1 250000000")]);
     expect(r.pairs[0]).toMatchObject({ how: "date" });
   });
 
@@ -67,5 +67,19 @@ describe("purchaseDateFor", () => {
     expect(purchaseDateFor("Carte 05 11 26 Librairie", "2026-11-02")).toBeNull();
     expect(purchaseDateFor("Carte 05 03 26 Librairie", "2026-11-02")).toBeNull();
     expect(purchaseDateFor("Prlv Sepa Energie", "2026-11-02")).toBeNull();
+  });
+});
+
+describe("purchaseDay, achat en devise", () => {
+  it("lit le jour d'achat derrière la ligne de change", () => {
+    expect(purchaseDay("30,00 USD / 1 euro = 1,100000000 CARTE 03/05/26 ATELIER NORD")).toBe("2026-05-03");
+    expect(purchaseDay("30 00 Usd 1 Euro 1 100000000 Carte 03 05 26 Atelier Nord")).toBe("2026-05-03");
+    expect(purchaseDay("Carte 03 05 26 Atelier Nord Cb 1234 30 00 Usd 1 Euro 1 100000000")).toBe("2026-05-03");
+    expect(purchaseDay("30 00 Usd 1 Euro 1 100000000")).toBeNull();
+  });
+
+  it("rapproche par le jour d'achat une lecture qui porte le change et une ligne qui ne le porte plus", () => {
+    const r = reconcile([tx("eb1", "2026-06-01", -27.27, "CARTE 03/05/26 ATELIER NORD 30,00 USD / 1 euro = 1,100000000")], [tx("a", "2026-05-29", -27.27, "Carte 03 05 26 Atelier Nord")]);
+    expect(r.pairs.map((p) => [p.incoming.id, p.existing.id, p.how])).toEqual([["eb1", "a", "achat"]]);
   });
 });

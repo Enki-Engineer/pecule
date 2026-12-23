@@ -42,6 +42,26 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   Un connecteur dont la clé est posée par l'hébergement — Finta, les deux services crypto — se débranche dans
   l'appli, par l'administrateur (`switchService`, `src/server/service-keys.ts`) : Pécule ne s'en sert plus, la
   variable reste où elle est, et rebrancher la reprend telle quelle.
+- **Libellé, nom et clé d'une opération** — `label` est ce que la source écrit, `merchant` un nom quand elle en
+  donne un, `bank_label` le libellé entier de la banque, `label_key` ce par quoi une opération en retrouve une autre
+  (`labelKey`, `src/lib/labels.ts` : le classement d'office, les règles, le motif d'un engagement, les séries). Deux
+  choses qu'une source écrit ne nomment personne. **Un faux nom** (`NO_NAMES`, `noName` : « Inconnu ») n'est ni un
+  nom, ni un titre, ni une clé. **La ligne de change d'un achat en devise** (`src/lib/fx-label.ts` : `fxLine`,
+  `withoutFx`, `fxOnly` — telle que la banque l'écrit, « 30,00 USD / 1 euro = 1,10 », ou telle qu'un libellé la
+  garde, ponctuation en espaces) n'est ni un libellé, ni une clé : la clé, le titre (`txTitle`), le nom d'un
+  marchand (`merchantName`), le jour d'achat lu dans un libellé, la première ligne d'une lecture directe
+  (`ebHeadline`) et un libellé d'historique (`historyLabel`) la laissent de côté. Un achat dont la source n'a
+  transmis que cette ligne a une clé vide — il n'est classé d'après aucun autre — et s'affiche « Achat en devise »
+  avec sa devise ; ce qui revient chaque mois le reconnaît à son prix dans sa devise (`seriesKey`,
+  `src/lib/recurring.ts`). **Ce qui est déjà en base se répare par une passe, pas par une migration**
+  (`repairLabels`, `src/server/label-repair.ts` ; règle pure `relabelled`, `src/lib/label-repair.ts`) : le faux nom
+  est retiré, la ligne de change quitte le libellé, le marchand que nomme le libellé de la banque y prend sa place
+  quand il ne reste rien, la clé est refaite, et les opérations encore sans catégorie que ces clés désignent sont
+  classées comme à leur arrivée. Aucune catégorie posée n'est touchée. La passe est rejouée au démarrage, après
+  toute lecture de la banque (`afterBankSync`), après l'import d'un export de la banque et après l'adoption d'un
+  compte par la lecture directe — partout où un libellé de banque peut arriver après l'opération ; sur une base
+  réparée, elle n'écrit rien. Une source qui relit une opération réparée sous sa seule ligne de change n'en récrit
+  ni le libellé ni la clé (`syncFromFinta`).
 - **Devises** — le foyer a un pays, une devise et un fuseau horaire (Réglages → Foyer ; `src/lib/countries.ts`,
   `src/server/region.ts`). Tous les montants gardés (`amount`, `balance`, historiques) sont dans la devise du foyer :
   aucune statistique ne convertit. Un compte tenu dans une autre devise est converti à l'arrivée, au cours de référence

@@ -5,7 +5,9 @@
  * TypeScript (tests, écrans) et traduite en SQL (statistiques), pour que les deux disent pareil.
  */
 
+import { withoutFx } from "./fx-label.ts";
 import { labels, tk } from "./i18n.ts";
+import { noName } from "./labels.ts";
 
 export type Nature = "carte" | "prelevement" | "virement" | "retrait" | "frais" | "interne" | "remboursement" | "entree";
 
@@ -89,12 +91,12 @@ export function shapeRegex(shape: string): string {
 }
 
 /**
- * Nom d'un marchand pour les regroupements (achats carte) : le nom Finta s'il existe, sinon le
- * libellé sans « Carte JJ MM AA », sans « Cb 1234 » ni numéros de magasin.
+ * Nom d'un marchand pour les regroupements (achats carte) : le nom de l'opération s'il en a un vrai, sinon le
+ * libellé sans « Carte JJ MM AA », sans « Cb 1234 », sans numéros de magasin ni ligne de change.
  */
 export function merchantName(label: string, merchant?: string | null): string {
-  if (merchant && merchant.trim().length >= 2) return merchant.trim();
-  const cleaned = label
+  if (merchant && !noName(merchant) && merchant.trim().length >= 2) return merchant.trim();
+  const cleaned = withoutFx(label)
     .replace(/^(carte|avoir)\s+\d{2}\s\d{2}\s\d{2,4}\s*/i, "")
     .replace(/\bcb\s*\d+\b/gi, "")
     .replace(/\b\d{3,}\b/g, "")

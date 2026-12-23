@@ -1,9 +1,10 @@
 import { ActionError } from "./actions.ts";
 import { exec, q } from "./db.ts";
 import { guessCategory } from "./guess.ts";
+import { repairLabels } from "./label-repair.ts";
 import { bankCounterparty, matchBankRows, nameAddsInfo, parseBoursoCsv, shapeIsSpecific } from "../lib/bourso.ts";
 import { t as tr } from "../lib/i18n.ts";
-import { bankHeadline, labelKey } from "../lib/labels.ts";
+import { bankHeadline, labelKey, noName, NO_NAMES } from "../lib/labels.ts";
 import { brandOf } from "../lib/brands.ts";
 import { labelShape } from "../lib/nature.ts";
 
@@ -16,6 +17,8 @@ import { labelShape } from "../lib/nature.ts";
  * - Les opérations de même forme (même compte, même sens) reçoivent ensuite le même nom sans
  *   nouvel export : le salaire du mois suivant est nommé dès la synchro.
  * Un nom déjà posé (Finta, engagement du Budget) n'est jamais remplacé, sauf le faux nom « Inconnu ».
+ * - Un achat en devise dont le libellé n'était que la ligne de change prend pour libellé le marchand que la banque
+ *   nomme (`repairLabels`, src/server/label-repair.ts).
  */
 
 export type BankImportResult = {
@@ -37,10 +40,9 @@ export type BankImportResult = {
   to: string;
 };
 
-/** Faux noms hérités d'une reprise d'historique ou de Finta : à traiter comme une absence de nom. */
-const PLACEHOLDERS = ["Inconnu", "Unknown"];
-const NAMELESS = `(merchant IS NULL OR merchant IN (${PLACEHOLDERS.map((p) => `'${p}'`).join(", ")}))`;
-const nameless = (merchant: string | null) => !merchant || PLACEHOLDERS.includes(merchant);
+/** Faux noms hérités d'une reprise d'historique ou de Finta (`NO_NAMES`, src/lib/labels.ts) : à traiter comme une absence de nom. */
+const NAMELESS = `(merchant IS NULL OR merchant = '' OR LOWER(merchant) IN (${NO_NAMES.map((p) => `'${p.toLowerCase()}'`).join(", ")}))`;
+const nameless = (merchant: string | null) => noName(merchant);
 
 type Tx = { id: string; accountId: string; date: string; amount: number; label: string; merchant: string | null; bank_label: string | null; category_id: string | null };
 
@@ -88,6 +90,8 @@ export async function importBankLabels(csv: string): Promise<BankImportResult> {
     if (r.named) out.named++;
     if (r.categorized) out.categorized++;
   }
+  // Le libellé de la banque vient d'arriver : l'achat en devise qui n'avait que sa ligne de change y trouve son marchand.
+  out.categorized += (await repairLabels()).categorized;
   const spread = await nameFromBankLabels();
   out.propagated = spread.named;
   out.categorized += spread.categorized;

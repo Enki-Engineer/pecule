@@ -46,15 +46,43 @@ jobs:
 
   # L'appli de bureau pour Mac : fabriquée, essayée dans sa fenêtre, puis signée pour les mises à jour. Une version
   # déjà publiée ne reçoit plus de pièce jointe : l'appli doit être prête avant que la version ne soit créée, et une
-  # appli qui ne se fabrique pas ou ne passe pas sa recette empêche la publication. Quand GitHub n'a pas de machine
-  # Mac à donner en un quart d'heure, ce flux refait sa demande de lui-même, deux fois au plus (`bureau.yml`) : le
-  # résultat de cette tâche reste alors « annulée » même si une reprise a tout passé — c'est sa sortie `appli` qui
-  # dit que l'appli est là, et c'est elle que la signature lit.
+  # appli qui ne se fabrique pas ou ne passe pas sa recette empêche la publication. Une seule demande de machine par
+  # appel du flux du Mac (`seule`) : les reprises sont les deux tâches qui suivent.
   bureau:
     needs: etiquette
     permissions:
       contents: read
     uses: ./.github/workflows/bureau.yml
+    with:
+      seule: true
+
+  # Quand GitHub n'a pas de machine Mac à donner en un quart d'heure, la demande est refaite, deux fois au plus —
+  # trois quarts d'heure d'attente au pire. Chaque demande est un appel à part du flux du Mac : d'un appel dont la
+  # demande a été refusée, GitHub ne rend aucune sortie — son résultat est « abandoned », ses sorties vides —, et
+  # une reprise jouée dans le même appel n'aurait rien pu dire à la signature (relevé le 24/12/2026 : la 1.142.0 est
+  # restée sans signature alors qu'une reprise avait remis l'appli). Une reprise ne part que derrière une demande
+  # qui est partie — une étiquette refusée ne demande aucune machine — et qui n'a rien joué : `partie` vaut
+  # « true » dès qu'elle a eu sa machine, qu'elle passe ensuite, échoue ou dépasse son délai — un essai en échec ne
+  # se rejoue jamais de lui-même. « !cancelled() » : un flux qu'on arrête ne redemande rien.
+  bureau-2:
+    needs: bureau
+    if: ${{ !cancelled() && needs.bureau.result != 'skipped' && needs.bureau.outputs.partie != 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/bureau.yml
+    with:
+      seule: true
+
+  # La dernière demande : la première reprise est partie — elle n'a pas été sautée — et n'a pas eu de machine non
+  # plus. Après elle, le flux rend la main : `etiquette.mjs` le dit, et redemande une publication plus tard.
+  bureau-3:
+    needs: bureau-2
+    if: ${{ !cancelled() && needs.bureau-2.result != 'skipped' && needs.bureau-2.outputs.partie != 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/bureau.yml
+    with:
+      seule: true
 
   # L'appli de bureau pour Windows, fabriquée et essayée de même, sur deux machines Windows à la fois — le socle sur
   # l'une, la coque et son installateur sur l'autre —, pendant que le Mac fait la sienne. Elle retient une version
@@ -93,10 +121,12 @@ jobs:
     # Les trois applis sont requises : la signature ne part que si chacune a passé ses essais. La condition est
     # écrite, et elle n'a qu'une forme : dès qu'une demande de machine Mac a été refusée, GitHub saute tout ce qui
     # suit sans condition, même si la reprise a remis l'appli (relevé le 11/12/2026). Elle ne dit que ce qui doit
-    # être vrai — l'appli pour Mac remise, Windows et Linux passés — : une ligne oubliée ou mal écrite retient la
-    # version, elle ne la laisse pas partir. « !cancelled() » : un flux qu'on arrête ne signe rien.
-    needs: [bureau, windows, linux]
-    if: ${{ !cancelled() && needs.bureau.outputs.appli == 'true' && needs.windows.result == 'success' && needs.linux.result == 'success' }}
+    # être vrai — l'appli pour Mac remise par l'une de ses trois demandes, Windows et Linux passés — : une ligne
+    # oubliée ou mal écrite retient la version, elle ne la laisse pas partir. L'appli pour Mac se lit à la sortie de
+    # la demande qui l'a remise, jamais au résultat d'une demande : celui d'une demande refusée n'est ni
+    # « success » ni « failure ». « !cancelled() » : un flux qu'on arrête ne signe rien.
+    needs: [bureau, bureau-2, bureau-3, windows, linux]
+    if: ${{ !cancelled() && (needs.bureau.outputs.appli == 'true' || needs.bureau-2.outputs.appli == 'true' || needs.bureau-3.outputs.appli == 'true') && needs.windows.result == 'success' && needs.linux.result == 'success' }}
     permissions:
       contents: read
     runs-on: ubuntu-latest

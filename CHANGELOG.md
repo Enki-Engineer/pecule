@@ -3,6 +3,28 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.143.1
+
+Une version pour la publication de Pécule elle-même : rien ne change à l'écran, ni dans un navigateur, ni dans les
+applis de bureau. Aucun réglage nouveau pour qui héberge. Elle porte la 1.142.0 et la 1.143.0, que le défaut corrigé
+ici a empêchées de sortir : qui met à jour depuis la 1.141.0 reçoit avec elle leurs changements — décrits plus bas,
+sous leur numéro — et la migration de la 1.143.0, appliquée seule au démarrage.
+
+- **Une version sort quand la machine Mac de GitHub n'est venue qu'à la deuxième ou à la troisième demande.** Depuis
+  la 1.115.3, une demande de machine Mac que GitHub refuse est refaite d'elle-même, jusqu'à deux fois. La reprise
+  fabriquait bien l'appli pour Mac et lui faisait passer tous ses essais — mais la version ne sortait pas : de la
+  tâche dont une demande a été refusée, GitHub ne transmet rien à la suite du flux, pas même ce que la reprise y a
+  ajouté, et la signature, qui attendait de lire que l'appli était là, était sautée sans une erreur. Aucune des
+  trente-cinq versions publiées depuis n'était passée par une reprise : l'appli pour Mac y avait toujours été faite
+  par la première demande. Celle de la 1.142.0 a été refusée à chacune de ses cinq tentatives, et trois fois la
+  version est restée sans suite avec ses trois applis prêtes. Chaque demande est maintenant jouée à part : celle qui a
+  été refusée n'emporte plus rien avec elle, et la suite lit ce que dit celle qui a remis l'appli. Ce qui retient une
+  version ne change pas : sans l'une de ses trois applis, fabriquée et essayée, elle ne sort pas, et un essai qui
+  échoue ne se rejoue jamais de lui-même. Sur GitHub, le flux d'une publication passée par là s'affiche en échec alors
+  que la version est sortie : c'est la demande refusée qui le fait dire.
+- **Une dépendance mise à jour** : es-toolkit 1.54.0, que seule la bibliothèque des graphiques utilise — le correctif
+  d'un avis de sécurité (GHSA-mc5p-3gj7-h877) sur une fonction que Pécule n'appelle pas.
+
 ## 1.143.0
 
 Une migration, appliquée seule au démarrage : deux colonnes de plus sur les opérations, vides au départ. Aucun

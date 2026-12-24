@@ -217,24 +217,40 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   installateur, dans « appli » ; sinon dans « socle » — et son nom s'ajoute au bilan de sa tâche. Le flux de Linux
   a trois tâches, chacune avec son bilan : le socle, la fabrication du fichier, puis
   l'essai de ce fichier sur chaque système — c'est ce fichier-là, essayé, que la version joint (`appli-linux`),
-  et l'essai ne part que s'il est fabriqué : pour une version, la tâche qui fabrique échoue sinon. **Quand GitHub
-  n'a pas de machine Mac à donner, le flux du Mac refait sa demande de lui-même** (`bureau.yml`) : aucune ne s'est
-  libérée en un quart d'heure, et GitHub annule la tâche sans en avoir joué une étape. Trois tâches y jouent les
-  mêmes étapes, écrites une fois — « mac », « mac (reprise 1) », « mac (reprise 2) » (`MAC_REQUESTS`,
-  `src/lib/release-queue.ts`) —, et une reprise ne part que derrière une demande qui n'a rien joué : une tâche qui
-  a eu sa machine le dit à sa première étape (`partie`), qu'elle passe ensuite, échoue ou dépasse son délai — un
-  essai en échec ne se rejoue jamais de lui-même, il se lit. Trois quarts d'heure d'attente au pire, au lieu d'une
-  publication à redemander en entier. **La publication a trois conditions écrites, et aucune autre** : la demande
-  refusée reste une tâche « annulée », et GitHub saute ce qui suit une tâche annulée sans condition écrite, même
+  et l'essai ne part que s'il est fabriqué : pour une version, la tâche qui fabrique échoue sinon. **Quand GitHub n'a
+  pas de machine Mac à donner, la demande est refaite d'elle-même**, deux fois au plus : aucune ne s'est libérée en un
+  quart d'heure, et GitHub rend la main sans avoir joué une étape de la tâche. Sur une branche de contrôle, c'est le
+  flux du Mac qui la refait (`bureau.yml`) : trois tâches y jouent les mêmes étapes, écrites une fois — « mac », « mac
+  (reprise 1) », « mac (reprise 2) » (`MAC_REQUESTS`, `src/lib/release-queue.ts`) —, et une reprise ne part que
+  derrière une demande qui n'a rien joué : une tâche qui a eu sa machine le dit à sa première étape (`partie`),
+  qu'elle passe ensuite, échoue ou dépasse son délai — un essai en échec ne se rejoue jamais de lui-même, il se lit.
+  Trois quarts d'heure d'attente au pire, au lieu d'une publication à redemander en entier. **Pour une version, chaque
+  demande de Mac est un appel à part du flux du Mac** (`bureau`, `bureau-2`, `bureau-3`, `publication.yml` ; `seule` :
+  une demande par appel, les reprises du flux appelé sautées), et c'est le flux « Publication » qui écrit les
+  reprises, sous la même règle (`partie`, que l'appel rend) : **d'un flux appelé dont une demande a été refusée,
+  GitHub ne rend aucune sortie à l'appelant** — le résultat de l'appel est « abandoned », une valeur que sa
+  documentation ne nomme pas, et ses sorties sont vides —, même quand une reprise jouée dans le même appel a remis
+  l'appli. Jusqu'à la 1.143.0 les trois demandes tenaient dans un appel, dont la signature lisait la sortie : la
+  1.142.0 est restée sans signature à trois tentatives où une reprise avait fabriqué et essayé l'appli, Windows et
+  Linux passés (relevé le 24/12/2026 ; aucune des trente-cinq versions publiées depuis la 1.115.3 n'était passée par
+  une reprise). La maquette du 11/12/2026 ne l'avait pas vu : elle annulait sa première demande, et une tâche annulée
+  — par quelqu'un, par son délai — rend ses sorties ; seul un vrai refus les retire. **Ce que GitHub fait d'un refus
+  se relève devant un vrai refus, pas devant ce qui lui ressemble** : la maquette du 24/12/2026 demande de vraies
+  machines Mac, et attend que l'une soit refusée. Ce qu'un appel doit dire à l'appelant ne partage donc jamais son
+  appel avec une demande qui peut être refusée. **La publication a trois conditions écrites qui publient, et aucune
+  autre** : une demande refusée n'est pas une tâche passée, et GitHub saute ce qui la suit sans condition écrite, même
   quand la reprise a remis l'appli (relevé le 11/12/2026 sur une maquette du flux). La signature, la version et la
-  fiche du registre portent donc chacune la leur, épinglée mot pour mot par un test : chacune exige ce qui la
-  précède — pour le Mac, ce que son flux rend (`appli` : vrai seulement si une de ses demandes est allée jusqu'à sa
-  dernière étape, l'appli remise) ; pour Windows, Linux, la signature et la version, un résultat « success » —,
-  aucune ne passe outre un échec (`always()`, ou un « n'a pas échoué » qu'une tâche sautée satisfait), et aucune
-  étape n'est écrite « si l'appli pour Windows est là », ni « si l'appli pour Linux est là ». Une condition retirée
-  ou mal écrite retient la version, elle ne la laisse pas partir. Un flux dont une demande de Mac a été refusée
-  finit « cancelled » dans GitHub, version publiée ou non : ce qui est sorti se lit à ses tâches
-  (`publicationOutcome`), et `etiquette.mjs` le dit. Un essai de l'appli pour Windows ou pour Linux qui ne passe
+  fiche du registre portent donc chacune la leur, épinglée mot pour mot par un test, comme celles des deux reprises :
+  chacune exige ce qui la précède — pour le Mac, ce que rend l'un des trois appels (`appli` : vrai seulement si sa
+  demande est allée jusqu'à sa dernière étape, l'appli remise), jamais le résultat d'une demande, qui n'est ni «
+  success » ni « failure » après un refus ; pour Windows, Linux, la signature et la version, un résultat « success »
+  —, aucune ne passe outre un échec (`always()`, ou un « n'a pas échoué » qu'une tâche sautée satisfait), et aucune
+  étape n'est écrite « si l'appli pour Windows est là », ni « si l'appli pour Linux est là ». Une condition retirée ou
+  mal écrite retient la version, elle ne la laisse pas partir. Un flux dont une demande de Mac a été refusée finit en
+  échec dans GitHub (« failure » ; « cancelled » quand la tâche a été annulée à la main), version publiée ou non : ce
+  qui est sorti se lit à ses tâches (`publicationOutcome`), et `etiquette.mjs` le dit. **Une étiquette garde le flux
+  de son commit** : celles d'avant la 1.143.1 ne sortent que si leur première demande de Mac est servie, et se
+  redemandent jusque-là (`gh run rerun <flux> --failed`). Un essai de l'appli pour Windows ou pour Linux qui ne passe
   pas est un échec de la publication, comme sur Mac : `etiquette.mjs` dit quelles étapes l'ont retenue
   (`heldSteps`), on lit le journal ; un essai qui a flanché sans que le code soit en cause se rejoue sur la même
   étiquette (`gh run rerun <flux> --failed` — qui rejoue aussi une demande de Mac refusée : l'appli pour Mac est

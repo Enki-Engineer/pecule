@@ -4,9 +4,10 @@
 //
 // Pourquoi : l'appli pour Mac se fabrique et s'essaie sur une machine Mac de GitHub. Quand aucune ne se libère en un
 // quart d'heure, GitHub annule la tâche sans l'avoir jouée — deux étiquettes poussées ensemble suffisent (01/12/2026 :
-// trois publications à relancer le même après-midi). Le flux refait sa demande de lui-même, deux fois au plus
-// (`bureau.yml`) ; ce script garde ce qui reste : attendre son tour, et redemander une publication que trois refus de
-// suite — ou une machine de Windows ou de Linux qui n'est pas venue — ont laissée sans rien de joué.
+// trois publications à relancer le même après-midi). La demande est refaite d'elle-même, deux fois au plus (par
+// `bureau.yml` sur une branche de contrôle, par `publication.yml` pour une version) ; ce script garde ce qui reste :
+// attendre son tour, et redemander une publication que trois refus de suite — ou une machine de Windows ou de Linux
+// qui n'est pas venue — ont laissée sans rien de joué.
 //
 //   node scripts/etiquette.mjs                      la version de origin/main : attendre, étiqueter, suivre
 //   node scripts/etiquette.mjs --commit <commit>    une version qui n'est plus en tête de la branche
@@ -302,7 +303,7 @@ if (outcome === "publiee") {
   if (!windows) say(`  ✗ sans l'appli pour Windows (${WINDOWS_FILES.setup} n'est pas joint) : le lien des guides vers la dernière version ne mène nulle part.`);
   const linux = latest.assets.some((asset) => asset.name === LINUX_FILES.appimage);
   if (!linux) say(`  ✗ sans l'appli pour Linux (${LINUX_FILES.appimage} n'est pas joint) : le lien des guides vers la dernière version ne mène nulle part.`);
-  // Une demande de machine Mac refusée, dont la reprise a remis l'appli : GitHub dit le flux « annulé », et envoie
+  // Une demande de machine Mac refusée, dont la reprise a remis l'appli : GitHub dit le flux en échec, et envoie
   // son mail, alors que tout ce qui a joué est passé.
   const refused = refusedMac(last.jobs);
   if (refused.length) say(`  la machine Mac n'est venue qu'à la ${refused.length + 1}ᵉ demande (${refused.map((j) => j.name).join(", ")} : sans machine en un quart d'heure, rien de joué) : GitHub dit le flux ${id} « ${last.conclusion} », la version est publiée.`);

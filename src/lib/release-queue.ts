@@ -2,7 +2,8 @@
  * Publier une version sans se marcher dessus (`scripts/etiquette.mjs`). L'appli pour Mac se fabrique et s'essaie sur
  * une machine Mac de GitHub ; quand aucune ne se libère en un quart d'heure, GitHub rend la main (« The job was not
  * acquired by Runner ») : la tâche est « annulée » sans avoir rien joué. Deux étiquettes poussées ensemble suffisent.
- * Le flux refait alors sa demande de lui-même, deux fois au plus (`MAC_REQUESTS`, `bureau.yml`) ; trois refus de
+ * La demande est alors refaite d'elle-même, deux fois au plus (`MAC_REQUESTS` : par le flux du Mac sur une branche
+ * de contrôle, par le flux « Publication » pour une version, un appel du flux du Mac par demande) ; trois refus de
  * suite, et la publication finit sans que rien ne soit en cause. Règles pures : qui occupe la machine, et ce qu'une
  * publication terminée a donné — pour attendre son tour avant d'étiqueter, et redemander ce qui n'a pas eu de machine.
  */
@@ -25,11 +26,14 @@ export const PUBLISHING_JOB = "publication";
  * Ce qu'une publication terminée a donné :
  *  - « publiee » : tout est passé — ou la tâche qui crée la version est passée, quoi qu'il soit arrivé à ce qui la
  *    suit sans la retenir (la fiche du registre MCP) ou à ce qui la précède sans l'empêcher (une demande de machine
- *    Mac refusée, dont la reprise a remis l'appli : GitHub dit alors le flux « annulé ») : la version est là, et
- *    la redemander rejouerait ses tâches sur une version déjà créée ;
+ *    Mac refusée, dont la reprise a remis l'appli : GitHub dit alors le flux en échec — « failure » après un vrai
+ *    refus, relevé le 24/12/2026 ; « cancelled » après une tâche annulée à la main) : la version est là, et la
+ *    redemander rejouerait ses tâches sur une version déjà créée ;
  *  - « sans-machine » : rien n'a échoué, mais une tâche a été annulée avant sa première étape — elle n'a pas eu de
  *    machine, celle du Mac (ses trois demandes), de Windows ou de Linux — et la version n'est pas créée. La
- *    redemander suffit ;
+ *    redemander suffit. C'est aussi ce que donne une étiquette d'avant la 1.143.1 dont la première demande de Mac
+ *    a été refusée : son flux, qui est celui de son commit, ne signe pas ce qu'une reprise a remis — seule une
+ *    première demande servie la fait sortir ;
  *  - « echec » : une tâche a joué et n'est pas passée (un essai de l'appli pour Mac, pour Windows ou pour Linux,
  *    une fabrication) : rien n'est publié, il faut lire son journal, et un correctif est une nouvelle version. Une
  *    tâche arrêtée après avoir commencé — par son délai, que GitHub dit « annulée », ou par quelqu'un — a joué : à
@@ -46,9 +50,13 @@ export function publicationOutcome(conclusion: string | null, jobs: QueueJob[]):
 export const unserved = <T extends QueueJob>(jobs: T[]): T[] => jobs.filter((j) => j.conclusion === "cancelled" && (j.steps?.length ?? 0) === 0);
 
 /**
- * Les demandes de machine Mac d'un flux, dans leur ordre : la première, puis ses deux reprises, qui ne partent que si
- * la demande d'avant n'a pas eu de machine (`bureau.yml` ; un test compare ces noms aux siens). La publication les
- * nomme sous la tâche qui appelle ce flux : « bureau / mac (reprise 1) ».
+ * Les demandes de machine Mac du flux du Mac, dans leur ordre : la première, puis ses deux reprises, qui ne partent
+ * que si la demande d'avant n'a pas eu de machine (`bureau.yml` ; un test compare ces noms aux siens). Sur une
+ * branche de contrôle, les trois sont des tâches de ce flux. Pour une version, chaque demande est un appel à part
+ * du flux, réduit à sa première tâche (`seule`) : la publication les nomme sous la tâche qui appelle — « bureau /
+ * mac », « bureau-2 / mac », « bureau-3 / mac » —, et les reprises du flux appelé y sont sautées. (Jusqu'à la
+ * 1.143.0, un seul appel portait les trois : « bureau / mac (reprise 1) ».) Dans tous les cas, une demande de Mac
+ * se reconnaît à la fin de son nom.
  */
 export const MAC_REQUESTS = ["mac", "mac (reprise 1)", "mac (reprise 2)"] as const;
 

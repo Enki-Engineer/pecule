@@ -745,7 +745,7 @@ describe("fabrication de l'appli", () => {
     expect(signing).toContain("environment: publication");
     expect(signing).toContain("pnpm install --frozen-lockfile --ignore-scripts");
     // Les trois applis : la clé ne signe que ce qui a passé ses essais, sur le Mac, sous Windows et sous Linux.
-    expect(signing).toContain("needs: [bureau, windows, linux]");
+    expect(signing).toContain("needs: [bureau, bureau-2, bureau-3, windows, linux]");
     expect(publication).toMatch(/\n  publication:\n(?:\s+#[^\n]*\n)*\s+needs: signature\n/);
     expect(publication.replace(signing, "")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
     expect(read(".github/workflows/bureau.yml")).not.toContain("TAURI_SIGNING_PRIVATE_KEY");

@@ -83,6 +83,49 @@ describe("file des publications", () => {
     expect(refusedMac([refused("mac"), refused("windows / socle"), refused("registre")]).map((j) => j.name)).toEqual(["mac"]);
   });
 
+  it("depuis la 1.143.1, chaque demande de machine Mac d'une publication est un appel à part : le suivi les lit de même", () => {
+    const rest = (done: boolean) => [
+      { name: "windows / socle", conclusion: "success", steps: [{}, {}] },
+      { name: "windows / appli", conclusion: "success", steps: [{}, {}] },
+      { name: "linux / socle", conclusion: "success", steps: [{}, {}] },
+      { name: "signature", conclusion: done ? "success" : "skipped", steps: done ? [{}] : [] },
+      { name: "publication", conclusion: done ? "success" : "skipped", steps: done ? [{}, {}] : [] },
+      { name: "registre", conclusion: done ? "success" : "skipped", steps: done ? [{}] : [] },
+    ];
+    const refused = (name: string) => ({ name, conclusion: "cancelled", steps: [] });
+    const skipped = (name: string) => ({ name, conclusion: "skipped", steps: [] });
+    // Un appel d'une seule demande : sa tâche « mac », et ses deux reprises du flux du Mac, sautées (« seule »).
+    const call = (job: string, mac: { conclusion: string; steps: unknown[] }) => [{ name: `${job} / mac`, ...mac }, skipped(`${job} / mac (reprise 1)`), skipped(`${job} / mac (reprise 2)`)];
+    const served = { conclusion: "success", steps: [{}, {}] };
+    const none = { conclusion: "cancelled", steps: [] };
+    // La forme relevée le 24/12/2026 : la demande refusée, que GitHub dit « annulée » sans une étape, et le flux
+    // fini « failure » — la version publiée par la reprise.
+    const second = [...call("bureau", none), ...call("bureau-2", served), skipped("bureau-3"), ...rest(true)];
+    expect(publicationOutcome("failure", second)).toBe("publiee");
+    expect(refusedMac(second).map((j) => j.name)).toEqual(["bureau / mac"]);
+    expect(besides(second)).toEqual([]);
+    // Deux refus, la dernière demande servie.
+    const third = [...call("bureau", none), ...call("bureau-2", none), ...call("bureau-3", served), ...rest(true)];
+    expect(publicationOutcome("failure", third)).toBe("publiee");
+    expect(refusedMac(third).map((j) => j.name)).toEqual(["bureau / mac", "bureau-2 / mac"]);
+    // Trois refus : rien n'a joué sur Mac, rien n'est publié, la version se redemande.
+    const never = [...call("bureau", none), ...call("bureau-2", none), ...call("bureau-3", none), ...rest(false)];
+    expect(publicationOutcome("failure", never)).toBe("sans-machine");
+    expect(unserved(never).map((j) => j.name)).toEqual(["bureau / mac", "bureau-2 / mac", "bureau-3 / mac"]);
+    // La reprise a eu sa machine et un essai n'y passe pas : un échec, à lire — pas une machine qui manquait.
+    const failed = [...call("bureau", none), ...call("bureau-2", { conclusion: "failure", steps: [{}, {}, {}] }), skipped("bureau-3"), ...rest(false)];
+    expect(publicationOutcome("failure", failed)).toBe("echec");
+    // La première demande servie : ni reprise, ni refus.
+    const first = [...call("bureau", served), skipped("bureau-2"), skipped("bureau-3"), ...rest(true)];
+    expect(publicationOutcome("success", first)).toBe("publiee");
+    expect(refusedMac(first)).toEqual([]);
+    // Une étiquette d'avant la 1.143.1 garde le flux de son commit : la reprise y remet l'appli sans que la
+    // signature parte. Rien n'a échoué, rien n'est publié : elle se redemande — seule une première demande
+    // servie la fait sortir.
+    const before = [refused("bureau / mac"), { name: "bureau / mac (reprise 1)", ...served }, skipped("bureau / mac (reprise 2)"), ...rest(false)];
+    expect(publicationOutcome("failure", before)).toBe("sans-machine");
+  });
+
   it("le flux du Mac écrit ses trois demandes comme le suivi les lit, et une reprise ne part que derrière une demande qui n'a rien joué", () => {
     const flow = readFileSync(new URL("../../.github/workflows/bureau.yml", import.meta.url), "utf8");
     const tasks = flow.slice(flow.indexOf("\njobs:\n") + 6).split(/\n {2}(?=[\w-]+:\n)/).slice(1);
@@ -100,7 +143,8 @@ describe("file des publications", () => {
     // étape — passée, en échec ou arrêtée par son délai, elle l'a jouée, et rien n'est rejoué de soi-même — ; la
     // seconde reprise, seulement si la première est partie. Un flux qu'on arrête ne redemande rien.
     expect(tasks[0]).not.toMatch(/\n {4}(?:if|needs):/);
-    expect(tasks[1]).toContain("\n    needs: mac\n    if: ${{ !cancelled() && needs.mac.outputs.partie != 'true' }}\n");
+    // « seule » : pour une version, la reprise est un autre appel de ce flux, écrit par « Publication ».
+    expect(tasks[1]).toContain("\n    needs: mac\n    if: ${{ !cancelled() && inputs.seule != true && needs.mac.outputs.partie != 'true' }}\n");
     expect(tasks[2]).toContain("\n    needs: mac-2\n    if: ${{ !cancelled() && needs.mac-2.result != 'skipped' && needs.mac-2.outputs.partie != 'true' }}\n");
     // « partie » est dit par la première étape, avant tout ce qui peut échouer ; « remise », par la dernière, sans
     // condition, après l'appli remise : elle n'est jouée que si tout ce qui précède est passé.

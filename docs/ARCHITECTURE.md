@@ -1460,7 +1460,9 @@ machine ne vient pas toujours : quand GitHub n'en a aucune à donner en un quart
 avoir joué une étape, et le flux refait alors sa demande de lui-même, deux fois au plus — trois tâches (« mac »,
 « mac (reprise 1) », « mac (reprise 2) ») aux mêmes étapes, écrites une fois ; une reprise ne part que derrière une
 demande qui n'a rien joué (`partie`, dite par la première étape), jamais derrière un essai en échec. Le flux rend
-à celui qui l'appelle `appli` : vrai seulement si une de ces demandes a remis l'appli, tous ses essais passés.
+à celui qui l'appelle `partie` — une de ses demandes a eu sa machine — et `appli` : vrai seulement si une de ces
+demandes a remis l'appli, tous ses essais passés. Appelé pour une version, il ne fait qu'une demande (`seule`) :
+c'est le flux « Publication » qui la refait, un appel par demande (« Versions et mises à jour », plus bas).
 
 Sous Windows, les pièces sont celles de `win32-x64` dans `bureau/pieces.json`, dépliées par le `tar` de Windows,
 puis contrôlées — la fabrication lit dans les programmes de MySQL ce qu'ils chargent (`peImports`,
@@ -1805,12 +1807,23 @@ membre n'a ni clé d'accès ni mot de passe et a perdu sa session, `lien` redonn
   quand aucune publication ni aucun essai de l'appli n'occupe la machine Mac de GitHub, suit la publication et la
   redemande si elle n'a pas eu de machine (`src/lib/release-queue.ts`) ; `--controle <nom>` essaie d'abord l'appli
   sur une branche `bureau/<nom>`, sans rien publier. Une demande de machine Mac que GitHub refuse est refaite par
-  le flux du Mac lui-même (`bureau.yml`, plus haut) : la publication n'est redemandée en entier qu'après trois
-  refus. La demande refusée reste une tâche « annulée », et GitHub saute ce qui suit une tâche annulée sans
-  condition écrite : la signature, la version et la fiche du registre portent donc chacune une condition, qui exige
-  ce qui la précède — pour le Mac, la sortie `appli` de son flux — et rien d'autre (un test les épingle mot pour
-  mot). Un tel flux finit « cancelled » dans GitHub même quand la version est publiée : ce qui est sorti se lit à
-  ses tâches (`publicationOutcome`, `refusedMac`), et l'outil le dit. Les actions du flux sont épinglées par
+  le flux « Publication » lui-même, deux fois au plus : la publication n'est redemandée en entier qu'après trois
+  refus. **Chaque demande est un appel à part du flux du Mac** (`bureau`, `bureau-2`, `bureau-3` ; `seule` : une
+  demande par appel) : d'un flux appelé dont une demande a été refusée, GitHub ne rend aucune sortie à l'appelant —
+  le résultat de l'appel est « abandoned », ses sorties sont vides —, même quand une reprise jouée dans le même
+  appel a remis l'appli. Jusqu'à la 1.143.0, les trois demandes tenaient dans un seul appel : la 1.142.0 est restée
+  sans signature alors qu'une reprise avait fabriqué et essayé l'appli, à trois tentatives (relevé le 24/12/2026 ;
+  aucune des trente-cinq versions publiées depuis la 1.115.3 n'était passée par une reprise, et la maquette du
+  11/12/2026 annulait sa première demande au lieu de la laisser refuser — une tâche annulée rend ses sorties).
+  Une reprise ne part que derrière une demande qui est partie et qui n'a pas eu sa machine (`partie`, que l'appel
+  rend dès sa première étape : un essai en échec, une tâche arrêtée par son délai ne se rejouent pas). La demande
+  refusée n'est pas une tâche passée, et GitHub saute ce qui la suit sans condition écrite : la signature, la
+  version et la fiche du registre portent donc chacune une condition, qui exige ce qui la précède — pour le Mac,
+  la sortie `appli` de l'un des trois appels, jamais le résultat d'une demande — et rien d'autre (un test les
+  épingle mot pour mot, avec celles des deux reprises). Un tel flux finit en échec dans GitHub (« failure ») même
+  quand la version est publiée : ce qui est sorti se lit à ses tâches (`publicationOutcome`, `refusedMac`), et
+  l'outil le dit. Une étiquette d'avant la 1.143.1 garde le flux de son commit : elle ne sort que si sa première
+  demande de Mac est servie. Les actions du flux sont épinglées par
   l'empreinte de leur commit ; `latest`, `1` et `1.36` ne se posent que sur la version la plus haute de leur rang
   (elles ne reculent jamais) ; l'archive, les applis et l'image reçoivent une attestation de provenance dès que le
   dépôt est public — `SHA256SUMS`, téléchargé au même endroit que l'archive, ne dit que si elle est arrivée entière.

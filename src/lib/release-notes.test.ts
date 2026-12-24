@@ -46,17 +46,17 @@ describe("notes d'une version", () => {
     // La version n'est créée qu'une fois l'appli fabriquée : une version publiée ne reçoit plus de pièce jointe.
     expect(publication).toMatch(/\n  publication:\n(?:\s+#[^\n]*\n)*\s+needs: signature\n/);
     // … et elle attend les trois applis : ni signature ni version tant que chacune n'a pas passé ses essais.
-    expect(publication).toMatch(/\n  signature:\n(?:\s+#[^\n]*\n)*\s+needs: \[bureau, windows, linux\]\n/);
+    expect(publication).toMatch(/\n  signature:\n(?:\s+#[^\n]*\n)*\s+needs: \[bureau, bureau-2, bureau-3, windows, linux\]\n/);
   });
 
   it("la publication n'a que trois conditions écrites, et chacune ne dit que ce qui doit être passé", () => {
     const publication = read(".github/workflows/publication.yml");
     const bureau = read(".github/workflows/bureau.yml");
-    // Quand GitHub n'a pas de machine Mac à donner, le flux du Mac refait sa demande ; la demande refusée reste une
-    // tâche « annulée », et GitHub saute alors tout ce qui la suit sans condition, même si la reprise a remis
-    // l'appli (relevé le 11/12/2026). La signature, la version et la fiche du registre portent donc chacune la
-    // leur — celles-ci, mot pour mot, et aucune autre : chacune exige ce qui la précède, une ligne retirée ou mal
-    // écrite retient la version au lieu de la laisser partir.
+    // Quand GitHub n'a pas de machine Mac à donner, la demande est refaite ; la demande refusée n'est pas une
+    // tâche passée, et GitHub saute alors tout ce qui la suit sans condition, même si la reprise a remis l'appli
+    // (relevé le 11/12/2026). La signature, la version et la fiche du registre portent donc chacune la leur —
+    // celles-ci, mot pour mot, et aucune autre : chacune exige ce qui la précède, une ligne retirée ou mal écrite
+    // retient la version au lieu de la laisser partir.
     const conditions = (job: string) => {
       // L'en-tête d'une tâche : de son nom à ses étapes, ou à la tâche suivante pour celle qui appelle un autre flux.
       const at = publication.indexOf(`\n  ${job}:\n`);
@@ -64,20 +64,56 @@ describe("notes d'une version", () => {
       const head = publication.slice(at + 1).split(/\n {4}steps:\n|\n {2}[\w-]+:\n/)[0]!;
       return [...head.matchAll(/\n    if: ([^\n]+)/g)].map((found) => found[1]);
     };
-    expect(conditions("signature")).toEqual(["${{ !cancelled() && needs.bureau.outputs.appli == 'true' && needs.windows.result == 'success' && needs.linux.result == 'success' }}"]);
+    expect(conditions("signature")).toEqual([
+      "${{ !cancelled() && (needs.bureau.outputs.appli == 'true' || needs.bureau-2.outputs.appli == 'true' || needs.bureau-3.outputs.appli == 'true') && needs.windows.result == 'success' && needs.linux.result == 'success' }}",
+    ]);
     expect(conditions("publication")).toEqual(["${{ !cancelled() && needs.signature.result == 'success' }}"]);
     expect(conditions("registre")).toEqual(["${{ !cancelled() && needs.publication.result == 'success' }}"]);
     for (const job of ["etiquette", "bureau", "windows", "linux"]) expect(conditions(job), job).toEqual([]);
+    // Les deux reprises de la demande de machine Mac : elles ne publient rien, elles redemandent. Chacune ne part
+    // que derrière une demande qui est partie et qui n'a pas eu sa machine.
+    expect(conditions("bureau-2")).toEqual(["${{ !cancelled() && needs.bureau.result != 'skipped' && needs.bureau.outputs.partie != 'true' }}"]);
+    expect(conditions("bureau-3")).toEqual(["${{ !cancelled() && needs.bureau-2.result != 'skipped' && needs.bureau-2.outputs.partie != 'true' }}"]);
     // Rien d'autre dans le flux ne lit ce qu'une tâche a donné : aucune étape n'est écrite « si l'appli pour Mac
     // est là », ni pour Windows, ni pour Linux. Et aucune condition ne passe outre un échec (« always() »,
     // « failure() ») ni ne se contente d'un « n'a pas échoué » (« != 'failure' »), qu'une tâche sautée satisfait.
-    expect(publication.match(/needs\.[\w-]+\.[\w.]+/g)).toEqual(["needs.bureau.outputs.appli", "needs.windows.result", "needs.linux.result", "needs.signature.result", "needs.publication.result"]);
+    expect(publication.match(/needs\.[\w-]+\.[\w.]+/g)).toEqual([
+      "needs.bureau.result",
+      "needs.bureau.outputs.partie",
+      "needs.bureau-2.result",
+      "needs.bureau-2.outputs.partie",
+      "needs.bureau.outputs.appli",
+      "needs.bureau-2.outputs.appli",
+      "needs.bureau-3.outputs.appli",
+      "needs.windows.result",
+      "needs.linux.result",
+      "needs.signature.result",
+      "needs.publication.result",
+    ]);
     expect(publication).not.toMatch(/always\(\)|failure\(\)|!= 'failure'|!= 'cancelled'/);
-    // L'appli pour Mac ne se lit pas au résultat de sa tâche, qui reste « annulée » après une demande refusée :
-    // elle se lit à ce que le flux du Mac rend — vrai seulement si une de ses trois demandes est allée jusqu'à sa
-    // dernière étape.
-    expect(publication).not.toContain("needs.bureau.result");
+    // L'appli pour Mac ne se lit pas au résultat d'une demande — celui d'une demande refusée n'est ni « success »
+    // ni « failure » (« abandoned », relevé le 24/12/2026) : elle se lit à ce que rend l'appel qui l'a remise, vrai
+    // seulement si sa demande est allée jusqu'à sa dernière étape. Le résultat d'une demande ne sert qu'à ne pas
+    // redemander de machine derrière une demande qui n'est pas partie.
+    expect(publication.match(/needs\.bureau(?:-\d)?\.result[^&}]*/g)).toEqual(["needs.bureau.result != 'skipped' ", "needs.bureau-2.result != 'skipped' "]);
     expect(bureau).toContain("        value: ${{ jobs.mac.outputs.remise == 'true' || jobs.mac-2.outputs.remise == 'true' || jobs.mac-3.outputs.remise == 'true' }}\n");
+    expect(bureau).toContain("        value: ${{ jobs.mac.outputs.partie == 'true' || jobs.mac-2.outputs.partie == 'true' || jobs.mac-3.outputs.partie == 'true' }}\n");
+  });
+
+  it("pour une version, chaque demande de machine Mac est un appel à part du flux du Mac", () => {
+    const publication = read(".github/workflows/publication.yml");
+    // D'un flux appelé dont une demande a été refusée, GitHub ne rend aucune sortie (relevé le 24/12/2026 sur une
+    // maquette et sur la publication de la 1.142.0) : la demande refusée ne partage donc son appel avec rien. Trois
+    // appels, chacun d'une seule demande (« seule »), le deuxième derrière le premier, le troisième derrière le
+    // deuxième, et la signature derrière les trois.
+    const head = (job: string) => publication.slice(publication.indexOf(`\n  ${job}:\n`) + 1).split(/\n {4}steps:\n|\n {2}[\w-]+:\n/)[0]!;
+    const calls = ["bureau", "bureau-2", "bureau-3"];
+    for (const job of calls) expect(head(job), job).toContain("\n    uses: ./.github/workflows/bureau.yml\n    with:\n      seule: true\n");
+    expect(publication.match(/uses: \.\/\.github\/workflows\/bureau\.yml\n/g)?.length).toBe(calls.length);
+    expect(head("bureau")).toContain("\n    needs: etiquette\n");
+    expect(head("bureau-2")).toContain("\n    needs: bureau\n");
+    expect(head("bureau-3")).toContain("\n    needs: bureau-2\n");
+    expect(head("signature")).toContain("\n    needs: [bureau, bureau-2, bureau-3, windows, linux]\n");
   });
 
   it("l'appli pour Windows n'est proposée que par une version qui la porte", () => {
@@ -158,7 +194,7 @@ describe("notes d'une version", () => {
     // Windows soit passée, la version attend la signature, et aucune étape n'est écrite « si l'appli pour Windows
     // est là » — son résultat n'est lu qu'une fois, par la condition de la signature.
     const job = (name: string) => publication.slice(publication.indexOf(`\n  ${name}:\n`), publication.indexOf("\n    steps:", publication.indexOf(`\n  ${name}:\n`)));
-    expect(job("signature")).toContain("needs: [bureau, windows, linux]");
+    expect(job("signature")).toContain("needs: [bureau, bureau-2, bureau-3, windows, linux]");
     expect(job("signature")).toContain("needs.windows.result == 'success'");
     expect(job("publication")).toContain("needs: signature");
     expect(publication.match(/needs\.windows\./g)?.length).toBe(1);

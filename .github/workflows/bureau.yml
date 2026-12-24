@@ -6,19 +6,37 @@ name: Appli de bureau
 # changement. Il ne publie ni ne signe rien : la signature de l'archive de mise à jour est une étape du flux
 # « Publication », sur une autre machine.
 #
-# La machine Mac de GitHub ne vient pas toujours : quand aucune ne se libère en un quart d'heure, GitHub annule la
-# tâche sans en avoir joué une étape (« The job was not acquired by Runner »). La demande est alors refaite
-# d'elle-même, dans ce flux, deux fois au plus : « mac », puis « mac (reprise 1) », puis « mac (reprise 2) » — trois
-# quarts d'heure d'attente au pire. Les trois tâches jouent les mêmes étapes, écrites une fois (une ancre YAML).
-# Une reprise ne part que si la demande d'avant n'a rien joué : une tâche qui a eu sa machine le dit à sa première
-# étape (`partie`), qu'elle passe ensuite, échoue ou dépasse son délai — un essai en échec ne se rejoue pas de
-# lui-même, il se lit (relevé le 11/12/2026 : une tâche arrêtée par son délai rend bien cette sortie).
+# La machine Mac de GitHub ne vient pas toujours : quand aucune ne se libère en un quart d'heure, GitHub rend la main
+# sans avoir joué une étape de la tâche (« The job was not acquired by Runner »). La demande est alors refaite
+# d'elle-même, deux fois au plus : « mac », puis « mac (reprise 1) », puis « mac (reprise 2) » — trois quarts d'heure
+# d'attente au pire. Les trois tâches jouent les mêmes étapes, écrites une fois (une ancre YAML). Une reprise ne
+# part que si la demande d'avant n'a rien joué : une tâche qui a eu sa machine le dit à sa première étape
+# (`partie`), qu'elle passe ensuite, échoue ou dépasse son délai — un essai en échec ne se rejoue pas de lui-même,
+# il se lit (relevé le 11/12/2026 : une tâche arrêtée par son délai rend bien cette sortie).
+#
+# Pour une version, c'est le flux « Publication » qui refait la demande, un appel de ce flux par demande (`seule`) :
+# d'un flux appelé dont une demande a été refusée, GitHub ne rend aucune sortie à l'appelant — son résultat y est
+# « abandoned », ses sorties vides —, même quand une reprise jouée dans le même appel a remis l'appli (relevé le
+# 24/12/2026 : à la publication de la 1.142.0, une reprise a remis l'appli pour Mac à trois tentatives où Windows
+# et Linux étaient passés, et la signature est restée sautée à chaque fois). Une demande refusée ne doit donc
+# partager son appel avec rien dont l'appelant attend une sortie.
 on:
   workflow_call:
+    inputs:
+      # Une seule demande de machine, sans reprise dans ce flux : l'appelant écrit lui-même les siennes, d'après
+      # `partie`.
+      seule:
+        type: boolean
+        default: false
     outputs:
+      # Ce que le flux « Publication » lit avant de refaire sa demande : celle-ci a eu sa machine. Vide quand elle a
+      # été refusée — GitHub ne rend alors rien de cet appel.
+      partie:
+        description: "« true » si une demande de ce flux a eu sa machine."
+        value: ${{ jobs.mac.outputs.partie == 'true' || jobs.mac-2.outputs.partie == 'true' || jobs.mac-3.outputs.partie == 'true' }}
       # Ce que le flux « Publication » lit avant de signer : l'appli a été fabriquée, a passé tous ses essais et a
-      # été remise, par la première demande de machine ou par une reprise. Le résultat de la tâche appelante ne le
-      # dit pas : une demande refusée y reste « annulée », même quand sa reprise a tout passé.
+      # été remise. Le résultat de la tâche appelante ne le dit pas, et ne se lit pas : celui d'une demande refusée
+      # n'est ni « success » ni « failure ».
       appli:
         description: "« true » si l'appli pour Mac est fabriquée, essayée et remise."
         value: ${{ jobs.mac.outputs.remise == 'true' || jobs.mac-2.outputs.remise == 'true' || jobs.mac-3.outputs.remise == 'true' }}
@@ -123,10 +141,11 @@ jobs:
 
   # La demande refaite quand la première n'a pas eu de machine — et seulement alors : si « mac » a joué ne serait-ce
   # que sa première étape, cette tâche est sautée. « !cancelled() » : un flux qu'on arrête ne redemande rien.
+  # « seule » : pour une version, la reprise est un autre appel de ce flux, écrit par « Publication ».
   mac-2:
     name: mac (reprise 1)
     needs: mac
-    if: ${{ !cancelled() && needs.mac.outputs.partie != 'true' }}
+    if: ${{ !cancelled() && inputs.seule != true && needs.mac.outputs.partie != 'true' }}
     runs-on: macos-15
     timeout-minutes: 60
     outputs:

@@ -1,7 +1,7 @@
 {
   "name": "pecule",
   "private": true,
-  "version": "1.143.1",
+  "version": "1.143.2",
   "type": "module",
   "description": "Suivi des finances d'un foyer, auto-hébergé : comptes, opérations, patrimoine, factures, documents.",
   "engines": {

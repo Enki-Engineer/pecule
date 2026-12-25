@@ -1,4 +1,4 @@
-import { createPublicKey, generateKeyPairSync, verify } from "node:crypto";
+import { createPublicKey, generateKeyPairSync, verify, type KeyObject } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { binanceSignature, readBinance } from "./binance.ts";
 import { readBitpanda } from "./bitpanda.ts";
@@ -27,6 +27,12 @@ const refused = async (run: Promise<unknown>) => {
   return (e as ExchangeError).refused;
 };
 
+/** Clé secrète Ed25519 telle que le portail de Coinbase la donne : la graine, puis la clé publique, en base64. */
+const coinbaseSecret = (key: KeyObject) => {
+  const { d, x } = key.export({ format: "jwk" });
+  return Buffer.concat([Buffer.from(d!, "base64url"), Buffer.from(x!, "base64url")]).toString("base64");
+};
+
 describe("signatures (exemples des documentations)", () => {
   it("signe une requête Kraken comme l'exemple de sa documentation", () => {
     const secret = "kQH5HW/8p1uGOVjbgWA7FunAmGO8lsSUXNsu3eow76sz84Q18fWxnyRzBHCd3pd5nE9qa99HAZtuZuj6F1huXg==";
@@ -51,10 +57,29 @@ describe("signatures (exemples des documentations)", () => {
     expect(verify("sha256", Buffer.from(`${header}.${payload}`), { key: createPublicKey(privateKey), dsaEncoding: "ieee-p1363" }, Buffer.from(signature, "base64url"))).toBe(true);
   });
 
-  it("refuse pour Coinbase une clé illisible ou d'un autre algorithme", () => {
-    expect(() => coinbaseKey("pas une clé")).toThrow(ExchangeError);
-    const ed = generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString();
-    expect(() => coinbaseKey(ed)).toThrow("ECDSA");
+  it("lit la clé Ed25519 que Coinbase propose d'office, et en fait un jeton EdDSA que sa clé publique vérifie", () => {
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const secret = coinbaseSecret(privateKey);
+    expect(secret).toHaveLength(88);
+    const id = "11111111-1111-1111-1111-111111111111";
+    const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    // Telle que le portail la donne, collée avec un retour à la ligne, ou réécrite en PEM : la même clé.
+    for (const written of [secret, `${secret.slice(0, 40)}\n${secret.slice(40)}\n`, pem]) {
+      const [header, payload, signature] = coinbaseJwt(id, coinbaseKey(written), "GET", "/v2/accounts", 1_700_000_000_000, "abcd").split(".");
+      expect(JSON.parse(Buffer.from(header, "base64url").toString())).toEqual({ alg: "EdDSA", kid: id, nonce: "abcd", typ: "JWT" });
+      expect(JSON.parse(Buffer.from(payload, "base64url").toString())).toEqual({ sub: id, iss: "cdp", nbf: 1_700_000_000, exp: 1_700_000_120, uri: "GET api.coinbase.com/v2/accounts" });
+      expect(verify(null, Buffer.from(`${header}.${payload}`), publicKey, Buffer.from(signature, "base64url"))).toBe(true);
+    }
+  });
+
+  it("refuse pour Coinbase une clé illisible, incomplète ou d'un autre algorithme, sans jamais la citer", () => {
+    const secret = coinbaseSecret(generateKeyPairSync("ed25519").privateKey);
+    const other = coinbaseSecret(generateKeyPairSync("ed25519").privateKey);
+    // Un signe perdu, la graine seule, et la graine d'une clé devant la clé publique d'une autre.
+    const mixed = Buffer.concat([Buffer.from(secret, "base64").subarray(0, 32), Buffer.from(other, "base64").subarray(32)]).toString("base64");
+    for (const wrong of ["", "pas une clé", secret.slice(1), secret.slice(0, 44), mixed, "-----BEGIN EC PRIVATE KEY-----"]) expect(() => coinbaseKey(wrong)).toThrow(new ExchangeError("Coinbase : clé secrète illisible, colle-la en entier", true));
+    const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    expect(() => coinbaseKey(rsa)).toThrow("Ed25519 ou ECDSA");
   });
 });
 
@@ -273,6 +298,27 @@ describe("Coinbase", () => {
     expect(await refused(readCoinbase(creds, exchange({ "/api/v3/brokerage/key_permissions": () => ({ body: { can_view: true, can_trade: false, can_transfer: true } }) }).http))).toBe(true);
     expect(await refused(readCoinbase(creds, exchange({ "/v2/accounts": () => ({ status: 401, body: { errors: [{ id: "authentication_error", message: "invalid api key" }] } }) }).http))).toBe(true);
     expect(await refused(readCoinbase(creds, exchange({ "/v2/accounts": () => ({ status: 500, body: null }) }).http))).toBe(false);
+  });
+
+  it("lit de même avec une clé Ed25519, chaque requête signée par elle", async () => {
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const { http, calls } = exchange();
+    const r = await readCoinbase({ key: " 11111111-1111-1111-1111-111111111111 ", secret: coinbaseSecret(privateKey) }, http);
+    expect(r.balances).toHaveLength(3);
+    const signed = calls.filter((c) => c.headers.Authorization);
+    expect(signed).toHaveLength(3);
+    for (const c of signed) {
+      const [header, payload, signature] = c.headers.Authorization.replace("Bearer ", "").split(".");
+      expect(JSON.parse(Buffer.from(header, "base64url").toString())).toMatchObject({ alg: "EdDSA", kid: "11111111-1111-1111-1111-111111111111" });
+      expect(verify(null, Buffer.from(`${header}.${payload}`), publicKey, Buffer.from(signature, "base64url"))).toBe(true);
+    }
+  });
+
+  it("parle des adresses IP quand Coinbase refuse sans dire pourquoi, et rend sa raison sinon", async () => {
+    const read = (status: number, body: unknown) => readCoinbase(creds, exchange({ "/v2/accounts": () => ({ status, body }) }).http);
+    await expect(read(401, null)).rejects.toThrow("HTTP 401 ; si la clé est limitée à des adresses IP");
+    await expect(read(401, { errors: [{ message: "invalid api key" }] })).rejects.toThrow(/^Coinbase : invalid api key$/);
+    await expect(read(500, null)).rejects.toThrow(/^Coinbase : HTTP 500$/);
   });
 
   it("ne suit jamais une adresse de page suivante qui sort des comptes", async () => {

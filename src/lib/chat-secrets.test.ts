@@ -12,6 +12,9 @@ const OPENROUTER = ["sk-or", "-v1-0123456789abcdef0123456789abcdef"].join("");
 const GROQ = ["gsk", "_0123456789abcdefghijABCDEFGHIJ"].join("");
 const PEM = ["-----BEGIN PRIVATE", " KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE", " KEY-----"].join("");
 
+// 64 octets en base64, comme la clé secrète de Coinbase ou de Kraken : 86 signes, puis « == ».
+const RAW = [..."abcdefghijkl"].map((c) => `${c}Q3+x/9`).join("") + "Zz==";
+
 describe("secret dans une question à l'assistant", () => {
   it("reconnaît une clé privée, quel que soit son format", () => {
     expect(chatSecret(`Voici ma clé :\n${PEM}`)).toBe("cle-privee");
@@ -19,6 +22,16 @@ describe("secret dans une question à l'assistant", () => {
     expect(chatSecret("-----BEGIN EC PRIVATE KEY-----")).toBe("cle-privee");
     expect(chatSecret("-----BEGIN ENCRYPTED PRIVATE KEY-----")).toBe("cle-privee");
     expect(chatSecret("-----BEGIN OPENSSH PRIVATE KEY-----")).toBe("cle-privee");
+  });
+
+  it("reconnaît la clé secrète d'un exchange, en 64 octets de base64", () => {
+    expect(RAW).toHaveLength(88);
+    expect(chatSecret(RAW)).toBe("cle-privee");
+    expect(chatSecret(`{ "id": "k", "privateKey": "${RAW}" }`)).toBe("cle-privee");
+    expect(chatSecret(`ma clé : ${RAW}, elle marche ?`)).toBe("cle-privee");
+    expect(chatSecret(`sha512-${RAW}`)).toBeNull();
+    expect(chatSecret(`x${RAW}`)).toBeNull();
+    expect(chatSecret(RAW.slice(1))).toBeNull();
   });
 
   it("reconnaît une clé d'API à son préfixe", () => {

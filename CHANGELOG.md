@@ -3,6 +3,27 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.143.2
+
+Un correctif pour relier un compte Coinbase. Aucune migration, aucun réglage nouveau pour qui héberge. Un compte
+Coinbase déjà relié continue comme avant, sans rien refaire.
+
+- **Une clé Coinbase Ed25519 se relie.** C'est le type de clé que le portail de Coinbase propose maintenant d'office,
+  et Pécule la refusait : « clé privée illisible », en demandant des lignes BEGIN et END qu'elle n'a pas. Le guide
+  disait aussi qu'elle n'ouvre pas les comptes Coinbase, comme une page de la documentation de Coinbase. Essayée sur
+  un vrai compte, elle les ouvre. Pécule lit désormais les deux types, Ed25519 et ECDSA, avec le même contrôle : une
+  clé qui peut vendre ou transférer est refusée.
+- **Le guide suit le portail d'aujourd'hui.** Il dit de garder l'algorithme proposé, quoi écrire sous « IP
+  allowlist » — que Coinbase demande désormais de remplir ou d'écarter —, et nomme les deux valeurs à copier comme
+  le portail les nomme, « API key ID » et « Secret ».
+- **Un refus de Coinbase se comprend mieux.** Quand Coinbase refuse sans dire pourquoi, l'écran rappelle qu'une clé
+  peut être limitée à des adresses IP. Ce que Pécule dit lui-même d'une clé Coinbase est traduit dans les cinq
+  langues.
+- **L'assistant refuse aussi cette clé.** Un message qui porte une clé privée n'est ni envoyé ni enregistré ; la
+  forme que donnent Coinbase et Kraken — 88 signes d'un seul tenant — n'était pas reconnue, elle l'est.
+
+Le défaut a été signalé sur le dépôt (n° 21).
+
 ## 1.143.1
 
 Une version pour la publication de Pécule elle-même : rien ne change à l'écran, ni dans un navigateur, ni dans les

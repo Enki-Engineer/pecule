@@ -56,13 +56,14 @@ export const EXCHANGES: Record<ExchangeId, ExchangeInfo> = {
   },
   coinbase: {
     name: "Coinbase",
-    keyLabel: tk("Nom de la clé (organizations/…/apiKeys/…)"),
-    secretLabel: tk("Clé privée (-----BEGIN EC PRIVATE KEY-----)"),
+    keyLabel: tk("Identifiant de la clé (« API key ID »)"),
+    secretLabel: tk("Clé secrète (« Secret »)"),
     longSecret: true,
     steps: [
       tk("Sur portal.cdp.coinbase.com : Settings → API Keys → « Create secret API key »."),
-      tk("Choisis l'algorithme ECDSA (l'autre, Ed25519, n'ouvre pas les comptes Coinbase) et garde le seul droit « Read » : ni Trade, ni Transfer, ni Receive."),
-      tk("Copie le nom de la clé et sa clé privée, telle qu'elle est écrite dans le fichier téléchargé."),
+      tk("Garde le seul droit « Read » : ni Trade, ni Transfer, ni Receive. Garde aussi l'algorithme proposé, Ed25519 ; une clé ECDSA convient également."),
+      tk("Sous « IP allowlist », écris l'adresse IP publique d'où Pécule se connecte, si elle ne change jamais. Sinon, coche « Allow requests from any IP address »."),
+      tk("Copie l'identifiant de la clé et sa clé secrète : Coinbase ne montre la clé secrète qu'une fois."),
     ],
     covers: tk("Tous les comptes de l'appli Coinbase (cryptos et monnaie)."),
   },

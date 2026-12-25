@@ -439,11 +439,15 @@ describe("superviseur", () => {
   it("est livré avec l'archive, avec les règles qu'il lit", () => {
     const paquet = read("scripts/paquet.mjs");
     expect(paquet).toMatch(/const SCRIPTS = \[[^\]]*"bureau\.mjs"/);
-    for (const file of [...script.matchAll(/from "\.\.\/src\/lib\/([\w-]+\.ts)"/g)].map((m) => m[1])) expect(paquet, `${file} : à copier dans l'archive`).toContain(`"${file}"`);
+    // Celles qu'il importe, et celles qu'elles importent à leur tour.
+    const needed = [...script.matchAll(/from "\.\.\/src\/lib\/([\w-]+\.ts)"/g)].map((m) => m[1]!);
+    for (const file of needed) for (const m of read(`src/lib/${file}`).matchAll(/^import .*from "\.\/([\w-]+\.ts)"/gm)) if (!needed.includes(m[1]!)) needed.push(m[1]!);
+    expect(needed).toContain("i18n.ts");
+    for (const file of needed) expect(paquet, `${file} : à copier dans l'archive`).toContain(`"${file}"`);
   });
 
   it("n'importe que des règles que Node lit telles quelles (syntaxe effaçable)", () => {
-    for (const file of ["src/lib/desktop.ts", "src/lib/settings-file.ts"]) expect(read(file), file).not.toMatch(/^\s*(export\s+)?(enum|namespace)\s/m);
+    for (const file of ["src/lib/desktop.ts", "src/lib/desktop-stops.ts", "src/lib/i18n.ts", "src/lib/settings-file.ts"]) expect(read(file), file).not.toMatch(/^\s*(export\s+)?(enum|namespace)\s/m);
     // Celles que la fabrication et les essais de l'appli pour Linux lisent de même, sans rien compiler.
     for (const file of ["src/lib/elf-file.ts", "src/lib/deb-file.ts", "src/lib/proc-net.ts"]) expect(read(file), file).not.toMatch(/^\s*(export\s+)?(enum|namespace)\s/m);
   });

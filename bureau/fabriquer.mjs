@@ -379,7 +379,7 @@ function prepareApp() {
     const target = path.join(resources, "pecule");
     rmSync(target, { recursive: true, force: true });
     cpSync(path.join(work, "pecule"), target, { recursive: true });
-    for (const f of ["dist/server.mjs", "scripts/bureau.mjs", "src/lib/desktop.ts", "node_modules/mysql2/package.json", "LICENSE"]) if (!existsSync(path.join(target, f))) fail(`L'archive de Pécule ne porte pas ${f}.`);
+    for (const f of ["dist/server.mjs", "scripts/bureau.mjs", "src/lib/desktop.ts", "src/lib/desktop-stops.ts", "src/lib/i18n.ts", "node_modules/mysql2/package.json", "LICENSE"]) if (!existsSync(path.join(target, f))) fail(`L'archive de Pécule ne porte pas ${f}.`);
     say(`  ✓ Pécule ${pkg.version} (${mo(sizeOf(target))})`);
   } finally {
     rmSync(work, { recursive: true, force: true });

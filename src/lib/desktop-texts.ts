@@ -1,3 +1,4 @@
+import { STOP_TEXTS } from "./desktop-stops.ts";
 import { DEFAULT_LANG, LANG_IDS, translate, tk, type Lang } from "./i18n.ts";
 import { moduleOfPath } from "./modules.ts";
 
@@ -173,9 +174,18 @@ export const SHELL_TEXTS = {
   unregistered: tk("Pécule a retiré ce qu'il avait posé dans ce compte : son entrée au menu des applications, son ouverture avec ta session. Tes données ne sont pas touchées : tu peux supprimer le fichier de l'appli."),
   nothingRegistered: tk("Pécule n'a rien posé dans ce compte, ni au menu des applications ni à l'ouverture de session : rien à retirer."),
   menuEntryFailed: tk("Pécule n'a pas pu régler son entrée dans le menu des applications : {raison}"),
+  // … et la raison, quand elle est de Pécule et non du système (`Raison`, bureau/src-tauri/src/textes.rs)
+  whyNoProgram: tk("l'appli ne retrouve pas son propre programme"),
+  whyNotFromFile: tk("l'appli n'est pas lancée depuis son fichier"),
+  whyOtherEntry: tk("le compte porte déjà une entrée qui n'est pas celle de Pécule"),
+  whyPathUnwritable: tk("le chemin du fichier de l'appli ne peut pas s'écrire dans cette entrée"),
+  whyEntryUnread: tk("le système ne lit pas l'entrée écrite"),
   // Sous Linux, avant toute fenêtre : le système n'a pas les bibliothèques graphiques que la fenêtre lui demande
   // (`appimage::GRAPHIQUES`, bureau/src-tauri/src/appimage.rs). Les paquets sont nommés, jamais une commande à lancer.
   graphicsMissing: tk("Pécule ne peut pas ouvrir sa fenêtre : il manque à cet ordinateur de quoi dessiner à l'écran ({manque}). Installe ce qui le fournit — les paquets « libgles2 » et « libegl1 » sous Debian, Ubuntu ou Linux Mint, « libglvnd-gles » et « libglvnd-egl » sous Fedora, « libglvnd » sous Arch ou Manjaro —, puis rouvre Pécule."),
+  // Ce que dit le superviseur quand Pécule ne démarre pas, s'arrête ou ne peut pas donner un lien pour entrer : il
+  // l'écrit sous son nom, la coque le rend dans la langue du système (src/lib/desktop-stops.ts).
+  ...STOP_TEXTS,
 } as const;
 
 export type ShellTextId = keyof typeof SHELL_TEXTS;

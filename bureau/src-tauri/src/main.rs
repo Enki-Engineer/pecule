@@ -32,6 +32,7 @@ mod ouverture;
 #[cfg(any(target_os = "linux", test))]
 mod pastille;
 mod recette;
+mod textes;
 #[cfg(any(windows, target_os = "linux", test))]
 mod zone;
 
@@ -94,7 +95,7 @@ struct Superviseur {
 /// Ce que la coque sait, partagé entre ses fils d'exécution.
 pub struct Coque {
     /// Les mots de la coque, dans la langue du système (`textes.json`).
-    textes: HashMap<String, String>,
+    pub textes: textes::Textes,
     langue: String,
     /// Node, MySQL et Pécule : dans l'appli, ou donnés pour un essai.
     node: PathBuf,
@@ -181,15 +182,10 @@ impl Coque {
 }
 
 /// Les mots de la coque dans la langue du système ; le français quand Pécule ne parle pas cette langue.
-fn charger_textes() -> (String, HashMap<String, String>) {
-    let tous: HashMap<String, HashMap<String, String>> = serde_json::from_str(include_str!("../textes.json")).unwrap_or_default();
+fn charger_textes() -> (String, textes::Textes) {
     // En recette, la langue se fixe : ce que la recette lit à l'écran ne dépend pas de la machine qui la joue.
     let fixee = option("--recette").and_then(|_| std::env::var("PECULE_COQUE_LANGUE").ok());
-    let voulue = fixee.or_else(sys_locale::get_locale).unwrap_or_default().to_lowercase();
-    let langue = voulue.split(['-', '_']).next().unwrap_or("fr").to_string();
-    let langue = if tous.contains_key(&langue) { langue } else { "fr".to_string() };
-    let textes = tous.get(&langue).cloned().unwrap_or_default();
-    (langue, textes)
+    textes::pour(&fixee.or_else(sys_locale::get_locale).unwrap_or_default())
 }
 
 /// Ce que la ligne de commande donne au programme, sans son propre nom. Un argument que Windows ne sait pas écrire
@@ -957,10 +953,12 @@ fn evenement_superviseur(app: &AppHandle, e: Value) {
             // celles du journal — de MySQL, du serveur —, gardées pour qui veut les lire (« Détail technique »).
             let message = e["message"].as_str().unwrap_or("");
             let (arrive, journal) = message.split_once('\n').map_or((message, ""), |(arrive, journal)| (arrive, journal.trim()));
-            let mut detail = arrive.to_string();
-            if let Some(fix) = e["fix"].as_str() {
+            // Le superviseur écrit en français, et donne à côté le nom de son texte : la fenêtre le dit dans la langue
+            // du système (`textes::dit`). Une erreur qu'il n'a pas prévue n'a que sa phrase, citée telle quelle.
+            let mut detail = textes::dit(&coque.textes, &e["dit"]).and_then(|dit| dit.lines().next().map(String::from)).unwrap_or_else(|| arrive.to_string());
+            if let Some(fix) = textes::dit(&coque.textes, &e["faire"]).or_else(|| e["fix"].as_str().map(String::from)) {
                 detail.push_str("\n→ ");
-                detail.push_str(fix);
+                detail.push_str(&fix);
             }
             if let Some(j) = e["journaux"].as_str() {
                 *coque.dossier.lock().unwrap() = PathBuf::from(j).parent().map(PathBuf::from);
@@ -2897,7 +2895,9 @@ fn mot_de_passe_oublie(app: &AppHandle, membre: Option<String>) {
         };
         if let Some(erreur) = reponse["erreur"].as_str() {
             coque.noter(json!({ "oubli": "erreur", "detail": erreur }));
-            dialogues::demander_depuis(&app, "Pécule".to_string(), erreur.to_string(), "OK".to_string(), None);
+            // Dans la langue de la fenêtre, comme l'écran de démarrage (`evenement_superviseur`).
+            let dit = textes::dit(&coque.textes, &reponse["dit"]).unwrap_or_else(|| erreur.to_string());
+            dialogues::demander_depuis(&app, "Pécule".to_string(), dit, "OK".to_string(), None);
             return;
         }
         if let Some(lien) = reponse["lien"].as_str().and_then(|l| Url::parse(l).ok()) {

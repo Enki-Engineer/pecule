@@ -3,6 +3,21 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.143.4
+
+La suite de la 1.143.3, pour les applis de bureau d'un ordinateur qui n'est pas en français. Aucune migration, aucun
+réglage nouveau ; rien ne change dans un navigateur, ni en français.
+
+- **Quand Pécule ne démarre pas, l'appli le dit dans la langue de l'ordinateur.** Le titre et les boutons de son
+  écran d'erreur étaient traduits, mais pas l'essentiel — ce qui est arrivé et quoi faire : un port déjà pris, une
+  base arrêtée, des réglages perdus, une bibliothèque de Microsoft absente, un dossier qui ne convient pas. Tout est
+  maintenant en anglais, en allemand, en italien ou en espagnol, selon le système.
+- **« Mot de passe oublié… » aussi** : quand le lien ne peut pas être créé, l'appli dit pourquoi dans cette langue.
+- **Sous Windows et sous Linux, la raison d'un réglage refusé est traduite** : l'ouverture avec la session, et
+  « Pécule dans le menu des applications ».
+
+Les lignes de journal repliées sous « Détail technique », et ce que le système répond lui-même, restent tels quels.
+
 ## 1.143.3
 
 Un correctif pour qui lit Pécule dans une autre langue que le français. Aucune migration, aucun réglage nouveau pour

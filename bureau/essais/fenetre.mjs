@@ -4528,6 +4528,50 @@ try {
     }
   });
 
+  // ---------- 13 bis. Le même échec, sur un ordinateur qui ne parle pas français ----------
+  // Le superviseur écrit en français et donne le nom de ses textes ; c'est la fenêtre qui les dit dans la langue du
+  // système. Joué sur l'appli livrée aussi : elle porte les deux, et son superviseur doit trouver ses textes.
+  await scenario("échec dans une autre langue", async () => {
+    const words = JSON.parse(readFileSync(path.join(root, "bureau", "src-tauri", "textes.json"), "utf8"));
+    const nowhere = path.join(work, "pas-de-mysql");
+    const program = path.join(nowhere, "bin", WINDOWS ? "mysqld.exe" : "mysqld");
+    await launch({ PECULE_COQUE_LANGUE: "de", PECULE_COQUE_MYSQL: nowhere });
+    const failed = await until(async () => ((await state()).statut.erreur ? (await state()).statut : null), 30_000, "l'échec n'est pas dit");
+    await waitText(words.de.retry);
+    await capture("echec-allemand");
+    const shown = await text();
+    const wanted = `${words.de.stopMysqlMissing.replace("{programme}", program)}\n→ ${words.de.fixMysqlMissing}`;
+    check(failed.detail === wanted && shown.includes(words.de.stopMysqlMissing.split("{")[0].trim()) && shown.includes(words.de.fixMysqlMissing), "sur un ordinateur en allemand, l'écran d'erreur dit en allemand ce qui est arrivé et quoi faire", JSON.stringify({ detail: failed.detail, ecran: shown.replace(/\n+/g, " | ").slice(0, 240) }));
+    const french = [words.fr.stopMysqlMissing.split("(")[0].trim(), words.fr.fixMysqlMissing.split(":")[0].trim(), words.fr.retry];
+    check(french.every((f) => !shown.includes(f)), "… et plus rien n'y reste en français", shown.replace(/\n+/g, " | ").slice(0, 240));
+    await quit();
+    // « Mot de passe oublié… » : un lien refusé se dit dans la même langue. Un faux superviseur répond comme le vrai
+    // (parcours.mjs contrôle ce que celui-ci répond), sans qu'il faille un foyer.
+    const fake = path.join(work, "faux-pecule-lien");
+    mkdirSync(path.join(fake, "scripts"), { recursive: true });
+    writeFileSync(
+      path.join(fake, "scripts", "bureau.mjs"),
+      [
+        `import { createInterface } from "node:readline";`,
+        `const lines = createInterface({ input: process.stdin });`,
+        `lines.on("line", (line) => {`,
+        `  const ask = JSON.parse(line);`,
+        `  if (ask.commande === "arreter") process.exit(0);`,
+        `  if (ask.commande === "lien") console.log(JSON.stringify({ etat: "reponse", id: ask.id, erreur: "Aucun membre ne s'appelle « Zoé ».", dit: { id: "linkUnknownMember", vars: { nom: ask.membre } } }));`,
+        `});`,
+        `lines.once("close", () => process.exit(0));`,
+        `console.log(JSON.stringify({ etat: "demarrage", etape: "base" }));`,
+        "",
+      ].join("\n"),
+    );
+    await launch({ PECULE_COQUE_LANGUE: "de", PECULE_COQUE_PECULE: fake });
+    const refusal = words.de.linkUnknownMember.replace("{nom}", "Zoé");
+    await until(async () => (await ask({ menu: "membre:Zoé" }), (await journal("dialogue")).length > 0), 15_000, "le refus du lien n'est pas dit").catch(() => undefined);
+    const told = (await journal("dialogue")).map((j) => j.dialogue);
+    check(told.length > 0 && told.at(-1) === refusal && (await journal("oubli")).at(-1)?.detail === "Aucun membre ne s'appelle « Zoé ».", "… « Mot de passe oublié… » refuse en allemand, et le journal garde la phrase française", JSON.stringify({ told, journal: await journal("oubli") }));
+    await quit();
+  });
+
   // ---------- 14. Quitter sitôt ouverte ----------
   // Seulement quand il est demandé (« --seulement ouverture,quitter ») : là où les autres scénarios ne sont pas encore
   // joués, il dit que quitter l'appli arrête tout ce qu'elle a lancé. La recette entière le contrôle au scénario 10.

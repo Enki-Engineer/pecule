@@ -437,7 +437,15 @@ Le texte français est la clé (`src/lib/i18n.ts`) : `t("Je t'écoute")`, `t("Co
   pousser sous le bas de la fenêtre (`demarrage.css` ; l'essai de la fenêtre le contrôle).
   Un texte de la coque se déclare dans
   `src/lib/desktop-texts.ts` et se traduit comme les autres (`pnpm exec tsx scripts/bureau-textes.ts` refait son
-  fichier ; un test compare). Ce que macOS ajoute de lui-même à l'appli — « Tout fermer » et la liste des fenêtres
+  fichier ; un test compare). **Le superviseur ne sait pas dans quelle langue on le lit** : ce qui l'arrête et ce qu'il
+  refuse est un texte de `STOP_TEXTS` (`src/lib/desktop-stops.ts`), dit par `told("nom", { variables })` — il part en
+  français pour la ligne de commande et le journal, et sous son nom pour la fenêtre, qui le rend dans la langue du
+  système (`textes::dit`, `bureau/src-tauri/src/textes.rs`) ; jamais une phrase écrite dans `scripts/bureau.mjs` (un test
+  le refuse). Une raison de la coque montrée dans une phrase traduite est une `Raison` : `Nous("nom")`, ou `Systeme`
+  pour ce que le système répond, cité tel quel. Le titre et les boutons de l'écran d'erreur étaient traduits, et ce
+  qui était arrivé restait en français dans toutes les langues (relevé le 25/12/2026) : la recette, jouée en français,
+  ne le voyait pas — un de ses scénarios ouvre maintenant l'appli en allemand (« échec dans une autre langue »). Ce que
+  macOS ajoute de lui-même à l'appli — « Tout fermer » et la liste des fenêtres
   du menu « Fenêtre », la recherche du menu « Aide » — s'écrit dans une des langues qu'elle déclare
   (`CFBundleLocalizations`, `bureau/src-tauri/Info.plist` : celles de Pécule, le français d'abord, comme le repli de
   la coque ; un test compare, et la fabrication le relit dans l'appli fabriquée) : sans elles, macOS la tient pour

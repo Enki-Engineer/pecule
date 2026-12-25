@@ -206,7 +206,8 @@ try {
   check(Array.isArray(which.membres) && which.membres.includes("Alex") && which.membres.includes("Camille") && !which.lien, "plusieurs membres : le superviseur rend leurs prénoms, sans lien", JSON.stringify(which));
   const hers = await ask({ commande: "lien", membre: "Camille" });
   check(typeof hers.lien === "string" && hers.membre === "Camille", "… puis le lien du membre choisi");
-  check(typeof (await ask({ commande: "lien", membre: "Léo" })).erreur === "string", "un prénom inconnu est refusé");
+  const nobody = await ask({ commande: "lien", membre: "Léo" });
+  check(nobody.erreur === "Aucun membre ne s'appelle « Léo »." && nobody.dit?.id === "linkUnknownMember" && nobody.dit.vars.nom === "Léo" && !nobody.lien, "un prénom inconnu est refusé, par un texte que la fenêtre redit dans sa langue", JSON.stringify(nobody));
 
   // 6 bis. L'administrateur fait choisir son mot de passe au nouveau membre, dans la fenêtre même (pas de lien à porter ailleurs).
   await page.goto(`${url}/connexion`);

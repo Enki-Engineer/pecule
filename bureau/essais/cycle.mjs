@@ -12,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasArgument } from "../../src/lib/desktop.ts";
+import { toldInFrench } from "../../src/lib/desktop-stops.ts";
 import { allCommands, closedToOthers, codePageReads, commandOf, listeners, portsOf, shortPath, socketLeft, WINDOWS } from "./lib/systeme.mjs";
 
 const argv = process.argv.slice(2);
@@ -158,6 +159,9 @@ try {
   process.kill(now.mysql, "SIGKILL");
   let end = await a.exit;
   check(end.code === 1 && a.last("erreur") && !alive(now.server), "base tuée : le superviseur le dit et arrête tout", JSON.stringify(a.events.at(-2)));
+  // Les lignes du journal suivent la phrase, sans se mêler au texte que la fenêtre redit dans sa langue.
+  const fell = a.last("erreur");
+  check(fell?.dit?.id === "stopDatabaseStopped" && fell.message.startsWith(`${toldInFrench(fell.dit)}\n`) && !/\n/.test(toldInFrench(fell.dit)) && fell.faire?.id === "fixSeeLog" && fell.faire.vars.journal === path.join(data, "journaux", "mysql.log"), "… sous le nom de ses textes, le journal à part", JSON.stringify(fell)?.slice(0, 300));
 
   // ---------- 6. Superviseur tué : le serveur s'arrête de lui-même, la base attend qu'on vienne l'arrêter ----------
   a = launch();
@@ -228,6 +232,8 @@ try {
   let said = await a.settle(30_000);
   end = await a.exit;
   check(said?.etat === "erreur" && /déjà pris par un autre programme/.test(said.message) && end.code === 1, "port pris : refus clair, rien n'est lancé", JSON.stringify(said));
+  // La fenêtre rend ce refus dans sa langue : il part aussi sous le nom de ses textes, avec leurs variables.
+  check(said?.dit?.id === "stopPortOther" && said.dit.vars.port === port && said.faire?.id === "fixPort" && said.message === toldInFrench(said.dit) && said.fix === toldInFrench(said.faire), "… et il se redit dans une autre langue : ses textes, par leur nom", JSON.stringify(said));
   for (const connection of held) connection.destroy();
   await new Promise((resolve) => squatter.close(resolve));
 
@@ -237,6 +243,7 @@ try {
   said = await a.settle(30_000);
   end = await a.exit;
   check(said?.etat === "erreur" && /plus ses réglages/.test(said.message) && !existsSync(path.join(data, "reglages/pecule.env")), "réglages perdus : refus, aucun secret tiré à la place", JSON.stringify(said));
+  check(said?.dit?.id === "stopSettingsLost" && said.dit.vars.base === path.join(data, "base") && said.dit.vars.reglages === path.join(data, "reglages", "pecule.env") && said.faire?.id === "fixSettingsLost", "… sous le nom de ses textes, avec les deux adresses", JSON.stringify(said));
   renameSync(path.join(data, "reglages/pecule.env.ecarte"), path.join(data, "reglages/pecule.env"));
 
   // ---------- 10. Ctrl-C ----------

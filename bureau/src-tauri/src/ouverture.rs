@@ -151,8 +151,8 @@ pub fn demander(app: &AppHandle, geste: &str) {
                 }
             } else if let Err(raison) = systeme::regler(voulu) {
                 crate::notifications::consigner_sous("ouverture", &format!("le système a refusé ({geste}) : {raison}"));
-                coque.noter(json!({ "ouverture-refusee": raison }));
-                crate::dialogues::demander_depuis(app, "Pécule".to_string(), coque.texte("loginItemFailed").replace("{raison}", &raison), "OK".to_string(), None);
+                coque.noter(json!({ "ouverture-refusee": raison.to_string() }));
+                crate::dialogues::demander_depuis(app, "Pécule".to_string(), coque.texte("loginItemFailed").replace("{raison}", &raison.dans(&coque.textes)), "OK".to_string(), None);
             }
         }
         "reglages" if !coque.recette => systeme::ouvrir_reglages(),
@@ -169,6 +169,8 @@ mod systeme {
     use objc2::runtime::{AnyClass, AnyObject};
     use objc2::msg_send;
     use objc2_foundation::NSError;
+
+    use crate::textes::Raison;
 
     // Le registre des applis lancées à l'ouverture de session (macOS 13 et suivants) : sans ce lien, sa classe
     // n'est pas chargée.
@@ -187,10 +189,10 @@ mod systeme {
         Some(unsafe { msg_send![&*service, status] })
     }
 
-    pub fn regler(oui: bool) -> Result<(), String> {
-        let service = service().ok_or_else(|| "SMAppService".to_string())?;
+    pub fn regler(oui: bool) -> Result<(), Raison> {
+        let service = service().ok_or_else(|| Raison::Systeme("SMAppService".to_string()))?;
         let fait: Result<(), Retained<NSError>> = if oui { unsafe { msg_send![&*service, registerAndReturnError: _] } } else { unsafe { msg_send![&*service, unregisterAndReturnError: _] } };
-        fait.map_err(|erreur| erreur.localizedDescription().to_string())
+        fait.map_err(|erreur| Raison::Systeme(erreur.localizedDescription().to_string()))
     }
 
     /// Réglages Système → Général → Ouverture.
@@ -261,6 +263,8 @@ mod systeme {
     use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
     use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_ROUTINE_FLAGS, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ};
 
+    use crate::textes::Raison;
+
     /// Ce que Windows lance à l'ouverture de session de ce compte, et ce qu'il retient de ce que la personne y coupe.
     const LANCEMENTS: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
     const RETENUS: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
@@ -301,9 +305,9 @@ mod systeme {
         Some(super::statut_de(inscrite.as_deref(), &programme()?, lue(RETENUS, RRF_RT_REG_BINARY).as_deref()))
     }
 
-    pub fn regler(oui: bool) -> Result<(), String> {
+    pub fn regler(oui: bool) -> Result<(), Raison> {
         let fait = if oui {
-            let commande: Vec<u16> = super::commande(&programme().ok_or("le programme de l'appli ne se situe pas")?).encode_utf16().chain([0]).collect();
+            let commande: Vec<u16> = super::commande(&programme().ok_or(Raison::Nous("whyNoProgram"))?).encode_utf16().chain([0]).collect();
             unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, LANCEMENTS, NOM, REG_SZ.0, Some(commande.as_ptr().cast()), (commande.len() * 2) as u32) }
         } else {
             // Ce que la personne avait coupé dans les réglages de Windows s'en va avec la commande : rallumé ici
@@ -314,7 +318,7 @@ mod systeme {
                 autre => autre,
             }
         };
-        fait.ok().map_err(|erreur| erreur.message())
+        fait.ok().map_err(|erreur| Raison::Systeme(erreur.message()))
     }
 
     /// Paramètres → Applications → Démarrage.
@@ -385,6 +389,7 @@ mod systeme {
 
     use crate::appimage::dossier_dit;
     use crate::inscription::{la_notre, poser, ENTREE};
+    use crate::textes::Raison;
 
     /// Le dossier des entrées de session du compte (« ~/.config/autostart »).
     fn dossier() -> Option<PathBuf> {
@@ -412,16 +417,16 @@ mod systeme {
         super::statut_de_l_entree(la.as_deref(), &voisines, &fichier)
     }
 
-    pub fn regler(oui: bool) -> Result<(), String> {
-        let (Some(fichier), Some(dossier)) = (fichier(), dossier()) else { return Err("l'appli n'est pas lancée depuis son fichier".to_string()) };
+    pub fn regler(oui: bool) -> Result<(), Raison> {
+        let (Some(fichier), Some(dossier)) = (fichier(), dossier()) else { return Err(Raison::Nous("whyNotFromFile")) };
         let (la, voisines) = lues(&dossier);
         // Ce qui n'est pas à Pécule n'est ni récrit ni retiré.
-        super::statut_de_l_entree(la.as_deref(), &voisines, &fichier).ok_or("le compte porte déjà une entrée qui n'est pas celle de Pécule")?;
+        super::statut_de_l_entree(la.as_deref(), &voisines, &fichier).ok_or(Raison::Nous("whyOtherEntry"))?;
         if oui {
-            let voulue = super::entree_de_session(&fichier).ok_or("le chemin du fichier ne s'écrit pas dans une entrée de session")?;
-            poser(&dossier.join(ENTREE), voulue.as_bytes()).map(|_| ()).map_err(|erreur| erreur.to_string())
+            let voulue = super::entree_de_session(&fichier).ok_or(Raison::Nous("whyPathUnwritable"))?;
+            poser(&dossier.join(ENTREE), voulue.as_bytes()).map(|_| ()).map_err(|erreur| Raison::Systeme(erreur.to_string()))
         } else if la.is_some() {
-            std::fs::remove_file(dossier.join(ENTREE)).map_err(|erreur| erreur.to_string())
+            std::fs::remove_file(dossier.join(ENTREE)).map_err(|erreur| Raison::Systeme(erreur.to_string()))
         } else {
             Ok(())
         }
@@ -471,11 +476,13 @@ pub fn retirer() -> bool {
 
 #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 mod systeme {
+    use crate::textes::Raison;
+
     pub fn statut() -> Option<isize> {
         None
     }
-    pub fn regler(_: bool) -> Result<(), String> {
-        Err(String::new())
+    pub fn regler(_: bool) -> Result<(), Raison> {
+        Err(Raison::Systeme(String::new()))
     }
     pub fn ouvrir_reglages() {}
 }

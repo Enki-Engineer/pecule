@@ -25,6 +25,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { chooseSocket, closedAclArgs, defaultDataDir, foreignEntries, desktopLayout, desktopServerEnv, desktopUrl, firstPort, hasArgument, inheritedEnv, keptPort, lacksLibrary, mayRestart, mysqlArgs, mysqlInitArgs, pathForMysql, parseLock, parseSid, parseLinuxProcess, parseWindowsProcess, pipeName, pipeOf, pipeOfCommand, pipePath, portCandidates, provisionSql, VC_RUNTIME, VC_RUNTIME_URL, underName } from "../src/lib/desktop.ts";
+import { told, toldInFrench } from "../src/lib/desktop-stops.ts";
 import { formatSettings, parseSettings, SETTINGS_FILE, settleSecrets, setupLink } from "../src/lib/settings-file.ts";
 
 const HELP = `Lance Pécule sur cet ordinateur, avec sa propre base : l'appli de bureau, sans sa fenêtre.
@@ -101,12 +102,21 @@ function say(event, text) {
   if (json) console.log(JSON.stringify(event));
   else if (text) console.log(text);
 }
+/**
+ * Ce qui empêche Pécule de tourner : ce qui est arrivé et ce qu'on peut y faire — deux textes de `STOP_TEXTS`
+ * (src/lib/desktop-stops.ts), que la fenêtre de l'appli rend dans sa langue —, et les lignes de journal qui vont avec.
+ */
 class Stop extends Error {
-  constructor(message, fix) {
-    super(message);
-    this.fix = fix;
+  constructor(what, todo, lines = "") {
+    super(lines ? `${toldInFrench(what)}\n${lines}` : toldInFrench(what));
+    this.what = what;
+    this.todo = todo;
   }
 }
+/** Comment un programme a fini : le signal qui l'a arrêté, à défaut son code. */
+const ending = ({ code, signal }) => signal ?? told("exitCode", { code });
+/** « Le détail est dans … » : le journal à lire. */
+const seeLog = (log) => told("fixSeeLog", { journal: log });
 
 // ---------- Processus ----------
 const alive = (pid) => {
@@ -359,21 +369,21 @@ let unclosed = null;
 function privateDir(dir, { root = false } = {}) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const info = lstatSync(dir);
-  if (info.isSymbolicLink()) throw new Stop(`${dir} est un lien vers un autre dossier : Pécule veut le dossier lui-même.`, "donner le dossier visé (--donnees)");
+  if (info.isSymbolicLink()) throw new Stop(told("stopLinkedFolder", { dossier: dir }), told("fixLinkedFolder"));
   // Un dossier qui ne serait pas le nôtre (dossier temporaire partagé) : on n'y pose rien.
-  if (!info.isDirectory() || (typeof process.getuid === "function" && info.uid !== process.getuid())) throw new Stop(`${dir} n'appartient pas à ce compte : Pécule n'y écrit pas.`);
+  if (!info.isDirectory() || (typeof process.getuid === "function" && info.uid !== process.getuid())) throw new Stop(told("stopNotMine", { dossier: dir }));
   if (WINDOWS) {
     // Windows n'a ni propriétaire ni mode à lire ici : le dossier des données est fermé par ses droits, et ce qu'il
     // porte en hérite — une fois qu'on sait qu'il est à nous.
     if (!root) return;
-    if (foreignEntries(readdirSync(dir)).length) throw new Stop(`${dir} porte autre chose que des données de Pécule : rien n'y a été touché.`, "donner un dossier vide, ou qui n'existe pas encore (--donnees)");
+    if (foreignEntries(readdirSync(dir)).length) throw new Stop(told("stopForeignFolder", { dossier: dir }), told("fixForeignFolder"));
     return closeToOthers(dir);
   }
   if (root) {
     // Le dossier a pu être créé par la fenêtre de l'appli, avant nous : il est fermé aux autres comptes ici aussi.
     chmodSync(dir, 0o700);
     // Ce que la fenêtre de l'appli y garde elle-même (son choix, son journal) n'empêche pas d'y créer un Pécule.
-    if (foreignEntries(readdirSync(dir)).length) throw new Stop(`${dir} porte autre chose que des données de Pécule : rien n'y a été touché.`, "donner un dossier vide, ou qui n'existe pas encore (--donnees)");
+    if (foreignEntries(readdirSync(dir)).length) throw new Stop(told("stopForeignFolder", { dossier: dir }), told("fixForeignFolder"));
   }
   if ((info.mode & 0o077) !== 0) chmodSync(dir, 0o700);
 }
@@ -439,7 +449,7 @@ async function takeLock() {
     if (lockText() !== seen) continue;
     if (await claim()) return (lockHeld = true);
   }
-  throw new Stop(`Le verrou ${layout.lock} ne se laisse pas prendre.`, "retirer ce fichier si Pécule ne tourne pas");
+  throw new Stop(told("stopLock", { fichier: layout.lock }), told("fixLock"));
 }
 
 /**
@@ -456,15 +466,15 @@ async function stopLeftovers(raw) {
 /** Où est MySQL : --mysql, PECULE_MYSQL, ou le dossier « mysql » voisin de l'installation. */
 /** Ce qu'on dit quand Windows n'a pas les bibliothèques de Microsoft dont MySQL a besoin, ou les a trop anciennes. */
 const runtimeStop = (lacking = []) =>
-  new Stop(`Il manque à ce Windows des bibliothèques de Microsoft dont la base de Pécule a besoin${lacking.length ? ` (${lacking.join(", ")})` : ", ou elles sont trop anciennes"}.`, `installer « Microsoft Visual C++ Redistributable » (x64), que Microsoft donne à ${VC_RUNTIME_URL}, puis relancer Pécule`);
+  new Stop(lacking.length ? told("stopRuntimeLacking", { liste: lacking.join(", ") }) : told("stopRuntimeOld"), told("fixRuntime", { adresse: VC_RUNTIME_URL }));
 
 function findMysql() {
   const given = value("mysql") ?? (process.env.PECULE_MYSQL?.trim() || undefined);
   const basedir = path.resolve(given ?? path.join(ROOT, "..", "mysql"));
   const binary = path.join(basedir, "bin", process.platform === "win32" ? "mysqld.exe" : "mysqld");
-  if (!existsSync(binary)) throw new Stop(`MySQL est introuvable (${binary}).`, "donner son dossier : --mysql <dossier qui porte bin/mysqld>");
+  if (!existsSync(binary)) throw new Stop(told("stopMysqlMissing", { programme: binary }), told("fixMysqlMissing"));
   // Un MySQL qu'un autre compte de la machine pourrait remplacer ne se lance pas avec les données de celui-ci.
-  if (!WINDOWS) for (const place of [basedir, path.dirname(binary), binary]) if (statSync(place).mode & 0o002) throw new Stop(`${place} peut être modifié par d'autres comptes de cet ordinateur : Pécule ne lance pas ce MySQL.`, "le déplier dans un dossier à soi");
+  if (!WINDOWS) for (const place of [basedir, path.dirname(binary), binary]) if (statSync(place).mode & 0o002) throw new Stop(told("stopMysqlOpen", { dossier: place }), told("fixMysqlOpen"));
   if (WINDOWS) {
     // MySQL s'appuie sur des bibliothèques de Microsoft que l'appli ne porte pas (VC_RUNTIME) : sans elles, Windows
     // refuse de le lancer, et lui n'écrit rien.
@@ -476,13 +486,8 @@ function findMysql() {
     const [data, base] = [dataForMysql(), pathForMysql(basedir, codePageReads, shortName)];
     const odd = !data ? dataDir : !base ? basedir : null;
     if (odd) {
-      const fix =
-        odd !== dataDir
-          ? "installer Pécule dans un dossier dont le nom s'écrit avec les lettres de ce Windows"
-          : flag("coque")
-            ? "ouvrir Pécule sur un dossier de données dont le nom s'écrit avec les lettres de ce Windows : le guide de l'appli pour Windows dit comment (« Un nom de compte que Windows n'écrit pas »)"
-            : "donner un dossier dont le nom s'écrit avec les lettres de ce Windows (--donnees, ou la variable PECULE_DONNEES)";
-      throw new Stop(`Le dossier ${odd} porte dans son nom une lettre que la base de Pécule ne sait pas lire sur ce Windows.`, fix);
+      const todo = odd !== dataDir ? told("fixOddApp") : flag("coque") ? told("fixOddDataShell") : told("fixOddData");
+      throw new Stop(told("stopOddLetters", { dossier: odd }), todo);
     }
     if (data !== dataDir || base !== basedir) note("base jointe par le nom court de son dossier : ses lettres sortent de la page de codes de ce Windows");
     // Le programme se lance par ce nom lui aussi : MySQL lit son propre chemin de la même façon.
@@ -537,7 +542,7 @@ function settle() {
   const settled = settleSecrets({}, kept, (bytes) => randomBytes(bytes).toString("hex"));
   // Une base est là, mais plus son mot de passe : en tirer un autre ne l'ouvrirait pas.
   if (existsSync(layout.database) && settled.drawn.includes("DB_ROOT_PASSWORD"))
-    throw new Stop(`Le dossier des données porte une base (${layout.database}), mais plus ses réglages (${settingsFile}) : Pécule ne peut pas l'ouvrir.`, "remettre le fichier des réglages d'une copie du dossier ; à défaut, une sauvegarde complète se restaure dans un dossier de données neuf (--donnees)");
+    throw new Stop(told("stopSettingsLost", { base: layout.database, reglages: settingsFile }), told("fixSettingsLost"));
   return { ...kept, ...settled.values };
 }
 function keepSettings() {
@@ -561,16 +566,16 @@ function accountNumber() {
 /** Le port de Pécule : celui qu'on demande, sinon celui qui est gardé, sinon le premier libre. Toujours libre à la sortie. */
 async function choosePort() {
   const asked = value("port");
-  if (asked !== undefined && !/^\d{4,5}$/.test(asked)) throw new Stop(`Port illisible : ${asked}`);
+  if (asked !== undefined && !/^\d{4,5}$/.test(asked)) throw new Stop(told("stopPortUnreadable", { port: asked }));
   const kept = asked !== undefined ? Number(asked) : keptPort(settings);
   if (kept) {
     if (await portFree(kept)) return kept;
     const other = (await healthOf(kept)) !== null;
-    throw new Stop(`Le port ${kept} de cet ordinateur est déjà pris${other ? " par un autre Pécule" : " par un autre programme"}.`, `fermer ce programme, ou choisir un autre port (--port <n>) — ce que cet appareil retient de l'écran (thème, agencement) repartira de zéro`);
+    throw new Stop(other ? told("stopPortPecule", { port: kept }) : told("stopPortOther", { port: kept }), told("fixPort"));
   }
   const candidates = portCandidates(firstPort(accountNumber()));
   for (const candidate of candidates) if (await portFree(candidate)) return candidate;
-  throw new Stop(`Aucun port libre entre ${candidates[0]} et ${candidates.at(-1)}.`, "en donner un : --port <n>");
+  throw new Stop(told("stopNoPort", { premier: candidates[0], dernier: candidates.at(-1) }), told("fixNoPort"));
 }
 
 /** Crée le dossier de données de MySQL : dans un dossier provisoire, renommé une fois la création achevée. */
@@ -584,7 +589,7 @@ function initDatabase(mysql) {
   if (r.status !== 0) {
     rmSync(layout.databaseDraft, { recursive: true, force: true });
     if (lacksLibrary(r.status)) throw runtimeStop();
-    throw new Stop(`La base n'a pas pu être créée${r.error ? ` : ${r.error.message}` : ""}.\n${tail(log)}`, `le détail est dans ${log}`);
+    throw new Stop(r.error ? told("stopDatabaseNotCreatedWhy", { raison: r.error.message }) : told("stopDatabaseNotCreated"), seeLog(log), tail(log));
   }
   replace(layout.databaseDraft, layout.database);
   note("base créée");
@@ -603,7 +608,7 @@ async function startDatabase(mysql) {
   child.once("exit", (code, signal) => {
     exited = { code, signal };
     children.mysql = null;
-    if (!stopping) void fail(lacksLibrary(code) ? runtimeStop() : new Stop(`La base s'est arrêtée (${signal ?? `code ${code}`}).\n${tail(log)}`, `le détail est dans ${log}`));
+    if (!stopping) void fail(lacksLibrary(code) ? runtimeStop() : new Stop(told("stopDatabaseStopped", { raison: ending(exited) }), seeLog(log), tail(log)));
   });
   child.once("error", (e) => {
     exited = { code: null, signal: e.message };
@@ -611,13 +616,13 @@ async function startDatabase(mysql) {
   writeLock();
 
   const mysql2 = await import("mysql2/promise").catch(() => null);
-  if (!mysql2) throw new Stop("Le pilote de la base (mysql2) est introuvable.", "lancer le superviseur depuis l'archive prête à l'emploi, ou depuis le dépôt installé (pnpm install)");
+  if (!mysql2) throw new Stop(told("stopDriverMissing"), told("fixDriverMissing"));
   // Une reprise après une coupure de courant peut durer : on attend tant que MySQL travaille, cinq minutes au plus.
   const deadline = Date.now() + 300_000;
   let last = "";
   while (Date.now() < deadline) {
     if (exited && lacksLibrary(exited.code)) throw runtimeStop();
-    if (exited) throw new Stop(`La base ne démarre pas (${exited.signal ?? `code ${exited.code}`}).\n${tail(log)}`, `le détail est dans ${log}`);
+    if (exited) throw new Stop(told("stopDatabaseNotStarting", { raison: ending(exited) }), seeLog(log), tail(log));
     if (stopping) return;
     // L'administrateur de la base : son mot de passe gardé, ou aucun si la création vient de se faire.
     for (const password of [settings.DB_ROOT_PASSWORD, ""]) {
@@ -635,10 +640,10 @@ async function startDatabase(mysql) {
         await connection?.end().catch(() => undefined);
       }
     }
-    if (last === "ER_ACCESS_DENIED_ERROR") throw new Stop("La base refuse le mot de passe gardé dans les réglages.", `le fichier ${settingsFile} n'est pas celui de cette base`);
+    if (last === "ER_ACCESS_DENIED_ERROR") throw new Stop(told("stopPasswordRefused"), told("fixPasswordRefused", { fichier: settingsFile }));
     await sleep(250);
   }
-  throw new Stop(`La base ne répond pas après cinq minutes (${last}).\n${tail(log)}`, `le détail est dans ${log}`);
+  throw new Stop(told("stopDatabaseSilent", { raison: last }), seeLog(log), tail(log));
 }
 
 const serverFalls = [];
@@ -692,7 +697,7 @@ function startServer() {
     if (stopping) return;
     note(`serveur arrêté seul (${signal ?? `code ${code}`})`);
     serverFalls.push(Date.now());
-    if (!mayRestart(serverFalls.slice(0, -1), Date.now())) return void fail(new Stop(`Pécule s'arrête sans cesse.\n${tail(log)}`, `le détail est dans ${log}`));
+    if (!mayRestart(serverFalls.slice(0, -1), Date.now())) return void fail(new Stop(told("stopServerFalls"), seeLog(log), tail(log)));
     setTimeout(() => {
       if (stopping) return;
       note("serveur relancé");
@@ -717,10 +722,10 @@ async function waitServer() {
     if (phase === "pret") return true;
     if (phase !== "echec") failingSince = 0;
     else if (!failingSince) failingSince = Date.now();
-    else if (Date.now() - failingSince > 100_000) throw new Stop(`Pécule n'arrive pas à démarrer.\n${tail(log)}`, `le détail est dans ${log}`);
+    else if (Date.now() - failingSince > 100_000) throw new Stop(told("stopServerNotStarting"), seeLog(log), tail(log));
     await sleep(300);
   }
-  throw new Stop(`Pécule ne répond pas après un quart d'heure.\n${tail(log)}`, `le détail est dans ${log}`);
+  throw new Stop(told("stopServerSilent"), seeLog(log), tail(log));
 }
 
 /**
@@ -769,9 +774,12 @@ function shutdown(code = 0) {
 async function fail(e) {
   if (stopping) return;
   const message = e instanceof Error ? e.message : String(e);
+  // Ce qui n'est pas prévu (une erreur du système, de Node) n'a que son message, cité tel quel.
+  const { what, todo } = e instanceof Stop ? e : {};
+  const fix = todo && toldInFrench(todo);
   note(`erreur : ${message.split("\n")[0]}`);
-  if (json) console.log(JSON.stringify({ etat: "erreur", message, ...(e?.fix ? { fix: e.fix } : {}), journaux: layout.logs }));
-  else console.error(`✗ ${message}${e?.fix ? `\n    → ${e.fix}` : ""}`);
+  if (json) console.log(JSON.stringify({ etat: "erreur", message, dit: what, fix, faire: todo, journaux: layout.logs }));
+  else console.error(`✗ ${message}${fix ? `\n    → ${fix}` : ""}`);
   await shutdown(1);
 }
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => void shutdown(0));
@@ -785,25 +793,27 @@ process.on("unhandledRejection", (e) => void fail(e));
  * Plusieurs membres et aucun de nommé : leurs prénoms, pour que la coque demande lequel. Le lien n'est jamais journalisé.
  */
 async function entryLink(member) {
-  if (!port || !children.server) return { erreur: "Pécule n'est pas encore prêt." };
+  /** Un refus : la phrase française, et le texte que la fenêtre rend dans sa langue. */
+  const refused = (what) => ({ erreur: toldInFrench(what), dit: what });
+  if (!port || !children.server) return refused(told("linkNotReady"));
   const url = desktopUrl(port);
   const me = await getJson(`${url}/api/auth/me`);
-  if (!me) return { erreur: "Pécule ne répond pas." };
+  if (!me) return refused(told("linkSilent"));
   if (me.setup === true) return { lien: setupLink(url, settings.SETUP_CODE), premier: true };
   const headers = { Authorization: `Bearer ${settings.API_TOKEN}` };
   const names = ((await getJson(`${url}/api/auth/users`, headers))?.users ?? []).map((u) => u.name).filter((n) => typeof n === "string");
-  if (!names.length) return { erreur: "Les membres du foyer ne se laissent pas lire." };
+  if (!names.length) return refused(told("linkNoMembers"));
   const name = member ?? (names.length === 1 ? names[0] : null);
   if (!name) return { membres: names };
-  if (!names.includes(name)) return { erreur: `Aucun membre ne s'appelle « ${name} ».`, membres: names };
+  if (!names.includes(name)) return { ...refused(told("linkUnknownMember", { nom: name })), membres: names };
   try {
     const r = await fetch(`${url}/api/admin/enrollment/${encodeURIComponent(name)}`, { method: "POST", headers, signal: AbortSignal.timeout(8000) });
     const link = r.ok ? (await r.json()).link : null;
-    if (typeof link !== "string") return { erreur: `Le lien n'a pas pu être créé (réponse ${r.status}).` };
+    if (typeof link !== "string") return refused(told("linkRefused", { statut: r.status }));
     note(`lien d'inscription donné à la coque pour un membre`);
     return { lien: link, membre: name };
   } catch (e) {
-    return { erreur: `Le lien n'a pas pu être créé : ${e instanceof Error ? e.message : String(e)}` };
+    return refused(told("linkFailed", { raison: e instanceof Error ? e.message : String(e) }));
   }
 }
 
@@ -858,7 +868,7 @@ try {
   listen();
   say({ etat: "demarrage", etape: "reglages" });
   const mysql = findMysql();
-  if (!existsSync(path.join(ROOT, "dist", "server.mjs"))) throw new Stop(`Le serveur de Pécule n'est pas construit (${path.join(ROOT, "dist", "server.mjs")}).`, "depuis le dépôt : pnpm build");
+  if (!existsSync(path.join(ROOT, "dist", "server.mjs"))) throw new Stop(told("stopNotBuilt", { fichier: path.join(ROOT, "dist", "server.mjs") }), told("fixNotBuilt"));
   // Une base ou un serveur restés d'un lancement tué, sans verrou pour les nommer.
   await stopLeftovers(null);
   settings = settle();
@@ -875,7 +885,7 @@ try {
   writeLock();
 
   // Dernier contrôle avant de lancer quoi que ce soit : ce dossier de données est toujours à nous.
-  if (!ownsLock()) throw new Stop("Un autre lancement de Pécule a pris ce dossier de données.");
+  if (!ownsLock()) throw new Stop(told("stopFolderTaken"));
   initDatabase(mysql);
   await startDatabase(mysql);
   if (!stopping) {

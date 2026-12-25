@@ -356,6 +356,7 @@ mod systeme {
 
     use super::{dire, entree_avec, gestes_de, la_notre, lance, situation, Etat, Geste, ENTREE, ICONE, SCHEMA};
     use crate::appimage::dossier_dit;
+    use crate::textes::Raison;
     use crate::Coque;
 
     extern "C" {
@@ -493,11 +494,16 @@ mod systeme {
         Ok(true)
     }
 
+    /// Écrit l'entrée de l'appli telle qu'elle doit être ; celle qui l'est déjà n'est pas récrite.
+    fn ecrire_l_entree(vue: &Vue) -> Result<(), Raison> {
+        let voulue = vue.voulue().ok_or(Raison::Nous("whyPathUnwritable"))?;
+        poser(&vue.la(), voulue.as_bytes()).map(|_| ()).map_err(|erreur| Raison::Systeme(erreur.to_string()))
+    }
+
     /// Inscrit l'appli, ou complète son inscription : son entrée, ses icônes, puis l'appli du schéma — si personne
     /// ne la tient. Ce qui est déjà là, tel quel, n'est pas récrit.
-    fn inscrire(vue: &Vue) -> Result<(), String> {
-        let voulue = vue.voulue().ok_or("l'entrée ne s'écrit pas")?;
-        poser(&vue.la(), voulue.as_bytes()).map_err(|erreur| erreur.to_string())?;
+    fn inscrire(vue: &Vue) -> Result<(), Raison> {
+        ecrire_l_entree(vue)?;
         // Les icônes : celles que l'AppImage porte, sous le même chemin.
         let portees = vue.appdir.join("usr").join("share").join("icons");
         let au_compte = vue.donnees.join("icons");
@@ -513,13 +519,13 @@ mod systeme {
         // L'appli du schéma. L'entrée se lit dans son fichier, pas dans ce que GIO a déjà relevé du compte — il ne
         // l'apprend qu'un instant après qu'elle y est écrite —, et GIO la note sous le nom de ce fichier.
         if par_defaut().is_none() {
-            let chemin = CString::new(vue.la().as_os_str().as_bytes()).map_err(|erreur| erreur.to_string())?;
+            let chemin = CString::new(vue.la().as_os_str().as_bytes()).map_err(|erreur| Raison::Systeme(erreur.to_string()))?;
             let lue = unsafe { g_desktop_app_info_new_from_filename(chemin.as_ptr()) };
             if lue.is_null() {
-                return Err("GIO ne lit pas l'entrée écrite".to_string());
+                return Err(Raison::Nous("whyEntryUnread"));
             }
             let appli: gio::AppInfo = unsafe { from_glib_full(lue) };
-            appli.set_as_default_for_type(SCHEMA).map_err(|erreur| erreur.to_string())?;
+            appli.set_as_default_for_type(SCHEMA).map_err(|erreur| Raison::Systeme(erreur.to_string()))?;
         }
         Ok(())
     }
@@ -613,7 +619,7 @@ mod systeme {
                 if avant == Etat::Indisponible || !std::fs::read_to_string(vue.la()).is_ok_and(|contenu| la_notre(&contenu) && lance(&contenu, &vue.fichier)) {
                     return;
                 }
-                if let Err(raison) = vue.voulue().ok_or_else(|| "l'entrée ne s'écrit pas".to_string()).and_then(|voulue| poser(&vue.la(), voulue.as_bytes()).map_err(|erreur| erreur.to_string())) {
+                if let Err(raison) = ecrire_l_entree(&vue) {
                     crate::notifications::consigner_sous("inscription", &format!("le compte n'a pas pris les gestes de l'entrée de l'appli : {raison}"));
                 }
                 (avant, vue.etat())
@@ -660,8 +666,8 @@ mod systeme {
         };
         if let Err(raison) = fait {
             crate::notifications::consigner_sous("inscription", &format!("le compte n'a pas pris l'entrée de l'appli : {raison}"));
-            coque.noter(json!({ "inscription-refusee": raison }));
-            crate::dialogues::demander_depuis(app, "Pécule".to_string(), coque.texte("menuEntryFailed").replace("{raison}", &raison), "OK".to_string(), None);
+            coque.noter(json!({ "inscription-refusee": raison.to_string() }));
+            crate::dialogues::demander_depuis(app, "Pécule".to_string(), coque.texte("menuEntryFailed").replace("{raison}", &raison.dans(&coque.textes)), "OK".to_string(), None);
         }
         if let Some(fenetre) = crate::fenetre_sur_pecule(app) {
             let _ = fenetre.eval(dire(vue.etat()));

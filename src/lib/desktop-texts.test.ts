@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { de } from "../i18n/de.ts";
 import { en } from "../i18n/en.ts";
@@ -54,7 +54,9 @@ describe("mots de la coque de l'appli de bureau", () => {
   });
 
   it("la coque ne lit que des textes qui existent", () => {
-    const shell = read("bureau/src-tauri/src/main.rs");
-    for (const id of [...shell.matchAll(/\btexte\("(\w+)"\)/g)].map((m) => m[1])) expect(Object.keys(SHELL_TEXTS), id).toContain(id);
+    for (const file of readdirSync(new URL("../../bureau/src-tauri/src", import.meta.url)).filter((f) => f.endsWith(".rs"))) {
+      const shell = read(`bureau/src-tauri/src/${file}`);
+      for (const id of [...shell.matchAll(/\b(?:texte|Raison::Nous)\("(\w+)"\)/g)].map((m) => m[1])) expect(Object.keys(SHELL_TEXTS), `${file} ${id}`).toContain(id);
+    }
   });
 });

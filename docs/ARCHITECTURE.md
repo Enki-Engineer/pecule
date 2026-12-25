@@ -951,6 +951,10 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   un canal (`process.send`) qu'il écoute, et s'arrête si ce canal se rompt. Il relance un serveur tombé, arrête tout
   si la base tombe, arrête au lancement suivant ce qu'un superviseur tué aurait laissé, et parle par lignes JSON
   (`demarrage`, `pret`, `erreur`, `arret`) ; sur son entrée, la coque lui demande d'arrêter ou un lien d'inscription.
+  Il ne sait pas dans quelle langue on le lit : ce qui l'arrête (`Stop`) et ce qu'il refuse partent en français
+  (`message`, `fix`, `erreur` : la ligne de commande, le journal), et à côté sous le nom de leurs textes, avec leurs
+  variables (`dit`, `faire` ; `STOP_TEXTS`, `told`, `src/lib/desktop-stops.ts`), que la coque rend dans la langue du
+  système. L'archive porte ces textes avec les règles (`scripts/paquet.mjs`).
 - **La coque** (`bureau/src-tauri`, Rust et Tauri 2) n'est qu'une fenêtre. Elle lance le superviseur, montre un
   écran de démarrage local, puis charge l'adresse annoncée. La page de Pécule n'y reçoit aucune API : la coque ne
   fait que décider où la fenêtre peut aller. WebKit lui pose la question avant toute navigation, nouvelle fenêtre
@@ -959,7 +963,9 @@ Deux pièces, pour que presque tout se teste sans fenêtre :
   rend son adresse emballée (`bankAuthLink` : `pecule-banque://ouvrir?vers=…`), la coque l'ouvre dans une fenêtre à
   part, sans le témoin de session, et y guette l'adresse de retour — `https://localhost:<port>/…`
   (`bankReturnOrigin`), que personne ne sert —, qu'elle rend au serveur local en http. Ses mots viennent des
-  dictionnaires de l'appli (`src/lib/desktop-texts.ts` → `textes.json`, un test compare). Fermer la fenêtre la
+  dictionnaires de l'appli (`src/lib/desktop-texts.ts` → `textes.json`, un test compare), ceux du superviseur
+  compris (`textes.rs` : `dit` rend un texte du superviseur, et sa phrase française si la coque n'en connaît pas le
+  nom ; `Raison`, pourquoi un geste de la coque n'a pas abouti — traduite à l'écran, en français au journal). Fermer la fenêtre la
   cache ; quitter arrête le superviseur, qui s'arrêterait de toute façon en voyant son entrée se fermer.
   Cinq choses sont à elle seule, que l'écran lui demande sans API : la page part vers une adresse de la coque
   (`shellAction`, `src/client/desktop.ts` : `pecule-action://zoom?niveau=75`, `pecule-action://icone?id=noel`,

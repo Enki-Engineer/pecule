@@ -1,7 +1,9 @@
 import { lookup } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
+import { tk } from "../lib/i18n.ts";
 import { isLocalAddress, isPrivateAddress } from "../lib/net.ts";
+import { SaidError, saidInFrench, type Said } from "../lib/said.ts";
 
 /*
  * Demandes http aux fournisseurs d'IA que Pécule traduit lui-même (OpenAI, OpenRouter, Ollama, services compatibles) :
@@ -27,27 +29,37 @@ import { isLocalAddress, isPrivateAddress } from "../lib/net.ts";
 
 export type Destination = "fixe" | "publique" | "locale";
 
-/** Réponse d'erreur du fournisseur (code http hors 2xx) : son corps, tel quel. */
+/** Réponse d'erreur du fournisseur (code http hors 2xx) : son corps, tel quel. `said` : la raison, quand c'est Pécule qui refuse la réponse. */
 export class HttpError extends Error {
   constructor(
     readonly status: number,
     readonly body: string,
     readonly headers: http.IncomingHttpHeaders,
+    readonly said?: Said,
   ) {
-    super(`réponse ${status}`);
+    super(said ? saidInFrench(said) : `réponse ${status}`);
   }
 }
+/** Une réponse plus longue que ce que Pécule lit d'un fournisseur. */
+const tooLong = (headers: http.IncomingHttpHeaders) => new HttpError(502, "", headers, { texte: tk("réponse trop longue") });
 /** Le fournisseur n'a pas répondu, ou s'est tu, dans le délai. */
-export class HttpTimeout extends Error {}
-/** Pourquoi une adresse n'a pas le droit de recevoir la demande ; l'écran en fait une phrase dans la langue du membre (`src/server/ai.ts`). */
-export type RefusedReason = "identifiants" | "https" | "introuvable" | "publique" | "clair";
+export class HttpTimeout extends SaidError {}
+/** Pourquoi une adresse n'a pas le droit de recevoir la demande : la phrase que lit celui qui l'a saisie. */
+const REFUSED = {
+  identifiants: tk("L'adresse ne doit pas porter d'identifiants : la clé va dans son champ."),
+  https: tk("Il faut une adresse en https."),
+  introuvable: tk("Adresse introuvable : « {hote} » ne mène nulle part depuis Pécule."),
+  publique: tk("Cette adresse mène à la machine ou au réseau local : ce fournisseur ne se joint qu'à une adresse publique."),
+  clair: tk("En http, Pécule ne joint que la machine ou le réseau local, et cette adresse mène ailleurs : écris-la en https."),
+};
+export type RefusedReason = keyof typeof REFUSED;
 /** L'adresse n'a pas le droit de recevoir la demande. */
-export class HttpRefused extends Error {
+export class HttpRefused extends SaidError {
   constructor(
     readonly reason: RefusedReason,
     readonly host = "",
   ) {
-    super(`adresse du fournisseur d'IA refusée (${reason})`);
+    super(REFUSED[reason], { hote: host });
   }
 }
 
@@ -110,13 +122,13 @@ function open(url: URL, target: Target, o: StreamOptions): Promise<http.Incoming
       (res) => {
         // La réponse a commencé : c'est maintenant le silence entre deux morceaux qui est borné.
         clearTimeout(timer);
-        res.setTimeout(o.idleMs, () => res.destroy(new HttpTimeout("silence trop long")));
+        res.setTimeout(o.idleMs, () => res.destroy(new HttpTimeout(tk("silence trop long"))));
         resolve(res);
       },
     );
     // Un minuteur à nous, et non celui du socket, qui ne compte qu'une fois la connexion établie : une adresse
     // muette doit être abandonnée dans le délai annoncé, pas dans celui du système.
-    const timer = setTimeout(() => req.destroy(new HttpTimeout("délai dépassé")), o.firstByteMs);
+    const timer = setTimeout(() => req.destroy(new HttpTimeout(tk("délai dépassé"))), o.firstByteMs);
     req.on("error", (e) => {
       clearTimeout(timer);
       reject(e);
@@ -191,7 +203,7 @@ export async function* jsonStream(address: string, o: StreamOptions): AsyncGener
     };
     for await (const c of res as AsyncIterable<Buffer>) {
       size += c.length;
-      if (size > MAX_BODY) throw new HttpError(502, "réponse trop longue", res.headers);
+      if (size > MAX_BODY) throw tooLong(res.headers);
       yield* lines(decoder.decode(c, { stream: true }));
     }
     // Un flux coupé sans sa ligne vide finale : ce qui était en attente est rendu quand même.
@@ -219,13 +231,13 @@ async function fixed(url: URL, payload: Buffer | undefined, o: RequestOptions): 
     let size = 0;
     for await (const c of res.body ?? []) {
       size += c.length;
-      if (size > max) throw new HttpError(502, "réponse trop longue", Object.fromEntries(res.headers));
+      if (size > max) throw tooLong(Object.fromEntries(res.headers));
       chunks.push(Buffer.from(c));
     }
     return { status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.concat(chunks) };
   } catch (e) {
     if (e instanceof HttpError) throw e;
-    if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw new HttpTimeout("délai dépassé");
+    if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw new HttpTimeout(tk("délai dépassé"));
     // « fetch failed » ne dit rien : la cause, elle, nomme ce qui a manqué (nom introuvable, connexion refusée).
     const cause = e instanceof Error && e.cause instanceof Error ? e.cause.message : "";
     throw cause ? new Error(cause) : e;
@@ -254,7 +266,7 @@ export async function request(address: string, o: RequestOptions): Promise<Answe
           if (size > (o.maxBytes ?? MAX_BODY)) {
             // Refusée d'abord, coupée ensuite : une connexion détruite rend parfois « end », qui passerait pour une réponse vide.
             clearTimeout(timer);
-            reject(new HttpError(502, "réponse trop longue", res.headers));
+            reject(tooLong(res.headers));
             req.destroy();
             return;
           }
@@ -271,7 +283,7 @@ export async function request(address: string, o: RequestOptions): Promise<Answe
       },
     );
     // Délai de toute la demande, connexion comprise.
-    const timer = setTimeout(() => req.destroy(new HttpTimeout("délai dépassé")), o.timeoutMs);
+    const timer = setTimeout(() => req.destroy(new HttpTimeout(tk("délai dépassé"))), o.timeoutMs);
     req.on("error", (e) => {
       clearTimeout(timer);
       reject(e);

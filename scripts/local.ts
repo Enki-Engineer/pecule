@@ -18,6 +18,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import mysql from "mysql2/promise";
 import { DB_CONNECTION } from "../src/lib/db-connection.ts";
+import { saidInFrench } from "../src/lib/said.ts";
 
 const ROOT = "mysql://root:pecule-local@127.0.0.1:3316";
 const ENV_FILE = ".env.dev.local";
@@ -95,7 +96,7 @@ async function copie() {
   const conn = await mysql.createConnection({ ...DB_CONNECTION, uri: `${ROOT}/pecule`, charset: "utf8mb4", timezone: "Z", dateStrings: true, multipleStatements: true });
   try {
     const { manifest, problems } = await restoreBackup(src, conn, () => {});
-    if (problems.length) throw new Error(`${problems.length} écart(s) à la restauration : ${problems.slice(0, 5).join(" ; ")}`);
+    if (problems.length) throw new Error(`${problems.length} écart(s) à la restauration : ${problems.slice(0, 5).map(saidInFrench).join(" ; ")}`);
     // Rien de ce qui sert à joindre un appareil ou à entrer dans la vraie appli ne reste dans la copie.
     for (const t of ["push_subscriptions", "sessions", "api_tokens", "enrollment_tokens", "auth_challenges", "oauth_codes", "oauth_requests", "oauth_grants"]) {
       await conn.query(`DELETE FROM \`${t}\``).catch(() => {});

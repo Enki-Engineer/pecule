@@ -139,7 +139,11 @@ export function NotificationsSettings() {
       const perm = await Notification.requestPermission();
       if (perm !== "granted") throw new Error(t("Autorisation refusée : active les notifications de Pécule dans les réglages de l'appareil."));
       const reg = await navigator.serviceWorker.ready;
-      const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key.data.publicKey) }));
+      // Le refus d'un navigateur (son service de notifications injoignable, une fenêtre privée) n'est écrit que dans sa langue à lui.
+      const refused = (e: unknown) => {
+        throw new Error(t("Le navigateur n'a pas pu activer les notifications : réessaie, ou essaie depuis un autre navigateur."), { cause: e });
+      };
+      const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key.data.publicKey) }).catch(refused));
       const json = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
       const r = await api<{ subscription: { prefs: Prefs } }>("/push/subscribe", { method: "POST", json: { subscription: json, device: deviceName() } });
       setEndpoint(json.endpoint);

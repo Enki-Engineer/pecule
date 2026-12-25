@@ -14,6 +14,9 @@ import { labels, t, td, tk } from "./i18n.ts";
  */
 export const NO_NAMES: readonly string[] = ["Inconnu", "Unknown"];
 
+/** Ce qui est gardé à la place d'un libellé que la banque n'a pas écrit : une donnée, en français, traduite à l'affichage (`shownLabel`). */
+export const NO_LABEL = tk("(sans libellé)");
+
 /** Pas de nom : rien, ou un faux nom. */
 export function noName(name: string | null | undefined): boolean {
   const n = (name ?? "").trim().toLowerCase();
@@ -121,6 +124,9 @@ export function displayLabel(label: string): string {
   return s || label;
 }
 
+/** Le libellé tel que l'écran le montre : raccourci, ou « (sans libellé) » dans la langue du membre. */
+export const shownLabel = (label: string): string => (label === NO_LABEL ? t(NO_LABEL) : displayLabel(label));
+
 /** Libellé fait surtout de chiffres (prélèvements de prêts « 05210 N22… », « 06130 … ») : illisible tel quel. */
 export function isCodeLabel(label: string): boolean {
   const s = displayLabel(label).replace(/\s+/g, "");
@@ -196,7 +202,8 @@ export function txTitle(tx: { merchant: string | null; label: string; bank_label
     const head = tx.bank_label ? bankHeadline(tx.bank_label) : "";
     return head && !fxOnly(head) ? displayBankLabel(tx.bank_label!) : t("Achat en devise ({devise})", { devise: fxLine(tx.label)!.currency });
   }
-  if (!isCodeLabel(tx.label)) return displayLabel(tx.label);
+  if (tx.label === NO_LABEL && tx.bank_label) return displayBankLabel(tx.bank_label);
+  if (!isCodeLabel(tx.label)) return shownLabel(tx.label);
   if (tx.bank_label) return displayBankLabel(tx.bank_label);
   const code = displayLabel(tx.label).split(/\s+/)[0];
   return tx.category_name ? `${td(tx.category_name)} · ${code}` : /^\d+$/.test(code) ? t("Opération n° {code}", { code }) : t("Opération {code}", { code });

@@ -301,8 +301,8 @@ invoicesAdmin.post("/invoices", async (req, res) => {
     .parse(req.body);
   const owner = b.owner ? await memberByName(b.owner) : undefined;
   const file = b.file ? { name: b.file.name, mime: b.file.mime, content: Buffer.from(b.file.base64, "base64") } : null;
-  if (file && file.content.length > MAX_FILE_SIZE) throw new ActionError(413, "Fichier trop gros (12 Mo au plus)");
-  if (file && !ACCEPTED.has(file.mime)) throw new ActionError(400, `Format refusé : ${file.mime}`);
+  if (file && file.content.length > MAX_FILE_SIZE) throw new ActionError(413, tr("Fichier trop gros ({n} Mo au plus)", { n: 12 }));
+  if (file && !ACCEPTED.has(file.mime)) throw new ActionError(400, tr("Format refusé : {format}", { format: file.mime }));
   let input: InvoiceInput = {
     ownerUserId: owner?.id ?? null,
     merchant: b.merchant,

@@ -185,7 +185,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
 }
 
 export function requireApiToken(req: Request, res: Response, next: NextFunction) {
-  if (req.user?.via !== "api") return res.status(403).json({ error: "Jeton d'administration requis" });
+  if (req.user?.via !== "api") return res.status(403).json({ error: tr("Jeton d'administration requis") });
   next();
 }
 
@@ -777,7 +777,7 @@ authRouter.put("/policy", requireAdmin, async (req, res) => {
 
 /** Ouvre une session navigateur à partir du jeton d'administration (tests, Claude). */
 authRouter.post("/token-login", async (req, res) => {
-  if (req.user?.via !== "api") return res.status(403).json({ error: "Jeton d'administration requis" });
+  if (req.user?.via !== "api") return res.status(403).json({ error: tr("Jeton d'administration requis") });
   await createSession(res, req.user.id, req.get("user-agent"));
   res.json({ ok: true });
 });

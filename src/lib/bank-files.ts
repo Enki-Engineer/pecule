@@ -4,6 +4,8 @@
  * reprendre un historique.
  */
 
+import { NO_LABEL } from "./labels.ts";
+
 /** `account` : numéro du compte quand le fichier en mêle plusieurs (export de tous les comptes en un seul CSV). */
 export type FileRow = { date: string; amount: number; label: string; ref: string | null; account?: string };
 
@@ -83,7 +85,7 @@ function parseOfx(text: string): ParsedFile {
       skipped++;
       continue;
     }
-    rows.push({ date, amount, label: clean([name, memo && memo !== name ? memo : null].filter(Boolean).join(" ")) || "(sans libellé)", ref: ofxField(body, "FITID") });
+    rows.push({ date, amount, label: clean([name, memo && memo !== name ? memo : null].filter(Boolean).join(" ")) || NO_LABEL, ref: ofxField(body, "FITID") });
   }
   const ledger = /<LEDGERBAL>([\s\S]*?)(<\/LEDGERBAL>|<AVAILBAL>|<\/STMTRS>|$)/i.exec(text)?.[1] ?? "";
   const amount = parseAmount(ofxField(ledger, "BALAMT") ?? "");
@@ -115,7 +117,7 @@ function parseQif(text: string): ParsedFile {
     }
     const payee = field(r, "P");
     const memo = field(r, "M");
-    rows.push({ date, amount, label: clean([payee, memo && memo !== payee ? memo : null].filter(Boolean).join(" ")) || "(sans libellé)", ref: field(r, "N") || null });
+    rows.push({ date, amount, label: clean([payee, memo && memo !== payee ? memo : null].filter(Boolean).join(" ")) || NO_LABEL, ref: field(r, "N") || null });
   }
   return { format: "qif", rows, skipped, balance: null };
 }
@@ -231,7 +233,7 @@ function parseCsv(text: string): ParsedFile {
       continue;
     }
     const account = columns.account !== undefined ? clean(r[columns.account] ?? "") : "";
-    rows.push({ date, amount, label: clean(r[columns.label] ?? "") || "(sans libellé)", ref: null, ...(account ? { account } : {}) });
+    rows.push({ date, amount, label: clean(r[columns.label] ?? "") || NO_LABEL, ref: null, ...(account ? { account } : {}) });
   }
   return { format: "csv", rows, skipped, balance: null, columns };
 }

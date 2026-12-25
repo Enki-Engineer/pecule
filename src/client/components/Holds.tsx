@@ -9,7 +9,7 @@ import { cn } from "../cn.ts";
 import { dateLong, money, moneyIn } from "../format.ts";
 import { cardName } from "../../lib/card-statements.ts";
 import { heldTotal } from "../../lib/holds.ts";
-import { displayLabel } from "../../lib/labels.ts";
+import { shownLabel } from "../../lib/labels.ts";
 import { t, tn } from "../../lib/i18n.ts";
 
 /*
@@ -96,7 +96,7 @@ export function HoldsBox({
           <li key={h.id} className="flex items-center gap-3 px-4 py-2.5" data-hold>
             <BrandLogo texts={[h.label]} icon={Hourglass} size="md" tone="neutral" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14.5px] font-medium">{displayLabel(h.label)}</span>
+              <span className="block truncate text-[14.5px] font-medium">{shownLabel(h.label)}</span>
               <span className="block truncate text-xs text-muted">{hint(h, account)}</span>
             </span>
             <span className="tnum shrink-0 text-[14.5px] text-muted">{money(h.amount)}</span>

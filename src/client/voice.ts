@@ -1,5 +1,6 @@
 import { MIC_CHANNELS, VoiceGate, loudest, recordedBy, wavOf } from "../lib/voice.ts";
 import { t } from "../lib/i18n.ts";
+import { unreachable } from "./api.ts";
 import { appLang } from "./i18n.ts";
 
 /*
@@ -109,10 +110,16 @@ export function playCue(ctx: AudioContext, cue: Cue) {
 
 /** Demande la lecture d'un texte ; rend le MP3. */
 export async function fetchSpeech(text: string, voice: string | null = chosenVoice()): Promise<ArrayBuffer> {
-  const res = await fetch("/api/voice/speak", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Langue": appLang() }, body: JSON.stringify({ text, voice: voice ?? undefined }) });
+  const res = await fetch("/api/voice/speak", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Langue": appLang() }, body: JSON.stringify({ text, voice: voice ?? undefined }) }).catch(unreachable);
   if (!res.ok) await fail(res);
   return res.arrayBuffer();
 }
+
+/** Le son d'un MP3 reçu ; un navigateur qui ne sait pas le lire le dirait par un texte à lui, dans sa langue. */
+export const decodeSpeech = (ctx: AudioContext, data: ArrayBuffer): Promise<AudioBuffer> =>
+  ctx.decodeAudioData(data).catch((e: unknown) => {
+    throw new Error(t("Le son reçu ne se lit pas sur cet appareil."), { cause: e });
+  });
 
 const rms = (analyser: AnalyserNode, samples: Float32Array<ArrayBuffer>) => {
   analyser.getFloatTimeDomainData(samples);
@@ -451,7 +458,7 @@ export class VoiceSession {
       // Une phrase entendue dont pas un octet ne s'est enregistré, ni par le moteur ni par la page : le micro passe,
       // aucun enregistreur. La phrase suivante n'aurait pas plus de chance.
       if (blob.size === 0) return void (mine === this.epoch && this.unrecorded());
-      const res = await fetch("/api/voice/transcribe", { method: "POST", credentials: "same-origin", headers: { "Content-Type": blob.type || "audio/webm", "X-Langue": appLang() }, body: blob });
+      const res = await fetch("/api/voice/transcribe", { method: "POST", credentials: "same-origin", headers: { "Content-Type": blob.type || "audio/webm", "X-Langue": appLang() }, body: blob }).catch(unreachable);
       if (!res.ok) await fail(res);
       const { text } = (await res.json()) as { text: string };
       if (mine !== this.epoch) return;
@@ -492,7 +499,7 @@ export class VoiceSession {
   private say(text: string, mine: number) {
     const ctx = this.ctx;
     if (mine !== this.epoch || this.cut || !ctx || !text.trim()) return;
-    const part = fetchSpeech(text).then((data) => ctx.decodeAudioData(data));
+    const part = fetchSpeech(text).then((data) => decodeSpeech(ctx, data));
     // Un morceau en échec ne doit pas rester sans gestionnaire pendant que le précédent est lu.
     part.catch(() => undefined);
     this.parts.push(part);

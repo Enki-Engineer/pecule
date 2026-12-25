@@ -5,8 +5,9 @@
  */
 
 import { createHmac } from "node:crypto";
-import { amountOf, isBinanceReceipt, sumBySymbol } from "../../lib/crypto-exchanges.ts";
-import { ExchangeError, list, obj, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
+import { amountOf, isBinanceReceipt, sumBySymbol, walletName } from "../../lib/crypto-exchanges.ts";
+import { t, tk } from "../../lib/i18n.ts";
+import { ExchangeError, answered, assetCount, list, noSecret, obj, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
 
 const API = "https://api.binance.com";
 /** Ce que Pécule appelle avec la clé, et rien d'autre : des lectures. */
@@ -31,9 +32,9 @@ async function signed(http: Http, creds: Credentials, path: string, params: Reco
   const query = new URLSearchParams({ ...params, recvWindow: "10000", timestamp: String(Date.now()) }).toString();
   const res = await http(`${API}${path}?${query}&signature=${binanceSignature(query, creds.secret ?? "")}`, { method, headers: { "X-MBX-APIKEY": creds.key } });
   if (res.status === 200) return res.body;
-  if (res.status === 451) throw new ExchangeError("Binance ne répond pas aux serveurs du pays où Pécule est hébergé");
+  if (res.status === 451) throw new ExchangeError(tk("Binance ne répond pas aux serveurs du pays où Pécule est hébergé"));
   const code = Number(obj(res.body).code);
-  throw new ExchangeError(`Binance : ${text(obj(res.body).msg) || `HTTP ${res.status}`}`, res.status === 401 || REFUSALS.has(code));
+  throw answered("Binance", text(obj(res.body).msg), res.status, res.status === 401 || REFUSALS.has(code));
 }
 
 /** Toutes les pages d'une liste d'épargne (« rows »). */
@@ -69,13 +70,13 @@ async function prices(http: Http): Promise<Map<string, number>> {
 }
 
 export async function readBinance(creds: Credentials, http: Http = request): Promise<ExchangeReading> {
-  if (!creds.secret) throw new ExchangeError("Binance : clé secrète manquante", true);
+  if (!creds.secret) throw noSecret("Binance");
   // Les droits de la clé d'abord : la lecture seule, ou rien. Si Binance ne les donne pas, la lecture continue.
   const rights = await signed(http, creds, "/sapi/v1/account/apiRestrictions").catch((e) => {
     if (e instanceof ExchangeError && e.refused) throw e;
     return null;
   });
-  if (rights && WRITE_RIGHTS.some((r) => obj(rights)[r] === true)) throw new ExchangeError("Binance : cette clé peut faire plus que lire (trading, transferts ou retraits). Crée une clé limitée à la lecture.", true);
+  if (rights && WRITE_RIGHTS.some((r) => obj(rights)[r] === true)) throw new ExchangeError(tk("Binance : cette clé peut faire plus que lire (trading, transferts ou retraits), crée une clé limitée à la lecture"), true);
 
   const balances: ExchangeReading["balances"] = [];
   const add = (wallet: string, rows: { symbol: string | null; quantity: number }[]) => balances.push(...sumBySymbol(rows).map((b) => ({ ...b, wallet })));
@@ -107,5 +108,5 @@ export async function readBinance(creds: Credentials, http: Http = request): Pro
   const named = new Set(flexible.filter((p) => p.quantity > 0).map((p) => p.symbol));
   add("epargne", [...flexible, ...receipts.filter((r) => !named.has(r.symbol))]);
   await part("bloque", async () => (await earn(http, creds, "/sapi/v1/simple-earn/locked/position")).map((p) => ({ symbol: text(p.asset), quantity: amountOf(p.amount) })));
-  return { balances, pricesEur: balances.length ? await prices(http) : new Map(), unread, note: `${new Set(balances.map((b) => b.symbol)).size} actifs${unread.length ? ` · non lu cette fois : ${unread.map((u) => u.slice(0, -1)).join(", ")}` : ""}` };
+  return { balances, pricesEur: balances.length ? await prices(http) : new Map(), unread, note: [assetCount(new Set(balances.map((b) => b.symbol)).size), ...(unread.length ? [t("non lu cette fois : {liste}", { liste: unread.map((u) => walletName(u.slice(0, -1))).join(", ") })] : [])].join(" · ") };
 }

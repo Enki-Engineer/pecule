@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { ActionError } from "../actions.ts";
-import { aiEnabled, aiUsageModel, meterCost, usageCostUsd, usdToEur } from "../ai.ts";
+import { aiEnabled, aiFailure, aiUsageModel, meterCost, usageCostUsd, usdToEur } from "../ai.ts";
 import { backgroundPaused } from "../ai-cost.ts";
 import { parseBankFile, fileAccounts } from "../../lib/bank-files.ts";
 import { exec, one, q } from "../db.ts";
@@ -13,6 +13,7 @@ import { logAudit, recordAlert, runAs } from "../journal.ts";
 import { memberLang, runInLang } from "../lang.ts";
 import { acceptFile, cleanPath, estimateUsd, isBankFile, isSafe, MAX_BATCH_FILES, MAX_FILE_SIZE, refreshOrder, type Check, type ItemStatus } from "../../lib/imports.ts";
 import { t } from "../../lib/i18n.ts";
+import { saidOf } from "../../lib/said.ts";
 import { EXTRACTORS, extractorById, pickExtractor } from "./extractors/index.ts";
 import type { BankFileData } from "./extractors/fichier-banque.ts";
 import { readDocument } from "./read.ts";
@@ -337,7 +338,7 @@ async function readItem(item: ItemRow, userId: number) {
     return;
   }
   console.error("[import] lecture impossible", item.rel_path, error);
-  const message = error instanceof ActionError ? error.message : t("Lecture impossible : {raison}", { raison: error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200) });
+  const message = error instanceof ActionError ? error.message : t("Lecture impossible : {raison}", { raison: aiFailure(error) });
   await exec("UPDATE import_items SET status = 'erreur', error = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [message, item.id]);
 }
 
@@ -678,7 +679,7 @@ export async function validateSafe(userId: number, batchId: number) {
       await writeItem(userId, item.id);
       done++;
     } catch (e) {
-      failed.push({ id: item.id, error: e instanceof Error ? e.message : String(e) });
+      failed.push({ id: item.id, error: saidOf(e) });
     }
   }
   // Un fichier regardé tôt dans la boucle l'a été avant les validations qui l'ont suivi : la liste est relue une fois.

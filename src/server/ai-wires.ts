@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { AI_PROVIDER_SPEC, LOCAL_SERVERS, OLLAMA_CONTEXT, connectorBase, servedLocally, type AiConnector, type AiModelChoice, type LocalServer, type LocalServerKind } from "../lib/ai-providers.ts";
 import { usageModel } from "../lib/ai-usage.ts";
 import { tk } from "../lib/i18n.ts";
+import { SaidError, saidInFrench, type Said } from "../lib/said.ts";
 import { type WireBlock, type WireEvent, type WireParams, type WireReader, type WireReply, WireError, roughInput, roughTokens, schemaOf } from "../lib/ai-wire.ts";
 import { chatDropOnce, chatHeal, chatReader, chatRequest, chatTooLong } from "../lib/ai-wire-chat.ts";
 import { ollamaHeal, ollamaNoTools, ollamaReader, ollamaRequest, ollamaTooLong } from "../lib/ai-wire-ollama.ts";
@@ -102,7 +103,7 @@ export type WireTarget = { base: string; rule: Destination };
 function kitOf(c: AiConnector, at?: WireTarget): Kit {
   const spec = AI_PROVIDER_SPEC[c.provider];
   const base = at?.base ?? connectorBase(c);
-  if (!base) throw new Error("IA non configurée : aucune adresse pour ce fournisseur");
+  if (!base) throw new SaidError(tk("IA non configurée : aucune adresse pour ce fournisseur"));
   const headers: Record<string, string> = c.key ? { Authorization: `Bearer ${c.key}` } : {};
   const rule: Destination = at?.rule ?? ruleOf(c);
   if (spec.wire === "responses") {
@@ -223,13 +224,19 @@ function errorMessage(body: string): string {
   return written(o?.message) || written(o?.detail);
 }
 
-const apiError = (status: number, message: string) => Anthropic.APIError.generate(status, { message }, message, new Headers());
+/** Une erreur du fournisseur : son message, cité tel quel, ou ce que Pécule en dit (`said`, que l'écran traduit). */
+function apiError(status: number, message: string | Said): Error {
+  const text = saidInFrench(message);
+  const e = Anthropic.APIError.generate(status, { message: text }, text, new Headers());
+  return typeof message === "string" ? e : Object.assign(e, { said: message });
+}
+const NO_DETAIL: Said = { texte: tk("réponse sans explication") };
 
 /** L'erreur d'une demande, sous la forme de celles du client de Claude : le reste de Pécule n'en connaît pas d'autres. */
 function translate(e: unknown): Error {
   if (e instanceof AiNotice || e instanceof Anthropic.APIError) return e;
-  if (e instanceof HttpError) return apiError(e.status, errorMessage(e.body) || `réponse ${e.status}`);
-  if (e instanceof WireError) return apiError(e.status ?? 502, e.message);
+  if (e instanceof HttpError) return apiError(e.status, errorMessage(e.body) || (e.said ?? NO_DETAIL));
+  if (e instanceof WireError) return apiError(e.status ?? 502, e.message || NO_DETAIL);
   if (e instanceof HttpTimeout) return new Anthropic.APIConnectionTimeoutError();
   if (e instanceof HttpRefused) return new Anthropic.APIConnectionError({ message: e.message, cause: e });
   return new Anthropic.APIConnectionError({ message: e instanceof Error ? e.message : "connexion impossible", cause: e instanceof Error ? e : undefined });

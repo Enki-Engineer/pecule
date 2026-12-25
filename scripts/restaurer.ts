@@ -8,6 +8,7 @@ import mysql from "mysql2/promise";
 import { DB_CONNECTION } from "../src/lib/db-connection.ts";
 import { restoreBackup } from "../src/server/backup.ts";
 import { fileSource } from "../src/server/zip.ts";
+import { saidInFrench } from "../src/lib/said.ts";
 
 const argv = process.argv.slice(2);
 const target = argv.includes("--base") ? argv[argv.indexOf("--base") + 1] : undefined;
@@ -23,7 +24,7 @@ try {
   const { manifest, problems } = await restoreBackup(src, conn, (line) => console.log(`  ${line}`));
   if (problems.length) {
     console.error(`✗ ${problems.length} écart(s) entre la base restaurée et la sauvegarde :`);
-    for (const p of problems.slice(0, 30)) console.error(`  - ${p}`);
+    for (const p of problems.slice(0, 30)) console.error(`  - ${saidInFrench(p)}`);
     process.exitCode = 1;
   } else {
     const n = (v: number) => v.toLocaleString("fr-FR");

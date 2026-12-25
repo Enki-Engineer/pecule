@@ -3,6 +3,9 @@
  * stake actif + récompenses à réclamer + montants en cours de retrait, tous fournisseurs confondus.
  */
 
+import { tk } from "../lib/i18n.ts";
+import { SaidError } from "../lib/said.ts";
+
 const API = "https://api.multiversx.com";
 const DENOM = 1e18;
 
@@ -18,7 +21,7 @@ async function get<T>(path: string): Promise<T> {
 
 /** EGLD délégués par l'adresse, détaillés. */
 export async function egldStaking(address: string) {
-  if (!isMultiversXAddress(address)) throw new Error("Adresse MultiversX invalide");
+  if (!isMultiversXAddress(address)) throw new SaidError(tk("Adresse MultiversX invalide"));
   const [current, legacy] = await Promise.all([
     get<Delegation[]>(`/accounts/${address}/delegation`),
     get<Delegation & { userWaitingStake?: string; userWithdrawOnlyStake?: string; userUnstakedStake?: string }>(`/accounts/${address}/delegation-legacy`).catch(() => null),

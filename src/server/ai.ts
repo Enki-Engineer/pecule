@@ -8,12 +8,12 @@ import { addSpent, customPrices } from "./ai-cost.ts";
 import { exec, one } from "./db.ts";
 import { currentActor } from "./journal.ts";
 import { ActionError } from "./actions.ts";
-import { HttpRefused } from "./ai-http.ts";
 import { AiNotice, modelTraits, timingOf, wireClient, type AiClient, type AiStream } from "./ai-wires.ts";
 import { AI_PROVIDER_INFO, AI_PROVIDER_SPEC, OLLAMA_CONTEXT, crampedForAssistant, foundryResource, pingRequest, servedLocally, type AiConnector } from "../lib/ai-providers.ts";
 import { DEMO_SUFFIX, unmarkedModel, usageCostUsd, usageModel, type Usage } from "../lib/ai-usage.ts";
 import { withoutCarriers } from "../lib/ai-wire.ts";
-import { currentLang, t as tr } from "../lib/i18n.ts";
+import { currentLang, t as tr, tk } from "../lib/i18n.ts";
+import { said, SaidError, saidIn, saidOf } from "../lib/said.ts";
 import { resolvesPublic } from "./net.ts";
 
 /*
@@ -46,7 +46,7 @@ const CLIENT: ClientOptions = { maxRetries: 2, timeout: 120_000 };
  */
 const guardedFetch: typeof fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-  if (url.protocol !== "https:" || (url.hostname.includes(".") && !(await resolvesPublic(url.hostname)))) throw new Error("Adresse du fournisseur d'IA refusée : elle ne mène pas à un service public en https.");
+  if (url.protocol !== "https:" || (url.hostname.includes(".") && !(await resolvesPublic(url.hostname)))) throw new SaidError(tk("Adresse du fournisseur d'IA refusée : elle ne mène pas à un service public en https."));
   return fetch(input, { ...init, redirect: "error" });
 };
 
@@ -102,14 +102,14 @@ function translatedClient(c: AiConnector, opts?: ClientOptions): AiClient {
 
 function buildClient(c: AiConnector, opts: ClientOptions = CLIENT): AiClient {
   const spec = AI_PROVIDER_SPEC[c.provider];
-  if (!c.key && !spec.keyOptional) throw new Error("IA non configurée : aucune clé pour ce fournisseur");
+  if (!c.key && !spec.keyOptional) throw new SaidError(tk("IA non configurée : aucune clé pour ce fournisseur"));
   if (spec.wire !== "messages") return translatedClient(c, opts === CLIENT ? undefined : opts);
   const key = c.key ?? "";
   const sdk = { maxRetries: opts.maxRetries, timeout: opts.timeout };
   // Adresses et ressource toujours données en entier : le SDK lirait sinon ANTHROPIC_BASE_URL ou
   // ANTHROPIC_FOUNDRY_RESOURCE dans l'environnement, qui n'ont pas à contredire les réglages.
   if (c.provider === "anthropic") return claudeClient(new Anthropic({ apiKey: key, baseURL: spec.baseUrl, ...sdk }));
-  if (!c.url) throw new Error("IA non configurée : aucune adresse pour ce fournisseur");
+  if (!c.url) throw new SaidError(tk("IA non configurée : aucune adresse pour ce fournisseur"));
   if (c.provider === "foundry") {
     // Une ressource Azure se désigne par son nom (client dédié, comme depuis le début) ; une passerelle d'entreprise, par son adresse.
     const resource = foundryResource(c.url);
@@ -159,14 +159,8 @@ export function missingFor(c: AiConnector): string | null {
   return tr("Il manque le modèle : choisis-en un.");
 }
 
-/** Pourquoi Pécule refuse de joindre une adresse, dans la langue du membre. */
-export function refusedText(e: HttpRefused): string {
-  if (e.reason === "introuvable") return tr("Adresse introuvable : « {hote} » ne mène nulle part depuis Pécule.", { hote: e.host });
-  if (e.reason === "clair") return tr("En http, Pécule ne joint que la machine ou le réseau local, et cette adresse mène ailleurs : écris-la en https.");
-  if (e.reason === "publique") return tr("Cette adresse mène à la machine ou au réseau local : ce fournisseur ne se joint qu'à une adresse publique.");
-  if (e.reason === "identifiants") return tr("L'adresse ne doit pas porter d'identifiants : la clé va dans son champ.");
-  return tr("Il faut une adresse en https.");
-}
+/** Ce qu'une erreur du fournisseur explique : ce que Pécule en dit, dans la langue courante, sinon son message. */
+const detailOf = (e: Error): string => saidOf(e).slice(0, 200);
 
 /** Ce qui n'a pas marché avec un fournisseur, en clair (texte lu dans les Réglages : langue de la requête). */
 export function connectorError(c: AiConnector, e: unknown): string {
@@ -182,10 +176,12 @@ export function connectorError(c: AiConnector, e: unknown): string {
   if (e instanceof Anthropic.APIError && e.status === 402) return tr("Le fournisseur répond, mais le compte n'a plus de crédit.");
   // Gemini refuse une mauvaise clé comme une mauvaise demande (400).
   if (e instanceof Anthropic.BadRequestError && /valid api key|api key not valid|invalid api key/i.test(e.message)) return tr("Clé refusée par le fournisseur.");
-  if (e instanceof Anthropic.BadRequestError) return tr("Demande refusée par le fournisseur : {detail}", { detail: e.message.slice(0, 200) });
+  if (e instanceof Anthropic.BadRequestError) return tr("Demande refusée par le fournisseur : {detail}", { detail: detailOf(e) });
   if (e instanceof Anthropic.APIConnectionTimeoutError) return tr("Pas de réponse dans le délai de l'essai.");
   // Une adresse que Pécule refuse de joindre dit pourquoi (http hors du réseau local, nom introuvable).
-  if (e instanceof Anthropic.APIConnectionError) return e.cause instanceof HttpRefused ? refusedText(e.cause) : c.url ? tr("Adresse injoignable : vérifie-la.") : tr("Le fournisseur est injoignable pour l'instant.");
+  const refused = e instanceof Anthropic.APIConnectionError ? saidIn(e.cause) : null;
+  if (refused) return said(refused);
+  if (e instanceof Anthropic.APIConnectionError) return c.url ? tr("Adresse injoignable : vérifie-la.") : tr("Le fournisseur est injoignable pour l'instant.");
   if (e instanceof Anthropic.APIError) {
     // Une page web en réponse : l'adresse mène ailleurs que sur l'API.
     if (/<(!doctype|html|body)\b/i.test(e.message))
@@ -194,10 +190,16 @@ export function connectorError(c: AiConnector, e: unknown): string {
           ? tr("Cette adresse ne répond pas comme l'API Messages de Claude (réponse {statut}).", { statut: e.status })
           : tr("Cette adresse ne répond pas comme l'API Messages de Claude (réponse inattendue).")
         : tr("Cette adresse ne répond pas comme le service attendu : vérifie-la.");
-    const detail = e.message.slice(0, 200);
+    const detail = detailOf(e);
     return e.status != null ? tr("Le fournisseur a répondu {statut} : {detail}", { statut: e.status, detail }) : tr("Le fournisseur a répondu une erreur : {detail}", { detail });
   }
-  return e instanceof Error ? e.message.slice(0, 200) : tr("Essai impossible");
+  return e instanceof Error ? detailOf(e) : tr("Essai impossible");
+}
+
+/** Pourquoi une lecture par l'IA n'a pas abouti, dans la langue courante : la raison qu'un fichier d'un lot garde. */
+export function aiFailure(e: unknown): string {
+  if (e instanceof Anthropic.APIConnectionTimeoutError) return tr("Le fournisseur d'IA n'a pas répondu à temps.");
+  return e instanceof Anthropic.APIError ? connectorError(activeConnector(), e) : saidOf(e).slice(0, 200);
 }
 
 /** Délai de l'essai : court pour un service en ligne, plus long pour un serveur local qui charge d'abord son modèle. */

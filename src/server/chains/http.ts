@@ -3,6 +3,8 @@
  * Les adresses sont écrites dans le code (jamais données par un membre), les réponses sont bornées dans le temps.
  */
 
+import { tk } from "../../lib/i18n.ts";
+import { reason, SaidError, type Said } from "../../lib/said.ts";
 import { readCapped } from "../net.ts";
 
 const TIMEOUT_MS = 15_000;
@@ -12,7 +14,7 @@ export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve,
 
 /** Une tentative par service, dans l'ordre ; un service qui demande de ralentir (429) est réessayé une fois. */
 async function firstAnswer<T>(urls: string[], init: RequestInit | undefined, label: string, read: (body: unknown) => T): Promise<T> {
-  let last = "";
+  let last: string | Said = "";
   for (const url of urls) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -27,15 +29,15 @@ async function firstAnswer<T>(urls: string[], init: RequestInit | undefined, lab
           throw new Error(`HTTP ${res.status}`);
         }
         const body = await readCapped(res, MAX_BYTES);
-        if (!body) throw new Error("réponse trop grande");
+        if (!body) throw new SaidError(tk("réponse trop grande"));
         return read(JSON.parse(body.toString("utf8")));
       } catch (e) {
-        last = `${new URL(url).host} : ${e instanceof Error ? e.message : String(e)}`;
+        last = { texte: tk("{service} : {message}"), vars: { service: new URL(url).host, message: reason(e) } };
         break;
       }
     }
   }
-  throw new Error(`${label} illisible (${last})`);
+  throw new SaidError(tk("{service} illisible ({raison})"), { service: label, raison: last });
 }
 
 /** Document JSON lu au premier service qui répond. */
@@ -57,11 +59,11 @@ export function rpcBatch(urls: string[], calls: RpcCall[], label: string): Promi
   const body = JSON.stringify(calls.map((c, id) => ({ jsonrpc: "2.0", id, method: c.method, params: c.params })));
   return firstAnswer(urls, { method: "POST", headers: { "Content-Type": "application/json" }, body }, label, (answer) => {
     const replies = answer as RpcReply[] | RpcReply;
-    if (!Array.isArray(replies)) throw new Error(replies.error?.message ?? "lot refusé");
+    if (!Array.isArray(replies)) throw replies.error?.message ? new Error(replies.error.message) : new SaidError(tk("réponse incomplète"));
     const byId = new Map(replies.map((r) => [r.id, r]));
     return calls.map((_, id) => {
       const r = byId.get(id);
-      if (!r || r.error || r.result === undefined) throw new Error(r?.error?.message ?? "réponse incomplète");
+      if (!r || r.error || r.result === undefined) throw r?.error?.message ? new Error(r.error.message) : new SaidError(tk("réponse incomplète"));
       return r.result;
     });
   });

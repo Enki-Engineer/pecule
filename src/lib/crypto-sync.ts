@@ -2,7 +2,8 @@
  * Règles de la synchro CoinStats sans base de données (testées dans crypto-sync.test.ts).
  */
 
-import { t } from "./i18n.ts";
+import { tk } from "./i18n.ts";
+import type { Said } from "./said.ts";
 
 export type SyncedLine = { symbol: string; identifier: string; count: number; valueEur: number };
 export type ManualLine = { id: number; symbol: string; quantity: number; manualValue: number | null };
@@ -26,7 +27,7 @@ export function suspiciousDrop(previousEur: number | null, totalEur: number, lin
   return lineCount === 0 || totalEur < previousEur * 0.5;
 }
 
-export type ManualDecision = { id: number; action: "archiver" | "garder" | "conflit"; reason: string };
+export type ManualDecision = { id: number; action: "archiver" | "garder" | "conflit"; reason: Said };
 
 /**
  * Sort des lignes saisies à la main une fois CoinStats synchronisé : archivée si CoinStats couvre au
@@ -42,17 +43,17 @@ export function decideManualLines(manual: ManualLine[], synced: SyncedLine[]): M
     qty.set(k, (qty.get(k) ?? 0) + s.count);
     val.set(k, (val.get(k) ?? 0) + s.valueEur);
   }
-  return manual.map((m) => {
+  return manual.map((m): ManualDecision => {
     const k = m.symbol.toUpperCase();
     const q = qty.get(k) ?? 0;
-    if (k === "AUTRES") return { id: m.id, action: "archiver", reason: t("Longue traîne désormais synchronisée ligne par ligne depuis CoinStats") };
+    if (k === "AUTRES") return { id: m.id, action: "archiver", reason: { texte: tk("Longue traîne désormais synchronisée ligne par ligne depuis CoinStats") } };
     if (m.manualValue != null && !(m.quantity > 0))
       return (val.get(k) ?? 0) > 0
-        ? { id: m.id, action: "archiver", reason: t("Valeur reprise par CoinStats") }
-        : { id: m.id, action: "garder", reason: t("Absente de CoinStats") };
-    if (q <= 0) return { id: m.id, action: "garder", reason: t("Absente de CoinStats") };
-    if (q >= m.quantity * 0.9) return { id: m.id, action: "archiver", reason: t("Couverte par CoinStats ({quantite} {symbole})", { quantite: +q.toFixed(6), symbole: m.symbol }) };
-    return { id: m.id, action: "conflit", reason: t("{saisi} saisis à la main, {synchro} dans CoinStats", { saisi: +m.quantity.toFixed(6), synchro: +q.toFixed(6) }) };
+        ? { id: m.id, action: "archiver", reason: { texte: tk("Valeur reprise par CoinStats") } }
+        : { id: m.id, action: "garder", reason: { texte: tk("Absente de CoinStats") } };
+    if (q <= 0) return { id: m.id, action: "garder", reason: { texte: tk("Absente de CoinStats") } };
+    if (q >= m.quantity * 0.9) return { id: m.id, action: "archiver", reason: { texte: tk("Couverte par CoinStats ({quantite} {symbole})"), vars: { quantite: +q.toFixed(6), symbole: m.symbol } } };
+    return { id: m.id, action: "conflit", reason: { texte: tk("{saisi} saisis à la main, {synchro} dans CoinStats"), vars: { saisi: +m.quantity.toFixed(6), synchro: +q.toFixed(6) } } };
   });
 }
 

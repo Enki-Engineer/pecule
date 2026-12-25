@@ -25,6 +25,7 @@ import { DEPUIS } from "./version.ts";
 import { fileSource, ZipError, type ZipSource } from "./zip.ts";
 import { archiveCompatibility, chunkPlacement, RESTORE_CHUNK, type RestoreReport, type RestoreStage, type RestoreStatus, type SealedKind, type ServerArchive } from "../lib/restore.ts";
 import { t, tk } from "../lib/i18n.ts";
+import { said, SaidError, saidIn, saidInFrench, type Said } from "../lib/said.ts";
 
 /*
  * Restaurer une sauvegarde à l'installation. Tant qu'une installation n'a aucun membre ni aucune donnée, l'écran
@@ -63,15 +64,16 @@ export type RestoreHooks = {
   /** Met Pécule en maintenance (les requêtes attendent, puis reçoivent « Pécule démarre… »). */
   pause(): void;
   /** Relance le démarrage (migrations, réglages en mémoire) ; `restored` : sur une base qui vient d'être restaurée. */
-  resume(opts: { restored: boolean }): Promise<{ applied: string[] } | { error: string }>;
+  resume(opts: { restored: boolean }): Promise<{ applied: string[] } | { error: string | Said }>;
 };
 
 type FailureCode = "cle-requise" | "cle-refusee" | "place" | "pas-une-sauvegarde" | "abimee" | "trop-recente" | "trop-ancienne" | "pas-neuve" | "paquet" | "occupee" | "demarrage" | "interne";
-type Failure = { code: FailureCode; detail?: string };
+/** `detail` : ce qui s'est passé, dit dans la langue de la requête quand c'est un texte de Pécule. */
+type Failure = { code: FailureCode; detail?: string | Said };
 
 class Refused extends Error {
   constructor(readonly failure: Failure) {
-    super(failure.detail ?? failure.code);
+    super(saidInFrench(failure.detail ?? failure.code));
   }
 }
 
@@ -99,7 +101,7 @@ async function dropAll(conn: PoolConnection, keep: string[]) {
   const demo = env.DEMO_DATABASE_URL ? decodeURIComponent(new URL(env.DEMO_DATABASE_URL).pathname.slice(1)) : null;
   const [[row]] = await conn.query<RowDataPacket[]>("SELECT DATABASE() AS db");
   const current = row?.db as string | null;
-  if (!current || current !== expected || current === demo) throw new Error(`Remise à neuf refusée : ${current ?? "aucune base"} n'est pas la base de Pécule`);
+  if (!current || current !== expected || current === demo) throw new SaidError(tk("Remise à neuf refusée : « {base} » n'est pas la base de Pécule"), { base: current ?? "?" });
   await conn.query("SET FOREIGN_KEY_CHECKS = 0");
   const [views] = await conn.query<RowDataPacket[]>("SELECT TABLE_NAME AS t FROM information_schema.VIEWS WHERE TABLE_SCHEMA = DATABASE()");
   for (const v of views) await conn.query(`DROP VIEW IF EXISTS \`${String(v.t)}\``);
@@ -120,7 +122,7 @@ export async function cleanInterruptedRestore(): Promise<boolean> {
   const conn = await runReal(() => pool.getConnection());
   try {
     // Le verrou est tenu par le processus qui restaure : s'il est pris, ce n'est pas une restauration coupée.
-    if (!(await takeLock(conn))) throw new Error("Restauration d'une sauvegarde déjà en cours dans un autre processus");
+    if (!(await takeLock(conn))) throw new SaidError(tk("Restauration d'une sauvegarde déjà en cours dans un autre processus"));
     // Relu sous le verrou : un autre processus a pu faire ce ménage entre-temps, et recrée peut-être déjà la base.
     const [[still]] = await conn.query<RowDataPacket[]>("SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?", [MARKER]);
     if (!Number(still?.n)) return false;
@@ -182,6 +184,8 @@ async function buildReport(manifest: BackupManifest, migrations: number): Promis
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message.split("\n")[0] : String(e)).slice(0, 300);
+/** Ce que l'écran dira d'un échec : le texte de Pécule, ou la première ligne d'un message venu d'ailleurs. */
+const why = (e: unknown): string | Said => saidIn(e) ?? message(e);
 
 /**
  * Coupe les sauvegardes automatiques de la base qui vient d'être restaurée, et oublie leur état (il décrit le serveur
@@ -262,7 +266,7 @@ async function run(job: Job, file: string, uploaded: boolean, hooks: RestoreHook
     try {
       verified = await verifyBackup(src);
     } catch (e) {
-      throw new Refused({ code: e instanceof ZipError ? "abimee" : /format plus récent/.test(message(e)) ? "trop-recente" : "pas-une-sauvegarde", detail: message(e) });
+      throw new Refused({ code: e instanceof ZipError ? "abimee" : /format plus récent/.test(message(e)) ? "trop-recente" : "pas-une-sauvegarde", detail: why(e) });
     }
     if (verified.problems.length) throw new Refused({ code: "abimee", detail: verified.problems[0] });
     manifest = verified.manifest;
@@ -305,7 +309,7 @@ async function run(job: Job, file: string, uploaded: boolean, hooks: RestoreHook
         job.total = p.total;
       },
     });
-    if (problems.length) throw new Error(problems[0]);
+    if (problems.length) throw new Refused({ code: "interne", detail: problems[0] });
     // Ce qui ouvrait une session ou une inscription sur le serveur d'origine ne vaut pas ici.
     for (const table of ["sessions", "auth_challenges", "enrollment_tokens", "oauth_codes", "oauth_requests"]) await c.query(`DELETE FROM \`${table}\``);
     // Cette installation est peut-être une copie d'essai : elle n'écrit pas de sauvegarde — et ne trie pas les copies du
@@ -314,7 +318,7 @@ async function run(job: Job, file: string, uploaded: boolean, hooks: RestoreHook
     await c.query(`DROP TABLE \`${MARKER}\``);
     restored = true;
   } catch (e) {
-    job.failure = e instanceof Refused ? e.failure : { code: "interne", detail: message(e) };
+    job.failure = e instanceof Refused ? e.failure : { code: "interne", detail: why(e) };
     console.error("[restauration] échec", e);
   } finally {
     if (keepAlive) clearInterval(keepAlive);
@@ -350,7 +354,7 @@ async function run(job: Job, file: string, uploaded: boolean, hooks: RestoreHook
     console.log(`[restauration] sauvegarde du ${manifest!.creeLe} restaurée en ${Math.round((Date.now() - started) / 1000)} s`);
     job.stage = "termine";
   } catch (e) {
-    job.failure = { code: "demarrage", detail: message(e) };
+    job.failure = { code: "demarrage", detail: why(e) };
     job.stage = "echec";
   }
 }
@@ -379,9 +383,9 @@ function failureText(f: Failure): string {
     case "occupee":
       return t("Une restauration est déjà en cours.");
     case "demarrage":
-      return t("La sauvegarde est restaurée, mais Pécule n'arrive pas à démarrer dessus : {detail}", { detail: f.detail ?? "" });
+      return t("La sauvegarde est restaurée, mais Pécule n'arrive pas à démarrer dessus : {detail}", { detail: said(f.detail ?? "") });
     default:
-      return t("La restauration n'a pas abouti ({detail}). L'installation est revenue à son état neuf : tu peux recommencer.", { detail: f.detail ?? "" });
+      return t("La restauration n'a pas abouti ({detail}). L'installation est revenue à son état neuf : tu peux recommencer.", { detail: said(f.detail ?? "") });
   }
 }
 
@@ -502,7 +506,7 @@ export function restoreApi(hooks: RestoreHooks) {
     setRestoring(true);
     void run(job, file, archive === undefined, hooks, cle)
       .catch((e) => {
-        job.failure = { code: "interne", detail: message(e) };
+        job.failure = { code: "interne", detail: why(e) };
         job.stage = "echec";
       })
       .finally(() => {

@@ -23,7 +23,7 @@ import { Amount, Card, Empty, ErrorBox, Field, FilterChip, PageHeader, Sheet, Sp
 import { OpsTabs, useListSearch, useTabParams } from "../components/OpsSection.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { dateFr, moneyIn, moneySymbol } from "../format.ts";
-import { displayLabel, txTitle } from "../../lib/labels.ts";
+import { displayLabel, NO_LABEL, txTitle } from "../../lib/labels.ts";
 import { DataTable, type Column } from "../components/DataTable.tsx";
 import { ContextMenu, useContextMenu } from "../components/ContextMenu.tsx";
 import { BrandLogo } from "../components/Logo.tsx";
@@ -562,7 +562,7 @@ function LinkedTransactions({
             <div className="mb-1.5 px-1 text-xs text-muted">{t("Opérations proches (date d'achat, montant, marchand) :")}</div>
             <Card className="divide-y divide-line">
               {suggestions.data.transactions.map((tx) => (
-                <PaymentRow key={tx.id} tx={tx} detail={`${tx.label} · ${tx.account_name}`} onLink={link} />
+                <PaymentRow key={tx.id} tx={tx} detail={`${tx.label === NO_LABEL ? t(NO_LABEL) : tx.label} · ${tx.account_name}`} onLink={link} />
               ))}
             </Card>
           </>

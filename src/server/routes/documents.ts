@@ -302,7 +302,7 @@ documentsAdmin.post("/documents", async (req, res) => {
     .parse(req.body);
   const owner = b.owner ? await memberByName(b.owner) : undefined;
   const file = b.file ? { name: b.file.name, mime: b.file.mime, content: Buffer.from(b.file.base64, "base64") } : null;
-  if (file && file.content.length > MAX_DOC_SIZE) throw new ActionError(413, "Fichier trop gros (20 Mo au plus)");
+  if (file && file.content.length > MAX_DOC_SIZE) throw new ActionError(413, tr("Fichier trop gros ({n} Mo au plus)", { n: 20 }));
   let text = b.text ?? null;
   let pages: number | null = null;
   if (!text && file) {

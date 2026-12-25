@@ -5,6 +5,8 @@
  */
 
 import { toUnits, type Holding } from "../../lib/crypto-chains.ts";
+import { t as tr, tk, tn } from "../../lib/i18n.ts";
+import { SaidError } from "../../lib/said.ts";
 import { egldStaking, isMultiversXAddress } from "../multiversx.ts";
 import { getJson } from "./http.ts";
 
@@ -19,7 +21,7 @@ type Token = { identifier?: string; ticker?: string; name?: string; balance?: st
  * cours. `staking` : la lecture des EGLD délégués, donnée à part pour les essais.
  */
 export async function readMultiversxWallet(address: string, usdEur: number, get: typeof getJson = getJson, staking: typeof egldStaking = egldStaking) {
-  if (!isMultiversXAddress(address)) throw new Error("Adresse MultiversX invalide");
+  if (!isMultiversXAddress(address)) throw new SaidError(tk("Adresse MultiversX invalide"));
   const account = await get<{ balance?: string }>(API.map((u) => `${u}/accounts/${address}`), "MultiversX");
   const holdings: Holding[] = [];
   const liquid = BigInt(/^\d+$/.test(account.balance ?? "") ? account.balance! : "0");
@@ -32,7 +34,7 @@ export async function readMultiversxWallet(address: string, usdEur: number, get:
     .then((st) => {
       // La même clé que l'ancienne lecture du seul staking : une source convertie garde sa ligne.
       if (st.total > 0) holdings.push({ key: "elrond-erd-2", symbol: "EGLD", name: "MultiversX", coingeckoId: "elrond-erd-2", quantity: st.total, place: "staking" });
-      if (st.total > 0) parts.push(`${st.total.toFixed(4)} EGLD délégués`);
+      if (st.total > 0) parts.push(tr("{montant} EGLD délégués", { montant: st.total.toFixed(4) }));
     })
     .catch(() => unread.push("elrond-erd-2"));
   await get<Token[]>(API.map((u) => `${u}/accounts/${address}/tokens?size=500`), "MultiversX")
@@ -45,7 +47,7 @@ export async function readMultiversxWallet(address: string, usdEur: number, get:
         kept++;
         holdings.push({ key: `token:${t.identifier}`, symbol: symbol.slice(0, 24), name: (t.name ?? symbol).slice(0, 80), coingeckoId: null, quantity: toUnits(raw, Number(t.decimals ?? 18)), priceEur: usdEur > 0 ? Number(t.price) * usdEur : undefined });
       }
-      if (kept) parts.push(`${kept} jetons`);
+      if (kept) parts.push(tn("{n} jeton", "{n} jetons", kept));
     })
     .catch(() => unread.push("token:"));
   return { holdings, unread, note: parts.join(" · ") };

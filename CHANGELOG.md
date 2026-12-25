@@ -3,6 +3,27 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.143.3
+
+Un correctif pour qui lit Pécule dans une autre langue que le français. Aucune migration, aucun réglage nouveau pour
+qui héberge ; en français, presque rien ne change.
+
+- **Le refus d'un exchange se lit dans la langue du membre.** Quand Kraken, Binance, Bitpanda, Bitvavo, OKX, Bybit,
+  KuCoin, Bitget, Bitfinex ou Crypto.com n'accepte pas une clé, la phrase était traduite mais sa raison — « cette clé
+  peut faire plus que lire… », « clé secrète manquante » — restait en français. Elle suit maintenant la langue du
+  membre, comme celle de Coinbase depuis la 1.143.2. Ce que l'exchange répond lui-même est toujours cité tel quel.
+- **Les mêmes textes restés en français ailleurs sont traduits.** Une blockchain qui ne répond pas, une adresse de
+  portefeuille mal formée, ce qu'un fournisseur d'IA ou un service vocal refuse, un document qui n'a pas pu être lu,
+  une sauvegarde ou une restauration en échec, un fichier de banque ou un bulletin refusé, « (sans libellé) » pour une
+  opération que la banque n'a pas nommée, « Connecté : … » dans le menu du téléphone.
+- **La note d'un portefeuille crypto est dans la langue de son propriétaire**, même quand la synchronisation est
+  lancée par un autre membre ou d'elle-même. Celles déjà écrites sont refaites à la lecture suivante.
+- **Un serveur injoignable se dit clairement.** L'écran montrait le message du navigateur, souvent en anglais
+  (« Failed to fetch », « Load failed ») : il dit maintenant que Pécule ne répond pas, et quoi faire. De même pour un
+  son que l'appareil ne sait pas lire et pour des notifications que le navigateur n'active pas.
+
+Le suivi technique et les journaux du serveur restent en français, comme avant.
+
 ## 1.143.2
 
 Un correctif pour relier un compte Coinbase. Aucune migration, aucun réglage nouveau pour qui héberge. Un compte

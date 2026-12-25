@@ -317,7 +317,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
           {row("/manuel", t("Manuel"), BookOpen)}
           {row("/reglages", t("Réglages"), Settings, signals?.alerts, true, false, signals?.update ? t("Mise à jour") : undefined)}
         </div>
-        {me.data?.user && <p className="text-center text-[12px] text-muted">Connecté : {me.data.user.name}</p>}
+        {me.data?.user && <p className="text-center text-[12px] text-muted">{t("Connecté : {nom}", { nom: me.data.user.name })}</p>}
       </div>
     </Sheet>
   );

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { coingeckoCandidate, decideManualLines, portfolioSignature, suspiciousDrop, withoutChainCovered, findDuplicates, replacedIds } from "./crypto-sync.ts";
+import { saidInFrench } from "./said.ts";
 
 describe("synchro CoinStats", () => {
   it("repère les portefeuilles en double (même nom, mêmes avoirs, même parent)", () => {
@@ -44,6 +45,15 @@ describe("synchro CoinStats", () => {
       [4, "archiver"],
       [5, "archiver"],
       [6, "conflit"],
+    ]);
+    // Le journal garde ces raisons en français ; la note d'une ligne les dit dans la langue du membre.
+    expect(d.map((x) => saidInFrench(x.reason))).toEqual([
+      "Couverte par CoinStats (40.42 ETH)",
+      "Couverte par CoinStats (671.29 USDC)",
+      "Absente de CoinStats",
+      "Valeur reprise par CoinStats",
+      "Longue traîne désormais synchronisée ligne par ligne depuis CoinStats",
+      "53.06 saisis à la main, 10 dans CoinStats",
     ]);
   });
 

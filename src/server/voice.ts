@@ -13,6 +13,7 @@ import { VOICE_OFF, pickVoice, type VoiceSetup } from "../lib/voice-services.ts"
 import { activeVoice, voiceConfig } from "./voice-config.ts";
 import { VoiceError, listen, speak, voices, type OfferedVoice } from "./voice-services.ts";
 import { currentLang, t } from "../lib/i18n.ts";
+import { said } from "../lib/said.ts";
 
 /*
  * Mode vocal de l'assistant : voix → texte et texte → voix par le service vocal du foyer (`voice-config.ts` :
@@ -60,7 +61,7 @@ const ALERTS = { ecoute: "La transcription a échoué", parole: "La lecture de l
 export function voiceFailure(e: unknown, quiet = false): ActionError {
   if (!(e instanceof VoiceError)) return new ActionError(502, t("Le mode vocal ne répond pas"));
   if (!quiet) void recordAlert("voix", ALERTS[e.what], e.message);
-  const said =
+  const text =
     e.status === 401 || e.status === 403
       ? t("Le service vocal refuse la clé.")
       : e.what === "ecoute"
@@ -68,8 +69,8 @@ export function voiceFailure(e: unknown, quiet = false): ActionError {
         : e.what === "parole"
           ? t("La voix de l'assistant est indisponible pour l'instant.")
           : t("Le service vocal ne donne pas ses voix.");
-  const detail = [e.status, e.detail].filter(Boolean).join(" — ");
-  return new ActionError(502, quiet && detail ? `${said} ${t("Détail : {detail}", { detail })}` : said);
+  const detail = [e.status, said(e.detail)].filter(Boolean).join(" — ");
+  return new ActionError(502, quiet && detail ? `${text} ${t("Détail : {detail}", { detail })}` : text);
 }
 
 /** Voix → texte, dans la langue de Pécule pour ce membre. */

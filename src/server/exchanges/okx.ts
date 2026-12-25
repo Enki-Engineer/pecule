@@ -5,7 +5,7 @@
  */
 
 import { amountOf, sumBySymbol } from "../../lib/crypto-exchanges.ts";
-import { ExchangeError, list, obj, optional, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
+import { answered, assetCount, list, noPassphrase, obj, optional, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
 import { hmacBase64 } from "./sign.ts";
 
 const HOSTS = ["https://www.okx.com", "https://my.okx.com", "https://app.okx.com"];
@@ -21,7 +21,7 @@ const REFUSALS = new Set(["50100", "50101", "50103", "50104", "50105", "50110", 
 export const okxSignature = (timestamp: string, method: string, path: string, secret: string) => hmacBase64(`${timestamp}${method}${path}`, secret);
 
 export async function readOkx(creds: Credentials, http: Http = request): Promise<ExchangeReading> {
-  if (!creds.secret || !creds.passphrase) throw new ExchangeError("OKX : il manque la clé secrète ou la phrase de passe", true);
+  if (!creds.secret || !creds.passphrase) throw noPassphrase("OKX");
   let host = HOSTS[0];
   const get = async (path: string) => {
     if (!PATHS.has(path)) throw new Error(`OKX : chemin non autorisé ${path}`);
@@ -29,7 +29,7 @@ export async function readOkx(creds: Credentials, http: Http = request): Promise
     const res = await http(`${host}${path}`, { headers: { "OK-ACCESS-KEY": creds.key, "OK-ACCESS-SIGN": okxSignature(timestamp, "GET", path, creds.secret!), "OK-ACCESS-TIMESTAMP": timestamp, "OK-ACCESS-PASSPHRASE": creds.passphrase! } });
     const code = text(obj(res.body).code);
     if (res.status === 200 && code === "0") return list(obj(res.body).data);
-    const error = new ExchangeError(`OKX : ${text(obj(res.body).msg) || `HTTP ${res.status}`}`, res.status === 401 || REFUSALS.has(code));
+    const error = answered("OKX", text(obj(res.body).msg), res.status, res.status === 401 || REFUSALS.has(code));
     throw Object.assign(error, { unknownKey: UNKNOWN_KEY.has(code) });
   };
 
@@ -56,5 +56,5 @@ export async function readOkx(creds: Credentials, http: Http = request): Promise
   // « amt » : tout ce qui est placé, intérêts déjà versés compris.
   const savings = await optional(unread, "epargne", () => get(SAVINGS));
   if (savings) balances.push(...sumBySymbol(savings.map((b) => ({ symbol: text(b.ccy).toUpperCase() || null, quantity: amountOf(b.amt) }))).map((b) => ({ ...b, wallet: "epargne" })));
-  return { balances, pricesEur: new Map(), unread, note: `${new Set(balances.map((b) => b.symbol)).size} actifs` };
+  return { balances, pricesEur: new Map(), unread, note: assetCount(new Set(balances.map((b) => b.symbol)).size) };
 }

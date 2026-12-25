@@ -215,7 +215,7 @@ describe("voix proposées", () => {
   });
   it("un catalogue illisible est un échec, pas une liste vide", async () => {
     const page = await fake(() => ({ type: "text/html", body: "<html>maintenance</html>" }));
-    expect(await openrouterSpeech({ base: page.base }).catch((x: unknown) => x)).toMatchObject({ what: "voix", detail: "réponse illisible" });
+    expect(await openrouterSpeech({ base: page.base }).catch((x: unknown) => x)).toMatchObject({ what: "voix", detail: { texte: "réponse illisible" } });
     expect(await openrouterListen({ base: page.base }).catch((x: unknown) => x)).toBeInstanceOf(VoiceError);
     // Pour qui demande ses voix : aucune d'OpenRouter, celles de sa documentation pour Mistral — et la demande suivante réessaie.
     expect(await voices(setup("openrouter"), "fr", null, { base: page.base })).toEqual([]);

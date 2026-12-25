@@ -16,6 +16,7 @@ import { pipeline } from "node:stream/promises";
 import { decryptStream } from "../src/server/age.ts";
 import { verifyBackup } from "../src/server/backup.ts";
 import { fileSource } from "../src/server/zip.ts";
+import { saidInFrench } from "../src/lib/said.ts";
 
 const argv = process.argv.slice(2);
 const option = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
@@ -31,7 +32,7 @@ async function verify(file: string): Promise<boolean> {
     console.log(`  ${n(m.totaux.tables)} tables, ${n(m.totaux.lignes)} lignes, ${n(m.totaux.fichiers)} fichiers (${mo(m.totaux.octetsFichiers)}), dernière migration ${m.derniereMigration ?? "—"}`);
     if (problems.length) {
       console.error(`✗ ${problems.length} écart(s) avec le manifeste :`);
-      for (const p of problems.slice(0, 30)) console.error(`  - ${p}`);
+      for (const p of problems.slice(0, 30)) console.error(`  - ${saidInFrench(p)}`);
       return false;
     }
     console.log(`✓ archive complète : ${n(m.entrees.length)} fichiers relus, tailles et empreintes conformes (${mo(src.size)})`);

@@ -1,5 +1,6 @@
 import { cardDay, couldBe, learnAccounts, type BankRow, type BankTx } from "./bourso.ts";
 import { withoutFx } from "./fx-label.ts";
+import { NO_LABEL } from "./labels.ts";
 
 /*
  * Historique de la banque. Finta ne garde qu'environ trois mois ; la banque (export « Exporter les
@@ -80,7 +81,7 @@ export function historyLabel(label: string): string {
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim()
       .toLowerCase()
-      .replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase()) || "(sans libellé)"
+      .replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase()) || NO_LABEL
   );
 }
 

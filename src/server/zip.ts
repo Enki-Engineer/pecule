@@ -1,6 +1,8 @@
 import { open } from "node:fs/promises";
 import { promisify } from "node:util";
 import { crc32, deflateRaw, inflateRaw } from "node:zlib";
+import { tk } from "../lib/i18n.ts";
+import { SaidError } from "../lib/said.ts";
 
 /*
  * Archive zip, sans dépendance : écriture au fil de l'eau (chaque fichier est connu en entier avant
@@ -52,9 +54,9 @@ export class ZipWriter {
    * `store` : pas de compression (PDF, images) ; sinon compressé seulement si cela fait gagner de la place.
    */
   async file(name: string, data: Buffer, opts: { store?: boolean } = {}): Promise<Buffer[]> {
-    if (data.length >= MAX32) throw new Error(`Fichier trop gros pour l'archive : ${name}`);
+    if (data.length >= MAX32) throw new SaidError(tk("Fichier trop gros pour l'archive : {nom}"), { nom: name });
     const nameBytes = Buffer.from(name, "utf8");
-    if (!nameBytes.length || nameBytes.length > MAX16) throw new Error(`Nom de fichier invalide dans l'archive : ${name}`);
+    if (!nameBytes.length || nameBytes.length > MAX16) throw new SaidError(tk("Nom de fichier invalide dans l'archive : {nom}"), { nom: name });
     let body = data;
     let method: 0 | 8 = 0;
     if (!opts.store && data.length) {
@@ -163,7 +165,8 @@ export async function fileSource(file: string): Promise<ZipSource> {
   };
 }
 
-export class ZipError extends Error {}
+/** Une archive qui ne se lit pas : la raison se montre à l'administrateur, dans sa langue (`src/lib/said.ts`). */
+export class ZipError extends SaidError {}
 
 /**
  * Bornes de lecture. Les tailles écrites dans une archive ne sont que ce qu'elle annonce : une archive piégée peut
@@ -183,31 +186,31 @@ export async function readZip(src: ZipSource): Promise<{ entries: ZipEntry[]; ex
       at = i;
       break;
     }
-  if (at < 0) throw new ZipError("Archive incomplète ou illisible (fin du zip introuvable)");
+  if (at < 0) throw new ZipError(tk("Archive incomplète ou illisible (fin du zip introuvable)"));
   let count = tail.readUInt16LE(at + 10);
   let dirSize = tail.readUInt32LE(at + 12);
   let dirOffset = tail.readUInt32LE(at + 16);
   if (count === MAX16 || dirSize === MAX32 || dirOffset === MAX32) {
     const locatorAt = src.size - tailSize + at - 20;
     const locator = locatorAt >= 0 ? await src.read(locatorAt, 20) : Buffer.alloc(0);
-    if (locator.length < 20 || locator.readUInt32LE(0) !== LOCATOR64) throw new ZipError("Archive illisible (repère Zip64 absent)");
+    if (locator.length < 20 || locator.readUInt32LE(0) !== LOCATOR64) throw new ZipError(tk("Archive illisible (repère Zip64 absent)"));
     const end64 = await src.read(Number(locator.readBigUInt64LE(8)), 56);
-    if (end64.length < 56 || end64.readUInt32LE(0) !== END64) throw new ZipError("Archive illisible (fin Zip64 absente)");
+    if (end64.length < 56 || end64.readUInt32LE(0) !== END64) throw new ZipError(tk("Archive illisible (fin Zip64 absente)"));
     count = Number(end64.readBigUInt64LE(32));
     dirSize = Number(end64.readBigUInt64LE(40));
     dirOffset = Number(end64.readBigUInt64LE(48));
   }
   // Le répertoire tient dans le fichier, et chaque entrée y occupe au moins 46 octets.
   if (!Number.isSafeInteger(dirSize) || !Number.isSafeInteger(dirOffset) || dirSize > MAX_DIRECTORY || dirOffset + dirSize > src.size || count > dirSize / 46)
-    throw new ZipError("Archive illisible (répertoire central incohérent)");
+    throw new ZipError(tk("Archive illisible (répertoire central incohérent)"));
   const dir = await src.read(dirOffset, dirSize);
-  if (dir.length < dirSize) throw new ZipError("Archive incomplète (répertoire central tronqué)");
+  if (dir.length < dirSize) throw new ZipError(tk("Archive incomplète (répertoire central tronqué)"));
   const entries: ZipEntry[] = [];
   let p = 0;
   for (let i = 0; i < count; i++) {
-    if (p + 46 > dir.length || dir.readUInt32LE(p) !== CENTRAL) throw new ZipError("Archive illisible (répertoire central abîmé)");
+    if (p + 46 > dir.length || dir.readUInt32LE(p) !== CENTRAL) throw new ZipError(tk("Archive illisible (répertoire central abîmé)"));
     const method = dir.readUInt16LE(p + 10);
-    if (method !== 0 && method !== 8) throw new ZipError(`Compression non prise en charge (${method})`);
+    if (method !== 0 && method !== 8) throw new ZipError(tk("Compression non prise en charge ({n})"), { n: method });
     const nameLen = dir.readUInt16LE(p + 28);
     const extraLen = dir.readUInt16LE(p + 30);
     const commentLen = dir.readUInt16LE(p + 32);
@@ -230,7 +233,7 @@ export async function readZip(src: ZipSource): Promise<{ entries: ZipEntry[]; ex
     }
     // Une entrée ne peut pas être plus longue que le fichier qui la porte, ni se décompresser sans borne.
     if (!Number.isSafeInteger(size) || !Number.isSafeInteger(compressedSize) || !Number.isSafeInteger(offset) || compressedSize > src.size || offset > src.size || size > MAX_ENTRY)
-      throw new ZipError(`Archive illisible (taille incohérente : ${name.slice(0, 80)})`);
+      throw new ZipError(tk("Archive illisible (taille incohérente : {nom})"), { nom: name.slice(0, 80) });
     entries.push({ name, size, compressedSize, crc: dir.readUInt32LE(p + 16), method, offset });
     p = extraEnd + commentLen;
   }
@@ -238,13 +241,13 @@ export async function readZip(src: ZipSource): Promise<{ entries: ZipEntry[]; ex
     entries,
     async extract(e) {
       const head = await src.read(e.offset, 30);
-      if (head.length < 30 || head.readUInt32LE(0) !== LOCAL) throw new ZipError(`Archive abîmée : ${e.name}`);
+      if (head.length < 30 || head.readUInt32LE(0) !== LOCAL) throw new ZipError(tk("Fichier abîmé dans l'archive : {nom}"), { nom: e.name });
       const start = e.offset + 30 + head.readUInt16LE(26) + head.readUInt16LE(28);
       const raw = await src.read(start, e.compressedSize);
-      if (raw.length !== e.compressedSize) throw new ZipError(`Archive incomplète : ${e.name}`);
+      if (raw.length !== e.compressedSize) throw new ZipError(tk("Archive incomplète : {nom}"), { nom: e.name });
       // Bornée à la taille annoncée : une entrée qui se décompresse en plus que prévu est refusée (archive piégée).
       const data = e.method === 8 ? await inflate(raw, { maxOutputLength: Math.max(1, e.size) }) : raw;
-      if (data.length !== e.size || crc32(data) !== e.crc) throw new ZipError(`Fichier abîmé dans l'archive : ${e.name}`);
+      if (data.length !== e.size || crc32(data) !== e.crc) throw new ZipError(tk("Fichier abîmé dans l'archive : {nom}"), { nom: e.name });
       return data;
     },
   };

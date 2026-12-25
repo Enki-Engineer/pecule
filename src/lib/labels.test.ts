@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { groupByOwner, OWNER_ORDER, ownerChoices, ownerLabel, bankHeadline, bankMotif, displayBankLabel, displayLabel, labelKey, noName, txTitle } from "./labels.ts";
+import { afterEach, describe, expect, it } from "vitest";
+import { registerDict, setLangResolver } from "./i18n.ts";
+import { groupByOwner, OWNER_ORDER, ownerChoices, ownerLabel, bankHeadline, bankMotif, displayBankLabel, displayLabel, labelKey, NO_LABEL, noName, shownLabel, txTitle } from "./labels.ts";
 
 describe("groupByOwner / ownerLabel", () => {
   it("place les personnes du foyer entre le compte commun et « autre », « pro »", () => {
@@ -141,5 +142,25 @@ describe("ligne de change d'un achat en devise", () => {
     expect(txTitle({ merchant: null, label: spaced, bank_label: "30,00 USD / 1 euro = 1,100000000", category_name: null })).toBe("Achat en devise (USD)");
     // Un vrai nom reste le titre.
     expect(txTitle({ merchant: "Atelier Nord", label: spaced, category_name: null })).toBe("Atelier Nord");
+  });
+});
+
+describe("une opération sans libellé", () => {
+  registerDict("en", { "(sans libellé)": "(no description)" });
+  afterEach(() => setLangResolver(() => "fr"));
+
+  it("se garde en français, et se montre dans la langue du membre", () => {
+    expect(NO_LABEL).toBe("(sans libellé)");
+    expect(txTitle({ merchant: null, label: NO_LABEL, category_name: null })).toBe("(sans libellé)");
+    setLangResolver(() => "en");
+    expect(shownLabel(NO_LABEL)).toBe("(no description)");
+    expect(txTitle({ merchant: null, label: NO_LABEL, category_name: null })).toBe("(no description)");
+    // Seul le texte de remplacement est traduit : un vrai libellé reste celui de la banque.
+    expect(shownLabel("VIR INST CAMILLE")).toBe(displayLabel("VIR INST CAMILLE"));
+  });
+
+  it("prend le nom que donne la banque quand il est arrivé depuis", () => {
+    expect(txTitle({ merchant: null, label: NO_LABEL, bank_label: "CARTE 03/05/26 ATELIER NORD CB*1234", category_name: null })).toBe("Atelier Nord");
+    expect(txTitle({ merchant: "Camille", label: NO_LABEL, category_name: null })).toBe("Camille");
   });
 });

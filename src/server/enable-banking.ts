@@ -809,7 +809,7 @@ export async function ebAdopt(opts: { apply?: boolean; map?: Record<string, stri
       // Cible : celle que l'administrateur impose (`map` : compte lu → compte de Pécule), sinon celle du comparatif.
       const forced = opts.map?.[obs];
       const [named] = forced ? ((await conn.query("SELECT id, COALESCE(display_name, name) AS name FROM accounts WHERE id = ? AND source <> 'enablebanking'", [forced])) as unknown as [{ id: string; name: string }[]]) : [[]];
-      if (forced && !named.length) throw new EbError(400, `Compte inconnu : ${forced}`);
+      if (forced && !named.length) throw new EbError(400, t("Compte introuvable"));
       const target = named[0] ?? comparisons.find((c) => c.accountId === obs)?.counterpart ?? null;
       const entry: EbAdoption = { accountId: obs, name: a.name, target, attached: 0, redated: 0, restored: 0, added: 0, kept: 0 };
       plan.push(entry);

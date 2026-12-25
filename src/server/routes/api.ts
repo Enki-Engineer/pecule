@@ -85,6 +85,7 @@ import { ebAdoptedAccounts } from "../enable-banking.ts";
 import { updateAvailable } from "../updates.ts";
 import { toReconnect } from "../reconnect.ts";
 import { clientBuild } from "../client-build.ts";
+import { saidOf } from "../../lib/said.ts";
 
 export const api = Router();
 
@@ -682,7 +683,7 @@ api.post("/crypto/sources", hourly(30), async (req, res) => {
   const b = z.object({ address: z.string().min(1).max(200), name: z.string().max(160).nullish(), replaces: z.string().max(96).nullish() }).parse(req.body);
   res.json(
     await addWallet(req.user!.id, b).catch((e) => {
-      throw new ActionError(400, e instanceof Error ? e.message : String(e));
+      throw new ActionError(400, saidOf(e));
     }),
   );
 });
@@ -697,7 +698,7 @@ api.post("/crypto/exchanges", hourly(20), async (req, res) => {
     .parse(req.body);
   res.json(
     await addExchange(req.user!.id, b).catch((e) => {
-      throw new ActionError(400, e instanceof Error ? e.message : String(e));
+      throw new ActionError(400, saidOf(e));
     }),
   );
 });
@@ -722,7 +723,7 @@ api.post("/crypto/files/:app", hourly(60), raw({ type: () => true, limit: "8mb" 
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new ActionError(400, tr("Fichier vide"));
   res.json(
     await importCryptoFile(req.user!.id, app, req.body).catch((e) => {
-      throw new ActionError(400, e instanceof Error ? e.message : String(e));
+      throw new ActionError(400, saidOf(e));
     }),
   );
 });
@@ -734,7 +735,7 @@ api.post("/crypto/files/:app", hourly(60), raw({ type: () => true, limit: "8mb" 
 api.post("/crypto/sources/:id/balance", hourly(120), async (req, res) => {
   const b = z.object({ symbol: z.string().min(1).max(24), quantity: z.number().min(0).max(1e15).nullable() }).parse(req.body);
   const done = await observeFileBalance(req.user!.id, z.string().max(96).parse(req.params.id), b.symbol, b.quantity).catch((e) => {
-    throw new ActionError(400, e instanceof Error ? e.message : String(e));
+    throw new ActionError(400, saidOf(e));
   });
   if (!done) throw new ActionError(404, tr("Portefeuille introuvable"));
   res.json(done);
@@ -1043,7 +1044,7 @@ admin.post("/debits/reset", async (_req, res) => {
 
 admin.post("/enrollment/:name", async (req, res) => {
   const user = await one<{ id: number }>("SELECT id FROM users WHERE name = ?", [req.params.name]);
-  if (!user) return res.status(404).json({ error: "Utilisateur introuvable" });
+  if (!user) return res.status(404).json({ error: tr("Utilisateur introuvable") });
   res.json({ link: await createEnrollmentLink(user.id) });
 });
 
@@ -1330,7 +1331,7 @@ admin.post("/import/wealth", async (req, res) => {
 
 admin.get("/wealth/:name", async (req, res) => {
   const user = await one<{ id: number }>("SELECT id FROM users WHERE name = ?", [req.params.name]);
-  if (!user) return res.status(404).json({ error: "Utilisateur introuvable" });
+  if (!user) return res.status(404).json({ error: tr("Utilisateur introuvable") });
   res.json(await computeWealth(user.id));
 });
 

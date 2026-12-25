@@ -20,6 +20,7 @@ import { RemoteError } from "../remote.ts";
 import type { BackupFailure } from "../auto-backup.ts";
 import { ENCRYPTED_SUFFIX, KEEP_MAX, KEEP_MIN } from "../../lib/backup-plan.ts";
 import { t } from "../../lib/i18n.ts";
+import { said } from "../../lib/said.ts";
 
 /*
  * Sauvegarde complète (Réglages → Sauvegardes, `pnpm sauvegarde`) : réservée à
@@ -67,8 +68,8 @@ const runLimiter = rateLimit({
 /** Une seule sauvegarde à la fois : elle lit toute la base. */
 let running = false;
 
-/** Un échec tel que l'écran le montre : un refus du stockage extérieur devient une phrase dans la langue de la requête. */
-const shown = (f: BackupFailure | null) => (f ? { at: f.at, raison: f.code ? remoteProblemText(f.code, f.raison) : f.raison } : null);
+/** Un échec tel que l'écran le montre : ce que Pécule sait en dire l'est dans la langue de la requête, le reste est cité tel quel. */
+const shown = (f: BackupFailure | null) => (f ? { at: f.at, raison: f.code ? remoteProblemText(f.code, f.raison) : said(f.dit ?? f.raison) } : null);
 
 /** Un refus du stockage extérieur n'est pas une panne de Pécule : sa raison est rendue telle quelle. */
 const remoteRefusal = (e: unknown) =>
@@ -204,7 +205,7 @@ backupApi.get("/backup/archives/:name", requireAdmin, async (req, res) => {
   if (isDemo()) return res.status(403).json({ error: t("Indisponible en mode démo") });
   // Depuis l'appli seulement (ou par jeton) : un lien posé sur un autre site ne doit pas faire télécharger l'archive.
   const site = req.get("sec-fetch-site");
-  if (req.user?.via === "session" && site && site !== "same-origin" && site !== "none") return res.status(403).json({ error: "Requête refusée : elle ne vient pas de Pécule." });
+  if (req.user?.via === "session" && site && site !== "same-origin" && site !== "none") return res.status(403).json({ error: t("Requête refusée : elle ne vient pas de Pécule.") });
   const name = String(req.params.name);
   const file = archivePath(name);
   if (!file) return res.status(404).json({ error: t("Archive introuvable sur le serveur.") });
@@ -232,7 +233,7 @@ backupApi.get("/backup", requireAdmin, limiter, async (_req, res, next) => {
   if (isDemo()) return res.status(403).json({ error: t("Indisponible en mode démo") });
   // Depuis l'appli seulement (ou par jeton) : un lien posé sur un autre site ne doit pas faire télécharger l'archive.
   const site = _req.get("sec-fetch-site");
-  if (_req.user?.via === "session" && site && site !== "same-origin" && site !== "none") return res.status(403).json({ error: "Requête refusée : elle ne vient pas de Pécule." });
+  if (_req.user?.via === "session" && site && site !== "same-origin" && site !== "none") return res.status(403).json({ error: t("Requête refusée : elle ne vient pas de Pécule.") });
   if (running) return res.status(409).json({ error: t("Une sauvegarde est déjà en cours : attends qu'elle se termine.") });
   running = true;
   let conn: PoolConnection | null = null;

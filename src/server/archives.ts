@@ -12,6 +12,8 @@ import { appRoot } from "./version.ts";
 import { fileSource } from "./zip.ts";
 import { parseAutoName } from "../lib/backup-plan.ts";
 import { isArchiveName } from "../lib/restore.ts";
+import { tk } from "../lib/i18n.ts";
+import { SaidError } from "../lib/said.ts";
 
 /*
  * Les sauvegardes que le serveur garde chez lui : un dossier choisi pour survivre à une mise à jour (`backup-dir.ts` :
@@ -105,8 +107,6 @@ export function archivePath(name: string, dir = backupDir()): string | null {
   return existsSync(file) ? file : null;
 }
 
-const mo = (octets: number) => `${(octets / 1_048_576).toFixed(1).replace(".", ",")} Mo`;
-
 /**
  * Écrit une sauvegarde complète dans le dossier, sous `name`. L'archive s'écrit sous un nom provisoire : le nom final
  * ne désigne jamais qu'une archive écrite jusqu'au bout — et, avec `verify`, relue en entier et conforme à son
@@ -121,7 +121,7 @@ export async function writeArchiveFile(dir: string, name: string, opts: { prefix
   const needed = Number(size?.octets ?? 0) + MARGIN;
   const disk = await statfs(dir);
   const free = Number(disk.bavail) * Number(disk.bsize);
-  if (free < needed) throw new Error(`pas assez de place dans ${dir} (${mo(free)} libres, ${mo(needed)} à prévoir)`);
+  if (free < needed) throw new SaidError(tk("pas assez de place dans {dossier} ({libre} Mo libres, {requis} Mo à prévoir)"), { dossier: dir, libre: Math.round(free / 1_048_576), requis: Math.ceil(needed / 1_048_576) });
 
   const now = opts.now ?? new Date();
   const file = path.join(dir, name);
@@ -152,7 +152,7 @@ export async function writeArchiveFile(dir: string, name: string, opts: { prefix
     const src = await fileSource(partial);
     try {
       const { problems } = await verifyBackup(src);
-      if (problems.length) throw new Error(`archive relue, non conforme à son manifeste : ${problems[0]}`);
+      if (problems.length) throw new SaidError(tk("archive relue, non conforme à son manifeste : {raison}"), { raison: problems[0] });
     } catch (e) {
       rmSync(partial, { force: true });
       throw e;

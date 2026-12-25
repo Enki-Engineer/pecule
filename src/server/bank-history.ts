@@ -8,6 +8,7 @@ import { today } from "./region.ts";
 import { matchInvoices } from "./invoices.ts";
 import { dominant, historyDate, historyLabel, reconcileHistory, rowRanks, type HistoryRow } from "../lib/bank-history.ts";
 import { bankCounterparty } from "../lib/bourso.ts";
+import { t } from "../lib/i18n.ts";
 import { labelKey } from "../lib/labels.ts";
 
 /*
@@ -66,9 +67,9 @@ const emptyLine = (): Line => ({ rows: 0, present: 0, created: 0, recent: 0, dou
 type Tx = { id: string; accountId: string; date: string; amount: number; label: string; label_key: string; category_id: string | null; category_source: string | null };
 
 export async function importBankHistory(input: HistoryInput): Promise<HistoryReport> {
-  if (isDemo()) throw new ActionError(403, "Import indisponible en mode démo");
+  if (isDemo()) throw new ActionError(403, t("Indisponible en mode démo"));
   const rows = input.rows;
-  if (!rows.length) throw new ActionError(400, "Aucune ligne à importer");
+  if (!rows.length) throw new ActionError(400, t("Aucune ligne à importer"));
   const dryRun = input.dryRun !== false;
 
   // Les doublons de carte écartés comptent aussi : ils couvrent leur ligne.
@@ -246,7 +247,7 @@ export async function importBankHistory(input: HistoryInput): Promise<HistoryRep
  * opérations sont perdues ; le reste de Pécule n'est pas touché.
  */
 export async function removeBankHistory(): Promise<{ transactions: number; accounts: number }> {
-  if (isDemo()) throw new ActionError(403, "Indisponible en mode démo");
+  if (isDemo()) throw new ActionError(403, t("Indisponible en mode démo"));
   await exec("DELETE it FROM invoice_transactions it JOIN transactions t ON t.id = it.transaction_id WHERE t.origin = 'banque'");
   await exec("DELETE s FROM transaction_splits s JOIN transactions t ON t.id = s.transaction_id WHERE t.origin = 'banque'");
   const tx = await exec("DELETE FROM transactions WHERE origin = 'banque'");

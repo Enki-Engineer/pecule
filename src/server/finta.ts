@@ -2,7 +2,7 @@ import { isDemo } from "./demo-context.ts";
 import { env } from "./env.ts";
 import { exec, one, q, withLock } from "./db.ts";
 import { fxOnly } from "../lib/fx-label.ts";
-import { classifyAccount, labelKey, noName } from "../lib/labels.ts";
+import { classifyAccount, labelKey, NO_LABEL, noName } from "../lib/labels.ts";
 import { BY_HAND } from "../lib/tx-name.ts";
 import { accountHousehold } from "./household.ts";
 import { ebAdoptedAccounts } from "./enable-banking.ts";
@@ -212,7 +212,7 @@ export async function syncFromFinta(source: string): Promise<SyncResult | null> 
         if (!accountId || !date || direct.has(accountId)) continue;
         seen++;
         const id = t.providerId ?? `finta:${t.id}`;
-        const label = (t.summary ?? t.originalDescription ?? "").slice(0, 512) || "(sans libellé)";
+        const label = (t.summary ?? t.originalDescription ?? "").slice(0, 512) || NO_LABEL;
         // Un faux nom (« Inconnu ») n'est pas un nom : il ne s'écrit pas, et ne fait pas la clé.
         const name = noName(t.merchantName) ? null : t.merchantName;
         // Achat en devise : Finta n'en transmet que la ligne de change (relevé le 21/12/2026). Ce n'est pas un libellé à

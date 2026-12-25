@@ -305,7 +305,7 @@ export function chatReader(model: string, opts: { dialect: ChatDialect; json: bo
   const details: Detail[] = [];
 
   const fail = (e: { message?: string; code?: unknown } | string): never => {
-    const message = typeof e === "string" ? e : (e.message ?? "erreur du fournisseur");
+    const message = typeof e === "string" ? e : (e.message ?? "");
     const code = typeof e === "string" ? null : typeof e.code === "number" ? e.code : null;
     throw new WireError(message, code);
   };

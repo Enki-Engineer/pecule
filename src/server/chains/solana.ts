@@ -5,6 +5,8 @@
 
 import { base58 } from "@scure/base";
 import { toUnits, type Holding } from "../../lib/crypto-chains.ts";
+import { t, tk } from "../../lib/i18n.ts";
+import { SaidError } from "../../lib/said.ts";
 import { tokensOf } from "../../lib/crypto-tokens-extra.ts";
 import { rpcBatch, wait } from "./http.ts";
 
@@ -27,7 +29,7 @@ export function isSolanaAddress(address: string): boolean {
 type TokenAccounts = { value: { account: { data: { parsed: { info: { mint: string; tokenAmount: { amount: string; decimals: number } } } } } }[] };
 
 export async function readSolanaAddress(address: string, batch: typeof rpcBatch = rpcBatch) {
-  if (!isSolanaAddress(address)) throw new Error("Adresse Solana invalide");
+  if (!isSolanaAddress(address)) throw new SaidError(tk("Adresse Solana invalide : vérifie qu'elle est complète."));
   // Un appel à la fois, espacés : le nœud refuse plusieurs demandes du même genre dans un lot.
   const call = async <T>(method: string, params: unknown[]) => {
     const [result] = await batch(RPC, [{ method, params }], "Solana");
@@ -66,7 +68,7 @@ export async function readSolanaAddress(address: string, batch: typeof rpcBatch 
     holdings.push({ key: `sol:token:${mint}`, symbol, name, coingeckoId, quantity: toUnits(raw, decimals) });
   }
   const parts = [`${toUnits(wallet, 9)} SOL`];
-  if (staked) parts.push(`${toUnits(staked, 9)} SOL en staking`);
-  if (staked === null) parts.push("staking non lu cette fois");
+  if (staked) parts.push(t("{montant} SOL en staking", { montant: toUnits(staked, 9) }));
+  if (staked === null) parts.push(t("staking non lu cette fois"));
   return { holdings, unread, note: parts.join(" · ") };
 }

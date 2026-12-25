@@ -6,7 +6,8 @@
  */
 
 import { amountOf, sumBySymbol } from "../../lib/crypto-exchanges.ts";
-import { ExchangeError, list, obj, optional, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
+import { tk } from "../../lib/i18n.ts";
+import { ExchangeError, answered, assetCount, list, noSecret, obj, optional, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
 import { hmacHex, nextMillis } from "./sign.ts";
 
 const HOSTS = ["https://api.bybit.com", "https://api.bybit.eu"];
@@ -21,7 +22,7 @@ const REFUSALS = new Set([10003, 10004, 10005, 10010, 33004]);
 export const bybitSignature = (timestamp: string, key: string, query: string, secret: string) => hmacHex(`${timestamp}${key}${WINDOW}${query}`, secret);
 
 export async function readBybit(creds: Credentials, http: Http = request): Promise<ExchangeReading> {
-  if (!creds.secret) throw new ExchangeError("Bybit : clé secrète manquante", true);
+  if (!creds.secret) throw noSecret("Bybit");
   let host = HOSTS[0];
   const get = async (path: string, params: Record<string, string> = {}) => {
     if (!PATHS.has(path)) throw new Error(`Bybit : chemin non autorisé ${path}`);
@@ -30,7 +31,7 @@ export async function readBybit(creds: Credentials, http: Http = request): Promi
     const res = await http(`${host}${path}${query ? `?${query}` : ""}`, { headers: { "X-BAPI-API-KEY": creds.key, "X-BAPI-TIMESTAMP": timestamp, "X-BAPI-SIGN": bybitSignature(timestamp, creds.key, query, creds.secret!), "X-BAPI-RECV-WINDOW": WINDOW, "X-BAPI-SIGN-TYPE": "2" } });
     const code = Number(obj(res.body).retCode);
     if (res.status === 200 && code === 0) return obj(obj(res.body).result);
-    const error = new ExchangeError(`Bybit : ${text(obj(res.body).retMsg) || `HTTP ${res.status}`}`, res.status === 401 || REFUSALS.has(code));
+    const error = answered("Bybit", text(obj(res.body).retMsg), res.status, res.status === 401 || REFUSALS.has(code));
     throw Object.assign(error, { unknownKey: code === 10003 });
   };
 
@@ -47,7 +48,7 @@ export async function readBybit(creds: Credentials, http: Http = request): Promi
     }
   }
   if (!info) throw failure;
-  if (Number(info.readOnly) !== 1) throw new ExchangeError("Bybit : cette clé peut faire plus que lire. Crée une clé « Read-Only ».", true);
+  if (Number(info.readOnly) !== 1) throw new ExchangeError(tk("Bybit : cette clé peut faire plus que lire, crée une clé « Read-Only »"), true);
 
   const coins = (rows: Record<string, unknown>[]) => sumBySymbol(rows.map((c) => ({ symbol: text(c.coin).toUpperCase() || null, quantity: amountOf(c.walletBalance) })));
   const account = await get(WALLET, { accountType: Number(info.uta) === 1 ? "UNIFIED" : "SPOT" });
@@ -55,5 +56,5 @@ export async function readBybit(creds: Credentials, http: Http = request): Promi
   const unread: string[] = [];
   const funding = await optional(unread, "financement", () => get(FUNDING, { accountType: "FUND" }));
   if (funding) balances.push(...coins(list(funding.balance)).map((b) => ({ ...b, wallet: "financement" })));
-  return { balances, pricesEur: new Map(), unread, note: `${new Set(balances.map((b) => b.symbol)).size} actifs` };
+  return { balances, pricesEur: new Map(), unread, note: assetCount(new Set(balances.map((b) => b.symbol)).size) };
 }

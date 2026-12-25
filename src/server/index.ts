@@ -19,6 +19,7 @@ import { brandsApi } from "./routes/brands.ts";
 import { langContext } from "./lang.ts";
 import { dataI18nApi, dataNames } from "./data-i18n.ts";
 import { DEFAULT_LANG, isLang, t, tk, translate } from "../lib/i18n.ts";
+import { reason, type Said } from "../lib/said.ts";
 import { asLogoId, HOME_ICON_COOKIE, pageWithHomeIcon } from "../lib/logo.ts";
 import { loadAiConfig } from "./ai-config.ts";
 import { loadVoiceConfig } from "./voice-config.ts";
@@ -103,7 +104,7 @@ function sameOriginWrites(req: Request, res: Response, next: NextFunction) {
   const from = req.get("origin");
   // Un réglage resté en http derrière un proxy https : le refus dit quoi corriger (`settingRefusal`), dans la langue
   // du membre — ce contrôle passe donc après `langContext`.
-  if ((site && site !== "same-origin" && site !== "none") || (from && from !== new URL(env.APP_URL).origin)) return res.status(403).json({ error: settingRefusal(from) ?? "Requête refusée : elle ne vient pas de Pécule." });
+  if ((site && site !== "same-origin" && site !== "none") || (from && from !== new URL(env.APP_URL).origin)) return res.status(403).json({ error: settingRefusal(from) ?? t("Requête refusée : elle ne vient pas de Pécule.") });
   next();
 }
 
@@ -304,7 +305,7 @@ function installProcessHandlers() {
  * Ouvre le service : migrations, réglages en mémoire, tâches de fond. `restored` : sur une base qui vient d'être
  * restaurée (l'archive en est la sauvegarde : pas besoin d'en écrire une autre avant ses migrations).
  */
-async function bootstrap(opts: { restored?: boolean } = {}): Promise<{ applied: string[] } | { error: string }> {
+async function bootstrap(opts: { restored?: boolean } = {}): Promise<{ applied: string[] } | { error: string | Said }> {
   try {
     // Restauration coupée par l'arrêt du serveur : la base à moitié chargée repart de neuf.
     if (await cleanInterruptedRestore()) console.warn("[restauration] une restauration interrompue a été annulée : la base repart de neuf");
@@ -371,7 +372,7 @@ async function bootstrap(opts: { restored?: boolean } = {}): Promise<{ applied: 
       boot.phase = "demarrage";
       boot.current = bootstrap().then(() => {});
     }, locked ? 5_000 : 60_000).unref();
-    return { error: e instanceof Error ? e.message : String(e) };
+    return { error: reason(e) };
   }
 }
 

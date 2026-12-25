@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Writable } from "node:stream";
 import type { Connection, RowDataPacket } from "mysql2/promise";
+import { tk } from "../lib/i18n.ts";
+import { reason, SaidError, saidInFrench, type Said } from "../lib/said.ts";
 import { readZip, ZipWriter, type ZipSource } from "./zip.ts";
 import {
   alreadyCompressed,
@@ -78,7 +80,7 @@ export async function writeBackup(conn: Connection, out: Writable, opts: { now?:
     }
   };
   const put = async (chemin: string, data: Buffer, store = false) => {
-    if (used.has(chemin)) throw new Error(`Deux fichiers du même nom dans l'archive : ${chemin}`);
+    if (used.has(chemin)) throw new SaidError(tk("Deux fichiers du même nom dans l'archive : {nom}"), { nom: chemin });
     used.add(chemin);
     await write(await zip.file(chemin, data, { store }));
     entrees.push({ chemin, octets: data.length, sha256: sha256(data) });
@@ -204,33 +206,36 @@ export async function writeBackup(conn: Connection, out: Writable, opts: { now?:
   }
 }
 
+/** Un écart entre une archive et son manifeste, ou entre la base et l'archive : `said` pour l'écran, `saidInFrench` pour la ligne de commande et le journal. */
+export type BackupProblem = string | Said;
+
 /** Relit une archive en entier et la compare à son manifeste (présence, taille, empreinte de chaque fichier). */
-export async function verifyBackup(src: ZipSource): Promise<{ manifest: BackupManifest; problems: string[]; extract(chemin: string): Promise<Buffer> }> {
+export async function verifyBackup(src: ZipSource): Promise<{ manifest: BackupManifest; problems: BackupProblem[]; extract(chemin: string): Promise<Buffer> }> {
   const zip = await readZip(src);
   const byName = new Map(zip.entries.map((e) => [e.name, e]));
   const extract = async (chemin: string) => {
     const e = byName.get(chemin);
-    if (!e) throw new Error(`Absent de l'archive : ${chemin}`);
+    if (!e) throw new SaidError(tk("Absent de l'archive : {nom}"), { nom: chemin });
     return zip.extract(e);
   };
-  if (!byName.has(MANIFEST_PATH)) throw new Error("Ce zip n'est pas une sauvegarde de Pécule (manifeste absent)");
+  if (!byName.has(MANIFEST_PATH)) throw new SaidError(tk("Ce fichier n'est pas une sauvegarde de Pécule."));
   const manifest = JSON.parse((await extract(MANIFEST_PATH)).toString("utf8")) as BackupManifest;
-  if (manifest.application !== "Pécule" || !Array.isArray(manifest.entrees)) throw new Error("Ce zip n'est pas une sauvegarde de Pécule (manifeste inattendu)");
+  if (manifest.application !== "Pécule" || !Array.isArray(manifest.entrees)) throw new SaidError(tk("Ce fichier n'est pas une sauvegarde de Pécule."));
   if (manifest.format > BACKUP_FORMAT) throw new Error(`Sauvegarde d'un format plus récent (${manifest.format}) : mets Pécule à jour avant de la relire`);
-  const problems: string[] = [];
+  const problems: BackupProblem[] = [];
   const listed = new Set(manifest.entrees.map((e) => e.chemin));
   for (const e of manifest.entrees) {
     try {
       const data = await extract(e.chemin);
-      if (data.length !== e.octets) problems.push(`${e.chemin} : ${data.length} octets, ${e.octets} attendus`);
-      else if (sha256(data) !== e.sha256) problems.push(`${e.chemin} : empreinte différente de celle du manifeste`);
+      if (data.length !== e.octets) problems.push({ texte: tk("{nom} : {n} octets au lieu de {attendus}"), vars: { nom: e.chemin, n: data.length, attendus: e.octets } });
+      else if (sha256(data) !== e.sha256) problems.push({ texte: tk("{nom} : contenu différent de celui du manifeste"), vars: { nom: e.chemin } });
     } catch (err) {
-      problems.push(err instanceof Error ? err.message : String(err));
+      problems.push(reason(err));
     }
   }
-  for (const name of byName.keys()) if (name !== MANIFEST_PATH && !listed.has(name)) problems.push(`${name} : présent dans l'archive, absent du manifeste`);
+  for (const name of byName.keys()) if (name !== MANIFEST_PATH && !listed.has(name)) problems.push({ texte: tk("{nom} : présent dans l'archive, absent du manifeste"), vars: { nom: name } });
   for (const p of [SCHEMA_PATH, ...manifest.tables.flatMap((t) => t.parties), ...manifest.fichiers.map((f) => f.chemin)])
-    if (!listed.has(p)) problems.push(`${p} : cité par le manifeste, absent de son inventaire`);
+    if (!listed.has(p)) problems.push({ texte: tk("{nom} : cité par le manifeste, absent de son inventaire"), vars: { nom: p } });
   return { manifest, problems, extract };
 }
 
@@ -263,13 +268,13 @@ export async function restoreBackup(
   conn: Connection,
   log: (line: string) => void = () => {},
   opts: { ignore?: string[]; verified?: VerifiedBackup; progress?: (p: RestoreProgress) => void } = {},
-): Promise<{ manifest: BackupManifest; problems: string[] }> {
+): Promise<{ manifest: BackupManifest; problems: BackupProblem[] }> {
   const { manifest, problems: damaged, extract } = opts.verified ?? (await verifyBackup(src));
   const progress = opts.progress ?? (() => {});
-  if (damaged.length) throw new Error(`Archive abîmée, rien n'a été écrit :\n  ${damaged.join("\n  ")}`);
+  if (damaged.length) throw new Error(`Archive abîmée, rien n'a été écrit :\n  ${damaged.map(saidInFrench).join("\n  ")}`);
   const ignore = opts.ignore ?? [];
   const present = await rows<{ name: string }>(conn, "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()");
-  if (present.some((t) => !ignore.includes(t.name))) throw new Error("La base de destination n'est pas vide : la restauration ne se fait que dans une base sans aucune table");
+  if (present.some((t) => !ignore.includes(t.name))) throw new SaidError(tk("La base de destination n'est pas vide : la restauration ne se fait que dans une base sans aucune table"));
   const sizes = new Map(manifest.entrees.map((e) => [e.chemin, e]));
   await checkPacketSize(manifest, conn);
 
@@ -277,7 +282,7 @@ export async function restoreBackup(
   const schema = schemaStatements((await extract(SCHEMA_PATH)).toString("utf8"));
   // Rien d'autre que ce qu'une sauvegarde de Pécule écrit : une archive venue d'ailleurs ne fait pas exécuter son propre SQL.
   const refused = schema.find((s) => !allowedRestoreStatement(s, "structure"));
-  if (refused) throw new Error(`Archive refusée : son fichier de structure porte une instruction inattendue (« ${refused.slice(0, 60)}… »)`);
+  if (refused) throw new SaidError(tk("Archive refusée : son fichier de structure porte une instruction inattendue (« {instruction}… »)"), { instruction: refused.slice(0, 60) });
   for (const s of schema) await conn.query(s);
   log(`structure : ${manifest.tables.length} tables, ${manifest.vues.length} vues`);
 
@@ -287,7 +292,7 @@ export async function restoreBackup(
   for (const t of manifest.tables) {
     for (const p of t.parties)
       for (const s of sqlStatements((await extract(p)).toString("utf8"))) {
-        if (!allowedRestoreStatement(s, "donnees", t.nom)) throw new Error(`Archive refusée : ${p} porte autre chose que des lignes de la table ${t.nom}`);
+        if (!allowedRestoreStatement(s, "donnees", t.nom)) throw new SaidError(tk("Archive refusée : {nom} porte autre chose que des lignes de la table {table}"), { nom: p, table: t.nom });
         await conn.query(s);
       }
     if (t.parties.length) {
@@ -309,19 +314,19 @@ export async function restoreBackup(
   progress({ etape: "controle", fait: 0, total: 1 });
 
   // Contrôle : ce qui est dans la base correspond au manifeste.
-  const problems: string[] = [];
+  const problems: BackupProblem[] = [];
   for (const t of manifest.tables) {
     const [{ n }] = await rows<{ n: number }>(conn, `SELECT COUNT(*) AS n FROM ${sqlIdent(t.nom)}`);
-    if (Number(n) !== t.lignes) problems.push(`${t.nom} : ${n} lignes dans la base, ${t.lignes} dans la sauvegarde`);
+    if (Number(n) !== t.lignes) problems.push({ texte: tk("{table} : {n} lignes dans la base, {attendues} dans la sauvegarde"), vars: { table: t.nom, n: Number(n), attendues: t.lignes } });
   }
-  for (const v of manifest.vues) await conn.query(`SELECT 1 FROM ${sqlIdent(v)} LIMIT 1`).catch((e) => problems.push(`vue ${v} : ${e instanceof Error ? e.message : e}`));
+  for (const v of manifest.vues) await conn.query(`SELECT 1 FROM ${sqlIdent(v)} LIMIT 1`).catch((e) => problems.push(`${v} : ${e instanceof Error ? e.message : e}`));
   const groups = new Map<string, BackupManifest["fichiers"]>();
   for (const f of manifest.fichiers) groups.set(`${f.table}\n${f.cle}\n${f.colonne}`, [...(groups.get(`${f.table}\n${f.cle}\n${f.colonne}`) ?? []), f]);
   for (const [key, files] of groups) {
     const [table, cle, colonne] = key.split("\n");
     const inDb = await rows<{ k: string | number; h: string | null }>(conn, `SELECT ${sqlIdent(cle)} AS k, SHA2(${sqlIdent(colonne)}, 256) AS h FROM ${sqlIdent(table)}`);
     const hashes = new Map(inDb.map((r) => [String(r.k), r.h]));
-    for (const f of files) if (hashes.get(String(f.valeur)) !== sizes.get(f.chemin)?.sha256) problems.push(`${f.chemin} : contenu différent dans ${table} (${f.valeur})`);
+    for (const f of files) if (hashes.get(String(f.valeur)) !== sizes.get(f.chemin)?.sha256) problems.push({ texte: tk("{nom} : contenu différent dans la table {table}"), vars: { nom: f.chemin, table } });
   }
   return { manifest, problems };
 }

@@ -7,7 +7,7 @@ import { api, useMe } from "../api.ts";
 import { cn } from "../cn.ts";
 import { Card } from "./ui.tsx";
 import { pickVoice, type VoiceOption } from "../../lib/voice-services.ts";
-import { chosenVoice, fetchSpeech, playCue, setChosenVoice, setVoiceSounds, voiceSounds, voiceSupported } from "../voice.ts";
+import { chosenVoice, decodeSpeech, fetchSpeech, playCue, setChosenVoice, setVoiceSounds, voiceSounds, voiceSupported } from "../voice.ts";
 import { t } from "../../lib/i18n.ts";
 import { Section, Switch } from "./SettingsSection.tsx";
 
@@ -64,7 +64,7 @@ export function VoiceSettings() {
     setPlaying(id);
     try {
       await me.ctx.resume();
-      const buffer = await me.ctx.decodeAudioData(await fetchSpeech(SAMPLE, id));
+      const buffer = await decodeSpeech(me.ctx, await fetchSpeech(SAMPLE, id));
       if (audio.current !== me) return;
       const source = me.ctx.createBufferSource();
       source.buffer = buffer;

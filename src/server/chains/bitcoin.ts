@@ -13,6 +13,8 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { ripemd160 } from "@noble/hashes/legacy.js";
 import { schnorr, secp256k1 } from "@noble/curves/secp256k1.js";
 import { toUnits, type Holding } from "../../lib/crypto-chains.ts";
+import { t, tk, tn } from "../../lib/i18n.ts";
+import { SaidError } from "../../lib/said.ts";
 import { getJson, wait } from "./http.ts";
 
 const base58check = createBase58check(sha256);
@@ -105,7 +107,7 @@ export async function balances(addresses: string[]): Promise<Balance[]> {
     const data = await getJson<Record<string, { final_balance: number; n_tx: number }>>([`https://blockchain.info/balance?active=${addresses.join("|")}`], "Bitcoin");
     return addresses.map((a) => {
       const row = data[a];
-      if (!row || typeof row.final_balance !== "number") throw new Error("réponse incomplète");
+      if (!row || typeof row.final_balance !== "number") throw new SaidError(tk("réponse incomplète"));
       return { sats: BigInt(row.final_balance), used: row.n_tx > 0 };
     });
   } catch {
@@ -121,7 +123,7 @@ export async function balances(addresses: string[]): Promise<Balance[]> {
 const holding = (sats: bigint): Holding[] => (sats > 0n ? [{ key: "btc", symbol: "BTC", name: "Bitcoin", coingeckoId: "bitcoin", quantity: toUnits(sats, 8) }] : []);
 
 export async function readBitcoinAddress(address: string, read: typeof balances = balances) {
-  if (!isBitcoinAddress(address)) throw new Error("Adresse Bitcoin invalide");
+  if (!isBitcoinAddress(address)) throw new SaidError(tk("Adresse Bitcoin invalide : vérifie qu'elle est complète."));
   const [{ sats }] = await read([address]);
   return { holdings: holding(sats), note: `${toUnits(sats, 8)} BTC` };
 }
@@ -145,7 +147,7 @@ async function scanChain(account: HDKey, script: Script, chain: 0 | 1, read: typ
       } else unused++;
     }
     // Garde-fou : un compte de plus de deux mille adresses par chaîne n'est pas un portefeuille de particulier.
-    if (from >= 2000) throw new Error("Compte Bitcoin trop grand pour être lu");
+    if (from >= 2000) throw new SaidError(tk("compte Bitcoin trop grand pour être lu"));
   }
   return { sats, used };
 }
@@ -156,7 +158,7 @@ async function scanChain(account: HDKey, script: Script, chain: 0 | 1, read: typ
  */
 export async function readBitcoinXpub(xpub: string, read: typeof balances = balances) {
   const parsed = parseXpub(xpub);
-  if (!parsed) throw new Error("Clé publique étendue Bitcoin invalide");
+  if (!parsed) throw new SaidError(tk("Clé publique étendue invalide : vérifie qu'elle est complète."));
   let sats = 0n;
   let used = 0;
   const forms: string[] = [];
@@ -168,5 +170,5 @@ export async function readBitcoinXpub(xpub: string, read: typeof balances = bala
     used += received.used + change.used;
     forms.push(SCRIPT_NAMES[script]);
   }
-  return { holdings: holding(sats), note: used ? `${toUnits(sats, 8)} BTC · ${used} adresses (${forms.join(", ")})` : "aucune adresse utilisée" };
+  return { holdings: holding(sats), note: used ? `${toUnits(sats, 8)} BTC · ${tn("{n} adresse", "{n} adresses", used)} (${forms.join(", ")})` : t("aucune adresse utilisée") };
 }

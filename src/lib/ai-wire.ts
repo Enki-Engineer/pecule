@@ -60,7 +60,7 @@ export type WireReader = {
   state(): WireState;
 };
 
-/** Erreur annoncée par le fournisseur au milieu d'une réponse (le code de la réponse http, lui, disait « 200 »). */
+/** Erreur annoncée par le fournisseur au milieu d'une réponse (le code de la réponse http, lui, disait « 200 »). Message vide : il n'a rien expliqué. */
 export class WireError extends Error {
   constructor(
     message: string,

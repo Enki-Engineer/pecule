@@ -7,7 +7,8 @@
 
 import { createHash, createHmac } from "node:crypto";
 import { amountOf, krakenSymbol, sumBySymbol } from "../../lib/crypto-exchanges.ts";
-import { ExchangeError, obj, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
+import { tk } from "../../lib/i18n.ts";
+import { ExchangeError, answered, assetCount, obj, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
 import type { LedgerEntry } from "../../lib/crypto-ledger.ts";
 
 const API = "https://api.kraken.com";
@@ -28,8 +29,8 @@ const nextNonce = () => String(Date.now() * 1000 + (counter++ % 1000));
 
 function result(res: { status: number; body: unknown }): Record<string, unknown> {
   const errors = (obj(res.body).error as unknown[] | undefined)?.map(String) ?? [];
-  if (errors.length) throw new ExchangeError(`Kraken : ${errors.join(", ")}`, errors.some((e) => REFUSALS.some((r) => e.startsWith(r))));
-  if (res.status !== 200) throw new ExchangeError(`Kraken : HTTP ${res.status}`);
+  if (errors.length) throw answered("Kraken", errors.join(", "), res.status, errors.some((e) => REFUSALS.some((r) => e.startsWith(r))));
+  if (res.status !== 200) throw answered("Kraken", "", res.status);
   return obj(obj(res.body).result);
 }
 
@@ -62,7 +63,7 @@ async function prices(http: Http, altnames: Record<string, string>): Promise<Map
 
 /** Lecture signée d'un chemin privé de la liste blanche ; `params` : ce qui suit le numéro d'ordre dans le corps. */
 async function signed(http: Http, creds: Credentials, path: string, params = "") {
-  if (!creds.secret) throw new ExchangeError("Kraken : clé privée manquante", true);
+  if (!creds.secret) throw new ExchangeError(tk("Kraken : clé privée manquante"), true);
   if (!PRIVATE.has(path)) throw new Error(`Kraken : chemin non autorisé ${path}`);
   const nonce = nextNonce();
   const body = `nonce=${nonce}${params}`;
@@ -70,7 +71,7 @@ async function signed(http: Http, creds: Credentials, path: string, params = "")
   try {
     signature = krakenSignature(path, nonce, body, creds.secret);
   } catch {
-    throw new ExchangeError("Kraken : clé privée illisible", true);
+    throw new ExchangeError(tk("Kraken : clé privée illisible, colle-la en entier"), true);
   }
   return result(await http(`${API}${path}`, { method: "POST", headers: { "API-Key": creds.key, "API-Sign": signature, "Content-Type": "application/x-www-form-urlencoded" }, body }));
 }
@@ -127,5 +128,5 @@ export async function readKraken(creds: Credentials, http: Http = request): Prom
   const balance = await signed(http, creds, "/0/private/Balance");
   const altnames = await altnamesOf(http);
   const balances = sumBySymbol(Object.entries(balance).map(([code, amount]) => ({ symbol: krakenSymbol(code, altnames), quantity: amountOf(amount) })));
-  return { balances, pricesEur: balances.length ? await prices(http, altnames) : new Map(), unread: [], note: `${balances.length} actifs` };
+  return { balances, pricesEur: balances.length ? await prices(http, altnames) : new Map(), unread: [], note: assetCount(balances.length) };
 }

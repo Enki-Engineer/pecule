@@ -9,8 +9,8 @@
 
 import { createPrivateKey, createPublicKey, randomBytes, sign, type KeyObject } from "node:crypto";
 import { amountOf, sumBySymbol } from "../../lib/crypto-exchanges.ts";
-import { t } from "../../lib/i18n.ts";
-import { ExchangeError, list, obj, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
+import { tk } from "../../lib/i18n.ts";
+import { ExchangeError, answered, assetCount, list, obj, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
 
 const HOST = "api.coinbase.com";
 const ACCOUNTS = "/v2/accounts";
@@ -38,9 +38,9 @@ export function coinbaseKey(secret: string): KeyObject {
   try {
     key = secret.includes("-----BEGIN") ? createPrivateKey(secret.trim().replace(/\\n/g, "\n")) : ed25519Key(secret);
   } catch {
-    throw new ExchangeError(t("Coinbase : clé secrète illisible, colle-la en entier"), true);
+    throw new ExchangeError(tk("Coinbase : clé secrète illisible, colle-la en entier"), true);
   }
-  if (key.asymmetricKeyType !== "ec" && key.asymmetricKeyType !== "ed25519") throw new ExchangeError(t("Coinbase : ce type de clé n'est pas pris en charge, crée une clé Ed25519 ou ECDSA"), true);
+  if (key.asymmetricKeyType !== "ec" && key.asymmetricKeyType !== "ed25519") throw new ExchangeError(tk("Coinbase : ce type de clé n'est pas pris en charge, crée une clé Ed25519 ou ECDSA"), true);
   return key;
 }
 
@@ -63,13 +63,13 @@ export async function readCoinbase(creds: Credentials, http: Http = request): Pr
     const refused = res.status === 401 || res.status === 403;
     const reason = text(list(obj(res.body).errors)[0]?.message) || text(obj(res.body).message);
     // Un refus sans raison (« Unauthorized », en texte) : une clé fausse, ou une adresse IP qu'elle n'autorise pas.
-    if (refused && !reason) throw new ExchangeError(t("Coinbase : HTTP {code} ; si la clé est limitée à des adresses IP, celle de Pécule doit en faire partie", { code: res.status }), true);
-    throw new ExchangeError(`Coinbase : ${reason || `HTTP ${res.status}`}`, refused);
+    if (refused && !reason) throw new ExchangeError(tk("Coinbase : HTTP {code} ; si la clé est limitée à des adresses IP, celle de Pécule doit en faire partie"), true, { code: res.status });
+    throw answered("Coinbase", reason, res.status, refused);
   };
 
   // Les droits de la clé d'abord : « Read », ou rien. Si Coinbase ne les donne pas, la lecture continue.
   const rights = await get(PERMISSIONS).catch(() => null);
-  if (rights && (rights.can_trade === true || rights.can_transfer === true)) throw new ExchangeError(t("Coinbase : cette clé peut faire plus que lire (vendre ou transférer), crée une clé avec le seul droit « Read »"), true);
+  if (rights && (rights.can_trade === true || rights.can_transfer === true)) throw new ExchangeError(tk("Coinbase : cette clé peut faire plus que lire (vendre ou transférer), crée une clé avec le seul droit « Read »"), true);
 
   const rows: { symbol: string | null; quantity: number }[] = [];
   let query = "?limit=100";
@@ -91,5 +91,5 @@ export async function readCoinbase(creds: Credentials, http: Http = request): Pr
         for (const [symbol, rate] of Object.entries(obj(obj(obj(res.body).data).rates))) if (amountOf(rate)) pricesEur.set(symbol.toUpperCase(), 1 / amountOf(rate));
       })
       .catch(() => undefined);
-  return { balances, pricesEur, unread: [], note: `${balances.length} actifs` };
+  return { balances, pricesEur, unread: [], note: assetCount(balances.length) };
 }

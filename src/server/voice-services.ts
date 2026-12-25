@@ -1,6 +1,7 @@
 import { request } from "./ai-http.ts";
 import { SPEECH_PRICES, TRANSCRIPTION_PRICES, speechCostUsd, transcriptionCost, type TranscriptionUsage } from "../lib/ai-usage.ts";
-import type { Lang } from "../lib/i18n.ts";
+import { tk, type Lang } from "../lib/i18n.ts";
+import { reason, saidInFrench, type Said } from "../lib/said.ts";
 import { VOICES, speechSsml, voicesOf as azureVoices, type VoiceId } from "../lib/voice.ts";
 import { audioExtension, audioMime, voiceLanguage, voicesForLang, type VoiceSetup } from "../lib/voice-services.ts";
 
@@ -20,14 +21,18 @@ import { audioExtension, audioMime, voiceLanguage, voicesForLang, type VoiceSetu
  * mène : derrière un point d'accès privé, une ressource Azure a une adresse privée.
  */
 
-/** Ce qui a manqué : l'écoute, la parole, ou la liste des voix. `status` : le code rendu par le service, s'il a répondu. */
+/**
+ * Ce qui a manqué : l'écoute, la parole, ou la liste des voix. `status` : le code rendu par le service, s'il a répondu.
+ * `detail` : ce qu'il a écrit, cité tel quel, ou ce que Pécule en dit (`Said`, traduit à l'écran).
+ */
 export class VoiceError extends Error {
   constructor(
     readonly what: "ecoute" | "parole" | "voix",
     readonly status: number | null,
-    readonly detail = "",
+    readonly detail: string | Said = "",
   ) {
-    super(`voix : ${what}${status ? ` (${status})` : ""}${detail ? ` — ${detail}` : ""}`);
+    const text = saidInFrench(detail);
+    super(`voix : ${what}${status ? ` (${status})` : ""}${text ? ` — ${text}` : ""}`);
   }
 }
 
@@ -41,7 +46,7 @@ function baseOf(s: VoiceSetup, at?: VoiceTarget): string {
   if (at) return at.base;
   if (s.id === "openrouter" || s.id === "mistral") return BASES[s.id];
   if (s.id === "openai-compatible" && s.url) return s.url;
-  throw new VoiceError("voix", null, "aucune adresse");
+  throw new VoiceError("voix", null, { texte: tk("aucune adresse") });
 }
 
 type Reply = { ok: boolean; status: number; retryAfter: number; body: Buffer };
@@ -69,7 +74,7 @@ function listed<T>(res: { status: number; body: Buffer }): T {
   } catch {
     // Ci-dessous.
   }
-  throw new VoiceError("voix", res.status, "réponse illisible");
+  throw new VoiceError("voix", res.status, { texte: tk("réponse illisible") });
 }
 
 const bearer = (s: VoiceSetup): Record<string, string> => (s.key ? { Authorization: `Bearer ${s.key}` } : {});
@@ -118,7 +123,7 @@ export async function listen(s: VoiceSetup, audio: Buffer, mime: string, lang: L
     }
   } catch (e) {
     if (e instanceof VoiceError) throw e;
-    throw new VoiceError("ecoute", null, e instanceof Error ? e.message : "");
+    throw new VoiceError("ecoute", null, reason(e));
   }
   if (!res.ok) throw new VoiceError("ecoute", res.status, detailOf(res));
   const out = json<Transcript>(res.body);
@@ -152,7 +157,7 @@ export async function speak(s: VoiceSetup, text: string, voice: string, at?: Voi
   try {
     if (s.id === "foundry") {
       const v = VOICES.find((x) => x.id === voice);
-      if (!v) throw new VoiceError("parole", null, "voix inconnue");
+      if (!v) throw new VoiceError("parole", null, { texte: tk("voix inconnue") });
       const res = await call(
         at ? `${at.base}/tts` : `https://${s.resource}.cognitiveservices.azure.com/tts/cognitiveservices/v1`,
         { method: "POST", headers: { "Ocp-Apim-Subscription-Key": s.key ?? "", "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3", "User-Agent": "pecule" }, body: speechSsml(text, v.id as VoiceId) },
@@ -169,7 +174,7 @@ export async function speak(s: VoiceSetup, text: string, voice: string, at?: Voi
       const res = await call(url, { method: "POST", headers, body: JSON.stringify({ model: s.tts, input: text, voice_id: voice, response_format: "wav" }) }, 60_000, s, at);
       if (!res.ok) throw new VoiceError("parole", res.status, detailOf(res));
       const out = json<{ audio_data?: unknown }>(res.body);
-      if (typeof out.audio_data !== "string" || !out.audio_data) throw new VoiceError("parole", null, "aucun son rendu");
+      if (typeof out.audio_data !== "string" || !out.audio_data) throw new VoiceError("parole", null, { texte: tk("aucun son rendu") });
       const audio = Buffer.from(out.audio_data, "base64");
       return { audio, mime: audioMime(audio), model: s.tts, usd: estimate };
     }
@@ -180,11 +185,11 @@ export async function speak(s: VoiceSetup, text: string, voice: string, at?: Voi
     if ((res.status === 400 || res.status === 422) && formatOf(formats) === "mp3") res = await ask("wav");
     if (!res.ok) throw new VoiceError("parole", res.status, detailOf(res));
     const audio = res.body;
-    if (audio.length < 64) throw new VoiceError("parole", null, "aucun son rendu");
+    if (audio.length < 64) throw new VoiceError("parole", null, { texte: tk("aucun son rendu") });
     return { audio, mime: audioMime(audio), model: s.tts, usd: s.id === "openai-compatible" ? 0 : estimate };
   } catch (e) {
     if (e instanceof VoiceError) throw e;
-    throw new VoiceError("parole", null, e instanceof Error ? e.message : "");
+    throw new VoiceError("parole", null, reason(e));
   }
 }
 

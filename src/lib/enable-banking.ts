@@ -3,7 +3,7 @@
  * termes de Pécule. Vérifiées sur l'API réelle (docs/connecteurs/enable-banking.md). Aucun appel réseau ici.
  */
 import { fxOnly } from "./fx-label.ts";
-import type { AccountKind } from "./labels.ts";
+import { NO_LABEL, type AccountKind } from "./labels.ts";
 
 export type EbAccount = {
   uid: string;
@@ -152,8 +152,8 @@ export function ebTransaction(t: EbTransaction): EbMapped | null {
     purchaseDate: t.transaction_date && t.transaction_date < t.booking_date ? t.transaction_date : null,
     amount: Math.round(amount * 100) / 100,
     currency: isoCurrency(t.transaction_amount.currency),
-    label: ebLabel(t) || "(sans libellé)",
-    headline: ebHeadline(t) || "(sans libellé)",
+    label: ebLabel(t) || NO_LABEL,
+    headline: ebHeadline(t) || NO_LABEL,
     bankLabel: ebBankLabel(t) || null,
     status: t.status === "BOOK" ? "posted" : "pending",
   };
@@ -204,8 +204,8 @@ export function ebHold(t: EbTransaction): EbHold | null {
     bought: /^\d{4}-\d{2}-\d{2}$/.test(t.transaction_date ?? "") ? t.transaction_date! : null,
     amount,
     currency: isoCurrency(t.transaction_amount.currency),
-    label: ebLabel(t) || "(sans libellé)",
-    name: ((split ? parts[0] : ebHeadline(t)) || "(sans libellé)").slice(0, 255),
+    label: ebLabel(t) || NO_LABEL,
+    name: ((split ? parts[0] : ebHeadline(t)) || NO_LABEL).slice(0, 255),
     place: split && /\p{L}{2}/u.test(parts[1]) ? parts[1].slice(0, 120) : null,
   };
 }

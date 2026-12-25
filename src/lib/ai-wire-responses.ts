@@ -131,10 +131,10 @@ export function responsesReader(model: string, opts: { json: boolean }): WireRea
       if ((typeof e.type === "string" && e.type.startsWith("response.")) || e.object === "response") seen = true;
       switch (e.type) {
         case "error":
-          throw new WireError(e.message ?? "erreur du fournisseur", e.code ? (FAILED[e.code] ?? null) : null);
+          throw new WireError(e.message ?? "", e.code ? (FAILED[e.code] ?? null) : null);
         case "response.failed": {
           const err = e.response?.error;
-          throw new WireError(err?.message ?? "la réponse a échoué", err?.code ? (FAILED[err.code] ?? 500) : 500);
+          throw new WireError(err?.message ?? "", err?.code ? (FAILED[err.code] ?? 500) : 500);
         }
         case "response.output_item.added":
           if (e.item?.type === "reasoning") out.push({ thinking: "" });

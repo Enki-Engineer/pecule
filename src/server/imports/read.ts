@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { aiClient, aiModel, recordUsage } from "../ai.ts";
+import { t } from "../../lib/i18n.ts";
 import { householdSummary } from "../household.ts";
 import type { Confidence } from "../../lib/imports.ts";
 import { splitPdf, type PdfPart } from "../documents.ts";
@@ -174,7 +175,7 @@ async function readBlock(x: Extractor, block: NonNullable<ReturnType<typeof docu
     if (reply + 1 >= MAX_REPLIES) {
       // Liste plus longue que ce qui est lu d'un fichier : dit, et la lecture n'est pas donnée pour sûre.
       confidence = "basse";
-      doubts.unshift(`La liste est trop longue pour être lue en entier : les ${list.length} premières lignes seulement.`);
+      doubts.unshift(t("La liste est trop longue pour être lue en entier : les {n} premières lignes seulement.", { n: list.length }));
       break;
     }
     messages.push({ role: "assistant", content: out }, { role: "user", content: `Continue : les lignes qui suivent la dernière que tu viens de rendre (${JSON.stringify(part.at(-1))}), au même format. Les autres champs : comme dans ta première réponse.` });

@@ -698,7 +698,7 @@ situationAdmin.post("/import/retirement", async (req, res) => {
     })
     .parse(req.body);
   const owner = await ownerId(b.owner);
-  if (!owner) throw new ActionError(404, "Membre inconnu");
+  if (!owner) throw new ActionError(404, tr("Utilisateur introuvable"));
   res.json(await saveRetirement(owner, b));
 });
 
@@ -748,7 +748,7 @@ situationAdmin.post("/import/crypto-events", async (req, res) => {
     })
     .parse(req.body);
   const owner = await ownerId(b.owner);
-  if (!owner) throw new ActionError(404, "Membre inconnu");
+  if (!owner) throw new ActionError(404, tr("Utilisateur introuvable"));
   for (const e of b.events)
     await exec(
       `INSERT INTO crypto_events (owner_user_id, date, end_date, title, asset, type, platform, quantity, value, price, fee, status, note, origin, source_ref)

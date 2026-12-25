@@ -7,6 +7,8 @@
 
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { EVM_CHAINS, toUnits, type EvmChainKey, type Holding } from "../../lib/crypto-chains.ts";
+import { t, tk, tn } from "../../lib/i18n.ts";
+import { SaidError } from "../../lib/said.ts";
 import { tokensOf } from "../../lib/crypto-tokens-extra.ts";
 import { getJson, pooled, rpcBatch } from "./http.ts";
 
@@ -120,20 +122,21 @@ async function discover(chain: (typeof EVM_CHAINS)[number], urls: string[], addr
  * (le début de la clé de ses lignes) : ses lignes d'avant sont gardées, le reste est à jour. Si aucune chaîne ne répond, la lecture échoue.
  */
 export async function readEvmAddress(address: string, batch: typeof rpcBatch = rpcBatch, get: typeof getJson = getJson, usdEur = 0) {
-  if (!isEvmAddress(address)) throw new Error("Adresse Ethereum invalide");
+  if (!isEvmAddress(address)) throw new SaidError(tk("Adresse Ethereum invalide : vérifie qu'elle est complète et que ses majuscules n'ont pas changé."));
   type Chain = (typeof EVM_CHAINS)[number];
-  const results = await pooled([...EVM_CHAINS], 3, async (chain): Promise<{ chain: Chain; holdings: Holding[]; error: string | null; rare: Holding[] | null }> => {
+  const results = await pooled([...EVM_CHAINS], 3, async (chain): Promise<{ chain: Chain; holdings: Holding[]; error: unknown; rare: Holding[] | null }> => {
     // Les jetons hors de la table : cherchés à part, pour que leur explorateur n'empêche jamais de lire la chaîne.
     const explorer = EXPLORERS[chain.key];
     const rare = explorer ? discover(chain, explorer, address, usdEur, get).catch(() => null) : Promise.resolve<Holding[]>([]);
     try {
       return { chain, holdings: await readChain(chain, address, batch), error: null, rare: await rare };
     } catch (e) {
-      return { chain, holdings: [], error: e instanceof Error ? e.message : String(e), rare: await rare };
+      return { chain, holdings: [], error: e, rare: await rare };
     }
   });
   const failed = results.filter((r) => r.error !== null);
-  if (failed.length === results.length) throw new Error(failed[0].error ?? "aucune chaîne lue");
+  // Aucune chaîne : l'erreur de la première, telle quelle — elle sait se dire dans la langue du membre.
+  if (failed.length === results.length) throw failed[0].error;
   const holdings = results.flatMap((r) => [...r.holdings, ...(r.rare ?? [])]);
   // Un explorateur muet : les jetons qu'il avait trouvés gardent leur ligne d'avant.
   const silent = results.filter((r) => r.rare === null).map((r) => `${r.chain.key}+:`);
@@ -143,6 +146,6 @@ export async function readEvmAddress(address: string, batch: typeof rpcBatch = r
   return {
     holdings,
     unread: [...failed.map((r) => `${r.chain.key}:`), ...silent, ...(vechain ? [] : ["vechain:"])],
-    note: `${holdings.length} lignes sur ${chains.size} chaînes${failed.length ? ` · non lues cette fois : ${failed.map((r) => r.chain.name).join(", ")}` : ""}`,
+    note: [`${tn("{n} ligne", "{n} lignes", holdings.length)} ${tn("sur {n} chaîne", "sur {n} chaînes", chains.size)}`, ...(failed.length ? [t("non lu cette fois : {liste}", { liste: failed.map((r) => r.chain.name).join(", ") })] : [])].join(" · "),
   };
 }

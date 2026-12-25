@@ -743,6 +743,14 @@ Le build produit `dist/client` (interface) et `dist/server.mjs` (serveur en un s
   autre n'a pas sa ligne au menu (`parent` : le détail du coût de l'IA) ; « Mode démo » et « Se déconnecter », qui ne
   sont pas des réglages, sont au pied du menu. Une adresse d'avant mène toujours au bon écran : `GROUP_ALIASES` (un
   groupe renommé), `MOVED_SECTIONS` (une section passée ailleurs) et `CONNECTION_BLOCKS` (un bloc `?c=…`).
+- **Un refus se dit dans la langue de qui le lit, et se garde en français au journal** (`src/lib/said.ts`) : une
+  erreur de Pécule que l'écran peut montrer (`SaidError`, dont `ExchangeError`, `HttpRefused` et `ZipError`) porte la
+  clé de son texte et ses variables — une variable peut être elle-même un texte à dire — ; son `message` est en
+  français, `saidOf` la rend dans la langue courante. Ce qu'un service répond est cité tel quel. La note d'une source
+  crypto est écrite dans la langue du membre à qui elle est, qui que ce soit qui lance la synchronisation
+  (`readSource`, `src/server/crypto.ts`) ; l'échec d'une sauvegarde est gardé avec son texte à dire (`dit`, à côté de
+  `raison`), et rendu à la lecture. À l'écran, un serveur injoignable est dit par Pécule, pas par le navigateur
+  (`unreachable`, `src/client/api.ts`).
 - Écritures tracées dans `audit_log`, erreurs dans `alerts` (Réglages → Suivi technique). Une alerte qui se répète se
   regroupe : son message ne porte ni compte, ni nombre, ni numéro de demande — ce qui change d'une fois à l'autre va
   dans son détail. Celle d'une lecture de la banque se referme d'elle-même quand ce qu'elle signalait est rentré

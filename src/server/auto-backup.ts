@@ -8,6 +8,7 @@ import { householdTimeZone } from "./region.ts";
 import { archivePath } from "./archives.ts";
 import { copyOffsite, offsiteReady } from "./offsite.ts";
 import { RemoteError, type RemoteProblem } from "./remote.ts";
+import { saidIn, type Said } from "../lib/said.ts";
 import { AUTO_PREFIX, autoBackupDue, autoBackupName, autoBackupsToPrune, backupReminder, cleanBackupSettings, RETRY_MS, type BackupSettings } from "../lib/backup-plan.ts";
 
 /*
@@ -30,8 +31,16 @@ export const AUTO_AUDIT = "sauvegarde automatique";
 /** Action du journal d'une sauvegarde téléchargée (Réglages, `pnpm sauvegarde`, commande de mise à jour). */
 export const DOWNLOAD_AUDIT = "sauvegarde complète";
 
-/** Un échec : sa raison telle quelle, et pour un refus du stockage extérieur son code (l'écran en fait une phrase). */
-export type BackupFailure = { at: string; raison: string; code?: RemoteProblem };
+/**
+ * Un échec : sa raison en français, et de quoi la dire dans la langue de celui qui la lit — le code d'un refus du
+ * stockage extérieur, ou le texte à dire d'une raison de Pécule (`dit`). Sans l'un ni l'autre, la raison est citée telle quelle.
+ */
+export type BackupFailure = { at: string; raison: string; code?: RemoteProblem; dit?: Said };
+/** L'échec d'une écriture ou d'un envoi, à garder dans l'état. */
+const failed = (at: string, e: unknown): BackupFailure => {
+  const dit = saidIn(e);
+  return { at, raison: (e instanceof Error ? e.message : String(e)).slice(0, 300), ...(dit ? { dit } : {}) };
+};
 
 export type OffsiteState = {
   /** Dernière copie déposée hors du serveur. */
@@ -91,7 +100,7 @@ async function sendOffsite(name: string, before: OffsiteState): Promise<OffsiteS
     console.log(`[sauvegarde] copie hors du serveur : ${copy.name} (${(copy.octets / 1_048_576).toFixed(1).replace(".", ",")} Mo)`);
     return { ok: { at, name: copy.name, octets: copy.octets }, essai: at, echec: null, attente: null };
   } catch (e) {
-    const failure: BackupFailure = e instanceof RemoteError ? { at, raison: e.detail, code: e.code } : { at, raison: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
+    const failure: BackupFailure = e instanceof RemoteError ? { at, raison: e.detail, code: e.code } : failed(at, e);
     console.error(`[sauvegarde] copie hors du serveur impossible : ${e instanceof Error ? e.message : String(e)}`);
     void recordAlert("sauvegarde", `Copie de la sauvegarde hors du serveur impossible : ${e instanceof Error ? e.message : String(e)}`.slice(0, 500), e, "alerte");
     return { ...before, essai: at, echec: failure, attente: name };
@@ -136,11 +145,11 @@ async function run(): Promise<BackupState> {
     await save(STATE, next);
     return next;
   } catch (e) {
-    const raison = (e instanceof Error ? e.message : String(e)).slice(0, 300);
-    console.error(`[sauvegarde] sauvegarde automatique impossible : ${raison}`);
-    const next: BackupState = { ...before, essai: now.toISOString(), echec: { at: now.toISOString(), raison } };
+    const echec = failed(now.toISOString(), e);
+    console.error(`[sauvegarde] sauvegarde automatique impossible : ${echec.raison}`);
+    const next: BackupState = { ...before, essai: now.toISOString(), echec };
     await save(STATE, next).catch(() => {});
-    void recordAlert("sauvegarde", `Sauvegarde automatique impossible : ${raison}`, e, "alerte");
+    void recordAlert("sauvegarde", `Sauvegarde automatique impossible : ${echec.raison}`, e, "alerte");
     return next;
   }
 }

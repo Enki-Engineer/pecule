@@ -5,7 +5,8 @@
  */
 
 import { amountOf, sumBySymbol } from "../../lib/crypto-exchanges.ts";
-import { ExchangeError, list, obj, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
+import { tk } from "../../lib/i18n.ts";
+import { ExchangeError, answered, assetCount, list, obj, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
 
 const API = "https://api.public.bitpanda.com";
 const PATHS = new Set(["/v1/api-keys/current", "/v1/portfolio", "/v1/assets", "/v1/currencies"]);
@@ -16,13 +17,13 @@ export async function readBitpanda(creds: Credentials, http: Http = request): Pr
     if (!PATHS.has(path)) throw new Error(`Bitpanda : chemin non autorisé ${path}`);
     const res = await http(`${API}${path}${query}`, { headers: { "x-api-key": creds.key.trim() } });
     if (res.status === 200) return obj(res.body);
-    throw new ExchangeError(`Bitpanda : ${text(list(obj(res.body).errors)[0]?.title) || `HTTP ${res.status}`}`, res.status === 401 || res.status === 403);
+    throw answered("Bitpanda", text(list(obj(res.body).errors)[0]?.title), res.status, res.status === 401 || res.status === 403);
   };
 
   // Les droits de la clé d'abord : aucun qui écrive. Si Bitpanda ne les donne pas, la lecture continue.
   const current = await get("/v1/api-keys/current").catch(() => null);
   const scopes = current ? JSON.stringify(current.scopes ?? obj(current.data).scopes ?? []) : "";
-  if (/write/i.test(scopes)) throw new ExchangeError("Bitpanda : cette clé peut faire plus que lire (un droit « Write »). Crée une clé avec « Balances » et « Trade (Read) » seulement.", true);
+  if (/write/i.test(scopes)) throw new ExchangeError(tk("Bitpanda : cette clé peut faire plus que lire (un droit « Write »), crée une clé avec « Balances » et « Trade (Read) » seulement"), true);
 
   const entries = list((await get("/v1/portfolio")).data);
   const ids = [...new Set(entries.map((e) => text(e.asset_id)).filter(Boolean))];
@@ -47,5 +48,5 @@ export async function readBitpanda(creds: Credentials, http: Http = request): Pr
     if (symbol && quantity && currencies.get(text(worth.currency_id)) === "EUR" && amountOf(worth.value)) pricesEur.set(symbol, amountOf(worth.value) / quantity);
   }
   const balances = sumBySymbol(rows);
-  return { balances, pricesEur, unread: [], note: `${balances.length} actifs` };
+  return { balances, pricesEur, unread: [], note: assetCount(balances.length) };
 }

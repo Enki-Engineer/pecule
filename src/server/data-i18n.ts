@@ -6,7 +6,7 @@ import { requireApiToken, requireAuth } from "./auth.ts";
 import { aiClient, aiEnabled, aiModel, recordUsage } from "./ai.ts";
 import { backgroundPaused } from "./ai-cost.ts";
 import { recordAlert } from "./journal.ts";
-import { LANGS, LANG_IDS, currentLang, registerData, type Lang } from "../lib/i18n.ts";
+import { LANGS, LANG_IDS, currentLang, registerData, t, type Lang } from "../lib/i18n.ts";
 
 /*
  * Noms de données dans chaque langue : catégories, postes et groupes du référentiel. Ce sont des données de
@@ -172,7 +172,7 @@ dataI18nApi.get("/i18n/data", requireAuth, async (req, res) => {
  * Le lecteur JSON est posé ici : ce routeur est monté avant celui de l'appli.
  */
 dataI18nApi.post("/i18n/data", requireApiToken, express.json({ limit: "500kb" }), async (req, res) => {
-  if (isDemo()) return res.status(403).json({ error: "Indisponible en mode démo" });
+  if (isDemo()) return res.status(403).json({ error: t("Indisponible en mode démo") });
   const { rows } = z.object({ rows: z.array(z.tuple([z.string(), z.string(), z.string(), z.string(), z.string(), z.string()])).max(2000) }).parse(req.body);
   const saved = await saveDataNames(rows.flatMap(([source, ...texts]) => LANG_IDS.map((lang, i) => ({ source, lang, text: texts[i] ?? "" }))));
   res.json({ ok: true, saved });

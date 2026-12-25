@@ -10,7 +10,7 @@ import type { AccountKind, Owner } from "../lib/labels.ts";
 import { prepareFile } from "./upload.ts";
 import { appLang } from "./i18n.ts";
 import { seasonMode } from "./theme.ts";
-import type { Lang } from "../lib/i18n.ts";
+import { t, type Lang } from "../lib/i18n.ts";
 import { afterClose, closedMember, keptClose } from "../lib/welcome-close.ts";
 
 export class ApiError extends Error {
@@ -23,11 +23,12 @@ export class ApiError extends Error {
 
 /**
  * Le serveur n'a pas pu être joint : le navigateur le dit par une `TypeError` dont le texte change d'un navigateur et
- * d'une langue à l'autre (« Failed to fetch », « Load failed », « La connexion Internet semble interrompue. »). Elle
- * reste la même erreur, sous le nom « NetworkError » : la remontée des erreurs d'affichage la tait à ce nom.
+ * d'une langue à l'autre (« Failed to fetch », « Load failed », « La connexion Internet semble interrompue. »). L'écran
+ * le dit dans la langue du membre ; ce que disait le navigateur reste en cause. Elle reste la même erreur, sous le nom
+ * « NetworkError » : la remontée des erreurs d'affichage la tait à ce nom.
  */
-function unreachable(e: unknown): never {
-  if (e instanceof TypeError) e.name = "NetworkError";
+export function unreachable(e: unknown): never {
+  if (e instanceof TypeError) Object.assign(e, { name: "NetworkError", cause: e.message, message: t("Pécule ne répond pas : vérifie ta connexion, puis réessaie.") });
   throw e;
 }
 
@@ -46,7 +47,7 @@ export async function api<T>(path: string, init?: RequestInit & { json?: unknown
     body: init?.json !== undefined ? JSON.stringify(init.json) : init?.body,
   }).catch(unreachable);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? `Erreur ${res.status}`);
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? t("Le serveur a répondu une erreur ({statut}).", { statut: res.status }));
   return data as T;
 }
 
@@ -64,7 +65,7 @@ export async function apiStream<T>(path: string, body: unknown, h: { onText?: (t
   if (!res.ok || !res.body || !res.headers.get("content-type")?.includes("text/event-stream")) {
     const data = await res.json().catch(() => ({}));
     if (res.ok) return data as T;
-    throw new ApiError(res.status, (data as { error?: string }).error ?? `Erreur ${res.status}`);
+    throw new ApiError(res.status, (data as { error?: string }).error ?? t("Le serveur a répondu une erreur ({statut}).", { statut: res.status }));
   }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
@@ -88,10 +89,10 @@ export async function apiStream<T>(path: string, body: unknown, h: { onText?: (t
       else if (event === "text") h.onText?.(d.text);
       else if (event === "step") h.onStep?.(d.label);
       else if (event === "done") result = d as T;
-      else if (event === "error") throw new ApiError(500, d.error ?? "L'assistant n'a pas pu répondre");
+      else if (event === "error") throw new ApiError(500, d.error ?? t("L'assistant n'a pas pu répondre : réessaie dans un instant."));
     }
   }
-  if (result === undefined) throw new ApiError(500, "Réponse interrompue : réessaie.");
+  if (result === undefined) throw new ApiError(500, t("Réponse interrompue : réessaie."));
   return result;
 }
 

@@ -8,7 +8,8 @@
  */
 
 import { amountOf, sumBySymbol } from "../../lib/crypto-exchanges.ts";
-import { ExchangeError, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
+import { tk } from "../../lib/i18n.ts";
+import { ExchangeError, answered, assetCount, noSecret, request, text, type Credentials, type ExchangeReading, type Http } from "./http.ts";
 import { hmacHex, nextMillis } from "./sign.ts";
 
 const API = "https://api.bitfinex.com";
@@ -25,7 +26,7 @@ const REFUSALS = new Set([10100, 10111]);
 const NONCE_SMALL = 10114;
 
 export async function readBitfinex(creds: Credentials, http: Http = request): Promise<ExchangeReading> {
-  if (!creds.secret) throw new ExchangeError("Bitfinex : clé secrète manquante", true);
+  if (!creds.secret) throw noSecret("Bitfinex");
   const post = async (path: string): Promise<unknown[]> => {
     if (!PATHS.has(path)) throw new Error(`Bitfinex : chemin non autorisé ${path}`);
     const nonce = nextNonce();
@@ -34,8 +35,8 @@ export async function readBitfinex(creds: Credentials, http: Http = request): Pr
     // Une erreur de Bitfinex : [« error », code, message].
     const [, code, message] = Array.isArray(res.body) ? res.body : [];
     // Un autre programme se sert de la même clé et compte plus loin que l'heure : attendre n'y change rien.
-    if (code === NONCE_SMALL) throw new ExchangeError("Bitfinex : cette clé sert aussi à un autre programme, qui a pris de l'avance sur le numéro d'ordre des requêtes. Crée une clé pour Pécule seul.", true);
-    throw new ExchangeError(`Bitfinex : ${text(message) || `HTTP ${res.status}`}`, res.status === 401 || res.status === 403 || REFUSALS.has(Number(code)));
+    if (code === NONCE_SMALL) throw new ExchangeError(tk("Bitfinex : cette clé sert aussi à un autre programme, qui a pris de l'avance sur le numéro d'ordre des requêtes ; crée une clé pour Pécule seul"), true);
+    throw answered("Bitfinex", text(message), res.status, res.status === 401 || res.status === 403 || REFUSALS.has(Number(code)));
   };
 
   // Les droits de la clé d'abord : [domaine, lecture, écriture]. Si Bitfinex ne les donne pas, la lecture continue.
@@ -43,7 +44,7 @@ export async function readBitfinex(creds: Credentials, http: Http = request): Pr
     if (e instanceof ExchangeError && e.refused) throw e;
     return null;
   });
-  if (rights?.some((r) => Array.isArray(r) && Number(r[2]) === 1)) throw new ExchangeError("Bitfinex : cette clé peut écrire (ordres, retraits ou transferts). Crée une clé limitée à la lecture.", true);
+  if (rights?.some((r) => Array.isArray(r) && Number(r[2]) === 1)) throw new ExchangeError(tk("Bitfinex : cette clé peut écrire (ordres, retraits ou transferts), crée une clé limitée à la lecture"), true);
 
   // Un portefeuille : [genre, code de la crypto, solde, …]. Un solde un peu négatif n'est pas un avoir.
   const wallets = (await post(WALLETS)).filter(Array.isArray) as unknown[][];
@@ -54,5 +55,5 @@ export async function readBitfinex(creds: Credentials, http: Http = request): Pr
     })
     .catch(() => undefined);
   const balances = sumBySymbol(wallets.map((w) => ({ symbol: (names.get(text(w[1])) || text(w[1])).toUpperCase() || null, quantity: amountOf(w[2]) })));
-  return { balances, pricesEur: new Map(), unread: [], note: `${balances.length} actifs` };
+  return { balances, pricesEur: new Map(), unread: [], note: assetCount(balances.length) };
 }

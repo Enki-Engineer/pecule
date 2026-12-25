@@ -11,6 +11,8 @@ import { env } from "./env.ts";
 import { isDemo } from "./demo-context.ts";
 import { schemaStatements } from "./backup-format.ts";
 import { DEPUIS, VERSION } from "./version.ts";
+import { tk } from "../lib/i18n.ts";
+import { SaidError } from "../lib/said.ts";
 import { DB_CONNECTION, pipeTarget } from "../lib/db-connection.ts";
 
 const options: PoolOptions = {
@@ -185,8 +187,9 @@ export async function migrate(lockName = "pecule:migrate", opts: { beforeApply?:
     if (done.size && !resuming) {
       const missing = folded.filter((name) => !done.has(name));
       if (missing.length)
-        throw new Error(
-          `Cette base est trop ancienne pour Pécule ${VERSION} (${missing.length} migrations repliées n'y ont pas été appliquées, dont ${missing[0]}) : installe d'abord la version ${DEPUIS}, démarre-la une fois pour qu'elle mette la base à jour, puis reviens à celle-ci.`,
+        throw new SaidError(
+          tk("Cette base est trop ancienne pour Pécule {version} ({n} migrations repliées n'y ont pas été appliquées, dont {nom}) : installe d'abord la version {palier}, démarre-la une fois pour qu'elle mette la base à jour, puis reviens à celle-ci."),
+          { version: VERSION, n: missing.length, nom: missing[0], palier: DEPUIS },
         );
     }
     // Base déjà en service dont la structure va changer : le moment d'en garder une copie (`src/server/pre-migration.ts`).
@@ -244,6 +247,6 @@ export async function migrate(lockName = "pecule:migrate", opts: { beforeApply?:
     }
     return applied;
   });
-  if (result === null) throw new Error("Migrations déjà en cours dans un autre processus");
+  if (result === null) throw new SaidError(tk("Migrations déjà en cours dans un autre processus"));
   return applied;
 }

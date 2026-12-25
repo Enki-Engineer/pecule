@@ -3,7 +3,8 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { ActionError } from "../actions.ts";
 import { activeConnector, loadAiConfig, previewConnector, saveConnector, setActiveProvider, type ConnectorPatch } from "../ai-config.ts";
-import { connectorError, missingFor, refusedText, testConnector } from "../ai.ts";
+import { connectorError, missingFor, testConnector } from "../ai.ts";
+import { saidOf } from "../../lib/said.ts";
 import { HttpRefused, destination } from "../ai-http.ts";
 import { findLocalServers, listModels } from "../ai-wires.ts";
 import { requireAdmin } from "../auth.ts";
@@ -73,7 +74,7 @@ async function checkUrl(provider: AiProvider, url: string | undefined) {
     if (!(e instanceof HttpRefused)) throw e;
     // Un serveur de modèles : le refus dit pourquoi (en clair hors du réseau local, nom qui ne mène nulle part — avec
     // Docker, « localhost » et le nom de la machine ne sont pas ceux que voit Pécule).
-    throw new ActionError(400, kind === "locale" ? refusedText(e) : bad);
+    throw new ActionError(400, kind === "locale" ? saidOf(e) : bad);
   }
 }
 

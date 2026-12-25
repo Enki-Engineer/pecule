@@ -4,7 +4,7 @@
  * crypto-exchanges.test.ts). Une clé en lecture seule montre les soldes ; elle ne peut ni vendre ni retirer.
  */
 
-import { tk } from "./i18n.ts";
+import { t, tk } from "./i18n.ts";
 import type { Holding } from "./crypto-chains.ts";
 
 export const EXCHANGE_IDS = ["kraken", "binance", "coinbase", "bitpanda", "bitvavo", "okx", "bybit", "kucoin", "bitget", "bitfinex", "cryptocom"] as const;
@@ -209,8 +209,10 @@ export function sumBySymbol(rows: { symbol: string | null; quantity: number }[])
  */
 export const sameCoin = (exchangePrice: number, coingeckoPrice: number) => exchangePrice > 0 && coingeckoPrice > 0 && exchangePrice / coingeckoPrice > 0.66 && exchangePrice / coingeckoPrice < 1.5;
 
-/** Partie d'un compte dite à côté du nom de l'exchange (le compte courant ne se dit pas). */
-const WALLET_PLACES: Record<string, string> = { financement: "financement", epargne: "épargne", bloque: "épargne bloquée", staking: "staking" };
+/** Partie d'un compte dite à côté du nom de l'exchange, dans la langue de la lecture (le compte courant ne se dit pas). */
+const WALLET_PLACES: Record<string, string> = { financement: tk("financement"), epargne: tk("épargne"), bloque: tk("épargne bloquée"), staking: "staking" };
+/** Le nom d'une partie d'un compte ; celle qui n'en a pas garde le sien. */
+export const walletName = (wallet: string): string => (WALLET_PLACES[wallet] ? t(WALLET_PLACES[wallet]) : wallet);
 
 /**
  * Avoirs d'un compte d'exchange, prêts à être valorisés : une crypto reconnue par son symbole (`symbols` : la table
@@ -236,7 +238,7 @@ export function holdingsOf(
       coingeckoId: known?.[0] ?? null,
       quantity: b.quantity,
       priceEur: price && price > 0 ? price : undefined,
-      place: WALLET_PLACES[wallet],
+      place: wallet in WALLET_PLACES ? walletName(wallet) : undefined,
     };
   });
 }

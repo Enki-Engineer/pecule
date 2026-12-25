@@ -11,7 +11,8 @@ import { sealingSecret } from "./env.ts";
 import { davRemote, RemoteError, s3Remote, testRemote, type Remote, type RemoteFile, type RemoteProblem } from "./remote.ts";
 import { createSealer } from "./secret.ts";
 import { parseRemoteName, remoteName, remoteToPrune, type DestinationInput, type PublicDestination, type Retention } from "../lib/backup-plan.ts";
-import { t } from "../lib/i18n.ts";
+import { t, tk } from "../lib/i18n.ts";
+import { SaidError } from "../lib/said.ts";
 
 /*
  * Copie des sauvegardes hors du serveur. Une sauvegarde gardée sur le même serveur que la base ne protège pas de sa
@@ -181,7 +182,7 @@ export async function copyOffsite(file: string, name: string, keep: Retention): 
   ensurePrivateDir(dir);
   const disk = await statfs(dir);
   const needed = statSync(file).size + MARGIN;
-  if (Number(disk.bavail) * Number(disk.bsize) < needed) throw new Error(`pas assez de place dans ${dir} pour chiffrer l'archive avant de l'envoyer`);
+  if (Number(disk.bavail) * Number(disk.bsize) < needed) throw new SaidError(tk("pas assez de place dans {dossier} pour chiffrer l'archive avant de l'envoyer"), { dossier: dir });
   const target = remoteName(name);
   const sealed = path.join(dir, `${target}.partiel`);
   try {

@@ -4,6 +4,7 @@ import { exec, one, q } from "./db.ts";
 import { aiClient, aiEnabled, aiModel, recordUsage } from "./ai.ts";
 import { assertAiBudget } from "./ai-cost.ts";
 import { ActionError } from "./actions.ts";
+import { t } from "../lib/i18n.ts";
 import { canonicalEmployer, payslipYears } from "../lib/payslips.ts";
 import { audience, type Scope } from "./sharing.ts";
 
@@ -55,14 +56,14 @@ const SCHEMA = {
 
 /** Lit un bulletin rangé au coffre et enregistre ses montants. */
 export async function extractPayslip(documentId: number): Promise<{ period: string; employer: string } | null> {
-  if (!aiEnabled()) throw new ActionError(503, "IA non configurée");
+  if (!aiEnabled()) throw new ActionError(503, t("L'IA n'est pas réglée : Réglages → Intelligence artificielle."));
   await assertAiBudget();
   const doc = await one<{ id: number; owner_user_id: number | null; content_text: string | null; file_mime: string | null; title: string }>(
     "SELECT id, owner_user_id, content_text, file_mime, title FROM documents WHERE id = ?",
     [documentId],
   );
-  if (!doc) throw new ActionError(404, "Document introuvable");
-  if (!doc.owner_user_id) throw new ActionError(400, "Un bulletin de paie doit être privé");
+  if (!doc) throw new ActionError(404, t("Document introuvable"));
+  if (!doc.owner_user_id) throw new ActionError(400, t("Un bulletin de paie doit être privé"));
   let block: Anthropic.ContentBlockParam;
   if (doc.content_text && doc.content_text.trim().length > 300) {
     block = { type: "text", text: `Bulletin de paie (texte extrait) :\n\n${doc.content_text.slice(0, 20_000)}` };

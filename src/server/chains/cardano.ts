@@ -6,6 +6,8 @@
 
 import { bech32 } from "@scure/base";
 import { toUnits, type Holding } from "../../lib/crypto-chains.ts";
+import { t, tk } from "../../lib/i18n.ts";
+import { SaidError } from "../../lib/said.ts";
 import { postJson } from "./http.ts";
 
 const API = ["https://api.koios.rest/api/v1"];
@@ -44,7 +46,7 @@ export function stakeAddress(address: string): string | null {
 export const cardanoAccount = (address: string) => stakeAddress(address) ?? address.toLowerCase();
 
 export async function readCardano(account: string, post: typeof postJson = postJson) {
-  if (!isCardanoAddress(account)) throw new Error("Adresse Cardano invalide");
+  if (!isCardanoAddress(account)) throw new SaidError(tk("Adresse Cardano invalide : vérifie qu'elle est complète."));
   const staking = account.startsWith("stake");
   const rows = staking
     ? await post<{ total_balance?: string }[]>(API.map((u) => `${u}/account_info`), { _stake_addresses: [account] }, "Cardano")
@@ -52,5 +54,5 @@ export async function readCardano(account: string, post: typeof postJson = postJ
   const row = rows[0] as { total_balance?: string; balance?: string } | undefined;
   const lovelace = BigInt(/^\d+$/.test(row?.total_balance ?? row?.balance ?? "") ? (row!.total_balance ?? row!.balance)! : "0");
   const holdings: Holding[] = lovelace > 0n ? [{ key: "ada", symbol: "ADA", name: "Cardano", coingeckoId: "cardano", quantity: toUnits(lovelace, 6) }] : [];
-  return { holdings, note: `${toUnits(lovelace, 6)} ADA${staking ? ", récompenses comprises" : ""}` };
+  return { holdings, note: staking ? t("{montant} ADA, récompenses comprises", { montant: toUnits(lovelace, 6) }) : `${toUnits(lovelace, 6)} ADA` };
 }

@@ -23,8 +23,11 @@ import { EXCHANGE_KINDS, EXCHANGES, exchangeOf, isExchangeKind, sameCoin, type E
 import { ExchangeError, readExchange, readExchangeHistory, type Credentials } from "./exchanges/index.ts";
 import { logAudit, recordAlert } from "./journal.ts";
 import { directHoldings, proposeFromSync, type HistoryReader } from "./crypto-proposals.ts";
-import { refreshPrices, snapshotWealth } from "./wealth.ts";
-import { t } from "../lib/i18n.ts";
+import { priceFactor, refreshPrices, snapshotWealth } from "./wealth.ts";
+import { locale, t, tk, tn } from "../lib/i18n.ts";
+import { said, SaidError, saidInFrench, saidOf } from "../lib/said.ts";
+import { memberLang, runInLang } from "./lang.ts";
+import { money } from "./region.ts";
 import { serviceKey } from "./service-keys.ts";
 import { createSealer } from "./secret.ts";
 
@@ -60,7 +63,7 @@ const READERS: Record<WalletKind, (src: Source) => Promise<Reading>> = {
   btc: (src) => readBitcoinAddress(addressOf(src)),
   "btc-xpub": async (src) => {
     const xpub = src.secret ? sealer.open(src.secret) : null;
-    if (!xpub) throw new Error("clé publique étendue illisible : retirer ce portefeuille et l'ajouter de nouveau");
+    if (!xpub) throw new SaidError(tk("clé publique étendue illisible : retire ce portefeuille et ajoute-le de nouveau"));
     return readBitcoinXpub(xpub);
   },
   // Le cours d'un jeton trouvé par un explorateur est en dollars ; sans cours de change, il reste sans valeur.
@@ -73,14 +76,18 @@ const READERS: Record<WalletKind, (src: Source) => Promise<Reading>> = {
     const st = await egldStaking(addressOf(src));
     return {
       holdings: [{ key: "elrond-erd-2", symbol: "EGLD", name: "MultiversX", coingeckoId: "elrond-erd-2", quantity: st.total }],
-      note: `${st.active.toFixed(4)} EGLD délégués + ${st.rewards.toFixed(4)} à réclamer${st.undelegating ? ` + ${st.undelegating.toFixed(4)} en retrait` : ""}`,
+      note: [
+        t("{montant} EGLD délégués", { montant: st.active.toFixed(4) }),
+        t("{montant} à réclamer", { montant: st.rewards.toFixed(4) }),
+        ...(st.undelegating ? [t("{montant} en retrait", { montant: st.undelegating.toFixed(4) })] : []),
+      ].join(" + "),
     };
   },
   "eth-validator": async (src) => {
     const v = await ethValidator(addressOf(src));
     return {
       holdings: [{ key: "ethereum", symbol: "ETH", name: "Ethereum", coingeckoId: "ethereum", quantity: v.balance }],
-      note: `validateur n° ${v.index} · ${v.balance.toFixed(4)} ETH · ${v.status}`,
+      note: `${t("validateur n° {n}", { n: v.index })} · ${v.balance.toFixed(4)} ETH · ${v.status}`,
       alert: v.slashed ? "validateur SANCTIONNÉ (slashed) : vérifier dans Kiln" : v.status.startsWith("active") ? undefined : `validateur dans l'état « ${v.status} »`,
     };
   },
@@ -101,7 +108,7 @@ function read(src: Source): Promise<Reading> {
   if (isWalletKind(src.type)) return READERS[src.type](src);
   if (!isExchangeKind(src.type)) throw new Error(`source de genre inconnu : ${src.type}`);
   const creds = credentialsOf(src);
-  if (!creds) throw new ExchangeError("clé illisible : retirer ce compte et l'ajouter de nouveau", true);
+  if (!creds) throw new ExchangeError(tk("clé illisible : retire ce compte et ajoute-le de nouveau"), true);
   return readExchange(exchangeOf(src.type), creds);
 }
 
@@ -189,26 +196,33 @@ async function writeReading(src: Source, r: Reading) {
   const lines = before.length - gone.length + keys.filter((k) => !before.some((p) => p.lineKey === k)).length;
   await db
     .update(cryptoSources)
-    .set({ status: lines ? "ok" : "vide", lines, lastSyncedAt: sql`CURRENT_TIMESTAMP`, note: (exchange ? r.note : `${r.note} (lu sur la blockchain)`).slice(0, 255) })
+    .set({ status: lines ? "ok" : "vide", lines, lastSyncedAt: sql`CURRENT_TIMESTAMP`, note: (exchange ? r.note : t("{note} (lu sur la blockchain)", { note: r.note })).slice(0, 255) })
     .where(eq(cryptoSources.portfolioId, src.portfolioId));
 }
 
 /**
  * Relit une source. Une lecture qui échoue garde les lignes d'avant et le dit dans l'état : « erreur » pour une
  * panne, « refus » quand c'est la clé d'un exchange qui n'est plus acceptée (expirée, retirée, droits changés).
+ * La note gardée en base est écrite dans la langue du membre à qui est la source, que la synchro soit demandée par
+ * lui, par un autre ou par le planificateur ; l'alerte du suivi technique est en français.
  */
-async function readSource(src: Source): Promise<{ ok: true } | { ok: false; message: string; refused: boolean }> {
+async function readSource(src: Source): Promise<{ ok: true } | { ok: false; error: unknown; refused: boolean }> {
+  const lang = await memberLang(src.ownerUserId);
   try {
-    const reading = await read(src);
-    await writeReading(src, reading);
+    const reading = await runInLang(lang, async () => {
+      const r = await read(src);
+      await writeReading(src, r);
+      return r;
+    });
     if (reading.alert) await recordAlert("crypto", `${src.name} : ${reading.alert}`, undefined, "alerte");
     return { ok: true };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     const refused = e instanceof ExchangeError && e.refused;
-    await db.update(cryptoSources).set({ status: refused ? "refus" : "erreur", note: message.slice(0, 255) }).where(eq(cryptoSources.portfolioId, src.portfolioId));
+    const note = runInLang(lang, () => saidOf(e));
+    await db.update(cryptoSources).set({ status: refused ? "refus" : "erreur", note: note.slice(0, 255) }).where(eq(cryptoSources.portfolioId, src.portfolioId));
     await recordAlert("crypto", `${isExchangeKind(src.type) ? "Lecture du compte impossible" : "Lecture sur la blockchain impossible"} (${src.name}) : ${message}`, undefined, "alerte");
-    return { ok: false, message, refused };
+    return { ok: false, error: e, refused };
   }
 }
 
@@ -305,9 +319,14 @@ export async function syncSummary(userId: number, r: { archived: number; archive
   return any ? { sources: Number(mine?.sources ?? 0), lines: Number(mine?.n ?? 0), archived: r.archivedFor === userId ? r.archived : 0 } : {};
 }
 
-/** Partie CoinStats de la synchro : les quantités de tous les portefeuilles du compte du foyer. */
+/** Partie CoinStats de la synchro, dans la langue du membre à qui vont ces portefeuilles : ses notes et ses raisons d'archivage sont gardées en base. */
 async function syncCoinstats() {
   const owner = await ownerId();
+  return runInLang(await memberLang(owner), () => readCoinstats(owner));
+}
+
+/** Les quantités de tous les portefeuilles du compte CoinStats du foyer. */
+async function readCoinstats(owner: number) {
   const creditsBefore = await creditsUsed().catch(() => null);
   const rate = await eurRate();
   // Taux du jour gardé pour convertir le coût de l'IA (facturé en dollars).
@@ -342,13 +361,15 @@ async function syncCoinstats() {
     const totalEur = lines.reduce((s, r) => s + r.count * Number(r.price?.USD ?? 0) * rate, 0);
     const status = { set: (s: Parameters<ReturnType<typeof db.update<typeof cryptoSources>>["set"]>[0]) => db.update(cryptoSources).set(s).where(eq(cryptoSources.portfolioId, leaf.portfolioId)) };
     if (lines.length && seen.has(sig)) {
-      await status.set({ status: "doublon", lines: lines.length, note: "Même contenu qu'un autre portefeuille du même nom : compté une seule fois", lastSyncedAt: sql`CURRENT_TIMESTAMP` });
+      await status.set({ status: "doublon", lines: lines.length, note: t("Même contenu qu'un autre portefeuille du même nom : compté une seule fois"), lastSyncedAt: sql`CURRENT_TIMESTAMP` });
       await db.delete(cryptoPositions).where(and(eq(cryptoPositions.source, "coinstats"), eq(cryptoPositions.portfolioId, leaf.portfolioId)));
       continue;
     }
     seen.add(sig);
     if (suspiciousDrop(src?.lastTotalEur ?? null, totalEur, lines.length)) {
-      await status.set({ status: "a_verifier", note: `Valeur passée de ${Math.round(src?.lastTotalEur ?? 0)} € à ${Math.round(totalEur)} € : positions précédentes conservées` });
+      // Les totaux sont gardés en euros, le pivot des cours : l'écran les dit dans la devise du foyer.
+      const factor = await priceFactor();
+      await status.set({ status: "a_verifier", note: t("Valeur passée de {avant} à {apres} : positions précédentes conservées", { avant: money((src?.lastTotalEur ?? 0) * factor, true), apres: money(totalEur * factor, true) }) });
       await recordAlert("crypto", `Portefeuille CoinStats « ${leaf.portfolioName} » à vérifier : ${Math.round(src?.lastTotalEur ?? 0)} € → ${Math.round(totalEur)} € (connexion à vérifier dans CoinStats)`, undefined, "alerte");
       continue;
     }
@@ -376,7 +397,7 @@ async function syncCoinstats() {
     f.totalEur = kept.reduce((s, r) => s + r.count * Number(r.price?.USD ?? 0) * rate, 0);
     await db
       .update(cryptoSources)
-      .set({ lines: kept.length, lastTotalEur: Math.round(f.totalEur * 100) / 100, note: `${skipped.map((r) => r.coin.symbol).join(", ")} ignoré ici : compté par une lecture directe` })
+      .set({ lines: kept.length, lastTotalEur: Math.round(f.totalEur * 100) / 100, note: t("{liste} ignoré ici : compté par une lecture directe", { liste: skipped.map((r) => r.coin.symbol).join(", ") }).slice(0, 255) })
       .where(eq(cryptoSources.portfolioId, f.leaf.portfolioId));
   }
 
@@ -446,10 +467,10 @@ async function syncCoinstats() {
     synced,
   );
   const toArchive = decisions.filter((d) => d.action === "archiver");
-  for (const d of toArchive) await db.update(cryptoPositions).set({ archivedAt: sql`CURRENT_TIMESTAMP`, archivedReason: d.reason }).where(eq(cryptoPositions.id, d.id));
+  for (const d of toArchive) await db.update(cryptoPositions).set({ archivedAt: sql`CURRENT_TIMESTAMP`, archivedReason: said(d.reason).slice(0, 255) }).where(eq(cryptoPositions.id, d.id));
   for (const d of decisions.filter((x) => x.action === "conflit")) {
     const m = manualRows.find((r) => r.id === d.id)!;
-    await recordAlert("crypto", `${m.symbol} compté deux fois ? ${d.reason} : archiver la ligne manuelle ou corriger CoinStats`, undefined, "alerte");
+    await recordAlert("crypto", `${m.symbol} compté deux fois ? ${saidInFrench(d.reason)} : archiver la ligne manuelle ou corriger CoinStats`, undefined, "alerte");
   }
 
   const total = Math.round(synced.reduce((s, l) => s + l.valueEur, 0) * 100) / 100;
@@ -559,7 +580,7 @@ export async function countOnce(userId: number, directId: string, otherId: strin
     const left = await one<{ n: number }>("SELECT COUNT(*) AS n FROM crypto_positions WHERE portfolio_id = ? AND owner_user_id = ?", [otherId, userId]);
     await db
       .update(cryptoSources)
-      .set({ lines: Number(left?.n ?? 0), note: `${symbols.join(", ")} ignoré ici : compté par « ${direct.name} »`.slice(0, 255) })
+      .set({ lines: Number(left?.n ?? 0), note: t("{liste} ignoré ici : compté par « {nom} »", { liste: symbols.join(", "), nom: direct.name }).slice(0, 255) })
       .where(eq(cryptoSources.portfolioId, otherId));
   }
   await snapshotWealth(userId);
@@ -655,7 +676,7 @@ export async function addWallet(userId: number, input: { address: string; name?:
     if (!isValidatorId(raw)) throw new Error(t("Identifiant de validateur invalide (index ou clé publique 0x…)"));
     const v = await ethValidator(raw);
     portfolioId = `eth-val:${v.index}`;
-    label = `${WALLET_NAMES[kind]} n° ${v.index}`;
+    label = t("{nom} n° {n}", { nom: WALLET_NAMES[kind], n: v.index });
   }
 
   return adopt(userId, { portfolioId, kind, name: (input.name?.trim() ?? "").slice(0, 160), fallback: label.slice(0, 160), secret, replaces: input.replaces || null });
@@ -698,8 +719,8 @@ async function adopt(userId: number, input: { portfolioId: string; kind: string;
   if (!outcome.ok) {
     // Une source jamais lue n'est pas gardée : le membre réessaie, sans ligne en erreur à l'écran ni clé inutile en base.
     if (!existing) await db.delete(cryptoSources).where(eq(cryptoSources.portfolioId, portfolioId));
-    if (outcome.refused) throw new Error(t("La clé est refusée ({raison}). Vérifie qu'elle est complète, encore valable, et qu'elle a bien le droit de lecture demandé.", { raison: outcome.message }));
-    throw new Error(t("Lecture impossible pour le moment ({raison}). Réessaie dans quelques minutes.", { raison: outcome.message }));
+    if (outcome.refused) throw new Error(t("La clé est refusée ({raison}). Vérifie qu'elle est complète, encore valable, et qu'elle a bien le droit de lecture demandé.", { raison: saidOf(outcome.error) }));
+    throw new Error(t("Lecture impossible pour le moment ({raison}). Réessaie dans quelques minutes.", { raison: saidOf(outcome.error) }));
   }
   // Tracé ici plutôt que par le journal automatique des écritures : ni l'adresse collée ni la clé n'y figurent.
   await logAudit("crypto : source ajoutée", portfolioId, { genre: kind, nom: name });
@@ -771,7 +792,8 @@ async function closeFileChange(userId: number, portfolioId: string) {
     [OBSERVED, OBSERVED, OBSERVED, OBSERVED, portfolioId, userId],
   );
   const observed = Number(span?.observed ?? 0);
-  const note = `${Number(span?.n ?? 0)} mouvements, du ${String(span?.first ?? "?").slice(0, 10)} au ${String(span?.last ?? "?").slice(0, 10)}${observed ? ` · ${observed} solde(s) constaté(s)` : ""}`;
+  const day = (d: string | null | undefined) => (d ? new Intl.DateTimeFormat(locale(), { dateStyle: "short", timeZone: "UTC" }).format(new Date(`${String(d).slice(0, 10)}T00:00:00Z`)) : "?");
+  const note = [`${tn("{n} mouvement", "{n} mouvements", Number(span?.n ?? 0))}, ${t("du {a} au {b}", { a: day(span?.first), b: day(span?.last) })}`, ...(observed ? [tn("{n} solde constaté", "{n} soldes constatés", observed)] : [])].join(" · ");
   await db
     .update(cryptoSources)
     .set({ status: holdings.length ? "ok" : "vide", lines: holdings.length, lastSyncedAt: sql`CURRENT_TIMESTAMP`, note: note.slice(0, 255) })

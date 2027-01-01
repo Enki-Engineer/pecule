@@ -3,6 +3,25 @@
 Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/). Avant toute mise à jour : une
 sauvegarde complète (`pnpm sauvegarde`). Les migrations de la base s'appliquent seules au démarrage.
 
+## 1.143.5
+
+Une version d'entretien : les paquets dont Pécule se sert sont mis à jour, ainsi que la bibliothèque de ses applis de
+bureau. Aucune migration, aucun réglage nouveau ; rien ne change dans ce que Pécule fait.
+
+- **À l'écran, presque rien.** L'icône du Bitcoin est redessinée, et les flèches écrites dans un texte (« → ») sont
+  dans la police de Pécule au lieu de celle de l'appareil. Les polices (Fontsource 6) gardent les mêmes dessins, les
+  mêmes largeurs et les mêmes chiffres alignés.
+- **Sur le serveur**, quatre montées comptent : la lecture des PDF (`unpdf` 3.1, qui libère la mémoire d'un fichier
+  illisible), les en-têtes de sécurité (`helmet` 9 : les mêmes qu'avant, au caractère près), le pilote de la base
+  (`mysql2` 3.27) et les clés d'accès (SimpleWebAuthn 14.2 : des contrôles plus stricts à la création d'une clé ; les
+  clés déjà créées servent comme avant). Le client de l'IA (`@anthropic-ai/sdk` 1.25) lit les réponses à l'identique.
+- **Dans les applis de bureau**, Tauri passe de la 2.13.0 à la 2.13.1, avec l'outil qui les fabrique. La fenêtre et la
+  page (`tao`, `wry`) gardent leur version : les nouvelles étaient trop jeunes. Son verrou compte vingt-cinq
+  paquets de moins.
+
+Pour qui aide au projet : TypeScript passe à la 7.1, Vite à la 8.4.6. Fabriquer l'appli pour Linux ne demande plus de
+télécharger un greffon de GStreamer chez GitHub : l'outil de Tauri le porte.
+
 ## 1.143.4
 
 La suite de la 1.143.3, pour les applis de bureau d'un ordinateur qui n'est pas en français. Aucune migration, aucun
